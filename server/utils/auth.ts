@@ -12,11 +12,18 @@ import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { runtimeConfig } from './runtimeConfig'
 
-console.log(`Base URL is ${runtimeConfig.public.baseURL}`)
+// The app URL is baked into runtime config at build time. Fall back to the
+// environment at start-up so a variable added after the build still applies.
+const baseURL = (runtimeConfig.public.baseURL as string | undefined)
+  || process.env.NUXT_APP_URL
+  || process.env.BETTER_AUTH_URL
+  || undefined
+
+console.log(`Base URL is ${baseURL ?? '(not set)'}`)
 
 export const createBetterAuth = () => betterAuth({
-  baseURL: runtimeConfig.public.baseURL,
-  trustedOrigins: ['http://localhost:3000', runtimeConfig.public.baseURL],
+  baseURL,
+  trustedOrigins: ['http://localhost:3000', ...(baseURL ? [baseURL] : [])],
   secret: runtimeConfig.betterAuthSecret,
   // IMPORTANT: Better Auth uses admin DB connection which bypasses RLS
   // This is required because auth operations (user creation, session management)
@@ -266,7 +273,7 @@ export const createBetterAuth = () => betterAuth({
       creatorRole: 'owner',
       membershipLimit: 100,
       sendInvitationEmail: async (data) => {
-        const inviteLink = `${runtimeConfig.public.baseURL}/accept-invitation/${data.id}`
+        const inviteLink = `${baseURL}/accept-invitation/${data.id}`
         const response = await resendInstance.emails.send({
           from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
           to: data.email,
