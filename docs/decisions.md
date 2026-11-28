@@ -1,54 +1,83 @@
-# Architecture Decisions
+# Decisions
 
-Decisions made during slice 0 that differ from or clarify the planning docs.
+Append-only log: date, decision, why, what it replaces. Entries arrive by pull request from the Site chat in the Senchi Retreat project; a decision is approved only when its pull request is merged. Newest at the bottom.
 
----
+## 2026-11-28 — D1: Brand and domain
+- **Decision:** A regional brand that can grow beyond Senchi, with Senchi Retreat as the flagship stay. The brand name, domain, seller name and support number are configuration values. Working name `senchi-experiences` until a shortlist is approved. Avoid "Volta Escape(s)": Volta Escape Resort already trades at Old Akrade-Senchi.
+- **Why:** The same site can later sell other properties and regions; the build is not blocked by the name.
+- **Replaces:** Open item "Name and domain" in the Experiences site plan.
 
-## D-001 — pg-boss runs on Postgres, not Redis
+## 2026-11-28 — D2: Themes at launch
+- **Decision:** All ten themes exist as data from day one. Seven are bookable at launch: Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday, Graduation, Funeral weekend, Business trip. Three are interest-list pages (page live, sign-up only): Honeymoon, Wellness reset, Diaspora homecoming. A theme is bookable only when every product in its default bundle has a written partner rate, the partner's terms on file and Josh's in-person test.
+- **Why:** Themes are data, so the limit is partners and tested experiences, not code. Interest pages earn search traffic and measure demand before the partners exist.
+- **Replaces:** The site plan's suggestion of three Phase 0 themes (Lake day-out, Romantic weekend, Team day-out).
 
-**What the planning docs say**: `NUXT_REDIS_URL | Redis (pg-boss job queue)` (CLAUDE.md config table).
+## 2026-11-28 — D3: Launch partners
+- **Decision:** The Phase 0 catalogue is built for Dodi World (cruise), Afrikiko Riverfront (riverside food), one resort day pass (Royal Senchi or Volta Hotel), one partner lodge and one driver. Build and Operations signs the terms.
+- **Why:** Together they cover every bookable theme's default bundle.
+- **Replaces:** Open item "The three Phase 0 themes and five partners" in the site plan.
 
-**What we built**: pg-boss 12.x uses `NUXT_DATABASE_URL` (Postgres) exclusively. It creates its own `pgboss` schema in the same Supabase database as Drizzle. Redis (ioredis) is used only for session caching and falls back gracefully to in-memory when `NUXT_REDIS_URL` is not set.
+## 2026-11-28 — D4: Framework and base code
+- **Decision:** Nuxt, starting from NuxtLayersStarter with fresh history, Stripe and Polar billing removed, and FloatIQ's payment service ported in as `layers/payments`.
+- **Why:** Same stack as the existing code, already layered, current to March 2026; the payments code already has Paystack.
+- **Replaces:** Open item "Framework: stay with Nuxt or move to Next.js".
 
-**Why**: Eliminating a Redis hard dependency simplifies the Railway deploy (one fewer service) and keeps the job queue durable without an extra managed Redis instance for Phase 0 scale.
+## 2026-11-28 — D5: Team day-out payment in Phase 0
+- **Decision:** Team day-outs (and groups above 10) go through a quote. The company pays a 50% deposit through Paystack and the balance 7 days before. No invoicing or credit terms in Phase 0.
+- **Why:** Corporate accounts are a Phase 1 feature; this avoids credit risk and invoicing code.
+- **Replaces:** The site plan's "Corporate account" policy preset for the Team day-out theme in Phase 0.
 
-**Impact**: CLAUDE.md config table updated to reflect `NUXT_REDIS_URL | Redis (session cache)`.
+## 2026-11-28 — D6: Seller of record
+- **Decision:** 82Brands sells on the site and holds the Paystack account until the accountant advises otherwise. The seller's legal name is a configuration value.
+- **Why:** The site is an 82Brands venture whose costs come from 82Brands profit (senchi-finance-limits.md), so its commissions and margins land there too.
+- **Replaces:** Open item "Which company sells".
 
----
+## 2026-11-28 — D7: Licence model until GTA answers
+- **Decision:** The site sells as the booking agent of licensed operators. Each item names its operator, their licence where one applies, and their terms. Water and tour products never publish without the operator's licence and insurance on file. Build and Operations asks the Ghana Tourism Authority which licence applies.
+- **Why:** Lets Phase 0 launch by 28 February 2027 without waiting for a licence decision.
+- **Replaces:** Open item "Licence route with the Ghana Tourism Authority" (interim position only).
 
-## D-002 — WhatsApp messaging: Meta Cloud API, not CDP Twilio
+## 2026-11-28 — D8: Listings follow the partner agreement's rate card
+- **Decision:** Every partner product carries the fields of Schedule A in Build and Operations' one-page partner agreement (https://claude.ai/artifact/CGDUncmdyDRuikU9nDT3Zg): what is included and not included, meeting point, duration, minimum and maximum guests, net rate (or public price plus commission %), unit, days and start times, notice needed, and daily slots Senchi may sell without asking. Instant sales stop at that daily allotment; beyond it the slot sells on request. On-request asks use the agreement's confirmation window: 4 hours between 7am and 8pm, otherwise by 10am the next day. Partners receive only name, number of guests and a contact number, and delete it within 30 days. Partners are paid the net rate within 7 days of the service, with a monthly statement.
+- **Why:** The site lists exactly what partners signed, so prices, capacity and timings never disagree with the agreement.
+- **Replaces:** The PRD's generic partner terms ("confirm-within hours", "lead time").
 
-**What the CDP has**: `TwilioWhatsAppChannel.ts` — sends via Twilio REST API with `whatsapp:` prefix routing. Free-form/session messages only; no HSM template support.
+## 2026-11-28 — D9: Guest cancellation terms never beat the partner's
+- **Decision:** No product's guest cancellation terms may be more generous than what its partner's agreement lets us recover. The default is the agreement's scale: when a guest cancels, the partner gets nothing at 14 or more days, 50% of the net rate at 7 to 13 days, and 100% under 7 days or for a no-show. The PRD's Flexible preset becomes a Day trip preset (pay in full; full refund to 14 days, half to 7, none after); a 72-hour full refund is allowed only where that partner's Schedule A row allows it. The proposed Group stay preset becomes one free date change, then the same 14/7 scale. The admin refuses to save a product whose policy breaks this rule.
+- **Why:** Otherwise a guest refunded in full 5 days out still leaves 100% of the net rate owed to the partner.
+- **Replaces:** The PRD's Flexible preset (full refund up to 72 hours before) as a default, and the first proposal for Group stay.
 
-**What Senchi needs**: WhatsApp Cloud API (Meta direct) for HSM templates, which are required for outbound booking confirmations sent to users who have not initiated a message within the past 24 hours.
+## 2026-11-28 — D10: The site notifies partners automatically in Phase 0
+- **Decision:** The site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, date, time and guests, and a reconfirm reminder 24 hours before. Partners reply to Josh, who records accept or decline in admin. Tap-to-confirm buttons stay in Phase 1.
+- **Why:** The agreement's 1-hour notice and 24-hour reconfirmation can't depend on Josh being free during his working day.
+- **Replaces:** The PRD's Phase 0 plan for Josh to forward every partner message by hand.
 
-**Why not port CDP**: CDP uses BullMQ + Redis; Senchi uses pg-boss + Postgres. CDP's Twilio implementation cannot send HSM templates. The CDP webhook handler has a known signature-verification bug (uses `URL + rawBody` instead of sorted form params for HMAC-SHA1). None of these pieces transfer cleanly.
+## 2026-11-28 — D11: Partner payout code not ported yet
+- **Decision:** The first Claude Code session ported only Paystack guest collections (checkout, verify, webhook, refunds) into `layers/payments`. FloatIQ's transfer (payout) code and its Flutterwave and PawaPay adapters were not brought over. Phase 0 payouts stay manual, as planned: Josh pays partners by mobile money from the weekly payout list. When Phase 1 adds a "pay now" button, port the transfer adapter from FloatIQ (nosizejosh/eezifloat_backend) behind the same payments interface.
+- **Why:** Nothing in Phase 0 calls transfers, and leaving them out keeps the payments layer smaller to review.
+- **Replaces:** The technical design's statement that the transfer code and the other adapters are kept in the layer, switched off.
 
-**Decision**: Build `layers/messaging` from scratch with Meta WhatsApp Cloud API. HSM template IDs are stored in app config; template sending is a pg-boss job queued after booking state advances to `confirmed`.
+## 2026-11-28 — D12: Partner payout code ported now, switched off by default
+- **Decision:** FloatIQ's payout service is ported into `layers/payments/server/services/payouts`: the PayoutAdapter interface, Paystack, Flutterwave and PawaPay adapters, and per-country gateway routing (Ghana → Paystack by default; overrides `NUXT_PAYOUT_GATEWAY_GH` and `NUXT_PAYOUT_GATEWAY_DEFAULT`). Amounts are integer pesewas throughout; keys come from runtime config and are never logged. A master switch `NUXT_PAYOUTS_ENABLED` (default false) stops any provider call. `POST /api/payments/payouts` (admin only) registers a partner's mobile-money number and pays them, with an audit entry and a GH₵20,000 cap per payout. The Paystack webhook now accepts `transfer.success`, `transfer.failed` and `transfer.reversed`. Phase 0 still pays partners by hand from the weekly payout list in production unless Josh switches payouts on.
+- **Why:** Josh wants to test collections, refunds and payouts together in Paystack test mode, and the payout list in slice 4 can then offer a "pay now" button without another port.
+- **Replaces:** D11 (payout code not ported yet).
 
-**Timeline**: Planned for slice 2 (after booking form is functional).
+## 2026-11-28 — D13: Technical design T1 to T10
+- **Decision:** The technical choices in `docs/TRD.md` are approved: T1 one Node service on Railway (EU) running the site and the pg-boss worker, Cloudflare for DNS and caching; T2 Supabase Postgres in London with Drizzle, Supabase Storage, free tier during the build and Pro from go-live; T3 pg-boss jobs in Postgres inside the same service; T4 no guest accounts (signed links and one-time codes); T5 admin login with Better-Auth and a second factor; T6 Paystack hosted checkout, mobile money and card only; T7 integer pesewas, Ghana cedis only, prices and policies snapshotted on the booking; T8 WhatsApp Cloud API direct, Resend for email, a Ghana SMS provider as fallback; T9 Vite PWA caching and the itinerary in IndexedDB, no sync engine in Phase 0; T10 Nuxt Image from our server, cached by Cloudflare.
+- **Why:** One small service and one database keep running costs to about GH₵440 to 630 a month from go-live (estimate) and keep payments and bookings in one transaction boundary.
+- **Replaces:** The "technical decisions to approve" list in the technical design draft.
 
----
+## 2026-11-28 — D14: Team quote and Group stay presets; PRD, TRD and build plan approved
+- **Decision:** Team quote: 50% deposit, balance 7 days before; full refund to 14 days, half to 7, none after. Group stay (funeral weekends): 50% deposit, balance 2 days before arrival; one free date change, otherwise full refund to 14 days, half to 7, none after. `docs/PRD.md`, `docs/TRD.md` and `docs/build-plan.md` replace their placeholders and are the approved versions; the Claude Docs become draft history. Targets marked "Proposed" in the PRD's success measures stay as starting baselines to revise after the first month.
+- **Why:** Both presets follow the partner agreement's cancellation scale (D9). Slice 1 needs approved docs to build the schema and catalogue.
+- **Replaces:** The PRD's "Proposed: confirm" status on the two presets, and the placeholder docs.
 
-## D-003 — Single-process Railway deployment
+## 2026-11-28 — D15: CDP WhatsApp is Twilio-only; layers/messaging uses Meta Cloud API directly
+- **Decision:** The Content-Delivery-Platform's WhatsApp sending is Twilio-only (`TwilioWhatsAppChannel.ts`) with no HSM template support. Its delivery-status webhook handler has a known signature-verification bug. Its worker is BullMQ + Redis, not pg-boss + Postgres. None of this transfers cleanly. `layers/messaging` will call the WhatsApp Cloud API (Meta) directly, as T8 specifies.
+- **Why:** HSM templates are required for every outbound booking message (guests who haven't messaged us in the past 24 hours); Twilio's session-message path cannot send them. Building directly against Meta also removes the Twilio account dependency.
+- **Replaces:** The TRD's "Reuse" note under Messaging ("if it is complete, its dispatch code moves into the messaging layer").
 
-**Rationale**: One Railway service runs both the Nuxt HTTP server and the pg-boss worker in a single `node .output/server/index.mjs` process. pg-boss starts in a Nitro server plugin (`server/plugins/pgboss.ts`) and is guarded by `NUXT_DATABASE_URL` being set.
-
-**Trade-off**: A single process means the worker shares CPU and memory with the HTTP server. At Phase 0 job volumes (< 100 jobs/day) this is not a concern. If job load grows, pg-boss can be moved to a separate Railway service pointing at the same Postgres database.
-
----
-
-## D-004 — `npm ci --legacy-peer-deps` required
-
-**Cause**: nuxt 4.7+ has a peer dep on `rolldown ~1.2.1` that conflicts with npm's strict resolution. This affects all install and CI commands.
-
-**All `npm install` commands** in this project must use `--legacy-peer-deps`.  
-**CI workflow** (`ci.yml`) already includes this flag.
-
----
-
-## D-005 — `public.subscription` table is present but unused in Phase 0
-
-**Origin**: Inherited from NuxtLayersStarter's billing layer migrations. The billing layer itself was removed, but the migration file `0004_*.sql` that creates the `subscription` table was retained to avoid rewriting migration history.
-
-**Impact**: The table exists in Supabase but nothing reads or writes it. It will be repurposed or dropped in a future slice when billing is re-introduced.
+## 2026-11-28 — D16: Redis is session cache only; pg-boss runs on Postgres
+- **Decision:** `NUXT_REDIS_URL` is used only for session caching (ioredis). pg-boss uses `NUXT_DATABASE_URL` (Postgres) and creates its own `pgboss` schema. Redis is optional and falls back to in-memory when not set.
+- **Why:** CLAUDE.md's config table incorrectly labelled Redis as the pg-boss job queue. This corrects that. Postgres-backed jobs mean one fewer required service for staging and local dev.
+- **Replaces:** The incorrect description "Redis (pg-boss jobs)" in CLAUDE.md.

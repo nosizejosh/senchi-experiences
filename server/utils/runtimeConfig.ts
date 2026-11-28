@@ -17,6 +17,13 @@ export const generateRuntimeConfig = () => ({
   // Paystack
   paystackSecretKey: process.env.NUXT_PAYSTACK_SECRET_KEY,
   paystackWebhookSigningSecret: process.env.NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET,
+  // Partner payouts (off unless NUXT_PAYOUTS_ENABLED=true; D12)
+  payoutsEnabled: process.env.NUXT_PAYOUTS_ENABLED === 'true',
+  payoutGatewayDefault: process.env.NUXT_PAYOUT_GATEWAY_DEFAULT,
+  payoutGatewayGh: process.env.NUXT_PAYOUT_GATEWAY_GH,
+  flutterwaveSecretKey: process.env.NUXT_FLUTTERWAVE_SECRET_KEY,
+  pawapayApiKey: process.env.NUXT_PAWAPAY_API_KEY,
+  pawapayBaseUrl: process.env.NUXT_PAWAPAY_BASE_URL,
   // DB
   redisUrl: process.env.NUXT_REDIS_URL,
   databaseUrl: process.env.NUXT_DATABASE_URL,

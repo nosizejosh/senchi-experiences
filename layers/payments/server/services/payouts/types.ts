@@ -1,0 +1,92 @@
+/**
+ * Partner payouts (mobile-money disbursements), ported from FloatIQ's payment
+ * service (nosizejosh/eezifloat_backend, server/services/payment).
+ *
+ * Senchi rules applied in the port:
+ * - Amounts are integers in pesewas (minor units). Adapters convert for
+ *   providers that expect major units.
+ * - Provider keys come from runtime config passed in, never read from
+ *   process.env inside an adapter, and are never logged.
+ * - Payouts are switched off unless `payoutsEnabled` is true (see index.ts).
+ */
+
+export type PayoutProvider = 'paystack' | 'flutterwave' | 'pawapay'
+
+export const PAYOUT_PROVIDERS: PayoutProvider[] = ['paystack', 'flutterwave', 'pawapay']
+
+/** Ghana networks: MTN, Telecel (formerly Vodafone), AT (formerly AirtelTigo). */
+export type MomoNetwork = 'MTN' | 'Telecel' | 'Vodafone' | 'AT' | 'AirtelTigo' | string
+
+export interface CreateRecipientInput {
+  name: string
+  phone: string
+  network: MomoNetwork
+  /** ISO 3166-1 alpha-2, e.g. GH */
+  country: string
+}
+
+export interface CreateRecipientResult {
+  recipientCode: string
+}
+
+export interface DisburseInput {
+  recipientCode: string
+  /** Amount in pesewas (or the currency's minor unit), positive integer. */
+  amountPesewas: number
+  currency: string
+  /** Provider-agnostic reference from the adapter's generateReference(). */
+  reference: string
+  /** Human-readable reason; each adapter sanitizes/truncates it. */
+  reason: string
+  country: string
+  phone: string
+  network: MomoNetwork
+  /** Partner's name, used where a provider wants a beneficiary name. */
+  recipientName?: string
+}
+
+export interface DisburseResult {
+  success: boolean
+  status: string
+  providerTxId: string | null
+  provider: PayoutProvider | 'disabled'
+  fee: number
+  error?: string
+}
+
+/**
+ * Each provider implements this interface. All provider-specific constraints
+ * (reference format, phone normalisation, description character set) live
+ * inside the adapter, never in the calling code.
+ */
+export interface PayoutAdapter {
+  /** Provider-compatible, unique reference seeded from our payout id. */
+  generateReference(seed: string): string
+  createRecipient(input: CreateRecipientInput): Promise<CreateRecipientResult>
+  disburse(input: DisburseInput): Promise<DisburseResult>
+}
+
+export interface PayoutConfig {
+  /** Master switch. false (default) = no provider is ever called. */
+  enabled: boolean
+  paystackSecretKey?: string
+  flutterwaveSecretKey?: string
+  pawapayApiKey?: string
+  /** Defaults to the PawaPay sandbox when unset. */
+  pawapayBaseUrl?: string
+  /** Global gateway override, e.g. 'pawapay'. */
+  gatewayDefault?: string
+  /** Per-country overrides, e.g. { GH: 'paystack' }. */
+  gatewayByCountry?: Record<string, string | undefined>
+}
+
+export function assertPositiveInteger(amountPesewas: number): void {
+  if (!Number.isInteger(amountPesewas) || amountPesewas <= 0) {
+    throw new Error('amountPesewas must be a positive integer')
+  }
+}
+
+export function errorMessage(err: unknown): string {
+  const fetchErr = err as { data?: { message?: string } }
+  return fetchErr?.data?.message ?? (err instanceof Error ? err.message : String(err))
+}
