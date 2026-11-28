@@ -193,6 +193,68 @@ Running costs come to about GH₵440 to 630 a month from go-live and under GH₵
 
 The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on. Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
 
+### Railway deploy checklist
+
+> Added in slice 0 (D15 / D16). These are the exact steps to bring up a new Railway service (staging or production).
+
+**Service settings**
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm ci --legacy-peer-deps && npm run build` |
+| Start command | `node .output/server/index.mjs` |
+| Node version | 22 |
+| Health check path | `/api/health` |
+| Health check timeout | 30 s |
+
+Expected health response: `{"ok":true,"ts":"…","db":true,"worker":true}`
+
+**Environment variables** — set in the Railway service Variables tab:
+
+```
+NODE_ENV=production
+NUXT_NITRO_PRESET=node-server
+PORT=3000
+
+NUXT_APP_URL=https://<railway-domain>
+NUXT_APP_NAME=Senchi Experiences
+NUXT_APP_REPO=nosizejosh/senchi-experiences
+# your own email until the brand domain exists (we don't own senchi.com)
+NUXT_APP_NOTIFY_EMAIL=<your-email>
+NUXT_APP_CONTACT_EMAIL=<your-email>
+
+# generate with: openssl rand -hex 32
+NUXT_BETTER_AUTH_SECRET=<32-byte hex>
+
+# remove after first login
+NUXT_SUPER_ADMIN_EMAILS=<your-email>
+NUXT_SUPER_ADMIN_INITIAL_PASSWORD=<strong-temp-password>
+
+# Supabase → Connect → Direct → Session pooler (NOT "Direct connection": that is IPv6-only
+# and Railway can't reach it). Format:
+# postgresql://postgres.<project-ref>:<password>@<region>.pooler.supabase.com:5432/postgres
+NUXT_DATABASE_URL=<session pooler URI>
+
+# optional — leave unset in Phase 0 (falls back to in-memory)
+# NUXT_REDIS_URL=
+
+# use test keys for staging
+NUXT_PAYSTACK_SECRET_KEY=sk_test_...
+NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET=<from Paystack dashboard>
+
+# partner payouts: off by default; set true on staging only to run the payout test
+NUXT_PAYOUTS_ENABLED=false
+
+# optional until email receipts (slice 3)
+NUXT_RESEND_API_KEY=re_...
+
+NUXT_APP_STORAGE=local
+```
+
+**Before first deploy**: run `npm run db:migrate` with `NUXT_DATABASE_URL` pointing at the target database. pg-boss creates its own `pgboss` schema on first startup.
+
+**After deploy**: register the Paystack webhook at `https://<domain>/api/payments/webhooks/paystack` in Paystack dashboard → Settings → Webhooks (test mode for staging). See `docs/paystack-test-guide.md` for the full staging test run.
+
 **Monitoring.** Sentry for errors (browser and server), PostHog for the booking funnel and AI-referred visits, an uptime check on the home page and the webhook endpoint, and a daily health message to Josh on WhatsApp: bookings, payments, failures, jobs stuck.
 
 **Backups.** Supabase Pro's daily backups from go-live, plus a weekly encrypted export kept outside Supabase.

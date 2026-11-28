@@ -71,3 +71,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** Team quote: 50% deposit, balance 7 days before; full refund to 14 days, half to 7, none after. Group stay (funeral weekends): 50% deposit, balance 2 days before arrival; one free date change, otherwise full refund to 14 days, half to 7, none after. `docs/PRD.md`, `docs/TRD.md` and `docs/build-plan.md` replace their placeholders and are the approved versions; the Claude Docs become draft history. Targets marked "Proposed" in the PRD's success measures stay as starting baselines to revise after the first month.
 - **Why:** Both presets follow the partner agreement's cancellation scale (D9). Slice 1 needs approved docs to build the schema and catalogue.
 - **Replaces:** The PRD's "Proposed: confirm" status on the two presets, and the placeholder docs.
+
+## 2026-11-28 — D15: CDP WhatsApp is Twilio-only; layers/messaging uses Meta Cloud API directly
+- **Decision:** The Content-Delivery-Platform's WhatsApp sending is Twilio-only (`TwilioWhatsAppChannel.ts`) with no HSM template support. Its delivery-status webhook handler has a known signature-verification bug. Its worker is BullMQ + Redis, not pg-boss + Postgres. None of this transfers cleanly. `layers/messaging` will call the WhatsApp Cloud API (Meta) directly, as T8 specifies. Code may be copied from CDP where useful, but the site never depends on CDP running (Josh, 28 Nov).
+- **Why:** HSM templates are required for every outbound booking message (guests who haven't messaged us in the past 24 hours); Twilio's session-message path cannot send them. Building directly against Meta also removes the Twilio account dependency.
+- **Replaces:** The TRD's "Reuse" note under Messaging ("if it is complete, its dispatch code moves into the messaging layer").
+
+## 2026-11-28 — D16: Redis is session cache only; pg-boss runs on Postgres
+- **Decision:** `NUXT_REDIS_URL` is used only for session caching (ioredis). pg-boss uses `NUXT_DATABASE_URL` (Postgres) and creates its own `pgboss` schema. Redis is optional and falls back to in-memory when not set.
+- **Why:** CLAUDE.md's config table incorrectly labelled Redis as the pg-boss job queue. This corrects that. Postgres-backed jobs mean one fewer required service for staging and local dev.
+- **Replaces:** The incorrect description "Redis (pg-boss jobs)" in CLAUDE.md.
