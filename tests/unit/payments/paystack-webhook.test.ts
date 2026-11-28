@@ -79,6 +79,24 @@ describe('verifyPaystackWebhook', () => {
       ).toThrow(WebhookSignatureError)
     })
 
+    it('falls back to the legacy signature when both headers arrive but no signing secret is configured', () => {
+      const tSec = Math.floor(NOW_MS / 1000)
+      const headers = {
+        'paystack-signature': makeNewSig(BODY, SIGNING_SECRET, tSec),
+        'x-paystack-signature': makeLegacySig(BODY, SECRET_KEY)
+      }
+      expect(() => verifyPaystackWebhook(BODY, headers, SECRET_KEY, undefined, NOW_MS)).not.toThrow()
+    })
+
+    it('does not fall back to legacy when a configured signing secret fails', () => {
+      const tSec = Math.floor(NOW_MS / 1000)
+      const headers = {
+        'paystack-signature': makeNewSig(BODY, 'whsec_wrong_secret', tSec),
+        'x-paystack-signature': makeLegacySig(BODY, SECRET_KEY)
+      }
+      expect(() => verifyPaystackWebhook(BODY, headers, SECRET_KEY, SIGNING_SECRET, NOW_MS)).toThrow(WebhookSignatureError)
+    })
+
     it('rejects a malformed header (no t= field)', () => {
       expect(() =>
         verifyPaystackWebhook(BODY, { 'paystack-signature': 'v1=k1:abc123' }, SECRET_KEY, SIGNING_SECRET, NOW_MS)

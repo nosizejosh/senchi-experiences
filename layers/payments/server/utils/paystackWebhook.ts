@@ -37,15 +37,24 @@ export function verifyPaystackWebhook(
   nowMs: number = Date.now()
 ): void {
   const newSig = getHeader(headers, 'paystack-signature')
+  const legacySig = getHeader(headers, 'x-paystack-signature')
 
-  if (newSig) {
+  // With a signing secret configured, the new header is authoritative: a bad
+  // new signature is rejected, never retried against the legacy one.
+  if (newSig && signingSecret) {
     verifyNewFormat(rawBody, newSig, signingSecret, nowMs)
     return
   }
 
-  const legacySig = getHeader(headers, 'x-paystack-signature')
+  // No signing secret yet (it only exists once generated in the Paystack
+  // dashboard): use the legacy signature, keyed with the secret key.
   if (legacySig) {
     verifyLegacyFormat(rawBody, legacySig, secretKey)
+    return
+  }
+
+  if (newSig) {
+    verifyNewFormat(rawBody, newSig, signingSecret, nowMs) // throws: not configured
     return
   }
 
