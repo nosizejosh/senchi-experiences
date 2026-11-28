@@ -1,0 +1,58 @@
+# Decisions
+
+Append-only log: date, decision, why, what it replaces. Entries arrive by pull request from the Site chat in the Senchi Retreat project; a decision is approved only when its pull request is merged. Newest at the bottom.
+
+## 2026-11-28 — D1: Brand and domain
+- **Decision:** A regional brand that can grow beyond Senchi, with Senchi Retreat as the flagship stay. The brand name, domain, seller name and support number are configuration values. Working name `senchi-experiences` until a shortlist is approved. Avoid "Volta Escape(s)": Volta Escape Resort already trades at Old Akrade-Senchi.
+- **Why:** The same site can later sell other properties and regions; the build is not blocked by the name.
+- **Replaces:** Open item "Name and domain" in the Experiences site plan.
+
+## 2026-11-28 — D2: Themes at launch
+- **Decision:** All ten themes exist as data from day one. Seven are bookable at launch: Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday, Graduation, Funeral weekend, Business trip. Three are interest-list pages (page live, sign-up only): Honeymoon, Wellness reset, Diaspora homecoming. A theme is bookable only when every product in its default bundle has a written partner rate, the partner's terms on file and Josh's in-person test.
+- **Why:** Themes are data, so the limit is partners and tested experiences, not code. Interest pages earn search traffic and measure demand before the partners exist.
+- **Replaces:** The site plan's suggestion of three Phase 0 themes (Lake day-out, Romantic weekend, Team day-out).
+
+## 2026-11-28 — D3: Launch partners
+- **Decision:** The Phase 0 catalogue is built for Dodi World (cruise), Afrikiko Riverfront (riverside food), one resort day pass (Royal Senchi or Volta Hotel), one partner lodge and one driver. Build and Operations signs the terms.
+- **Why:** Together they cover every bookable theme's default bundle.
+- **Replaces:** Open item "The three Phase 0 themes and five partners" in the site plan.
+
+## 2026-11-28 — D4: Framework and base code
+- **Decision:** Nuxt, starting from NuxtLayersStarter with fresh history, Stripe and Polar billing removed, and FloatIQ's payment service ported in as `layers/payments`.
+- **Why:** Same stack as the existing code, already layered, current to March 2026; the payments code already has Paystack.
+- **Replaces:** Open item "Framework: stay with Nuxt or move to Next.js".
+
+## 2026-11-28 — D5: Team day-out payment in Phase 0
+- **Decision:** Team day-outs (and groups above 10) go through a quote. The company pays a 50% deposit through Paystack and the balance 7 days before. No invoicing or credit terms in Phase 0.
+- **Why:** Corporate accounts are a Phase 1 feature; this avoids credit risk and invoicing code.
+- **Replaces:** The site plan's "Corporate account" policy preset for the Team day-out theme in Phase 0.
+
+## 2026-11-28 — D6: Seller of record
+- **Decision:** 82Brands sells on the site and holds the Paystack account until the accountant advises otherwise. The seller's legal name is a configuration value.
+- **Why:** The site is an 82Brands venture whose costs come from 82Brands profit (senchi-finance-limits.md), so its commissions and margins land there too.
+- **Replaces:** Open item "Which company sells".
+
+## 2026-11-28 — D7: Licence model until GTA answers
+- **Decision:** The site sells as the booking agent of licensed operators. Each item names its operator, their licence where one applies, and their terms. Water and tour products never publish without the operator's licence and insurance on file. Build and Operations asks the Ghana Tourism Authority which licence applies.
+- **Why:** Lets Phase 0 launch by 28 February 2027 without waiting for a licence decision.
+- **Replaces:** Open item "Licence route with the Ghana Tourism Authority" (interim position only).
+
+## 2026-11-28 — D8: Listings follow the partner agreement's rate card
+- **Decision:** Every partner product carries the fields of Schedule A in Build and Operations' one-page partner agreement (https://claude.ai/artifact/CGDUncmdyDRuikU9nDT3Zg): what is included and not included, meeting point, duration, minimum and maximum guests, net rate (or public price plus commission %), unit, days and start times, notice needed, and daily slots Senchi may sell without asking. Instant sales stop at that daily allotment; beyond it the slot sells on request. On-request asks use the agreement's confirmation window: 4 hours between 7am and 8pm, otherwise by 10am the next day. Partners receive only name, number of guests and a contact number, and delete it within 30 days. Partners are paid the net rate within 7 days of the service, with a monthly statement.
+- **Why:** The site lists exactly what partners signed, so prices, capacity and timings never disagree with the agreement.
+- **Replaces:** The PRD's generic partner terms ("confirm-within hours", "lead time").
+
+## 2026-11-28 — D9: Guest cancellation terms never beat the partner's
+- **Decision:** No product's guest cancellation terms may be more generous than what its partner's agreement lets us recover. The default is the agreement's scale: when a guest cancels, the partner gets nothing at 14 or more days, 50% of the net rate at 7 to 13 days, and 100% under 7 days or for a no-show. The PRD's Flexible preset becomes a Day trip preset (pay in full; full refund to 14 days, half to 7, none after); a 72-hour full refund is allowed only where that partner's Schedule A row allows it. The proposed Group stay preset becomes one free date change, then the same 14/7 scale. The admin refuses to save a product whose policy breaks this rule.
+- **Why:** Otherwise a guest refunded in full 5 days out still leaves 100% of the net rate owed to the partner.
+- **Replaces:** The PRD's Flexible preset (full refund up to 72 hours before) as a default, and the first proposal for Group stay.
+
+## 2026-11-28 — D10: The site notifies partners automatically in Phase 0
+- **Decision:** The site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, date, time and guests, and a reconfirm reminder 24 hours before. Partners reply to Josh, who records accept or decline in admin. Tap-to-confirm buttons stay in Phase 1.
+- **Why:** The agreement's 1-hour notice and 24-hour reconfirmation can't depend on Josh being free during his working day.
+- **Replaces:** The PRD's Phase 0 plan for Josh to forward every partner message by hand.
+
+## 2026-11-28 — D11: Partner payout code not ported yet
+- **Decision:** The first Claude Code session ported only Paystack guest collections (checkout, verify, webhook, refunds) into `layers/payments`. FloatIQ's transfer (payout) code and its Flutterwave and PawaPay adapters were not brought over. Phase 0 payouts stay manual, as planned: Josh pays partners by mobile money from the weekly payout list. When Phase 1 adds a "pay now" button, port the transfer adapter from FloatIQ (nosizejosh/eezifloat_backend) behind the same payments interface.
+- **Why:** Nothing in Phase 0 calls transfers, and leaving them out keeps the payments layer smaller to review.
+- **Replaces:** The technical design's statement that the transfer code and the other adapters are kept in the layer, switched off.
