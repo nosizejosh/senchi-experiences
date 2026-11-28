@@ -11,15 +11,22 @@
  *   user record and ensures role = 'admin'. Safe to run on every
  *   restart — only updates rows whose role is not already 'admin'.
  *
+ * Part 3 — Idempotent organisation (always runs):
+ *   Ensures the operator organisation exists (default "Senchi Experiences",
+ *   slug "senchi") and that every listed superadmin is an owner of it.
+ *   Without an organisation, sign-in has no dashboard to land on (D22).
+ *
  * Environment variables:
  *   NUXT_SUPER_ADMIN_EMAILS          - comma-separated list of superadmin emails
  *   NUXT_SUPER_ADMIN_INITIAL_PASSWORD - initial password for pristine-DB bootstrap only
+ *   NUXT_BOOTSTRAP_ORG_NAME / NUXT_BOOTSTRAP_ORG_SLUG - optional; default "Senchi Experiences" / "senchi"
  *
  * Security: Remove NUXT_SUPER_ADMIN_INITIAL_PASSWORD from env after the
  * first successful login and password change.
  */
 
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
 import { getAdminDB } from '../utils/db-admin'
 import { createBetterAuth } from '../utils/auth'
@@ -94,4 +101,40 @@ export default defineNitroPlugin(async () => {
   } else {
     console.log(`[bootstrap] All superadmin emails already have role=sys-admin (${emails.join(', ')})`)
   }
+
+  // ── Part 3: Operator organisation and ownership ────────────────────────────
+  try {
+    await ensureOperatorOrg(db, existing.map(u => u.id))
+  } catch (err: unknown) {
+    console.error('[bootstrap] Failed to ensure operator organisation:', err instanceof Error ? err.message : String(err))
+  }
 })
+
+export async function ensureOperatorOrg(db: ReturnType<typeof getAdminDB>, userIds: string[]) {
+  const slug = (process.env.NUXT_BOOTSTRAP_ORG_SLUG || 'senchi').trim().toLowerCase()
+  const name = (process.env.NUXT_BOOTSTRAP_ORG_NAME || 'Senchi Experiences').trim()
+
+  let [org] = await db
+    .select({ id: schema.organization.id })
+    .from(schema.organization)
+    .where(eq(schema.organization.slug, slug))
+    .limit(1)
+
+  if (!org) {
+    org = { id: uuidv7() }
+    await db.insert(schema.organization).values({ id: org.id, name, slug })
+    console.log(`[bootstrap] Created organisation "${name}" (${slug})`)
+  }
+
+  for (const userId of userIds) {
+    const [m] = await db
+      .select({ id: schema.member.id })
+      .from(schema.member)
+      .where(and(eq(schema.member.organizationId, org.id), eq(schema.member.userId, userId)))
+      .limit(1)
+    if (!m) {
+      await db.insert(schema.member).values({ id: uuidv7(), organizationId: org.id, userId, role: 'owner' })
+      console.log(`[bootstrap] Added superadmin ${userId} as owner of ${slug}`)
+    }
+  }
+}

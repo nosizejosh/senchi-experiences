@@ -73,5 +73,8 @@ export const session = pgTable('session', {
     .notNull()
     .references(() => user.id, { onDelete: 'cascade' }),
   activeOrganizationId: uuid('active_organization_id')
-    .references(() => organization.id)
+    .references(() => organization.id),
+  // Better-Auth admin plugin: set while a sys-admin impersonates a user (D22)
+  impersonatedBy: uuid('impersonated_by')
+    .references(() => user.id, { onDelete: 'set null' })
 })

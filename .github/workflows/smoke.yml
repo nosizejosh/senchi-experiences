@@ -4,6 +4,8 @@ name: Smoke test
 # and fails if the site can't serve pages, check sessions or sign in, or falls
 # over under a burst of requests. Added after the 28 Nov staging outage (D21):
 # unit tests passed while every /api/auth call returned 500 in production.
+# Also checks the admin lands on a dashboard and stays signed in across a
+# restart (D22).
 
 on:
   pull_request:
@@ -99,7 +101,16 @@ jobs:
           echo "== session check, signed in"
           check -b /tmp/cj $H/api/auth/get-session; [ "$code" = 200 ]; grep -q "$NUXT_SUPER_ADMIN_EMAILS" /tmp/body
 
-          echo "== pages"
+          echo "== admin has an organisation and lands on its dashboard"
+          check -b /tmp/cj $H/api/auth/organization/list; [ "$code" = 200 ]; grep -q '"slug":"senchi"' /tmp/body
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' -b /tmp/cj $H/)
+          echo "/ redirects to: $loc"; [ "$loc" = "$H/senchi" ]
+          check -b /tmp/cj $H/senchi; [ "$code" = 200 ]
+
+          echo "== sys-admin can use the admin API"
+          check -b /tmp/cj $H/api/auth/admin/list-users; [ "$code" = 200 ]
+
+          echo "== pages, signed out"
           for p in / /signin; do check $H$p; [ "$code" = 200 ]; done
 
           echo "== burst: 100 concurrent session checks, no 5xx allowed"
@@ -109,6 +120,19 @@ jobs:
 
           echo "== still healthy after the burst"
           check $H/api/health; [ "$code" = 200 ]
+
+      - name: Still signed in after a restart, bootstrap idempotent
+        run: |
+          set -e
+          H=http://localhost:3000
+          pkill -f '.output/server/index.mjs'; sleep 2
+          NODE_ENV=production nohup node .output/server/index.mjs >> server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf $H/api/health > /dev/null && break; sleep 2; done
+          curl -s -b /tmp/cj $H/api/auth/get-session > /tmp/body
+          grep -q "$NUXT_SUPER_ADMIN_EMAILS" /tmp/body || { echo "Session lost on restart"; cat /tmp/body; exit 1; }
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from organization where slug='senchi'")
+          m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member")
+          echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
       - name: No unhandled server errors
         run: |
