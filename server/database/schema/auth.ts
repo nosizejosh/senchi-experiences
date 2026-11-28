@@ -61,5 +61,8 @@ export const jwks = pgTable('jwks', {
   publicKey: text('public_key').notNull(),
   privateKey: text('private_key').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-  expiresAt: timestamp('expires_at')
+  expiresAt: timestamp('expires_at'),
+  // Added by Better-Auth 1.7's jwt plugin (key algorithm and curve)
+  alg: text('alg'),
+  crv: text('crv')
 })

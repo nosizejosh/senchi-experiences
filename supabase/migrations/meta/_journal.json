@@ -50,6 +50,13 @@
       "when": 1768060020572,
       "tag": "0006_faithful_darkhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795881650612,
+      "tag": "0007_jwks_alg_crv",
+      "breakpoints": true
     }
   ]
 }

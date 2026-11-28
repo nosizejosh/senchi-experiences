@@ -251,7 +251,7 @@ NUXT_RESEND_API_KEY=re_...
 NUXT_APP_STORAGE=local
 ```
 
-**Before first deploy**: run `npm run db:migrate` with `NUXT_DATABASE_URL` pointing at the target database. pg-boss creates its own `pgboss` schema on first startup.
+**Before first deploy**: run `npm run db:migrate` with `NUXT_DATABASE_URL` pointing at the target database. pg-boss creates its own `pgboss` schema on first startup. **Every pull request that adds a file in `supabase/migrations/`** must be applied the same way (D18) until migrations run on deploy.
 
 **After deploy**: register the Paystack webhook at `https://<domain>/api/payments/webhooks/paystack` in Paystack dashboard → Settings → Webhooks (test mode for staging). See `docs/paystack-test-guide.md` for the full staging test run.
 
