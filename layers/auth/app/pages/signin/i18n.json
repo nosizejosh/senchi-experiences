@@ -1,0 +1,92 @@
+{
+  "en": {
+    "global": {
+      "appName": "NuxSaaS",
+      "cancel": "Cancel"
+    },
+    "signIn": {
+      "welcome": "Welcome to {name}",
+      "email": "Email",
+      "password": "Password",
+      "emailPlaceholder": "Email Address",
+      "passwordPlaceholder": "Password",
+      "rememberMe": "Remember me",
+      "forgotPassword": "Forgot your password?",
+      "signIn": "Sign In",
+      "noAccount": "Don't have an account?",
+      "createAccount": "Create today!",
+      "or": "Or",
+      "signInSuccess": "Sign in Success",
+      "errors": {
+        "invalidEmail": "Invalid email address",
+        "passwordLength": "Password must be at least {min} characters"
+      },
+      "emailNotVerified": "Email Not Verified",
+      "emailNotVerifiedDesc": "Please verify your email address to continue.",
+      "sendEmail": "Send Verification Email",
+      "sendEmailSuccess": "Verification email has been sent",
+      "sendEmailError": "Failed to send verification email",
+      "verifyEmailReminder": "Please check your inbox at {email} and click the verification link before signing in."
+    }
+  },
+  "fr": {
+    "global": {
+      "appName": "NuxSaaS",
+      "cancel": "Annuler"
+    },
+    "signIn": {
+      "welcome": "Bienvenue sur {name}",
+      "email": "E-mail",
+      "password": "Mot de passe",
+      "emailPlaceholder": "Adresse e-mail",
+      "passwordPlaceholder": "Mot de passe",
+      "rememberMe": "Se souvenir de moi",
+      "forgotPassword": "Mot de passe oublié ?",
+      "signIn": "Se connecter",
+      "noAccount": "Vous n'avez pas de compte ?",
+      "createAccount": "Créez-en un !",
+      "or": "Ou",
+      "signInSuccess": "Connexion réussie",
+      "errors": {
+        "invalidEmail": "Adresse e-mail invalide",
+        "passwordLength": "Le mot de passe doit contenir au moins {min} caractères"
+      },
+      "emailNotVerified": "Email non vérifié",
+      "emailNotVerifiedDesc": "Veuillez vérifier votre adresse e-mail pour continuer.",
+      "sendEmail": "Envoyer l'e-mail de vérification",
+      "sendEmailSuccess": "L'e-mail de vérification a été envoyé",
+      "sendEmailError": "Échec de l'envoi de l'e-mail de vérification",
+      "verifyEmailReminder": "Veuillez vérifier votre boîte de réception à {email} et cliquer sur le lien de vérification avant de vous connecter."
+    }
+  },
+  "es": {
+    "global": {
+      "appName": "NuxSaaS",
+      "cancel": "Cancelar"
+    },
+    "signIn": {
+      "welcome": "Bienvenido a {name}",
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "emailPlaceholder": "Dirección de correo",
+      "passwordPlaceholder": "Contraseña",
+      "rememberMe": "Recordarme",
+      "forgotPassword": "¿Olvidaste tu contraseña?",
+      "signIn": "Iniciar sesión",
+      "noAccount": "¿No tienes una cuenta?",
+      "createAccount": "¡Crea una hoy!",
+      "or": "O",
+      "signInSuccess": "Inicio de sesión exitoso",
+      "errors": {
+        "invalidEmail": "Dirección de correo inválida",
+        "passwordLength": "La contraseña debe tener al menos {min} caracteres"
+      },
+      "emailNotVerified": "Correo no verificado",
+      "emailNotVerifiedDesc": "Por favor verifica tu correo electrónico para continuar.",
+      "sendEmail": "Enviar correo de verificación",
+      "sendEmailSuccess": "Correo de verificación enviado",
+      "sendEmailError": "Error al enviar el correo de verificación",
+      "verifyEmailReminder": "Por favor revisa tu bandeja de entrada en {email} y haz clic en el enlace de verificación antes de iniciar sesión."
+    }
+  }
+}

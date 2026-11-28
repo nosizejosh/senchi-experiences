@@ -1,0 +1,232 @@
+<script setup lang="ts">
+import type { NavigationMenuItem } from '@nuxt/ui'
+
+const { t } = useI18n()
+const route = useRoute()
+const toast = useToast()
+const { user, loggedIn } = useAuth()
+
+const open = ref(false)
+
+// Get tenant slug from route params (defaults to 'tenant_slug' placeholder)
+const tenantSlug = computed(() => route.params.tenant_slug || 'tenant_slug')
+
+// System Maintenance is only accessible to Better Auth system admins (user.role = 'sys-admin')
+const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin')
+
+const links = computed<NavigationMenuItem[][]>(() => [[{
+  label: t('nav.home'),
+  icon: 'i-lucide-house',
+  to: `/${tenantSlug.value}`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: t('nav.inbox'),
+  icon: 'i-lucide-inbox',
+  to: `/${tenantSlug.value}/inbox`,
+  badge: '4',
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: t('nav.customers'),
+  icon: 'i-lucide-users',
+  to: `/${tenantSlug.value}/customers`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: t('nav.settings'),
+  to: `/${tenantSlug.value}/settings`,
+  icon: 'i-lucide-settings',
+  defaultOpen: true,
+  type: 'trigger',
+  children: [{
+    label: t('settings.profile'),
+    icon: 'i-lucide-user',
+    to: `/${tenantSlug.value}/settings`,
+    exact: true,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: t('settings.members'),
+    icon: 'i-lucide-users',
+    to: `/${tenantSlug.value}/settings/members`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: t('settings.organizations'),
+    icon: 'i-lucide-building-2',
+    to: `/${tenantSlug.value}/settings/organizations`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: t('settings.notifications'),
+    icon: 'i-lucide-bell',
+    to: `/${tenantSlug.value}/settings/notifications`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: t('settings.roles'),
+    icon: 'i-lucide-shield-check',
+    to: `/${tenantSlug.value}/settings/roles`,
+    onSelect: () => {
+      open.value = false
+    }
+  }]
+}, {
+  label: t('nav.billing'),
+  to: `/${tenantSlug.value}/billing`,
+  icon: 'i-lucide-credit-card',
+  defaultOpen: true,
+  type: 'trigger',
+  children: [{
+    label: 'Overview',
+    to: `/${tenantSlug.value}/billing`,
+    exact: true,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: 'Invoices',
+    to: `/${tenantSlug.value}/billing/invoices`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: 'Usage',
+    to: `/${tenantSlug.value}/billing/usage`,
+    onSelect: () => {
+      open.value = false
+    }
+  }]
+},
+  ...(canViewSystem.value ? [{
+    label: t('system.title'),
+    to: `/${tenantSlug.value}/system`,
+    icon: 'i-lucide-server',
+    type: 'trigger' as const,
+    children: [{
+      label: t('system.auditLog'),
+      to: `/${tenantSlug.value}/system`,
+      exact: true,
+      onSelect: () => { open.value = false }
+    }, {
+      label: t('system.dbStats'),
+      to: `/${tenantSlug.value}/system/db-stats`,
+      onSelect: () => { open.value = false }
+    }, {
+      label: t('system.users'),
+      to: `/${tenantSlug.value}/system/users`,
+      onSelect: () => { open.value = false }
+    }, {
+      label: t('system.subscriptions'),
+      to: `/${tenantSlug.value}/system/subscriptions`,
+      onSelect: () => { open.value = false }
+    }]
+  }] : [])
+], [{
+  label: 'Feedback',
+  icon: 'i-lucide-message-circle',
+  to: 'https://github.com/nuxt-ui-templates/dashboard',
+  target: '_blank'
+}, {
+  label: 'Help & Support',
+  icon: 'i-lucide-info',
+  to: 'https://github.com/nuxt-ui-templates/dashboard',
+  target: '_blank'
+}]])
+
+const groups = computed(() => [{
+  id: 'links',
+  label: 'Go to',
+  items: links.value.flat()
+}, {
+  id: 'code',
+  label: 'Code',
+  items: [{
+    id: 'source',
+    label: 'View page source',
+    icon: 'i-simple-icons-github',
+    to: `https://github.com/nuxt-ui-templates/dashboard/blob/main/app/pages${route.path === '/' ? '/index' : route.path}.vue`,
+    target: '_blank'
+  }]
+}])
+
+onMounted(async () => {
+  const cookie = useCookie('cookie-consent')
+  if (cookie.value === 'accepted') {
+    return
+  }
+
+  toast.add({
+    title: 'We use first-party cookies to enhance your experience on our website.',
+    duration: 0,
+    close: false,
+    actions: [{
+      label: 'Accept',
+      color: 'neutral',
+      variant: 'outline',
+      onClick: () => {
+        cookie.value = 'accepted'
+      }
+    }, {
+      label: 'Opt out',
+      color: 'neutral',
+      variant: 'ghost'
+    }]
+  })
+})
+</script>
+
+<template>
+  <UDashboardGroup unit="rem">
+    <UDashboardSidebar
+      id="default"
+      v-model:open="open"
+      collapsible
+      resizable
+      class="bg-elevated/25"
+      :ui="{ footer: 'lg:border-t lg:border-default' }"
+    >
+      <template #header="{ collapsed }">
+        <TeamsMenu :collapsed="collapsed" />
+      </template>
+
+      <template #default="{ collapsed }">
+        <UDashboardSearchButton :collapsed="collapsed" class="bg-transparent ring-default" />
+
+        <UNavigationMenu
+          :collapsed="collapsed"
+          :items="links[0]"
+          orientation="vertical"
+          tooltip
+          popover
+        />
+
+        <UNavigationMenu
+          :collapsed="collapsed"
+          :items="links[1]"
+          orientation="vertical"
+          tooltip
+          class="mt-auto"
+        />
+      </template>
+
+      <template #footer="{ collapsed }">
+        <UserMenu :collapsed="collapsed" />
+      </template>
+    </UDashboardSidebar>
+
+    <UDashboardSearch :groups="groups" />
+
+    <slot />
+
+    <NotificationsSlideover />
+  </UDashboardGroup>
+</template>

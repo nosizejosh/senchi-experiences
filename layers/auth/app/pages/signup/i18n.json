@@ -1,0 +1,140 @@
+{
+  "en": {
+    "signUp": {
+      "pageTitle": "Sign up",
+      "title": "Create your account",
+      "or": "Or",
+      "form": {
+        "name": {
+          "label": "Name",
+          "placeholder": "Your Name",
+          "error": "Name must be at least {min} characters"
+        },
+        "email": {
+          "label": "Email",
+          "placeholder": "Email Address",
+          "error": "Invalid email address"
+        },
+        "password": {
+          "label": "Password",
+          "placeholder": "Password",
+          "error": "Password must be at least {min} characters"
+        },
+        "confirmPassword": {
+          "label": "Confirm Password",
+          "placeholder": "Confirm Password",
+          "error": "Passwords don't match"
+        },
+        "companyName": {
+          "label": "Company Name",
+          "placeholder": "Your Company",
+          "error": "Company name must be at least {min} characters"
+        },
+        "companySlug": {
+          "label": "Company URL",
+          "placeholder": "your-company",
+          "error": "URL must be lowercase letters, numbers, and hyphens only",
+          "taken": "This URL is already taken",
+          "available": "Available!",
+          "checking": "Checking..."
+        }
+      },
+      "submit": "Create Account",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in here",
+      "sendEmailSuccess": "Verification email has been sent. Please verify your email address to continue."
+    }
+  },
+  "fr": {
+    "signUp": {
+      "pageTitle": "S'inscrire",
+      "title": "Créer votre compte",
+      "or": "Ou",
+      "form": {
+        "name": {
+          "label": "Nom",
+          "placeholder": "Votre nom",
+          "error": "Le nom doit contenir au moins {min} caractères"
+        },
+        "email": {
+          "label": "Email",
+          "placeholder": "Adresse email",
+          "error": "Adresse email invalide"
+        },
+        "password": {
+          "label": "Mot de passe",
+          "placeholder": "Mot de passe",
+          "error": "Le mot de passe doit contenir au moins {min} caractères"
+        },
+        "confirmPassword": {
+          "label": "Confirmer le mot de passe",
+          "placeholder": "Confirmer le mot de passe",
+          "error": "Les mots de passe ne correspondent pas"
+        },
+        "companyName": {
+          "label": "Nom de l'entreprise",
+          "placeholder": "Votre entreprise",
+          "error": "Le nom de l'entreprise doit contenir au moins {min} caractères"
+        },
+        "companySlug": {
+          "label": "URL de l'entreprise",
+          "placeholder": "votre-entreprise",
+          "error": "L'URL doit contenir uniquement des lettres minuscules, des chiffres et des tirets",
+          "taken": "Cette URL est déjà prise",
+          "available": "Disponible !",
+          "checking": "Vérification..."
+        }
+      },
+      "submit": "Créer un compte",
+      "haveAccount": "Vous avez déjà un compte ?",
+      "signIn": "Connectez-vous ici",
+      "sendEmailSuccess": "L'email de vérification a été envoyé. Veuillez vérifier votre adresse email pour continuer."
+    }
+  },
+  "es": {
+    "signUp": {
+      "pageTitle": "Registrarse",
+      "title": "Crear tu cuenta",
+      "or": "O",
+      "form": {
+        "name": {
+          "label": "Nombre",
+          "placeholder": "Tu nombre",
+          "error": "El nombre debe tener al menos {min} caracteres"
+        },
+        "email": {
+          "label": "Correo electrónico",
+          "placeholder": "Dirección de correo",
+          "error": "Dirección de correo inválida"
+        },
+        "password": {
+          "label": "Contraseña",
+          "placeholder": "Contraseña",
+          "error": "La contraseña debe tener al menos {min} caracteres"
+        },
+        "confirmPassword": {
+          "label": "Confirmar contraseña",
+          "placeholder": "Confirmar contraseña",
+          "error": "Las contraseñas no coinciden"
+        },
+        "companyName": {
+          "label": "Nombre de la empresa",
+          "placeholder": "Tu empresa",
+          "error": "El nombre de la empresa debe tener al menos {min} caracteres"
+        },
+        "companySlug": {
+          "label": "URL de la empresa",
+          "placeholder": "tu-empresa",
+          "error": "La URL debe contener solo letras minúsculas, números y guiones",
+          "taken": "Esta URL ya está en uso",
+          "available": "¡Disponible!",
+          "checking": "Verificando..."
+        }
+      },
+      "submit": "Crear cuenta",
+      "haveAccount": "¿Ya tienes una cuenta?",
+      "signIn": "Inicia sesión aquí",
+      "sendEmailSuccess": "Se ha enviado el correo de verificación. Por favor verifica tu correo electrónico para continuar."
+    }
+  }
+}

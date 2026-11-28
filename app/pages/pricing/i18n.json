@@ -1,0 +1,311 @@
+{
+  "en": {
+    "global": {
+      "appName": "NuxtLayersStarter"
+    },
+    "pricing": {
+      "title": "Simple, transparent pricing",
+      "subtitle": "Choose the plan that's right for you. All plans include a 14-day free trial.",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "save": "Save {percent}%",
+      "mostPopular": "Most Popular",
+      "perMonth": "/month",
+      "billedMonthly": "billed monthly",
+      "billedAnnually": "billed annually",
+      "custom": "Custom",
+      "free": "Free",
+      "enterprise": {
+        "description": "For large organizations"
+      },
+      "forever": "forever",
+      "comparePlans": "Compare plans",
+      "comparePlansSubtitle": "See which plan is right for your needs",
+      "faq": {
+        "title": "Frequently asked questions",
+        "subtitle": "Everything you need to know about our pricing"
+      },
+      "cta": {
+        "getStarted": "Get Started",
+        "startTrial": "Start Free Trial",
+        "contactSales": "Contact Sales",
+        "signIn": "Sign In"
+      },
+      "ctaSection": {
+        "title": "Ready to get started?",
+        "subtitle": "Start your 14-day free trial today. No credit card required."
+      },
+      "features": {
+        "projects": "Projects",
+        "teamMembers": "Team members",
+        "storage": "Storage",
+        "apiRequests": "API requests",
+        "dashboard": "Dashboard",
+        "apiAccess": "API access",
+        "customDomain": "Custom domain",
+        "advancedAnalytics": "Advanced analytics",
+        "auditLog": "Audit log",
+        "whiteLabelBranding": "White-label branding",
+        "ssoIntegration": "SSO integration",
+        "customSecurityReview": "Custom security review",
+        "slaGuarantee": "SLA guarantee",
+        "emailSupport": "Email support",
+        "prioritySupport": "Priority support",
+        "dedicatedAccountManager": "Dedicated account manager",
+        "phoneSupport": "24/7 phone support",
+        "unlimited": "Unlimited"
+      },
+      "sections": {
+        "usageLimits": "Usage Limits",
+        "features": "Features",
+        "security": "Security",
+        "support": "Support"
+      },
+      "faqs": {
+        "trial": {
+          "question": "Can I try Pro features before committing?",
+          "answer": "Yes! All paid plans come with a 14-day free trial. No credit card required to start. You can explore all Pro features and decide if it's right for you."
+        },
+        "trialEnd": {
+          "question": "What happens when my trial ends?",
+          "answer": "When your trial ends, you'll be automatically moved to the Free plan unless you add a payment method. Your data is safe - you won't lose anything, but some features will be limited."
+        },
+        "changePlans": {
+          "question": "Can I change plans later?",
+          "answer": "Absolutely! You can upgrade or downgrade your plan at any time. When upgrading, you'll get immediate access to new features. When downgrading, changes take effect at the end of your billing period."
+        },
+        "payment": {
+          "question": "What payment methods do you accept?",
+          "answer": "We accept all major credit cards (Visa, MasterCard, American Express) through our secure payment processor. Enterprise customers can also pay via invoice."
+        },
+        "discount": {
+          "question": "Is there a discount for annual billing?",
+          "answer": "Yes! When you choose annual billing, you save 20% compared to monthly billing. That's like getting 2+ months free every year."
+        },
+        "refund": {
+          "question": "What's your refund policy?",
+          "answer": "We offer a 30-day money-back guarantee. If you're not satisfied with your purchase, contact us within 30 days for a full refund, no questions asked."
+        },
+        "specialPricing": {
+          "question": "Do you offer discounts for startups or non-profits?",
+          "answer": "Yes! We offer special pricing for eligible startups, non-profits, and educational institutions. Contact our sales team to learn more about our discount programs."
+        },
+        "cancel": {
+          "question": "How do I cancel my subscription?",
+          "answer": "You can cancel your subscription anytime from your billing settings. Your access continues until the end of your current billing period. No cancellation fees."
+        }
+      },
+      "footer": {
+        "copyright": "© {year} {appName}. All rights reserved.",
+        "privacy": "Privacy Policy",
+        "terms": "Terms of Service"
+      }
+    }
+  },
+  "fr": {
+    "global": {
+      "appName": "NuxtLayersStarter"
+    },
+    "pricing": {
+      "title": "Tarification simple et transparente",
+      "subtitle": "Choisissez le plan qui vous convient. Tous les plans incluent un essai gratuit de 14 jours.",
+      "monthly": "Mensuel",
+      "yearly": "Annuel",
+      "save": "Économisez {percent}%",
+      "mostPopular": "Le plus populaire",
+      "perMonth": "/mois",
+      "billedMonthly": "facturé mensuellement",
+      "billedAnnually": "facturé annuellement",
+      "custom": "Sur mesure",
+      "free": "Gratuit",
+      "enterprise": {
+        "description": "Pour les grandes organisations"
+      },
+      "forever": "pour toujours",
+      "comparePlans": "Comparer les plans",
+      "comparePlansSubtitle": "Découvrez quel plan correspond à vos besoins",
+      "faq": {
+        "title": "Questions fréquemment posées",
+        "subtitle": "Tout ce que vous devez savoir sur nos tarifs"
+      },
+      "cta": {
+        "getStarted": "Commencer",
+        "startTrial": "Essai gratuit",
+        "contactSales": "Contacter les ventes",
+        "signIn": "Se connecter"
+      },
+      "ctaSection": {
+        "title": "Prêt à commencer ?",
+        "subtitle": "Commencez votre essai gratuit de 14 jours. Aucune carte de crédit requise."
+      },
+      "features": {
+        "projects": "Projets",
+        "teamMembers": "Membres de l'équipe",
+        "storage": "Stockage",
+        "apiRequests": "Requêtes API",
+        "dashboard": "Tableau de bord",
+        "apiAccess": "Accès API",
+        "customDomain": "Domaine personnalisé",
+        "advancedAnalytics": "Analytiques avancées",
+        "auditLog": "Journal d'audit",
+        "whiteLabelBranding": "Marque blanche",
+        "ssoIntegration": "Intégration SSO",
+        "customSecurityReview": "Audit de sécurité personnalisé",
+        "slaGuarantee": "Garantie SLA",
+        "emailSupport": "Support par email",
+        "prioritySupport": "Support prioritaire",
+        "dedicatedAccountManager": "Gestionnaire de compte dédié",
+        "phoneSupport": "Support téléphonique 24/7",
+        "unlimited": "Illimité"
+      },
+      "sections": {
+        "usageLimits": "Limites d'utilisation",
+        "features": "Fonctionnalités",
+        "security": "Sécurité",
+        "support": "Support"
+      },
+      "faqs": {
+        "trial": {
+          "question": "Puis-je essayer les fonctionnalités Pro avant de m'engager ?",
+          "answer": "Oui ! Tous les plans payants incluent un essai gratuit de 14 jours. Aucune carte de crédit requise pour commencer."
+        },
+        "trialEnd": {
+          "question": "Que se passe-t-il à la fin de mon essai ?",
+          "answer": "À la fin de votre essai, vous serez automatiquement basculé vers le plan Gratuit sauf si vous ajoutez un moyen de paiement."
+        },
+        "changePlans": {
+          "question": "Puis-je changer de plan plus tard ?",
+          "answer": "Absolument ! Vous pouvez passer à un plan supérieur ou inférieur à tout moment."
+        },
+        "payment": {
+          "question": "Quels moyens de paiement acceptez-vous ?",
+          "answer": "Nous acceptons toutes les principales cartes de crédit via notre processeur de paiement sécurisé."
+        },
+        "discount": {
+          "question": "Y a-t-il une réduction pour la facturation annuelle ?",
+          "answer": "Oui ! Avec la facturation annuelle, vous économisez 20% par rapport à la facturation mensuelle."
+        },
+        "refund": {
+          "question": "Quelle est votre politique de remboursement ?",
+          "answer": "Nous offrons une garantie de remboursement de 30 jours."
+        },
+        "specialPricing": {
+          "question": "Offrez-vous des réductions pour les startups ou les associations ?",
+          "answer": "Oui ! Contactez notre équipe commerciale pour en savoir plus."
+        },
+        "cancel": {
+          "question": "Comment puis-je annuler mon abonnement ?",
+          "answer": "Vous pouvez annuler votre abonnement à tout moment depuis vos paramètres de facturation."
+        }
+      },
+      "footer": {
+        "copyright": "© {year} {appName}. Tous droits réservés.",
+        "privacy": "Politique de confidentialité",
+        "terms": "Conditions d'utilisation"
+      }
+    }
+  },
+  "es": {
+    "global": {
+      "appName": "NuxtLayersStarter"
+    },
+    "pricing": {
+      "title": "Precios simples y transparentes",
+      "subtitle": "Elige el plan adecuado para ti. Todos los planes incluyen una prueba gratuita de 14 días.",
+      "monthly": "Mensual",
+      "yearly": "Anual",
+      "save": "Ahorra {percent}%",
+      "mostPopular": "Más popular",
+      "perMonth": "/mes",
+      "billedMonthly": "facturado mensualmente",
+      "billedAnnually": "facturado anualmente",
+      "custom": "Personalizado",
+      "free": "Gratis",
+      "enterprise": {
+        "description": "Para grandes organizaciones"
+      },
+      "forever": "para siempre",
+      "comparePlans": "Comparar planes",
+      "comparePlansSubtitle": "Descubre qué plan se adapta a tus necesidades",
+      "faq": {
+        "title": "Preguntas frecuentes",
+        "subtitle": "Todo lo que necesitas saber sobre nuestros precios"
+      },
+      "cta": {
+        "getStarted": "Comenzar",
+        "startTrial": "Prueba gratuita",
+        "contactSales": "Contactar ventas",
+        "signIn": "Iniciar sesión"
+      },
+      "ctaSection": {
+        "title": "¿Listo para empezar?",
+        "subtitle": "Comienza tu prueba gratuita de 14 días. No se requiere tarjeta de crédito."
+      },
+      "features": {
+        "projects": "Proyectos",
+        "teamMembers": "Miembros del equipo",
+        "storage": "Almacenamiento",
+        "apiRequests": "Solicitudes API",
+        "dashboard": "Panel de control",
+        "apiAccess": "Acceso API",
+        "customDomain": "Dominio personalizado",
+        "advancedAnalytics": "Analíticas avanzadas",
+        "auditLog": "Registro de auditoría",
+        "whiteLabelBranding": "Marca blanca",
+        "ssoIntegration": "Integración SSO",
+        "customSecurityReview": "Revisión de seguridad personalizada",
+        "slaGuarantee": "Garantía SLA",
+        "emailSupport": "Soporte por email",
+        "prioritySupport": "Soporte prioritario",
+        "dedicatedAccountManager": "Gestor de cuenta dedicado",
+        "phoneSupport": "Soporte telefónico 24/7",
+        "unlimited": "Ilimitado"
+      },
+      "sections": {
+        "usageLimits": "Límites de uso",
+        "features": "Características",
+        "security": "Seguridad",
+        "support": "Soporte"
+      },
+      "faqs": {
+        "trial": {
+          "question": "¿Puedo probar las funciones Pro antes de comprometerme?",
+          "answer": "¡Sí! Todos los planes de pago incluyen una prueba gratuita de 14 días."
+        },
+        "trialEnd": {
+          "question": "¿Qué pasa cuando termina mi prueba?",
+          "answer": "Cuando termine tu prueba, pasarás automáticamente al plan Gratuito a menos que agregues un método de pago."
+        },
+        "changePlans": {
+          "question": "¿Puedo cambiar de plan más tarde?",
+          "answer": "¡Por supuesto! Puedes actualizar o degradar tu plan en cualquier momento."
+        },
+        "payment": {
+          "question": "¿Qué métodos de pago aceptan?",
+          "answer": "Aceptamos todas las principales tarjetas de crédito a través de nuestro procesador de pagos seguro."
+        },
+        "discount": {
+          "question": "¿Hay descuento por facturación anual?",
+          "answer": "¡Sí! Con la facturación anual, ahorras un 20% en comparación con la facturación mensual."
+        },
+        "refund": {
+          "question": "¿Cuál es su política de reembolso?",
+          "answer": "Ofrecemos una garantía de devolución de dinero de 30 días."
+        },
+        "specialPricing": {
+          "question": "¿Ofrecen descuentos para startups u organizaciones sin fines de lucro?",
+          "answer": "¡Sí! Contacta a nuestro equipo de ventas para más información."
+        },
+        "cancel": {
+          "question": "¿Cómo cancelo mi suscripción?",
+          "answer": "Puedes cancelar tu suscripción en cualquier momento desde la configuración de facturación."
+        }
+      },
+      "footer": {
+        "copyright": "© {year} {appName}. Todos los derechos reservados.",
+        "privacy": "Política de privacidad",
+        "terms": "Términos de servicio"
+      }
+    }
+  }
+}

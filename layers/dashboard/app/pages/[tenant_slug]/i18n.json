@@ -1,0 +1,38 @@
+{
+  "en": {
+    "home": {
+      "title": "Home",
+      "newMail": "New mail",
+      "newCustomer": "New customer",
+      "notifications": "You have {count} unread notifications",
+      "period": {
+        "daily": "Daily",
+        "weekly": "Weekly"
+      }
+    }
+  },
+  "fr": {
+    "home": {
+      "title": "Accueil",
+      "newMail": "Nouveau message",
+      "newCustomer": "Nouveau client",
+      "notifications": "Vous avez {count} notifications non lues",
+      "period": {
+        "daily": "Quotidien",
+        "weekly": "Hebdomadaire"
+      }
+    }
+  },
+  "es": {
+    "home": {
+      "title": "Inicio",
+      "newMail": "Nuevo correo",
+      "newCustomer": "Nuevo cliente",
+      "notifications": "Tienes {count} notificaciones sin leer",
+      "period": {
+        "daily": "Diario",
+        "weekly": "Semanal"
+      }
+    }
+  }
+}

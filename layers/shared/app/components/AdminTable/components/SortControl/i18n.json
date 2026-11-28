@@ -1,0 +1,26 @@
+{
+  "en": {
+    "sortControl": {
+      "sort": "Sort",
+      "addSort": "Add sort",
+      "resetSorting": "Reset sorting",
+      "asc": "Asc",
+      "desc": "Desc",
+      "sortBy": "Sort By",
+      "noSorting": "No sorting applied",
+      "addSortingHint": "Add sorting to organize your rows."
+    }
+  },
+  "fr": {
+    "sortControl": {
+      "sort": "Trier",
+      "addSort": "Ajouter un tri",
+      "resetSorting": "Réinitialiser le tri",
+      "asc": "Ascendant",
+      "desc": "Descendant",
+      "sortBy": "Trier par",
+      "noSorting": "Aucun tri appliqué",
+      "addSortingHint": "Ajoutez un tri pour organiser vos lignes."
+    }
+  }
+}

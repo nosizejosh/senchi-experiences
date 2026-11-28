@@ -1,0 +1,23 @@
+{
+  "en": {
+    "403": {
+      "title": "Access Denied",
+      "message": "Sorry, you don't have permission to access this page.",
+      "back": "Back to home"
+    }
+  },
+  "fr": {
+    "403": {
+      "title": "Accès Refusé",
+      "message": "Désolé, vous n'avez pas la permission d'accéder à cette page.",
+      "back": "Retour à l'accueil"
+    }
+  },
+  "es": {
+    "403": {
+      "title": "Acceso Denegado",
+      "message": "Lo sentimos, no tiene permiso para acceder a esta página.",
+      "back": "Volver al inicio"
+    }
+  }
+}

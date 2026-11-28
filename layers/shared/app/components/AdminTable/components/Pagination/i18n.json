@@ -1,0 +1,18 @@
+{
+  "en": {
+    "pagination": {
+      "rowsPerPage": "Rows per page",
+      "pageOf": "Page {page} of {totalPage}",
+      "selectedRows": "{selected} / {total} row(s) selected",
+      "totalRows": "Total row(s): {total}"
+    }
+  },
+  "fr": {
+    "pagination": {
+      "rowsPerPage": "Lignes par page",
+      "pageOf": "Page {page} sur {totalPage}",
+      "selectedRows": "{selected} / {total} ligne(s) sélectionnée(s)",
+      "totalRows": "Total: {total} ligne(s)"
+    }
+  }
+}

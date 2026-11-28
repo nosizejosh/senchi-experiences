@@ -1,0 +1,306 @@
+{
+  "en": {
+    "system": {
+      "title": "System Maintenance",
+      "auditLog": "Audit Log",
+      "dbStats": "Database Stats",
+      "users": "Users",
+      "subscriptions": "Subscriptions",
+      "migration": "Migration"
+    },
+    "auditLog": {
+      "title": "Audit Log",
+      "category": "Category",
+      "action": "Action",
+      "targetType": "Target Type",
+      "targetId": "Target ID",
+      "ipAddress": "IP Address",
+      "userAgent": "User Agent",
+      "details": "Details",
+      "categories": {
+        "auth": "Auth",
+        "email": "Email",
+        "payment": "Payment",
+        "file": "File",
+        "infra": "Infra"
+      },
+      "status": {
+        "success": "Success",
+        "failure": "Failure",
+        "pending": "Pending"
+      }
+    },
+    "global": {
+      "page": {
+        "name": "Name",
+        "status": "Status",
+        "createdAt": "Created At",
+        "actions": "Actions",
+        "all": "All",
+        "cancel": "Cancel",
+        "create": "Create",
+        "delete": "Delete"
+      }
+    },
+    "dbStats": {
+      "title": "Database Statistics",
+      "activeBackends": "Active Backends",
+      "transactions": "Transactions",
+      "commits": "Commits",
+      "rollbacks": "Rollbacks",
+      "tuples": "Tuple Operations",
+      "inserted": "Inserted",
+      "updated": "Updated",
+      "deleted": "Deleted",
+      "cacheHitRatio": "Cache Hit Ratio",
+      "tempFiles": "Temp Files",
+      "conflicts": "Conflicts",
+      "deadlocks": "Deadlocks"
+    },
+    "subscription": {
+      "title": "Subscription Management",
+      "plan": "Plan",
+      "customerId": "Customer ID",
+      "status": {
+        "incomplete": "Incomplete",
+        "incompleteExpired": "Incomplete Expired",
+        "trialing": "Trial",
+        "active": "Active",
+        "paused": "Paused",
+        "canceled": "Canceled",
+        "pastDue": "Past Due",
+        "unpaid": "Unpaid"
+      },
+      "period": "Billing Period",
+      "seats": "Seats"
+    },
+    "userMgmt": {
+      "title": "User Management",
+      "columns": {
+        "avatar": "Avatar",
+        "email": "Email",
+        "role": "Role"
+      },
+      "status": {
+        "banned": "Banned",
+        "verified": "Verified",
+        "unverified": "Unverified"
+      },
+      "actions": {
+        "createUser": "Create User",
+        "ban": "Ban",
+        "unban": "Unban"
+      },
+      "roles": {
+        "user": "User",
+        "admin": "Administrator",
+        "sysAdmin": "System Administrator"
+      },
+      "toast": {
+        "roleUpdated": "Role updated successfully",
+        "roleUpdateFailed": "Failed to update role",
+        "userDeleted": "User deleted successfully",
+        "deleteFailed": "Failed to delete user",
+        "unknownError": "An unknown error occurred"
+      }
+    },
+    "accessControl": {
+      "title": "Access Control",
+      "subtitle": "This application uses two separate role systems. Understanding both is key to managing access correctly.",
+      "systemLevel": "System Level (Application)",
+      "systemLevelDesc": "Controls access to System Maintenance and administrative features. Managed via the Better Auth admin plugin. Applies globally across all organizations.",
+      "orgLevel": "Organization Level (Tenant)",
+      "orgLevelDesc": "Controls what members can do within their organization — e.g. invite members, manage billing, view audit logs. Set per-organization by the org owner.",
+      "appAdmins": "Application Administrators",
+      "appAdminsDesc": "Users with the system admin role can access System Maintenance, manage all users, and perform platform-level operations. Grant this role with care.",
+      "grantAdmin": "Grant Admin",
+      "revokeAdmin": "Revoke Admin",
+      "adminGranted": "Admin role granted",
+      "adminRevoked": "Admin role revoked",
+      "systemRole": "System Role",
+      "orgPermissions": "Organization Permission Reference",
+      "orgPermissionsDesc": "Reference matrix showing what each org-level role can do. This is defined in code and applies to all organizations on this platform."
+    },
+    "migration": {
+      "title": "Data Migration",
+      "description": "Manage various data migration operations for system maintenance and data integrity.",
+      "operations": "Available Operations",
+      "paymentCustomers": {
+        "title": "Payment Customers Management",
+        "description": "Ensure all users have corresponding payment provider customer records. This operation will create missing Stripe and Polar customer records for existing users.",
+        "summary": "Execution Summary",
+        "totalUsers": "Total Users",
+        "stripeSuccess": "Stripe Success",
+        "stripeError": "Stripe Errors",
+        "polarSuccess": "Polar Success",
+        "polarError": "Polar Errors",
+        "stripeResults": "Stripe Results",
+        "polarResults": "Polar Results",
+        "status": {
+          "success": "Success",
+          "error": "Error"
+        }
+      },
+      "common": {
+        "execute": "Execute",
+        "executing": "Executing...",
+        "completed": "Completed",
+        "failed": "Failed",
+        "noResults": "No results to display",
+        "backToOperations": "Back to Operations"
+      }
+    }
+  },
+  "fr": {
+    "system": {
+      "title": "Maintenance Système",
+      "auditLog": "Journal d'Audit",
+      "dbStats": "Stats Base de Données",
+      "users": "Utilisateurs",
+      "subscriptions": "Abonnements",
+      "migration": "Migration"
+    },
+    "auditLog": {
+      "title": "Journal d'Audit",
+      "category": "Catégorie",
+      "action": "Action",
+      "targetType": "Type de Cible",
+      "targetId": "ID Cible",
+      "ipAddress": "Adresse IP",
+      "userAgent": "Agent Utilisateur",
+      "details": "Détails",
+      "categories": {
+        "auth": "Auth",
+        "email": "Email",
+        "payment": "Paiement",
+        "file": "Fichier",
+        "infra": "Infra"
+      },
+      "status": {
+        "success": "Succès",
+        "failure": "Échec",
+        "pending": "En attente"
+      }
+    },
+    "global": {
+      "page": {
+        "name": "Nom",
+        "status": "Statut",
+        "createdAt": "Créé le",
+        "actions": "Actions",
+        "all": "Tous",
+        "cancel": "Annuler",
+        "create": "Créer",
+        "delete": "Supprimer"
+      }
+    },
+    "dbStats": {
+      "title": "Statistiques Base de Données",
+      "activeBackends": "Backends Actifs",
+      "transactions": "Transactions",
+      "commits": "Commits",
+      "rollbacks": "Rollbacks",
+      "tuples": "Opérations Tuple",
+      "inserted": "Insérés",
+      "updated": "Mis à jour",
+      "deleted": "Supprimés",
+      "cacheHitRatio": "Taux de Cache",
+      "tempFiles": "Fichiers Temp",
+      "conflicts": "Conflits",
+      "deadlocks": "Deadlocks"
+    },
+    "subscription": {
+      "title": "Gestion des abonnements",
+      "plan": "Plan",
+      "customerId": "ID Client",
+      "status": {
+        "incomplete": "Incomplet",
+        "incompleteExpired": "Incomplet expiré",
+        "trialing": "Essai",
+        "active": "Actif",
+        "paused": "En pause",
+        "canceled": "Annulé",
+        "pastDue": "En retard",
+        "unpaid": "Non payé"
+      },
+      "period": "Période de facturation",
+      "seats": "Sièges"
+    },
+    "userMgmt": {
+      "title": "Gestion des utilisateurs",
+      "columns": {
+        "avatar": "Avatar",
+        "email": "Email",
+        "role": "Rôle"
+      },
+      "status": {
+        "banned": "Banni",
+        "verified": "Vérifié",
+        "unverified": "Non vérifié"
+      },
+      "actions": {
+        "createUser": "Créer un utilisateur",
+        "ban": "Bannir",
+        "unban": "Débannir"
+      },
+      "roles": {
+        "user": "Utilisateur",
+        "admin": "Administrateur",
+        "sysAdmin": "Administrateur Système"
+      },
+      "toast": {
+        "roleUpdated": "Rôle mis à jour avec succès",
+        "roleUpdateFailed": "Échec de la mise à jour du rôle",
+        "userDeleted": "Utilisateur supprimé avec succès",
+        "deleteFailed": "Échec de la suppression de l'utilisateur",
+        "unknownError": "Une erreur inconnue s'est produite"
+      }
+    },
+    "accessControl": {
+      "title": "Contrôle d'accès",
+      "subtitle": "Cette application utilise deux systèmes de rôles distincts.",
+      "systemLevel": "Niveau Système (Application)",
+      "systemLevelDesc": "Contrôle l'accès à la Maintenance Système. Géré via le plugin admin Better Auth. S'applique globalement.",
+      "orgLevel": "Niveau Organisation (Tenant)",
+      "orgLevelDesc": "Contrôle ce que les membres peuvent faire dans leur organisation.",
+      "appAdmins": "Administrateurs de l'Application",
+      "appAdminsDesc": "Les utilisateurs avec le rôle admin système peuvent accéder à la Maintenance Système.",
+      "grantAdmin": "Accorder Admin",
+      "revokeAdmin": "Révoquer Admin",
+      "adminGranted": "Rôle admin accordé",
+      "adminRevoked": "Rôle admin révoqué",
+      "systemRole": "Rôle Système",
+      "orgPermissions": "Référence des Permissions d'Organisation",
+      "orgPermissionsDesc": "Matrice de référence des permissions par rôle d'organisation."
+    },
+    "migration": {
+      "title": "Migration de Données",
+      "description": "Gérer diverses opérations de migration de données pour la maintenance du système et l'intégrité des données.",
+      "operations": "Opérations Disponibles",
+      "paymentCustomers": {
+        "title": "Gestion des Clients de Paiement",
+        "description": "Assurez-vous que tous les utilisateurs ont des enregistrements de clients correspondants chez les fournisseurs de paiement. Cette opération créera les enregistrements clients Stripe et Polar manquants pour les utilisateurs existants.",
+        "summary": "Résumé d'Exécution",
+        "totalUsers": "Total des Utilisateurs",
+        "stripeSuccess": "Stripe Succès",
+        "stripeError": "Erreurs Stripe",
+        "polarSuccess": "Polar Succès",
+        "polarError": "Erreurs Polar",
+        "stripeResults": "Résultats Stripe",
+        "polarResults": "Résultats Polar",
+        "status": {
+          "success": "Succès",
+          "error": "Erreur"
+        }
+      },
+      "common": {
+        "execute": "Exécuter",
+        "executing": "En cours d'exécution...",
+        "completed": "Terminé",
+        "failed": "Échoué",
+        "noResults": "Aucun résultat à afficher",
+        "backToOperations": "Retour aux Opérations"
+      }
+    }
+  }
+}

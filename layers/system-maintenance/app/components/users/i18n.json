@@ -1,0 +1,128 @@
+{
+  "en": {
+    "userMgmt": {
+      "title": "User Management",
+      "columns": {
+        "avatar": "Avatar",
+        "email": "Email",
+        "role": "Role"
+      },
+      "status": {
+        "banned": "Banned",
+        "verified": "Verified",
+        "unverified": "Unverified"
+      },
+      "actions": {
+        "createUser": "Create User",
+        "ban": "Ban",
+        "unban": "Unban"
+      },
+      "form": {
+        "email": "Email",
+        "password": "Password",
+        "role": "Role"
+      },
+      "validation": {
+        "nameMin": "Name must be at least {n} characters",
+        "emailInvalid": "Invalid email address",
+        "passwordMin": "Password must be at least {n} characters"
+      },
+      "roles": {
+        "user": "User",
+        "admin": "Administrator"
+      },
+      "modals": {
+        "createUser": "Create New User",
+        "createSuccess": "User created successfully",
+        "createError": "Failed to create user",
+        "ban": {
+          "title": "Ban User",
+          "reason": "Ban Reason",
+          "reasonPlaceholder": "Enter reason for banning user",
+          "period": "Ban Period",
+          "periods": {
+            "permanent": "Permanent",
+            "1_day": "1 Day",
+            "7_days": "7 Days",
+            "30_days": "30 Days"
+          },
+          "submit": "Ban User"
+        }
+      }
+    },
+    "global": {
+      "page": {
+        "name": "Name",
+        "status": "Status",
+        "createdAt": "Created At",
+        "actions": "Actions",
+        "cancel": "Cancel",
+        "create": "Create",
+        "delete": "Delete"
+      }
+    }
+  },
+  "fr": {
+    "userMgmt": {
+      "title": "Gestion des utilisateurs",
+      "columns": {
+        "avatar": "Avatar",
+        "email": "Email",
+        "role": "Rôle"
+      },
+      "status": {
+        "banned": "Banni",
+        "verified": "Vérifié",
+        "unverified": "Non vérifié"
+      },
+      "actions": {
+        "createUser": "Créer un utilisateur",
+        "ban": "Bannir",
+        "unban": "Débannir"
+      },
+      "form": {
+        "email": "Email",
+        "password": "Mot de passe",
+        "role": "Rôle"
+      },
+      "validation": {
+        "nameMin": "Le nom doit contenir au moins {n} caractères",
+        "emailInvalid": "Adresse e-mail invalide",
+        "passwordMin": "Le mot de passe doit contenir au moins {n} caractères"
+      },
+      "roles": {
+        "user": "Utilisateur",
+        "admin": "Administrateur"
+      },
+      "modals": {
+        "createUser": "Créer un nouvel utilisateur",
+        "createSuccess": "Utilisateur créé avec succès",
+        "createError": "Échec de la création de l'utilisateur",
+        "ban": {
+          "title": "Bannir l'utilisateur",
+          "reason": "Raison du bannissement",
+          "reasonPlaceholder": "Entrez la raison du bannissement",
+          "period": "Période de bannissement",
+          "periods": {
+            "permanent": "Permanent",
+            "1_day": "1 jour",
+            "7_days": "7 jours",
+            "30_days": "30 jours"
+          },
+          "submit": "Bannir l'utilisateur"
+        }
+      }
+    },
+    "global": {
+      "page": {
+        "name": "Nom",
+        "status": "Statut",
+        "createdAt": "Créé le",
+        "actions": "Actions",
+        "cancel": "Annuler",
+        "create": "Créer",
+        "delete": "Supprimer"
+      }
+    }
+  }
+}

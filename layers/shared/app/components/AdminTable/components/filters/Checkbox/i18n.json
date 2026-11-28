@@ -1,0 +1,12 @@
+{
+  "en": {
+    "checkboxFilter": {
+      "nSelected": "{n} selected"
+    }
+  },
+  "fr": {
+    "checkboxFilter": {
+      "nSelected": "{n} sélectionné(s)"
+    }
+  }
+}

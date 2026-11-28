@@ -1,0 +1,54 @@
+{
+  "en": {
+    "fileManager": {
+      "title": "Files",
+      "filename": "Filename",
+      "size": "Size",
+      "type": "Type",
+      "uploadedBy": "Uploaded By",
+      "uploadedAt": "Uploaded At",
+      "preview": "Preview",
+      "images": "Images",
+      "videos": "Videos",
+      "audios": "Audios",
+      "applications": "Applications",
+      "texts": "Texts",
+      "documents": "Documents",
+      "others": "Others",
+      "upload": "Upload Files",
+      "uploading": "Uploading...",
+      "download": "Download",
+      "deleteSuccess": "File deleted successfully",
+      "deleteError": "Failed to delete file",
+      "selectedFiles": "Selected Files",
+      "uploadedFiles": "Uploaded Files",
+      "uploadSuccess": "File uploaded successfully"
+    }
+  },
+  "fr": {
+    "fileManager": {
+      "title": "Fichiers",
+      "filename": "Nom du fichier",
+      "size": "Taille",
+      "type": "Type",
+      "uploadedBy": "Téléchargé par",
+      "uploadedAt": "Téléchargé le",
+      "preview": "Aperçu",
+      "images": "Images",
+      "videos": "Vidéos",
+      "audios": "Audio",
+      "applications": "Applications",
+      "texts": "Textes",
+      "documents": "Documents",
+      "others": "Autres",
+      "upload": "Télécharger des fichiers",
+      "uploading": "Téléchargement en cours...",
+      "download": "Télécharger",
+      "deleteSuccess": "Fichier supprimé avec succès",
+      "deleteError": "Échec de la suppression du fichier",
+      "selectedFiles": "Fichiers sélectionnés",
+      "uploadedFiles": "Fichiers téléchargés",
+      "uploadSuccess": "Fichier téléchargé avec succès"
+    }
+  }
+}

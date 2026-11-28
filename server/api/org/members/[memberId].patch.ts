@@ -1,0 +1,100 @@
+/**
+ * Update Member Role API
+ * 
+ * Updates a member's role in the current active organization.
+ * Requires owner role to change roles.
+ */
+
+import { getAuthSession } from '../../../utils/auth'
+import { checkOrgPermission } from '../../../utils/orgHelpers'
+import { useDB } from '../../../utils/db'
+import { member } from '../../../database/schema'
+import { eq, and } from 'drizzle-orm'
+
+export default defineEventHandler(async (event) => {
+  const session = await getAuthSession(event)
+  
+  if (!session?.user) {
+    throw createError({
+      statusCode: 401,
+      statusMessage: 'Unauthorized'
+    })
+  }
+  
+  const activeOrgId = (session.session as { activeOrganizationId?: string })?.activeOrganizationId
+  
+  if (!activeOrgId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'No active organization'
+    })
+  }
+  
+  const memberId = getRouterParam(event, 'memberId')
+  
+  if (!memberId) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Member ID is required'
+    })
+  }
+  
+  const body = await readBody(event)
+  const { role } = body
+  
+  if (!role || !['member', 'admin', 'owner'].includes(role)) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'Invalid role. Must be member, admin, or owner'
+    })
+  }
+  
+  await checkOrgPermission(event, { member: ['update'] })
+
+  const db = await useDB(event)
+  // Get the target member
+  const targetMember = await db
+    .select({ id: member.id, role: member.role, userId: member.userId })
+    .from(member)
+    .where(and(
+      eq(member.id, memberId),
+      eq(member.organizationId, activeOrgId)
+    ))
+    .limit(1)
+  
+  if (!targetMember.length) {
+    throw createError({
+      statusCode: 404,
+      statusMessage: 'Member not found'
+    })
+  }
+  
+  // If demoting an owner, check there's at least one other owner
+  if (targetMember[0].role === 'owner' && role !== 'owner') {
+    const ownerCount = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(
+        eq(member.organizationId, activeOrgId),
+        eq(member.role, 'owner')
+      ))
+    
+    if (ownerCount.length <= 1) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Cannot demote the last owner. Promote another member first.'
+      })
+    }
+  }
+  
+  // Update the role
+  await db
+    .update(member)
+    .set({ role })
+    .where(eq(member.id, memberId))
+  
+  return {
+    success: true,
+    message: 'Member role updated successfully'
+  }
+})

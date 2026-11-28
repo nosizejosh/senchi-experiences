@@ -1,0 +1,176 @@
+import type { Hyperdrive } from '@cloudflare/workers-types'
+import Redis from 'ioredis'
+import pg from 'pg'
+import { Resend } from 'resend'
+import { logAuditEvent } from './auditLogger'
+import { runtimeConfig } from './runtimeConfig'
+
+/**
+ * In-memory cache fallback for development environments.
+ */
+const memoryCache = new Map<string, { value: string, expires?: number }>()
+const memGet = (key: string) => {
+  const entry = memoryCache.get(key)
+  if (!entry)
+    return null
+  if (entry.expires && Date.now() > entry.expires) {
+    memoryCache.delete(key)
+    return null
+  }
+  return entry.value
+}
+const memSet = (key: string, value: string, ttl?: number) => {
+  memoryCache.set(key, { value, expires: ttl ? Date.now() + ttl * 1000 : undefined })
+}
+const memDel = (key: string) => memoryCache.delete(key)
+
+const getDatabaseUrl = () => {
+  // @ts-expect-error globalThis.__env__ is not defined
+  const hyperdrive = (process.env.HYPERDRIVE || globalThis.__env__?.HYPERDRIVE || globalThis.HYPERDRIVE) as Hyperdrive | undefined
+  if (runtimeConfig.preset == 'node-server') {
+    return runtimeConfig.databaseUrl
+  } else {
+    return hyperdrive?.connectionString || runtimeConfig.databaseUrl
+  }
+}
+
+const createPgPool = () => new pg.Pool({
+  connectionString: getDatabaseUrl(),
+  max: 90,
+  idleTimeoutMillis: 30000
+})
+
+let pgPool: pg.Pool
+
+export const getPgPool = () => {
+  if (runtimeConfig.preset == 'node-server') {
+    if (!pgPool) {
+      pgPool = createPgPool()
+    }
+    return pgPool
+  } else {
+    return createPgPool()
+  }
+}
+
+/**
+ * Cache Client with graceful fallback chain.
+ * Fallback: Redis -> hubKV -> In-memory
+ */
+let redisClient: Redis | undefined
+let redisClientErrorCount = 0
+let redisDisabled = false
+
+const getRedisClient = () => {
+  if (redisDisabled) {
+    return undefined
+  }
+  if (redisClient) {
+    return redisClient
+  }
+  if (runtimeConfig.preset === 'node-server' && runtimeConfig.redisUrl) {
+    redisClient = new Redis(runtimeConfig.redisUrl)
+    redisClient.on('error', (err) => {
+      if (err.message?.includes('ECONNREFUSED')) {
+        console.warn('[Redis] Connection refused, disabling Redis and using fallback')
+        redisDisabled = true
+        redisClient?.disconnect()
+        redisClient = undefined
+      }
+    })
+    return redisClient
+  }
+  return undefined
+}
+
+export const cacheClient = {
+  get: async (key: string) => {
+    const client = getRedisClient()
+    if (client) {
+      try {
+        const value = await client.get(key)
+        return value
+      } catch (error) {
+        redisClientErrorCount += 1
+        console.warn('[cacheClient] Redis GET failed, falling back', { key, error, redisClientErrorCount })
+        await logAuditEvent({
+          category: 'infra',
+          action: 'redis_get_failed',
+          targetType: 'cache_key',
+          targetId: key,
+          status: 'failure',
+          details: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+
+    if (typeof hubKV !== 'undefined') {
+      const value = await hubKV().get(key)
+      return value ? JSON.stringify(value) : null
+    }
+    return memGet(key)
+  },
+  set: async (key: string, value: string, ttl: number | undefined) => {
+    const client = getRedisClient()
+    const stringValue = typeof value === 'string' ? value : JSON.stringify(value)
+    if (client) {
+      try {
+        if (ttl) {
+          await client.set(key, stringValue, 'EX', ttl)
+        } else {
+          await client.set(key, stringValue)
+        }
+        return
+      } catch (error) {
+        redisClientErrorCount += 1
+        console.warn('[cacheClient] Redis SET failed, falling back', { key, ttl, error, redisClientErrorCount })
+        await logAuditEvent({
+          category: 'infra',
+          action: 'redis_set_failed',
+          targetType: 'cache_key',
+          targetId: key,
+          status: 'failure',
+          details: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+
+    if (typeof hubKV !== 'undefined') {
+      if (ttl) {
+        await hubKV().set(key, stringValue, { ttl })
+      } else {
+        await hubKV().set(key, stringValue)
+      }
+    } else {
+      memSet(key, stringValue, ttl)
+    }
+  },
+  delete: async (key: string) => {
+    const client = getRedisClient()
+    if (client) {
+      try {
+        await client.del(key)
+        return
+      } catch (error) {
+        redisClientErrorCount += 1
+        console.warn('[cacheClient] Redis DEL failed, falling back', { key, error, redisClientErrorCount })
+        await logAuditEvent({
+          category: 'infra',
+          action: 'redis_del_failed',
+          targetType: 'cache_key',
+          targetId: key,
+          status: 'failure',
+          details: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+
+    if (typeof hubKV !== 'undefined') {
+      await hubKV().del(key)
+    } else {
+      memDel(key)
+    }
+  }
+}
+
+export const resendInstance = new Resend(runtimeConfig.resendApiKey)

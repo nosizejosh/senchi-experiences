@@ -1,0 +1,59 @@
+{
+  "en": {
+    "profile": {
+      "back": "Back",
+      "anonymousUser": "Anonymous User",
+      "role": "Role",
+      "emailVerified": "Email Verified",
+      "verified": "Verified",
+      "notVerified": "Not Verified",
+      "created": "Created",
+      "lastUpdated": "Last Updated",
+      "sessionInfo": "Session Information",
+      "ipAddress": "IP Address",
+      "expires": "Expires",
+      "userAgent": "User Agent",
+      "connectedAccounts": "Connected Accounts",
+      "linkedGithub": "Linked with GitHub",
+      "linkGithub": "Link account with GitHub"
+    }
+  },
+  "fr": {
+    "profile": {
+      "back": "Retour",
+      "anonymousUser": "Utilisateur Anonyme",
+      "role": "Rôle",
+      "emailVerified": "Email Vérifié",
+      "verified": "Vérifié",
+      "notVerified": "Non Vérifié",
+      "created": "Créé le",
+      "lastUpdated": "Dernière mise à jour",
+      "sessionInfo": "Informations de Session",
+      "ipAddress": "Adresse IP",
+      "expires": "Expire le",
+      "userAgent": "Agent Utilisateur",
+      "connectedAccounts": "Comptes Connectés",
+      "linkedGithub": "Lié à GitHub",
+      "linkGithub": "Lier le compte avec GitHub"
+    }
+  },
+  "es": {
+    "profile": {
+      "back": "Volver",
+      "anonymousUser": "Usuario Anónimo",
+      "role": "Rol",
+      "emailVerified": "Email Verificado",
+      "verified": "Verificado",
+      "notVerified": "No Verificado",
+      "created": "Creado",
+      "lastUpdated": "Última Actualización",
+      "sessionInfo": "Información de Sesión",
+      "ipAddress": "Dirección IP",
+      "expires": "Expira",
+      "userAgent": "Agente de Usuario",
+      "connectedAccounts": "Cuentas Conectadas",
+      "linkedGithub": "Vinculado con GitHub",
+      "linkGithub": "Vincular cuenta con GitHub"
+    }
+  }
+}

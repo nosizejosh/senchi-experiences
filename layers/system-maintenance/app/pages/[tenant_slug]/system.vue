@@ -1,0 +1,64 @@
+<i18n src="./system/i18n.json"></i18n>
+
+<script setup lang="ts">
+import type { NavigationMenuItem } from '@nuxt/ui'
+
+const { t } = useI18n()
+const route = useRoute()
+const tenantSlug = route.params.tenant_slug
+const { user } = useAuth()
+
+// Guard: only system admins (user.role = 'sys-admin') may access System Maintenance
+onMounted(() => {
+  if ((user.value as any)?.role !== 'sys-admin') {
+    navigateTo(`/${tenantSlug}`)
+  }
+})
+
+const links = computed<NavigationMenuItem[][]>(() => [[{
+  label: t('system.auditLog'),
+  icon: 'i-lucide-scroll-text',
+  to: `/${tenantSlug}/system`,
+  exact: true
+}, {
+  label: t('system.dbStats'),
+  icon: 'i-lucide-database',
+  to: `/${tenantSlug}/system/db-stats`
+}, {
+  label: t('system.users'),
+  icon: 'i-lucide-users',
+  to: `/${tenantSlug}/system/users`
+}, {
+  label: t('system.subscriptions'),
+  icon: 'i-lucide-credit-card',
+  to: `/${tenantSlug}/system/subscriptions`
+}, {
+  label: t('system.accessControl'),
+  icon: 'i-lucide-shield-check',
+  to: `/${tenantSlug}/system/access-control`
+}, {
+  label: t('system.migration'),
+  icon: 'i-lucide-database-backup',
+  to: `/${tenantSlug}/system/migration`
+}]])
+</script>
+
+<template>
+  <UDashboardPanel id="system-maintenance" :ui="{ body: 'flex-1 overflow-hidden' }">
+    <template #header>
+      <UDashboardNavbar :title="t('system.title')">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+      </UDashboardNavbar>
+
+      <UDashboardToolbar>
+        <UNavigationMenu :items="links" highlight class="-mx-1 flex-1" />
+      </UDashboardToolbar>
+    </template>
+
+    <template #body>
+      <NuxtPage />
+    </template>
+  </UDashboardPanel>
+</template>

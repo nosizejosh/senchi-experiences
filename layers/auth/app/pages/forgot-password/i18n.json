@@ -1,0 +1,44 @@
+{
+  "en": {
+    "forgotPassword": {
+      "title": "Reset Password",
+      "description": "Enter your email address and we'll send you instructions to reset your password.",
+      "email": "Email",
+      "emailPlaceholder": "Enter your email address",
+      "submit": "Send Instructions",
+      "backToSignIn": "Back to Sign In",
+      "success": "Reset instructions have been sent to your email",
+      "errors": {
+        "invalidEmail": "Invalid email address"
+      }
+    }
+  },
+  "fr": {
+    "forgotPassword": {
+      "title": "Réinitialiser le mot de passe",
+      "description": "Saisissez votre adresse e-mail et nous vous enverrons les instructions pour réinitialiser votre mot de passe.",
+      "email": "E-mail",
+      "emailPlaceholder": "Saisissez votre adresse e-mail",
+      "submit": "Envoyer les instructions",
+      "backToSignIn": "Retour à la connexion",
+      "success": "Les instructions de réinitialisation ont été envoyées à votre e-mail",
+      "errors": {
+        "invalidEmail": "Adresse e-mail invalide"
+      }
+    }
+  },
+  "es": {
+    "forgotPassword": {
+      "title": "Restablecer contraseña",
+      "description": "Ingresa tu dirección de correo electrónico y te enviaremos instrucciones para restablecer tu contraseña.",
+      "email": "Correo electrónico",
+      "emailPlaceholder": "Ingresa tu correo electrónico",
+      "submit": "Enviar instrucciones",
+      "backToSignIn": "Volver a iniciar sesión",
+      "success": "Las instrucciones de restablecimiento han sido enviadas a tu correo",
+      "errors": {
+        "invalidEmail": "Dirección de correo inválida"
+      }
+    }
+  }
+}
