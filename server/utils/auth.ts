@@ -4,6 +4,7 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin, jwt, openAPI, organization } from 'better-auth/plugins'
+import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
@@ -47,6 +48,12 @@ export const createBetterAuth = () => betterAuth({
     }
   },
   secondaryStorage: cacheClient,
+  // With secondaryStorage set, sessions otherwise live only in the cache,
+  // which is in-memory without Redis: every redeploy signed everyone out.
+  // Keep them in Postgres too; the cache is a read-through in front (D22).
+  session: {
+    storeSessionInDatabase: true
+  },
   // Better-Auth 1.7 counts rate limits in secondaryStorage when one is set,
   // and that requires an atomic increment() our cache client doesn't have:
   // every /api/auth call failed with 500 (D21). One Railway instance, so
@@ -276,7 +283,13 @@ export const createBetterAuth = () => betterAuth({
   },
   plugins: [
     ...(runtimeConfig.public.appEnv === 'development' ? [openAPI()] : []),
-    admin(),
+    // Bootstrap gives operators role 'sys-admin' (D17); the plugin trusts
+    // only 'admin' unless told otherwise (D22)
+    admin({
+      ac: defaultAc,
+      roles: { 'sys-admin': adminAc, 'admin': adminAc, 'user': userAc },
+      adminRoles: ['sys-admin', 'admin']
+    }),
     organization({
       ac,
       roles,
