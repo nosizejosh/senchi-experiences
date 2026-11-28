@@ -1,6 +1,5 @@
 import {
   boolean,
-  integer,
   pgTable,
   text,
   timestamp,
@@ -21,9 +20,7 @@ export const user = pgTable('user', {
   role: text('role'),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
-  banExpires: timestamp('ban_expires'),
-  stripeCustomerId: text('stripe_customer_id'),
-  polarCustomerId: text('polar_customer_id')
+  banExpires: timestamp('ban_expires')
 })
 
 export const account = pgTable('account', {
@@ -58,20 +55,6 @@ export const verification = pgTable('verification', {
     .notNull()
 })
 
-export const subscription = pgTable('subscription', {
-  id: uuid('id').primaryKey(),
-  plan: text('plan').notNull(),
-  referenceId: text('reference_id').notNull(),
-  stripeCustomerId: text('stripe_customer_id'),
-  stripeSubscriptionId: text('stripe_subscription_id'),
-  status: text('status').default('incomplete'),
-  periodStart: timestamp('period_start'),
-  periodEnd: timestamp('period_end'),
-  trialStart: timestamp('trial_start'),
-  trialEnd: timestamp('trial_end'),
-  cancelAtPeriodEnd: boolean('cancel_at_period_end').default(false),
-  seats: integer('seats')
-})
 
 export const jwks = pgTable('jwks', {
   id: text('id').primaryKey(),

@@ -1,0 +1,177 @@
+/**
+ * Paystack API client for Senchi Experiences.
+ *
+ * Senchi is a collect-only product: initialize checkout → guest pays on Paystack →
+ * webhook confirms payment. Transfers/payouts are intentionally disabled.
+ *
+ * All amounts are in pesewas (Ghana cedis × 100) and must be positive integers.
+ */
+
+export interface InitializeCheckoutParams {
+  /** Amount in pesewas — Ghana cedis × 100, must be a positive integer. */
+  amountPesewas: number
+  email: string
+  /** Format: <booking-code>-<attempt-number>, e.g. SNCH-ABC1-1 */
+  reference: string
+  bookingCode: string
+  name?: string
+  callbackUrl?: string
+}
+
+export interface InitializeCheckoutResult {
+  authorizationUrl: string
+  accessCode: string
+  reference: string
+}
+
+export interface VerifyTransactionResult {
+  status: 'success' | 'failed' | 'abandoned' | 'pending'
+  /** Amount in pesewas */
+  amount: number
+  currency: string
+  reference: string
+  transactionId: number
+  paidAt: string | null
+  channel: string
+  metadata: Record<string, unknown>
+}
+
+export interface CreateRefundResult {
+  id: number
+  transactionId: number
+  /** Amount in pesewas */
+  amount: number
+  currency: string
+  status: string
+}
+
+/** Initialise a Paystack hosted checkout session. */
+export async function initializeCheckout(
+  params: InitializeCheckoutParams,
+  secretKey: string
+): Promise<InitializeCheckoutResult> {
+  if (!Number.isInteger(params.amountPesewas) || params.amountPesewas <= 0) {
+    throw new Error('amountPesewas must be a positive integer')
+  }
+
+  const body: Record<string, unknown> = {
+    amount: params.amountPesewas,
+    email: params.email,
+    reference: params.reference,
+    currency: 'GHS',
+    channels: ['mobile_money', 'card'],
+    metadata: { booking_code: params.bookingCode }
+  }
+  if (params.name) body.customer = { name: params.name }
+  if (params.callbackUrl) body.callback_url = params.callbackUrl
+
+  const data = await $fetch<{
+    status: boolean
+    message: string
+    data: { authorization_url: string; access_code: string; reference: string }
+  }>('https://api.paystack.co/transaction/initialize', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
+    body
+  })
+
+  if (!data.status) throw new Error(data.message ?? 'Paystack initialize failed')
+
+  return {
+    authorizationUrl: data.data.authorization_url,
+    accessCode: data.data.access_code,
+    reference: data.data.reference
+  }
+}
+
+/** Verify a Paystack transaction by reference. */
+export async function verifyTransaction(
+  reference: string,
+  secretKey: string
+): Promise<VerifyTransactionResult> {
+  const data = await $fetch<{
+    status: boolean
+    message: string
+    data: {
+      status: string
+      amount: number
+      currency: string
+      reference: string
+      id: number
+      paid_at: string | null
+      channel: string
+      metadata: Record<string, unknown>
+    }
+  }>(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${secretKey}` }
+  })
+
+  if (!data.status) throw new Error(data.message ?? 'Paystack verify failed')
+
+  return {
+    status: data.data.status as VerifyTransactionResult['status'],
+    amount: data.data.amount,
+    currency: data.data.currency,
+    reference: data.data.reference,
+    transactionId: data.data.id,
+    paidAt: data.data.paid_at,
+    channel: data.data.channel,
+    metadata: data.data.metadata ?? {}
+  }
+}
+
+/**
+ * Create a Paystack refund.
+ * @param amountPesewas Partial refund amount in pesewas; omit for a full refund.
+ */
+export async function createRefund(
+  transactionId: number,
+  secretKey: string,
+  amountPesewas?: number
+): Promise<CreateRefundResult> {
+  if (amountPesewas !== undefined && (!Number.isInteger(amountPesewas) || amountPesewas <= 0)) {
+    throw new Error('amountPesewas must be a positive integer')
+  }
+
+  const body: Record<string, unknown> = { transaction: transactionId }
+  if (amountPesewas !== undefined) body.amount = amountPesewas
+
+  const data = await $fetch<{
+    status: boolean
+    message: string
+    data: {
+      id: number
+      transaction: { id: number } | number
+      amount: number
+      currency: string
+      status: string
+    }
+  }>('https://api.paystack.co/refund', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
+    body
+  })
+
+  if (!data.status) throw new Error(data.message ?? 'Paystack refund failed')
+
+  const txId = typeof data.data.transaction === 'number'
+    ? data.data.transaction
+    : data.data.transaction.id
+
+  return {
+    id: data.data.id,
+    transactionId: txId,
+    amount: data.data.amount,
+    currency: data.data.currency,
+    status: data.data.status
+  }
+}
+
+/**
+ * Transfers/payouts are not enabled for Senchi Experiences.
+ * Senchi is a collect-only product; this method exists only to satisfy the
+ * GatewayAdapter interface should it be used in a shared context.
+ */
+export async function createTransfer(): Promise<never> {
+  throw new Error('Paystack transfers are not enabled for Senchi Experiences')
+}

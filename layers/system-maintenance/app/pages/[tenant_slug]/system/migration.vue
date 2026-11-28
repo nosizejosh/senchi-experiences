@@ -16,16 +16,7 @@ const isLoading = ref(false)
 const result = ref<any>(null)
 const error = ref<string | null>(null)
 
-const operations = computed<MigrationOperation[]>(() => [
-  {
-    id: 'payment-customers',
-    title: t('migration.paymentCustomers.title'),
-    description: t('migration.paymentCustomers.description'),
-    icon: 'i-lucide-credit-card',
-    color: 'primary',
-    endpoint: '/api/admin/maintenance/ensure-payment-customers'
-  }
-])
+const operations = computed<MigrationOperation[]>(() => [])
 
 const selectOperation = (operationId: string) => {
   currentOperation.value = operationId

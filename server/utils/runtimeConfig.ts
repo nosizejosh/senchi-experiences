@@ -6,17 +6,6 @@ let runtimeConfigInstance: NitroRuntimeConfig
 export const generateRuntimeConfig = () => ({
   preset: process.env.NUXT_NITRO_PRESET,
   betterAuthSecret: process.env.NUXT_BETTER_AUTH_SECRET,
-  // Stripe
-  stripeSecretKey: process.env.NUXT_STRIPE_SECRET_KEY,
-  stripeWebhookSecret: process.env.NUXT_STRIPE_WEBHOOK_SECRET,
-  stripePriceIdProMonth: process.env.NUXT_STRIPE_PRICE_ID_PRO_MONTH,
-  stripePriceIdProYear: process.env.NUXT_STRIPE_PRICE_ID_PRO_YEAR,
-  // Polar
-  polarServer: process.env.NUXT_POLAR_SERVER,
-  polarAccessToken: process.env.NUXT_POLAR_ACCESS_TOKEN,
-  polarWebhookSecret: process.env.NUXT_POLAR_WEBHOOK_SECRET,
-  polarProductIdProMonth: process.env.NUXT_POLAR_PRODUCT_ID_PRO_MONTH,
-  polarProductIdProYear: process.env.NUXT_POLAR_PRODUCT_ID_PRO_YEAR,
   // Resend
   resendApiKey: process.env.NUXT_RESEND_API_KEY,
   // Github
@@ -25,6 +14,9 @@ export const generateRuntimeConfig = () => ({
   // Google
   googleClientId: process.env.NUXT_GOOGLE_CLIENT_ID,
   googleClientSecret: process.env.NUXT_GOOGLE_CLIENT_SECRET,
+  // Paystack
+  paystackSecretKey: process.env.NUXT_PAYSTACK_SECRET_KEY,
+  paystackWebhookSigningSecret: process.env.NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET,
   // DB
   redisUrl: process.env.NUXT_REDIS_URL,
   databaseUrl: process.env.NUXT_DATABASE_URL,
@@ -66,14 +58,6 @@ export const generateRuntimeConfig = () => ({
     appRepo: process.env.NUXT_APP_REPO,
     appNotifyEmail: process.env.NUXT_APP_NOTIFY_EMAIL,
     appContactEmail: process.env.NUXT_APP_CONTACT_EMAIL,
-    
-    // Multi-provider payment configuration
-    paymentProviders: process.env.NUXT_PAYMENT_PROVIDERS?.split(',').map(p => p.trim()) as ('stripe' | 'polar')[] || [process.env.NUXT_PAYMENT || 'stripe'] as ('stripe' | 'polar')[],
-    defaultPaymentProvider: (process.env.NUXT_DEFAULT_PAYMENT_PROVIDER || process.env.NUXT_PAYMENT || 'stripe') as 'stripe' | 'polar',
-    fallbackPaymentProviders: process.env.NUXT_FALLBACK_PAYMENT_PROVIDERS?.split(',').map(p => p.trim()) as ('stripe' | 'polar')[] || [],
-    
-    // Backward compatibility
-    payment: process.env.NUXT_PAYMENT || 'stripe',
     
     auth: {
       redirectUserTo: '/',

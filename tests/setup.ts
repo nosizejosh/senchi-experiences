@@ -4,10 +4,6 @@ import { vi } from 'vitest'
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({
     public: {
-      paymentProviders: ['stripe', 'polar'],
-      defaultPaymentProvider: 'polar',
-      fallbackPaymentProviders: ['stripe'],
-      payment: 'polar',
       appName: 'Test App',
       appEnv: 'test'
     }
@@ -44,18 +40,6 @@ vi.mock('better-auth/types', () => ({
     createdAt: new Date(),
     updatedAt: new Date()
   }
-}))
-
-// Mock provider manager
-vi.mock('#layers/shared/app/providers', () => ({
-  getProviderManager: vi.fn(() => ({
-    hasConfiguredProviders: () => true,
-    validateSubscription: vi.fn(),
-    getConfigurationStatus: () => ({
-      stripe: { configured: true, displayName: 'Stripe' },
-      polar: { configured: true, displayName: 'Polar' }
-    })
-  }))
 }))
 
 // Mock server utils

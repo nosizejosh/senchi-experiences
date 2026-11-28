@@ -3,7 +3,6 @@
 <script setup lang="ts">
 interface Subscription {
   id: string
-  stripeCustomerId: string
   plan: string
   status: string
   periodStart: string | null
@@ -37,10 +36,6 @@ const columns: AdminTableColumn<Subscription>[] = [
   {
     accessorKey: 'id',
     header: 'ID'
-  },
-  {
-    accessorKey: 'stripeCustomerId',
-    header: t('subscription.customerId')
   },
   {
     accessorKey: 'plan',

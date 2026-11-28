@@ -55,10 +55,6 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   icon: 'i-lucide-user',
   to: `/${tenantSlug.value}/profile`
 }, {
-  label: t('user.billing'),
-  icon: 'i-lucide-credit-card',
-  to: `/${tenantSlug.value}/billing`
-}, {
   label: t('user.settings'),
   icon: 'i-lucide-settings',
   to: `/${tenantSlug.value}/settings`

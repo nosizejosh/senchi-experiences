@@ -7,9 +7,4 @@ export type User = BetterAuthUser & {
   banReason: string | null
   banned: string | null
   banExpires: string | null
-  stripeCustomerId: string | null
-  polarCustomerId: string | null
-  // Future providers can be added here
-  // paddleCustomerId?: string | null
-  // lemonCustomerId?: string | null
 }

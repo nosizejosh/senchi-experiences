@@ -79,32 +79,6 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }]
-}, {
-  label: t('nav.billing'),
-  to: `/${tenantSlug.value}/billing`,
-  icon: 'i-lucide-credit-card',
-  defaultOpen: true,
-  type: 'trigger',
-  children: [{
-    label: 'Overview',
-    to: `/${tenantSlug.value}/billing`,
-    exact: true,
-    onSelect: () => {
-      open.value = false
-    }
-  }, {
-    label: 'Invoices',
-    to: `/${tenantSlug.value}/billing/invoices`,
-    onSelect: () => {
-      open.value = false
-    }
-  }, {
-    label: 'Usage',
-    to: `/${tenantSlug.value}/billing/usage`,
-    onSelect: () => {
-      open.value = false
-    }
-  }]
 },
   ...(canViewSystem.value ? [{
     label: t('system.title'),

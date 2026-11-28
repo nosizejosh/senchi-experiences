@@ -4,7 +4,7 @@
  * Prevents duplicate webhook processing by tracking processed events.
  * 
  * This is a comprehensive webhook tracking system that can be used for:
- * - Payment webhooks (Stripe, Polar)
+ * - Payment webhooks (Paystack)
  * - Email service webhooks (Resend, SendGrid)
  * - Any external service that sends webhooks
  * 
@@ -17,7 +17,7 @@ import { processedWebhook } from '../database/schema'
 import { useDB } from './db'
 
 /** Supported webhook providers */
-export type WebhookProvider = 'stripe' | 'polar' | 'resend' | 'github' | 'custom'
+export type WebhookProvider = 'paystack' | 'resend' | 'github' | 'custom'
 
 /**
  * Check if a webhook event has already been processed

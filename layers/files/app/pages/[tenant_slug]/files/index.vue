@@ -2,7 +2,6 @@
 
 <script setup lang="ts">
 import { UBadge, UIcon } from '#components'
-import FileUploadModal from '../../components/files/FileUploadModal.vue'
 
 definePageMeta({
   layout: 'admin'

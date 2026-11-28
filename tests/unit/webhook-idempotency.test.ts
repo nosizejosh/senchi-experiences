@@ -41,7 +41,7 @@ describe('Webhook Idempotency', () => {
       mockUseDB.mockResolvedValue(mockDb)
 
       const { isWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      const result = await isWebhookProcessed('evt_123', 'stripe')
+      const result = await isWebhookProcessed('evt_123', 'paystack')
 
       expect(result).toBe(false)
     })
@@ -51,12 +51,12 @@ describe('Webhook Idempotency', () => {
         select: vi.fn().mockReturnThis(),
         from: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue([{ eventId: 'evt_123', provider: 'stripe' }])
+        limit: vi.fn().mockResolvedValue([{ eventId: 'evt_123', provider: 'paystack' }])
       }
       mockUseDB.mockResolvedValue(mockDb)
 
       const { isWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      const result = await isWebhookProcessed('evt_123', 'stripe')
+      const result = await isWebhookProcessed('evt_123', 'paystack')
 
       expect(result).toBe(true)
     })
@@ -71,14 +71,14 @@ describe('Webhook Idempotency', () => {
       mockUseDB.mockResolvedValue(mockDb)
 
       const { markWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      await markWebhookProcessed('evt_123', 'stripe', 'customer.subscription.created', { test: true })
+      await markWebhookProcessed('evt_123', 'paystack', 'charge.success', { test: true })
 
       expect(mockDb.insert).toHaveBeenCalled()
       expect(mockDb.values).toHaveBeenCalledWith(
         expect.objectContaining({
           eventId: 'evt_123',
-          provider: 'stripe',
-          eventType: 'customer.subscription.created'
+          provider: 'paystack',
+          eventType: 'charge.success'
         })
       )
     })
@@ -91,7 +91,7 @@ describe('Webhook Idempotency', () => {
       mockUseDB.mockResolvedValue(mockDb)
 
       const { markWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      await markWebhookProcessed('evt_123', 'polar', 'subscription.created', { customerId: 'cus_123' })
+      await markWebhookProcessed('evt_123', 'paystack', 'refund.processed', { customerId: 'cus_123' })
 
       expect(mockDb.values).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -114,7 +114,7 @@ describe('Webhook Idempotency', () => {
       const handler = vi.fn()
 
       const { processWebhookIdempotent } = await import('../../server/utils/webhookIdempotency')
-      const result = await processWebhookIdempotent('evt_123', 'stripe', 'test.event', handler)
+      const result = await processWebhookIdempotent('evt_123', 'paystack', 'test.event', handler)
 
       expect(result.processed).toBe(false)
       expect(result.skipped).toBe(true)
@@ -135,7 +135,7 @@ describe('Webhook Idempotency', () => {
       const handler = vi.fn().mockResolvedValue(undefined)
 
       const { processWebhookIdempotent } = await import('../../server/utils/webhookIdempotency')
-      const result = await processWebhookIdempotent('evt_456', 'stripe', 'test.event', handler)
+      const result = await processWebhookIdempotent('evt_456', 'paystack', 'test.event', handler)
 
       expect(result.processed).toBe(true)
       expect(result.skipped).toBe(false)
@@ -157,7 +157,7 @@ describe('Webhook Idempotency', () => {
       const { processWebhookIdempotent } = await import('../../server/utils/webhookIdempotency')
 
       await expect(
-        processWebhookIdempotent('evt_789', 'stripe', 'test.event', handler)
+        processWebhookIdempotent('evt_789', 'paystack', 'test.event', handler)
       ).rejects.toThrow('Handler failed')
     })
 
@@ -177,7 +177,7 @@ describe('Webhook Idempotency', () => {
       const { processWebhookIdempotent } = await import('../../server/utils/webhookIdempotency')
 
       try {
-        await processWebhookIdempotent('evt_789', 'stripe', 'test.event', handler)
+        await processWebhookIdempotent('evt_789', 'paystack', 'test.event', handler)
       } catch {
         // Expected to throw
       }
@@ -188,7 +188,7 @@ describe('Webhook Idempotency', () => {
   })
 
   describe('Provider Support', () => {
-    it('should work with Stripe provider', async () => {
+    it('should work with paystack provider', async () => {
       const mockDb = {
         select: vi.fn().mockReturnThis(),
         from: vi.fn().mockReturnThis(),
@@ -198,12 +198,12 @@ describe('Webhook Idempotency', () => {
       mockUseDB.mockResolvedValue(mockDb)
 
       const { isWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      await isWebhookProcessed('evt_stripe_123', 'stripe')
+      await isWebhookProcessed('evt_paystack_123', 'paystack')
 
       expect(mockDb.where).toHaveBeenCalled()
     })
 
-    it('should work with Polar provider', async () => {
+    it('should work with resend provider', async () => {
       const mockDb = {
         select: vi.fn().mockReturnThis(),
         from: vi.fn().mockReturnThis(),
@@ -213,7 +213,7 @@ describe('Webhook Idempotency', () => {
       mockUseDB.mockResolvedValue(mockDb)
 
       const { isWebhookProcessed } = await import('../../server/utils/webhookIdempotency')
-      await isWebhookProcessed('evt_polar_123', 'polar')
+      await isWebhookProcessed('evt_resend_123', 'resend')
 
       expect(mockDb.where).toHaveBeenCalled()
     })

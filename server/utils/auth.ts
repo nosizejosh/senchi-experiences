@@ -10,9 +10,7 @@ import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
-import { setupPolar } from './polar'
 import { runtimeConfig } from './runtimeConfig'
-import { setupStripe } from './stripe'
 
 console.log(`Base URL is ${runtimeConfig.public.baseURL}`)
 
@@ -35,23 +33,6 @@ export const createBetterAuth = () => betterAuth({
       generateId: () => {
         return uuidv7()
       }
-    }
-  },
-  user: {
-    additionalFields: {
-      stripeCustomerId: {
-        type: 'string',
-        required: false,
-        defaultValue: null
-      },
-      polarCustomerId: {
-        type: 'string',
-        required: false,
-        defaultValue: null
-      }
-      // Future providers can be added here
-      // paddleCustomerId: { type: 'string', required: false, defaultValue: null }
-      // lemonCustomerId: { type: 'string', required: false, defaultValue: null }
     }
   },
   secondaryStorage: cacheClient,
@@ -206,53 +187,6 @@ export const createBetterAuth = () => betterAuth({
             }
           }
 
-          // Assign plan to the organization (or user if no org created)
-          // Billing is org-based, so plan should be assigned to org ID
-          try {
-            const { assignPlanToUser } = await import('#layers/billing/server/utils/subscriptionManager')
-            const { getDefaultPlan, isValidPlan, getEffectiveTrialDays } = await import('#layers/billing/server/utils/plans')
-            const { areTrialsEnabled } = await import('#layers/billing/server/utils/trialConfig')
-            
-            // Check for pre-selected plan from signup request body
-            const selectedPlan = ctx?.body?.selectedPlan as string | undefined
-            let planToAssign: string
-            
-            if (selectedPlan && isValidPlan(selectedPlan)) {
-              planToAssign = selectedPlan
-              console.log(`[databaseHooks] Using pre-selected plan "${planToAssign}"`)
-            } else {
-              planToAssign = getDefaultPlan()
-              console.log(`[databaseHooks] Using default plan "${planToAssign}"`)
-            }
-            
-            // Assign plan to organization if created, otherwise to user
-            const referenceId = orgId || user.id
-            
-            // Check if this plan should start with a trial
-            const trialDays = getEffectiveTrialDays(planToAssign)
-            const shouldStartTrial = areTrialsEnabled() && trialDays > 0
-            
-            if (shouldStartTrial) {
-              // Start with trial
-              const now = new Date()
-              const trialEnd = new Date(now)
-              trialEnd.setDate(trialEnd.getDate() + trialDays)
-              
-              await assignPlanToUser(referenceId, planToAssign, {
-                status: 'trialing',
-                trialStart: now,
-                trialEnd: trialEnd
-              })
-              console.log(`[databaseHooks] Started ${trialDays}-day trial for plan "${planToAssign}" on ${orgId ? 'organization' : 'user'} ${referenceId}`)
-            } else {
-              // No trial, assign as active
-              await assignPlanToUser(referenceId, planToAssign)
-              console.log(`[databaseHooks] Assigned plan "${planToAssign}" to ${orgId ? 'organization' : 'user'} ${referenceId}`)
-            }
-          } catch (error) {
-            // Log error but don't fail user creation
-            console.error('[databaseHooks] Failed to assign plan on user creation:', error)
-          }
         }
       }
     }
@@ -318,8 +252,6 @@ export const createBetterAuth = () => betterAuth({
             userAgent,
             status: 'success'
           })
-          // Plan assignment is now handled by databaseHooks.user.create.after
-          // which runs immediately when user is created, even before email verification
         }
       }
     })
@@ -361,8 +293,6 @@ export const createBetterAuth = () => betterAuth({
         })
       }
     }),
-    setupStripe(),
-    setupPolar()
   ]
 })
 

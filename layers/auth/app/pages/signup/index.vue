@@ -32,44 +32,6 @@ const redirectTo = computed(() => {
   return localePath(redirect || '/')
 })
 
-// Pre-selected plan from marketing site (Flow 2)
-const selectedPlan = computed(() => route.query.plan as string | undefined)
-const planValidation = ref<{ valid: boolean; error?: string; planDisplayName?: string } | null>(null)
-const planValidating = ref(false)
-
-// Validate plan parameter on mount
-onMounted(async () => {
-  if (selectedPlan.value) {
-    planValidating.value = true
-    try {
-      const result = await $fetch('/api/billing/validate-plan', {
-        query: { plan: selectedPlan.value }
-      }) as { valid: boolean; error?: string; plan?: { displayName: string }; validPlans?: string[] }
-      
-      if (result.valid) {
-        planValidation.value = { 
-          valid: true, 
-          planDisplayName: result.plan?.displayName 
-        }
-      } else {
-        planValidation.value = { 
-          valid: false, 
-          error: `Invalid plan "${selectedPlan.value}". Valid plans: ${result.validPlans?.join(', ')}` 
-        }
-        toast.add({
-          title: 'Invalid Plan',
-          description: planValidation.value.error,
-          color: 'error'
-        })
-      }
-    } catch {
-      planValidation.value = { valid: false, error: 'Failed to validate plan' }
-    } finally {
-      planValidating.value = false
-    }
-  }
-})
-
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const MAX_SLUG_LENGTH = 20
 
@@ -246,16 +208,6 @@ async function onSubmit(event: any) {
   if (loading.value)
     return
   
-  // Block submission if plan parameter is invalid
-  if (selectedPlan.value && planValidation.value && !planValidation.value.valid) {
-    toast.add({
-      title: 'Invalid Plan',
-      description: planValidation.value.error || 'Please use a valid plan URL',
-      color: 'error'
-    })
-    return
-  }
-  
   // Block if email is already registered
   if (emailStatus.value === 'taken') {
     toast.add({
@@ -281,9 +233,6 @@ async function onSubmit(event: any) {
     name: event.data.name,
     email: event.data.email,
     password: event.data.password,
-    // Only pass selectedPlan if it's valid (Flow 2: Pre-Selected Plan)
-    ...(selectedPlan.value && planValidation.value?.valid && { selectedPlan: selectedPlan.value }),
-    // Pass company data to databaseHooks for organization creation
     companyName: event.data.companyName,
     companySlug: event.data.companySlug
   })
@@ -330,29 +279,6 @@ async function onSubmit(event: any) {
       </template>
 
       <div class="space-y-4">
-        <!-- Plan validation banner -->
-        <div v-if="selectedPlan && planValidation" class="rounded-lg p-3" :class="planValidation.valid ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'">
-          <div class="flex items-center gap-2">
-            <UIcon 
-              :name="planValidation.valid ? 'i-lucide-check-circle' : 'i-lucide-x-circle'" 
-              :class="planValidation.valid ? 'text-green-600' : 'text-red-600'"
-              class="h-5 w-5 flex-shrink-0"
-            />
-            <span v-if="planValidation.valid" class="text-sm text-green-800 dark:text-green-200">
-              Signing up for <strong>{{ planValidation.planDisplayName }}</strong> plan
-            </span>
-            <span v-else class="text-sm text-red-800 dark:text-red-200">
-              {{ planValidation.error }}
-            </span>
-          </div>
-        </div>
-        <div v-else-if="selectedPlan && planValidating" class="rounded-lg p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-          <div class="flex items-center gap-2">
-            <UIcon name="i-lucide-loader-2" class="h-5 w-5 text-gray-500 animate-spin" />
-            <span class="text-sm text-gray-600 dark:text-gray-400">Validating plan...</span>
-          </div>
-        </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <UButton
             color="neutral"
