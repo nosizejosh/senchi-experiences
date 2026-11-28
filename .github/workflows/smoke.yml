@@ -31,7 +31,8 @@ jobs:
           --health-retries 10
 
     env:
-      NODE_ENV: production
+      # NODE_ENV=production is set only when starting the server: at install
+      # time it would make npm skip devDependencies (drizzle-kit)
       NUXT_NITRO_PRESET: node-server
       NUXT_APP_URL: http://localhost:3000
       NUXT_APP_NAME: Senchi Experiences
@@ -71,7 +72,7 @@ jobs:
 
       - name: Start production server
         run: |
-          nohup node .output/server/index.mjs > server.log 2>&1 &
+          NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://localhost:3000/api/health && break
             sleep 2
@@ -117,4 +118,4 @@ jobs:
 
       - name: Server log
         if: always()
-        run: tail -100 server.log
+        run: tail -100 server.log || echo 'no server log (server never started)'
