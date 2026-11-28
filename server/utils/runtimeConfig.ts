@@ -84,3 +84,16 @@ if (typeof useRuntimeConfig !== 'undefined') {
 }
 
 export const runtimeConfig = runtimeConfigInstance
+
+/**
+ * True on a long-running Node server (Railway): share one database pool, one
+ * auth instance and Redis. False only on Cloudflare Workers, where each request
+ * needs its own connections. The starter compared `runtimeConfig.preset` with
+ * 'node-server', but that value is fixed at build time and was empty on
+ * Railway, so every request built a new pool and auth instance and leaked
+ * connections until the server died. See docs/decisions.md D20.
+ */
+export function isNodeServer(): boolean {
+  const preset = String(runtimeConfig?.preset || process.env.NUXT_NITRO_PRESET || process.env.NITRO_PRESET || '')
+  return !preset.startsWith('cloudflare')
+}

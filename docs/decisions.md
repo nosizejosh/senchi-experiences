@@ -96,3 +96,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** The app's Postgres pool defaults to 5 connections (`NUXT_DB_POOL_MAX`), with a 10-second connection timeout and an error handler so a dropped idle connection is logged instead of crashing the server. pg-boss uses its own pool of 2 (`NUXT_PGBOSS_POOL_MAX`). Raise these only together with the Supabase plan's pooler size.
 - **Why:** The starter's pool allowed 90 connections. On staging, a burst of session checks asked Supabase's session pooler for more connections than it gives, requests queued for about 16 seconds, and the process died ("connection closed unexpectedly", then 502 on /signin).
 - **Replaces:** The starter's `max: 90` pool with no error handler.
+
+## 2026-11-28 — D20: One shared database pool and auth instance unless on Cloudflare
+- **Decision:** `isNodeServer()` in `server/utils/runtimeConfig.ts` decides whether to share one Postgres pool, one admin database client, one Better-Auth instance and the Redis client. It returns true unless the preset is a Cloudflare one. It replaces six checks of `runtimeConfig.preset == 'node-server'` in `auth.ts`, `db.ts`, `db-admin.ts` and `drivers.ts`.
+- **Why:** `runtimeConfig.preset` is fixed at build time and was empty on Railway, so every request created a new database pool and a new auth instance and never closed them. Connections piled up in Supabase's session pooler, `get-session` hung for 15 to 20 seconds and the process died (502 on / and /signin), even after the pool limits in D19.
+- **Replaces:** The starter's build-time preset checks.

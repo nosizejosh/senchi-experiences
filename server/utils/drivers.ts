@@ -3,7 +3,7 @@ import Redis from 'ioredis'
 import pg from 'pg'
 import { Resend } from 'resend'
 import { logAuditEvent } from './auditLogger'
-import { runtimeConfig } from './runtimeConfig'
+import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 /**
  * In-memory cache fallback for development environments.
@@ -27,7 +27,7 @@ const memDel = (key: string) => memoryCache.delete(key)
 const getDatabaseUrl = () => {
   // @ts-expect-error globalThis.__env__ is not defined
   const hyperdrive = (process.env.HYPERDRIVE || globalThis.__env__?.HYPERDRIVE || globalThis.HYPERDRIVE) as Hyperdrive | undefined
-  if (runtimeConfig.preset == 'node-server') {
+  if (isNodeServer()) {
     return runtimeConfig.databaseUrl
   } else {
     return hyperdrive?.connectionString || runtimeConfig.databaseUrl
@@ -57,7 +57,7 @@ const createPgPool = () => {
 let pgPool: pg.Pool
 
 export const getPgPool = () => {
-  if (runtimeConfig.preset == 'node-server') {
+  if (isNodeServer()) {
     if (!pgPool) {
       pgPool = createPgPool()
     }
@@ -82,7 +82,7 @@ const getRedisClient = () => {
   if (redisClient) {
     return redisClient
   }
-  if (runtimeConfig.preset === 'node-server' && runtimeConfig.redisUrl) {
+  if (isNodeServer() && runtimeConfig.redisUrl) {
     redisClient = new Redis(runtimeConfig.redisUrl)
     redisClient.on('error', (err) => {
       if (err.message?.includes('ECONNREFUSED')) {

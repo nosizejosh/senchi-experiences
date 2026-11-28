@@ -10,7 +10,7 @@ import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
-import { runtimeConfig } from './runtimeConfig'
+import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 // The app URL is baked into runtime config at build time. Fall back to the
 // environment at start-up so a variable added after the build still applies.
@@ -313,7 +313,7 @@ if (isAuthSchemaCommand) {
 export const auth = _auth!
 
 export const useServerAuth = () => {
-  if (runtimeConfig.preset == 'node-server') {
+  if (isNodeServer()) {
     if (!_auth) {
       _auth = createBetterAuth()
     }

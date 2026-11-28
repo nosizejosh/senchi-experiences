@@ -12,7 +12,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 
 import * as schema from '../database/schema'
 import { getPgPool } from './drivers'
-import { runtimeConfig } from './runtimeConfig'
+import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 const createDB = (dbSchema?: typeof schema) => {
   return drizzle({ client: getPgPool(), schema: dbSchema })
@@ -24,7 +24,7 @@ let db: ReturnType<typeof createDB>
  * Gets a database connection without schema (for basic queries).
  */
 export const getDB = () => {
-  if (runtimeConfig.preset == 'node-server') {
+  if (isNodeServer()) {
     if (!db) {
       db = createDB()
     }
