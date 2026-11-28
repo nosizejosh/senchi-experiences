@@ -24,6 +24,7 @@
     "@iconify-json/simple-icons": "^1.2.63",
     "@nuxt/ui": "^4.13.1",
     "@nuxtjs/i18n": "^10.2.1",
+    "@opentelemetry/api": "^1.10.0",
     "@unovis/ts": "^1.6.2",
     "@unovis/vue": "^1.6.2",
     "@vueuse/nuxt": "^14.1.0",

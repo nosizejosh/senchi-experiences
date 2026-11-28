@@ -3,6 +3,8 @@
  * Used by Railway health checks and uptime monitors.
  * Always returns 200; db/worker fields are informational.
  */
+import { isPgBossRunning } from '../plugins/pgboss'
+
 export default defineEventHandler(async () => {
   const config = useRuntimeConfig()
 
@@ -23,6 +25,6 @@ export default defineEventHandler(async () => {
     ok: true,
     ts: new Date().toISOString(),
     db: dbOk,
-    worker: !!(config.databaseUrl)
+    worker: isPgBossRunning()
   }
 })

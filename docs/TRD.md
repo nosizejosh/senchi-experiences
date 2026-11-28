@@ -219,8 +219,9 @@ PORT=3000
 NUXT_APP_URL=https://<railway-domain>
 NUXT_APP_NAME=Senchi Experiences
 NUXT_APP_REPO=nosizejosh/senchi-experiences
-NUXT_APP_NOTIFY_EMAIL=hello@senchi.com
-NUXT_APP_CONTACT_EMAIL=hello@senchi.com
+# your own email until the brand domain exists (we don't own senchi.com)
+NUXT_APP_NOTIFY_EMAIL=<your-email>
+NUXT_APP_CONTACT_EMAIL=<your-email>
 
 # generate with: openssl rand -hex 32
 NUXT_BETTER_AUTH_SECRET=<32-byte hex>
@@ -229,15 +230,22 @@ NUXT_BETTER_AUTH_SECRET=<32-byte hex>
 NUXT_SUPER_ADMIN_EMAILS=<your-email>
 NUXT_SUPER_ADMIN_INITIAL_PASSWORD=<strong-temp-password>
 
-NUXT_DATABASE_URL=postgresql://postgres:<pw>@db.<project>.supabase.co:5432/postgres
+# Supabase → Connect → Direct → Session pooler (NOT "Direct connection": that is IPv6-only
+# and Railway can't reach it). Format:
+# postgresql://postgres.<project-ref>:<password>@<region>.pooler.supabase.com:5432/postgres
+NUXT_DATABASE_URL=<session pooler URI>
 
-# optional — falls back to in-memory if not set
-NUXT_REDIS_URL=redis://default:<pw>@<host>:6379
+# optional — leave unset in Phase 0 (falls back to in-memory)
+# NUXT_REDIS_URL=
 
 # use test keys for staging
 NUXT_PAYSTACK_SECRET_KEY=sk_test_...
 NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET=<from Paystack dashboard>
 
+# partner payouts: off by default; set true on staging only to run the payout test
+NUXT_PAYOUTS_ENABLED=false
+
+# optional until email receipts (slice 3)
 NUXT_RESEND_API_KEY=re_...
 
 NUXT_APP_STORAGE=local

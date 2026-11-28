@@ -73,7 +73,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Replaces:** The PRD's "Proposed: confirm" status on the two presets, and the placeholder docs.
 
 ## 2026-11-28 — D15: CDP WhatsApp is Twilio-only; layers/messaging uses Meta Cloud API directly
-- **Decision:** The Content-Delivery-Platform's WhatsApp sending is Twilio-only (`TwilioWhatsAppChannel.ts`) with no HSM template support. Its delivery-status webhook handler has a known signature-verification bug. Its worker is BullMQ + Redis, not pg-boss + Postgres. None of this transfers cleanly. `layers/messaging` will call the WhatsApp Cloud API (Meta) directly, as T8 specifies.
+- **Decision:** The Content-Delivery-Platform's WhatsApp sending is Twilio-only (`TwilioWhatsAppChannel.ts`) with no HSM template support. Its delivery-status webhook handler has a known signature-verification bug. Its worker is BullMQ + Redis, not pg-boss + Postgres. None of this transfers cleanly. `layers/messaging` will call the WhatsApp Cloud API (Meta) directly, as T8 specifies. Code may be copied from CDP where useful, but the site never depends on CDP running (Josh, 28 Nov).
 - **Why:** HSM templates are required for every outbound booking message (guests who haven't messaged us in the past 24 hours); Twilio's session-message path cannot send them. Building directly against Meta also removes the Twilio account dependency.
 - **Replaces:** The TRD's "Reuse" note under Messaging ("if it is complete, its dispatch code moves into the messaging layer").
 
