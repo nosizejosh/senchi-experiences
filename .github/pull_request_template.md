@@ -9,6 +9,11 @@
 - [ ] Refactor / tech debt
 - [ ] Docs / config only
 
+## Decisions
+
+- [ ] Decision logged in `docs/decisions.md`? (Required when this changes schema, seeds, pricing, policies or payments, or differs from the PRD or TRD.)
+- Which PRD or TRD section does this change? <!-- e.g. PRD › Data model; TRD › Payments; none -->
+
 ## Checklist
 
 - [ ] `npm run build` passes locally

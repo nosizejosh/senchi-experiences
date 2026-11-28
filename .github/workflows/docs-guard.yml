@@ -1,0 +1,36 @@
+name: Docs guard
+
+# Fails a pull request that changes the database schema, seeds, pricing,
+# policies or payment code without also changing a file in docs/.
+# Rule from site-build-start.md: approved decisions live only in docs/.
+
+on:
+  pull_request:
+    branches: [master]
+
+jobs:
+  docs-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Require a docs/ change alongside guarded changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")"
+          echo "Changed files:"
+          echo "$changed"
+          guarded="$(echo "$changed" | grep -iE '^(server/database/|layers/[^/]+/server/database/|seeds/|layers/payments/|layers/booking/)|pric|polic' || true)"
+          docs="$(echo "$changed" | grep -E '^docs/' || true)"
+          if [ -n "$guarded" ] && [ -z "$docs" ]; then
+            echo "::error::This pull request changes schema, seeds, pricing, policies or payments without a docs/ change."
+            echo "Guarded files:"
+            echo "$guarded"
+            echo "Add a decision entry to docs/decisions.md (or update the relevant doc) in this pull request."
+            exit 1
+          fi
+          echo "Docs guard passed."
