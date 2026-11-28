@@ -173,4 +173,22 @@ export const cacheClient = {
   }
 }
 
-export const resendInstance = new Resend(runtimeConfig.resendApiKey)
+/**
+ * Email client. Created on first use, and only when NUXT_RESEND_API_KEY is set,
+ * so the server starts without email configured (email receipts arrive in
+ * slice 3). Without a key, send() returns an error result instead of throwing,
+ * which every caller already handles via `response.error`.
+ */
+let _resend: Resend | undefined
+export const resendInstance = {
+  emails: {
+    send: async (...args: Parameters<Resend['emails']['send']>): ReturnType<Resend['emails']['send']> => {
+      if (!runtimeConfig.resendApiKey) {
+        console.warn('[email] NUXT_RESEND_API_KEY not set: email not sent')
+        return { data: null, error: { name: 'missing_api_key', message: 'Email is not configured (NUXT_RESEND_API_KEY not set)' } } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
+      }
+      _resend ??= new Resend(runtimeConfig.resendApiKey)
+      return _resend.emails.send(...args)
+    }
+  }
+}

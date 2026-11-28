@@ -1,3 +1,4 @@
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { FileService, useFileManagerConfig } from '../../services/file/fileService'
 import { createStorageProvider } from '../../services/file/storage/factory'
 
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (file.uploadedBy !== user.id && user.role !== 'admin') {
+  if (file.uploadedBy !== user.id && !isSystemAdmin(user.role)) {
     throw createError({
       statusCode: 403,
       statusMessage: 'Access denied'

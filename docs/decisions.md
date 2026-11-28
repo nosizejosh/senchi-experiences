@@ -81,3 +81,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** `NUXT_REDIS_URL` is used only for session caching (ioredis). pg-boss uses `NUXT_DATABASE_URL` (Postgres) and creates its own `pgboss` schema. Redis is optional and falls back to in-memory when not set.
 - **Why:** CLAUDE.md's config table incorrectly labelled Redis as the pg-boss job queue. This corrects that. Postgres-backed jobs mean one fewer required service for staging and local dev.
 - **Replaces:** The incorrect description "Redis (pg-boss jobs)" in CLAUDE.md.
+
+## 2026-11-28 — D17: Admin role is sys-admin; email optional at startup; Node 22
+- **Decision:** The admin role is `sys-admin`, as `server/plugins/bootstrap.ts` and the System Maintenance pages already set it. All server-side admin checks go through `server/utils/isSystemAdmin.ts` (which also accepts the legacy `admin`), replacing checks for `admin` that no user ever had (payouts, admin users, audit logs, database stats, file deletion). The Resend email client is created on first use and only when `NUXT_RESEND_API_KEY` is set; without it, sends return an error result and the server still starts. Node is pinned to 22 (`engines` and `.nvmrc`), matching CI.
+- **Why:** The first staging deploy crashed at startup because the starter created the Resend client with no key, and Railway picked Node 26 while CI tests on 22. The role mismatch would have returned 403 to Josh on the payout test and the admin routes.
+- **Replaces:** The starter's eager Resend client and its `role === 'admin'` checks.
