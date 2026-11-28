@@ -2,7 +2,14 @@ import { verifyPaystackWebhook, WebhookSignatureError } from '../../../utils/pay
 import { verifyTransaction } from '../../../utils/paystack'
 import { processWebhookIdempotent } from '~~/server/utils/webhookIdempotency'
 
-const SUPPORTED_EVENTS = ['charge.success', 'refund.processed', 'refund.failed'] as const
+const SUPPORTED_EVENTS = [
+  'charge.success',
+  'refund.processed',
+  'refund.failed',
+  'transfer.success',
+  'transfer.failed',
+  'transfer.reversed'
+] as const
 type SupportedEvent = typeof SUPPORTED_EVENTS[number]
 
 export default defineEventHandler(async (event) => {
@@ -65,6 +72,8 @@ export default defineEventHandler(async (event) => {
         handleRefundProcessed(eventData)
       } else if (eventName === 'refund.failed') {
         handleRefundFailed(eventData)
+      } else if (eventName.startsWith('transfer.')) {
+        handleTransferEvent(eventName, eventData)
       }
     },
     eventData as Record<string, unknown>
@@ -121,4 +130,17 @@ function handleRefundProcessed(data: Record<string, unknown>): void {
 function handleRefundFailed(data: Record<string, unknown>): void {
   console.log(`[payments] refund.failed: id=${data.id}`)
   // TODO: Alert or retry logic when the bookings table is added.
+}
+
+/**
+ * Partner payout outcome (D12). Paystack sends transfer.success, transfer.failed
+ * or transfer.reversed after POST /api/payments/payouts returns 'pending'.
+ */
+function handleTransferEvent(eventName: string, data: Record<string, unknown>): void {
+  console.log(
+    `[payments] ${eventName}: reference=${data.reference} transfer_code=${data.transfer_code} amount=${data.amount} ${data.currency}`
+  )
+  // TODO: Update the payout record and the partner's payout list when the
+  // payouts table is added (slice 4). A failed or reversed payout must
+  // reappear on the list as owed.
 }

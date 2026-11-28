@@ -2,7 +2,7 @@
  * Paystack API client for Senchi Experiences.
  *
  * Senchi is a collect-only product: initialize checkout → guest pays on Paystack →
- * webhook confirms payment. Transfers/payouts are intentionally disabled.
+ * webhook confirms payment. Partner payouts live in server/services/payouts (D12).
  *
  * All amounts are in pesewas (Ghana cedis × 100) and must be positive integers.
  */
@@ -165,13 +165,4 @@ export async function createRefund(
     currency: data.data.currency,
     status: data.data.status
   }
-}
-
-/**
- * Transfers/payouts are not enabled for Senchi Experiences.
- * Senchi is a collect-only product; this method exists only to satisfy the
- * GatewayAdapter interface should it be used in a shared context.
- */
-export async function createTransfer(): Promise<never> {
-  throw new Error('Paystack transfers are not enabled for Senchi Experiences')
 }

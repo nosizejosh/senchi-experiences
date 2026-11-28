@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (102 tests across 7 files)
+npm run test:run     # unit tests (119 tests across 8 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -49,14 +49,17 @@ New domain layers (Steps 6+): `themes`, `catalogue`, `booking`, `messaging`, `se
 
 ## Payments layer (`layers/payments/`)
 
-Paystack hosted checkout — collect-only. Transfer (payout) code is not ported yet; see D11 in `docs/decisions.md`.
+Paystack hosted checkout for guest collections, plus partner payouts (D12): `server/services/payouts` holds the PayoutAdapter interface, Paystack, Flutterwave and PawaPay adapters and per-country routing (Ghana → Paystack). Payouts are off unless `NUXT_PAYOUTS_ENABLED=true`; amounts are integer pesewas; never log keys or phone numbers.
 
 ```
 server/utils/paystack.ts         initializeCheckout, verifyTransaction, createRefund
 server/utils/paystackWebhook.ts  verifyPaystackWebhook (dual-sig)
 server/api/payments/initialize.post.ts    POST /api/payments/initialize
 server/api/payments/verify/[ref].get.ts  GET  /api/payments/verify/:ref
-server/api/payments/webhooks/paystack.post.ts  POST /api/payments/webhooks/paystack
+server/api/payments/webhooks/paystack.post.ts  POST /api/payments/webhooks/paystack (charges, refunds, transfers)
+server/api/payments/payouts/index.post.ts      POST /api/payments/payouts (admin only; pays one partner)
+server/utils/payouts.ts          usePayoutService() from runtime config
+server/services/payouts/         types, index (routing, master switch), adapters/{paystack,flutterwave,pawapay}
 ```
 
 **Amount is always in pesewas** (Ghana cedis × 100, positive integer).
@@ -72,6 +75,8 @@ Idempotency key: `${eventName}:${data.id}` via `processWebhookIdempotent`.
 |-----|---------|
 | `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
+| `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
+| `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
