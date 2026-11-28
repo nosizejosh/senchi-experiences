@@ -34,11 +34,25 @@ const getDatabaseUrl = () => {
   }
 }
 
-const createPgPool = () => new pg.Pool({
-  connectionString: getDatabaseUrl(),
-  max: 90,
-  idleTimeoutMillis: 30000
-})
+/**
+ * Supabase's session pooler gives this app only a small number of
+ * server connections (shared with pg-boss and any local tools). The starter's
+ * max of 90 made bursts queue inside Supavisor for ~16 s and then crash the
+ * process. Keep the pool small, fail fast instead of hanging, and never let a
+ * dropped idle connection kill the server. See docs/decisions.md D19.
+ */
+const createPgPool = () => {
+  const pool = new pg.Pool({
+    connectionString: getDatabaseUrl(),
+    max: Number(process.env.NUXT_DB_POOL_MAX) || 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
+  })
+  pool.on('error', (err) => {
+    console.error('[db] Idle client error (connection dropped, will reconnect):', err.message)
+  })
+  return pool
+}
 
 let pgPool: pg.Pool
 

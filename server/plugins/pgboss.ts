@@ -37,7 +37,11 @@ export default defineNitroPlugin(async (nitroApp) => {
   const boss = new PgBoss({
     connectionString: dbUrl,
     // Keep the pgboss schema separate from drizzle tables
-    schema: 'pgboss'
+    schema: 'pgboss',
+    // Small pool: Supabase's session pooler connections are shared with the
+    // app pool (D19)
+    max: Number(process.env.NUXT_PGBOSS_POOL_MAX) || 2,
+    application_name: 'senchi-pgboss'
   })
 
   boss.on('error', (err) => {
