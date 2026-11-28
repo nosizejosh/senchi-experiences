@@ -1,3 +1,4 @@
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { and, count, desc, eq, gte, ilike, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { auditLog } from '~~/server/database/schema'
@@ -18,7 +19,7 @@ const querySchema = z.object({
 export default defineEventHandler(async (event) => {
   // Require admin role
   const user = await requireAuth(event)
-  if (user.role !== 'admin') {
+  if (!isSystemAdmin(user.role)) {
     throw createError({
       statusCode: 403,
       statusMessage: 'Forbidden',

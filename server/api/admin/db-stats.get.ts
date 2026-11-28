@@ -1,10 +1,11 @@
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireAuth } from '~~/server/utils/auth'
 import { getDB } from '~~/server/utils/db'
 
 export default defineEventHandler(async (event) => {
   // Require admin role
   const user = await requireAuth(event)
-  if (user.role !== 'admin') {
+  if (!isSystemAdmin(user.role)) {
     throw createError({
       statusCode: 403,
       statusMessage: 'Forbidden',

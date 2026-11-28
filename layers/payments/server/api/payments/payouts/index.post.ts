@@ -1,3 +1,4 @@
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { z } from 'zod'
 import { requireAuth } from '~~/server/utils/auth'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -27,7 +28,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const currentUser = await requireAuth(event)
-  if (currentUser.role !== 'admin') {
+  if (!isSystemAdmin(currentUser.role)) {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden', message: 'Admin access required' })
   }
 
