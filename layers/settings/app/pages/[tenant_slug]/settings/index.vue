@@ -67,18 +67,22 @@ function onFileClick(): void { fileRef.value?.click() }
 
 const passwordSchema = z.object({
   current: z.string().min(8, 'Must be at least 8 characters'),
-  new: z.string().min(8, 'Must be at least 8 characters')
+  new: z.string().min(8, 'Must be at least 8 characters'),
+  confirm: z.string().min(1, 'Type the new password again')
 })
 
 type PasswordSchema = z.output<typeof passwordSchema>
 
-const password = reactive<Partial<PasswordSchema>>({ current: undefined, new: undefined })
+const password = reactive<Partial<PasswordSchema>>({ current: undefined, new: undefined, confirm: undefined })
 const passwordLoading = ref(false)
 
 const validatePassword = (state: Partial<PasswordSchema>): FormError[] => {
   const errors: FormError[] = []
   if (state.current && state.new && state.current === state.new) {
-    errors.push({ name: 'new', message: 'Passwords must be different' })
+    errors.push({ name: 'new', message: 'Your new password must differ from your current one' })
+  }
+  if (state.new && state.confirm && state.new !== state.confirm) {
+    errors.push({ name: 'confirm', message: 'The two new passwords don\'t match' })
   }
   return errors
 }
@@ -88,7 +92,8 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
   try {
     const { error } = await (auth.client as any).changePassword({
       currentPassword: event.data.current,
-      newPassword: event.data.new
+      newPassword: event.data.new,
+      revokeOtherSessions: true
     })
     if (error) {
       toast.add({ title: 'Failed to update password', description: error.message || 'Please check your current password.', icon: 'i-lucide-alert-circle', color: 'error' })
@@ -96,6 +101,7 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
       toast.add({ title: 'Password updated', description: 'Your password has been changed successfully.', icon: 'i-lucide-check', color: 'success' })
       password.current = ''
       password.new = ''
+      password.confirm = ''
     }
   } catch (e) {
     toast.add({ title: 'Failed to update password', description: e instanceof Error ? e.message : 'An unexpected error occurred.', icon: 'i-lucide-alert-circle', color: 'error' })
@@ -232,11 +238,14 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
       class="flex flex-col gap-4 max-w-xs"
       @submit="onSubmitPassword"
     >
-      <UFormField name="current">
-        <UInput v-model="password.current" type="password" placeholder="Current password" class="w-full" />
+      <UFormField name="current" label="Current password">
+        <UInput v-model="password.current" type="password" autocomplete="current-password" class="w-full" />
       </UFormField>
-      <UFormField name="new">
-        <UInput v-model="password.new" type="password" placeholder="New password" class="w-full" />
+      <UFormField name="new" label="New password" help="At least 8 characters">
+        <UInput v-model="password.new" type="password" autocomplete="new-password" class="w-full" />
+      </UFormField>
+      <UFormField name="confirm" label="Confirm new password">
+        <UInput v-model="password.confirm" type="password" autocomplete="new-password" class="w-full" />
       </UFormField>
       <UButton label="Update password" class="w-fit" type="submit" :loading="passwordLoading" />
     </UForm>
