@@ -1,0 +1,120 @@
+name: Smoke test
+
+# Runs the production build against a real Postgres, the way Railway runs it,
+# and fails if the site can't serve pages, check sessions or sign in, or falls
+# over under a burst of requests. Added after the 28 Nov staging outage (D21):
+# unit tests passed while every /api/auth call returned 500 in production.
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: senchi
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: production
+      NUXT_NITRO_PRESET: node-server
+      NUXT_APP_URL: http://localhost:3000
+      NUXT_APP_NAME: Senchi Experiences
+      NUXT_APP_NOTIFY_EMAIL: ci@example.com
+      NUXT_APP_CONTACT_EMAIL: ci@example.com
+      NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
+      NUXT_SUPER_ADMIN_EMAILS: admin@example.com
+      NUXT_SUPER_ADMIN_INITIAL_PASSWORD: Ci-Smoke-Passw0rd!
+      NUXT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
+      NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
+      NUXT_PAYOUTS_ENABLED: 'false'
+      NUXT_APP_STORAGE: local
+      PORT: '3000'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Create Supabase roles the migrations expect
+        run: |
+          for r in anon authenticated service_role; do
+            PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "create role $r" || true
+          done
+
+      - name: Apply migrations
+        run: npm run db:migrate
+
+      - name: Build
+        run: npm run build
+
+      - name: Start production server
+        run: |
+          nohup node .output/server/index.mjs > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/api/health && break
+            sleep 2
+          done
+
+      - name: Smoke checks
+        run: |
+          set -e
+          H=http://localhost:3000
+          check() { code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 10 "$@"); echo "$code $*"; }
+
+          echo "== health"
+          check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body
+
+          echo "== session check, signed out"
+          check $H/api/auth/get-session; [ "$code" = 200 ]
+
+          echo "== admin sign-in"
+          check -c /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d "{\"email\":\"$NUXT_SUPER_ADMIN_EMAILS\",\"password\":\"$NUXT_SUPER_ADMIN_INITIAL_PASSWORD\"}" \
+            $H/api/auth/sign-in/email
+          [ "$code" = 200 ]
+
+          echo "== session check, signed in"
+          check -b /tmp/cj $H/api/auth/get-session; [ "$code" = 200 ]; grep -q "$NUXT_SUPER_ADMIN_EMAILS" /tmp/body
+
+          echo "== pages"
+          for p in / /signin; do check $H$p; [ "$code" = 200 ]; done
+
+          echo "== burst: 100 concurrent session checks, no 5xx allowed"
+          seq 100 | xargs -P 100 -I{} curl -s -o /dev/null -w '%{http_code}\n' --max-time 15 $H/api/auth/get-session > /tmp/codes
+          sort /tmp/codes | uniq -c
+          ! grep -qE '^(5..|000)$' /tmp/codes
+
+          echo "== still healthy after the burst"
+          check $H/api/health; [ "$code" = 200 ]
+
+      - name: No unhandled server errors
+        run: |
+          if grep -n "\[unhandled\]" server.log; then
+            echo "Unhandled errors in server log"; exit 1
+          fi
+
+      - name: Server log
+        if: always()
+        run: tail -100 server.log
