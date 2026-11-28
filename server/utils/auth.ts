@@ -40,9 +40,20 @@ export const createBetterAuth = () => betterAuth({
       generateId: () => {
         return uuidv7()
       }
+    },
+    ipAddress: {
+      // Railway's proxy sets X-Real-IP; X-Forwarded-For as fallback
+      ipAddressHeaders: ['x-real-ip', 'x-forwarded-for']
     }
   },
   secondaryStorage: cacheClient,
+  // Better-Auth 1.7 counts rate limits in secondaryStorage when one is set,
+  // and that requires an atomic increment() our cache client doesn't have:
+  // every /api/auth call failed with 500 (D21). One Railway instance, so
+  // in-memory counters are correct.
+  rateLimit: {
+    storage: 'memory'
+  },
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: true,

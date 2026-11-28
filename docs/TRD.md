@@ -287,6 +287,7 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Integration | Vitest with a Postgres service container | Holds under concurrent requests (50 parallel holds on a 10-seat slot never oversell), idempotent submit, webhook signature and duplicate delivery, late payment after hold expiry, refund flow |
 | End to end | Playwright on a mobile profile | One booking per mode (instant, on request, quote) against Paystack test mode; build an itinerary in airplane mode, then submit when back online |
 | Performance | Playwright on slow 3G plus a bundle-size check | First theme page usable within the 200 KB budget |
+| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; 100 concurrent session checks give no 5xx; no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
 A pull-request template asks: "Decision logged in `docs/decisions.md`?" and "Which PRD or TRD section does this change?". `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.
