@@ -51,3 +51,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** The site sends partners one-way WhatsApp notices: each instant sale within minutes (the agreement allows 1 hour), each on-request ask with its reference, date, time and guests, and a reconfirm reminder 24 hours before. Partners reply to Josh, who records accept or decline in admin. Tap-to-confirm buttons stay in Phase 1.
 - **Why:** The agreement's 1-hour notice and 24-hour reconfirmation can't depend on Josh being free during his working day.
 - **Replaces:** The PRD's Phase 0 plan for Josh to forward every partner message by hand.
+
+## 2026-11-28 — D11: Partner payout code not ported yet
+- **Decision:** The first Claude Code session ported only Paystack guest collections (checkout, verify, webhook, refunds) into `layers/payments`. FloatIQ's transfer (payout) code and its Flutterwave and PawaPay adapters were not brought over. Phase 0 payouts stay manual, as planned: Josh pays partners by mobile money from the weekly payout list. When Phase 1 adds a "pay now" button, port the transfer adapter from FloatIQ (nosizejosh/eezifloat_backend) behind the same payments interface.
+- **Why:** Nothing in Phase 0 calls transfers, and leaving them out keeps the payments layer smaller to review.
+- **Replaces:** The technical design's statement that the transfer code and the other adapters are kept in the layer, switched off.
