@@ -4,7 +4,8 @@ import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 
 const passwordSchema = z.object({
   current: z.string().min(8, 'Must be at least 8 characters'),
-  new: z.string().min(8, 'Must be at least 8 characters')
+  new: z.string().min(8, 'Must be at least 8 characters'),
+  confirm: z.string().min(1, 'Type the new password again')
 })
 
 type PasswordSchema = z.output<typeof passwordSchema>
@@ -14,7 +15,8 @@ const toast = useToast()
 
 const password = reactive<Partial<PasswordSchema>>({
   current: undefined,
-  new: undefined
+  new: undefined,
+  confirm: undefined
 })
 
 const loading = ref(false)
@@ -22,7 +24,10 @@ const loading = ref(false)
 const validate = (state: Partial<PasswordSchema>): FormError[] => {
   const errors: FormError[] = []
   if (state.current && state.new && state.current === state.new) {
-    errors.push({ name: 'new', message: 'Passwords must be different' })
+    errors.push({ name: 'new', message: 'Your new password must differ from your current one' })
+  }
+  if (state.new && state.confirm && state.new !== state.confirm) {
+    errors.push({ name: 'confirm', message: 'The two new passwords don\'t match' })
   }
   return errors
 }
@@ -32,7 +37,8 @@ async function onSubmit(event: FormSubmitEvent<PasswordSchema>): Promise<void> {
   try {
     const { error } = await (auth.client as any).changePassword({
       currentPassword: event.data.current,
-      newPassword: event.data.new
+      newPassword: event.data.new,
+      revokeOtherSessions: true
     })
     if (error) {
       toast.add({
@@ -50,6 +56,7 @@ async function onSubmit(event: FormSubmitEvent<PasswordSchema>): Promise<void> {
       })
       password.current = ''
       password.new = ''
+      password.confirm = ''
     }
   } catch (e) {
     toast.add({
@@ -77,22 +84,14 @@ async function onSubmit(event: FormSubmitEvent<PasswordSchema>): Promise<void> {
       class="flex flex-col gap-4 max-w-xs"
       @submit="onSubmit"
     >
-      <UFormField name="current">
-        <UInput
-          v-model="password.current"
-          type="password"
-          placeholder="Current password"
-          class="w-full"
-        />
+      <UFormField name="current" label="Current password">
+        <UInput v-model="password.current" type="password" autocomplete="current-password" class="w-full" />
       </UFormField>
-
-      <UFormField name="new">
-        <UInput
-          v-model="password.new"
-          type="password"
-          placeholder="New password"
-          class="w-full"
-        />
+      <UFormField name="new" label="New password" help="At least 8 characters">
+        <UInput v-model="password.new" type="password" autocomplete="new-password" class="w-full" />
+      </UFormField>
+      <UFormField name="confirm" label="Confirm new password">
+        <UInput v-model="password.confirm" type="password" autocomplete="new-password" class="w-full" />
       </UFormField>
 
       <UButton label="Update" class="w-fit" type="submit" :loading="loading" />
