@@ -245,6 +245,10 @@ NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET=<from Paystack dashboard>
 # partner payouts: off by default; set true on staging only to run the payout test
 NUXT_PAYOUTS_ENABLED=false
 
+# database pool sizes (D19); keep small on Supabase's session pooler
+NUXT_DB_POOL_MAX=5
+NUXT_PGBOSS_POOL_MAX=2
+
 # optional until email receipts (slice 3)
 NUXT_RESEND_API_KEY=re_...
 
