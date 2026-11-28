@@ -30,7 +30,8 @@ vi.mock('../../server/utils/drivers', () => ({
 vi.mock('../../server/utils/runtimeConfig', () => ({
   runtimeConfig: {
     preset: 'node-server'
-  }
+  },
+  isNodeServer: () => true
 }))
 
 // Mock drizzle

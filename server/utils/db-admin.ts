@@ -19,7 +19,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import * as schema from '../database/schema'
 import { getPgPool } from './drivers'
-import { runtimeConfig } from './runtimeConfig'
+import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 /**
  * Creates an admin database connection that bypasses RLS.
@@ -62,7 +62,7 @@ let adminDb: NodePgDatabase<typeof schema>
  * ```
  */
 export const getAdminDB = (): NodePgDatabase<typeof schema> => {
-  if (runtimeConfig.preset === 'node-server') {
+  if (isNodeServer()) {
     if (!adminDb) {
       adminDb = createAdminDB()
     }
