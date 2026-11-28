@@ -12,6 +12,15 @@ npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
 
+## Before any task
+
+1. Read `docs/decisions.md` (approved decisions, newest at the bottom) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md`. While those are placeholders, the Claude Doc drafts they link to are drafts, not decisions.
+2. If the code needs to differ from a decision or doc, add a dated entry to `docs/decisions.md` in the same pull request (decision, why, what it replaces). Never change course silently.
+3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
+4. The default branch is `master`. Open pull requests against it; Josh merges.
+
+The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
+
 ## Critical rules — read first
 
 **The browser never marks anything paid.**
@@ -40,7 +49,7 @@ New domain layers (Steps 6+): `themes`, `catalogue`, `booking`, `messaging`, `se
 
 ## Payments layer (`layers/payments/`)
 
-Paystack hosted checkout — collect-only, no transfers.
+Paystack hosted checkout — collect-only. Transfer (payout) code is not ported yet; see D11 in `docs/decisions.md`.
 
 ```
 server/utils/paystack.ts         initializeCheckout, verifyTransaction, createRefund
@@ -64,7 +73,7 @@ Idempotency key: `${eventName}:${data.id}` via `processWebhookIdempotent`.
 | `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
-| `NUXT_REDIS_URL` | Redis (pg-boss jobs) |
+| `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
 
 Full list: `.env.example`.
@@ -84,6 +93,9 @@ requested → quoted → awaiting_payment → awaiting_partner
 ```
 
 ## Planning docs
+
+Repository versions (the source of truth once approved): `docs/decisions.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md`. Claude Doc drafts:
+
 
 - Site plan: https://claude.ai/artifact/UWeHMXaMcSBdjpmM7LJ69j
 - Phase 0 PRD: https://claude.ai/artifact/QhL8Utpo2JajBvPkx8M9EZ
