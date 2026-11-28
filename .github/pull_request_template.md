@@ -17,7 +17,7 @@
 ## Checklist
 
 - [ ] `npm run build` passes locally
-- [ ] `npm run test:run` passes (102 baseline)
+- [ ] `npm run test:run` passes (119 baseline)
 - [ ] No `.env` values or secrets committed
 - [ ] No browser-side payment state changes (`The browser never marks anything paid`)
 - [ ] New env vars added to `.env.example`

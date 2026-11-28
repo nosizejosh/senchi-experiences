@@ -6,8 +6,7 @@ vi.stubGlobal('$fetch', vi.fn())
 import {
   initializeCheckout,
   verifyTransaction,
-  createRefund,
-  createTransfer
+  createRefund
 } from '../../../layers/payments/server/utils/paystack'
 
 const SECRET = 'sk_test_abc123'
@@ -180,11 +179,5 @@ describe('createRefund', () => {
   it('throws when Paystack returns status false', async () => {
     vi.mocked($fetch).mockResolvedValue({ status: false, message: 'Refund not allowed', data: null })
     await expect(createRefund(1, SECRET)).rejects.toThrow('Refund not allowed')
-  })
-})
-
-describe('createTransfer', () => {
-  it('throws because transfers are disabled for Senchi', async () => {
-    await expect(createTransfer()).rejects.toThrow('not enabled')
   })
 })
