@@ -1,0 +1,40 @@
+# Payments console (System → Payments)
+
+For sys-admins, at `/82brands/system/payments`. It runs Paystack with whatever key is set on the server: with a test key (`sk_test_…`) no real money moves. Guests never see this page; their checkout comes in slice 3.
+
+The step-by-step test run is in [`../paystack-test-guide.md`](../paystack-test-guide.md). This page explains each card.
+
+## 1. Pay with a test checkout
+
+Enter an amount in cedis and the receipt email → **Open Paystack checkout**. Paystack's page opens; pay with a test card or the MTN test number. Paystack sends you back here. Each checkout gets a new reference, `TEST-…-1`.
+
+## 2. Payment result
+
+Shown after you come back from Paystack: the reference, status (success, failed, abandoned), amount, channel (mobile money or card) and paid-at time. **The server asks Paystack for this; the browser never decides a payment succeeded** (a rule for the whole app).
+
+## 3. Refund
+
+- **Full refund:** use **Refund** on the payment's row in card 5; nothing to type.
+- **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
+- References are exact: letters, numbers and dashes only. Never type the example text.
+
+Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
+
+## 4. Pay a partner (mobile money)
+
+Refused unless the server variable `NUXT_PAYOUTS_ENABLED=true` (switch it off again after testing).
+
+1. Partner name, network (MTN, Telecel, AirtelTigo), mobile money number, amount → **Send payout**.
+2. Card 4 shows the payout reference (`snch_po_…`), the provider and a status:
+   - `pending` or `success`: Paystack is sending it; watch card 5 for `transfer.success`.
+   - **`otp`: Paystack is holding the payout for approval.** It has texted a code to the business owner's phone. Type the code → **Approve payout**. No code? **Resend code**. On approval, watch card 5 for `transfer.success`.
+   - `failed`: the message says why (e.g. transfers not enabled).
+
+Keep Paystack's transfer approval switched on: in live mode it means every payout of guests' money needs a code from the owner's phone. The code itself is never stored or logged.
+
+## 5. Webhook events received
+
+The last 25 events Paystack sent that passed the signature check and were processed once: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each row shows reference, amount and status, never the customer's details. Click refresh after each step.
+
+- **Empty after a payment:** the webhook URL in Paystack isn't set (Settings → API Keys & Webhooks → `https://<site>/api/payments/webhooks/paystack`), or signatures fail (Railway logs show `401` on that path).
+- **Repeats:** Paystack retries; each event is processed once.

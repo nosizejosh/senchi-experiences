@@ -99,23 +99,47 @@ export default defineNuxtRouteMiddleware(async (to) => {
     }
   }
 
-  // Validate tenant routes - ensure user has access to the org slug in the URL
+  // Validate tenant routes - ensure user has access to the org slug in the URL.
+  // Fails closed (D27): if membership can't be checked, don't render the page.
   const tenantSlug = to.params.tenant_slug as string | undefined
   if (tenantSlug) {
+    let orgs: Array<{ id: string, slug: string }> | null = null
     try {
-      const { data: orgs } = await organization.list()
-      const hasAccess = orgs?.some(org => org.slug === tenantSlug)
-      if (!hasAccess) {
-        // User doesn't have access to this org - redirect to their org or 404
-        const userOrgSlug = orgs?.[0]?.slug
-        if (userOrgSlug) {
-          return navigateTo(localePath(`/${userOrgSlug}`))
-        }
-        // No orgs - this shouldn't happen, but redirect to home
-        return navigateTo(localePath('/'))
-      }
+      const res = await organization.list()
+      orgs = (res.data as any) ?? null
     } catch {
-      // If org check fails, allow access (fail open for now)
+      orgs = null
+    }
+    if (!orgs) {
+      return abortNavigation(createError({ statusCode: 503, statusMessage: 'Could not check your access. Please try again.' }))
+    }
+    const current = orgs.find(org => org.slug === tenantSlug)
+    if (!current) {
+      const userOrgSlug = orgs[0]?.slug
+      return navigateTo(localePath(userOrgSlug ? `/${userOrgSlug}` : '/'))
+    }
+
+    // System pages: platform organisation and sys-admins only (D27). The server
+    // enforces this on full page loads; this covers in-app navigation.
+    if (to.path.split('/')[2] === 'system') {
+      const { user } = useAuth()
+      if ((user.value as any)?.role !== 'sys-admin') {
+        return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
+      }
+      const info = await $fetch<{ platformSlug: string | null }>('/api/platform/signup').catch(() => null)
+      if (info?.platformSlug && info.platformSlug !== tenantSlug) {
+        return navigateTo(to.fullPath.replace(`/${tenantSlug}/`, `/${info.platformSlug}/`))
+      }
+    }
+
+    // Keep the active organisation in step with the URL (D27), so
+    // organisation-scoped API calls act on the organisation on screen
+    if (import.meta.client) {
+      const { session } = useAuth()
+      const activeId = (session.value as any)?.session?.activeOrganizationId ?? (session.value as any)?.activeOrganizationId
+      if (activeId !== current.id) {
+        await organization.setActive({ organizationId: current.id }).catch(() => {})
+      }
     }
   }
 })

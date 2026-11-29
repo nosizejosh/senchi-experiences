@@ -187,6 +187,7 @@ Organisations carry kind flags: `is_platform` (82Brands; created by the bootstra
 - Webhook signature checks; amounts always compared with our own records.
 - A content security policy allowing only our domain, Paystack checkout, analytics and error reporting.
 - Audit rows for every price, policy, booking and payout change.
+- The baseline in `docs/code/16-security-baseline.md` (D27): server-side authorisation on every route, server-refused restricted pages, no secrets through any API, a fail-closed organisation context, security headers, and smoke checks for each.
 - Dependabot and `npm audit` in CI; Nuxt security releases applied within a week.
 
 **Data protection.** Guest data is name, phone, optional email, party size, dates and requests. Consents are stored with date and wording version. A privacy page sets out use and retention: booking records kept as long as tax rules require, with personal fields removed after 24 months unless the guest books again (proposed; confirm with the accountant). Admin can export or delete a guest's data. Reports and Money OS get totals only. Hosting is in the EU (London for the database), which the Data Protection Commission registration should state.

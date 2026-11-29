@@ -1,0 +1,48 @@
+# 16 Security baseline
+
+Decision D27. Every pull request keeps these true; the smoke test checks most of them against the production build. User-facing version: `manual/05-security.md`.
+
+## Rules
+
+1. **Every API route authorises on the server, first thing.** Use one of:
+   - `requireSysAdmin(event)` (platform data);
+   - `requireOrgAccess(event, slug)` or `checkOrgRole(event, roles)` (organisation data);
+   - `requireAuth(event)` (the caller's own data);
+   - a signature check (webhooks).
+
+   A route with none of these must be public by design and say so in a comment (e.g. `GET /api/platform/signup`).
+2. **No generic data access to secrets.** `/api/admin/list/[table]` and `/api/admin/count/[table]/[column]` serve only `ADMIN_READABLE_TABLES` (`server/utils/adminTables.ts`) to sys-admins. Never add `account`, `session`, `jwks`, `verification` or webhook payloads.
+3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/<slug>/system/**` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
+4. **Organisation scope comes from membership, never from the request body.** The active organisation follows the URL (`1.org-context.ts`); APIs check membership of the organisation they touch.
+5. **Fail closed.** If an access check can't run (network, database), refuse; `auth.global.ts` aborts with 503 rather than rendering.
+6. **No debug or test endpoints in production.** (`/api/test-rls` was removed.) The Better-Auth API reference (`openAPI`) runs only when `NODE_ENV=development`, decided at run time.
+7. **No personal data in logs.** The access log prints paths without query strings; audit entries hold references and amounts, never emails, phone numbers, OTPs or card details.
+8. **Account existence is not disclosed** while sign-up is closed: `/api/org/check-email` answers 404.
+9. **Security headers** on every response (`server/middleware/0.security-headers.ts`): HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP. CSP is #51.
+10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
+11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
+
+## Checklist for a new route or page
+
+- Which of the guards in rule 1 applies? Is it the first line?
+- Does it take an organisation from the request? Check membership of *that* organisation.
+- Could it return another tenant's rows? Add a test with two organisations.
+- Does it log anything personal?
+- Is it a restricted page? Add it to the server middleware and a smoke check.
+- Add the case to `.github/workflows/smoke.yml` (signed-out 401, wrong-role 403/404).
+
+## Known gaps (GitHub Issues)
+
+- **Second factor for admins:** #48.
+- **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
+- **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
+- **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.
+- **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth; slice 1 adds cross-tenant tests for every tenant table.
+
+## History
+
+On 29 Nov 2026 the audit found:
+- `/api/admin/list` and `/api/admin/count` (from the starter) answered **signed-out** requests for any table, including sessions, password hashes and signing keys;
+- System pages were refused only in the browser.
+
+Fixed in D27; see `learnings.md`.

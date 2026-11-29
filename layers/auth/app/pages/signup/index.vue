@@ -22,7 +22,8 @@ const localePath = useLocalePath()
 const runtimeConfig = useRuntimeConfig()
 
 // Invitation-only unless NUXT_TENANT_SIGNUP_ENABLED=true on the server (D24)
-const { data: signupStatus } = await useFetch<{ tenantSignup: boolean }>('/api/platform/signup')
+const { data: signupStatus } = await useFetch<{ tenantSignup: boolean, google: boolean }>('/api/platform/signup')
+const platformInfo = signupStatus
 const signupOpen = computed(() => signupStatus.value?.tenantSignup === true)
 
 // Get base URL for slug preview (e.g., "localhost:3000" or "app.example.com")
@@ -202,10 +203,10 @@ watch(() => state.companySlug, async (newSlug) => {
 const loading = ref(false)
 const loadingAction = ref('')
 
-async function onSocialLogin(action: 'google' | 'github') {
+async function onSocialLogin(action: 'google') {
   loading.value = true
   loadingAction.value = action
-  auth.signIn.social({ provider: action, callbackURL: redirectTo.value })
+  auth.signIn.social({ provider: action, callbackURL: redirectTo.value, errorCallbackURL: localePath('/signin') })
 }
 
 async function onSubmit(event: any) {
@@ -289,8 +290,9 @@ async function onSubmit(event: any) {
       </div>
 
       <div v-else class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <template v-if="platformInfo?.google">
           <UButton
+            block
             color="neutral"
             variant="outline"
             icon="i-simple-icons-google"
@@ -299,22 +301,11 @@ async function onSubmit(event: any) {
             :disabled="loading"
             @click="onSocialLogin('google')"
           >
-            Google
+            Continue with Google
           </UButton>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-simple-icons-github"
-            class="justify-center"
-            :loading="loading && loadingAction === 'github'"
-            :disabled="loading"
-            @click="onSocialLogin('github')"
-          >
-            Github
-          </UButton>
-        </div>
 
-        <USeparator :label="t('signUp.or')" />
+          <USeparator :label="t('signUp.or')" />
+        </template>
 
         <UForm
           :schema="schema"

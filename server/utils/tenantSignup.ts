@@ -17,3 +17,8 @@ export function isSuperAdminEmail(email: string | undefined | null): boolean {
     .split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
   return list.includes(email.trim().toLowerCase())
 }
+
+/** Google sign-in is offered only when both Railway variables are set (D27). */
+export function isGoogleSignInConfigured(): boolean {
+  return !!(process.env.NUXT_GOOGLE_CLIENT_ID && process.env.NUXT_GOOGLE_CLIENT_SECRET)
+}

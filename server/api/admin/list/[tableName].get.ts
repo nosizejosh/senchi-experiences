@@ -5,6 +5,7 @@ import { z } from 'zod'
 import * as schema from '~~/server/database/schema'
 import { isValidTable } from '~~/server/utils/db'
 import { filterSchema, processFilters } from '~~/server/utils/query'
+import { requireAdminTable } from '~~/server/utils/adminTables'
 
 const sortSchema = z.array(
   z.tuple([
@@ -73,6 +74,8 @@ const querySchema = z.object({
 
 export default eventHandler(async (event) => {
   const tableName = getRouterParam(event, 'tableName')
+  // Sys-admin only, allow-listed tables only (D27). This route had no check.
+  await requireAdminTable(event, tableName)
   if (!tableName) {
     throw createError({
       statusCode: 400,

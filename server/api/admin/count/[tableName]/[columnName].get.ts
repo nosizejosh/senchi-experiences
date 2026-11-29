@@ -5,6 +5,7 @@ import { z } from 'zod'
 import * as schema from '~~/server/database/schema'
 import { isValidTable } from '~~/server/utils/db'
 import { filterSchema, processFilters, withFilters } from '~~/server/utils/query'
+import { requireAdminTable } from '~~/server/utils/adminTables'
 
 const pathSchema = z.object({
   tableName: z.string().min(1),
@@ -35,6 +36,8 @@ const querySchema = z.object({
 })
 
 export default eventHandler(async (event) => {
+  // Sys-admin only, allow-listed tables only (D27). This route had no check.
+  await requireAdminTable(event, getRouterParam(event, 'tableName'))
   const params = await getValidatedRouterParams(event, pathSchema.parse)
   const query = await getValidatedQuery(event, querySchema.parse)
 

@@ -9,7 +9,14 @@ import { eq } from 'drizzle-orm'
 import { getAdminDB } from '../../utils/db-admin'
 import * as schema from '../../database/schema'
 
+import { isTenantSignupEnabled } from '../../utils/tenantSignup'
+
 export default defineEventHandler(async (event) => {
+  // Tells a stranger whether an email has an account, so it only answers when
+  // self sign-up is open (D27). The invitation page doesn't use it.
+  if (!isTenantSignupEnabled()) {
+    throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  }
   const query = getQuery(event)
   const email = query.email as string | undefined
 
