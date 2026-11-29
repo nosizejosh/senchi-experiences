@@ -34,6 +34,8 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 
 A partner is linked to each host it supplies by a partnership record holding the agreement. A business can be both a host and a partner. Tenants join by invitation; self sign-up is a switch (`NUXT_TENANT_SIGNUP_ENABLED`). Phase 0 builds the screens for one host; the data model is multi-tenant from the start.
 
+**One login, menus by organisation (D25).** Each person has one login. After signing in they see the organisations they belong to, and switch between them; the menu follows the organisation they are in and their role there. Each organisation records what it joined as (platform, host or partner), how (set up with the platform, added by 82Brands, or self sign-up) and when; this never changes. A partner becoming a host later is recorded with its date. A partner's owner or admin can ask to become a host from Settings → Organizations; 82Brands approves or declines in System → Organisations (automatic when self sign-up is on).
+
 ## Goals and non-goals
 
 Phase 0 proves people will pay for themed trips from Accra before Senchi has a room to sell.

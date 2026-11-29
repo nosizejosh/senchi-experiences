@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (127 tests across 11 files)
+npm run test:run     # unit tests (134 tests across 12 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -46,6 +46,9 @@ If you need to know which env vars exist, read `.env.example`.
 - **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
 - **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
+- Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
+- One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
+- Any new page under `/[tenant_slug]/system/` must scroll itself (`h-full overflow-y-auto`).
 
 ## Auth (Better-Auth 1.7) — known traps
 
@@ -83,6 +86,8 @@ server/api/payments/webhooks/paystack.post.ts  POST /api/payments/webhooks/payst
 server/api/payments/payouts/index.post.ts      POST /api/payments/payouts (admin only; pays one partner)
 server/api/payments/refunds.post.ts            POST /api/payments/refunds (admin only; full or partial)
 server/api/payments/events.get.ts              GET  /api/payments/events (admin only; last 25 webhook events)
+server/api/payments/payouts/finalize.post.ts   POST approve a transfer held for an OTP (D25); never log the code
+server/api/payments/payouts/resend-otp.post.ts POST ask Paystack for a new transfer OTP (D25)
 server/utils/requireSysAdmin.ts  admin guard; initialize and verify use it until slice 3 (D23)
 server/utils/paystackError.ts    Paystack refusals → 502 with Paystack's message
 app/pages/[tenant_slug]/system/payments.vue    System → Payments test console (docs/paystack-test-guide.md)

@@ -82,21 +82,14 @@ const items = computed<DropdownMenuItem[][]>(() => {
 
   const actions: DropdownMenuItem[] = [
     ...(organizations.value.length > 1 ? [{ type: 'separator' as const }] : []),
-    {
-      label: 'Create new org',
-      icon: 'i-lucide-building-2',
-      onSelect: () => navigateTo(`/${currentSlug}/settings/organizations`)
-    },
-    {
-      label: 'Create team',
-      icon: 'i-lucide-circle-plus',
-      onSelect: () => { /* TODO */ }
-    },
-    {
-      label: 'Manage teams',
-      icon: 'i-lucide-cog',
-      onSelect: () => { /* TODO */ }
-    }
+    // Organisations are created by 82Brands in System → Organisations (D24, D25)
+    ...((auth.user.value as any)?.role === 'sys-admin'
+      ? [{
+          label: 'New host or partner',
+          icon: 'i-lucide-building-2',
+          onSelect: () => navigateTo(`/${currentSlug}/system/organizations`)
+        }]
+      : [])
   ]
 
   return [orgItems, actions]

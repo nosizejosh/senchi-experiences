@@ -158,3 +158,36 @@ describe('PawaPay payouts', () => {
     expect(sanitizeDescription('Payout: Dodi cruise (21/02) — thanks!')).toMatch(/^[a-zA-Z0-9 ]{1,22}$/)
   })
 })
+
+describe('transfer OTP approval (D25)', () => {
+  const svc = () => createPayoutService({ enabled: true, paystackSecretKey: 'sk_test_x' })
+
+  it('finalizes a held transfer with the code', async () => {
+    vi.mocked($fetch).mockResolvedValueOnce({ status: true, message: 'Transfer has been queued', data: { status: 'pending' } })
+    const r = await svc().finalizeOtp('GH', 'TRF_abc123', '928783')
+    expect(r).toEqual({ success: true, status: 'pending' })
+    const [url, opts] = vi.mocked($fetch).mock.calls[0] as any
+    expect(url).toBe('https://api.paystack.co/transfer/finalize_transfer')
+    expect(opts.body).toEqual({ transfer_code: 'TRF_abc123', otp: '928783' })
+  })
+
+  it('reports a wrong code without throwing', async () => {
+    vi.mocked($fetch).mockRejectedValueOnce(Object.assign(new Error('400'), { data: { message: 'Invalid OTP' } }))
+    const r = await svc().finalizeOtp('GH', 'TRF_abc123', '000000')
+    expect(r.success).toBe(false)
+    expect(r.status).toBe('otp')
+  })
+
+  it('resends the code with reason resend_otp', async () => {
+    vi.mocked($fetch).mockResolvedValueOnce({ status: true, message: 'OTP has been resent' })
+    const r = await svc().resendOtp('GH', 'TRF_abc123')
+    expect(r.success).toBe(true)
+    expect((vi.mocked($fetch).mock.calls[0] as any)[1].body).toEqual({ transfer_code: 'TRF_abc123', reason: 'resend_otp' })
+  })
+
+  it('refuses while payouts are switched off', async () => {
+    const r = await createPayoutService({ enabled: false, paystackSecretKey: 'sk_test_x' }).finalizeOtp('GH', 'TRF_abc123', '928783')
+    expect(r.status).toBe('disabled')
+    expect($fetch).not.toHaveBeenCalled()
+  })
+})

@@ -55,6 +55,14 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | System → Payments: cards 4 and 5 unreachable, page wouldn't scroll | The System panel sets its body to `overflow-hidden` and leaves scrolling to each page; the starter's pages fit or scrolled their own tables | The page wraps itself in `h-full overflow-y-auto`. Any new page under `/[tenant_slug]/system/` must do the same | Checked in headless Chrome (Playwright, `/usr/bin/google-chrome` in the sandbox) |
 | Refund: "Invalid character in transaction reference" | The reference box held the example text `TEST-…-1`; Paystack rejects the `…` | The box fills in from the latest payment; each `charge.success` row has its own Refund button; the page and the server reject references that aren't letters, digits, `- . = _` | — |
 
+## Git on Josh's machine
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `git pull` in Ubuntu: "Could not resolve host: github.com" | WSL has no network on this machine ("networkingMode None") | Use Sourcetree or PowerShell for git; never WSL |
+| `git checkout master` in WSL lists every file as `M` | WSL reads the Windows checkout's file modes and line endings differently; nothing changed | Ignore it, and never commit from WSL |
+| Sourcetree Pull: "Your local changes … would be overwritten by merge: docs/paystack-test-guide.md" | A file edited by hand locally that a merged pull request also changed | **Stash**, then **Pull**. Changes to docs go through pull requests, not local edits |
+
 ## Checking UI changes
 
 Build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.

@@ -6,7 +6,8 @@ import {
   type CreateRecipientResult,
   type DisburseInput,
   type DisburseResult,
-  type PayoutAdapter
+  type PayoutAdapter,
+  type OtpResult
 } from '../types'
 
 /** Paystack mobile-money "bank" codes for Ghana. */
@@ -101,5 +102,43 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     }
   }
 
-  return { generateReference: paystackReference, createRecipient, disburse }
+  /** POST /transfer/finalize_transfer: approve an 'otp' transfer (D25) */
+  async function finalizeOtp(transferCode: string, otp: string): Promise<OtpResult> {
+    if (!opts.secretKey) return { success: false, status: 'failed', error: 'Paystack secret key not configured' }
+    try {
+      const data = await $fetch<{ status: boolean; message?: string; data?: { status?: string } }>(
+        'https://api.paystack.co/transfer/finalize_transfer',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
+          body: { transfer_code: transferCode, otp }
+        }
+      )
+      if (!data.status) return { success: false, status: 'otp', error: data.message ?? 'OTP not accepted' }
+      return { success: true, status: data.data?.status ?? 'pending' }
+    } catch (err: unknown) {
+      return { success: false, status: 'otp', error: errorMessage(err) }
+    }
+  }
+
+  /** POST /transfer/resend_otp (D25) */
+  async function resendOtp(transferCode: string): Promise<OtpResult> {
+    if (!opts.secretKey) return { success: false, status: 'failed', error: 'Paystack secret key not configured' }
+    try {
+      const data = await $fetch<{ status: boolean; message?: string }>(
+        'https://api.paystack.co/transfer/resend_otp',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
+          body: { transfer_code: transferCode, reason: 'resend_otp' }
+        }
+      )
+      if (!data.status) return { success: false, status: 'otp', error: data.message ?? 'Could not resend the OTP' }
+      return { success: true, status: 'otp' }
+    } catch (err: unknown) {
+      return { success: false, status: 'otp', error: errorMessage(err) }
+    }
+  }
+
+  return { generateReference: paystackReference, createRecipient, disburse, finalizeOtp, resendOtp }
 }

@@ -59,11 +59,25 @@ export interface DisburseResult {
  * (reference format, phone normalisation, description character set) live
  * inside the adapter, never in the calling code.
  */
+export interface OtpResult {
+  success: boolean
+  /** Provider status after the call, e.g. 'pending', 'success', 'otp' */
+  status: string
+  error?: string
+}
+
 export interface PayoutAdapter {
   /** Provider-compatible, unique reference seeded from our payout id. */
   generateReference(seed: string): string
   createRecipient(input: CreateRecipientInput): Promise<CreateRecipientResult>
   disburse(input: DisburseInput): Promise<DisburseResult>
+  /**
+   * Approve a transfer held for an OTP (D25). Paystack holds API transfers with
+   * status 'otp' while transfer approval is on; the code goes to the business
+   * owner's phone. Adapters without OTP approval leave these undefined.
+   */
+  finalizeOtp?(transferCode: string, otp: string): Promise<OtpResult>
+  resendOtp?(transferCode: string): Promise<OtpResult>
 }
 
 export interface PayoutConfig {

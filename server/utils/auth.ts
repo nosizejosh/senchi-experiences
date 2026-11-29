@@ -171,10 +171,15 @@ export const createBetterAuth = () => betterAuth({
               orgId = uuidv7()
               
               // Create organization
+              // A business that signs itself up joins as a host (D25)
               await adminDb.insert(organization).values({
                 id: orgId,
                 name: companyName,
-                slug: companySlug
+                slug: companySlug,
+                isHost: true,
+                hostSince: new Date(),
+                joinedAs: 'host',
+                joinedVia: 'self_signup'
               })
               
               // Add user as owner
@@ -317,6 +322,21 @@ export const createBetterAuth = () => betterAuth({
       // Tenants are created by 82Brands unless self sign-up is switched on (D24)
       allowUserToCreateOrganization: async user => (user as any).role === 'sys-admin' || isTenantSignupEnabled(),
       creatorRole: 'owner',
+      // Record how organisations created through Better-Auth joined (D25).
+      // POST /api/admin/organizations then sets the kind 82Brands chose.
+      organizationHooks: {
+        afterCreateOrganization: async ({ organization: org, user: creator }) => {
+          const { organization: orgTable } = await import('../database/schema')
+          const { eq } = await import('drizzle-orm')
+          const viaPlatform = (creator as any).role === 'sys-admin'
+          await getAdminDB().update(orgTable).set({
+            joinedAs: 'host',
+            joinedVia: viaPlatform ? 'platform' : 'self_signup',
+            isHost: true,
+            hostSince: new Date()
+          }).where(eq(orgTable.id, org.id))
+        }
+      },
       membershipLimit: 100,
       sendInvitationEmail: async (data) => {
         const inviteLink = `${baseURL}/accept-invitation/${data.id}`

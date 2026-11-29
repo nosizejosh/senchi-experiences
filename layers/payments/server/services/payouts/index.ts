@@ -68,6 +68,21 @@ export function createPayoutService(config: PayoutConfig) {
         return { success: false, status: 'disabled', providerTxId: null, provider: 'disabled', fee: 0, error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }
       }
       return adapterFor(input.country).disburse(input)
+    },
+
+    /** Approve a transfer held for an OTP (D25). */
+    async finalizeOtp(country: string, transferCode: string, otp: string) {
+      if (!config.enabled) return { success: false, status: 'disabled', error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }
+      const adapter = adapterFor(country)
+      if (!adapter.finalizeOtp) return { success: false, status: 'failed', error: 'This payout provider has no OTP approval' }
+      return adapter.finalizeOtp(transferCode, otp)
+    },
+
+    async resendOtp(country: string, transferCode: string) {
+      if (!config.enabled) return { success: false, status: 'disabled', error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }
+      const adapter = adapterFor(country)
+      if (!adapter.resendOtp) return { success: false, status: 'failed', error: 'This payout provider has no OTP approval' }
+      return adapter.resendOtp(transferCode)
     }
   }
 }

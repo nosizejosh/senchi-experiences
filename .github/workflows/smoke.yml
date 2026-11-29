@@ -118,6 +118,13 @@ jobs:
           check -b /tmp/cj $H/api/payments/events; [ "$code" = 200 ]
           check -b /tmp/cj $H/82brands/system/payments; [ "$code" = 200 ]
 
+          echo "== organisation profile and System → Organisations (D25)"
+          check -b /tmp/cj "$H/api/org/profile?slug=82brands"; [ "$code" = 200 ]; grep -q '"isPlatform":true' /tmp/body; grep -q '"joinedAs":"platform"' /tmp/body
+          check $H/api/admin/organizations; [ "$code" = 401 ]
+          check -b /tmp/cj $H/api/admin/organizations; [ "$code" = 200 ]
+          check -b /tmp/cj $H/82brands/system/organizations; [ "$code" = 200 ]
+          check -X POST -H 'content-type: application/json' -d '{"transferCode":"TRF_x","otp":"123456"}' $H/api/payments/payouts/finalize; [ "$code" = 401 ]
+
           echo "== sign-up is by invitation only (D24)"
           check $H/api/platform/signup; [ "$code" = 200 ]; grep -q '"tenantSignup":false' /tmp/body
           check -X POST -H 'content-type: application/json' -H "origin: $H" \

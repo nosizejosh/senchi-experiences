@@ -71,6 +71,13 @@
       "when": 1795954881396,
       "tag": "0009_org_kinds_partnership",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795956736988,
+      "tag": "0010_org_origin_kind_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -27,7 +27,17 @@ export const organization = pgTable('organization', {
   /** A tenant that sells stays and packages on the site, e.g. Senchi Retreat */
   isHost: boolean('is_host').default(false).notNull(),
   /** Supplies experiences, meals or transfers to one or more hosts */
-  isPartner: boolean('is_partner').default(false).notNull()
+  isPartner: boolean('is_partner').default(false).notNull(),
+  // How the organisation joined, kept as history (D25): never changed after
+  // creation, even when the organisation later becomes a host
+  /** platform | host | partner: what it signed up as */
+  joinedAs: text('joined_as').default('host').notNull(),
+  /** bootstrap | platform (created by 82Brands) | self_signup */
+  joinedVia: text('joined_via').default('platform').notNull(),
+  /** When it became a host (null if never) */
+  hostSince: timestamp('host_since'),
+  /** When it became a partner (null if never) */
+  partnerSince: timestamp('partner_since')
 })
 
 /**
@@ -112,3 +122,25 @@ export const partnership = pgTable('partnership', {
 }, t => [
   uniqueIndex('partnership_host_partner_idx').on(t.hostOrganizationId, t.partnerOrganizationId)
 ])
+
+/**
+ * Organisation kind request (D25)
+ * A partner asking to become a host (a full tenant). 82Brands approves or
+ * declines it in System → Organisations; approved at once when tenant self
+ * sign-up is switched on (NUXT_TENANT_SIGNUP_ENABLED).
+ */
+export const orgKindRequest = pgTable('org_kind_request', {
+  id: uuid('id').primaryKey(),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  /** host (the only kind requested today) */
+  requestedKind: text('requested_kind').notNull(),
+  /** pending | approved | declined */
+  status: text('status').notNull().default('pending'),
+  note: text('note'),
+  requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
+  decidedBy: uuid('decided_by').references(() => user.id, { onDelete: 'set null' }),
+  decidedAt: timestamp('decided_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull()
+})

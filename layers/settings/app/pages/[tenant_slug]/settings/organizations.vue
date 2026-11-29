@@ -118,6 +118,10 @@ function generateSlug(name: string): string {
     .replace(/-+/g, '-').replace(/^-|-$/g, '')
 }
 
+// Organisations are created by 82Brands unless self sign-up is on (D24)
+const { data: signupStatus } = await useFetch<{ tenantSignup: boolean }>('/api/platform/signup')
+const canCreateOrg = computed(() => (auth.user.value as any)?.role === 'sys-admin' || signupStatus.value?.tenantSignup === true)
+
 const createName = ref('')
 const createSlug = ref('')
 const creating = ref(false)
@@ -243,6 +247,9 @@ async function handleTransferOwnership(): Promise<void> {
 
 <template>
   <div class="space-y-8">
+    <!-- ── Kind and join history; partner → host (D25) ─────────────────────── -->
+    <SettingsOrgPlatformCard />
+
     <!-- ── Current org settings ──────────────────────────────────────────────── -->
     <UForm id="org-settings" :schema="orgSchema" :state="orgForm" @submit="onSubmitSettings">
       <UPageCard
@@ -349,8 +356,8 @@ async function handleTransferOwnership(): Promise<void> {
       </div>
     </UPageCard>
 
-    <!-- ── Create new org ─────────────────────────────────────────────────────── -->
-    <UPageCard variant="subtle">
+    <!-- ── Create new org: 82Brands only, unless self sign-up is on (D24) ────── -->
+    <UPageCard v-if="canCreateOrg" variant="subtle">
       <p class="text-sm font-medium text-highlighted mb-4">Create a new organization</p>
       <div class="space-y-4 max-w-sm">
         <UFormField label="Organization name" required>
