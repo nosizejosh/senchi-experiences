@@ -135,6 +135,12 @@ jobs:
           check -b /tmp/cj $H/82brands/system/organizations; [ "$code" = 200 ]
           check -X POST -H 'content-type: application/json' -d '{"transferCode":"TRF_x","otp":"123456"}' $H/api/payments/payouts/finalize; [ "$code" = 401 ]
 
+          echo "== themes are public; hidden or unknown themes are 404 (#25)"
+          check $H/api/themes; [ "$code" = 200 ]; grep -q '"slug":"lake-day-out"' /tmp/body || grep -q '"slug": "lake-day-out"' /tmp/body
+          check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q 'accentInk' /tmp/body
+          check $H/api/themes/no-such-theme; [ "$code" = 404 ]
+          check -b /tmp/cj $H/82brands/system/themes; [ "$code" = 200 ]
+
           echo "== sign-up is by invitation only (D24)"
           check $H/api/platform/signup; [ "$code" = 200 ]; grep -q '"tenantSignup":false' /tmp/body
           check -X POST -H 'content-type: application/json' -H "origin: $H" \
@@ -177,7 +183,7 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /82brands/system /82brands/system/payments /82brands/system/users; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
+          for p in /82brands/system /82brands/system/payments /82brands/system/users /82brands/system/themes; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
 
           echo "== security headers"
