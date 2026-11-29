@@ -46,3 +46,7 @@ If you want the lake in the name, take **Volta Days**: short and warm, but a wea
 2. In Railway, set `NUXT_PUBLIC_APP_NAME` to the brand. Tab titles and the sign-in page use it already (#77); no code change.
 3. Point the domain at Cloudflare, then at Railway. That is its own issue in slice 4 (launch).
 4. Logo and wordmark: a `later` issue, so the build is not blocked.
+
+## Parked (29 November 2026)
+
+Josh's feedback: Eastbound ties the brand to the east, and the platform should be able to grow anywhere. The next round should look at names with no place in them, then check which property or region names sit under that brand (for example "Senchi Retreat on <brand>"). The brand stays a configuration value, so the build is not waiting on this. Issue #21 stays open.
