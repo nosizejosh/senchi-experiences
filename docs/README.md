@@ -8,6 +8,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
 | `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
+| `releases.md` | Everyone | What each tagged release contains (D28) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 
