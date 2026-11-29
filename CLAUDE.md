@@ -51,7 +51,7 @@ If you need to know which env vars exist, read `.env.example`.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
 - One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
-- Any new page under `/[tenant_slug]/system/` must scroll itself (`h-full overflow-y-auto`).
+- The System panel scrolls (#78); pages under `/[tenant_slug]/system/` need no scroll wrapper. After any dashboard UI change, run `scripts/ui-sweep.mjs` at laptop and phone sizes.
 
 ## Auth (Better-Auth 1.7) — known traps
 
