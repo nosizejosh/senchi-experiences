@@ -14,6 +14,8 @@ const tenantSlug = computed(() => route.params.tenant_slug || 'tenant_slug')
 // The menu follows the organisation in the URL (D25): System only in the
 // platform organisation (82Brands) for sys-admins; host tools only in hosts.
 const { profile: orgProfile } = useOrgProfile()
+// Browser tab follows the page (#77)
+usePageTitle()
 const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
 const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 

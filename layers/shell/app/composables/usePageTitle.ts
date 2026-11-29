@@ -1,0 +1,37 @@
+/**
+ * Names the browser tab after the dashboard page (#77): "<page> · <organisation>",
+ * finished by the app's title template. Pages that call useHead({ title })
+ * themselves take precedence.
+ */
+const LABELS: Record<string, string> = {
+  'system': 'System',
+  'audit-log': 'Audit log',
+  'db-stats': 'Database stats',
+  'users': 'Users',
+  'organizations': 'Organisations',
+  'payments': 'Payments',
+  'access-control': 'Access control',
+  'migration': 'Migration',
+  'settings': 'Settings',
+  'profile': 'Profile',
+  'members': 'Members',
+  'notifications': 'Notifications',
+  'roles': 'Roles & permissions',
+  'security': 'Security',
+  'inbox': 'Inbox',
+  'customers': 'Customers',
+  'files': 'Files'
+}
+
+export function usePageTitle() {
+  const route = useRoute()
+  const { profile } = useOrgProfile()
+  const title = computed(() => {
+    const parts = route.path.split('/').filter(Boolean).slice(1) // drop the organisation slug
+    const last = parts.at(-1)
+    const page = last ? (LABELS[last] ?? last.replace(/-/g, ' ').replace(/^\w/, c => c.toUpperCase())) : 'Home'
+    const org = profile.value?.name
+    return org ? `${page} · ${org}` : page
+  })
+  useHead({ title })
+}

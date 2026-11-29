@@ -8,6 +8,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
 | `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
+| `releases.md` | Everyone | What each tagged release contains (D28) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 
@@ -19,11 +20,13 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 4. [Payments console: checkout, refunds, payouts with OTP, webhook events](manual/03-payments-console.md)
 5. [Platform switches (Railway variables that change behaviour)](manual/04-platform-switches.md)
 6. [Security: what protects the app and what to do in an incident](manual/05-security.md)
+7. [Audit log: who did what, and how to find it](manual/06-audit-log.md)
 
 ## Code reference added for this project
 
 - [15 Platform, tenants and partners](code/15-platform-tenants-partners.md)
 - [16 Security baseline](code/16-security-baseline.md)
 - [17 Payments and payouts](code/17-payments-and-payouts.md)
+- [18 Git flow: branches, commits, pull requests, releases](code/18-git-flow.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
