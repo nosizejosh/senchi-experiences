@@ -14,9 +14,9 @@
 import { chromium } from 'playwright'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
-const pages = ['/82brands', '/82brands/system', '/82brands/system/users', '/82brands/system/organizations', '/82brands/system/payments', '/82brands/system/themes', '/82brands/system/db-stats', '/82brands/system/access-control', '/82brands/system/migration',
-  '/senchi', '/senchi/inbox', '/senchi/customers', '/senchi/files', '/senchi/profile',
-  '/senchi/settings', '/senchi/settings/members', '/senchi/settings/organizations', '/senchi/settings/notifications', '/senchi/settings/roles', '/senchi/settings/security', '/senchi/settings/audit-log']
+const pages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/db-stats', '/admin/82brands/system/access-control', '/admin/82brands/system/migration',
+  '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/customers', '/admin/senchi/files', '/admin/senchi/profile',
+  '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/notifications', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/audit-log']
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' })
 const vp = process.env.VP === 'phone' ? { width: 390, height: 800 } : { width: 1280, height: 700 }
 const page = await browser.newPage({ viewport: vp })

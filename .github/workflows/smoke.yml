@@ -114,8 +114,12 @@ jobs:
           echo "== admin has an organisation and lands on its dashboard"
           check -b /tmp/cj $H/api/auth/organization/list; [ "$code" = 200 ]; grep -q '"slug":"82brands"' /tmp/body
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' -b /tmp/cj $H/)
-          echo "/ redirects to: $loc"; [ "$loc" = "$H/82brands" ]
-          check -b /tmp/cj $H/82brands; [ "$code" = 200 ]
+          echo "/ redirects to: $loc"; [ "$loc" = "$H/admin/82brands" ]
+          check -b /tmp/cj $H/admin/82brands; [ "$code" = 200 ]
+
+          echo "== old back-office addresses redirect under /admin (D30)"
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' -b /tmp/cj $H/82brands/system/payments); echo "/82brands/system/payments -> $loc"; [ "$loc" = "$H/admin/82brands/system/payments" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/senchi); echo "/senchi -> $loc"; [ "$loc" = "$H/admin/senchi" ]
 
           echo "== sys-admin can use the admin API"
           check -b /tmp/cj $H/api/auth/admin/list-users; [ "$code" = 200 ]
@@ -126,20 +130,20 @@ jobs:
           check -X POST -H 'content-type: application/json' -d '{"reference":"X-1"}' $H/api/payments/refunds; [ "$code" = 401 ]
           check $H/api/payments/events; [ "$code" = 401 ]
           check -b /tmp/cj $H/api/payments/events; [ "$code" = 200 ]
-          check -b /tmp/cj $H/82brands/system/payments; [ "$code" = 200 ]
+          check -b /tmp/cj $H/admin/82brands/system/payments; [ "$code" = 200 ]
 
           echo "== organisation profile and System → Organisations (D25)"
           check -b /tmp/cj "$H/api/org/profile?slug=82brands"; [ "$code" = 200 ]; grep -Eq '"isPlatform": ?true' /tmp/body; grep -Eq '"joinedAs": ?"platform"' /tmp/body
           check $H/api/admin/organizations; [ "$code" = 401 ]
           check -b /tmp/cj $H/api/admin/organizations; [ "$code" = 200 ]
-          check -b /tmp/cj $H/82brands/system/organizations; [ "$code" = 200 ]
+          check -b /tmp/cj $H/admin/82brands/system/organizations; [ "$code" = 200 ]
           check -X POST -H 'content-type: application/json' -d '{"transferCode":"TRF_x","otp":"123456"}' $H/api/payments/payouts/finalize; [ "$code" = 401 ]
 
           echo "== themes are public; hidden or unknown themes are 404 (#25)"
           check $H/api/themes; [ "$code" = 200 ]; grep -q '"slug":"lake-day-out"' /tmp/body || grep -q '"slug": "lake-day-out"' /tmp/body
           check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q 'accentInk' /tmp/body
           check $H/api/themes/no-such-theme; [ "$code" = 404 ]
-          check -b /tmp/cj $H/82brands/system/themes; [ "$code" = 200 ]
+          check -b /tmp/cj $H/admin/82brands/system/themes; [ "$code" = 200 ]
 
           echo "== sign-up is by invitation only (D24)"
           check $H/api/platform/signup; [ "$code" = 200 ]; grep -q '"tenantSignup":false' /tmp/body
@@ -170,7 +174,7 @@ jobs:
           check $H/api/admin/count/user/role; [ "$code" = 401 ]
           check $H/api/auth/reference; [ "$code" = 404 ]
           check "$H/api/org/check-email?email=admin@example.com"; [ "$code" = 404 ]
-          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/82brands/system); echo "signed-out System -> $loc"; echo "$loc" | grep -q '/signin'
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system); echo "signed-out System -> $loc"; echo "$loc" | grep -q '/signin'
 
           echo "== secrets never readable, even by a sys-admin"
           for t in account session jwks verification; do check -b /tmp/cj "$H/api/admin/list/$t?limit=1"; [ "$code" = 404 ]; done
@@ -183,7 +187,7 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /82brands/system /82brands/system/payments /82brands/system/users /82brands/system/themes; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
 
           echo "== security headers"
