@@ -7,17 +7,21 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (119 tests across 8 files)
+npm run test:run     # unit tests (127 tests across 11 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
 
 ## Before any task
 
-1. Read `docs/decisions.md` (approved decisions, newest at the bottom) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md`. While those are placeholders, the Claude Doc drafts they link to are drafts, not decisions.
+1. Read `docs/decisions.md` (approved decisions, newest at the bottom) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md` (approved in D14; the Claude Doc drafts are superseded). Before touching auth, the database connection, deployment or payments, also read `docs/learnings.md`.
 2. If the code needs to differ from a decision or doc, add a dated entry to `docs/decisions.md` in the same pull request (decision, why, what it replaces). Never change course silently.
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
 4. The default branch is `master`. Open pull requests against it; Josh merges.
+5. CI runs three checks on every pull request: build and unit tests, the docs guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
+6. A pull request that adds a migration in `supabase/migrations/` must say in its description that `npm run db:migrate` has to be run against Supabase **before** merging. Migrations must keep the old code working (add, don't rename).
+7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
+8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps or PowerShell commands, not bash.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 
@@ -29,6 +33,16 @@ Never set payment/booking status to "paid"/"confirmed" from frontend code.
 
 **NEVER open, print or copy any `.env` file or secret.**
 If you need to know which env vars exist, read `.env.example`.
+
+**Amounts come from the server, never the request.** Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
+
+**No guest contact details in logs, audit logs or stored webhook payloads.**
+
+## Auth (Better-Auth 1.7) — known traps
+
+- Operator role is `sys-admin` (D17). Check it with `isSystemAdmin()`; the admin plugin defines and trusts it (D22).
+- `secondaryStorage` is set, so: rate limiting must stay `storage: 'memory'` (D21), and sessions must stay `storeSessionInDatabase: true` (D22). Changing either broke staging.
+- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures organisation `senchi` with them as owners. Signed-in users land on `/<org-slug>`.
 
 ## Layer architecture
 
@@ -58,6 +72,11 @@ server/api/payments/initialize.post.ts    POST /api/payments/initialize
 server/api/payments/verify/[ref].get.ts  GET  /api/payments/verify/:ref
 server/api/payments/webhooks/paystack.post.ts  POST /api/payments/webhooks/paystack (charges, refunds, transfers)
 server/api/payments/payouts/index.post.ts      POST /api/payments/payouts (admin only; pays one partner)
+server/api/payments/refunds.post.ts            POST /api/payments/refunds (admin only; full or partial)
+server/api/payments/events.get.ts              GET  /api/payments/events (admin only; last 25 webhook events)
+server/utils/requireSysAdmin.ts  admin guard; initialize and verify use it until slice 3 (D23)
+server/utils/paystackError.ts    Paystack refusals → 502 with Paystack's message
+app/pages/[tenant_slug]/system/payments.vue    System → Payments test console (docs/paystack-test-guide.md)
 server/utils/payouts.ts          usePayoutService() from runtime config
 server/services/payouts/         types, index (routing, master switch), adapters/{paystack,flutterwave,pawapay}
 ```
@@ -86,7 +105,8 @@ Full list: `.env.example`.
 ## Tech stack
 
 - **Nuxt 4** + **Nuxt UI 4**, Better-Auth 1.7.x, Drizzle ORM 0.45.x (Postgres/Supabase)
-- **Vitest** for unit tests — no browser tests yet (Playwright added in a later step)
+- **Vitest** for unit tests, plus the CI smoke test against the production build. No browser tests yet (Playwright added in a later step)
+- **Node 22** (pinned in `engines` and `.nvmrc`)
 - **Railway** hosting (EU), **Cloudflare** CDN, **Supabase** Postgres (London)
 
 ## Booking state machine
@@ -99,7 +119,7 @@ requested → quoted → awaiting_payment → awaiting_partner
 
 ## Planning docs
 
-Repository versions (the source of truth once approved): `docs/decisions.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md`. Claude Doc drafts:
+Source of truth: `docs/decisions.md`, `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md`. Also `docs/learnings.md` (what tripped us) and `docs/paystack-test-guide.md`. Earlier Claude Doc drafts, superseded by the repository versions:
 
 
 - Site plan: https://claude.ai/artifact/UWeHMXaMcSBdjpmM7LJ69j

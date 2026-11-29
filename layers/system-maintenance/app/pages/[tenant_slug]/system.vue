@@ -29,9 +29,9 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   icon: 'i-lucide-users',
   to: `/${tenantSlug}/system/users`
 }, {
-  label: t('system.subscriptions'),
+  label: 'Payments',
   icon: 'i-lucide-credit-card',
-  to: `/${tenantSlug}/system/subscriptions`
+  to: `/${tenantSlug}/system/payments`
 }, {
   label: t('system.accessControl'),
   icon: 'i-lucide-shield-check',
