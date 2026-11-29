@@ -1,0 +1,170 @@
+{
+  "$comment": "Senchi Retreat (first host) and the five launch partners (D3) with their products. scripts/seed-catalogue.mjs creates whatever is missing and never changes a row that exists: once seeded, partners and products are edited in the admin (#28). Every rate is an ESTIMATE (rateIsEstimate true) until Build and Operations has the partner's written rate (15 January 2027); estimateSource says where each came from. A null rate means no public price was found: the partner quotes it. Amounts are integer pesewas (GH₵ × 100). Products start as drafts; publishing needs a written rate, terms on file, Josh's test and a guest price (D2, D7). Each `key` matches the partner and product keys in seeds/themes.json.",
+  "version": 1,
+  "host": {
+    "slug": "senchi",
+    "name": "Senchi Retreat"
+  },
+  "agreement": {
+    "rateBasis": "net_rate",
+    "ratesFixedUntil": "2027-07-31",
+    "confirmationWindowHours": 4,
+    "guestDataDays": 30,
+    "cancellationScale": [
+      { "minDaysBefore": 14, "partnerKeepsPercent": 0 },
+      { "minDaysBefore": 7, "partnerKeepsPercent": 50 },
+      { "minDaysBefore": 0, "partnerKeepsPercent": 100 }
+    ]
+  },
+  "partners": [
+    {
+      "key": "dodi-world",
+      "slug": "dodi-world",
+      "name": "Dodi World",
+      "partnerType": "cruise",
+      "placeholder": false,
+      "products": [
+        {
+          "key": "dodi-island-cruise",
+          "kind": "experience",
+          "name": "Island cruise on the Volta",
+          "priceBasis": "per_person",
+          "bookingMode": "instant",
+          "needsLicence": true,
+          "netRatePesewas": 35000,
+          "estimateSource": "Accra Street Journal, Sep 2025: Dodi Princess ticket about GH₵250–350 for Ghanaians; top of the range used",
+          "meetingPoint": "Akosombo port",
+          "durationMinutes": 300
+        }
+      ]
+    },
+    {
+      "key": "afrikiko-riverfront",
+      "slug": "afrikiko-riverfront",
+      "name": "Afrikiko Riverfront",
+      "partnerType": "restaurant",
+      "placeholder": false,
+      "products": [
+        {
+          "key": "afrikiko-riverside-lunch",
+          "kind": "meal",
+          "name": "Riverside lunch",
+          "priceBasis": "per_person",
+          "bookingMode": "instant",
+          "netRatePesewas": 35000,
+          "estimateSource": "afrikikoresort.com day packages: buffet lunch option 1, GH₵350 a person"
+        },
+        {
+          "key": "afrikiko-celebration-lunch",
+          "kind": "meal",
+          "name": "Celebratory riverside lunch",
+          "priceBasis": "per_person",
+          "bookingMode": "instant",
+          "netRatePesewas": 45000,
+          "estimateSource": "afrikikoresort.com day packages: buffet lunch option 2, GH₵450 a person"
+        },
+        {
+          "key": "afrikiko-riverside-dinner",
+          "kind": "meal",
+          "name": "Riverside dinner",
+          "priceBasis": "per_person",
+          "bookingMode": "instant",
+          "netRatePesewas": 50000,
+          "estimateSource": "afrikikoresort.com weddings fact sheet: lunch or dinner meal ticket GH₵500"
+        },
+        {
+          "key": "celebration-cake",
+          "kind": "add_on",
+          "name": "Celebration cake",
+          "priceBasis": "group",
+          "bookingMode": "on_request",
+          "netRatePesewas": null,
+          "estimateSource": "No public price; Afrikiko to quote"
+        }
+      ]
+    },
+    {
+      "key": "driver",
+      "slug": "launch-driver",
+      "name": "Launch driver (to be chosen)",
+      "partnerType": "driver",
+      "placeholder": true,
+      "products": [
+        {
+          "key": "transfer-accra-return",
+          "kind": "transfer",
+          "name": "Return transfer from Accra",
+          "priceBasis": "car",
+          "bookingMode": "instant",
+          "netRatePesewas": 120000,
+          "estimateSource": "senchi-brief.md: Accra transfer GH₵1,200 a car (the brief's own price, used as the driver's rate until quoted)",
+          "durationMinutes": 120
+        },
+        {
+          "key": "group-transfer-accra-return",
+          "kind": "transfer",
+          "name": "Group transfer from Accra",
+          "priceBasis": "group",
+          "bookingMode": "quote",
+          "netRatePesewas": null,
+          "estimateSource": "Bus or several cars; quoted per group"
+        },
+        {
+          "key": "venue-transport",
+          "kind": "transfer",
+          "name": "Transport to and from the venue",
+          "priceBasis": "car",
+          "bookingMode": "on_request",
+          "netRatePesewas": null,
+          "estimateSource": "Depends on the venue; quoted per booking"
+        }
+      ]
+    },
+    {
+      "key": "partner-lodge",
+      "slug": "launch-lodge",
+      "name": "Partner lodge (to be chosen)",
+      "partnerType": "lodge",
+      "placeholder": true,
+      "products": [
+        {
+          "key": "lodge-night-breakfast",
+          "kind": "stay_night",
+          "name": "Night with breakfast",
+          "priceBasis": "night",
+          "bookingMode": "on_request",
+          "netRatePesewas": null,
+          "estimateSource": "Lodge not chosen; public rates near Senchi vary widely, so no estimate until a lodge quotes"
+        },
+        {
+          "key": "simple-setup",
+          "kind": "add_on",
+          "name": "Simple decorated set-up",
+          "priceBasis": "group",
+          "bookingMode": "on_request",
+          "netRatePesewas": 120000,
+          "estimateSource": "senchi-brief.md: celebration set-up from GH₵1,200"
+        }
+      ]
+    },
+    {
+      "key": "resort-day-pass",
+      "slug": "launch-resort-day-pass",
+      "name": "Resort day pass (Royal Senchi or Volta Hotel)",
+      "partnerType": "resort",
+      "placeholder": true,
+      "products": [
+        {
+          "key": "resort-day-pass-lunch",
+          "kind": "day_pass",
+          "name": "Resort day pass with lunch",
+          "priceBasis": "per_person",
+          "bookingMode": "quote",
+          "netRatePesewas": null,
+          "estimateSource": "No published day-pass rate; resort to quote for groups (team day-out is a quote)"
+        }
+      ]
+    }
+  ],
+  "addOnsWithoutPartner": ["photographer", "branded-banner", "food-trays", "laundry"]
+}
