@@ -185,3 +185,14 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Documentation:** `docs/README.md` indexes it all; `docs/manual/` explains each flow for users and agents; `docs/code/15` to `17` cover the platform model, security and payments for developers. A pull request that changes a flow updates its manual page.
 - **Why:** On 29 Nov Josh opened `/senchi/system/payments` and saw the payments console. He was signed in as the sys-admin, but System should exist only under 82Brands, and pages were refused only in the browser. The audit he asked for then found something critical: the starter's generic admin routes answered **signed-out** requests for any table, including sign-in tokens, password hashes and signing keys, on the live staging site. Josh also asked for Google sign-in without GitHub, and for written documentation of the flows instead of chat explanations.
 - **Replaces:** The starter's unauthenticated admin list/count routes; browser-only System guards; the starter's fail-open organisation check; GitHub sign-in; `/api/test-rls`.
+
+## 2026-11-29 — D28: Git flow with micro commits and merge commits
+- **Decision:** The repository follows git flow, matching Josh's Sourcetree git-flow set-up (`docs/code/18-git-flow.md`):
+  - `master` holds releases only, tagged `vX.Y.Z` (`0.x` until go-live, `1.0.0` at launch);
+  - `develop` collects finished features;
+  - work happens on `feature/<issue>-<name>` branches from `develop`;
+  - releases go through `release/X.Y.Z` and urgent fixes through `hotfix/X.Y.Z`, both merged into `master` and back into `develop`.
+
+  Commits are small and single-purpose, and each builds and passes the tests. Pull requests are merged with **"Create a merge commit"**, never squashed or rebased, so the commit history is kept. CI runs on pull requests and pushes to both `develop` and `master`. Until go-live the one Railway environment is staging and follows `develop`, so finished features can be tested at once; at go-live a production environment follows `master`.
+- **Why:** Josh asked (29 Nov) for proper git flow instead of squash-merging everything into `master`, and for sensible micro commits. Squashing had collapsed each change into one commit, losing the steps and the reasons.
+- **Replaces:** Squash-merging every pull request into `master` (D2 to D27 era); Railway following `master` (until go-live).
