@@ -1,0 +1,42 @@
+name: Migration guard
+
+# Migrations run against Supabase automatically on merge (D29), so a pull
+# request may only add: new tables, new columns, new constraints and
+# policies. Dropping, renaming or retyping breaks the code still running
+# (CLAUDE.md rule 6). For a deliberate exception, Josh adds the label
+# `destructive-migration-approved` after a plan for the data is agreed.
+
+on:
+  pull_request:
+    branches: [master, develop]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  migration-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Refuse destructive statements in new or changed migrations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'destructive-migration-approved') }}
+        run: |
+          files="$(git diff --name-only --diff-filter=AM "$BASE_SHA"..."$HEAD_SHA" -- 'supabase/migrations/*.sql')"
+          if [ -z "$files" ]; then echo "No migration changes."; exit 0; fi
+          echo "Migrations in this pull request:"; echo "$files"
+          bad=0
+          for f in $files; do
+            if grep -nEi 'DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE)|RENAME[[:space:]]+(TO|COLUMN)|ALTER[[:space:]]+COLUMN[^;]*[[:space:]]TYPE[[:space:]]|TRUNCATE' "$f"; then
+              echo "::error file=$f::Destructive statement in $f"
+              bad=1
+            fi
+          done
+          if [ "$bad" = 1 ] && [ "$APPROVED" != "true" ]; then
+            echo "Migrations must only add (CLAUDE.md rule 6, D29). Split the change: add the new shape, move the code, drop later with Josh's approval label."
+            exit 1
+          fi
+          echo "Migration guard passed."
