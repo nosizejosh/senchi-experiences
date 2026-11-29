@@ -151,3 +151,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Payout OTP approval end to end.** When Paystack holds a transfer for an OTP (status `otp`), System → Payments shows a code box. `POST /api/payments/payouts/finalize` approves it (`/transfer/finalize_transfer`), and `POST /api/payments/payouts/resend-otp` asks for a new code. Both are sys-admin only; the code is never logged or stored, and each attempt is audited. Paystack's transfer approval stays on: every payout of client money needs the code sent to the business owner's phone.
 - **Why:** Josh asked (29 Nov) for a clear record of what each organisation signed up as, a simple way for a partner to become a full tenant, one login rather than separate logins per organisation type, and the OTP he received for the test payout to work end to end instead of being switched off.
 - **Replaces:** D24's flags-only record; the starter's "Create new org", "Create team" and "Manage teams" menu items (create now in System → Organisations; teams were never built); the guide's advice to turn off transfer OTP.
+
+## 2026-11-29 — D26: Work is tracked in GitHub Issues
+- **Decision:** What is promised, its status, deferred items, open bugs and outside tasks live in **GitHub Issues** on this repository:
+  - one issue per item;
+  - a milestone per slice, with the build plan's dates, plus Phase 1 to 3 for deferred work;
+  - labels for type (`feature`, `bug`, `chore`), area (`area:*`) and who acts (`josh`, `other-dept`, `needs-decision`, `blocked`, `later`).
+
+  Every pull request names the issue it closes ("Closes #n"). A bug found in testing becomes an issue with the `bug` label before it is fixed. `build-plan.md` stays the plan; the milestones show progress against it. The first 52 issues (#17 to #68) were created from the build plan, the PRD's out-of-scope and open-items tables, and the known bugs.
+- **Why:** Josh asked (29 Nov) which file tracks what is promised, its status and the bugs. None did: the decisions log, the build plan and `learnings.md` record decisions, plans and fixed bugs, not live status. Issues close automatically from pull requests, so the status stays current without anyone editing a file.
+- **Replaces:** Nothing; status was previously only in chat.

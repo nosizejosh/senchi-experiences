@@ -21,7 +21,8 @@ npm run db:migrate   # apply drizzle migrations
 5. CI runs three checks on every pull request: build and unit tests, the docs guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
 6. A pull request that adds a migration in `supabase/migrations/` must say in its description that `npm run db:migrate` has to be run against Supabase **before** merging. Migrations must keep the old code working (add, don't rename).
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
-8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps or PowerShell commands, not bash.
+8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.
+9. **Work is tracked in GitHub Issues (D26).** Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 

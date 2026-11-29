@@ -2,6 +2,8 @@
 
 **Approved version.** Approved by merging the pull request that added it. Change it only by pull request. The timeline diagram is in the Claude Doc (https://claude.ai/artifact/25t7LzfDaLAcgMr6v27AKg).
 
+**Status lives in GitHub Issues (D26):** one milestone per slice below, with the same dates; deferred work sits in the Phase 1 to 3 milestones.
+
 Six two-week slices from Monday 30 November 2026 and a launch week take Phase 0 live by Sunday 28 February 2027. Claude Code builds each slice from the repository docs. Josh reviews and merges pull requests, tests on his phone, and handles the outside accounts. Each slice ends with something working on staging that Josh can try.
 
 | Slice | Dates | Builds | Josh's part | Exit test |
