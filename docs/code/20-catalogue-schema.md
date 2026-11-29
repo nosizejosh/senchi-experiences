@@ -1,4 +1,4 @@
-# 20 Catalogue schema (slice 1, issue #22)
+# 20 Catalogue schema and seeds (slice 1, issues #22 to #24)
 
 The tables that hold what the site sells: themes, policy presets, partners, products and their schedules. Schema in `server/database/schema/catalogue.ts` and the agreement columns on `partnership` in `organization.ts`; migration `supabase/migrations/0011_catalogue_schema.sql`.
 
@@ -7,7 +7,7 @@ The tables that hold what the site sells: themes, policy presets, partners, prod
 | Table | Owner | Who can read it through RLS | Notes |
 | --- | --- | --- | --- |
 | `theme` | Platform | Everyone, signed in or not | Loaded from `seeds/themes.json` by slug. Bundle and add-ons name product slugs, resolved inside the host that sells them |
-| `policy_preset` | Platform | Everyone | Refund tiers, deposit %, balance days, free date changes, wording. Bookings copy the preset they were sold under (slice 3) |
+| `policy_preset` | Platform | Everyone | Refund tiers, deposit %, balance days, free date changes, wording; `uses_partner_terms` for Partner-run (migration 0012). Bookings copy the preset they were sold under (slice 3) |
 | `interest_signup` | Platform | Nobody (no policy) | Guest contact details. Only the server reads them; never logged |
 | `partnership` | Host and partner | Members of either | Now also holds the agreement terms (D8, D9): rate basis, commission %, rates fixed until, confirmation window (4 h), cancellation scale, guest-data days (30), signed agreement file, "rates are estimates" flag |
 | `partner_profile` | The partner organisation | Its members, and members of every host it supplies | Type, WhatsApp contact, licence and insurance files with expiry dates, Schedule B files, payout method and the gateway's recipient code (never an account or phone number), status |
@@ -51,3 +51,29 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 
 - Drizzle generated the `partnership (id, host, partner)` unique constraint after the foreign key that needs it; it was moved up by hand. After any `db:generate`, run the migrations on an empty database before opening the pull request (docs/learnings.md).
 - Additive only: new tables, new nullable or defaulted columns on `partnership`. Running code keeps working before and after.
+
+## Seeds (#23, #24)
+
+`scripts/seed-catalogue.mjs` loads three files in one transaction. It runs after every migration on `develop` (`migrate.yml`) and twice in the smoke test, where the second run must create nothing.
+
+| File | What | How it loads |
+| --- | --- | --- |
+| `seeds/themes.json` | The 10 themes (#20, `code/19-themes-seed.md`) | Upserted by slug: **the repository wins**. Change wording in the file, not the database |
+| `seeds/policy-presets.json` | Day trip, Standard, Team quote, Group stay, Partner-run (PRD, D9, D14) | Upserted by slug. Bookings copy their preset, so an edit never changes a sold booking |
+| `seeds/partners.json` | Senchi Retreat (host, slug `senchi`) and the five launch partners (D3), their profiles, partnerships and draft products | **Created only if missing.** Once seeded, partners and products belong to the admin (#28); the script never overwrites them. Don't change a seeded organisation's slug, or the next run creates a second one |
+
+**Rates are estimates.** Every seeded product has `rate_is_estimate = true`, and `estimateSource` in the file says where its figure came from: the partner's public prices, or `senchi-brief.md` where the brief already prices the item. A `null` rate means no public price was found, and the partner quotes it. Products stay drafts until the written rate, terms, Josh's test and a guest price are in (the database refuses publishing otherwise). Build and Operations has written rates by 15 January 2027.
+
+| Product | Partner | Estimate (net, per unit) | Source |
+| --- | --- | --- | --- |
+| Island cruise on the Volta | Dodi World | GH₵350 a person | Published ticket range GH₵250–350 for Ghanaians (Accra Street Journal, Sep 2025); top used |
+| Riverside lunch | Afrikiko | GH₵350 a person | Afrikiko day package, option 1 |
+| Celebratory riverside lunch | Afrikiko | GH₵450 a person | Afrikiko day package, option 2 |
+| Riverside dinner | Afrikiko | GH₵500 a person | Afrikiko meal ticket |
+| Return transfer from Accra | Driver (to be chosen) | GH₵1,200 a car | `senchi-brief.md` |
+| Simple decorated set-up | Lodge (to be chosen) | GH₵1,200 | `senchi-brief.md` ("from") |
+| Celebration cake, group transfer, venue transport, lodge night with breakfast, resort day pass with lunch | — | Quoted | No public price |
+
+Three partners are placeholders (`placeholder: true`: driver, lodge, resort day pass) until Build and Operations signs them. Rename them in the admin when they are chosen. The add-ons photographer, branded banner, food trays and laundry have no partner yet (#94). Theme pages must hide them until one is signed.
+
+**Tests:** `tests/unit/seeds/catalogue.test.ts` checks the shapes; the PRD and D14 terms; that no preset refunds more than the D9 scale lets us recover, at any notice from 0 to 60 days; that cruise products need the licence; and that every bundle item, add-on and preset a theme names exists.

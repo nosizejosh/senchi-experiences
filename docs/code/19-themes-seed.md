@@ -1,6 +1,6 @@
 # 19 Themes seed
 
-`seeds/themes.json` holds the ten launch themes (D2; PRD "Themes at launch"). Themes are data: adding, rewording or re-skinning one is an edit to this file by pull request until the admin screens exist (slice 1 loads it into the `themes` table). Test: `tests/unit/seeds/themes.test.ts`.
+`seeds/themes.json` holds the ten launch themes (D2; PRD "Themes at launch"). Themes are data: adding, rewording or re-skinning one is an edit to this file by pull request until the admin screens exist (`scripts/seed-catalogue.mjs` upserts it into the `theme` table after every migration; `code/20-catalogue-schema.md`, Seeds). Test: `tests/unit/seeds/themes.test.ts`.
 
 ## Record
 
@@ -11,7 +11,7 @@
 | `tagline`, `summary`, `intro` | Short line under the name; the answer-first summary that opens the page (also read by search engines and AI assistants); the first paragraph |
 | `booking` | `instant`, `on_request`, `quote`, or `mixed` (items differ) |
 | `groupSize` | `min`, `max`; `aboveMaxBy: "quote"` sends larger groups to a quote |
-| `policyPreset` | `day-trip`, `standard`, `team-quote` or `group-stay` (D9, D14); presets live in `seeds/policies.json` (slice 1) |
+| `policyPreset` | `day-trip`, `standard`, `team-quote` or `group-stay` (D9, D14); presets live in `seeds/policy-presets.json` (#24) |
 | `defaultBundle` | Items pre-selected when the guest picks the theme: `product`, `partner`, `label`, `booking`, optional `optional` and `quantity` |
 | `addOns` | Products offered as extras |
 | `upsell` | `offers` (whether extras are offered at all), `maxAtCheckout`; Funeral weekend: `offers: false`, `practicalOnly` list |
@@ -23,7 +23,7 @@
 | `needs` | Interest-list themes only: what must exist before the theme can open |
 | Theme-specific | `baseThemes` (Anniversary or birthday builds on another theme), `guestAccent` (guest picks the accent colour), `companyLogo` (Team day-out), `helpLevels` and `wording` (Funeral weekend) |
 
-`product` and `partner` keys (`dodi-island-cruise`, `dodi-world`, …) are placeholders that `seeds/products.json` and `seeds/partners.json` must define in slice 1; the seed loader refuses a theme that points at a missing product.
+`product` and `partner` keys (`dodi-island-cruise`, `dodi-world`, …) are defined in `seeds/partners.json` (#23); `tests/unit/seeds/catalogue.test.ts` fails a theme that points at a missing product, partner or preset. Add-ons waiting for a partner are listed there as `addOnsWithoutPartner` (#94).
 
 ## Rules the test enforces
 
