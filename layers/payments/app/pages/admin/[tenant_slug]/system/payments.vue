@@ -34,7 +34,7 @@ async function startCheckout() {
         email: checkout.email,
         bookingCode,
         attemptNumber: 1,
-        callbackUrl: `${window.location.origin}/${tenantSlug}/system/payments`
+        callbackUrl: `${window.location.origin}/admin/${tenantSlug}/system/payments`
       }
     })
     window.location.href = res.authorizationUrl

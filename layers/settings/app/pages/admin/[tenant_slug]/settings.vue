@@ -8,24 +8,24 @@ const tenantSlug = route.params.tenant_slug
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('settings.profile'),
   icon: 'i-lucide-user',
-  to: `/${tenantSlug}/settings`,
+  to: `/admin/${tenantSlug}/settings`,
   exact: true
 }, {
   label: t('settings.organizations'),
   icon: 'i-lucide-building-2',
-  to: `/${tenantSlug}/settings/organizations`
+  to: `/admin/${tenantSlug}/settings/organizations`
 }, {
   label: t('settings.members'),
   icon: 'i-lucide-users',
-  to: `/${tenantSlug}/settings/members`
+  to: `/admin/${tenantSlug}/settings/members`
 }, {
   label: t('settings.notifications'),
   icon: 'i-lucide-bell',
-  to: `/${tenantSlug}/settings/notifications`
+  to: `/admin/${tenantSlug}/settings/notifications`
 }, {
   label: t('settings.roles'),
   icon: 'i-lucide-shield-check',
-  to: `/${tenantSlug}/settings/roles`
+  to: `/admin/${tenantSlug}/settings/roles`
 }], [{
   label: t('settings.documentation'),
   icon: 'i-lucide-book-open',

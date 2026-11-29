@@ -169,7 +169,7 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
           <UFormField label="Name">
             <UInput v-model="form.name" placeholder="Dodi World" class="w-full" />
           </UFormField>
-          <UFormField label="Address" :help="form.slug ? `/${form.slug}` : 'Filled in from the name'">
+          <UFormField label="Address" :help="form.slug ? `/admin/${form.slug}` : 'Filled in from the name'">
             <UInput v-model="form.slug" class="w-full font-mono" />
           </UFormField>
           <UFormField label="Joins as">
