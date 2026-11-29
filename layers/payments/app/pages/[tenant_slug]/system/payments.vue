@@ -75,8 +75,21 @@ onMounted(() => {
 const refund = reactive({ reference: '', amount: undefined as number | undefined })
 const refundLoading = ref(false)
 const refundResult = ref<any>(null)
+// Paystack references: letters, digits, - . = _ only
+const REF_PATTERN = /^[A-Za-z0-9._=-]+$/
+const refundRefError = computed(() =>
+  refund.reference && !REF_PATTERN.test(refund.reference.trim())
+    ? 'Use the exact reference, e.g. TEST-MX1QXZ5A-1 (letters, numbers and dashes only)'
+    : undefined)
+
+function refundRow(reference: string) {
+  refund.reference = reference
+  refund.amount = undefined
+  startRefund()
+}
 
 async function startRefund() {
+  if (refundRefError.value) return
   refundLoading.value = true
   try {
     refundResult.value = await $fetch('/api/payments/refunds', {
@@ -87,6 +100,7 @@ async function startRefund() {
       }
     })
     toast.add({ title: 'Refund requested', description: 'Paystack confirms it on the webhook; check the events below.', color: 'success' })
+    setTimeout(loadEvents, 5000)
   } catch (e) {
     toast.add({ title: 'Refund failed', description: errMsg(e), color: 'error' })
   } finally {
@@ -129,6 +143,10 @@ async function loadEvents() {
   eventsLoading.value = true
   try {
     events.value = await $fetch('/api/payments/events')
+    if (!refund.reference) {
+      const lastCharge = events.value.find(e => e.eventType === 'charge.success' && e.reference)
+      if (lastCharge) refund.reference = lastCharge.reference
+    }
   } catch (e) {
     toast.add({ title: 'Could not load events', description: errMsg(e), color: 'error' })
   } finally {
@@ -138,7 +156,9 @@ async function loadEvents() {
 </script>
 
 <template>
-  <div class="p-4 space-y-6 max-w-3xl">
+  <!-- The System panel body is overflow-hidden; this page scrolls itself -->
+  <div class="h-full overflow-y-auto">
+  <div class="p-4 pb-16 space-y-6 max-w-3xl">
     <UAlert
       icon="i-lucide-flask-conical"
       color="neutral"
@@ -189,8 +209,8 @@ async function loadEvents() {
         <h3 class="font-semibold">3. Refund a test payment</h3>
       </template>
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="Payment reference">
-          <UInput v-model="refund.reference" placeholder="TEST-…-1" class="w-full font-mono" />
+        <UFormField label="Payment reference" :error="refundRefError" help="Filled in from your latest payment. Or use Refund on a row in the events list below.">
+          <UInput v-model="refund.reference" placeholder="e.g. TEST-MX1QXZ5A-1" class="w-full font-mono" />
         </UFormField>
         <UFormField label="Amount (GH₵)" help="Leave empty for a full refund">
           <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" class="w-full" />
@@ -200,7 +220,7 @@ async function loadEvents() {
         Refund {{ refundResult.id }}: {{ cedis(refundResult.amount) }}, status <strong>{{ refundResult.status }}</strong>
       </p>
       <template #footer>
-        <UButton label="Refund" color="warning" :disabled="!refund.reference" :loading="refundLoading" @click="startRefund" />
+        <UButton label="Refund" color="warning" :disabled="!refund.reference || !!refundRefError" :loading="refundLoading" @click="startRefund" />
       </template>
     </UCard>
 
@@ -245,7 +265,7 @@ async function loadEvents() {
       <div v-if="!events.length" class="text-sm text-muted">No events yet.</div>
       <table v-else class="w-full text-sm">
         <thead class="text-left text-muted">
-          <tr><th class="py-1">When</th><th>Event</th><th>Reference</th><th>Amount</th><th>Status</th></tr>
+          <tr><th class="py-1">When</th><th>Event</th><th>Reference</th><th>Amount</th><th>Status</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="(e, i) in events" :key="i" class="border-t border-default">
@@ -254,9 +274,21 @@ async function loadEvents() {
             <td class="font-mono">{{ e.reference || '—' }}</td>
             <td>{{ cedis(e.amountPesewas) }}</td>
             <td>{{ e.status || '—' }}</td>
+            <td class="text-right">
+              <UButton
+                v-if="e.eventType === 'charge.success' && e.reference"
+                label="Refund"
+                size="xs"
+                color="warning"
+                variant="soft"
+                :loading="refundLoading && refund.reference === e.reference"
+                @click="refundRow(e.reference)"
+              />
+            </td>
           </tr>
         </tbody>
       </table>
     </UCard>
+  </div>
   </div>
 </template>
