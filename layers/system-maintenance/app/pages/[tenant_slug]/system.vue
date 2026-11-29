@@ -48,7 +48,8 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
 </script>
 
 <template>
-  <UDashboardPanel id="system-maintenance" :ui="{ body: 'flex-1 overflow-hidden' }">
+  <!-- The panel scrolls, so every System page does (#78); tables may still scroll inside -->
+  <UDashboardPanel id="system-maintenance" :ui="{ body: 'flex-1 overflow-y-auto' }">
     <template #header>
       <UDashboardNavbar :title="t('system.title')">
         <template #leading>
