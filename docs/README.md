@@ -10,6 +10,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
+| `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
 
 ## The manual
 
