@@ -1,0 +1,302 @@
+/**
+ * @fileoverview Catalogue schema (slice 1, issue #22)
+ *
+ * Platform-wide (D24): theme, policy_preset, interest_signup.
+ * Tenant-owned, each with organization_id and RLS on membership:
+ * partner_profile, product, schedule_rule, schedule_exception.
+ *
+ * Booking-side tables (slot, hold, quote, booking, booking_line, payment,
+ * payout, guest, message, review) arrive with the slice that first uses
+ * them, under the same rule; tests/unit/schema/rls-coverage.test.ts fails
+ * if any table with organization_id lacks row-level security.
+ *
+ * All money is integer pesewas. See docs/code/20-catalogue-schema.md.
+ */
+
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid
+} from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
+import { user } from './auth'
+import { file } from './file'
+import { organization, partnership } from './organization'
+import type { CancellationTier } from './organization'
+
+// ---------------------------------------------------------------------------
+// Platform-wide
+// ---------------------------------------------------------------------------
+
+/**
+ * Theme (D2). seeds/themes.json is the source; a seed loader upserts by
+ * slug. Wording lives in `content`; product references in the bundle are
+ * product slugs, resolved inside the host that sells them.
+ */
+export const theme = pgTable('theme', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  /** bookable | interest | hidden */
+  status: text('status').notNull().default('hidden'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  /** instant | on_request | quote | mixed (some items instant, some on request); null for interest-list themes */
+  bookingMode: text('booking_mode'),
+  /** policy_preset.slug */
+  policyPresetSlug: text('policy_preset_slug'),
+  /** { min, max, aboveMaxBy } */
+  groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
+  /** [{ product, partner, label, booking }] by slug */
+  defaultBundle: jsonb('default_bundle').$type<Array<Record<string, string>>>().notNull().default([]),
+  /** product slugs */
+  addOns: jsonb('add_ons').$type<string[]>().notNull().default([]),
+  upsell: jsonb('upsell').$type<{ offers: boolean, maxAtCheckout?: number }>(),
+  /** colours, fonts, radius (#25) */
+  tokens: jsonb('tokens').$type<Record<string, string>>().notNull().default({}),
+  photoSet: text('photo_set'),
+  /** tagline, summary, intro, faqs, seo, interest, needs, wording */
+  content: jsonb('content').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('theme_status_check', sql`${t.status} in ('bookable', 'interest', 'hidden')`),
+  check('theme_booking_mode_check', sql`${t.bookingMode} is null or ${t.bookingMode} in ('instant', 'on_request', 'quote', 'mixed')`)
+])
+
+/** One refund step of a guest policy, longest notice first */
+export interface RefundTier {
+  minDaysBefore: number
+  refundPercent: number
+}
+
+/**
+ * Policy preset (PRD Policies, D9, D14). Bookings copy the preset they were
+ * sold under, so editing a preset never changes an existing booking.
+ */
+export const policyPreset = pgTable('policy_preset', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  /** 100 = pay in full at booking */
+  depositPercent: integer('deposit_percent').notNull().default(100),
+  /** Balance due this many days before the date (null when paid in full) */
+  balanceDaysBefore: integer('balance_days_before'),
+  refundTiers: jsonb('refund_tiers').$type<RefundTier[]>().notNull().default([]),
+  /** Free date changes allowed before the refund tiers apply */
+  freeDateChanges: integer('free_date_changes').notNull().default(0),
+  /** Guest-facing wording: summary, weather, partner cancellation */
+  wording: jsonb('wording').$type<Record<string, string>>().notNull().default({}),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('policy_preset_deposit_check', sql`${t.depositPercent} between 1 and 100`)
+])
+
+/**
+ * Interest sign-up (D2): a guest asking to hear when an interest-list theme
+ * opens. Platform-wide; holds guest contact details, so no tenant role can
+ * read it (RLS on, no policies) and it never goes into logs.
+ */
+export const interestSignup = pgTable('interest_signup', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'cascade' }),
+  name: text('name'),
+  phone: text('phone'),
+  email: text('email'),
+  /** Agreed to be contacted about this theme */
+  consentAt: timestamp('consent_at').notNull(),
+  /** Also agreed to offers */
+  consentOffers: boolean('consent_offers').notNull().default(false),
+  source: text('source'),
+  createdAt: timestamp('created_at').defaultNow().notNull()
+}, t => [
+  check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null`)
+])
+
+// ---------------------------------------------------------------------------
+// Tenant-owned (organization_id + RLS)
+// ---------------------------------------------------------------------------
+
+/**
+ * Partner profile (PRD Partner): the partner organisation's operating
+ * details. Owned by the partner organisation; hosts it supplies can read it.
+ * The agreement terms live on `partnership` (one per host).
+ */
+export const partnerProfile = pgTable('partner_profile', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  /** cruise | restaurant | resort | lodge | driver | cook | other */
+  partnerType: text('partner_type').notNull(),
+  /** Business WhatsApp number for partner notices (D10); a business contact, not a guest's */
+  whatsappContact: text('whatsapp_contact'),
+  licenceFileId: uuid('licence_file_id').references(() => file.id, { onDelete: 'set null' }),
+  licenceExpiresOn: date('licence_expires_on'),
+  insuranceFileId: uuid('insurance_file_id').references(() => file.id, { onDelete: 'set null' }),
+  insuranceExpiresOn: date('insurance_expires_on'),
+  /** Schedule B safety documents (file ids) */
+  safetyFileIds: jsonb('safety_file_ids').$type<string[]>().notNull().default([]),
+  /** mobile_money | bank */
+  payoutMethod: text('payout_method'),
+  /** The payout gateway's recipient code. Never an account or phone number */
+  payoutRecipientRef: text('payout_recipient_ref'),
+  /** onboarding | active | paused | ended */
+  status: text('status').notNull().default('onboarding'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('partner_profile_type_check', sql`${t.partnerType} in ('cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'other')`),
+  check('partner_profile_status_check', sql`${t.status} in ('onboarding', 'active', 'paused', 'ended')`),
+  check('partner_profile_payout_method_check', sql`${t.payoutMethod} is null or ${t.payoutMethod} in ('mobile_money', 'bank')`)
+])
+
+/**
+ * Product (PRD Product, D8 Schedule A). Owned by the host that lists it
+ * (organization_id); supplied by supplier_organization_id, which is a
+ * partner under partnership_id or the host itself (its own stays).
+ * Days, start times and capacity per slot live in schedule_rule.
+ */
+export const product = pgTable('product', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  supplierOrganizationId: uuid('supplier_organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** Required for a partner's product; must link this host and this supplier */
+  partnershipId: uuid('partnership_id'),
+  slug: text('slug').notNull(),
+  /** experience | meal | day_pass | stay_night | transfer | add_on */
+  kind: text('kind').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  /** file ids, first is the cover */
+  photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
+  /** per_person | group | car | night */
+  priceBasis: text('price_basis').notNull(),
+  /** What we pay the partner per unit (net_rate basis) */
+  netRatePesewas: integer('net_rate_pesewas'),
+  /** Partner's public price per unit (commission basis) */
+  publicPricePesewas: integer('public_price_pesewas'),
+  commissionPercent: integer('commission_percent'),
+  /** Our markup on the net rate (TRD: partner price plus 15% by default) */
+  markupPercent: integer('markup_percent').notNull().default(15),
+  /** Guest price per unit, set by the pricing engine on save; never by the browser */
+  guestPricePesewas: integer('guest_price_pesewas'),
+  /** True until a written rate replaces the estimate */
+  rateIsEstimate: boolean('rate_is_estimate').notNull().default(true),
+  included: jsonb('included').$type<string[]>().notNull().default([]),
+  excluded: jsonb('excluded').$type<string[]>().notNull().default([]),
+  meetingPoint: text('meeting_point'),
+  durationMinutes: integer('duration_minutes'),
+  minGuests: integer('min_guests').notNull().default(1),
+  maxGuests: integer('max_guests'),
+  noticeHours: integer('notice_hours').notNull().default(24),
+  /** Slots per day sellable without asking; beyond this the slot sells on request (D8) */
+  dailyInstantAllotment: integer('daily_instant_allotment').notNull().default(0),
+  /** instant | on_request | quote */
+  bookingMode: text('booking_mode').notNull().default('on_request'),
+  /** Only when this partner's Schedule A row is shorter than the agreement's scale */
+  partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
+  policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),
+  // Publishing checks (D2, D7, PRD admin): every one true before publishing
+  rateInWriting: boolean('rate_in_writing').notNull().default(false),
+  termsOnFile: boolean('terms_on_file').notNull().default(false),
+  /** Water and tour products: operator licence and insurance on file (D7) */
+  needsLicence: boolean('needs_licence').notNull().default(false),
+  licenceOnFile: boolean('licence_on_file').notNull().default(false),
+  testedOn: date('tested_on'),
+  testedBy: uuid('tested_by').references(() => user.id, { onDelete: 'set null' }),
+  /** draft | published | unpublished */
+  status: text('status').notNull().default('draft'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  uniqueIndex('product_org_slug_idx').on(t.organizationId, t.slug),
+  // Lets child rows prove they belong to the same organisation
+  unique('product_id_org_unique').on(t.id, t.organizationId),
+  // The partnership must be between this host and this supplier
+  foreignKey({
+    name: 'product_partnership_match_fk',
+    columns: [t.partnershipId, t.organizationId, t.supplierOrganizationId],
+    foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
+  }).onDelete('restrict'),
+  check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
+  check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
+  check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
+  check('product_status_check', sql`${t.status} in ('draft', 'published', 'unpublished')`),
+  check('product_money_check', sql`coalesce(${t.netRatePesewas}, 0) >= 0 and coalesce(${t.publicPricePesewas}, 0) >= 0 and coalesce(${t.guestPricePesewas}, 0) >= 0`),
+  check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
+  check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
+  // A partner's product needs its partnership; a host's own product needs none
+  check('product_partnership_check', sql`(${t.supplierOrganizationId} = ${t.organizationId}) = (${t.partnershipId} is null)`),
+  // Publishing needs every check (water and tour products also need the licence)
+  check('product_publish_check', sql`${t.status} <> 'published' or (${t.rateInWriting} and ${t.termsOnFile} and ${t.testedOn} is not null and ${t.guestPricePesewas} is not null and (not ${t.needsLicence} or ${t.licenceOnFile}))`)
+])
+
+/**
+ * Schedule rule (PRD): when a product runs. Slots are generated from these
+ * in slice 2. Times are local Ghana time (GMT, no daylight saving).
+ */
+export const scheduleRule = pgTable('schedule_rule', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  /** 0 = Sunday … 6 = Saturday */
+  daysOfWeek: smallint('days_of_week').array().notNull(),
+  /** 'HH:MM' local start times; an empty list for stays (one slot per night) */
+  startTimes: text('start_times').array().notNull(),
+  capacityPerSlot: integer('capacity_per_slot').notNull(),
+  validFrom: date('valid_from').notNull(),
+  validTo: date('valid_to'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'schedule_rule_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  check('schedule_rule_capacity_check', sql`${t.capacityPerSlot} > 0`),
+  check('schedule_rule_days_check', sql`cardinality(${t.daysOfWeek}) > 0 and ${t.daysOfWeek} <@ array[0,1,2,3,4,5,6]::smallint[]`),
+  check('schedule_rule_dates_check', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`)
+])
+
+/** Schedule exception: a closed date or changed capacity for one product */
+export const scheduleException = pgTable('schedule_exception', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  onDate: date('on_date').notNull(),
+  closed: boolean('closed').notNull().default(true),
+  /** Capacity per slot that day, when not closed */
+  capacity: integer('capacity'),
+  note: text('note'),
+  createdAt: timestamp('created_at').defaultNow().notNull()
+}, t => [
+  foreignKey({
+    name: 'schedule_exception_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  uniqueIndex('schedule_exception_product_date_idx').on(t.productId, t.onDate),
+  check('schedule_exception_capacity_check', sql`${t.closed} or (${t.capacity} is not null and ${t.capacity} >= 0)`)
+])

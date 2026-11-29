@@ -78,6 +78,13 @@
       "when": 1795956736988,
       "tag": "0010_org_origin_kind_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795987535447,
+      "tag": "0011_catalogue_schema",
+      "breakpoints": true
     }
   ]
 }
