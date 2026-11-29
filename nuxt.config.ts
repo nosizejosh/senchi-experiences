@@ -10,6 +10,7 @@ export default defineNuxtConfig({
     client: true,
   },
   extends: [
+    './layers/themes',
     './layers/payments',
     './layers/dashboard',
     './layers/inbox',
