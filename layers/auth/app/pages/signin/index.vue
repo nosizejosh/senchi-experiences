@@ -10,6 +10,7 @@ definePageMeta({
 
 const { t } = useI18n()
 
+const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 useHead({
   title: t('signIn.signIn')
 })
@@ -140,7 +141,7 @@ async function handleResendEmail() {
       <template #header>
         <div class="text-center p-4">
           <h1 class="text-xl font-semibold">
-            {{ t('signIn.welcome', { name: t('global.appName') }) }}
+            {{ t('signIn.welcome', { name: appName }) }}
           </h1>
         </div>
       </template>
