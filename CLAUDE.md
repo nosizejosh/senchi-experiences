@@ -51,13 +51,13 @@ If you need to know which env vars exist, read `.env.example`.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
 - One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
-- The System panel scrolls (#78); pages under `/[tenant_slug]/system/` need no scroll wrapper. After any dashboard UI change, run `scripts/ui-sweep.mjs` at laptop and phone sizes.
+- The System panel scrolls (#78); pages under `/admin/[tenant_slug]/system/` need no scroll wrapper. After any dashboard UI change, run `scripts/ui-sweep.mjs` at laptop and phone sizes.
 
 ## Auth (Better-Auth 1.7) — known traps
 
 - Platform role is `sys-admin` only (D17, D24). Check it with `isSystemAdmin()`; the admin plugin defines and trusts only it.
 - `secondaryStorage` is set, so: rate limiting must stay `storage: 'memory'` (D21), and sessions must stay `storeSessionInDatabase: true` (D22). Changing either broke staging.
-- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures the platform organisation `82brands` with them as owners (D24). Signed-in users land on their first organisation's `/<org-slug>`.
+- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures the platform organisation `82brands` with them as owners (D24). Signed-in users land on their first organisation's `/admin/<org-slug>`.
 
 ## Layer architecture
 
@@ -94,7 +94,7 @@ server/api/payments/payouts/finalize.post.ts   POST approve a transfer held for 
 server/api/payments/payouts/resend-otp.post.ts POST ask Paystack for a new transfer OTP (D25)
 server/utils/requireSysAdmin.ts  admin guard; initialize and verify use it until slice 3 (D23)
 server/utils/paystackError.ts    Paystack refusals → 502 with Paystack's message
-app/pages/[tenant_slug]/system/payments.vue    System → Payments test console (docs/paystack-test-guide.md)
+app/pages/admin/[tenant_slug]/system/payments.vue    System → Payments test console (docs/paystack-test-guide.md)
 server/utils/payouts.ts          usePayoutService() from runtime config
 server/services/payouts/         types, index (routing, master switch), adapters/{paystack,flutterwave,pawapay}
 ```

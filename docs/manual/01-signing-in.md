@@ -18,7 +18,7 @@ Go to `/signin` and use your email and password, or **Continue with Google** if 
 - Google sign-in works for an existing account with the same email.
 - A Google address with no account and no invitation is refused with "There is no account for that Google address".
 
-After signing in you land on your first organisation.
+After signing in you land on your first organisation, at `/admin/<organisation>` (for example `/admin/senchi`). The back office lives under `/admin` (D30); the short addresses such as `/romantic-weekend` are the guest site. Old bookmarks without `/admin` still work: they redirect.
 
 ## Switching organisations
 

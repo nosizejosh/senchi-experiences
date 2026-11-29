@@ -1,13 +1,13 @@
 # Roles and who sees what
 
-The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address. Businesses take part as **organisations**, and people belong to organisations.
+The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address: guests use the short addresses (`/`, `/romantic-weekend`), and the back office is under `/admin/<organisation>` (D30). Businesses take part as **organisations**, and people belong to organisations.
 
 ## Organisations
 
 | Kind | Example | What it does |
 | --- | --- | --- |
-| **Platform** | 82Brands (`/82brands`) | Runs the platform. Home of System. Exactly one. |
-| **Host** (a full tenant) | Senchi Retreat (`/senchi`) | Lists its own stays and packages, takes bookings, is paid out by 82Brands. |
+| **Platform** | 82Brands (`/admin/82brands`) | Runs the platform. Home of System. Exactly one. |
+| **Host** (a full tenant) | Senchi Retreat (`/admin/senchi`) | Lists its own stays and packages, takes bookings, is paid out by 82Brands. |
 | **Partner** | Dodi World, Afrikiko | Supplies experiences, meals or transfers to one or more hosts. |
 
 One business can be both a host and a partner. A partner can become a host later without moving any data (see [Organisations](02-organisations.md)).
@@ -37,6 +37,6 @@ The menu follows the organisation in the address bar:
 | A host (e.g. Senchi Retreat) | Home, Inbox, Customers, Settings (catalogue, bookings and payouts arrive in slices 1 to 4) |
 | A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
 
-**System exists only under the platform's address** (`/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
+**System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
 
 Guests who book never have accounts: they use signed links and one-time codes.

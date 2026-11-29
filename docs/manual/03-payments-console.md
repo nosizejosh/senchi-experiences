@@ -1,6 +1,6 @@
 # Payments console (System → Payments)
 
-For sys-admins, at `/82brands/system/payments`. It runs Paystack with whatever key is set on the server: with a test key (`sk_test_…`) no real money moves. Guests never see this page; their checkout comes in slice 3.
+For sys-admins, at `/admin/82brands/system/payments`. It runs Paystack with whatever key is set on the server: with a test key (`sk_test_…`) no real money moves. Guests never see this page; their checkout comes in slice 3.
 
 The step-by-step test run is in [`../paystack-test-guide.md`](../paystack-test-guide.md). This page explains each card.
 
