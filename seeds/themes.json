@@ -1,0 +1,705 @@
+{
+  "$comment": "Theme records (D2, PRD 'Themes at launch'). No prices: guest prices come from partner rates (seeds/products.json, slice 1). Product and partner keys are placeholders until the catalogue seeds exist. Validated by tests/unit/seeds/themes.test.ts (shape, WCAG AA contrast, rules).",
+  "version": 1,
+  "themes": [
+    {
+      "slug": "lake-day-out",
+      "name": "Lake day-out",
+      "status": "bookable",
+      "order": 1,
+      "tagline": "A day on the Volta, back in Accra by evening.",
+      "summary": "A one-day trip from Accra to the Volta at Senchi and Akosombo: return transfer, an island cruise and a riverside lunch, booked and paid in one go.",
+      "intro": "Leave the city in the morning, spend the day on and beside the water, and be home the same night. The driver, the cruise and lunch are arranged as one trip, so there is nothing to coordinate on the day.",
+      "booking": "instant",
+      "groupSize": {
+        "min": 1,
+        "max": 10,
+        "aboveMaxBy": "quote"
+      },
+      "policyPreset": "day-trip",
+      "defaultBundle": [
+        {
+          "product": "transfer-accra-return",
+          "partner": "driver",
+          "label": "Return transfer from Accra",
+          "booking": "instant"
+        },
+        {
+          "product": "dodi-island-cruise",
+          "partner": "dodi-world",
+          "label": "Island cruise on the Volta",
+          "booking": "instant"
+        },
+        {
+          "product": "afrikiko-riverside-lunch",
+          "partner": "afrikiko-riverfront",
+          "label": "Riverside lunch",
+          "booking": "instant"
+        }
+      ],
+      "addOns": [
+        "photographer"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "tokens": {
+        "background": "#F4F9FC",
+        "surface": "#FFFFFF",
+        "ink": "#0B2A3C",
+        "accent": "#0E6BA8",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Outfit",
+        "bodyFont": "Inter",
+        "radius": "0.75rem"
+      },
+      "photoSet": "lake-day-out",
+      "faqs": [
+        {
+          "q": "How long is the day?",
+          "a": "Plan for a full day: an early-morning pick-up in Accra and back in the evening. The road takes about two hours each way, depending on traffic."
+        },
+        {
+          "q": "What happens if the weather is bad on the lake?",
+          "a": "The boat operator decides on safety on the day. If a cruise is cancelled for weather, you can move it to another date or get that part refunded."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "Who runs each part of the trip?",
+          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Lake day-out from Accra: Volta cruise and riverside lunch",
+        "description": "A one-day Volta trip from Accra: transfer, island cruise and riverside lunch at Senchi, booked and paid in one go by mobile money or card."
+      }
+    },
+    {
+      "slug": "romantic-weekend",
+      "name": "Romantic weekend",
+      "status": "bookable",
+      "order": 2,
+      "tagline": "Two quiet nights by the Volta, planned for two.",
+      "summary": "A weekend for two at Senchi: two nights at a partner lodge with breakfast, a riverside dinner and a cruise on the lake, with an Accra transfer if you want one.",
+      "intro": "Slow mornings, an evening by the river and an afternoon on the water. Choose the dates, add the transfer if you'd rather not drive, and everything else is arranged.",
+      "booking": "mixed",
+      "groupSize": {
+        "min": 2,
+        "max": 2
+      },
+      "policyPreset": "standard",
+      "defaultBundle": [
+        {
+          "product": "lodge-night-breakfast",
+          "partner": "partner-lodge",
+          "label": "Two nights with breakfast",
+          "booking": "on_request",
+          "quantity": 2
+        },
+        {
+          "product": "afrikiko-riverside-dinner",
+          "partner": "afrikiko-riverfront",
+          "label": "Riverside dinner",
+          "booking": "instant"
+        },
+        {
+          "product": "dodi-island-cruise",
+          "partner": "dodi-world",
+          "label": "Cruise on the Volta",
+          "booking": "instant"
+        },
+        {
+          "product": "transfer-accra-return",
+          "partner": "driver",
+          "label": "Return transfer from Accra",
+          "booking": "instant",
+          "optional": true
+        }
+      ],
+      "addOns": [
+        "celebration-cake",
+        "simple-setup",
+        "photographer"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "tokens": {
+        "background": "#FBF6EE",
+        "surface": "#FFFFFF",
+        "ink": "#2E1F14",
+        "accent": "#9A5B13",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Cormorant Garamond",
+        "bodyFont": "Source Sans 3",
+        "radius": "1rem"
+      },
+      "photoSet": "romantic-weekend",
+      "faqs": [
+        {
+          "q": "Is the lodge confirmed straight away?",
+          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+        },
+        {
+          "q": "Can we add something special?",
+          "a": "Yes. A cake, a simple room set-up or a photographer can be added before you pay, or later from your confirmation link."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "Who runs each part of the trip?",
+          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Romantic weekend at Senchi: lodge, riverside dinner, Volta cruise",
+        "description": "Two nights for two by the Volta at Senchi: partner lodge with breakfast, riverside dinner and a lake cruise, with an optional transfer from Accra."
+      }
+    },
+    {
+      "slug": "team-day-out",
+      "name": "Team day-out",
+      "status": "bookable",
+      "order": 3,
+      "tagline": "A day by the lake for teams of 10 to 40.",
+      "summary": "A team day-out for 10 to 40 people: group transfer from Accra, a resort day pass with lunch, and a Volta cruise as the shared activity. Priced by quote; a 50% deposit secures the date.",
+      "intro": "Tell us the date, the group size and anything the day needs to achieve. You get a written quote, pay a 50% deposit to hold the date, and the balance is due seven days before.",
+      "booking": "quote",
+      "groupSize": {
+        "min": 10,
+        "max": 40
+      },
+      "policyPreset": "team-quote",
+      "defaultBundle": [
+        {
+          "product": "group-transfer-accra-return",
+          "partner": "driver",
+          "label": "Group transfer from Accra",
+          "booking": "quote"
+        },
+        {
+          "product": "resort-day-pass-lunch",
+          "partner": "resort-day-pass",
+          "label": "Resort day pass with lunch",
+          "booking": "quote"
+        },
+        {
+          "product": "dodi-island-cruise",
+          "partner": "dodi-world",
+          "label": "Volta cruise for the group",
+          "booking": "quote"
+        }
+      ],
+      "addOns": [
+        "photographer",
+        "branded-banner"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "companyLogo": true,
+      "tokens": {
+        "background": "#F5F7FA",
+        "surface": "#FFFFFF",
+        "ink": "#111827",
+        "accent": "#1F4E79",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Plus Jakarta Sans",
+        "bodyFont": "Inter",
+        "radius": "0.5rem"
+      },
+      "photoSet": "team-day-out",
+      "faqs": [
+        {
+          "q": "How does the quote work?",
+          "a": "Send the date, group size and any needs. We reply with a written quote; a 50% deposit by mobile money or card secures the date, and the balance is due seven days before the day."
+        },
+        {
+          "q": "Can the company be invoiced?",
+          "a": "In Phase 0 the deposit and balance are paid online. Company accounts with invoices are coming later; tell us if you need one and we'll keep you posted."
+        },
+        {
+          "q": "Can we add our logo?",
+          "a": "Yes. Your quote page can show your company logo, and a branded banner can be added for the day."
+        },
+        {
+          "q": "Who runs each part of the trip?",
+          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Team day-out at the Volta for 10 to 40 people",
+        "description": "Corporate team day-outs from Accra: group transfer, resort day pass with lunch and a Volta cruise. Written quote; 50% deposit secures the date."
+      }
+    },
+    {
+      "slug": "anniversary-or-birthday",
+      "name": "Anniversary or birthday",
+      "status": "bookable",
+      "order": 4,
+      "tagline": "Mark the date by the water.",
+      "summary": "Celebrate an anniversary or birthday with a romantic weekend or a lake day-out at Senchi, with a cake and a simple set-up on request.",
+      "intro": "Start from a weekend for two or a day on the lake, then add the touches that make it yours. Choose an accent colour and we'll carry it through your trip page.",
+      "booking": "mixed",
+      "groupSize": {
+        "min": 1,
+        "max": 10,
+        "aboveMaxBy": "quote"
+      },
+      "policyPreset": "standard",
+      "baseThemes": [
+        "romantic-weekend",
+        "lake-day-out"
+      ],
+      "defaultBundle": [
+        {
+          "product": "celebration-cake",
+          "partner": "afrikiko-riverfront",
+          "label": "Celebration cake",
+          "booking": "on_request"
+        },
+        {
+          "product": "simple-setup",
+          "partner": "partner-lodge",
+          "label": "Simple decorated set-up",
+          "booking": "on_request",
+          "optional": true
+        }
+      ],
+      "addOns": [
+        "photographer"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "guestAccent": true,
+      "tokens": {
+        "background": "#FFF8F5",
+        "surface": "#FFFFFF",
+        "ink": "#2B1B1F",
+        "accent": "#B23A48",
+        "accentInk": "#FFFFFF",
+        "headingFont": "DM Serif Display",
+        "bodyFont": "Inter",
+        "radius": "1rem"
+      },
+      "photoSet": "anniversary-or-birthday",
+      "faqs": [
+        {
+          "q": "Can I choose the colours?",
+          "a": "Yes. Pick an accent colour when you plan, and your trip page and set-up follow it where the partner can."
+        },
+        {
+          "q": "Is the cake guaranteed?",
+          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "Who runs each part of the trip?",
+          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Anniversary or birthday trip to Senchi and the Volta",
+        "description": "Celebrate by the Volta: a romantic weekend or lake day-out from Accra with a cake and set-up on request. Pay by mobile money or card."
+      }
+    },
+    {
+      "slug": "graduation",
+      "name": "Graduation",
+      "status": "bookable",
+      "order": 5,
+      "tagline": "A family day by the lake for the graduate.",
+      "summary": "A graduation day-out for the family: return transfer from Accra, a Volta cruise and a celebratory riverside lunch. Groups above 10 are priced by quote.",
+      "intro": "Bring the family together after the ceremony. The day runs like the Lake day-out, with a longer celebratory lunch and space for photos.",
+      "booking": "instant",
+      "groupSize": {
+        "min": 2,
+        "max": 10,
+        "aboveMaxBy": "quote"
+      },
+      "policyPreset": "day-trip",
+      "defaultBundle": [
+        {
+          "product": "transfer-accra-return",
+          "partner": "driver",
+          "label": "Return transfer from Accra",
+          "booking": "instant"
+        },
+        {
+          "product": "dodi-island-cruise",
+          "partner": "dodi-world",
+          "label": "Island cruise on the Volta",
+          "booking": "instant"
+        },
+        {
+          "product": "afrikiko-celebration-lunch",
+          "partner": "afrikiko-riverfront",
+          "label": "Celebratory riverside lunch",
+          "booking": "instant"
+        }
+      ],
+      "addOns": [
+        "celebration-cake",
+        "photographer"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "guestAccent": true,
+      "tokens": {
+        "background": "#F7F7FB",
+        "surface": "#FFFFFF",
+        "ink": "#151432",
+        "accent": "#4338CA",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Outfit",
+        "bodyFont": "Inter",
+        "radius": "0.75rem"
+      },
+      "photoSet": "graduation",
+      "faqs": [
+        {
+          "q": "We're more than 10 people. Can we still come?",
+          "a": "Yes. Groups above 10 get a written quote, with a larger vehicle and lunch arranged for everyone."
+        },
+        {
+          "q": "Can we use the school's colours?",
+          "a": "Yes. Choose an accent colour when you plan and your trip page uses it."
+        },
+        {
+          "q": "What happens if the weather is bad on the lake?",
+          "a": "The boat operator decides on safety on the day. If a cruise is cancelled for weather, you can move it to another date or get that part refunded."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Graduation day-out at the Volta for the family",
+        "description": "Celebrate a graduation by the Volta: transfer from Accra, island cruise and a riverside lunch. Groups above 10 by quote."
+      }
+    },
+    {
+      "slug": "funeral-weekend",
+      "name": "Funeral weekend",
+      "status": "bookable",
+      "order": 6,
+      "tagline": "Rooms and transport for the family, arranged quietly.",
+      "summary": "Accommodation for families attending a funeral in the Akosombo and Senchi area: partner-lodge rooms, early breakfasts and transport to the venue. Larger groups are priced by quote.",
+      "intro": "We are sorry for your loss. Tell us the dates, how many people are coming and how much help you would like. We arrange rooms near the venue, early breakfasts and transport, and keep you informed by WhatsApp.",
+      "booking": "on_request",
+      "groupSize": {
+        "min": 1,
+        "max": 20,
+        "aboveMaxBy": "quote"
+      },
+      "policyPreset": "group-stay",
+      "defaultBundle": [
+        {
+          "product": "lodge-night-breakfast",
+          "partner": "partner-lodge",
+          "label": "Rooms for the family, with early breakfast",
+          "booking": "on_request"
+        },
+        {
+          "product": "venue-transport",
+          "partner": "driver",
+          "label": "Transport to and from the venue",
+          "booking": "on_request"
+        }
+      ],
+      "addOns": [
+        "food-trays",
+        "laundry",
+        "transfer-accra-return"
+      ],
+      "upsell": {
+        "offers": false,
+        "practicalOnly": [
+          "food-trays",
+          "laundry",
+          "transfer-accra-return",
+          "venue-transport"
+        ]
+      },
+      "helpLevels": [
+        "rooms only",
+        "rooms and transport",
+        "help with everything we can"
+      ],
+      "wording": {
+        "tone": "plain, calm and respectful",
+        "avoid": [
+          "celebrate",
+          "celebration",
+          "escape",
+          "getaway",
+          "treat yourself",
+          "special offer",
+          "upgrade",
+          "romantic",
+          "fun",
+          "exciting",
+          "!"
+        ],
+        "noUpsellMessages": true,
+        "noReviewRequest": true
+      },
+      "tokens": {
+        "background": "#FAFAFA",
+        "surface": "#FFFFFF",
+        "ink": "#111111",
+        "accent": "#7F1D1D",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Source Serif 4",
+        "bodyFont": "Source Sans 3",
+        "radius": "0.375rem"
+      },
+      "photoSet": "funeral-weekend",
+      "faqs": [
+        {
+          "q": "How quickly can rooms be confirmed?",
+          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+        },
+        {
+          "q": "Our numbers may change. Is that a problem?",
+          "a": "No. Tell us as soon as you know and we'll adjust the rooms and transport with the partner where we can. Larger groups are handled by quote so the details can be agreed first."
+        },
+        {
+          "q": "Can someone else pay?",
+          "a": "Yes. The payment link can be sent to whoever is paying, by WhatsApp or email."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Funeral weekend accommodation near Akosombo and Senchi",
+        "description": "Rooms, early breakfasts and venue transport for families attending a funeral in the Akosombo and Senchi area, arranged on request."
+      }
+    },
+    {
+      "slug": "business-trip",
+      "name": "Business trip",
+      "status": "bookable",
+      "order": 7,
+      "tagline": "Quiet midweek nights near Akosombo.",
+      "summary": "Midweek nights at a partner lodge near Akosombo with breakfast and a transfer from Accra, for work visits to the area.",
+      "intro": "Working in Akosombo or the Volta area? Book midweek nights with breakfast and a transfer, and get a receipt you can claim.",
+      "booking": "mixed",
+      "groupSize": {
+        "min": 1,
+        "max": 6
+      },
+      "policyPreset": "standard",
+      "defaultBundle": [
+        {
+          "product": "lodge-night-breakfast",
+          "partner": "partner-lodge",
+          "label": "Midweek nights with breakfast",
+          "booking": "on_request"
+        },
+        {
+          "product": "transfer-accra-return",
+          "partner": "driver",
+          "label": "Return transfer from Accra",
+          "booking": "instant",
+          "optional": true
+        }
+      ],
+      "addOns": [
+        "laundry"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 1
+      },
+      "tokens": {
+        "background": "#F8FAFC",
+        "surface": "#FFFFFF",
+        "ink": "#0F172A",
+        "accent": "#334155",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Inter",
+        "bodyFont": "Inter",
+        "radius": "0.5rem"
+      },
+      "photoSet": "business-trip",
+      "faqs": [
+        {
+          "q": "Do I get a receipt?",
+          "a": "Yes. Your confirmation includes a receipt with every item, the partner that delivered it and the amount paid."
+        },
+        {
+          "q": "Is the room confirmed straight away?",
+          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "What if I need to cancel?",
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+        }
+      ],
+      "seo": {
+        "title": "Business trip stays near Akosombo with breakfast and transfer",
+        "description": "Midweek partner-lodge nights near Akosombo with breakfast and an optional transfer from Accra. Receipts for every booking."
+      }
+    },
+    {
+      "slug": "honeymoon",
+      "name": "Honeymoon",
+      "status": "interest",
+      "order": 8,
+      "tagline": "A private honeymoon on the Volta. Coming soon.",
+      "summary": "Honeymoon stays at Senchi with a private boat and in-room massage are coming soon. Leave your details and we'll tell you when they open.",
+      "intro": "We're lining up a private boat and a massage therapist so the honeymoon can be as private as you'd like. Join the list to hear first.",
+      "needs": [
+        "private boat operator",
+        "massage therapist"
+      ],
+      "interest": {
+        "cta": "Tell me when it opens",
+        "consentText": "Email or WhatsApp me when Honeymoon trips open. I can stop these messages at any time."
+      },
+      "tokens": {
+        "background": "#FFFBF7",
+        "surface": "#FFFFFF",
+        "ink": "#3A2A2A",
+        "accent": "#A64D5A",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Cormorant Garamond",
+        "bodyFont": "Source Sans 3",
+        "radius": "1rem"
+      },
+      "photoSet": "honeymoon",
+      "faqs": [
+        {
+          "q": "When will Honeymoon trips open?",
+          "a": "Once the private boat and massage partners are signed and tested. Join the list and you'll hear as soon as they do."
+        }
+      ],
+      "seo": {
+        "title": "Honeymoon at Senchi and the Volta (coming soon)",
+        "description": "Private honeymoon stays by the Volta at Senchi are coming soon. Join the list to hear when they open."
+      }
+    },
+    {
+      "slug": "wellness-reset",
+      "name": "Wellness reset",
+      "status": "interest",
+      "order": 9,
+      "tagline": "Rest, quiet and a massage by the lake. Coming soon.",
+      "summary": "Wellness weekends at Senchi with massage and quiet time by the Volta are coming soon. Leave your details to hear when they open.",
+      "intro": "A slower weekend with massage, simple food and time by the water. We're signing a massage therapist first; join the list to hear when it opens.",
+      "needs": [
+        "massage therapist"
+      ],
+      "interest": {
+        "cta": "Tell me when it opens",
+        "consentText": "Email or WhatsApp me when Wellness reset weekends open. I can stop these messages at any time."
+      },
+      "tokens": {
+        "background": "#F3F7F2",
+        "surface": "#FFFFFF",
+        "ink": "#1C2B1E",
+        "accent": "#3F6B47",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Fraunces",
+        "bodyFont": "Inter",
+        "radius": "1rem"
+      },
+      "photoSet": "wellness-reset",
+      "faqs": [
+        {
+          "q": "When will Wellness reset weekends open?",
+          "a": "Once the massage partner is signed and tested. Join the list and you'll hear first."
+        }
+      ],
+      "seo": {
+        "title": "Wellness reset weekends at the Volta (coming soon)",
+        "description": "Wellness weekends with massage and quiet time by the Volta at Senchi are coming soon. Join the list to hear when they open."
+      }
+    },
+    {
+      "slug": "diaspora-homecoming",
+      "name": "Diaspora homecoming",
+      "status": "interest",
+      "order": 10,
+      "tagline": "Bring the family home to the Volta. December 2027.",
+      "summary": "Homecoming trips for the diaspora, planned around December 2027: family stays, Volta days out and transfers. Leave your details to hear when booking opens.",
+      "intro": "Coming home for December? We're planning family stays and days on the Volta around the homecoming season. Join the list and we'll send dates and plans first.",
+      "needs": [
+        "December 2027 lodge allocation",
+        "airport transfers"
+      ],
+      "interest": {
+        "cta": "Send me the plans",
+        "consentText": "Email or WhatsApp me about Diaspora homecoming trips. I can stop these messages at any time."
+      },
+      "tokens": {
+        "background": "#FFFAF0",
+        "surface": "#FFFFFF",
+        "ink": "#1F1A0E",
+        "accent": "#8A5A00",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Outfit",
+        "bodyFont": "Inter",
+        "radius": "0.75rem"
+      },
+      "photoSet": "diaspora-homecoming",
+      "faqs": [
+        {
+          "q": "Can I pay from abroad?",
+          "a": "Yes. Cards issued outside Ghana are accepted through Paystack's checkout; prices are in Ghana cedis."
+        }
+      ],
+      "seo": {
+        "title": "Diaspora homecoming trips to the Volta, December 2027",
+        "description": "Family homecoming stays and Volta days out for December 2027. Join the list to hear first when booking opens."
+      }
+    }
+  ]
+}
