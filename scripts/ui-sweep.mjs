@@ -1,0 +1,57 @@
+/**
+ * UI sweep (#78): signs in, opens every dashboard page, scrolls with the mouse
+ * wheel over the left, middle and right of the window, and reports any page
+ * whose content can't be reached. Also prints each page's tab title.
+ *
+ *   node scripts/ui-sweep.mjs <email> <password>            # laptop 1280x700
+ *   VP=phone node scripts/ui-sweep.mjs <email> <password>   # phone 390x800
+ *
+ * Needs a running production build on localhost:3000 with the platform
+ * organisation `82brands` and a host `senchi`, and Playwright with Chrome
+ * (`npm i -g playwright`; set CHROME to the browser path if not /usr/bin/google-chrome).
+ * Add new dashboard pages to the list below.
+ */
+import { chromium } from 'playwright'
+const H = 'http://localhost:3000'
+const [email, password] = process.argv.slice(2)
+const pages = ['/82brands', '/82brands/system', '/82brands/system/users', '/82brands/system/organizations', '/82brands/system/payments', '/82brands/system/db-stats', '/82brands/system/access-control', '/82brands/system/migration',
+  '/senchi', '/senchi/inbox', '/senchi/customers', '/senchi/files', '/senchi/profile',
+  '/senchi/settings', '/senchi/settings/members', '/senchi/settings/organizations', '/senchi/settings/notifications', '/senchi/settings/roles', '/senchi/settings/security', '/senchi/settings/audit-log']
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' })
+const vp = process.env.VP === 'phone' ? { width: 390, height: 800 } : { width: 1280, height: 700 }
+const page = await browser.newPage({ viewport: vp })
+await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: H } })
+const bad = []
+for (const p of pages) {
+  await page.goto(H + p, { waitUntil: 'networkidle' }); await page.waitForTimeout(700)
+  for (const x of [0.25, 0.55, 0.85]) {
+    await page.mouse.move(Math.round(vp.width * x), Math.round(vp.height * 0.6))
+    for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 600)
+  }
+  await page.waitForTimeout(400)
+  const r = await page.evaluate(() => {
+    const main = document.querySelector('main') || document.body
+    let maxBottom = 0
+    const scrollableLeft = (el) => {
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowY
+        if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 1 && a.scrollTop + a.clientHeight < a.scrollHeight - 1) return true
+      }
+      return false
+    }
+    for (const el of main.querySelectorAll('*')) {
+      const b = el.getBoundingClientRect()
+      if (b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[role=dialog]')) {
+        if (b.bottom > innerHeight + 2 && scrollableLeft(el)) continue // still reachable by scrolling that container
+        maxBottom = Math.max(maxBottom, b.bottom)
+      }
+    }
+    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
+  })
+  const ok = r.maxBottom <= r.vh + 2
+  if (!ok) bad.push(p)
+  console.log(`${ok ? 'ok ' : 'CUT'} ${p.padEnd(34)} bottom ${String(r.maxBottom).padStart(5)} / ${r.vh} | tab: ${r.title}`)
+}
+console.log('unreachable content on:', bad.length ? bad.join(' ') : 'none')
+process.exitCode = bad.length ? 1 : 0
+await browser.close()
