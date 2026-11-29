@@ -1,0 +1,45 @@
+name: Branch clean-up
+
+# Deletes remote branches whose work is already in develop or master and
+# that have no open pull request (D29). Run it from GitHub → Actions →
+# Branch clean-up → Run workflow. "Dry run" lists what it would delete.
+# master, develop and release/* and hotfix/* branches are never deleted.
+# A deleted branch can be restored from its merged pull request.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list the branches (delete nothing)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Delete merged branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          open_heads="$(gh pr list --state open --json headRefName --jq '.[].headRefName')"
+          git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin | while read -r b; do
+            case "$b" in HEAD|master|develop|release/*|hotfix/*) continue ;; esac
+            if printf '%s\n' "$open_heads" | grep -qx "$b"; then
+              echo "keep   $b (open pull request)"; continue
+            fi
+            if git merge-base --is-ancestor "origin/$b" origin/develop || git merge-base --is-ancestor "origin/$b" origin/master; then
+              if [ "$DRY_RUN" = "true" ]; then echo "would delete $b"; else git push origin --delete "$b" && echo "deleted $b"; fi
+            else
+              echo "keep   $b (has work not in develop or master)"
+            fi
+          done

@@ -1,0 +1,75 @@
+name: Release
+
+# Finishes a release or hotfix after its pull request merges into master
+# (D29): tags vX.Y.Z from master's package.json, publishes a GitHub release
+# with the notes from docs/releases.md, and merges master back into develop.
+# If the back-merge conflicts, it opens a pull request instead.
+# Always works on master, so "Run workflow" from any branch finishes the
+# latest release; an already-tagged version is skipped.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Read the version
+        id: v
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$v is already tagged; nothing to release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag and publish the release
+        if: steps.v.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+          SHA: ${{ steps.v.outputs.sha }}
+        run: |
+          # The release's section of docs/releases.md, from "## <version>" to the next "## "
+          awk -v v="$V" '$0 ~ "^## " { if (p) exit; if (index($0, v)) p=1 } p' docs/releases.md > notes.md || true
+          [ -s notes.md ] || echo "Release $V. See docs/releases.md." > notes.md
+          gh release create "v$V" --target "$SHA" --title "v$V" --notes-file notes.md
+
+      - name: Merge master back into develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B develop origin/develop
+          if git merge-base --is-ancestor origin/master develop; then
+            echo "develop already contains master."
+            exit 0
+          fi
+          if git merge --no-ff origin/master -m "Merge master into develop after release (D29)"; then
+            git push origin develop
+          else
+            git merge --abort
+            gh pr create --base develop --head master \
+              --title "Back-merge master into develop (conflict)" \
+              --body "The release workflow could not merge master into develop automatically. Resolve the conflict here and merge with a merge commit."
+          fi

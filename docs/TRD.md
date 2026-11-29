@@ -220,6 +220,7 @@ The production service runs the Nuxt server and the pg-boss worker in one proces
 | Node version | 22 |
 | Health check path | `/api/health` |
 | Health check timeout | 30 s |
+| Source → Wait for CI | On (D29): deploy only after the checks, including the database migration, pass |
 
 Expected health response: `{"ok":true,"ts":"…","db":true,"worker":true}`
 

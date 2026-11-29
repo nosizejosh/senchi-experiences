@@ -1,6 +1,31 @@
 # 18 Git flow
 
-Decision D28. Sourcetree's git-flow settings match this: production branch `master`, development branch `develop`, prefixes `feature/`, `release/`, `hotfix/`, version tags `v`.
+Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow settings match this: production branch `master`, development branch `develop`, prefixes `feature/`, `release/`, `hotfix/`, version tags `v`. Sourcetree is optional since D29.
+
+## Who does what
+
+| Step | Who | How |
+| --- | --- | --- |
+| Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
+| Checks | GitHub Actions | Build and unit tests, docs guard, migration guard, smoke test |
+| Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
+| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches migrations or the schema |
+| Deploy to staging | Railway | Deploys `develop` once all checks pass ("Wait for CI") |
+| Issue closed, branch deleted | GitHub | Automatic on merge |
+| Release branch and notes | Site chat | Opens `release/X.Y.Z` → `master` with the version bump and `docs/releases.md` entry |
+| Merge the release | **Josh** | Same as any pull request |
+| Tag, GitHub release, back-merge into `develop` | GitHub Actions (`release.yml`) | Automatic on merge into `master` |
+
+## One-time set-up (Josh, in the browser)
+
+1. **Repository settings.** GitHub → the repository → Settings → General:
+   - *Default branch*: switch to `develop` (the ⇄ icon). This makes "Closes #n" close issues when a feature merges.
+   - *Pull Requests*: keep **Allow merge commits**; untick **Allow squash merging** and **Allow rebase merging**; tick **Automatically delete head branches**.
+2. **Database secret.** Settings → Secrets and variables → Actions → **New repository secret**. Name `SUPABASE_DATABASE_URL`; value: copy `NUXT_DATABASE_URL` from Railway → the service → Variables. Never paste it anywhere else.
+3. **Railway waits for checks.** Railway → the service → Settings → Source → turn on **Wait for CI**.
+4. **Finish 0.1.0 and tidy up** (after the pull request that adds the workflows merges):
+   - Actions → **Release** → Run workflow. It tags `v0.1.0`, publishes the release and merges `master` into `develop`.
+   - Actions → **Branch clean-up** → Run workflow with *dry run* ticked, read the list, then run it again unticked.
 
 ## Branches
 
@@ -23,20 +48,21 @@ Decision D28. Sourcetree's git-flow settings match this: production branch `mast
 
 - **Feature pull requests target `develop`**; release and hotfix pull requests target `master`.
 - **Merge with "Create a merge commit". Never squash or rebase-merge.** The micro commits are the history, and merge commits mark where each feature landed.
-- **The description** says "Closes #n" (D26), lists what changed and how it was verified, and, if it adds a migration, says `npm run db:migrate` must run against Supabase **before** merging (rule 6).
-- **CI must be green:** build and unit tests, docs guard, smoke test.
+- **The description** says "Closes #n" (D26) and lists what changed and how it was verified. A migration needs no manual step: it applies when the pull request merges (D29). It must only add; the migration guard fails anything that drops, renames, retypes or truncates unless Josh adds the label `destructive-migration-approved`.
+- **CI must be green:** build and unit tests, docs guard, migration guard, smoke test.
 
 ## Releasing
 
 Version numbers: `0.MINOR.PATCH` until go-live (`1.0.0` at public launch). A release that adds features bumps MINOR; a hotfix bumps PATCH.
 
-1. Sourcetree → Git-flow → **Start New Release** `0.N.0` (branches from `develop`).
-2. Bump `version` in `package.json`, add the release's entry to `docs/releases.md`, and push the branch.
-3. Open a pull request `release/0.N.0` → `master` and merge it with a merge commit.
-4. Tag `v0.N.0` on `master`, then merge `master` back into `develop`. Sourcetree's **Finish Release** does the tag and back-merge locally; push `master`, `develop` and the tag.
+1. The Site chat branches `release/0.N.0` from `develop`, bumps `version` in `package.json` and `package-lock.json`, adds the release's section to `docs/releases.md` (heading `## 0.N.0 — date — title`), and opens the pull request into `master`.
+2. Josh merges it.
+3. `release.yml` tags `v0.N.0`, publishes the GitHub release with that section as notes, and merges `master` back into `develop`. If the back-merge conflicts it opens a pull request "Back-merge master into develop" instead.
 
-**Hotfixes:** Git-flow → Start New Hotfix `0.N.1` from `master`, fix, pull request to `master`, then Finish Hotfix (tags it and merges it into `develop`).
+**Hotfixes:** the same, with `hotfix/0.N.1` branched from `master`. The release workflow tags it and merges it into `develop`.
+
+If a release ever needs re-running (say a step failed): GitHub → Actions → Release → **Run workflow** on `master`. It skips a version that is already tagged.
 
 ## Deploys
 
-Railway deploys the branch set in the service's settings. Until go-live, the single Railway environment is staging. See D28 for which branch it follows; at go-live a production environment follows `master`.
+Railway deploys the branch set in the service's settings, after the checks pass ("Wait for CI"). Until go-live, the single Railway environment is staging and follows `develop` (D28), and `migrate.yml` migrates its database. At go-live a production environment follows `master`, with its own database and its own migration job.

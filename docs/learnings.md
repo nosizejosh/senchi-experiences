@@ -86,6 +86,13 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | Migration 0011 would have failed on Supabase: a composite foreign key referred to a unique constraint that didn't exist yet | `drizzle-kit generate` emitted the `partnership (id, host, partner)` unique constraint after the product foreign key that needs it | Moved the constraint up by hand | Running all migrations on an empty database before opening the pull request; the smoke test does the same |
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
 
+## GitHub (D29)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Merged pull requests left their issues open (#20, #22, #76–79) | "Closes #n" only acts on merges into the default branch, which was `master`; features merge into `develop` | Default branch set to `develop` | — |
+| The Site chat could not tag `v0.1.0`, publish the release, merge `master` into `develop` or change settings | The chat's GitHub access refuses tags, releases, merges and settings (HTTP 403) | Those steps are GitHub Actions (`release.yml`, `branch-cleanup.yml`) or Josh's one-time settings | — |
+
 ## Josh's machine (Windows)
 
 - The test guide's commands were bash `curl` with multi-line JSON in single quotes. That doesn't paste into PowerShell, and WSL there reports "falling back to networkingMode None", so it has no network. Prefer browser-based admin tools (System → Payments) or PowerShell-native commands in instructions for Josh.

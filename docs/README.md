@@ -21,6 +21,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 5. [Platform switches (Railway variables that change behaviour)](manual/04-platform-switches.md)
 6. [Security: what protects the app and what to do in an incident](manual/05-security.md)
 7. [Audit log: who did what, and how to find it](manual/06-audit-log.md)
+8. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
 
