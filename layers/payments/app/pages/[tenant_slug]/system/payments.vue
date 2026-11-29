@@ -1,0 +1,262 @@
+<script setup lang="ts">
+/**
+ * System → Payments: run the Paystack test checklist from the browser (D23).
+ * Admin only; the server endpoints refuse anyone else.
+ */
+const route = useRoute()
+const router = useRouter()
+const toast = useToast()
+const { user } = useAuth()
+const tenantSlug = route.params.tenant_slug as string
+
+const cedis = (pesewas?: number | null) =>
+  typeof pesewas === 'number' ? `GH₵${(pesewas / 100).toFixed(2)}` : '—'
+
+function errMsg(e: any) {
+  return e?.data?.message || e?.data?.statusMessage || e?.message || 'Something went wrong'
+}
+
+// ── 1. Checkout ──────────────────────────────────────────────────────────────
+const checkout = reactive({ amount: 1, email: '' })
+const checkoutLoading = ref(false)
+watchEffect(() => {
+  if (!checkout.email && user.value?.email) checkout.email = user.value.email
+})
+
+async function startCheckout() {
+  checkoutLoading.value = true
+  try {
+    const bookingCode = `TEST-${Date.now().toString(36).toUpperCase()}`
+    const res = await $fetch<{ authorizationUrl: string, reference: string }>('/api/payments/initialize', {
+      method: 'POST',
+      body: {
+        amountPesewas: Math.round(checkout.amount * 100),
+        email: checkout.email,
+        bookingCode,
+        attemptNumber: 1,
+        callbackUrl: `${window.location.origin}/${tenantSlug}/system/payments`
+      }
+    })
+    window.location.href = res.authorizationUrl
+  } catch (e) {
+    toast.add({ title: 'Could not start checkout', description: errMsg(e), color: 'error' })
+    checkoutLoading.value = false
+  }
+}
+
+// ── 2. Result after Paystack sends you back ─────────────────────────────────
+const verified = ref<any>(null)
+const verifyLoading = ref(false)
+const lastReference = ref('')
+
+async function verify(reference: string) {
+  verifyLoading.value = true
+  try {
+    verified.value = await $fetch(`/api/payments/verify/${encodeURIComponent(reference)}`)
+    lastReference.value = reference
+    refund.reference = reference
+  } catch (e) {
+    toast.add({ title: 'Could not check the payment', description: errMsg(e), color: 'error' })
+  } finally {
+    verifyLoading.value = false
+  }
+}
+
+onMounted(() => {
+  const reference = (route.query.reference || route.query.trxref) as string | undefined
+  if (reference) {
+    verify(reference)
+    router.replace({ query: {} })
+  }
+  loadEvents()
+})
+
+// ── 3. Refund ────────────────────────────────────────────────────────────────
+const refund = reactive({ reference: '', amount: undefined as number | undefined })
+const refundLoading = ref(false)
+const refundResult = ref<any>(null)
+
+async function startRefund() {
+  refundLoading.value = true
+  try {
+    refundResult.value = await $fetch('/api/payments/refunds', {
+      method: 'POST',
+      body: {
+        reference: refund.reference.trim(),
+        ...(refund.amount ? { amountPesewas: Math.round(refund.amount * 100) } : {})
+      }
+    })
+    toast.add({ title: 'Refund requested', description: 'Paystack confirms it on the webhook; check the events below.', color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Refund failed', description: errMsg(e), color: 'error' })
+  } finally {
+    refundLoading.value = false
+  }
+}
+
+// ── 4. Payout ────────────────────────────────────────────────────────────────
+const payout = reactive({ partnerName: 'Test Partner', phone: '', network: 'MTN', amount: 1 })
+const payoutLoading = ref(false)
+const payoutResult = ref<any>(null)
+const networks = ['MTN', 'Telecel', 'AirtelTigo']
+
+async function startPayout() {
+  payoutLoading.value = true
+  try {
+    payoutResult.value = await $fetch('/api/payments/payouts', {
+      method: 'POST',
+      body: {
+        partnerName: payout.partnerName,
+        phone: payout.phone.replace(/\s+/g, ''),
+        network: payout.network,
+        amountPesewas: Math.round(payout.amount * 100),
+        reason: 'Senchi test payout',
+        seed: `TEST${Date.now().toString(36).toUpperCase()}`
+      }
+    })
+    toast.add({ title: 'Payout sent', description: 'Paystack confirms it on the webhook; check the events below.', color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Payout failed', description: errMsg(e), color: 'error' })
+  } finally {
+    payoutLoading.value = false
+  }
+}
+
+// ── 5. Webhook events ────────────────────────────────────────────────────────
+const events = ref<any[]>([])
+const eventsLoading = ref(false)
+async function loadEvents() {
+  eventsLoading.value = true
+  try {
+    events.value = await $fetch('/api/payments/events')
+  } catch (e) {
+    toast.add({ title: 'Could not load events', description: errMsg(e), color: 'error' })
+  } finally {
+    eventsLoading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="p-4 space-y-6 max-w-3xl">
+    <UAlert
+      icon="i-lucide-flask-conical"
+      color="neutral"
+      variant="subtle"
+      title="Paystack test console"
+      description="Uses whatever Paystack key is set on the server. With a test key (sk_test_…) no real money moves. Steps are in docs/paystack-test-guide.md."
+    />
+
+    <!-- 1. Checkout -->
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold">1. Pay with a test checkout</h3>
+      </template>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField label="Amount (GH₵)">
+          <UInputNumber v-model="checkout.amount" :min="1" :step="1" class="w-full" />
+        </UFormField>
+        <UFormField label="Email on the receipt">
+          <UInput v-model="checkout.email" type="email" class="w-full" />
+        </UFormField>
+      </div>
+      <template #footer>
+        <UButton label="Open Paystack checkout" icon="i-lucide-external-link" :loading="checkoutLoading" @click="startCheckout" />
+      </template>
+    </UCard>
+
+    <!-- 2. Result -->
+    <UCard v-if="verified || verifyLoading">
+      <template #header>
+        <h3 class="font-semibold">2. Payment result (checked with Paystack by the server)</h3>
+      </template>
+      <div v-if="verifyLoading" class="text-muted">Checking…</div>
+      <dl v-else class="grid grid-cols-2 gap-2 text-sm">
+        <dt class="text-muted">Reference</dt><dd class="font-mono">{{ verified.reference }}</dd>
+        <dt class="text-muted">Status</dt>
+        <dd>
+          <UBadge :color="verified.status === 'success' ? 'success' : 'warning'" :label="verified.status" />
+        </dd>
+        <dt class="text-muted">Amount</dt><dd>{{ cedis(verified.amount) }} {{ verified.currency }}</dd>
+        <dt class="text-muted">Channel</dt><dd>{{ verified.channel }}</dd>
+        <dt class="text-muted">Paid at</dt><dd>{{ verified.paidAt || '—' }}</dd>
+      </dl>
+    </UCard>
+
+    <!-- 3. Refund -->
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold">3. Refund a test payment</h3>
+      </template>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField label="Payment reference">
+          <UInput v-model="refund.reference" placeholder="TEST-…-1" class="w-full font-mono" />
+        </UFormField>
+        <UFormField label="Amount (GH₵)" help="Leave empty for a full refund">
+          <UInputNumber v-model="refund.amount" :min="0.01" :step="0.5" class="w-full" />
+        </UFormField>
+      </div>
+      <p v-if="refundResult" class="mt-3 text-sm">
+        Refund {{ refundResult.id }}: {{ cedis(refundResult.amount) }}, status <strong>{{ refundResult.status }}</strong>
+      </p>
+      <template #footer>
+        <UButton label="Refund" color="warning" :disabled="!refund.reference" :loading="refundLoading" @click="startRefund" />
+      </template>
+    </UCard>
+
+    <!-- 4. Payout -->
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold">4. Pay a partner (mobile money)</h3>
+        <p class="text-sm text-muted">Refused unless NUXT_PAYOUTS_ENABLED=true on the server. Switch it back off after testing.</p>
+      </template>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField label="Partner name">
+          <UInput v-model="payout.partnerName" class="w-full" />
+        </UFormField>
+        <UFormField label="Network">
+          <USelect v-model="payout.network" :items="networks" class="w-full" />
+        </UFormField>
+        <UFormField label="Mobile money number">
+          <UInput v-model="payout.phone" placeholder="0551234987" class="w-full" />
+        </UFormField>
+        <UFormField label="Amount (GH₵)">
+          <UInputNumber v-model="payout.amount" :min="1" :step="1" class="w-full" />
+        </UFormField>
+      </div>
+      <p v-if="payoutResult" class="mt-3 text-sm">
+        Payout <span class="font-mono">{{ payoutResult.reference }}</span> via {{ payoutResult.provider }}: <strong>{{ payoutResult.status }}</strong>
+        <span v-if="payoutResult.error" class="text-error"> ({{ payoutResult.error }})</span>
+      </p>
+      <template #footer>
+        <UButton label="Send payout" :disabled="!payout.phone" :loading="payoutLoading" @click="startPayout" />
+      </template>
+    </UCard>
+
+    <!-- 5. Webhook events -->
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold">5. Webhook events received</h3>
+          <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="eventsLoading" @click="loadEvents" />
+        </div>
+        <p class="text-sm text-muted">Each event Paystack sent that passed the signature check and was processed once. Empty after a payment means the webhook URL isn't set in Paystack, or the signature failed.</p>
+      </template>
+      <div v-if="!events.length" class="text-sm text-muted">No events yet.</div>
+      <table v-else class="w-full text-sm">
+        <thead class="text-left text-muted">
+          <tr><th class="py-1">When</th><th>Event</th><th>Reference</th><th>Amount</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="(e, i) in events" :key="i" class="border-t border-default">
+            <td class="py-1">{{ new Date(e.processedAt).toLocaleString() }}</td>
+            <td class="font-mono">{{ e.eventType }}</td>
+            <td class="font-mono">{{ e.reference || '—' }}</td>
+            <td>{{ cedis(e.amountPesewas) }}</td>
+            <td>{{ e.status || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </UCard>
+  </div>
+</template>

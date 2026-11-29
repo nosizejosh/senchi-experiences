@@ -257,7 +257,7 @@ NUXT_APP_STORAGE=local
 
 **Before first deploy**: run `npm run db:migrate` with `NUXT_DATABASE_URL` pointing at the target database. pg-boss creates its own `pgboss` schema on first startup. **Every pull request that adds a file in `supabase/migrations/`** must be applied the same way (D18) until migrations run on deploy.
 
-**After deploy**: register the Paystack webhook at `https://<domain>/api/payments/webhooks/paystack` in Paystack dashboard → Settings → Webhooks (test mode for staging). See `docs/paystack-test-guide.md` for the full staging test run.
+**After deploy**: register the Paystack webhook at `https://<domain>/api/payments/webhooks/paystack` in Paystack dashboard → Settings → Webhooks (test mode for staging). See `docs/paystack-test-guide.md` for the full staging test run, done from System → Payments in the dashboard (D23). Until slice 3, `initialize` and `verify` are admin-only.
 
 **Monitoring.** Sentry for errors (browser and server), PostHog for the booking funnel and AI-referred visits, an uptime check on the home page and the webhook endpoint, and a daily health message to Josh on WhatsApp: bookings, payments, failures, jobs stuck.
 
@@ -287,7 +287,7 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Integration | Vitest with a Postgres service container | Holds under concurrent requests (50 parallel holds on a 10-seat slot never oversell), idempotent submit, webhook signature and duplicate delivery, late payment after hold expiry, refund flow |
 | End to end | Playwright on a mobile profile | One booking per mode (instant, on request, quote) against Paystack test mode; build an itinerary in airplane mode, then submit when back online |
 | Performance | Playwright on slow 3G plus a bundle-size check | First theme page usable within the 200 KB budget |
-| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); no unhandled errors in the server log |
+| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
 A pull-request template asks: "Decision logged in `docs/decisions.md`?" and "Which PRD or TRD section does this change?". `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.

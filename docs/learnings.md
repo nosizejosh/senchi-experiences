@@ -1,0 +1,68 @@
+# Learnings: what tripped us and how we fixed it
+
+Read this before changing auth, the database connection, deployment or payments. Each entry gives the symptom you would see, the real cause, the fix, and how it is now caught. Decisions are in `decisions.md`; this file is the history and the habits behind them.
+
+Newest at the bottom of each section. Add an entry in the same pull request as any fix for a bug that cost more than an hour, or that unit tests did not catch.
+
+## Habits that would have saved most of the time
+
+1. **Reproduce a production problem locally with the production build before changing anything.** On 28 Nov we spent most of a day fixing real but secondary bugs one Railway log at a time. Running `npm run build` and `node .output/server/index.mjs` against a local Postgres showed the actual error in minutes. How to do that is at the end of this file.
+2. **Unit tests passing and the build passing prove little about the running server.** The smoke test (`.github/workflows/smoke.yml`, D21) runs the real server against a real database on every pull request. When a bug gets past it, add a check to the smoke test in the same pull request.
+3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
+4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
+
+## Setup and CI
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| CI never ran on any pull request | Workflows targeted `main`; the default branch is `master` | Workflows target `master` (PR #2) | CLAUDE.md states the branch |
+| Server crashed at start: `PgBoss is not a constructor` | pg-boss 12 has no default export | `import { PgBoss } from 'pg-boss'` (PR #5) | Unit test `pgboss-import.test.ts` |
+| Server crashed at start: cannot find `@opentelemetry/api` | pg-boss needs it as a peer dependency, and `npm install --legacy-peer-deps` skips peers | Added as a direct dependency (PR #5) | Smoke test (server must start) |
+| Smoke test failed with exit 127 on `drizzle-kit` | `NODE_ENV=production` at install time makes npm skip devDependencies | Set `NODE_ENV=production` only when starting the server (PR #11) | Smoke test itself |
+
+## Railway and Supabase
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Deploy crashed: Resend "Missing API key" | The email client was created at start-up and threw without a key | Email client created lazily; sending without a key returns an error instead of crashing (D17, PR #7) | Smoke test runs without a Resend key |
+| Railway built on Node 26 | No engines pin | `engines.node: 22.x` and `.nvmrc` (D17) | — |
+| "Application failed to respond" | Railway's generated domain needs the port the app listens on | `PORT=3000` in Railway and port 3000 on the domain | TRD deploy checklist |
+| Database unreachable from Railway | Supabase's direct connection is IPv6-only; Railway egress is IPv4 | Use the **session pooler** connection string (TRD checklist) | — |
+| "Max client connections reached" under light load | Starter pool size 90 against a small pooler limit | Pools of 5 (app) and 2 (pg-boss), env-tunable (D19, PR #9) | Smoke test burst |
+| A new DB pool and auth instance per request | The build-time `preset` in runtimeConfig was empty, so `preset == 'node-server'` was false at run time | `isNodeServer()` treats anything not starting with `cloudflare` as a node server (D20, PR #10) | Unit test `is-node-server.test.ts` |
+| Env var changes in Railway "did nothing" | Nuxt fixes `runtimeConfig` at build time; only `NUXT_`-prefixed names override at run time | Use `NUXT_<KEY>` names, or read `process.env` for values needed at start-up (D18) | — |
+
+## Better-Auth 1.7 (the upgrade from the starter's 1.4)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Sign-in 500: "Drizzle schema mismatch … jwks.alg, jwks.crv" | 1.7's jwt plugin added columns | Migration 0007 (D18, PR #8) | Smoke test (sign-in) |
+| **Staging down:** every `/api/auth` call 500, browser retrying `get-session` dozens of times a second, then 502s | 1.7 counts rate limits in `secondaryStorage` when one is set, and that needs an atomic `increment()` the starter's cache client lacks: "Secondary-storage rate limiting requires SecondaryStorage.increment" | `rateLimit: { storage: 'memory' }`; client IP from `x-real-ip` (D21, PR #11) | Smoke test: session checks and a 100-request burst |
+| Signed in, but landed on the starter page; "Sign In" did nothing | The starter sends users to their organisation's dashboard; the bootstrap admin had no organisation, so `/` and `/signin` bounced | Bootstrap ensures organisation `senchi` and makes each super-admin its owner, on every start (D22, PR #12) | Smoke test: `/` redirects to `/senchi` |
+| Every redeploy signed everyone out | With `secondaryStorage` set, sessions are kept only there, and the cache is in-memory without Redis | `session.storeSessionInDatabase: true` (D22) | Smoke test: still signed in after a restart |
+| Sign-in 500 once sessions were stored: missing `session.impersonatedBy` | The admin plugin's column was never needed while sessions lived only in memory | Migration 0008 (D22) | Smoke test |
+| System → Users and Roles pages: 403 | The admin plugin trusts only role `admin`; ours is `sys-admin` (D17). Listing `sys-admin` in `adminRoles` alone crashes: the role must also be defined in `roles` | `admin({ ac: defaultAc, roles: { 'sys-admin': adminAc, admin: adminAc, user: userAc }, adminRoles: ['sys-admin', 'admin'] })` (D22) | Smoke test: admin API 200 |
+| Rule of thumb | Setting `secondaryStorage` changes where Better-Auth keeps sessions *and* rate limits | When touching auth options, check `node_modules/better-auth/dist/db/internal-adapter.mjs` and the rate-limiter for what reads `secondaryStorage` | — |
+
+## Payments
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Paystack shows no webhook signing secret | Paystack only offers the new `whsec_` secret once it appears in the dashboard | With no signing secret configured, the legacy `X-Paystack-Signature` (keyed with the secret key) is used even if both headers arrive (PR #6) | Unit tests in `paystack-webhook.test.ts` |
+| `/api/payments/initialize` and `/verify` were open to anyone, with any amount | Starter test endpoints, no auth | Admin only until slice 3's booking checkout computes amounts on the server (D23) | Smoke test: signed-out calls get 401 |
+| Paystack refusals showed as "Server Error" | `$fetch` errors were not translated | `paystackError()` returns a 502 with Paystack's own message (D23) | Unit test `paystack-error.test.ts` |
+| Stored webhook payloads would have held guest emails and phone numbers | The whole event `data` was saved for idempotency | Only reference, amount, currency and status are stored (D23) | — |
+
+## Josh's machine (Windows)
+
+- The test guide's commands were bash `curl` with multi-line JSON in single quotes. That doesn't paste into PowerShell, and WSL there reports "falling back to networkingMode None", so it has no network. Prefer browser-based admin tools (System → Payments) or PowerShell-native commands in instructions for Josh.
+- Sourcetree shows `master` behind `origin/master` after each merge on GitHub until you **Pull**. Merged branches stay listed until deleted.
+
+## How to reproduce a production problem locally
+
+1. Start a Postgres 17 (the sandbox uses `embedded-postgres`; locally, Docker `postgres:17` works). Create the roles the migrations expect: `anon`, `authenticated`, `service_role`.
+2. Make a test env file with the same variable names as Railway but local values (never copy real secrets): `NUXT_DATABASE_URL`, `NUXT_BETTER_AUTH_SECRET`, `NUXT_APP_URL=http://localhost:3000`, `NUXT_SUPER_ADMIN_EMAILS`, `NUXT_SUPER_ADMIN_INITIAL_PASSWORD`, `NUXT_PAYSTACK_SECRET_KEY=sk_test_dummy`, `PORT=3000`.
+3. `npm run db:migrate`, then `npm run build`, then `NODE_ENV=production node .output/server/index.mjs`.
+4. Drive it with `curl`, keeping cookies (`-c`/`-b`): sign in at `/api/auth/sign-in/email` with an `origin` header, then request the pages. Watch the server output for `[unhandled]`.
+5. If the build can't download fonts (no internet), temporarily disable the `@nuxt/fonts` providers in `nuxt.config.ts`, and **never commit that change**.
+6. The smoke test in `.github/workflows/smoke.yml` is the same procedure as a script; copy from it.

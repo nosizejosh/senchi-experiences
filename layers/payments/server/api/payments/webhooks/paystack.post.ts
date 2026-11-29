@@ -76,7 +76,14 @@ export default defineEventHandler(async (event) => {
         handleTransferEvent(eventName, eventData)
       }
     },
-    eventData as Record<string, unknown>
+    // Store only what the dashboard needs: never the customer's email,
+    // phone or card details (guest data stays with Paystack)
+    {
+      reference: eventData.reference ?? eventData.transaction_reference ?? (eventData.transaction as any)?.reference ?? null,
+      amount: eventData.amount ?? null,
+      currency: eventData.currency ?? null,
+      status: eventData.status ?? null
+    }
   )
 
   return { received: true }

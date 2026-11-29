@@ -99,8 +99,8 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       to: `/${tenantSlug.value}/system/users`,
       onSelect: () => { open.value = false }
     }, {
-      label: t('system.subscriptions'),
-      to: `/${tenantSlug.value}/system/subscriptions`,
+      label: 'Payments',
+      to: `/${tenantSlug.value}/system/payments`,
       onSelect: () => { open.value = false }
     }]
   }] : [])

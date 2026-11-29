@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { initializeCheckout } from '../../utils/paystack'
+import { requireSysAdmin } from '../../utils/requireSysAdmin'
+import { paystackError } from '../../utils/paystackError'
 
 const bodySchema = z.object({
   /** Amount in pesewas (Ghana cedis × 100). Must be a positive integer. */
@@ -16,7 +18,14 @@ const bodySchema = z.object({
   callbackUrl: z.string().url().optional()
 })
 
+/**
+ * POST /api/payments/initialize — admin only for now (D23).
+ * The amount comes from the request, so this must never be open to the public.
+ * Slice 3 adds guest checkout started from a booking, with the amount computed
+ * on the server from the booking's quote.
+ */
 export default defineEventHandler(async (event) => {
+  await requireSysAdmin(event)
   const body = await readValidatedBody(event, bodySchema.parse)
 
   const config = useRuntimeConfig()
@@ -37,7 +46,7 @@ export default defineEventHandler(async (event) => {
       callbackUrl: body.callbackUrl
     },
     secretKey
-  )
+  ).catch(paystackError)
 
   return result
 })

@@ -110,6 +110,14 @@ jobs:
           echo "== sys-admin can use the admin API"
           check -b /tmp/cj $H/api/auth/admin/list-users; [ "$code" = 200 ]
 
+          echo "== payment endpoints are admin-only (D23)"
+          check -X POST -H 'content-type: application/json' -d '{"amountPesewas":100,"email":"x@example.com","bookingCode":"X"}' $H/api/payments/initialize; [ "$code" = 401 ]
+          check $H/api/payments/verify/X-1; [ "$code" = 401 ]
+          check -X POST -H 'content-type: application/json' -d '{"reference":"X-1"}' $H/api/payments/refunds; [ "$code" = 401 ]
+          check $H/api/payments/events; [ "$code" = 401 ]
+          check -b /tmp/cj $H/api/payments/events; [ "$code" = 200 ]
+          check -b /tmp/cj $H/senchi/system/payments; [ "$code" = 200 ]
+
           echo "== pages, signed out"
           for p in / /signin; do check $H$p; [ "$code" = 200 ]; done
 

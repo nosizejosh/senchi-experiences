@@ -1,89 +1,67 @@
-# Paystack Staging Test Guide
+# Paystack test guide
 
-Run these steps once the app is deployed to Railway staging.  
-**Prerequisites**: staging URL known, Paystack test keys set in Railway variables.
+Run this on the Railway deployment (`https://senchi-experiences-production.up.railway.app`) with **Paystack test keys**. The site isn't public yet, so this deployment is our staging. It is all done in the browser, from **System → Payments** in the dashboard (D23); no terminal needed.
 
----
-
-## (a) Start a GH₵1 test checkout
-
-```bash
-curl -s -X POST https://<staging-url>/api/payments/initialize \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amountPesewas": 100,
-    "email": "test@example.com",
-    "bookingCode": "SNCH-TEST",
-    "attemptNumber": 1,
-    "callbackUrl": "https://<staging-url>/booking/confirm"
-  }'
-```
-
-Expected response:
-```json
-{
-  "authorizationUrl": "https://checkout.paystack.com/...",
-  "accessCode": "...",
-  "reference": "SNCH-TEST-1"
-}
-```
-
-Open `authorizationUrl` in a browser.  
-Use Paystack test card: **4084 0840 8408 4081**, CVV: **408**, Exp: **any future date**.  
-Or test mobile money: provider **MTN**, number **0551234987**, PIN **1234**.
+**Before you start**
+- Railway variable `NUXT_PAYSTACK_SECRET_KEY` is your **test** secret key (`sk_test_…`). With a test key, no real money moves.
+- `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty until Paystack shows one; the legacy signature is used meanwhile (PR #6).
+- You are signed in as the sys-admin.
 
 ---
 
-## (b) Register staging webhook URL in Paystack dashboard
+## 1. Register the webhook URL (once)
 
-1. Log in to [dashboard.paystack.com](https://dashboard.paystack.com) and switch to **Test** mode.
-2. Settings → **Webhooks** → Add endpoint:
+1. [dashboard.paystack.com](https://dashboard.paystack.com) → switch to **Test mode** (toggle at the top).
+2. **Settings → API Keys & Webhooks** → **Test Webhook URL**:
    ```
-   https://<staging-url>/api/payments/webhooks/paystack
+   https://senchi-experiences-production.up.railway.app/api/payments/webhooks/paystack
    ```
-3. Save. Paystack sends a test `charge.success` event immediately after registration.
+3. Leave **Test Callback URL** empty: each checkout sends its own.
+4. Save.
 
-**Verify in Railway logs** (Deployments → Logs):
-- Look for: `[webhook] Received event: charge.success, ref: ...`
-- Confirm no `401 Invalid signature` errors (dual-sig verification passing).
-- Confirm idempotency: the same event id should appear only once even if Paystack retries.
+## 2. Pay GH₵1 with a test checkout
 
-**To trigger a live test** after completing the checkout in step (a):
-- Watch for `charge.success` in Railway logs within ~10 seconds of payment.
-- Confirm `processed_webhook` table has one row for the event id.
+1. Dashboard → **System → Payments** → card **1**. Leave GH₵1 and your email → **Open Paystack checkout**.
+2. On Paystack's page, pay with either:
+   - **Mobile money:** MTN, number `0551234987`. No PIN or OTP in test mode.
+   - **Card:** `4084 0840 8408 4081`, CVV `408`, any future expiry. No PIN or OTP.
+
+   (Paystack's current list: [test payments](https://paystack.com/docs/v2/gh/developer-tools/integration/test-payments).)
+3. Paystack sends you back to the Payments page. Card **2** shows the result the server got from Paystack: status **success**, GH₵1.00, the channel used.
+4. Click refresh on card **5**. Within a few seconds a `charge.success` row appears with the same reference.
+
+**Pass:** status success in card 2 and one `charge.success` row in card 5.
+**If card 5 stays empty:** the webhook URL in step 1 is wrong or not saved, or the signature failed. Railway logs show `401` on `/api/payments/webhooks/paystack` if the signature failed.
+
+Run it once more: a new reference every time (`TEST-…-1`), and still one row per payment. Paystack retries are ignored.
+
+## 3. Refund it
+
+1. Card **3**: the reference is filled in from step 2 (or paste it from card 5). Leave the amount empty for a full refund → **Refund**.
+2. A toast confirms; card 3 shows the refund id and status (usually `pending`).
+3. Refresh card **5**: a `refund.processed` row appears. In test mode this can take a minute or more.
+
+**Pass:** `refund.processed` row with the same reference.
+
+Optional:
+- **Partial refund:** refund GH₵0.50 of a new GH₵1 payment.
+- **Failed refund:** pay with card `4084 0800 0067 1803` (CVV `180`), then refund it. Expect a `refund.failed` row.
+
+## 4. Pay a partner (payouts)
+
+1. Railway → Variables → set `NUXT_PAYOUTS_ENABLED=true` → wait for the redeploy.
+2. Card **4**: network **MTN**, number `0551234987`, GH₵1 → **Send payout**.
+3. Card 4 shows the reference (`GH-…`) and status `pending`. Refresh card **5** for `transfer.success` (or `transfer.failed` / `transfer.reversed`).
+4. **Set `NUXT_PAYOUTS_ENABLED` back to `false`** (or delete it) when done.
+
+**If it fails:** card 4 shows Paystack's message. Common ones: transfers not enabled on the test account, or "OTP required". In that case, turn off the OTP for transfers under Settings → Preferences in test mode.
+
+## 5. Health
+
+Open `https://senchi-experiences-production.up.railway.app/api/health` in the browser: `"db":true` and `"worker":true`.
 
 ---
 
-## (c) Test payout flow
+## Record the result
 
-> **Note**: `POST /api/payments/payouts` does not exist yet — it is planned for a future slice.  
-> This step describes the intended test procedure for when that endpoint is built.
-
-When the endpoint exists:
-
-```bash
-NUXT_PAYOUTS_ENABLED=true  # set in Railway Variables for this test only
-
-curl -s -X POST https://<staging-url>/api/payments/payouts \
-  -H "Content-Type: application/json" \
-  -d '{
-    "bookingRef": "SNCH-TEST-1",
-    "recipientCode": "RCP_...",
-    "amountPesewas": 100,
-    "reason": "Test payout"
-  }'
-```
-
-After testing, **remove `NUXT_PAYOUTS_ENABLED`** from Railway Variables or set it to `false`.  
-Paystack test transfers do not move real money.
-
----
-
-## Health check
-
-```bash
-curl https://<staging-url>/api/health
-# → {"ok":true,"ts":"...","db":true,"worker":true}
-```
-
-Both `db` and `worker` should be `true` once `NUXT_DATABASE_URL` is set in Railway.
+Note pass or fail for each step, with the references, in the pull request or chat that asked for the test. These steps run again in slice 3 against the real booking checkout, and with live keys in slice 5 (a real GH₵1 payment and refund).

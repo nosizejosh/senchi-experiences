@@ -1,6 +1,10 @@
 import { verifyTransaction } from '../../../utils/paystack'
+import { requireSysAdmin } from '../../../utils/requireSysAdmin'
+import { paystackError } from '../../../utils/paystackError'
 
+/** GET /api/payments/verify/:ref — admin only for now (D23). */
 export default defineEventHandler(async (event) => {
+  await requireSysAdmin(event)
   const ref = getRouterParam(event, 'ref')
   if (!ref) {
     throw createError({ statusCode: 400, statusMessage: 'Payment reference is required' })
@@ -12,7 +16,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'Paystack is not configured' })
   }
 
-  const result = await verifyTransaction(ref, secretKey)
+  const result = await verifyTransaction(ref, secretKey).catch(paystackError)
 
   return result
 })
