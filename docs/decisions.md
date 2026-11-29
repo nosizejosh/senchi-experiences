@@ -161,3 +161,27 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   Every pull request names the issue it closes ("Closes #n"). A bug found in testing becomes an issue with the `bug` label before it is fixed. `build-plan.md` stays the plan; the milestones show progress against it. The first 52 issues (#17 to #68) were created from the build plan, the PRD's out-of-scope and open-items tables, and the known bugs.
 - **Why:** Josh asked (29 Nov) which file tracks what is promised, its status and the bugs. None did: the decisions log, the build plan and `learnings.md` record decisions, plans and fixed bugs, not live status. Issues close automatically from pull requests, so the status stays current without anyone editing a file.
 - **Replaces:** Nothing; status was previously only in chat.
+
+## 2026-11-29 — D27: Security baseline; System pages enforced on the server; Google-only social sign-in; documentation structure
+- **Decision:** The rules in `docs/code/16-security-baseline.md` are the baseline every pull request keeps:
+  - server-side authorisation first in every API route;
+  - an allow-list for the generic admin data routes, never secrets;
+  - restricted pages refused by the server;
+  - the organisation in the URL is the one acted on;
+  - fail closed;
+  - no debug endpoints in production;
+  - no personal data in logs;
+  - security headers;
+  - trusted origins limited to the app.
+
+  The fixes in this decision:
+  - **Admin data routes:** `/api/admin/list` and `/api/admin/count` now need a sys-admin and serve only `user`, `organization`, `member`, `invitation`, `auditLog` and `file`.
+  - **System pages:** `/<slug>/system/**` returns 404 to anyone but a sys-admin, and redirects a sys-admin to the platform organisation's address, enforced in `server/middleware/1.org-context.ts` as well as in the route middleware.
+  - **Organisation context:** the session's active organisation follows the URL; the route middleware fails closed.
+  - **Endpoints:** `/api/test-rls` is removed; the auth API reference runs only in development (decided at run time); `/api/org/check-email` answers only while self sign-up is on.
+  - **Logs, headers, origins:** the access log drops query strings; security headers are on every response; `localhost` is trusted only in development.
+  - **Sign-in:** social sign-in is **Google only**, shown only when `NUXT_GOOGLE_CLIENT_ID` and `NUXT_GOOGLE_CLIENT_SECRET` are set, and new Google accounts pass the same invitation rule (D24). A sys-admin creating a user in System → Users also passes it.
+  - **Smoke test:** it now checks signed-out access to data, secrets for a sys-admin, a plain user on System pages, and the headers.
+  - **Documentation:** `docs/README.md` indexes it all; `docs/manual/` explains each flow for users and agents; `docs/code/15` to `17` cover the platform model, security and payments for developers. A pull request that changes a flow updates its manual page.
+- **Why:** On 29 Nov Josh opened `/senchi/system/payments` and saw the payments console. He was signed in as the sys-admin, but System should exist only under 82Brands, and pages were refused only in the browser. The audit he asked for then found something critical: the starter's generic admin routes answered **signed-out** requests for any table, including sign-in tokens, password hashes and signing keys, on the live staging site. Josh also asked for Google sign-in without GitHub, and for written documentation of the flows instead of chat explanations.
+- **Replaces:** The starter's unauthenticated admin list/count routes; browser-only System guards; the starter's fail-open organisation check; GitHub sign-in; `/api/test-rls`.

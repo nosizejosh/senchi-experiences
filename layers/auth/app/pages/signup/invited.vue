@@ -16,6 +16,9 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 
+// Google button only when configured on the server (D27)
+const { data: platformInfo } = await useFetch<{ google: boolean }>('/api/platform/signup')
+
 const email = route.query.email as string || ''
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
@@ -70,9 +73,9 @@ async function onSubmit(event: any) {
   loading.value = false
 }
 
-async function onSocialLogin(action: 'google' | 'github') {
+async function onSocialLogin(action: 'google') {
   loading.value = true
-  auth.signIn.social({ provider: action, callbackURL: redirectTo.value })
+  auth.signIn.social({ provider: action, callbackURL: redirectTo.value, errorCallbackURL: localePath('/signin') })
 }
 </script>
 
@@ -89,8 +92,9 @@ async function onSocialLogin(action: 'google' | 'github') {
       </template>
 
       <div class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <template v-if="platformInfo?.google">
           <UButton
+            block
             color="neutral"
             variant="outline"
             icon="i-simple-icons-google"
@@ -98,21 +102,11 @@ async function onSocialLogin(action: 'google' | 'github') {
             :loading="loading"
             @click="onSocialLogin('google')"
           >
-            Google
+            Continue with Google
           </UButton>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-simple-icons-github"
-            class="justify-center"
-            :loading="loading"
-            @click="onSocialLogin('github')"
-          >
-            Github
-          </UButton>
-        </div>
 
-        <USeparator label="Or" />
+          <USeparator label="Or" />
+        </template>
 
         <UForm :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
           <UFormField label="Your name" name="name" required>

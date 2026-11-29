@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (134 tests across 12 files)
+npm run test:run     # unit tests (136 tests across 13 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -23,6 +23,8 @@ npm run db:migrate   # apply drizzle migrations
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
 8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.
 9. **Work is tracked in GitHub Issues (D26).** Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
+10. **Docs follow the code.** `docs/README.md` is the index. A pull request that changes how something works for a user updates its `docs/manual/` page; one that changes how the code works updates `docs/code/15`–`17` (or adds a numbered file). Explanations go in docs, not only in chat or PR descriptions.
+11. **Security baseline (D27): read `docs/code/16-security-baseline.md` before adding any route or page.** Every API route authorises on the server first; restricted pages are refused by the server; never expose `account`, `session`, `jwks` or `verification`; add signed-out and wrong-role checks to the smoke test.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 

@@ -1,0 +1,42 @@
+# Roles and who sees what
+
+The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address. Businesses take part as **organisations**, and people belong to organisations.
+
+## Organisations
+
+| Kind | Example | What it does |
+| --- | --- | --- |
+| **Platform** | 82Brands (`/82brands`) | Runs the platform. Home of System. Exactly one. |
+| **Host** (a full tenant) | Senchi Retreat (`/senchi`) | Lists its own stays and packages, takes bookings, is paid out by 82Brands. |
+| **Partner** | Dodi World, Afrikiko | Supplies experiences, meals or transfers to one or more hosts. |
+
+One business can be both a host and a partner. A partner can become a host later without moving any data (see [Organisations](02-organisations.md)).
+
+## People and roles
+
+Each person has **one login**. After signing in they see the organisations they belong to and switch between them in the sidebar. What they can do depends on two things:
+
+| Level | Values | Where set | Gives |
+| --- | --- | --- | --- |
+| **Platform role** | `sys-admin` or `user` | System → Users (sys-admins only) | `sys-admin`: the System area, all admin data, adding organisations, the payments console |
+| **Role in an organisation** | `owner`, `admin`, `member` | That organisation's Settings → Members | What they can change inside that organisation only |
+
+- **Owner**: everything in the organisation, including deleting it and transferring ownership.
+- **Admin**: manage members and settings; ask to become a host.
+- **Member**: day-to-day work; no settings changes.
+
+A person's role in one organisation gives nothing in another. Josh, for example, is `sys-admin` on the platform, owner of 82Brands and owner of Senchi Retreat.
+
+## What each person sees
+
+The menu follows the organisation in the address bar:
+
+| You are in | Menu |
+| --- | --- |
+| 82Brands, as a sys-admin | Home, **System**, Settings |
+| A host (e.g. Senchi Retreat) | Home, Inbox, Customers, Settings (catalogue, bookings and payouts arrive in slices 1 to 4) |
+| A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
+
+**System exists only under the platform's address** (`/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
+
+Guests who book never have accounts: they use signed links and one-time codes.

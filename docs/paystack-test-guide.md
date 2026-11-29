@@ -1,5 +1,7 @@
 # Paystack test guide
 
+What each card does is explained in [`manual/03-payments-console.md`](manual/03-payments-console.md).
+
 Run this on the Railway deployment (`https://senchi-experiences-production.up.railway.app`) with **Paystack test keys**. The site isn't public yet, so this deployment is our staging. It is all done in the browser, from **System → Payments** in the dashboard (D23); no terminal needed.
 
 **Before you start**

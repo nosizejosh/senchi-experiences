@@ -1,0 +1,53 @@
+# 17 Payments and payouts
+
+Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D23 (admin-only test endpoints, console), D25 (OTP approval). User-facing version: `manual/03-payments-console.md`; test run: `paystack-test-guide.md`.
+
+## Rules
+
+- **Money units:** amounts are integer **pesewas**; currency `GHS`; channels `mobile_money` and `card`.
+- **References:** `<booking-code>-<attempt>` for collections; payouts use the adapter's `generateReference()` (`snch_po_…`).
+- **Who marks money received:** the browser never does. A booking is paid only when the server has verified the transaction with Paystack (`verifyTransaction`) and the amount, currency and reference match.
+
+## Collections
+
+1. **Start the checkout:** `POST /api/payments/initialize`. It is sys-admin only until slice 3, when guest checkout starts from a booking whose amount the server computes. It returns Paystack's `authorizationUrl`.
+2. **The guest returns:** Paystack sends the browser back to `callbackUrl?reference=…`, and the server calls `GET /api/payments/verify/:ref`.
+3. **The webhook arrives:** `POST /api/payments/webhooks/paystack`.
+   - **Read first:** the raw body, before anything parses it.
+   - **Signature:** the dual-signature check (`Paystack-Signature` with the `whsec_` secret, 300 s window; otherwise the legacy `X-Paystack-Signature` with the secret key).
+   - **Repeats:** `processWebhookIdempotent` on `${event}:${data.id}` ignores them.
+   - **Stored:** reference, amount, currency and status only, never customer data.
+   - **`charge.success`:** re-verified with Paystack before acting.
+
+## Refunds
+
+`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?}`:
+
+1. Validates the reference format.
+2. Verifies that the payment succeeded.
+3. Calls `createRefund(transactionId, …)`.
+4. Writes an audit entry.
+
+Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own.
+
+## Payouts
+
+- **Code:** `server/services/payouts` holds the adapters (Paystack, Flutterwave, PawaPay) and routing per country (Ghana → Paystack).
+- **Master switch:** `NUXT_PAYOUTS_ENABLED`.
+
+How a payout runs:
+
+1. `POST /api/payments/payouts` (sys-admin) creates the recipient, then the transfer. The response `status` is `pending`, `success`, `otp` or `failed`; `providerTxId` is Paystack's `transfer_code`.
+2. **`otp`:** Paystack's transfer approval is on and a code has gone to the business owner's phone. `POST /api/payments/payouts/finalize` `{transferCode, otp}` calls `/transfer/finalize_transfer`; `POST /api/payments/payouts/resend-otp` `{transferCode}` calls `/transfer/resend_otp` (`reason: resend_otp`).
+   - Both are sys-admin only and audited (`payout_otp_finalize`).
+   - The OTP is never logged or stored.
+3. **Outcome:** it arrives as `transfer.success` / `transfer.failed` / `transfer.reversed` on the webhook. From slice 4, a failed or reversed payout goes back on the payout list as owed.
+
+## Errors
+
+Paystack refusals become 502 with Paystack's own message (`paystackError()`). Payout adapters return `{success: false, error}` rather than throwing.
+
+## Tests
+
+- **Unit:** `tests/unit/payments/*` covers the client, the webhook signatures, the payout adapters, OTP approval and error mapping.
+- **Smoke test:** signed-out calls to every payment route get 401.

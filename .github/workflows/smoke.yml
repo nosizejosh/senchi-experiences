@@ -5,7 +5,8 @@ name: Smoke test
 # over under a burst of requests. Added after the 28 Nov staging outage (D21):
 # unit tests passed while every /api/auth call returned 500 in production.
 # Also checks the admin lands on a dashboard and stays signed in across a
-# restart (D22), and that sign-up is by invitation only (D24).
+# restart (D22), that sign-up is by invitation only (D24), and the security
+# baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
 on:
   pull_request:
@@ -142,6 +143,37 @@ jobs:
 
           echo "== still healthy after the burst"
           check $H/api/health; [ "$code" = 200 ]
+
+      - name: Security checks (D27)
+        run: |
+          set -e
+          H=http://localhost:3000
+          check() { code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 10 "$@"); echo "$code $*"; }
+
+          echo "== nothing readable signed out"
+          for t in account session jwks verification user; do check "$H/api/admin/list/$t?limit=1"; [ "$code" = 401 ]; done
+          check $H/api/admin/count/user/role; [ "$code" = 401 ]
+          check $H/api/auth/reference; [ "$code" = 404 ]
+          check "$H/api/org/check-email?email=admin@example.com"; [ "$code" = 404 ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/82brands/system); echo "signed-out System -> $loc"; echo "$loc" | grep -q '/signin'
+
+          echo "== secrets never readable, even by a sys-admin"
+          for t in account session jwks verification; do check -b /tmp/cj "$H/api/admin/list/$t?limit=1"; [ "$code" = 404 ]; done
+
+          echo "== a plain user gets 404 on System pages and 403 on admin data"
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"plain@example.com","password":"Plain-Passw0rd!","name":"Plain","role":"user"}' $H/api/auth/admin/create-user
+          [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='plain@example.com'"
+          check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
+          [ "$code" = 200 ]
+          for p in /82brands/system /82brands/system/payments /82brands/system/users; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
+          check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
+
+          echo "== security headers"
+          curl -sI $H/ > /tmp/h
+          for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
 
       - name: Still signed in after a restart, bootstrap idempotent
         run: |

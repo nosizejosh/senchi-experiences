@@ -19,6 +19,19 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 
+// Google button only when configured on the server (D27)
+const { data: platformInfo } = await useFetch<{ google: boolean }>('/api/platform/signup')
+
+// A Google sign-in that would create an uninvited account comes back with an error
+const socialError = route.query.error as string | undefined
+if (import.meta.client && socialError) {
+  onMounted(() => toast.add({
+    title: 'Could not sign in with Google',
+    description: 'There is no account for that Google address. Accounts are by invitation from 82Brands: use the link in your invitation, or sign in with your email.',
+    color: 'error'
+  }))
+}
+
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
   return localePath(redirect || '/')
@@ -60,10 +73,10 @@ onMounted(() => {
   }
 })
 
-async function onSocialLogin(action: 'google' | 'github') {
+async function onSocialLogin(action: 'google') {
   loading.value = true
   loadingAction.value = action
-  auth.signIn.social({ provider: action, callbackURL: redirectTo.value })
+  auth.signIn.social({ provider: action, callbackURL: redirectTo.value, errorCallbackURL: localePath('/signin') })
 }
 
 async function onSubmit(event: any) {
@@ -132,8 +145,9 @@ async function handleResendEmail() {
         </div>
       </template>
       <div class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <template v-if="platformInfo?.google">
           <UButton
+            block
             color="neutral"
             variant="outline"
             icon="i-simple-icons-google"
@@ -142,22 +156,11 @@ async function handleResendEmail() {
             :disabled="loading"
             @click="onSocialLogin('google')"
           >
-            Google
+            Continue with Google
           </UButton>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-simple-icons-github"
-            class="justify-center"
-            :loading="loading && loadingAction === 'github'"
-            :disabled="loading"
-            @click="onSocialLogin('github')"
-          >
-            Github
-          </UButton>
-        </div>
 
-        <USeparator :label="t('signIn.or')" />
+          <USeparator :label="t('signIn.or')" />
+        </template>
 
         <UForm
           :schema="schema"

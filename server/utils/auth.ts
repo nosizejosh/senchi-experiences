@@ -12,7 +12,7 @@ import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
-import { isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
+import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
 // The app URL is baked into runtime config at build time. Fall back to the
 // environment at start-up so a variable added after the build still applies.
@@ -25,7 +25,8 @@ console.log(`Base URL is ${baseURL ?? '(not set)'}`)
 
 export const createBetterAuth = () => betterAuth({
   baseURL,
-  trustedOrigins: ['http://localhost:3000', ...(baseURL ? [baseURL] : [])],
+  // localhost is trusted only in development (D27)
+  trustedOrigins: [...(process.env.NODE_ENV === 'development' ? ['http://localhost:3000'] : []), ...(baseURL ? [baseURL] : [])],
   secret: runtimeConfig.betterAuthSecret,
   // IMPORTANT: Better Auth uses admin DB connection which bypasses RLS
   // This is required because auth operations (user creation, session management)
@@ -120,16 +121,16 @@ export const createBetterAuth = () => betterAuth({
       }
     }
   },
-  socialProviders: {
-    github: {
-      clientId: runtimeConfig.githubClientId!,
-      clientSecret: runtimeConfig.githubClientSecret!
-    },
-    google: {
-      clientId: runtimeConfig.googleClientId!,
-      clientSecret: runtimeConfig.googleClientSecret!
-    }
-  },
+  // Google only, and only when configured (D27). New Google sign-ups pass the
+  // same invitation rule as email sign-up (databaseHooks.user.create.before).
+  socialProviders: isGoogleSignInConfigured()
+    ? {
+        google: {
+          clientId: process.env.NUXT_GOOGLE_CLIENT_ID!,
+          clientSecret: process.env.NUXT_GOOGLE_CLIENT_SECRET!
+        }
+      }
+    : {},
   account: {
     accountLinking: {
       enabled: true
@@ -140,8 +141,10 @@ export const createBetterAuth = () => betterAuth({
       create: {
         // Single enforcement point for invitation-only sign-up (D24): covers
         // email, social and any future sign-up path, not just /sign-up/email
-        before: async (user) => {
+        before: async (user, ctx) => {
           if (isTenantSignupEnabled() || isSuperAdminEmail(user.email)) return
+          // A sys-admin creating a user from System → Users
+          if ((ctx as any)?.context?.session?.user?.role === 'sys-admin') return
           if (await hasPendingInvitation(user.email)) return
           return false
         },
@@ -306,7 +309,9 @@ export const createBetterAuth = () => betterAuth({
     })
   },
   plugins: [
-    ...(runtimeConfig.public.appEnv === 'development' ? [openAPI()] : []),
+    // Auth API reference page: development only, decided at run time (D27);
+    // the build-time appEnv depended on how the build was run
+    ...(process.env.NODE_ENV === 'development' ? [openAPI()] : []),
     // Bootstrap gives operators role 'sys-admin' (D17); the plugin trusts
     // only 'admin' unless told otherwise (D22)
     // Platform role is 'sys-admin' only (D24). Tenant roles (owner, admin,

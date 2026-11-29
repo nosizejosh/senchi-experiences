@@ -6,7 +6,8 @@ export default defineEventHandler(async (event) => {
     const duration = Math.round(performance.now() - start)
     const statusCode = res.statusCode
     const method = req.method
-    const url = req.url
+    // Path only: query strings can carry emails or references (D27)
+    const url = (req.url || '').split('?')[0]
 
     const timestamp = new Date().toLocaleString('en-US', {
       year: 'numeric',

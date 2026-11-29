@@ -69,6 +69,15 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 
 Build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
 
+## Security (D27)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| **Critical:** signed-out requests to `/api/admin/list/session` (and `account`, `jwks`, `user`…) returned rows: sign-in tokens, password hashes, signing keys | The starter's generic admin routes had no auth check at all, and used the database owner's connection, which bypasses RLS. Every test signed in first, so none noticed | `requireAdminTable()`: sys-admin and an allow-list that never includes secrets | Smoke test: signed-out 401 on each table, sys-admin 404 on secrets |
+| A sys-admin opened `/senchi/system/payments`; a tenant owner received the System page's HTML before the browser redirected | System guards ran only in the browser (`onMounted`), and the payments page had none | `server/middleware/1.org-context.ts` refuses System pages (404) to non-admins, and redirects sys-admins to `/82brands/system` | Smoke test: a plain user gets 404 with no console markup |
+| Settings showed one organisation while the API acted on another | Org-scoped APIs used the session's active organisation, which didn't follow the URL | The active organisation follows the URL (server middleware plus route middleware) | Local check: `/api/org/current` matches the page |
+| Lesson | Testing only the happy path, signed in, hides missing checks | Every new route gets a signed-out and a wrong-role check in the smoke test (`code/16-security-baseline.md`) | — |
+
 ## Josh's machine (Windows)
 
 - The test guide's commands were bash `curl` with multi-line JSON in single quotes. That doesn't paste into PowerShell, and WSL there reports "falling back to networkingMode None", so it has no network. Prefer browser-based admin tools (System → Payments) or PowerShell-native commands in instructions for Josh.
