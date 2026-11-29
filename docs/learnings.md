@@ -79,6 +79,13 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | Settings showed one organisation while the API acted on another | Org-scoped APIs used the session's active organisation, which didn't follow the URL | The active organisation follows the URL (server middleware plus route middleware) | Local check: `/api/org/current` matches the page |
 | Lesson | Testing only the happy path, signed in, hides missing checks | Every new route gets a signed-out and a wrong-role check in the smoke test (`code/16-security-baseline.md`) | — |
 
+## Database migrations
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Migration 0011 would have failed on Supabase: a composite foreign key referred to a unique constraint that didn't exist yet | `drizzle-kit generate` emitted the `partnership (id, host, partner)` unique constraint after the product foreign key that needs it | Moved the constraint up by hand | Running all migrations on an empty database before opening the pull request; the smoke test does the same |
+| A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
+
 ## Josh's machine (Windows)
 
 - The test guide's commands were bash `curl` with multi-line JSON in single quotes. That doesn't paste into PowerShell, and WSL there reports "falling back to networkingMode None", so it has no network. Prefer browser-based admin tools (System → Payments) or PowerShell-native commands in instructions for Josh.

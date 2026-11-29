@@ -28,5 +28,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [17 Payments and payouts](code/17-payments-and-payouts.md)
 - [18 Git flow: branches, commits, pull requests, releases](code/18-git-flow.md)
 - [19 Themes seed: fields, rules, writing guidance](code/19-themes-seed.md)
+- [20 Catalogue schema: tables, owners, RLS, database rules](code/20-catalogue-schema.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

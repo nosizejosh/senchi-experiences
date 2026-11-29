@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (142 tests across 14 files)
+npm run test:run     # unit tests (159 tests across 15 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -47,7 +47,7 @@ If you need to know which env vars exist, read `.env.example`.
 - Organisations have kind flags: `is_platform` (82Brands, slug `82brands`), `is_host` (tenants such as Senchi Retreat), `is_partner` (Dodi World and others). `partnership` links a host to each partner. One business can be both.
 - **Platform role** `user.role = 'sys-admin'` (only value besides `user`): System pages, `/api/admin/*`, creating organisations. Check with `isSystemAdmin()` / `requireSysAdmin()`.
 - **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
-- **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
+- **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Catalogue tables and the rules the database enforces: `docs/code/20-catalogue-schema.md`. Add each new tenant table to `scripts/rls-cross-tenant.mjs`; `tests/unit/schema/rls-coverage.test.ts` fails a tenant table without RLS. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
 - One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
