@@ -93,7 +93,7 @@
       },
       "roles": {
         "user": "User",
-        "admin": "Administrator",
+        "admin": "Platform administrator",
         "sysAdmin": "System Administrator"
       },
       "toast": {
@@ -245,7 +245,7 @@
       },
       "roles": {
         "user": "Utilisateur",
-        "admin": "Administrateur",
+        "admin": "Administrateur de la plateforme",
         "sysAdmin": "Administrateur Système"
       },
       "toast": {

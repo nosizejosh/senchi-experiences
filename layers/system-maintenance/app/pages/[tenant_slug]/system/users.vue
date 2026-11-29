@@ -33,7 +33,7 @@ const filters: AdminTableFilter[] = reactive([
     type: 'checkbox',
     items: [
       { label: t('userMgmt.roles.user'), id: 'user', count: 0 },
-      { label: t('userMgmt.roles.admin'), id: 'admin', count: 0 }
+      { label: t('userMgmt.roles.admin'), id: 'sys-admin', count: 0 }
     ],
     value: []
   },
@@ -102,10 +102,10 @@ const getActionItems = (row: Row<User>) => {
 }
 
 const getRoleDropdownItems = (original: User) => {
-  const roles = ['user', 'admin'] as const
+  const roles = ['user', 'sys-admin'] as const
   return roles.map((role) => {
     return {
-      label: t(`userMgmt.roles.${role}`),
+      label: role === 'sys-admin' ? t('userMgmt.roles.admin') : t('userMgmt.roles.user'),
       type: 'checkbox' as const,
       checked: original.role === role,
       onUpdateChecked: async () => {
@@ -224,7 +224,7 @@ const fetchData: FetchDataFn<User> = async ({ page, limit, sort, filter }) => {
           arrow
         >
           <UButton
-            :color="original.role === 'admin' ? 'primary' : 'neutral'"
+            :color="original.role === 'sys-admin' ? 'primary' : 'neutral'"
             variant="outline"
             size="xs"
             icon="i-lucide-chevron-down"

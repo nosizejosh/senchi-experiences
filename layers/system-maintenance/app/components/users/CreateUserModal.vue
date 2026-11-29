@@ -14,7 +14,7 @@ const schema = z.object({
   name: z.string().min(4, t('userMgmt.validation.nameMin', { n: 4 })),
   email: z.string().email(t('userMgmt.validation.emailInvalid')),
   password: z.string().min(8, t('userMgmt.validation.passwordMin', { n: 8 })),
-  role: z.enum(['user', 'admin'])
+  role: z.enum(['user', 'sys-admin'])
 })
 type Schema = zodOutput<typeof schema>
 
@@ -22,7 +22,7 @@ const state = reactive({
   name: '',
   email: '',
   password: '',
-  role: 'user' as 'user' | 'admin'
+  role: 'user' as 'user' | 'sys-admin'
 })
 
 const loading = ref(false)
@@ -131,7 +131,7 @@ const onCancel = () => {
             class="w-full"
             :items="[
               { label: t('userMgmt.roles.user'), value: 'user' },
-              { label: t('userMgmt.roles.admin'), value: 'admin' }
+              { label: t('userMgmt.roles.admin'), value: 'sys-admin' }
             ]"
           />
         </UFormField>

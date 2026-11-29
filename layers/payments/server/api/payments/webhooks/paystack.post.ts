@@ -79,7 +79,10 @@ export default defineEventHandler(async (event) => {
     // Store only what the dashboard needs: never the customer's email,
     // phone or card details (guest data stays with Paystack)
     {
-      reference: eventData.reference ?? eventData.transaction_reference ?? (eventData.transaction as any)?.reference ?? null,
+      // Refund events carry their own id in data.reference; show the payment's
+      reference: eventName.startsWith('refund.')
+        ? (eventData.transaction_reference ?? (eventData.transaction as any)?.reference ?? eventData.reference ?? null)
+        : (eventData.reference ?? null),
       amount: eventData.amount ?? null,
       currency: eventData.currency ?? null,
       status: eventData.status ?? null

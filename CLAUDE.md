@@ -38,11 +38,20 @@ If you need to know which env vars exist, read `.env.example`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads.**
 
+## Platform, tenants and partners (D24) — read before any schema work
+
+- One app owned by 82Brands (the seller of record): engine, back office, and guest site/PWA.
+- Organisations have kind flags: `is_platform` (82Brands, slug `82brands`), `is_host` (tenants such as Senchi Retreat), `is_partner` (Dodi World and others). `partnership` links a host to each partner. One business can be both.
+- **Platform role** `user.role = 'sys-admin'` (only value besides `user`): System pages, `/api/admin/*`, creating organisations. Check with `isSystemAdmin()` / `requireSysAdmin()`.
+- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
+- **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
+- Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
+
 ## Auth (Better-Auth 1.7) — known traps
 
-- Operator role is `sys-admin` (D17). Check it with `isSystemAdmin()`; the admin plugin defines and trusts it (D22).
+- Platform role is `sys-admin` only (D17, D24). Check it with `isSystemAdmin()`; the admin plugin defines and trusts only it.
 - `secondaryStorage` is set, so: rate limiting must stay `storage: 'memory'` (D21), and sessions must stay `storeSessionInDatabase: true` (D22). Changing either broke staging.
-- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures organisation `senchi` with them as owners. Signed-in users land on `/<org-slug>`.
+- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures the platform organisation `82brands` with them as owners (D24). Signed-in users land on their first organisation's `/<org-slug>`.
 
 ## Layer architecture
 

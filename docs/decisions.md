@@ -116,3 +116,29 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** `POST /api/payments/initialize` and `GET /api/payments/verify/:ref` require a signed-in sys-admin until slice 3 adds guest checkout started from a booking, with the amount computed on the server. New admin-only endpoints: `POST /api/payments/refunds` (full or partial refund of a successful payment) and `GET /api/payments/events` (the last 25 processed Paystack webhook events). The dashboard gets **System → Payments** to run checkout, result, refund, payout and webhook checks from the browser; it replaces the starter's Subscriptions page, whose table was dropped in D18. Paystack refusals reach the admin as a 502 carrying Paystack's own message. Webhook idempotency records keep only reference, amount, currency and status, never the customer's email, phone or card details. `docs/paystack-test-guide.md` is rewritten around the console. `docs/learnings.md` is added as the record of what tripped us and how it is now caught.
 - **Why:** Initialize and verify were open to anyone with any amount, which let a stranger create Paystack checkouts under our merchant account. The curl-based test guide did not work on Josh's Windows machine (PowerShell, and WSL with no network). Storing full event payloads would have kept guest contact details we don't need (PRD privacy rules).
 - **Replaces:** Public initialize and verify endpoints from the starter; the bash test guide; full webhook payloads in `processed_webhook`; the Subscriptions page.
+
+## 2026-11-29 — D24: One platform, many tenants: 82Brands, hosts and partners as organisations
+- **Decision:** The code, the engine, the back office and the guest site (the PWA) are one app owned by 82Brands, which stays the seller of record (D6). Three kinds of organisation share it:
+  - the **platform** (82Brands, `is_platform`), home of the sys-admins;
+  - **hosts** (tenants that sell stays and packages, `is_host`; Senchi Retreat is the first);
+  - **partners** (`is_partner`; Dodi World and the other launch partners), linked to the hosts they supply through a `partnership` record.
+
+  One business can be both host and partner, so a partner becomes a tenant without moving data.
+
+  Two separate role levels:
+  - the **platform role** on the user, `sys-admin` only (the starter's `admin` user role is dropped), opening System and the admin APIs;
+  - **tenant roles** on the membership, owner, admin or member, checked per organisation in the server and by database rules.
+
+  Every business record from slice 1 on (partners' agreements, products, schedules, slots, bookings, payouts) carries the organisation it belongs to, protected by row-level security; themes and policy presets are platform-wide. Phase 0 builds the screens for one host (Senchi Retreat) and no partner logins (the PRD's "only admins have accounts" still holds); the model doesn't need to change for more.
+
+  **Tenants join by invitation from 82Brands.** Sign-up needs a pending invitation, and only sys-admins create organisations. The Railway variable `NUXT_TENANT_SIGNUP_ENABLED=true` opens self sign-up (a business creates its own tenant) with no code change.
+
+  The bootstrap now ensures the platform organisation (`82brands`, "82Brands", overridable with `NUXT_PLATFORM_ORG_NAME` and `NUXT_PLATFORM_ORG_SLUG`) with super-admins as owners. Migration 0009 adds the organisation kinds and `partnership`, and turns D22's `senchi` organisation into the Senchi Retreat host.
+- **Why:** Josh confirmed (29 Nov) that the platform and app belong to 82Brands, that other businesses will join as tenants or as partners to a tenant, and that a partner such as Dodi World may later become a tenant itself. A test with a second business showed the starter already separates the platform role from tenant roles (403 on every platform route; other tenants' dashboards refused). It also showed four gaps:
+  - D22 had merged the platform and the first tenant into one organisation;
+  - anyone could sign up and create tenants;
+  - nothing marked hosts or partners;
+  - the Phase 0 data model belonged to a single business.
+
+  Adding tenant ownership while slice 1 creates the tables costs an estimated 2 to 4 days; adding it after go-live would mean migrating live bookings.
+- **Replaces:** D22's single "Senchi Experiences" operator organisation; open sign-up and self-serve organisation creation; the platform `admin` user role (D17); the single-business data model in the PRD.

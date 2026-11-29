@@ -248,6 +248,9 @@ async function loadEvents() {
         Payout <span class="font-mono">{{ payoutResult.reference }}</span> via {{ payoutResult.provider }}: <strong>{{ payoutResult.status }}</strong>
         <span v-if="payoutResult.error" class="text-error"> ({{ payoutResult.error }})</span>
       </p>
+      <p v-if="payoutResult?.status === 'otp'" class="mt-2 text-sm text-warning">
+        Paystack is waiting for a one-time code to approve this transfer. In Paystack (test mode), turn off the OTP for transfers under Settings → Preferences, then send again.
+      </p>
       <template #footer>
         <UButton label="Send payout" :disabled="!payout.phone" :loading="payoutLoading" @click="startPayout" />
       </template>
