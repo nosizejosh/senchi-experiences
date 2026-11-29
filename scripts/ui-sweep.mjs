@@ -14,7 +14,7 @@
 import { chromium } from 'playwright'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
-const pages = ['/82brands', '/82brands/system', '/82brands/system/users', '/82brands/system/organizations', '/82brands/system/payments', '/82brands/system/db-stats', '/82brands/system/access-control', '/82brands/system/migration',
+const pages = ['/82brands', '/82brands/system', '/82brands/system/users', '/82brands/system/organizations', '/82brands/system/payments', '/82brands/system/themes', '/82brands/system/db-stats', '/82brands/system/access-control', '/82brands/system/migration',
   '/senchi', '/senchi/inbox', '/senchi/customers', '/senchi/files', '/senchi/profile',
   '/senchi/settings', '/senchi/settings/members', '/senchi/settings/organizations', '/senchi/settings/notifications', '/senchi/settings/roles', '/senchi/settings/security', '/senchi/settings/audit-log']
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' })
