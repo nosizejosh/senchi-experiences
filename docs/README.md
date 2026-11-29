@@ -19,6 +19,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 4. [Payments console: checkout, refunds, payouts with OTP, webhook events](manual/03-payments-console.md)
 5. [Platform switches (Railway variables that change behaviour)](manual/04-platform-switches.md)
 6. [Security: what protects the app and what to do in an incident](manual/05-security.md)
+7. [Audit log: who did what, and how to find it](manual/06-audit-log.md)
 
 ## Code reference added for this project
 
