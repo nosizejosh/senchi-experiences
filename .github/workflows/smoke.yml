@@ -70,6 +70,9 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
+      - name: Cross-tenant checks on tenant tables (#22, #74)
+        run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
+
       - name: Build
         run: npm run build
 
