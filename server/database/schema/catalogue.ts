@@ -95,6 +95,8 @@ export const policyPreset = pgTable('policy_preset', {
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>().notNull().default([]),
   /** Free date changes allowed before the refund tiers apply */
   freeDateChanges: integer('free_date_changes').notNull().default(0),
+  /** Partner-run: the item's own partner terms apply instead of refund tiers */
+  usesPartnerTerms: boolean('uses_partner_terms').notNull().default(false),
   /** Guest-facing wording: summary, weather, partner cancellation */
   wording: jsonb('wording').$type<Record<string, string>>().notNull().default({}),
   createdAt: timestamp('created_at').defaultNow().notNull(),
