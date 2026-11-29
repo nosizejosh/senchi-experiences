@@ -11,6 +11,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |
 | `NUXT_SUPER_ADMIN_EMAILS` | — | Who is kept as `sys-admin` at every start. |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
+| `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
 
 The full list with explanations is in `.env.example` in the repository.
