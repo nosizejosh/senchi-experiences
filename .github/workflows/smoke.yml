@@ -119,7 +119,7 @@ jobs:
           check -b /tmp/cj $H/82brands/system/payments; [ "$code" = 200 ]
 
           echo "== organisation profile and System → Organisations (D25)"
-          check -b /tmp/cj "$H/api/org/profile?slug=82brands"; [ "$code" = 200 ]; grep -q '"isPlatform":true' /tmp/body; grep -q '"joinedAs":"platform"' /tmp/body
+          check -b /tmp/cj "$H/api/org/profile?slug=82brands"; [ "$code" = 200 ]; grep -Eq '"isPlatform": ?true' /tmp/body; grep -Eq '"joinedAs": ?"platform"' /tmp/body
           check $H/api/admin/organizations; [ "$code" = 401 ]
           check -b /tmp/cj $H/api/admin/organizations; [ "$code" = 200 ]
           check -b /tmp/cj $H/82brands/system/organizations; [ "$code" = 200 ]
