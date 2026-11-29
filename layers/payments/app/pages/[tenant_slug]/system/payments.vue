@@ -113,6 +113,40 @@ const payout = reactive({ partnerName: 'Test Partner', phone: '', network: 'MTN'
 const payoutLoading = ref(false)
 const payoutResult = ref<any>(null)
 const networks = ['MTN', 'Telecel', 'AirtelTigo']
+// Transfers held for an OTP (D25): Paystack texts a code to the business owner
+const otp = ref('')
+const otpLoading = ref(false)
+const otpResending = ref(false)
+
+async function finalizeOtp() {
+  otpLoading.value = true
+  try {
+    const res = await $fetch<{ status: string }>('/api/payments/payouts/finalize', {
+      method: 'POST',
+      body: { transferCode: payoutResult.value.providerTxId, otp: otp.value.trim() }
+    })
+    payoutResult.value = { ...payoutResult.value, status: res.status }
+    otp.value = ''
+    toast.add({ title: 'Payout approved', description: 'Paystack confirms it on the webhook; check the events below.', color: 'success' })
+    setTimeout(loadEvents, 5000)
+  } catch (e) {
+    toast.add({ title: 'OTP not accepted', description: errMsg(e), color: 'error' })
+  } finally {
+    otpLoading.value = false
+  }
+}
+
+async function resendOtp() {
+  otpResending.value = true
+  try {
+    await $fetch('/api/payments/payouts/resend-otp', { method: 'POST', body: { transferCode: payoutResult.value.providerTxId } })
+    toast.add({ title: 'New code sent', description: 'Paystack has sent a new code to the business phone.', color: 'success' })
+  } catch (e) {
+    toast.add({ title: 'Could not resend', description: errMsg(e), color: 'error' })
+  } finally {
+    otpResending.value = false
+  }
+}
 
 async function startPayout() {
   payoutLoading.value = true
@@ -248,6 +282,16 @@ async function loadEvents() {
         Payout <span class="font-mono">{{ payoutResult.reference }}</span> via {{ payoutResult.provider }}: <strong>{{ payoutResult.status }}</strong>
         <span v-if="payoutResult.error" class="text-error"> ({{ payoutResult.error }})</span>
       </p>
+      <div v-if="payoutResult?.status === 'otp' && payoutResult?.providerTxId" class="mt-3 space-y-2 rounded-md border border-warning/40 p-3">
+        <p class="text-sm">Paystack has sent a code to the business owner's phone. Enter it to approve this payout.</p>
+        <div class="flex flex-wrap items-end gap-2">
+          <UFormField label="OTP">
+            <UInput v-model="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" class="w-36 font-mono" />
+          </UFormField>
+          <UButton label="Approve payout" :disabled="!/^\d{4,8}$/.test(otp.trim())" :loading="otpLoading" @click="finalizeOtp" />
+          <UButton label="Resend code" variant="ghost" :loading="otpResending" @click="resendOtp" />
+        </div>
+      </div>
       <template #footer>
         <UButton label="Send payout" :disabled="!payout.phone" :loading="payoutLoading" @click="startPayout" />
       </template>

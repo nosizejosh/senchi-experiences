@@ -11,6 +11,8 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
 4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
 
+5. **Test against a fresh database as well as an upgraded one.** A migration's backfill can make an upgraded database look right while new installs are wrong (D25: the bootstrap's 82Brands organisation joined as "host" on fresh databases only). The smoke test starts from an empty database; locally, create a second database and migrate it from zero.
+
 ## Setup and CI
 
 | Symptom | Cause | Fix | Caught by |
@@ -54,6 +56,14 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Stored webhook payloads would have held guest emails and phone numbers | The whole event `data` was saved for idempotency | Only reference, amount, currency and status are stored (D23) | — |
 | System → Payments: cards 4 and 5 unreachable, page wouldn't scroll | The System panel sets its body to `overflow-hidden` and leaves scrolling to each page; the starter's pages fit or scrolled their own tables | The page wraps itself in `h-full overflow-y-auto`. Any new page under `/[tenant_slug]/system/` must do the same | Checked in headless Chrome (Playwright, `/usr/bin/google-chrome` in the sandbox) |
 | Refund: "Invalid character in transaction reference" | The reference box held the example text `TEST-…-1`; Paystack rejects the `…` | The box fills in from the latest payment; each `charge.success` row has its own Refund button; the page and the server reject references that aren't letters, digits, `- . = _` | — |
+
+## Git on Josh's machine
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `git pull` in Ubuntu: "Could not resolve host: github.com" | WSL has no network on this machine ("networkingMode None") | Use Sourcetree or PowerShell for git; never WSL |
+| `git checkout master` in WSL lists every file as `M` | WSL reads the Windows checkout's file modes and line endings differently; nothing changed | Ignore it, and never commit from WSL |
+| Sourcetree Pull: "Your local changes … would be overwritten by merge: docs/paystack-test-guide.md" | A file edited by hand locally that a merged pull request also changed | **Stash**, then **Pull**. Changes to docs go through pull requests, not local edits |
 
 ## Checking UI changes
 

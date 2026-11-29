@@ -107,6 +107,8 @@ Guests pay through Paystack's hosted checkout in Ghana cedis, by mobile money or
 
 **Fees.** Paystack charges [1.95% on Ghana transactions](https://paystack.com/gh/pricing) and settles the next working day; it is built into guest prices. Transfers to mobile money cost GH₵1 each.
 
+**Transfer approval (D25).** Paystack's transfer OTP stays on. A transfer held with status `otp` is approved from System → Payments with the code Paystack texts to the business owner (`POST /api/payments/payouts/finalize` → `/transfer/finalize_transfer`; a new code via `/resend-otp` → `/transfer/resend_otp`). The code is never logged or stored.
+
 **Partner payouts.** In Phase 0 the Monday job builds the payout list, including what the partner agreement owes for late guest cancellations (50% of the net rate at 7 to 13 days, 100% under 7). Josh pays each partner by mobile money himself and records the reference; a monthly statement per partner is generated as a PDF and CSV. FloatIQ's payout code is ported and switched off by default (`NUXT_PAYOUTS_ENABLED`, D12); `POST /api/payments/payouts` (admin only) pays one partner, so the payout list can add a "pay now" button using Paystack transfers. Paystack split payments wait for Phase 3.
 
 **Test before live.** Every path runs in Paystack test mode with its test mobile-money numbers and cards. Live keys go in only in slice 5, after the 82Brands account is activated.
@@ -162,7 +164,18 @@ The guest side is a server-rendered Nuxt site that installs as a PWA. Themes cha
 
 Only admins have accounts. Guests reach their booking through signed links and one-time codes, and all data access goes through server routes, never from the browser to the database.
 
-**Admin.** Better-Auth with email and password plus an authenticator-app second factor. Two roles: owner (Josh, everything) and helper (bookings and messages, no prices, payouts or exports). Admin screens are built mobile-first on the starter's dashboard layer and follow the PRD's admin table.
+**Admin.** Better-Auth with email and password plus an authenticator-app second factor. Admin screens are built mobile-first on the starter's dashboard layer and follow the PRD's admin table.
+
+**Platform and tenants (D24).** Two role levels, kept apart:
+
+| Level | Where it lives | Values | Checked by | Opens |
+| --- | --- | --- | --- | --- |
+| Platform | `user.role` (Better-Auth admin plugin) | `sys-admin` or `user` | `isSystemAdmin()`, `requireSysAdmin()` | System pages, `/api/admin/*`, payment test console, creating organisations |
+| Tenant | `member.role` per organisation (organization plugin) | `owner`, `admin`, `member` (the PRD's "helper" is `member`) | `requirePermission()`, `permissions.ts`, RLS helpers `rls.is_org_member/admin/owner` | That organisation's dashboard at `/<slug>` and its rows |
+
+Organisations carry kind flags: `is_platform` (82Brands; created by the bootstrap), `is_host` and `is_partner`; `partnership` links a host to each partner it buys from. Every tenant-owned table gets `organization_id` with RLS policies on membership. The server's admin connection is used only for platform and webhook work. The route middleware refuses a tenant slug the user isn't a member of; platform staff reach a tenant's view by impersonation, which is logged. Sign-up needs a pending invitation unless `NUXT_TENANT_SIGNUP_ENABLED=true`, and only sys-admins create organisations; the rule sits in Better-Auth's user-create hook, so it covers every sign-in method.
+
+**Join history and kind changes (D25).** `organization.joined_as`, `joined_via` and `created_at` are written once at creation (bootstrap, `POST /api/admin/organizations`, Better-Auth's `afterCreateOrganization` hook, or self sign-up). `host_since` and `partner_since` are stamped on the first change, and `setOrgKinds()` audits every change. Partner-to-host requests live in `org_kind_request` (pending, approved, declined) and are decided through `POST /api/admin/organizations/:id/kinds`. `GET /api/org/profile?slug=` gives the dashboard an organisation's kinds, history and the caller's role; the menu uses it.
 
 **Guests.** Each message carries a link with a signed, expiring token for that booking. "Find my booking" takes the booking code and phone or email, then sends a 6-digit code by WhatsApp or email, valid 10 minutes, 5 attempts. Guest records are created by bookings, not by sign-up.
 
@@ -229,6 +242,12 @@ NUXT_BETTER_AUTH_SECRET=<32-byte hex>
 # remove after first login
 NUXT_SUPER_ADMIN_EMAILS=<your-email>
 NUXT_SUPER_ADMIN_INITIAL_PASSWORD=<strong-temp-password>
+
+# tenants join by invitation (D24); set true to let businesses sign up themselves
+# NUXT_TENANT_SIGNUP_ENABLED=false
+# optional: platform organisation (defaults 82Brands / 82brands)
+# NUXT_PLATFORM_ORG_NAME=
+# NUXT_PLATFORM_ORG_SLUG=
 
 # Supabase → Connect → Direct → Session pooler (NOT "Direct connection": that is IPv6-only
 # and Railway can't reach it). Format:

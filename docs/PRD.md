@@ -24,6 +24,18 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 - **9. Guest terms never beat the partner's.** No product's guest cancellation terms may be more generous than what that partner's agreement lets us recover. The default is the agreement's scale: nothing back from the partner at 14+ days, 50% at 7 to 13, 100% under 7.
 - **10. The site notifies partners automatically.** One-way WhatsApp notices for every sale and request, and a reconfirm reminder 24 hours before. Partners reply to Josh; tap-to-confirm buttons stay in Phase 1.
 
+**Platform, tenants and partners (D24, 29 November).** The site is one app owned by 82Brands, the seller of record. It has three faces: the engine (prices, bookings, payments, jobs), the back office, and the guest site, which installs as a PWA. Businesses take part as organisations:
+
+| Kind | Who | Signs in? | Can see |
+| --- | --- | --- | --- |
+| Platform | 82Brands staff (role `sys-admin`) | Yes | System areas, every tenant's support view (by impersonation), platform-wide themes and policy presets |
+| Host (tenant) | Senchi Retreat first; other retreats and lodges later | Yes: owner, admin or member, by invitation | Only its own products, schedules, partners, bookings and payouts |
+| Partner | Dodi World, Afrikiko and the other launch partners | Not in Phase 0 (WhatsApp notices); later by invitation | Later: its own bookings with the hosts it supplies |
+
+A partner is linked to each host it supplies by a partnership record holding the agreement. A business can be both a host and a partner. Tenants join by invitation; self sign-up is a switch (`NUXT_TENANT_SIGNUP_ENABLED`). Phase 0 builds the screens for one host; the data model is multi-tenant from the start.
+
+**One login, menus by organisation (D25).** Each person has one login. After signing in they see the organisations they belong to, and switch between them; the menu follows the organisation they are in and their role there. Each organisation records what it joined as (platform, host or partner), how (set up with the platform, added by 82Brands, or self sign-up) and when; this never changes. A partner becoming a host later is recorded with its date. A partner's owner or admin can ask to become a host from Settings → Organizations; 82Brands approves or declines in System → Organisations (automatic when self sign-up is on).
+
 ## Goals and non-goals
 
 Phase 0 proves people will pay for themed trips from Accra before Senchi has a room to sell.
@@ -97,7 +109,9 @@ One booking engine owns every price, slot and booking. The theme pages, the guid
 | Record | What it holds | Links to |
 | --- | --- | --- |
 | Theme | Slug and URL, name, status (bookable, interest list, hidden), look tokens (colours, fonts, photos), wording (headline, summary, FAQs), default bundle, suggested add-ons, upsell rule (normal or none), default policy preset, search fields | Products (bundle and add-ons), policy preset |
-| Partner | Name, type (cruise, restaurant, resort, lodge, driver, cook), WhatsApp contact, licence and insurance files with expiry dates, signed agreement file, agreement terms (net rate, or public price and commission %; rates fixed to 31 July 2027; 4-hour confirmation window; cancellation scale), Schedule B safety documents, payout method (mobile money or bank, held as a reference), status | Products, payouts |
+| Organisation | Name, slug, kind flags (platform, host, partner), members with tenant roles (owner, admin, member) | Partnerships, everything a tenant owns |
+| Partnership | Host organisation, partner organisation, status, signed date; the agreement terms below hang off it | Host, partner, products |
+| Partner | The partner organisation's operating details: name, type (cruise, restaurant, resort, lodge, driver, cook), WhatsApp contact, licence and insurance files with expiry dates, signed agreement file, agreement terms (net rate, or public price and commission %; rates fixed to 31 July 2027; 4-hour confirmation window; cancellation scale), Schedule B safety documents, payout method (mobile money or bank, held as a reference), status | Products, payouts |
 | Product | Partner, kind (experience, meal, day pass, stay night, transfer, add-on), name, description, photos, price basis (per person, group, car or night), net rate (or public price and commission %), markup, guest price, what is and isn't included, capacity, minimum and maximum guests, notice needed, duration, days and start times, meeting point, daily slots sellable without asking (instant up to that number, on request beyond it), booking mode (instant, on request, quote), partner cancellation window if shorter than the agreement's, checks (written rate, terms on file, tested by Josh, licence for water and tours) | Partner, themes, schedule rules, policy preset |
 | Schedule rule | Product, days of the week, start times, capacity per slot, valid from and to; exceptions for closed dates or changed capacity | Product; generates slots |
 | Slot | Product, start and end, capacity, held count, booked count. Stays use one slot per night per room type, with the lodge's allotment as capacity | Product, holds, booking lines |
@@ -113,7 +127,9 @@ One booking engine owns every price, slot and booking. The theme pages, the guid
 | Message | Channel (WhatsApp, email, SMS), template, booking, delivery status | Booking, guest |
 | Review | Booking, rating, text, permission to publish | Booking, guest |
 | Interest sign-up | Theme, contact, consent, date | Theme |
-| Admin user and audit log | Josh and any helper, with roles; who changed what and when | All records |
+| Admin user and audit log | People who sign in: platform staff (`sys-admin`) and tenant staff (owner, admin, member of their organisation); who changed what and when | All records |
+
+**Every record a tenant owns carries its organisation** (D24): partnerships and agreement terms, products, schedule rules, slots, holds, quotes, bookings, booking lines, payments, payouts, messages, reviews and guest records. Database rules let a tenant's staff see only their organisation's rows. Themes, policy presets and interest sign-ups are platform-wide. A booking belongs to the host whose stay or package it is; each line names the supplying organisation (the host itself or a partner), and payouts go to that organisation.
 
 The seller's legal name, brand name, domain, support WhatsApp number and tax settings are site configuration, not records.
 

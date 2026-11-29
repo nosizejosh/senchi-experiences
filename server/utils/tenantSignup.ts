@@ -1,0 +1,19 @@
+/**
+ * Tenant self sign-up switch (D24).
+ *
+ * Off by default: tenants join by invitation from 82Brands. Set the Railway
+ * variable NUXT_TENANT_SIGNUP_ENABLED=true to let any business sign up and
+ * create its own tenant, with no code change. Read at request time, so a
+ * variable change applies after Railway's automatic restart.
+ */
+export function isTenantSignupEnabled(): boolean {
+  return (process.env.NUXT_TENANT_SIGNUP_ENABLED || '').trim().toLowerCase() === 'true'
+}
+
+/** Super-admin emails may always sign up: the bootstrap creates the first one. */
+export function isSuperAdminEmail(email: string | undefined | null): boolean {
+  if (!email) return false
+  const list = (process.env.NUXT_SUPER_ADMIN_EMAILS || '')
+    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+  return list.includes(email.trim().toLowerCase())
+}

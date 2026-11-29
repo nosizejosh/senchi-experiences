@@ -77,7 +77,7 @@ async function setUserRole(user: any, role: 'user' | 'sys-admin') {
   if (result.data?.user) {
     refresh()
     toast.add({
-      title: role === 'admin' ? t('accessControl.adminGranted') : t('accessControl.adminRevoked'),
+      title: role === 'sys-admin' ? t('accessControl.adminGranted') : t('accessControl.adminRevoked'),
       color: 'success'
     })
   }
@@ -139,8 +139,8 @@ const levelCards = [
     color: 'primary' as const,
     title: t('accessControl.systemLevel'),
     description: t('accessControl.systemLevelDesc'),
-    roles: ['user', 'admin'],
-    roleLabels: { user: t('userMgmt.roles.user'), admin: t('userMgmt.roles.admin') }
+    roles: ['user', 'sys-admin'],
+    roleLabels: { 'user': t('userMgmt.roles.user'), 'sys-admin': t('userMgmt.roles.admin') }
   },
   {
     icon: 'i-lucide-building-2',

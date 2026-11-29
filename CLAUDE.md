@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (127 tests across 11 files)
+npm run test:run     # unit tests (134 tests across 12 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -21,7 +21,8 @@ npm run db:migrate   # apply drizzle migrations
 5. CI runs three checks on every pull request: build and unit tests, the docs guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
 6. A pull request that adds a migration in `supabase/migrations/` must say in its description that `npm run db:migrate` has to be run against Supabase **before** merging. Migrations must keep the old code working (add, don't rename).
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
-8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps or PowerShell commands, not bash.
+8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.
+9. **Work is tracked in GitHub Issues (D26).** Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 
@@ -38,11 +39,23 @@ If you need to know which env vars exist, read `.env.example`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads.**
 
+## Platform, tenants and partners (D24) — read before any schema work
+
+- One app owned by 82Brands (the seller of record): engine, back office, and guest site/PWA.
+- Organisations have kind flags: `is_platform` (82Brands, slug `82brands`), `is_host` (tenants such as Senchi Retreat), `is_partner` (Dodi World and others). `partnership` links a host to each partner. One business can be both.
+- **Platform role** `user.role = 'sys-admin'` (only value besides `user`): System pages, `/api/admin/*`, creating organisations. Check with `isSystemAdmin()` / `requireSysAdmin()`.
+- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
+- **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
+- Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
+- Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
+- One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
+- Any new page under `/[tenant_slug]/system/` must scroll itself (`h-full overflow-y-auto`).
+
 ## Auth (Better-Auth 1.7) — known traps
 
-- Operator role is `sys-admin` (D17). Check it with `isSystemAdmin()`; the admin plugin defines and trusts it (D22).
+- Platform role is `sys-admin` only (D17, D24). Check it with `isSystemAdmin()`; the admin plugin defines and trusts only it.
 - `secondaryStorage` is set, so: rate limiting must stay `storage: 'memory'` (D21), and sessions must stay `storeSessionInDatabase: true` (D22). Changing either broke staging.
-- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures organisation `senchi` with them as owners. Signed-in users land on `/<org-slug>`.
+- Bootstrap (`server/plugins/bootstrap.ts`) creates the first admin, keeps super-admins at `sys-admin`, and ensures the platform organisation `82brands` with them as owners (D24). Signed-in users land on their first organisation's `/<org-slug>`.
 
 ## Layer architecture
 
@@ -74,6 +87,8 @@ server/api/payments/webhooks/paystack.post.ts  POST /api/payments/webhooks/payst
 server/api/payments/payouts/index.post.ts      POST /api/payments/payouts (admin only; pays one partner)
 server/api/payments/refunds.post.ts            POST /api/payments/refunds (admin only; full or partial)
 server/api/payments/events.get.ts              GET  /api/payments/events (admin only; last 25 webhook events)
+server/api/payments/payouts/finalize.post.ts   POST approve a transfer held for an OTP (D25); never log the code
+server/api/payments/payouts/resend-otp.post.ts POST ask Paystack for a new transfer OTP (D25)
 server/utils/requireSysAdmin.ts  admin guard; initialize and verify use it until slice 3 (D23)
 server/utils/paystackError.ts    Paystack refusals → 502 with Paystack's message
 app/pages/[tenant_slug]/system/payments.vue    System → Payments test console (docs/paystack-test-guide.md)

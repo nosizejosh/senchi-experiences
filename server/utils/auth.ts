@@ -12,6 +12,7 @@ import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
+import { isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
 // The app URL is baked into runtime config at build time. Fall back to the
 // environment at start-up so a variable added after the build still applies.
@@ -137,6 +138,13 @@ export const createBetterAuth = () => betterAuth({
   databaseHooks: {
     user: {
       create: {
+        // Single enforcement point for invitation-only sign-up (D24): covers
+        // email, social and any future sign-up path, not just /sign-up/email
+        before: async (user) => {
+          if (isTenantSignupEnabled() || isSuperAdminEmail(user.email)) return
+          if (await hasPendingInvitation(user.email)) return
+          return false
+        },
         after: async (user, ctx) => {
           // Create organization and assign plan during signup
           // This runs even when email verification is required
@@ -154,7 +162,8 @@ export const createBetterAuth = () => betterAuth({
             const companyName = ctx?.body?.companyName as string | undefined
             const companySlug = ctx?.body?.companySlug as string | undefined
             
-            if (companyName && companySlug) {
+            // Self-serve tenant creation only when the switch is on (D24)
+            if (companyName && companySlug && isTenantSignupEnabled()) {
               const { v7: uuidv7 } = await import('uuid')
               const adminDb = await getAdminDB()
               const { organization, member } = await import('../database/schema')
@@ -162,10 +171,15 @@ export const createBetterAuth = () => betterAuth({
               orgId = uuidv7()
               
               // Create organization
+              // A business that signs itself up joins as a host (D25)
               await adminDb.insert(organization).values({
                 id: orgId,
                 name: companyName,
-                slug: companySlug
+                slug: companySlug,
+                isHost: true,
+                hostSince: new Date(),
+                joinedAs: 'host',
+                joinedVia: 'self_signup'
               })
               
               // Add user as owner
@@ -217,6 +231,16 @@ export const createBetterAuth = () => betterAuth({
     }
   },
   hooks: {
+    // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
+    // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
+      const email = String(ctx.body?.email || '')
+      if (isSuperAdminEmail(email)) return
+      if (!(await hasPendingInvitation(email))) {
+        throw new APIError('FORBIDDEN', { message: 'Accounts are by invitation only. Ask 82Brands for an invitation.' })
+      }
+    }),
     after: createAuthMiddleware(async (ctx) => {
       const ipAddress = ctx.getHeader('x-forwarded-for')
         || ctx.getHeader('remoteAddress') || undefined
@@ -285,16 +309,34 @@ export const createBetterAuth = () => betterAuth({
     ...(runtimeConfig.public.appEnv === 'development' ? [openAPI()] : []),
     // Bootstrap gives operators role 'sys-admin' (D17); the plugin trusts
     // only 'admin' unless told otherwise (D22)
+    // Platform role is 'sys-admin' only (D24). Tenant roles (owner, admin,
+    // member) live on member.role in the organization plugin, not here.
     admin({
       ac: defaultAc,
-      roles: { 'sys-admin': adminAc, 'admin': adminAc, 'user': userAc },
-      adminRoles: ['sys-admin', 'admin']
+      roles: { 'sys-admin': adminAc, 'user': userAc },
+      adminRoles: ['sys-admin']
     }),
     organization({
       ac,
       roles,
-      allowUserToCreateOrganization: true,
+      // Tenants are created by 82Brands unless self sign-up is switched on (D24)
+      allowUserToCreateOrganization: async user => (user as any).role === 'sys-admin' || isTenantSignupEnabled(),
       creatorRole: 'owner',
+      // Record how organisations created through Better-Auth joined (D25).
+      // POST /api/admin/organizations then sets the kind 82Brands chose.
+      organizationHooks: {
+        afterCreateOrganization: async ({ organization: org, user: creator }) => {
+          const { organization: orgTable } = await import('../database/schema')
+          const { eq } = await import('drizzle-orm')
+          const viaPlatform = (creator as any).role === 'sys-admin'
+          await getAdminDB().update(orgTable).set({
+            joinedAs: 'host',
+            joinedVia: viaPlatform ? 'platform' : 'self_signup',
+            isHost: true,
+            hostSince: new Date()
+          }).where(eq(orgTable.id, org.id))
+        }
+      },
       membershipLimit: 100,
       sendInvitationEmail: async (data) => {
         const inviteLink = `${baseURL}/accept-invitation/${data.id}`
@@ -366,4 +408,22 @@ export const requireAuth = async (event: H3Event) => {
   }
   event.context.user = session.user as BetterAuthUser
   return session.user as BetterAuthUser
+}
+
+/** A pending, unexpired invitation exists for this email (D24). */
+async function hasPendingInvitation(email: string | null | undefined): Promise<boolean> {
+  if (!email) return false
+  const adminDb = getAdminDB()
+  const { invitation: invitationTable } = await import('../database/schema')
+  const { and, eq, gt, sql } = await import('drizzle-orm')
+  const [pending] = await adminDb
+    .select({ id: invitationTable.id })
+    .from(invitationTable)
+    .where(and(
+      eq(sql`lower(${invitationTable.email})`, email.trim().toLowerCase()),
+      eq(invitationTable.status, 'pending'),
+      gt(invitationTable.expiresAt, new Date())
+    ))
+    .limit(1)
+  return !!pending
 }

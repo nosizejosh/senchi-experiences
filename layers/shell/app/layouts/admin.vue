@@ -11,8 +11,11 @@ const open = ref(false)
 // Get tenant slug from route params (defaults to 'tenant_slug' placeholder)
 const tenantSlug = computed(() => route.params.tenant_slug || 'tenant_slug')
 
-// System Maintenance is only accessible to Better Auth system admins (user.role = 'sys-admin')
-const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin')
+// The menu follows the organisation in the URL (D25): System only in the
+// platform organisation (82Brands) for sys-admins; host tools only in hosts.
+const { profile: orgProfile } = useOrgProfile()
+const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
+const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.home'),
@@ -21,7 +24,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, {
+}, ...(isHostOrg.value ? [{
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
   to: `/${tenantSlug.value}/inbox`,
@@ -36,7 +39,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, {
+}] : []), {
   label: t('nav.settings'),
   to: `/${tenantSlug.value}/settings`,
   icon: 'i-lucide-settings',
@@ -97,6 +100,10 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     }, {
       label: t('system.users'),
       to: `/${tenantSlug.value}/system/users`,
+      onSelect: () => { open.value = false }
+    }, {
+      label: 'Organisations',
+      to: `/${tenantSlug.value}/system/organizations`,
       onSelect: () => { open.value = false }
     }, {
       label: 'Payments',

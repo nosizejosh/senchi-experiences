@@ -1,0 +1,33 @@
+/**
+ * The organisation in the URL (/<slug>/…): its kinds, join history and the
+ * signed-in user's role in it (D25). The dashboard menu and settings use it.
+ */
+export interface OrgProfile {
+  id: string
+  name: string
+  slug: string
+  isPlatform: boolean
+  isHost: boolean
+  isPartner: boolean
+  joinedAs: 'platform' | 'host' | 'partner'
+  joinedVia: 'bootstrap' | 'platform' | 'self_signup'
+  joinedAt: string
+  hostSince: string | null
+  partnerSince: string | null
+  myRole: string | null
+  hostRequest: { id: string, status: 'pending' | 'approved' | 'declined', createdAt: string, decidedAt: string | null } | null
+  hostRequestsAutoApproved: boolean
+}
+
+export function useOrgProfile() {
+  const route = useRoute()
+  const slug = computed(() => route.params.tenant_slug as string | undefined)
+  const { data, refresh, pending } = useFetch<OrgProfile | null>('/api/org/profile', {
+    key: computed(() => `org-profile-${slug.value}`),
+    query: computed(() => ({ slug: slug.value })),
+    immediate: !!slug.value,
+    default: () => null,
+    watch: [slug]
+  })
+  return { profile: data, refresh, pending }
+}

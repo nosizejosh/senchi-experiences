@@ -21,6 +21,10 @@ const router = useRouter()
 const localePath = useLocalePath()
 const runtimeConfig = useRuntimeConfig()
 
+// Invitation-only unless NUXT_TENANT_SIGNUP_ENABLED=true on the server (D24)
+const { data: signupStatus } = await useFetch<{ tenantSignup: boolean }>('/api/platform/signup')
+const signupOpen = computed(() => signupStatus.value?.tenantSignup === true)
+
 // Get base URL for slug preview (e.g., "localhost:3000" or "app.example.com")
 const baseUrlDisplay = computed(() => {
   const url = runtimeConfig.public.baseURL || 'http://localhost:3000'
@@ -278,7 +282,13 @@ async function onSubmit(event: any) {
         </div>
       </template>
 
-      <div class="space-y-4">
+      <div v-if="!signupOpen" class="space-y-4 text-center">
+        <p>Accounts on this platform are by invitation from 82Brands.</p>
+        <p class="text-sm text-muted">Invited? Use the link in your invitation email. Already have an account?</p>
+        <UButton :to="localePath('/signin')" label="Sign in" />
+      </div>
+
+      <div v-else class="space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <UButton
             color="neutral"

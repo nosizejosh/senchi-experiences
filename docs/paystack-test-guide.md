@@ -56,7 +56,9 @@ This switch affects payouts only. Guest payments (step 2) work the same with it 
 3. Card 4 shows the reference (`GH-…`) and status `pending`. Refresh card **5** for `transfer.success` (or `transfer.failed` / `transfer.reversed`).
 4. **Set `NUXT_PAYOUTS_ENABLED` back to `false`** (or delete it) when done.
 
-**If it fails:** card 4 shows Paystack's message. Common ones: transfers not enabled on the test account, or "OTP required". In that case, turn off the OTP for transfers under Settings → Preferences in test mode.
+**If card 4 shows `otp`:** Paystack is holding the payout for approval and has texted a code to the business owner's phone. Type it in the box that appears → **Approve payout**. No code? Click **Resend code**. Keep transfer approval switched on: in live mode it protects client money (D25).
+
+**If it fails:** card 4 shows Paystack's message, e.g. transfers not enabled on the account.
 
 ## 5. Health
 
