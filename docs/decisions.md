@@ -198,11 +198,12 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Replaces:** Squash-merging every pull request into `master` (D2 to D27 era); Railway following `master` (until go-live).
 
 ## 2026-11-29 — D29: The git flow runs itself; Josh reviews and merges
-- **Decision:** Routine git work is automated so Josh only reviews and merges pull requests on GitHub (or tells the Site chat "merge #n"):
+- **Decision:** Routine git work is automated so Josh only reviews and merges pull requests on GitHub. The Site chat's GitHub access cannot merge, tag, publish releases or change settings, so those are Josh's clicks or GitHub Actions:
   - **Migrations** apply to Supabase from GitHub Actions whenever `develop` changes (`migrate.yml`, repository secret `SUPABASE_DATABASE_URL`). Railway's "Wait for CI" holds each deploy until the checks pass, so code never starts before its tables exist. Nobody runs `npm run db:migrate` by hand.
   - **The migration guard** fails a pull request whose migration drops, renames, retypes or truncates anything, unless Josh adds the label `destructive-migration-approved`.
   - **Releases:** the Site chat opens `release/X.Y.Z` → `master`; when Josh merges it, `release.yml` tags `vX.Y.Z`, publishes the GitHub release from `docs/releases.md` and merges `master` back into `develop` (or opens a pull request if that conflicts).
-  - **Repository settings:** `develop` is the default branch, so "Closes #n" closes issues when a feature merges; only merge commits are allowed; merged branches delete themselves.
+  - **Repository settings (Josh, once):** `develop` is the default branch, so "Closes #n" closes issues when a feature merges; only merge commits are allowed; merged branches delete themselves.
+  - **Branch clean-up:** `branch-cleanup.yml`, run by hand, deletes branches already merged and without an open pull request.
   - Sourcetree is optional: Josh needs it only to look at history or work locally.
 - **Why:** Josh asked (29 Nov) for a smoother way to work. A check found issues not closing (the default branch was `master` while pull requests go to `develop`), the 0.1.0 tag and back-merge never done, 26 stale branches, and squash merges still possible. Running migrations by hand from PowerShell meant handling the database URL on his machine.
 - **Replaces:** CLAUDE.md rule 6's "run `npm run db:migrate` against Supabase before merging", and the manual tag-and-back-merge steps in `docs/code/18-git-flow.md` (D28). The rest of D28 stands.

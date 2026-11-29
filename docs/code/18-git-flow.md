@@ -8,7 +8,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 | --- | --- | --- |
 | Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
 | Checks | GitHub Actions | Build and unit tests, docs guard, migration guard, smoke test |
-| Review and merge | **Josh** | GitHub → the pull request → **Merge pull request** (only merge commits are possible). Or say "merge #n" in the Site chat |
+| Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
 | Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches migrations or the schema |
 | Deploy to staging | Railway | Deploys `develop` once all checks pass ("Wait for CI") |
 | Issue closed, branch deleted | GitHub | Automatic on merge |
@@ -18,10 +18,14 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 
 ## One-time set-up (Josh, in the browser)
 
-1. **GitHub secret.** GitHub → the repository → Settings → Secrets and variables → Actions → **New repository secret**. Name `SUPABASE_DATABASE_URL`; value: copy `NUXT_DATABASE_URL` from Railway → the service → Variables. Never paste it anywhere else.
-2. **Railway waits for checks.** Railway → the service → Settings → Source → turn on **Wait for CI**.
-3. Repository settings (default branch `develop`, merge commits only, delete branches after merge) were set from the Site chat with Josh's approval.
-
+1. **Repository settings.** GitHub → the repository → Settings → General:
+   - *Default branch*: switch to `develop` (the ⇄ icon). This makes "Closes #n" close issues when a feature merges.
+   - *Pull Requests*: keep **Allow merge commits**; untick **Allow squash merging** and **Allow rebase merging**; tick **Automatically delete head branches**.
+2. **Database secret.** Settings → Secrets and variables → Actions → **New repository secret**. Name `SUPABASE_DATABASE_URL`; value: copy `NUXT_DATABASE_URL` from Railway → the service → Variables. Never paste it anywhere else.
+3. **Railway waits for checks.** Railway → the service → Settings → Source → turn on **Wait for CI**.
+4. **Finish 0.1.0 and tidy up** (after the pull request that adds the workflows merges):
+   - Actions → **Release** → Run workflow. It tags `v0.1.0`, publishes the release and merges `master` into `develop`.
+   - Actions → **Branch clean-up** → Run workflow with *dry run* ticked, read the list, then run it again unticked.
 
 ## Branches
 
