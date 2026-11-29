@@ -87,7 +87,7 @@ async function doAccept() {
     submitting.value = false
     return
   }
-  router.push(`/${invitation.value.organization.slug}`)
+  router.push(`/admin/${invitation.value.organization.slug}`)
 }
 
 async function doDecline() {
