@@ -37,7 +37,7 @@ Run it once more: a new reference every time (`TEST-…-1`), and still one row p
 
 ## 3. Refund it
 
-1. Card **3**: the reference is filled in from step 2 (or paste it from card 5). Leave the amount empty for a full refund → **Refund**.
+1. Scroll to card **5** and click **Refund** on the `charge.success` row. That's a full refund of that payment, with nothing to type. For a partial refund, use card **3** instead: it is filled in with your latest payment's reference; enter an amount → **Refund**. Never type the example text: the reference must be exact (letters, numbers and dashes).
 2. A toast confirms; card 3 shows the refund id and status (usually `pending`).
 3. Refresh card **5**: a `refund.processed` row appears. In test mode this can take a minute or more.
 
@@ -48,6 +48,8 @@ Optional:
 - **Failed refund:** pay with card `4084 0800 0067 1803` (CVV `180`), then refund it. Expect a `refund.failed` row.
 
 ## 4. Pay a partner (payouts)
+
+This switch affects payouts only. Guest payments (step 2) work the same with it on or off.
 
 1. Railway → Variables → set `NUXT_PAYOUTS_ENABLED=true` → wait for the redeploy.
 2. Card **4**: network **MTN**, number `0551234987`, GH₵1 → **Send payout**.

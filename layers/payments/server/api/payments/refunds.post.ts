@@ -10,7 +10,8 @@ import { paystackError } from '../../utils/paystackError'
  * arrives later on the webhook (refund.processed / refund.failed).
  */
 const bodySchema = z.object({
-  reference: z.string().min(1).max(80),
+  // Paystack accepts letters, digits, - . = _ only; reject early with a clear message
+  reference: z.string().trim().min(1).max(80).regex(/^[A-Za-z0-9._=-]+$/, 'Reference can only contain letters, numbers, - . = and _'),
   /** Optional partial refund in pesewas; omit for a full refund. */
   amountPesewas: z.number().int().positive().optional()
 })
