@@ -190,8 +190,7 @@ async function loadEvents() {
 </script>
 
 <template>
-  <!-- The System panel body is overflow-hidden; this page scrolls itself -->
-  <div class="h-full overflow-y-auto">
+  <div>
   <div class="p-4 pb-16 space-y-6 max-w-3xl">
     <UAlert
       icon="i-lucide-flask-conical"

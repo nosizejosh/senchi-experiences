@@ -17,7 +17,7 @@ npm run db:migrate   # apply drizzle migrations
 1. Read `docs/decisions.md` (approved decisions, newest at the bottom) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md` (approved in D14; the Claude Doc drafts are superseded). Before touching auth, the database connection, deployment or payments, also read `docs/learnings.md`.
 2. If the code needs to differ from a decision or doc, add a dated entry to `docs/decisions.md` in the same pull request (decision, why, what it replaces). Never change course silently.
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
-4. The default branch is `master`. Open pull requests against it; Josh merges.
+4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop`; releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges.
 5. CI runs three checks on every pull request: build and unit tests, the docs guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
 6. A pull request that adds a migration in `supabase/migrations/` must say in its description that `npm run db:migrate` has to be run against Supabase **before** merging. Migrations must keep the old code working (add, don't rename).
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
@@ -51,7 +51,7 @@ If you need to know which env vars exist, read `.env.example`.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`.
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed; change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
 - One login per person; menus follow the organisation in the URL (`useOrgProfile()`, `GET /api/org/profile?slug=`). System shows only in the platform organisation for sys-admins.
-- Any new page under `/[tenant_slug]/system/` must scroll itself (`h-full overflow-y-auto`).
+- The System panel scrolls (#78); pages under `/[tenant_slug]/system/` need no scroll wrapper. After any dashboard UI change, run `scripts/ui-sweep.mjs` at laptop and phone sizes.
 
 ## Auth (Better-Auth 1.7) — known traps
 

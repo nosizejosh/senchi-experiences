@@ -56,6 +56,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Stored webhook payloads would have held guest emails and phone numbers | The whole event `data` was saved for idempotency | Only reference, amount, currency and status are stored (D23) | — |
 | System → Payments: cards 4 and 5 unreachable, page wouldn't scroll | The System panel sets its body to `overflow-hidden` and leaves scrolling to each page; the starter's pages fit or scrolled their own tables | The page wraps itself in `h-full overflow-y-auto`. Any new page under `/[tenant_slug]/system/` must do the same | Checked in headless Chrome (Playwright, `/usr/bin/google-chrome` in the sandbox) |
 | Refund: "Invalid character in transaction reference" | The reference box held the example text `TEST-…-1`; Paystack rejects the `…` | The box fills in from the latest payment; each `charge.success` row has its own Refund button; the page and the server reject references that aren't letters, digits, `- . = _` | — |
+| System → Audit Log (and any long System page) couldn't scroll; fixed page by page twice before | `system.vue` set the panel body to `overflow-hidden` and left scrolling to each page | The panel scrolls (`overflow-y-auto`); the per-page wrappers were removed (#78) | `scripts/ui-sweep.mjs` checks every dashboard page at laptop and phone sizes |
 
 ## Git on Josh's machine
 
@@ -67,7 +68,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 
 ## Checking UI changes
 
-Build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
+Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a single page, build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
 
 ## Security (D27)
 

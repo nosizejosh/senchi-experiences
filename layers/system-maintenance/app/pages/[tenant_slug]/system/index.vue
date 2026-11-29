@@ -1,37 +1,67 @@
 <i18n src="./i18n.json"></i18n>
 
 <script setup lang="ts">
+/**
+ * System → Audit log (#79): every recorded action across the platform, in a
+ * sortable Nuxt UI table. Sorting and paging run on the server, so they cover
+ * all events, not just the page on screen. Expand a row to see its details.
+ */
+import type { TableColumn } from '@nuxt/ui'
+import type { SortingState } from '@tanstack/vue-table'
+
+const UButton = resolveComponent('UButton')
+const UBadge = resolveComponent('UBadge')
+
 const { t } = useI18n()
+
+interface AuditRow {
+  id: number
+  userId: string | null
+  userName: string | null
+  userEmail: string | null
+  category: string
+  action: string
+  targetType: string | null
+  targetId: string | null
+  ipAddress: string | null
+  status: string
+  details: string | null
+  createdAt: string
+}
 
 // Filters
 const category = ref('')
 const status = ref('all')
 const search = ref('')
+const searchDebounced = refDebounced(search, 300)
 
-// Pagination
+// Sorting (server-side) and paging
+const sorting = ref<SortingState>([{ id: 'createdAt', desc: true }])
 const page = ref(1)
 const limit = ref(20)
+watch([category, status, searchDebounced, limit, sorting], () => { page.value = 1 })
 
-const { data: auditData, pending, refresh } = await useFetch('/api/admin/audit-logs', {
+const { data: auditData, pending, refresh } = await useFetch<{ data: AuditRow[], total: number, totalPages: number }>('/api/admin/audit-logs', {
   query: computed(() => ({
     page: page.value,
     limit: limit.value,
+    sortBy: sorting.value[0]?.id ?? 'createdAt',
+    sortDir: sorting.value[0]?.desc === false ? 'asc' : 'desc',
     ...(category.value && { category: category.value }),
-    ...(status.value && status.value !== 'all' && { status: status.value }),
-    ...(search.value && { search: search.value })
-  })),
-  watch: [page, limit, category, status, search]
+    ...(status.value !== 'all' && { status: status.value }),
+    ...(searchDebounced.value && { search: searchDebounced.value })
+  }))
 })
 
 const logs = computed(() => auditData.value?.data || [])
 const total = computed(() => auditData.value?.total || 0)
-const totalPages = computed(() => auditData.value?.totalPages || 1)
 
 const categoryTabs = [
   { label: t('global.page.all'), value: '' },
   { label: t('auditLog.categories.auth'), value: 'auth' },
-  { label: t('auditLog.categories.email'), value: 'email' },
-  { label: t('auditLog.categories.payment'), value: 'payment' }
+  { label: 'Organisations', value: 'organization' },
+  { label: t('auditLog.categories.payment'), value: 'payment' },
+  { label: t('auditLog.categories.email'), value: 'email' }
 ]
 
 const statusOptions = [
@@ -41,159 +71,119 @@ const statusOptions = [
   { label: t('auditLog.status.pending'), value: 'pending' }
 ]
 
-function formatDate(date: string) {
-  return new Date(date).toLocaleString('en-GB', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })
+const formatDate = (d: string) => new Date(d).toLocaleString('en-GB', {
+  day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
+})
+const statusColor = (s: string) => ({ success: 'success', failure: 'error', pending: 'warning' } as Record<string, any>)[s] ?? 'neutral'
+
+/** A header button that cycles the column's sort: descending → ascending. */
+function sortableHeader(label: string) {
+  return ({ column }: any) => {
+    const sorted = column.getIsSorted()
+    return h(UButton, {
+      color: 'neutral',
+      variant: 'ghost',
+      label,
+      icon: sorted ? (sorted === 'asc' ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-wide-narrow') : 'i-lucide-arrow-up-down',
+      class: '-mx-2.5',
+      // none → ascending, ascending → descending, descending → ascending
+      onClick: () => column.toggleSorting(sorted === 'asc')
+    })
+  }
 }
 
-function getStatusColor(status: string) {
-  switch (status) {
-    case 'success': return 'success'
-    case 'failure': return 'error'
-    case 'pending': return 'warning'
-    default: return 'neutral'
+const columns: TableColumn<AuditRow>[] = [
+  {
+    id: 'expand',
+    cell: ({ row }) => h(UButton, {
+      color: 'neutral',
+      variant: 'ghost',
+      size: 'xs',
+      icon: 'i-lucide-chevron-down',
+      square: true,
+      'aria-label': 'Show details',
+      ui: { leadingIcon: ['transition-transform', row.getIsExpanded() ? 'duration-200 rotate-180' : ''] },
+      onClick: () => row.toggleExpanded()
+    })
+  },
+  { accessorKey: 'createdAt', header: sortableHeader('When'), cell: ({ row }) => h('span', { class: 'whitespace-nowrap text-muted' }, formatDate(row.original.createdAt)) },
+  {
+    id: 'who',
+    header: 'Who',
+    cell: ({ row }) => row.original.userEmail
+      ? h('div', { class: 'leading-tight' }, [h('div', row.original.userName || ''), h('div', { class: 'text-xs text-muted' }, row.original.userEmail)])
+      : h('span', { class: 'text-muted' }, row.original.userId ? 'Deleted user' : 'System')
+  },
+  { accessorKey: 'category', header: sortableHeader('Category'), cell: ({ row }) => h(UBadge, { variant: 'subtle', color: 'neutral' }, () => row.original.category) },
+  { accessorKey: 'action', header: sortableHeader('Action'), cell: ({ row }) => h('span', { class: 'font-mono text-xs' }, row.original.action) },
+  {
+    accessorKey: 'targetType',
+    header: sortableHeader('Target'),
+    cell: ({ row }) => row.original.targetType
+      ? h('div', { class: 'leading-tight' }, [h('div', row.original.targetType), h('div', { class: 'font-mono text-xs text-muted truncate max-w-48' }, row.original.targetId || '')])
+      : h('span', { class: 'text-muted' }, '—')
+  },
+  { accessorKey: 'status', header: sortableHeader('Status'), cell: ({ row }) => h(UBadge, { color: statusColor(row.original.status), variant: 'subtle' }, () => row.original.status) }
+]
+
+function prettyDetails(details: string | null) {
+  if (!details) return 'No details recorded.'
+  try {
+    return JSON.stringify(JSON.parse(details), null, 2)
+  } catch {
+    return details
   }
 }
 </script>
 
 <template>
-  <div class="p-4 space-y-4">
-    <!-- Category Tabs -->
-    <div class="flex flex-wrap gap-2">
+  <div class="p-4 pb-16 space-y-4">
+    <div class="flex flex-wrap items-center gap-2">
       <UButton
         v-for="tab in categoryTabs"
         :key="tab.value"
         :color="category === tab.value ? 'primary' : 'neutral'"
         :variant="category === tab.value ? 'solid' : 'ghost'"
         size="sm"
+        :label="tab.label"
         @click="category = tab.value"
-      >
-        {{ tab.label }}
-      </UButton>
-    </div>
-
-    <!-- Filters -->
-    <div class="flex flex-wrap gap-4">
-      <UInput
-        v-model="search"
-        :placeholder="t('auditLog.action')"
-        icon="i-lucide-search"
-        class="w-64"
-      />
-      <USelectMenu
-        v-model="status"
-        value-key="value"
-        :items="statusOptions"
-        :placeholder="t('global.page.status')"
-        class="w-40"
-      />
-      <UButton
-        icon="i-lucide-refresh-cw"
-        variant="ghost"
-        :loading="pending"
-        @click="refresh"
       />
     </div>
 
-    <!-- Results count -->
-    <div class="text-sm text-muted">
-      {{ total }} total events
+    <div class="flex flex-wrap items-center gap-3">
+      <UInput v-model="search" placeholder="Search action, target or email" icon="i-lucide-search" class="w-72" />
+      <USelect v-model="status" :items="statusOptions" class="w-40" />
+      <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
+      <span class="text-sm text-muted ml-auto">{{ total }} events</span>
     </div>
 
-    <!-- Table -->
-    <div class="border rounded-lg overflow-hidden overflow-x-auto">
-      <table class="w-full text-sm">
-        <thead class="bg-muted/50">
-          <tr>
-            <th class="text-left p-3 font-medium">ID</th>
-            <th class="text-left p-3 font-medium">{{ t('auditLog.category') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('auditLog.action') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('auditLog.targetType') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('auditLog.targetId') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('global.page.status') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('auditLog.ipAddress') }}</th>
-            <th class="text-left p-3 font-medium">{{ t('global.page.createdAt') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="log in logs"
-            :key="log.id"
-            class="border-t hover:bg-muted/25"
-          >
-            <td class="p-3">{{ log.id }}</td>
-            <td class="p-3">
-              <UBadge variant="subtle" color="neutral">{{ log.category }}</UBadge>
-            </td>
-            <td class="p-3 font-mono text-xs max-w-[200px] truncate">{{ log.action }}</td>
-            <td class="p-3">{{ log.targetType || '-' }}</td>
-            <td class="p-3 font-mono text-xs truncate max-w-[150px]">{{ log.targetId || '-' }}</td>
-            <td class="p-3">
-              <UBadge :color="getStatusColor(log.status)">{{ log.status }}</UBadge>
-            </td>
-            <td class="p-3 text-muted">{{ log.ipAddress || '-' }}</td>
-            <td class="p-3 whitespace-nowrap text-muted">{{ formatDate(log.createdAt) }}</td>
-          </tr>
-          <tr v-if="logs.length === 0">
-            <td colspan="8" class="p-8 text-center text-muted">
-              No audit logs found
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Pagination -->
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-2">
-        <span class="text-sm text-muted">Rows per page</span>
-        <USelectMenu
-          v-model="limit"
-          :items="[10, 20, 50, 100]"
-          class="w-20"
-        />
-      </div>
-      <div class="flex items-center gap-4">
-        <span class="text-sm text-muted">
-          Page {{ page }} of {{ totalPages }}
-        </span>
-        <div class="flex gap-1">
-          <UButton
-            icon="i-lucide-chevrons-left"
-            variant="outline"
-            size="xs"
-            :disabled="page <= 1"
-            @click="page = 1"
-          />
-          <UButton
-            icon="i-lucide-chevron-left"
-            variant="outline"
-            size="xs"
-            :disabled="page <= 1"
-            @click="page--"
-          />
-          <UButton
-            icon="i-lucide-chevron-right"
-            variant="outline"
-            size="xs"
-            :disabled="page >= totalPages"
-            @click="page++"
-          />
-          <UButton
-            icon="i-lucide-chevrons-right"
-            variant="outline"
-            size="xs"
-            :disabled="page >= totalPages"
-            @click="page = totalPages"
-          />
+    <UTable
+      v-model:sorting="sorting"
+      :sorting-options="{ manualSorting: true }"
+      :data="logs"
+      :columns="columns"
+      :loading="pending"
+      empty="No audit events match these filters."
+      class="border border-default rounded-lg"
+      :ui="{ th: 'whitespace-nowrap', td: 'align-top' }"
+    >
+      <template #expanded="{ row }">
+        <div class="grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
+          <span class="text-muted">Event ID</span><span class="font-mono">{{ row.original.id }}</span>
+          <span class="text-muted">IP address</span><span class="font-mono">{{ row.original.ipAddress || '—' }}</span>
+          <span class="text-muted">Target ID</span><span class="font-mono break-all">{{ row.original.targetId || '—' }}</span>
+          <span class="text-muted">Details</span>
+          <pre class="text-xs whitespace-pre-wrap break-all bg-elevated rounded p-2">{{ prettyDetails(row.original.details) }}</pre>
         </div>
+      </template>
+    </UTable>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-sm text-muted">
+        Rows per page
+        <USelect v-model="limit" :items="[10, 20, 50, 100]" class="w-20" />
       </div>
+      <UPagination v-model:page="page" :items-per-page="limit" :total="total" />
     </div>
   </div>
 </template>
