@@ -11,6 +11,8 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 3. **Read the library's actual source when behaviour surprises you.** Better-Auth's options changed meaning between versions. `node_modules/better-auth/dist` showed the cause each time; guessing from the docs did not.
 4. **Every pull request that adds a file in `supabase/migrations/` needs `npm run db:migrate` against Supabase before it is merged** (D18). Railway deploys on merge, and new code meeting the old schema fails at sign-in. Write migrations so the old code still works with the new schema (add columns, don't rename them), so applying them first is always safe.
 
+5. **Test against a fresh database as well as an upgraded one.** A migration's backfill can make an upgraded database look right while new installs are wrong (D25: the bootstrap's 82Brands organisation joined as "host" on fresh databases only). The smoke test starts from an empty database; locally, create a second database and migrate it from zero.
+
 ## Setup and CI
 
 | Symptom | Cause | Fix | Caught by |

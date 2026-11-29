@@ -123,7 +123,8 @@ export async function ensurePlatformOrg(db: ReturnType<typeof getAdminDB>, userI
 
   if (!org) {
     org = { id: uuidv7(), isPlatform: true }
-    await db.insert(schema.organization).values({ id: org.id, name, slug, isPlatform: true })
+    // Join history (D25): the platform organisation joins as the platform, at set-up
+    await db.insert(schema.organization).values({ id: org.id, name, slug, isPlatform: true, joinedAs: 'platform', joinedVia: 'bootstrap' })
     console.log(`[bootstrap] Created platform organisation "${name}" (${slug})`)
   } else if (!org.isPlatform) {
     await db.update(schema.organization).set({ isPlatform: true }).where(eq(schema.organization.id, org.id))
