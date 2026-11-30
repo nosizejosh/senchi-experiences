@@ -42,13 +42,15 @@ export type LayoutItem =
   }
   | { type: 'travel', label: string, start: string, minutes: number }
   | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null }
-  | { type: 'end', label: string, at: string }
+  | { type: 'end', label: string, at: string, /** a warning about the end of the day, e.g. home very late */ note?: string | null }
 
 export const DRIVE_MINUTES = 90
 const PICKUP = 7 * 60
 const RETURN_NOT_BEFORE = 17 * 60
 const GAP_AT_LEAST = 45
 const BUFFER = 15
+/** Home in Accra after this is late enough to say so */
+const HOME_LATE = 21 * 60
 const LUNCH_FROM = 12 * 60
 const LUNCH_LAST_START = 15 * 60 + 30
 const DINNER_FROM = 18 * 60 + 30
@@ -82,6 +84,7 @@ export function guessKind(product: string, label: string): StopKind | null {
 
 export function layoutDay(input: LayoutStop[]): LayoutItem[] {
   const items: LayoutItem[] = []
+  if (!input.length) return items
   const stops = input.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) })
   const transfer = stops.find(s => s.kind === 'transfer')
   const stay = stops.find(s => s.kind === 'stay_night')
@@ -129,7 +132,8 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
     const free = leave - (cursor - BUFFER)
     if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free, after: prev?.product ?? null })
     items.push({ type: 'travel', label: 'Drive back to Accra', start: toClock(leave), minutes: DRIVE_MINUTES })
-    items.push({ type: 'end', label: 'Home in Accra', at: toClock(leave + DRIVE_MINUTES) })
+    const home = leave + DRIVE_MINUTES
+    items.push({ type: 'end', label: 'Home in Accra', at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
   }
   else {
     items.push({ type: 'end', label: 'The end of your day', at: toClock(cursor - BUFFER) })

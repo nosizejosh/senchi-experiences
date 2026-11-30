@@ -108,3 +108,19 @@ describe('shaping the day (D40)', () => {
   })
 })
 
+describe('planner flow fixes (#160, #161, #162)', () => {
+  const day = [transfer, { ...cruise, startTimes: ['10:00', '14:00'] }, lunch]
+  it('lays out nothing for an empty day (#161)', () => {
+    expect(layoutDay([])).toEqual([])
+  })
+  it('warns when the day brings the group home after 21:00 (#162)', () => {
+    expect(layoutDay(day).at(-1)).toMatchObject({ type: 'end', at: '18:30', note: null })
+    expect(layoutDay(moveStop(day, 'dodi-island-cruise', '14:00')).at(-1)).toMatchObject({ type: 'end', at: '22:30', note: "That gets you home at 22:30. I'd start earlier or drop a stop." })
+  })
+  it('shows a clash for dinner dropped into an afternoon gap, which the free-time sheet uses to leave it out (#160)', () => {
+    const dinner: LayoutStop = { product: 'afrikiko-riverside-dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, at: '16:00' }
+    const d = layoutDay(insertStop([transfer, cruise, lunch], dinner, 'afrikiko-riverside-lunch'))
+    expect(d.find(i => i.type === 'stop' && i.product === 'afrikiko-riverside-dinner')).toMatchObject({ clash: 'Dinner is served from 18:30' })
+  })
+})
+
