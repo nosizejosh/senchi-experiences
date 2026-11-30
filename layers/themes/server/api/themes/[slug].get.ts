@@ -1,10 +1,11 @@
-import { and, eq, ne } from 'drizzle-orm'
-import { policyPreset, theme } from '~~/server/database/schema'
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { organization, policyPreset, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 /**
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
- * with everything its page needs: tokens, wording, FAQs, bundle labels.
+ * with everything its page needs: tokens, wording, FAQs, and the bundle's
+ * stops with their partner and guest price where the product is published.
  * Hidden or unknown themes are 404. Platform content only (D24, D27).
  */
 const SLUG = /^[a-z0-9-]{2,60}$/
@@ -26,6 +27,22 @@ export default defineCachedEventHandler(async (event) => {
       .from(policyPreset).where(eq(policyPreset.slug, row.policyPresetSlug)).limit(1)
     : []
 
+  // Who runs each stop and its guest price, from published products only (#112).
+  // The guest price is the pricing engine's, stored on the product (D35); a
+  // stop whose product is a draft or a placeholder shows its label alone.
+  const bundleItems = row.defaultBundle ?? []
+  const slugs = [...new Set(bundleItems.map(i => i.product))]
+  const published = slugs.length
+    ? await getAdminDB()
+      .select({ slug: product.slug, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes })
+      .from(product)
+      .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
+      .where(and(inArray(product.slug, slugs), eq(product.status, 'published')))
+      .orderBy(asc(product.createdAt))
+    : []
+  const bySlug = new Map<string, (typeof published)[number]>()
+  for (const p of published) if (!bySlug.has(p.slug)) bySlug.set(p.slug, p)
+
   return {
     slug: row.slug,
     name: row.name,
@@ -34,8 +51,19 @@ export default defineCachedEventHandler(async (event) => {
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
     groupSize: row.groupSize,
-    // Labels only: prices come from the pricing engine, never from here
-    bundle: (row.defaultBundle ?? []).map(item => ({ product: item.product, label: item.label, booking: item.booking })),
+    bundle: bundleItems.map((item) => {
+      const p = bySlug.get(item.product)
+      return {
+        product: item.product,
+        label: item.label,
+        booking: item.booking,
+        partnerName: p?.partnerName ?? null,
+        partnerSlug: p?.partnerSlug ?? null,
+        guestPricePesewas: p?.guestPricePesewas ?? null,
+        priceBasis: p?.priceBasis ?? null,
+        durationMinutes: p?.durationMinutes ?? null
+      }
+    }),
     addOns: row.addOns,
     upsell: row.upsell,
     photoSet: row.photoSet,

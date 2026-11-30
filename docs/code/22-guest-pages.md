@@ -8,6 +8,7 @@ The public site: home, theme pages, product and partner pages, the interest sign
 | --- | --- | --- | --- |
 | `/` | `app/pages/index.vue` | `GET /api/themes`, `GET /api/experiences` | v2 (#112, Direction C): "Escaping or celebrating?" as two answer cards that turn the page to the mood and show its occasions; a "Tell me" box with an optional mic that suggests occasions (`suggestOccasions`, `layers/themes/shared/utils/occasions.ts`); every occasion grouped by mood (server-rendered, so it works without JavaScript); published experiences with prices. Public for everyone, staff included |
 | `/<theme>` | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Answer-first summary, sign-up or plan button, what's arranged, group size, payment and cancellation (from the policy preset), FAQs as `<details>` (work without JavaScript) and FAQPage JSON-LD. Unknown or hidden → 404 |
+| `/<theme>` (v2) | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Direction C (#112): a postcard hero in the occasion's colours that settles in once (no motion, tilt or confetti on quiet occasions: `isQuiet()`), the answer-first summary, the day as tickets with each stop's partner and guest price where its product is published, a per-person total only when every stop is priced per person (`perPersonTotal()`), group size, paying and cancelling ("If the date moves" first on quiet pages), questions, and a link back to "Tell me" |
 | `/experiences/<product>` | `layers/catalogue/app/pages/experiences/[slug].vue` | `GET /api/experiences/:slug` | Published products only. Guest price once the pricing engine sets it (slice 2); Product/Offer JSON-LD only with a price |
 | `/partners/<partner>` | `layers/catalogue/app/pages/partners/[slug].vue` | `GET /api/partners/:slug` | Shown once the partner has a published product, so placeholders never appear |
 | `/privacy` | `app/pages/privacy.vue` | none | **Draft** until #107 |
@@ -17,7 +18,7 @@ Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sig
 
 ## Before booking opens (D32)
 
-`NUXT_PUBLIC_BOOKING_OPEN` (default `false`) and `NUXT_PUBLIC_BOOKING_OPENS_TEXT` (default "February 2027"). While closed, **every** theme page shows the "tell me when" form instead of "Plan this trip", so the site collects leads before launch. Set it to `true` in Railway once slice 3 (book and pay) is live; then bookable themes show "Plan this trip" (`/plan/<theme>`, slice 2) and interest-list themes keep the form.
+`NUXT_PUBLIC_BOOKING_OPEN` (default `false`) and `NUXT_PUBLIC_BOOKING_OPENS_TEXT` (default "February 2027"). While closed, **every** theme page shows the "tell me when" form instead of "Plan this day", so the site collects leads before launch. Set it to `true` in Railway once slice 3 (book and pay) is live; then bookable themes show "Plan this day" (`/plan/<theme>`, slice 2) and interest-list themes keep the form.
 
 ## Interest sign-up
 

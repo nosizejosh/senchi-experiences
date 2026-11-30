@@ -60,3 +60,24 @@ export function suggestOccasions(text: string, available: string[]): string[] {
     .filter(x => x.score > 0)
   return scored.sort((a, b) => b.score - a.score || available.indexOf(a.slug) - available.indexOf(b.slug)).slice(0, 3).map(x => x.slug)
 }
+
+/**
+ * Occasions that need a quiet page: no motion, no tilt, no confetti, no
+ * upsells (design system, Surfaces: tone by occasion).
+ */
+export const QUIET_OCCASIONS = new Set(['funeral-weekend'])
+export const isQuiet = (slug: string) => QUIET_OCCASIONS.has(slug)
+
+export interface PricedStop { guestPricePesewas: number | null, priceBasis: string | null }
+
+/**
+ * A price per person for the whole day, shown up front on an occasion page
+ * (#112), only when every stop has a published guest price charged per
+ * person. Anything per car, group or night depends on the group, so the
+ * page shows each stop's own price instead.
+ */
+export function perPersonTotal(stops: PricedStop[]): number | null {
+  if (!stops.length) return null
+  if (!stops.every(s => s.guestPricePesewas != null && s.priceBasis === 'per_person')) return null
+  return stops.reduce((n, s) => n + (s.guestPricePesewas ?? 0), 0)
+}

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 /**
- * A theme's guest page at its short address, e.g. /lake-day-out (#26, D30).
- * Server-rendered and re-skinned with the theme's tokens; answer-first
- * summary, what's arranged, group size, payment and cancellation, FAQs
- * (PRD Search and AI visibility). Interest-list themes, and every theme
- * until booking opens, show the "tell me when" sign-up.
+ * An occasion's guest page at its short address, e.g. /lake-day-out (#26,
+ * D30), v2 in Direction C (#112, D36): a postcard hero in the occasion's own
+ * look that settles in once, an answer-first summary, the day as a stack of
+ * tickets naming who runs each stop, a per-person total only when every
+ * stop is priced per person, then group size, paying and cancelling, and
+ * questions. Quiet occasions (the funeral weekend) get no motion, tilt or
+ * confetti. Interest-list themes, and every theme until booking opens, show
+ * the "tell me when" sign-up. Server-rendered.
  */
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -14,7 +17,16 @@ interface ThemePage {
   status: 'bookable' | 'interest'
   bookingMode: string | null
   groupSize: { min: number, max: number, aboveMaxBy?: string } | null
-  bundle: { product: string, label: string, booking?: string }[]
+  bundle: {
+    product: string
+    label: string
+    booking?: string
+    partnerName: string | null
+    partnerSlug: string | null
+    guestPricePesewas: number | null
+    priceBasis: string | null
+    durationMinutes: number | null
+  }[]
   policy: { name: string, depositPercent: number, wording: Record<string, string> } | null
   tokens: ThemeTokens
   content: {
@@ -44,6 +56,16 @@ const isInterest = computed(() => t.value.status === 'interest')
 const takesSignups = computed(() => isInterest.value || !config.bookingOpen)
 const faqs = computed(() => t.value.content.faqs ?? [])
 
+const quiet = computed(() => isQuiet(t.value.slug))
+const total = computed(() => perPersonTotal(t.value.bundle))
+const stopPrice = (i: ThemePage['bundle'][number]) => {
+  const p = formatCedis(i.guestPricePesewas)
+  if (!p) return null
+  const basis = i.priceBasis ? priceBasisLabel(i.priceBasis) : ''
+  return basis ? `${p} ${basis}` : p
+}
+const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
+
 // Explain only the booking paths this trip uses
 const bundleNote = computed(() => {
   const modes = new Set(t.value.bundle.map(i => i.booking))
@@ -51,7 +73,7 @@ const bundleNote = computed(() => {
     modes.has('instant') ? 'Instant items confirm when you pay.' : '',
     modes.has('on_request') ? 'On-request items are confirmed by the partner within 4 hours (7am to 8pm), or you get your money back.' : '',
     modes.has('quote') ? 'Quote items are priced for your group and sent to you on WhatsApp.' : '',
-    'Prices appear once our partners confirm their rates in writing.'
+    t.value.bundle.every(i => i.guestPricePesewas != null) ? '' : 'Prices appear once our partners confirm their rates in writing.'
   ].filter(Boolean).join(' ')
 })
 
@@ -92,77 +114,107 @@ useHead(() => ({
       <span>{{ t.name }}</span>
     </nav>
 
-    <header class="pt-6 pb-6">
-      <p v-if="isInterest" class="text-sm font-medium text-theme-accent mb-2">
-        Coming soon
-      </p>
-      <h1 class="font-heading text-3xl sm:text-5xl leading-tight">
-        {{ t.name }}
-      </h1>
-      <p v-if="t.content.tagline" class="mt-3 text-lg sm:text-xl">
-        {{ t.content.tagline }}
-      </p>
-      <p v-if="t.content.summary" class="mt-3 text-theme-muted">
+    <header class="pt-6">
+      <div class="postcard" :class="{ 'is-quiet': quiet }">
+        <svg v-if="!quiet" class="pointer-events-none absolute right-5 top-5" width="110" height="80" viewBox="0 0 110 80" aria-hidden="true">
+          <circle cx="20" cy="16" r="6" fill="var(--ds-sun)" /><rect x="56" y="6" width="12" height="12" rx="3" fill="currentColor" opacity=".55" transform="rotate(25 62 12)" /><circle cx="94" cy="30" r="9" fill="var(--ds-sun)" opacity=".8" /><path d="M60 60l14-10 6 16z" fill="currentColor" opacity=".4" />
+        </svg>
+        <p v-if="isInterest" class="text-sm font-semibold opacity-90">
+          Coming soon
+        </p>
+        <h1 class="mt-auto font-heading text-[2.375rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-6xl">
+          {{ t.name }}
+        </h1>
+        <p v-if="t.content.tagline" class="mt-3 max-w-xl text-lg opacity-95 sm:text-xl">
+          {{ t.content.tagline }}
+        </p>
+      </div>
+      <p v-if="t.content.summary" class="mt-6 text-base leading-relaxed sm:text-lg">
         {{ t.content.summary }}
+      </p>
+      <p v-if="total" class="mt-4">
+        <span class="font-heading text-2xl font-extrabold tracking-[-0.02em]">{{ formatCedis(total) }}</span>
+        <span class="text-theme-muted"> a person for the whole day, fees included</span>
       </p>
     </header>
 
-    <section class="mb-8" aria-labelledby="signup-h">
+    <section class="mt-8" aria-labelledby="signup-h">
       <template v-if="takesSignups">
-        <h2 id="signup-h" class="font-heading text-xl mb-1">
+        <h2 id="signup-h" class="font-heading text-xl font-bold mb-1">
           {{ isInterest ? 'Hear when it opens' : `Booking opens in ${config.bookingOpensText}` }}
         </h2>
         <p class="text-sm text-theme-muted mb-3">
-          {{ isInterest ? 'Leave a WhatsApp number or email and we will message you once.' : 'Join the list and we will message you when you can book.' }}
+          {{ isInterest ? 'Leave a WhatsApp number or email and I\'ll message you once.' : 'Join the list and I\'ll message you when you can book.' }}
         </p>
         <InterestSignup :theme-slug="t.slug" :theme-name="t.name" :cta="signupCta" :consent-text="signupConsent" />
       </template>
       <template v-else>
         <h2 id="signup-h" class="sr-only">
-          Plan this trip
+          Plan this day
         </h2>
-        <UButton :to="`/plan/${t.slug}`" size="xl" block label="Plan this trip" />
+        <UButton :to="`/plan/${t.slug}`" size="xl" block label="Plan this day" />
       </template>
     </section>
 
-    <p v-if="t.content.intro" class="text-base leading-relaxed mb-8">
+    <p v-if="t.content.intro" class="mt-8 text-base leading-relaxed">
       {{ t.content.intro }}
     </p>
 
-    <section v-if="!isInterest && t.bundle.length" class="mb-8" aria-labelledby="included-h">
-      <h2 id="included-h" class="font-heading text-xl mb-3">
-        What's arranged
+    <section v-if="!isInterest && t.bundle.length" class="mt-10" aria-labelledby="included-h">
+      <h2 id="included-h" class="font-heading text-xl font-bold">
+        {{ quiet ? 'What I arrange' : 'Your day' }}
       </h2>
-      <ul class="divide-y divide-theme-border rounded-theme border border-theme-border">
-        <li v-for="item in t.bundle" :key="item.product" class="flex items-center justify-between gap-3 p-3">
-          <span>{{ item.label }}</span>
-          <UBadge v-if="item.booking" variant="subtle" :color="item.booking === 'instant' ? 'primary' : 'neutral'" class="shrink-0">
-            {{ bookingModeLabel(item.booking) }}
-          </UBadge>
+      <ol class="tickets mt-4">
+        <li v-for="(item, i) in t.bundle" :key="item.product" class="ticket">
+          <div class="stub" aria-hidden="true">
+            <b>{{ i + 1 }}</b>
+            <span>stop</span>
+          </div>
+          <div class="min-w-0 flex-1 px-4 py-3.5">
+            <p class="font-bold">
+              {{ item.label }}
+            </p>
+            <p v-if="item.partnerName || hours(item.durationMinutes)" class="mt-0.5 text-sm text-theme-muted">
+              <template v-if="item.partnerName">
+                Run by <NuxtLink v-if="item.partnerSlug" :to="`/partners/${item.partnerSlug}`" class="underline underline-offset-2 hover:text-theme-ink">{{ item.partnerName }}</NuxtLink>
+              </template>
+              <template v-if="item.partnerName && hours(item.durationMinutes)">, </template>
+              <template v-if="hours(item.durationMinutes)">{{ hours(item.durationMinutes) }}</template>
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>
+              <UBadge v-if="item.booking" variant="subtle" :color="item.booking === 'instant' ? 'primary' : 'neutral'" size="sm">
+                {{ bookingModeLabel(item.booking) }}
+              </UBadge>
+            </div>
+          </div>
         </li>
-      </ul>
-      <p class="mt-2 text-xs text-theme-muted">
-        {{ bundleNote }}
+      </ol>
+      <p class="mt-3 text-xs text-theme-muted">
+        {{ bundleNote }}<template v-if="!total && t.bundle.some(i => i.guestPricePesewas != null)"> Your total depends on the group; I work it out when you plan.</template>
       </p>
     </section>
 
-    <section v-if="groupLine || t.policy" class="mb-8 grid gap-3 sm:grid-cols-2">
-      <div v-if="groupLine" class="rounded-theme bg-theme-surface p-4">
-        <h2 class="font-heading text-lg mb-1">
+    <section v-if="groupLine || (t.policy && !isInterest)" class="mt-10 grid gap-3 sm:grid-cols-2">
+      <div v-if="groupLine" class="rounded-ds-l bg-theme-surface p-5">
+        <h2 class="font-heading text-lg font-bold mb-1">
           Group size
         </h2>
         <p class="text-sm">
           {{ groupLine }}
         </p>
       </div>
-      <div v-if="t.policy && !isInterest" class="rounded-theme bg-theme-surface p-4">
-        <h2 class="font-heading text-lg mb-1">
-          Paying and cancelling
+      <div v-if="t.policy && !isInterest" class="rounded-ds-l bg-theme-surface p-5">
+        <h2 class="font-heading text-lg font-bold mb-1">
+          {{ quiet ? 'If the date moves' : 'Paying and cancelling' }}
         </h2>
-        <p v-if="t.policy.wording.payment" class="text-sm">
+        <p v-if="t.policy.wording.dateChange && quiet" class="text-sm">
+          {{ t.policy.wording.dateChange }}
+        </p>
+        <p v-if="t.policy.wording.payment" class="text-sm" :class="{ 'mt-1': quiet }">
           {{ t.policy.wording.payment }}
         </p>
-        <p v-if="t.policy.wording.dateChange" class="text-sm mt-1">
+        <p v-if="t.policy.wording.dateChange && !quiet" class="text-sm mt-1">
           {{ t.policy.wording.dateChange }}
         </p>
         <p v-if="t.policy.wording.cancellation" class="text-sm mt-1 text-theme-muted">
@@ -174,21 +226,93 @@ useHead(() => ({
       </div>
     </section>
 
-    <section v-if="faqs.length" class="mb-8" aria-labelledby="faq-h">
-      <h2 id="faq-h" class="font-heading text-xl mb-3">
+    <section v-if="faqs.length" class="mt-10" aria-labelledby="faq-h">
+      <h2 id="faq-h" class="font-heading text-xl font-bold mb-3">
         Questions
       </h2>
-      <div class="divide-y divide-theme-border rounded-theme border border-theme-border">
+      <div class="divide-y divide-theme-border rounded-ds-l border border-theme-border">
         <details v-for="(f, i) in faqs" :key="i" class="group p-4">
-          <summary class="cursor-pointer font-medium list-none flex justify-between gap-3">
+          <summary class="flex cursor-pointer list-none justify-between gap-3 font-semibold">
             {{ f.q }}
-            <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 transition-transform group-open:rotate-180" />
+            <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
           </summary>
-          <p class="mt-2 text-sm text-theme-muted leading-relaxed">
+          <p class="mt-2 text-sm leading-relaxed text-theme-muted">
             {{ f.a }}
           </p>
         </details>
       </div>
     </section>
+
+    <section class="mt-10 rounded-ds-l bg-theme-surface p-5" aria-labelledby="talk-h">
+      <h2 id="talk-h" class="font-heading text-lg font-bold">
+        {{ quiet ? 'Need something different?' : 'Not quite right?' }}
+      </h2>
+      <p class="mt-1 text-sm text-theme-muted">
+        Tell me what you have in mind and I'll suggest what fits.
+      </p>
+      <NuxtLink to="/#tell-me" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4">
+        Tell me in your own words
+      </NuxtLink>
+    </section>
   </article>
 </template>
+
+<style scoped>
+.postcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 15rem;
+  padding: 1.5rem;
+  overflow: hidden;
+  border-radius: var(--ds-radius-xl);
+  background: var(--theme-accent);
+  color: var(--theme-accent-ink);
+  transform: rotate(-1deg);
+  animation: settle 600ms cubic-bezier(.2,.8,.2,1) both;
+}
+.postcard.is-quiet {
+  transform: none;
+  animation: none;
+  border-radius: var(--theme-radius);
+}
+@keyframes settle {
+  from { opacity: 0; transform: rotate(2deg) translateY(12px); }
+  to { opacity: 1; transform: rotate(-1deg); }
+}
+.tickets { display: flex; flex-direction: column; gap: 14px; }
+.ticket {
+  position: relative;
+  display: flex;
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ds-radius-l);
+}
+.ticket::before, .ticket::after {
+  content: "";
+  position: absolute;
+  left: 63px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--theme-bg);
+  border: 1px solid var(--theme-border);
+}
+.ticket::before { top: -8px; clip-path: inset(50% 0 0 0); }
+.ticket::after { bottom: -8px; clip-path: inset(0 0 50% 0); }
+.stub {
+  width: 72px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-right: 2px dashed var(--theme-border);
+  padding: 12px 0;
+}
+.stub b { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 800; color: var(--theme-accent); line-height: 1; }
+.stub span { margin-top: 2px; font-size: 0.75rem; font-weight: 600; color: var(--theme-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .postcard { animation: none; }
+}
+</style>

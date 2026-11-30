@@ -41,3 +41,17 @@ describe('suggestOccasions', () => {
     expect(suggestOccasions('  ', all)).toEqual([])
   })
 })
+
+describe('quiet occasions and the up-front total', async () => {
+  const { isQuiet, perPersonTotal } = await import('../../../layers/themes/shared/utils/occasions')
+  it('keeps the funeral weekend quiet and nothing else', () => {
+    expect(isQuiet('funeral-weekend')).toBe(true)
+    expect(isQuiet('diaspora-homecoming')).toBe(false)
+  })
+  it('totals a day only when every stop is priced per person', () => {
+    expect(perPersonTotal([{ guestPricePesewas: 41100, priceBasis: 'per_person' }, { guestPricePesewas: 41100, priceBasis: 'per_person' }])).toBe(82200)
+    expect(perPersonTotal([{ guestPricePesewas: 41100, priceBasis: 'per_person' }, { guestPricePesewas: 140800, priceBasis: 'car' }])).toBeNull()
+    expect(perPersonTotal([{ guestPricePesewas: null, priceBasis: 'per_person' }])).toBeNull()
+    expect(perPersonTotal([])).toBeNull()
+  })
+})
