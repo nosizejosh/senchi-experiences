@@ -86,6 +86,12 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | Migration 0011 would have failed on Supabase: a composite foreign key referred to a unique constraint that didn't exist yet | `drizzle-kit generate` emitted the `partnership (id, host, partner)` unique constraint after the product foreign key that needs it | Moved the constraint up by hand | Running all migrations on an empty database before opening the pull request; the smoke test does the same |
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
 
+## Rate limits
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The catalogue page check redirected a signed-in admin to /signin in CI only | It ran just after the smoke test's burst of 100 session checks from the same IP; Better-Auth's rate limit (10 s window) refused the page's own session check, and the page middleware treats any failure as signed out | The smoke test waits out the window before page checks; the real fix is #126 | Smoke test on #125 |
+
 ## GitHub (D29)
 
 | Symptom | Cause | Fix | Caught by |
