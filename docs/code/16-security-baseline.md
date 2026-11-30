@@ -52,6 +52,7 @@ Fixed in D27; see `learnings.md`.
 Only these answer without a session, and they return platform content or published catalogue data only:
 - `GET /api/themes` and `GET /api/themes/:slug`;
 - `GET /api/themes/:slug`: the theme's wording and look, and for each bundle stop the partner name, guest price and duration only when its product is published (no rates, markups or drafts);
+- `POST /api/plan/quote`: prices an occasion's day from published products, schedules and the policy in the database; the request gives only occasion, date, guests and nights; no rates, markups, contacts or guest data; rate-limited to 60 a minute per address; holds nothing (`docs/code/26-quote-engine.md`);
 - `GET /api/experiences`: published experiences only, with name, partner, guest price and duration, and no rates or markups;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
