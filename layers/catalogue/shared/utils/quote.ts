@@ -1,0 +1,167 @@
+/**
+ * The quote engine (#111, D39): prices a day or stay for a group from the
+ * published products of an occasion's bundle, checks each stop's schedule
+ * for the date, and applies the policy's deposit. Pure and unit-tested
+ * (tests/unit/catalogue/quote.test.ts); the server feeds it database rows,
+ * so every amount comes from the server, never from the request.
+ *
+ * Units by price basis:
+ * - per person: one per guest, at least the product's minimum;
+ * - group: one price per group of up to maxGuests (one group if no maximum);
+ * - car: one per car of maxGuests seats; with no seat count the stop is
+ *   "to confirm" rather than guessed;
+ * - night: rooms (maxGuests guests a room) × nights; "to confirm" with no
+ *   room size.
+ * A stop without a guest price is "to confirm" too, and the total is only
+ * complete when every stop is priced.
+ */
+
+export type PriceBasis = 'per_person' | 'group' | 'car' | 'night'
+export type StopAvailability = 'open' | 'closed' | 'full' | 'on_request'
+
+export interface QuoteRule {
+  daysOfWeek: number[]
+  startTimes: string[]
+  capacityPerSlot: number
+  validFrom: string
+  validTo: string | null
+}
+
+export interface QuoteException {
+  onDate: string
+  closed: boolean
+  capacity: number | null
+}
+
+export interface QuoteStop {
+  product: string
+  label: string
+  /** null for a stop that isn't published yet: no units, no price */
+  priceBasis: PriceBasis | null
+  guestPricePesewas: number | null
+  minGuests: number
+  maxGuests: number | null
+  bookingMode: string | null
+  rules: QuoteRule[]
+  exceptions: QuoteException[]
+}
+
+export interface QuoteInput {
+  /** YYYY-MM-DD, local (Africa/Accra) */
+  date: string
+  guests: number
+  /** For stays; defaults to 1 */
+  nights?: number
+  depositPercent: number
+}
+
+export interface QuoteLine {
+  product: string
+  label: string
+  units: number | null
+  unitLabel: string
+  unitPricePesewas: number | null
+  amountPesewas: number | null
+  availability: StopAvailability
+  startTimes: string[]
+  note: string | null
+}
+
+export interface Quote {
+  date: string
+  guests: number
+  nights: number
+  lines: QuoteLine[]
+  /** Sum of the priced lines */
+  pricedTotalPesewas: number
+  /** Only when every line is priced */
+  totalPesewas: number | null
+  perPersonPesewas: number | null
+  depositPesewas: number | null
+  /** No stop is closed or full on the date */
+  bookable: boolean
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+export const isIsoDate = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s
+/** 0 = Sunday … 6 = Saturday; Ghana has no daylight saving, so the UTC weekday of the date is its local weekday */
+export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+function units(stop: QuoteStop, guests: number, nights: number): { units: number | null, unitLabel: string, note: string | null } {
+  const seats = stop.maxGuests
+  if (!stop.priceBasis) return { units: null, unitLabel: '', note: null }
+  switch (stop.priceBasis) {
+    case 'per_person': {
+      const n = Math.max(guests, stop.minGuests)
+      return { units: n, unitLabel: plural(n, 'person', 'people'), note: n > guests ? `Minimum ${stop.minGuests} people` : null }
+    }
+    case 'group': {
+      const n = seats ? Math.ceil(guests / seats) : 1
+      return { units: n, unitLabel: plural(n, 'group', 'groups'), note: seats && n > 1 ? `Up to ${seats} people a group` : null }
+    }
+    case 'car': {
+      if (!seats) return { units: null, unitLabel: 'cars', note: 'Number of cars to confirm for your group' }
+      const n = Math.ceil(guests / seats)
+      return { units: n, unitLabel: plural(n, 'car', 'cars'), note: `Up to ${seats} people a car` }
+    }
+    case 'night': {
+      if (!seats) return { units: null, unitLabel: 'room nights', note: 'Rooms to confirm for your group' }
+      const rooms = Math.ceil(guests / seats)
+      const n = rooms * nights
+      return { units: n, unitLabel: `${plural(rooms, 'room', 'rooms')} × ${plural(nights, 'night', 'nights')}`, note: `Up to ${seats} people a room` }
+    }
+  }
+}
+
+function availability(stop: QuoteStop, date: string, needed: number): { availability: StopAvailability, startTimes: string[] } {
+  const ex = stop.exceptions.find(e => e.onDate === date)
+  if (ex?.closed) return { availability: 'closed', startTimes: [] }
+  const day = weekday(date)
+  const rules = stop.rules.filter(r => r.daysOfWeek.includes(day) && r.validFrom <= date && (!r.validTo || r.validTo >= date))
+  if (!stop.rules.length) return { availability: 'on_request', startTimes: [] }
+  if (!rules.length) return { availability: 'closed', startTimes: [] }
+  const capacity = ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot))
+  const startTimes = [...new Set(rules.flatMap(r => r.startTimes))].sort()
+  return { availability: needed > capacity ? 'full' : 'open', startTimes }
+}
+
+export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
+  const guests = Math.max(1, Math.floor(input.guests))
+  const nights = Math.max(1, Math.floor(input.nights ?? 1))
+  const lines: QuoteLine[] = stops.map((stop) => {
+    const u = units(stop, guests, nights)
+    const needed = stop.priceBasis === 'per_person' ? (u.units ?? guests) : (u.units ?? 1)
+    const a = availability(stop, input.date, needed)
+    const unitPrice = stop.guestPricePesewas
+    const amount = unitPrice != null && u.units != null ? unitPrice * u.units : null
+    const note = !stop.priceBasis ? 'Not open for booking yet' : unitPrice == null ? 'Price to confirm with the partner' : u.note
+    return {
+      product: stop.product,
+      label: stop.label,
+      units: u.units,
+      unitLabel: u.unitLabel,
+      unitPricePesewas: unitPrice,
+      amountPesewas: amount,
+      availability: stop.bookingMode === 'on_request' && a.availability === 'open' ? 'on_request' : a.availability,
+      startTimes: a.startTimes,
+      note
+    }
+  })
+  const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
+  const complete = lines.length > 0 && lines.every(l => l.amountPesewas != null)
+  const totalPesewas = complete ? pricedTotalPesewas : null
+  const pct = Math.min(100, Math.max(0, input.depositPercent))
+  return {
+    date: input.date,
+    guests,
+    nights,
+    lines,
+    pricedTotalPesewas,
+    totalPesewas,
+    perPersonPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas / guests),
+    depositPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas * pct / 100),
+    bookable: lines.every(l => l.availability !== 'closed' && l.availability !== 'full')
+  }
+}
