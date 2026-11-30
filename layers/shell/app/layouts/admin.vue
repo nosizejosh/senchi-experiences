@@ -23,10 +23,18 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.home'),
   icon: 'i-lucide-house',
   to: `/admin/${tenantSlug.value}`,
+  exact: true,
   onSelect: () => {
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
+  label: 'Catalogue',
+  icon: 'i-lucide-package',
+  to: `/admin/${tenantSlug.value}/catalogue`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
   to: `/admin/${tenantSlug.value}/inbox`,

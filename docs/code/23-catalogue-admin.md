@@ -1,0 +1,64 @@
+# 23 Catalogue admin (#28)
+
+Back-office screens for a host's partners, products and schedules. Layer `layers/catalogue`. User guide: `docs/manual/09-catalogue.md`.
+
+## Pages
+
+| Address | File | What |
+| --- | --- | --- |
+| `/admin/<host>/catalogue` | `app/pages/admin/[tenant_slug]/catalogue/index.vue` | Products tab (table: partner rate with Estimate badge, guest price, ready-to-publish count) and Partners tab (cards). New product; new partner for sys-admins |
+| `/admin/<host>/catalogue/products/<id>` | `…/products/[id].vue` | Details, price with a live guest price and margin, included and logistics, schedule rules and closed dates, publishing checks with the reasons it can't publish yet |
+| `/admin/<host>/catalogue/partners/<id>` | `…/partners/[id].vue` | Agreement terms (rate basis, commission, rates fixed until, confirmation window, cancellation scale, guest-data days, estimates flag, status) and partner details (type, WhatsApp, licence and insurance expiry, payout method and Paystack recipient code) |
+
+The **Catalogue** menu item shows only in host organisations.
+
+## API (signed in; the organisation comes from the URL)
+
+All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` (`server/utils/hostCatalogue.ts`):
+- the organisation must exist and be a host (otherwise 404);
+- the user must be a member, or a sys-admin (otherwise 403);
+- writes need owner or admin (otherwise 403).
+
+| Route | Does |
+| --- | --- |
+| `GET partners`, `GET partners/:id` | Partnerships with partner details and product counts |
+| `POST partners` | **Sys-admin only** (creating an organisation is a platform act, D24): partner organisation with join history, profile and a partnership with the D9 scale |
+| `PATCH partners/:id` | Agreement and profile. Phone numbers are normalised to `+233…`; payout is a `RCP_…` code only; the audit log records field names only |
+| `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
+| `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
+| `PATCH products/:id` | **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`) |
+| `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to |
+| `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day |
+
+Every change writes an audit entry (`category: catalogue`).
+
+## Price and publishing rules (shared by the page and the server)
+
+- `shared/utils/pricing.ts`: `guestPricePesewas()` and `marginPesewas()` (D35). The page shows the same figure the server will save.
+- `shared/utils/productRules.ts`: `publishBlockers()`. A product can't be published until:
+  - the rate is in writing and no longer an estimate;
+  - the partner's terms are on file;
+  - it has been tested in person;
+  - it has a guest price;
+  - for water and tour products, the licence is on file;
+  - its partnership is active.
+
+## Not yet
+
+- **Theme editing** (wording, photos, look, status): themes stay in `seeds/themes.json` by pull request until #124.
+- **File upload** for agreements, Schedule A and B, licences: use Files; linking a file to a partner comes with the files tenant scoping (#73).
+- **Licence-expiry reminders and automatic unpublish:** slice 4 jobs.
+
+## Checks
+
+- **Unit:** `tests/unit/catalogue/pricing.test.ts` covers worked prices, whole-cedi rounding over 375 rates, the commission basis, margins and every publishing blocker.
+- **Smoke:**
+  - signed out → 401;
+  - a user outside the host → 403, for reads and writes;
+  - a platform organisation → 404;
+  - the list works for a sys-admin and contains no phone numbers;
+  - publishing the seeded Dodi cruise → 422, and it stays a draft.
+- **By hand (this pull request), on a local production build:**
+  - pricing the Dodi cruise at GH₵300 showed GH₵352 live;
+  - after the checks and "Mark tested today", Save and publish worked;
+  - the guest page and the Dodi partner page then answered 200.

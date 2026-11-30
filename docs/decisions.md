@@ -240,6 +240,14 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Josh (30 November): "AI agents should be able to find us (GEO) and book experiences easily for their humans." AI assistants are becoming a main route to travel decisions. Structured data is the part of GEO with clear evidence; `llms.txt` costs little but its benefit is unproven. Most travel MCP servers in 2026 only search, so a bookable one stands out.
 - **Replaces:** The PRD's "booking by AI agents: Phase 3". Agent booking now starts in slice 3 through payment links.
 
+## 2026-11-30 — D35: How a guest unit price is worked out
+- **Decision:** One function, `guestPricePesewas()` in `layers/catalogue/shared/utils/pricing.ts`, works out every guest unit price; the catalogue admin saves its result, and the slice 2 engine builds on it.
+  - **Net-rate partners:** the net rate plus our markup (15% by default, editable per product), divided by (1 − 0.0195) so that Paystack's 1.95% comes out of the guest price and not our margin, then rounded up to the next whole cedi. For example, GH₵350 net gives GH₵411, and the GH₵1,200 Accra transfer gives GH₵1,408.
+  - **Commission partners:** the partner's own public price, rounded up to the cedi; our commission and the fee come out of the partner's share.
+  - The admin also sees what we keep per unit after the partner and the fee. Guests never see the net rate.
+- **Why:** The TRD says "net cost plus markup … rounded up to the nearest cedi" and "the fee is built into guest prices", but not in what order. Grossing up before rounding is the only order that never loses money on the fee. Paystack's Ghana fee is still 1.95% on cards and mobile money (checked 30 November 2026).
+- **Replaces:** Nothing; makes the TRD's pricing rule exact. If Paystack's fee changes, change `PAYSTACK_FEE_GH` and the TRD together.
+
 ## 2026-11-30 — D36: Direction C for the guest app, a buddy voice, and an interim design system
 - **Decision:** The v2 guest app follows Direction C, "Talk first, made warm", from the concept canvas (#110):
   - a talk-first home that asks "Escaping or celebrating?";
