@@ -78,6 +78,12 @@ nuxt.config.ts extends: [
 
 New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
 
+## Product direction (D31, D33, D34) — read before any guest-facing or API work
+
+- **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. Keep under 200 KB of JS on the first page, accessibility at AA, and the Lighthouse and axe gates green (#115).
+- **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
+- **Groups (D31, epic #98).** Split payment, shared plans, rosters in Phase 1. Don't design anything that assumes one payer or one planner per booking.
+
 ## Payments layer (`layers/payments/`)
 
 Paystack hosted checkout for guest collections, plus partner payouts (D12): `server/services/payouts` holds the PayoutAdapter interface, Paystack, Flutterwave and PawaPay adapters and per-country routing (Ghana → Paystack). Payouts are off unless `NUXT_PAYOUTS_ENABLED=true`; amounts are integer pesewas; never log keys or phone numbers.
