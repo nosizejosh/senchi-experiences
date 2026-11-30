@@ -11,6 +11,8 @@ export function useThemeSkin(theme: MaybeRefOrGetter<{ slug: string, tokens: Par
     const t = toValue(theme)
     return {
       htmlAttrs: {
+        // Design system mode (D36): every guest page is in guest mode
+        'data-mode': 'guest',
         'data-theme': t?.slug ?? 'default',
         'style': themeStyle(t?.tokens ?? null)
       }

@@ -23,16 +23,20 @@ export interface ThemeTokens {
   radius: string
 }
 
-/** The site's own look, used for pages without a theme and for bad tokens */
+/**
+ * The site's own look, used for pages without a theme and for bad tokens:
+ * the design system's guest mode (D36; layers/themes/design/tokens.json).
+ * tests/unit/themes/design-system.test.ts keeps the two in step.
+ */
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {
-  background: '#FFFFFF',
-  surface: '#F6F7F9',
-  ink: '#14202B',
-  accent: '#0E6BA8',
-  accentInk: '#FFFFFF',
-  headingFont: 'Outfit',
-  bodyFont: 'Inter',
-  radius: '0.75rem'
+  background: '#FFFFFF', // surface
+  surface: '#F7F7F7', // surface-muted
+  ink: '#222222', // ink
+  accent: '#C8481A', // primary (ember)
+  accentInk: '#FFFFFF', // on-primary
+  headingFont: 'Plus Jakarta Sans',
+  bodyFont: 'Plus Jakarta Sans',
+  radius: '0.75rem' // radius-m
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -89,7 +93,9 @@ export function contrastRatio(a: string, b: string): number {
 /** Share of ink in muted text; tests keep it at AA contrast on every theme */
 export const MUTED_INK_SHARE = 0.78
 
-const fontStack = (name: string, fallback: string) => `'${name}', ${fallback}`
+/** Theme fonts that are serifs; any other font falls back to a sans while it loads */
+const SERIF_FONTS = new Set(['Cormorant Garamond', 'DM Serif Display', 'Source Serif 4', 'Fraunces'])
+const fontStack = (name: string) => `'${name}', ${SERIF_FONTS.has(name) ? 'ui-serif, Georgia, serif' : 'ui-sans-serif, system-ui, sans-serif'}`
 
 /**
  * The CSS variables for a theme. Derived colours (muted text, borders, the
@@ -101,8 +107,8 @@ export function themeCssVars(input: Parameters<typeof safeTokens>[0]): Record<st
   const muted = mix(t.ink, t.background, MUTED_INK_SHARE)
   const border = mix(t.ink, t.background, 0.14)
   const borderStrong = mix(t.ink, t.background, 0.28)
-  const heading = fontStack(t.headingFont, 'ui-serif, Georgia, serif')
-  const body = fontStack(t.bodyFont, 'ui-sans-serif, system-ui, sans-serif')
+  const heading = fontStack(t.headingFont)
+  const body = fontStack(t.bodyFont)
   return {
     '--theme-bg': t.background,
     '--theme-surface': t.surface,

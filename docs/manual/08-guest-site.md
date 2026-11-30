@@ -23,6 +23,12 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 `/experiences/<product>` and `/partners/<partner>` appear to guests only once a product is published (catalogue admin, #28). To check a draft, add `?preview=1` to its address while signed in as a sys-admin. You'll see a "Draft preview" banner, and search engines are told to ignore the page.
 
+## The look
+
+Pages without an occasion (home, experiences, partners, sign-in) use the platform's look from the design system: white, warm ember buttons and the Plus Jakarta Sans font. Each occasion page keeps its own colours and fonts. Guests always see the platform brand. A host showing its own brand is a paid add-on for later (D38).
+
+The back office uses the same font and ember for its main buttons. Partner organisations see deep lagoon buttons, so it's clear which side you are on.
+
 ## Search engines and AI assistants
 
 The site tells Google, ChatGPT, Claude, Perplexity and other AI assistants what we offer, so they can find us and recommend us.

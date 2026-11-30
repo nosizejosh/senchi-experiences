@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (270 tests across 20 files)
+npm run test:run     # unit tests (277 tests across 21 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -75,6 +75,8 @@ nuxt.config.ts extends: [
   layers/auth            # Better-Auth (must be last)
 ]
 ```
+
+Colours, type, spacing and radius come from the design system (D36): `layers/themes/design/tokens.json` → `node scripts/design-css.mjs` → `--ds-*` variables and `ds` utilities. Mode is `data-mode` on `<html>` (`guest`, `backoffice`, `partner`); `data-theme` stays the occasion (docs/code/25). Guests see the platform brand; host branding is a paid add-on for later (D38, #142).
 
 New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
 

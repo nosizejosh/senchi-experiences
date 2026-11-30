@@ -1,0 +1,99 @@
+/* Senchi Experiences design system: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */
+
+:root,
+[data-mode="guest"] {
+  --ds-surface: #ffffff;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-muted: #f7f7f7;
+  --ds-surface-tint: #fcefe2;
+  --ds-ink: #222222;
+  --ds-ink-muted: #6a6a6a;
+  --ds-line: #ebebeb;
+  --ds-line-strong: #8c8c8c;
+  --ds-primary: #c8481a;
+  --ds-primary-hover: #b23f15;
+  --ds-on-primary: #ffffff;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #0b7a78;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #c23a5a;
+  --ds-calm: #e4f6f5;
+  --ds-focus: #1f5fad;
+  --ds-success: #1e7b4a;
+  --ds-warning: #8a5a00;
+  --ds-danger: #b42318;
+}
+[data-mode="backoffice"] {
+  --ds-surface: #f7f7f8;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-muted: #eeeef0;
+  --ds-surface-tint: #f1efec;
+  --ds-ink: #222222;
+  --ds-ink-muted: #5f6368;
+  --ds-line: #e2e2e5;
+  --ds-line-strong: #80848a;
+  --ds-primary: #b23f15;
+  --ds-primary-hover: #9a3613;
+  --ds-on-primary: #ffffff;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #0b7a78;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #c23a5a;
+  --ds-calm: #e4f6f5;
+  --ds-focus: #1f5fad;
+  --ds-success: #1e7b4a;
+  --ds-warning: #8a5a00;
+  --ds-danger: #b42318;
+}
+[data-mode="partner"] {
+  --ds-surface: #f6f8f8;
+  --ds-surface-raised: #ffffff;
+  --ds-surface-muted: #ebf2f1;
+  --ds-surface-tint: #e6f2f1;
+  --ds-ink: #222222;
+  --ds-ink-muted: #5a6266;
+  --ds-line: #dce4e3;
+  --ds-line-strong: #7d8789;
+  --ds-primary: #0a6b6a;
+  --ds-primary-hover: #085a59;
+  --ds-on-primary: #ffffff;
+  --ds-sun: #f2b33d;
+  --ds-mango: #f26a21;
+  --ds-lagoon: #00a3a3;
+  --ds-lagoon-deep: #0b7a78;
+  --ds-hibiscus: #d64566;
+  --ds-hibiscus-deep: #c23a5a;
+  --ds-calm: #e4f6f5;
+  --ds-focus: #1f5fad;
+  --ds-success: #1e7b4a;
+  --ds-warning: #8a5a00;
+  --ds-danger: #b42318;
+}
+
+:root {
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-space-10: 40px;
+  --ds-radius-s: 6px;
+  --ds-radius-m: 12px;
+  --ds-radius-l: 18px;
+  --ds-radius-xl: 24px;
+  --ds-radius-pill: 999px;
+  --ds-tap-min: 48px;
+  --ds-control-guest: 52px;
+  --ds-control-office: 40px;
+  --ds-orb-l: 72px;
+  --ds-orb-m: 56px;
+  --ds-shadow-float: 0 6px 20px rgba(34,34,34,0.12);
+  --ds-shadow-sheet: 0 -4px 16px rgba(34,34,34,0.06);
+  --ds-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}

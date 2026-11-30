@@ -147,6 +147,7 @@ jobs:
 
           echo "== guest pages are public and server-rendered (#26)"
           check $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
+          grep -q 'data-mode="guest"' /tmp/body  # design system guest mode (#139)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
           for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
@@ -233,6 +234,7 @@ jobs:
           # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
+          grep -q 'data-mode="backoffice"' /tmp/body  # design system back office mode (#139)
           check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || ! grep -q 'Island cruise' /tmp/body
 
           echo "== security headers"
