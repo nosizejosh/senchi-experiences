@@ -65,9 +65,13 @@ export const generateRuntimeConfig = () => ({
     appRepo: process.env.NUXT_APP_REPO,
     appNotifyEmail: process.env.NUXT_APP_NOTIFY_EMAIL,
     appContactEmail: process.env.NUXT_APP_CONTACT_EMAIL,
+    /** Guests can plan and pay (slice 3). Until then every theme page takes sign-ups (#26) */
+    bookingOpen: process.env.NUXT_PUBLIC_BOOKING_OPEN === 'true',
+    /** When booking opens, in guests' words */
+    bookingOpensText: process.env.NUXT_PUBLIC_BOOKING_OPENS_TEXT || 'February 2027',
     
     auth: {
-      redirectUserTo: '/',
+      redirectUserTo: '/admin',
       redirectGuestTo: '/signin',
       subscriptionRequiredRedirect: '/upgrade',
       publicPages: ['/signin', '/signup', '/pricing', '/upgrade', '/forgot-password', '/reset-password', '/accept-invitation', '/']

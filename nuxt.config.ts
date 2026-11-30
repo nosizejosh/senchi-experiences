@@ -11,6 +11,7 @@ export default defineNuxtConfig({
   },
   extends: [
     './layers/themes',
+    './layers/catalogue',
     './layers/payments',
     './layers/dashboard',
     './layers/inbox',

@@ -23,7 +23,8 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 6. [Security: what protects the app and what to do in an incident](manual/05-security.md)
 7. [Audit log: who did what, and how to find it](manual/06-audit-log.md)
 8. [Themes: checking a theme's look](manual/07-themes.md)
-9. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+9. [The guest site: pages, sign-ups, previews](manual/08-guest-site.md)
+10. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
 
@@ -34,5 +35,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [19 Themes seed: fields, rules, writing guidance](code/19-themes-seed.md)
 - [20 Catalogue schema and seeds: tables, owners, RLS, database rules, launch partners, presets](code/20-catalogue-schema.md)
 - [21 Theme skins: tokens, CSS variables, fonts, the themes API](code/21-theme-skins.md)
+- [22 Guest pages: routes, interest sign-up, drafts, booking switch](code/22-guest-pages.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

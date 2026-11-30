@@ -46,3 +46,13 @@ On 29 Nov 2026 the audit found:
 - System pages were refused only in the browser.
 
 Fixed in D27; see `learnings.md`.
+
+## Public routes (no sign-in)
+
+Only these answer without a session, and they return platform content or published catalogue data only:
+- `GET /api/themes` and `GET /api/themes/:slug`;
+- `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`;
+- `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- the guest pages (`docs/code/22-guest-pages.md`).
+
+A new public route must be listed here, return no tenant-private or guest data, and get a smoke check.

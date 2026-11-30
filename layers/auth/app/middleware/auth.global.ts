@@ -91,8 +91,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // User is logged in - handle route validation
   
-  // Redirect from '/' to user's organization
-  if (to.path === localePath('/') || to.path === '/') {
+  // /admin on its own goes to the user's first organisation (D30). The home
+  // page `/` is the public guest site, for staff too.
+  if (to.path === localePath('/admin') || to.path === '/admin') {
     const orgSlug = await getUserOrgSlug()
     if (orgSlug) {
       return navigateTo(localePath(`/admin/${orgSlug}`))

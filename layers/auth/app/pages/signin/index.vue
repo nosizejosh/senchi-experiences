@@ -35,7 +35,7 @@ if (import.meta.client && socialError) {
 
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
-  return localePath(redirect || '/')
+  return localePath(redirect || '/admin')
 })
 
 const schema = z.object({
@@ -105,7 +105,7 @@ async function onSubmit(event: any) {
     return
   }
   
-  // Redirect to requested page (middleware will handle org redirect if going to '/')
+  // Redirect to requested page (middleware sends /admin on to the first organisation)
   await router.push(redirectTo.value)
   loading.value = false
 }

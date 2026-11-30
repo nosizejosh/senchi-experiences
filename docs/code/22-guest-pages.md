@@ -1,0 +1,50 @@
+# 22 Guest pages (#26)
+
+The public site: home, theme pages, product and partner pages, the interest sign-up and the privacy notice. Server-rendered, phone first, re-skinned per theme (`code/21`). Back office is under `/admin` (D30).
+
+## Routes
+
+| Address | File | Data | Notes |
+| --- | --- | --- | --- |
+| `/` | `app/pages/index.vue` | `GET /api/themes` | "What are you celebrating or escaping?" and a tile per theme, each in its own look. Public for everyone, staff included |
+| `/<theme>` | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Answer-first summary, sign-up or plan button, what's arranged, group size, payment and cancellation (from the policy preset), FAQs as `<details>` (work without JavaScript) and FAQPage JSON-LD. Unknown or hidden → 404 |
+| `/experiences/<product>` | `layers/catalogue/app/pages/experiences/[slug].vue` | `GET /api/experiences/:slug` | Published products only. Guest price once the pricing engine sets it (slice 2); Product/Offer JSON-LD only with a price |
+| `/partners/<partner>` | `layers/catalogue/app/pages/partners/[slug].vue` | `GET /api/partners/:slug` | Shown once the partner has a published product, so placeholders never appear |
+| `/privacy` | `app/pages/privacy.vue` | none | **Draft** until #107 |
+| `/admin` | `app/pages/admin/index.vue` | none | Sends members on to their first organisation; otherwise says they have no organisation yet |
+
+Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sign-in check runs, and the `guest` layout (`layers/themes/app/layouts/guest.vue`) draws the header and footer in the page's theme. Sign-in now lands on `/admin` (`redirectUserTo`), not `/`.
+
+## Before booking opens (D32)
+
+`NUXT_PUBLIC_BOOKING_OPEN` (default `false`) and `NUXT_PUBLIC_BOOKING_OPENS_TEXT` (default "February 2027"). While closed, **every** theme page shows the "tell me when" form instead of "Plan this trip", so the site collects leads before launch. Set it to `true` in Railway once slice 3 (book and pay) is live; then bookable themes show "Plan this trip" (`/plan/<theme>`, slice 2) and interest-list themes keep the form.
+
+## Interest sign-up
+
+`<InterestSignup>` posts to `POST /api/interest` (`layers/themes/server/api/interest/index.post.ts`):
+
+- **Needs** a theme that isn't hidden, a WhatsApp number or an email, and `consent: true` (the required tick). Offers are a separate, unticked box (PRD consent rules).
+- **Phones** are stored as `+233…`. `024 123 4567`, `0241234567`, `233…` and `+233…` are accepted, and other countries in international form (`normalisePhone`, shared with the form).
+- **Once per contact per theme:** a repeat gives the same answer and stores nothing new, so the response never reveals who is on a list.
+- **Limits:** 5 sign-ups per IP per 10 minutes (`server/utils/rateLimit.ts`, in memory, as auth is, D21), plus a hidden honeypot field.
+- **Never logged or echoed.** The table has no tenant policy (`code/20`), so only the server reads it.
+
+## Drafts and preview
+
+Products and partners stay hidden from guests until published (#28 publishes them). A sys-admin can add `?preview=1` to a product or partner address to see the page with a "Draft preview" banner and `noindex`. The APIs never return net rates, partnership terms, estimate notes, contacts, licences or payout details.
+
+## Search
+
+Titles and descriptions come from each theme's `seo` wording. `robots.txt` allows everything except `/admin`, `/checkout`, `/booking` and `/api/`. The sitemap is #27.
+
+## Checks
+
+- **Unit:** `tests/unit/guest/guest-helpers.test.ts` covers phone and email checks and cedi display.
+- **Smoke:**
+  - the home page, signed in and out;
+  - all 10 theme pages, each with its `data-theme`;
+  - an unknown theme returns 404;
+  - the privacy page and `robots.txt`;
+  - draft products and placeholder partners return 404 to guests, and the preview has no net rate;
+  - interest sign-up needs consent and is stored only once for the same number written two ways.
+- **By hand (this pull request):** all 10 theme pages at 390 px, with no sideways scrolling and no console errors; the sign-up button stays disabled until consent, and the thank-you shows after sending.
