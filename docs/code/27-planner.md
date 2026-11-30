@@ -32,6 +32,7 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
 - **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
+- **No longer offered:** if a stop the guest added was unpublished since, the quote engine names it and the planner takes it out with a one-line note ("Celebratory riverside lunch is no longer offered, so I took it out."), then prices the rest (#168).
 - **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.
 
 ## The talk bar
