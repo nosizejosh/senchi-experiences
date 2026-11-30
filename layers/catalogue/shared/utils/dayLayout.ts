@@ -6,14 +6,17 @@
  * partner confirms theirs, and a schedule's start times win when known.
  *
  * Rules:
- * - A transfer means a day from Accra: pick-up at 07:00, about 90 minutes
+ * - A transfer from Accra means a day from Accra: pick-up at 07:00, about 90 minutes
  *   each way (the brief's Accra–Senchi time), and the drive back no earlier
  *   than 17:00, leaving any spare hour as free time before it.
  * - Experiences and day passes follow each other with 15 minutes between,
  *   starting on the half hour, or at the stop's first scheduled start time
  *   at or after that.
  * - Meals: lunch no earlier than 12:00, dinner (named so) no earlier than 18:30.
- * - Add-ons (a cake, a set-up) sit with the stop before them, at its time, and take no time.
+ * - Dinner (unless the guest moved it) comes after the day's other stops.
+ * - Add-ons (a cake, a set-up) and other transport (to a venue) sit with the
+ *   stop before them, at its time, and take no time.
+ * - A stop laid out after its last scheduled start says so.
  * - A night's stay ends the day: check-in from 14:00, no drive home.
  */
 
@@ -75,20 +78,27 @@ const isDinner = (s: LayoutStop) => /dinner|supper/i.test(`${s.product} ${s.labe
  */
 export function guessKind(product: string, label: string): StopKind | null {
   const text = `${product} ${label}`.toLowerCase()
-  if (/transfer|pick-?up|shuttle|\bdriver?\b/.test(text)) return 'transfer'
-  if (/lunch|dinner|breakfast|brunch|meal|supper/.test(text)) return 'meal'
+  // Order matters: "nights with breakfast" is a stay and "day pass with lunch" a day pass, not meals (#164)
+  if (/transfer|transport|pick-?up|shuttle|\bdriver?\b/.test(text)) return 'transfer'
+  if (/\bnights?\b|\brooms?\b|\bstay\b|\blodge\b|\bflat\b|check-?in/.test(text)) return 'stay_night'
   if (/day[- ]pass/.test(text)) return 'day_pass'
-  if (/\bnight|\bstay\b|\bflat\b|check-?in/.test(text)) return 'stay_night'
+  if (/lunch|dinner|breakfast|brunch|meal|supper/.test(text)) return 'meal'
   return null
 }
+
+/** Only a transfer from Accra shapes the day as pick-up, drive and home (#166) */
+const fromAccra = (s: LayoutStop) => s.kind === 'transfer' && /accra/i.test(`${s.product} ${s.label}`)
 
 export function layoutDay(input: LayoutStop[]): LayoutItem[] {
   const items: LayoutItem[] = []
   if (!input.length) return items
   const stops = input.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) })
-  const transfer = stops.find(s => s.kind === 'transfer')
+  const transfer = stops.find(fromAccra)
   const stay = stops.find(s => s.kind === 'stay_night')
-  const daytime = stops.filter(s => s.kind !== 'transfer' && s.kind !== 'stay_night')
+  // Dinner closes the day unless the guest moved it (#165); other transport sits with the day's stops (#166)
+  const daytime = stops.filter(s => s !== transfer && s.kind !== 'stay_night')
+  const lastly = (s: LayoutStop) => !s.at && s.kind === 'meal' && isDinner(s)
+  daytime.sort((a, b) => Number(lastly(a)) - Number(lastly(b)))
   let cursor = transfer ? PICKUP : 9 * 60
 
   if (transfer) {
@@ -99,8 +109,8 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
 
   let prev: { product: string, label: string, start: number, end: number } | null = null
   for (const s of daytime) {
-    if (s.kind === 'add_on') {
-      items.push({ type: 'stop', product: s.product, label: s.label, kind: 'add_on', start: toClock(prev?.start ?? cursor), end: null })
+    if (s.kind === 'add_on' || s.kind === 'transfer') {
+      items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(prev?.start ?? cursor), end: null })
       continue
     }
     let earliest = upToHalfHour(cursor)
@@ -113,7 +123,7 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
     items.push({
       type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(start), end: toClock(start + minutes),
       pinned: !!s.at,
-      clash: s.at ? clashFor(s, start, cursor, prev, !!transfer) : null,
+      clash: s.at ? clashFor(s, start, cursor, prev, !!transfer) : missedLastStart(s, earliest, scheduled),
       suggested: toClock(earliest)
     })
     prev = { product: s.product, label: s.label, start, end: start + minutes }
@@ -136,7 +146,8 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
     items.push({ type: 'end', label: 'Home in Accra', at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
   }
   else {
-    items.push({ type: 'end', label: 'The end of your day', at: toClock(cursor - BUFFER) })
+    // With only extras (a cake, a set-up), the day ends when they start, not before (#161)
+    items.push({ type: 'end', label: 'The end of your day', at: toClock(prev ? cursor - BUFFER : cursor) })
   }
   return items
 }
@@ -151,6 +162,12 @@ function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: s
   const times = s.startTimes ?? []
   if (times.length && !times.includes(toClock(start))) return `This starts at ${listTimes(times)} only`
   return null
+}
+/** Laid out after its last start time: the day before it runs too long */
+function missedLastStart(s: LayoutStop, earliest: number, scheduled: number | undefined): string | null {
+  const times = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y)
+  if (!times.length || scheduled != null || earliest <= times.at(-1)!) return null
+  return `The last start that day is ${toClock(times.at(-1)!)}; the stops before run past it`
 }
 const listTimes = (t: string[]) => t.length === 1 ? t[0]! : `${t.slice(0, -1).join(', ')} or ${t.at(-1)}`
 
