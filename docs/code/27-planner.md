@@ -27,8 +27,9 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 - **Drag:** hold a stop's grip (the six dots) and drag; each 22 px is half an hour, and the card shows "Drop at 10:00". On release, `moveStop` puts the stop in order by that time and keeps the time as the guest's choice ("Your time"). Transfers, nights and extras have no grip.
 - **Tap a stop:** a sheet with my tip (or the clash), "Move to" my suggested time when the guest chose another, Earlier and Later (half an hour), "Or swap for" published products of the same kind (experiences and day passes count as one), and "Remove from my day".
-- **Tap free time:** a sheet of published products that fit the gap. An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
+- **Tap free time:** a sheet of published products that fit the gap, in length and in hour: each is tried in `layoutDay` first and left out if it would clash (no dinner at 16:00, #160). An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
 - **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
+- **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
 - **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.
 

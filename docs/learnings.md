@@ -112,3 +112,13 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 4. Drive it with `curl`, keeping cookies (`-c`/`-b`): sign in at `/api/auth/sign-in/email` with an `origin` header, then request the pages. Watch the server output for `[unhandled]`.
 5. If the build can't download fonts (no internet), temporarily disable the `@nuxt/fonts` providers in `nuxt.config.ts`, and **never commit that change**.
 6. The smoke test in `.github/workflows/smoke.yml` is the same procedure as a script; copy from it.
+
+## The planner (#111)
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The free-time sheet offered dinner for a 16:00 gap (#160) | It checked only the gap's length, not the hour | Each option is tried in `layoutDay` first and kept only without a clash | Unit test; found while writing the test plan from the code's real outputs |
+| An emptied day still showed "The end of your day 08:45" (#161) | `layoutDay` always added an end row | No rows for no stops | Unit test |
+| A 14:00 cruise brought the group home at 22:30 with no word (#162) | No rule for the end of the day | A note on the end row when home in Accra is after 21:00 | Unit test |
+
+The smoke test can't see client-side layout, so planner rules are covered by unit tests and by the test plan Josh runs (one per pull request with something to try). Writing that plan from the code's own outputs, rather than by hand, is what found these three.
