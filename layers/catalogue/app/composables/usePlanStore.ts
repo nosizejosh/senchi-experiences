@@ -1,0 +1,59 @@
+/**
+ * The guest's plan, saved on the phone (#111, D40): IndexedDB, one record
+ * per occasion, so a plan survives a reload, a closed tab or no signal.
+ * Only what the guest chose (date, group size, stops); never prices, which
+ * always come fresh from the quote engine, and never contact details.
+ * Falls back to memory where IndexedDB isn't available (private modes).
+ */
+export interface SavedPlan {
+  theme: string
+  date: string
+  guests: number
+  /** Product slugs in order; absent = the occasion's own stops */
+  stops?: string[]
+  savedAt: string
+}
+
+const DB = 'senchi-planner'
+const STORE = 'plans'
+const memory = new Map<string, SavedPlan>()
+
+function open(): Promise<IDBDatabase | null> {
+  if (!import.meta.client || !('indexedDB' in window)) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB, 1)
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => resolve(null)
+    }
+    catch {
+      resolve(null)
+    }
+  })
+}
+
+export function usePlanStore() {
+  async function load(theme: string): Promise<SavedPlan | null> {
+    const db = await open()
+    if (!db) return memory.get(theme) ?? null
+    return new Promise((resolve) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(theme)
+      req.onsuccess = () => resolve((req.result as SavedPlan | undefined) ?? null)
+      req.onerror = () => resolve(null)
+    })
+  }
+  async function save(plan: Omit<SavedPlan, 'savedAt'>): Promise<void> {
+    const record: SavedPlan = { ...plan, savedAt: new Date().toISOString() }
+    memory.set(plan.theme, record)
+    const db = await open()
+    if (!db) return
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      tx.objectStore(STORE).put(record, plan.theme)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+    })
+  }
+  return { load, save }
+}
