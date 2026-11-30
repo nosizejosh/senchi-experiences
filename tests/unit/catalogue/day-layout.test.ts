@@ -1,6 +1,6 @@
 /** The day against the sky: suggested times for an occasion's stops (#111, D40) */
 import { describe, expect, it } from 'vitest'
-import { guessKind, layoutDay, toClock, toMinutes, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
+import { guessKind, insertStop, layoutDay, moveStop, nudgeStop, roundUpClock, toClock, toMinutes, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 
 const transfer: LayoutStop = { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: 120 }
 const cruise: LayoutStop = { product: 'dodi-island-cruise', label: 'Island cruise on the Volta', kind: 'experience', durationMinutes: 300 }
@@ -37,6 +37,8 @@ describe('layoutDay', () => {
     const d = layoutDay([{ product: 'celebration-cake', label: 'Celebration cake', kind: 'add_on', durationMinutes: null }, { product: 'simple-setup', label: 'Simple set-up', kind: 'add_on', durationMinutes: null }])
     expect(d.filter(i => i.type === 'stop').map(i => (i as { start: string }).start)).toEqual(['09:00', '09:00'])
     expect(d.at(-1)).toMatchObject({ type: 'end' })
+    const withLunch = layoutDay([transfer, cruise, lunch, { product: 'celebration-cake', label: 'Celebration cake', kind: 'add_on', durationMinutes: null }])
+    expect(withLunch.find(i => i.type === 'stop' && i.product === 'celebration-cake')).toMatchObject({ start: '14:30' })
   })
   it('ends with the night when there is a stay, with no drive home', () => {
     const d = layoutDay([{ product: 'lodge-night-breakfast', label: 'Night with breakfast', kind: 'stay_night', durationMinutes: null }, { product: 'afrikiko-riverside-dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null }, transfer])
@@ -64,3 +66,45 @@ describe('layoutDay', () => {
     expect(day.at(-1)).toMatchObject({ type: 'end', label: 'Home in Accra' })
   })
 })
+
+describe('shaping the day (D40)', () => {
+  const day = [transfer, cruise, lunch]
+  const stopsOf = (d: ReturnType<typeof layoutDay>) => d.filter(i => i.type === 'stop') as Array<Extract<ReturnType<typeof layoutDay>[number], { type: 'stop' }>>
+
+  it('keeps a time the guest chose and shows the free time before it', () => {
+    const d = layoutDay(moveStop(day, 'afrikiko-riverside-lunch', '15:00'))
+    expect(stopsOf(d).find(s => s.product === 'afrikiko-riverside-lunch')).toMatchObject({ start: '15:00', end: '16:15', pinned: true, clash: null, suggested: '14:30' })
+    expect(d.find(i => i.type === 'gap')).toMatchObject({ start: '14:00', minutes: 60, after: 'dodi-island-cruise' })
+  })
+  it('moves a stop before another when dragged earlier than it', () => {
+    const moved = moveStop(day, 'afrikiko-riverside-lunch', '08:00')
+    expect(moved.map(s => s.product)).toEqual(['transfer-accra-return', 'afrikiko-riverside-lunch', 'dodi-island-cruise'])
+    const lunchItem = stopsOf(layoutDay(moved)).find(s => s.product === 'afrikiko-riverside-lunch')
+    expect(lunchItem?.clash).toBe('You arrive at about 08:30')
+    const atArrival = layoutDay(moveStop(day, 'afrikiko-riverside-lunch', '08:30'))
+    expect(stopsOf(atArrival).find(s => s.product === 'afrikiko-riverside-lunch')?.clash).toBe('Lunch is served from 12:00')
+  })
+  it('names a clash with the stop before', () => {
+    const d = layoutDay(moveStop(day, 'afrikiko-riverside-lunch', '13:30'))
+    expect(stopsOf(d).find(s => s.product === 'afrikiko-riverside-lunch')?.clash).toBe('Starts before island cruise on the Volta ends at 14:00')
+  })
+  it('flags lunch too late, and a time off the schedule', () => {
+    const late = layoutDay(moveStop(day, 'afrikiko-riverside-lunch', '17:00'))
+    expect(stopsOf(late).find(s => s.product === 'afrikiko-riverside-lunch')?.clash).toMatch(/until 16:00/)
+    const sched = layoutDay(moveStop([transfer, { ...cruise, startTimes: ['09:00', '14:00'] }], 'dodi-island-cruise', '10:00'))
+    expect(stopsOf(sched)[1]?.clash).toBe('This starts at 09:00 or 14:00 only')
+  })
+  it('nudges by half an hour from where the stop is now', () => {
+    const d = layoutDay(nudgeStop(day, 'afrikiko-riverside-lunch', 30))
+    expect(stopsOf(d).find(s => s.product === 'afrikiko-riverside-lunch')).toMatchObject({ start: '15:00', pinned: true })
+  })
+  it('drops a new stop into a gap after the stop before it', () => {
+    const cake: LayoutStop = { product: 'kayak-hour', label: 'An hour on a kayak', kind: 'experience', durationMinutes: 60 }
+    const added = insertStop(day, { ...cake, at: roundUpClock('15:45') }, 'afrikiko-riverside-lunch')
+    expect(added.map(s => s.product)).toEqual(['transfer-accra-return', 'dodi-island-cruise', 'afrikiko-riverside-lunch', 'kayak-hour'])
+    const d = layoutDay(added)
+    expect(stopsOf(d).at(-1)).toMatchObject({ product: 'kayak-hour', start: '16:00', end: '17:00', clash: null })
+    expect(d.find(i => i.type === 'travel' && i.label.startsWith('Drive back'))).toMatchObject({ start: '17:00' })
+  })
+})
+
