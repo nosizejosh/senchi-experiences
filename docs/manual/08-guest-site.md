@@ -4,7 +4,7 @@
 
 ## What guests see
 
-- **Home** (`/`): "Escaping or celebrating?" Guests tap a card and the page turns to that mood and shows its occasions. Or they type, or say, what they have in mind ("Kojo's 30th by the water") and I suggest up to three occasions. The mic appears only in browsers with speech-to-text and is used only when tapped. Below: every occasion as a postcard in its own colour, one row per mood (Escaping, Celebrating, Family occasions); on phones each row scrolls sideways. Then things to do near Senchi with their prices, and a note that group trips are coming.
+- **Home** (`/`): "Escaping or celebrating?" Guests tap a card and the page turns to that mood and shows its occasions. Or they type, or say, what they have in mind ("Kojo's 30th by the water") and I suggest up to three occasions. The mic appears only in browsers with speech-to-text and is used only when tapped. Below: a row of tabs (Escaping, Celebrating, Work and teams, Family occasions). The tab a guest taps moves to the front and shows its occasions as postcards in their own colours, swiping sideways on phones. Then "Near you" with experiences and their prices, and a note that group trips are coming.
 - **Each occasion** at its own short address, such as `/lake-day-out` or `/funeral-weekend`, drawn in that occasion's look. Every page shows:
   - a postcard with the occasion's name and tagline, then the summary;
   - the day as tickets, one per stop, naming the partner who runs it and its price once the product is published;
