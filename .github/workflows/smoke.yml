@@ -221,8 +221,9 @@ jobs:
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/$pid; [ "$code" = 422 ]; grep -q 'not on file' /tmp/body
           check -b /tmp/cj $H/api/host/senchi/products/$pid; [ "$code" = 200 ]; grep -q '"status":"draft"' /tmp/body
           # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
-          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
-          check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select o.slug, u.email from member m join organization o on o.id = m.organization_id join \"user\" u on u.id = m.user_id"
+          check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
           check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || ! grep -q 'Island cruise' /tmp/body
 
           echo "== security headers"
