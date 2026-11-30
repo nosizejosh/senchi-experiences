@@ -41,5 +41,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [24 GEO and search: sitemap, robots.txt, llms.txt, JSON-LD](code/24-geo-and-search.md)
 - [25 Design system in code: tokens, modes and Nuxt UI](code/25-design-system.md)
 - [26 Quote engine: pricing a day for a group](code/26-quote-engine.md)
+- [27 Planner: the day against the sky](code/27-planner.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
