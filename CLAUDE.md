@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (220 tests across 17 files)
+npm run test:run     # unit tests (242 tests across 18 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -63,7 +63,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 ```
 nuxt.config.ts extends: [
-  layers/themes,         # theme look tokens, re-skinning, /api/themes (docs/code/21)
+  layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
+  layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin next (#28)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
@@ -75,7 +76,7 @@ nuxt.config.ts extends: [
 ]
 ```
 
-New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour.
+New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
 
 ## Payments layer (`layers/payments/`)
 
