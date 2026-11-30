@@ -49,21 +49,11 @@ useSeoMeta({
   description: () => e.value.description || `${e.value.name}, run by ${e.value.partnerName} at Senchi and the Volta.`,
   robots: () => (e.value.draft ? 'noindex, nofollow' : 'index, follow')
 })
+// Never for a draft; the offer only once the pricing engine has set a guest price (#117)
+const site = useGeoSite()
 useHead(() => ({
   titleTemplate: null,
-  script: !e.value.draft && e.value.guestPricePesewas
-    ? [{
-        type: 'application/ld+json',
-        innerHTML: JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'Product',
-          'name': e.value.name,
-          'description': e.value.description ?? undefined,
-          'brand': { '@type': 'Organization', 'name': e.value.partnerName },
-          'offers': { '@type': 'Offer', 'priceCurrency': 'GHS', 'price': (e.value.guestPricePesewas / 100).toFixed(2), 'availability': 'https://schema.org/InStock' }
-        }).replace(/</g, '\\u003c')
-      }]
-    : []
+  script: e.value.draft ? [] : ldScript(experienceLd(site, e.value))
 }))
 </script>
 

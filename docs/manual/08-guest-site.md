@@ -23,6 +23,15 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 `/experiences/<product>` and `/partners/<partner>` appear to guests only once a product is published (catalogue admin, #28). To check a draft, add `?preview=1` to its address while signed in as a sys-admin. You'll see a "Draft preview" banner, and search engines are told to ignore the page.
 
+## Search engines and AI assistants
+
+The site tells Google, ChatGPT, Claude, Perplexity and other AI assistants what we offer, so they can find us and recommend us.
+- **Sitemap and robots.txt.** `/sitemap.xml` lists every occasion page, published experience and partner. `/robots.txt` welcomes search and AI crawlers by name and keeps them out of the back office, checkout, bookings and sign-in.
+- **llms.txt.** `/llms.txt` is a short Markdown summary written for AI assistants, and `/llms-full.txt` carries each occasion's questions and answers and each experience's details.
+- **Structured data.** Every guest page has hidden structured data saying what it is: the agency, the trip, its questions, the experience and its price, the partner.
+
+All of it updates by itself within ten minutes of publishing or unpublishing. Drafts, placeholder partners and net rates never appear. To check what assistants see, open `/llms.txt` in a browser.
+
 ## Your own pages
 
 The back office is at `/admin`. Signing in takes you there, and the guest site footer has a **Staff sign in** link.

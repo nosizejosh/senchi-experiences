@@ -38,5 +38,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [21 Theme skins: tokens, CSS variables, fonts, the themes API](code/21-theme-skins.md)
 - [22 Guest pages: routes, interest sign-up, drafts, booking switch](code/22-guest-pages.md)
 - [23 Catalogue admin: pages, host API, pricing and publishing rules](code/23-catalogue-admin.md)
+- [24 GEO and search: sitemap, robots.txt, llms.txt, JSON-LD](code/24-geo-and-search.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
