@@ -216,14 +216,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           <p class="mt-6 text-base font-semibold">
             {{ reply }}
           </p>
-          <ul v-if="suggestions.length" class="mt-3 grid gap-3">
-            <li v-for="t in suggestions" :key="t.slug">
-              <ThemeScope :slug="t.slug" :tokens="t.tokens" as="div" class="tile">
-                <NuxtLink :to="`/${t.slug}`" class="tile-link">
-                  <span class="font-heading text-lg font-bold">{{ t.name }}</span>
-                  <span v-if="t.tagline" class="mt-1 block text-sm text-theme-muted">{{ t.tagline }}</span>
-                </NuxtLink>
-              </ThemeScope>
+          <ul v-if="suggestions.length" class="rail mt-3">
+            <li v-for="t in suggestions" :key="t.slug" class="rail-item">
+              <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
             </li>
           </ul>
         </template>
@@ -234,15 +229,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       <h2 id="mood-heading" ref="moodHeading" tabindex="-1" class="font-heading text-[2.125rem] font-extrabold leading-[1.06] tracking-[-0.03em] outline-none">
         {{ mood === 'celebrating' ? 'What are we celebrating?' : 'What kind of escape?' }}
       </h2>
-      <ul class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <li v-for="t in inMood(mood)" :key="t.slug">
-          <ThemeScope :slug="t.slug" :tokens="t.tokens" as="div" class="tile h-full">
-            <NuxtLink :to="`/${t.slug}`" class="tile-link h-full">
-              <span class="font-heading text-xl font-bold">{{ t.name }}</span>
-              <span v-if="t.tagline" class="mt-1 block text-sm text-theme-muted">{{ t.tagline }}</span>
-              <span class="mt-4 block text-sm font-bold text-theme-accent">{{ t.status === 'bookable' ? 'See the plan' : 'Coming soon: join the list' }}</span>
-            </NuxtLink>
-          </ThemeScope>
+          <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" tall />
         </li>
       </ul>
       <button type="button" class="mt-5 text-sm font-semibold underline underline-offset-4" @click="mood = null">
@@ -251,31 +240,25 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     </section>
 
     <section v-else id="occasions" class="mx-auto mt-12 max-w-5xl scroll-mt-20 px-4" aria-labelledby="all-heading">
-      <h2 id="all-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
+      <h2 id="all-heading" class="sr-only">
         Every occasion
       </h2>
-      <div v-for="g in groups" :key="g.mood" class="mt-5">
-        <h3 class="text-sm font-semibold text-ds-ink-muted">
+      <div v-for="g in groups" :key="g.mood" class="mt-8 first:mt-0">
+        <h3 class="font-heading text-xl font-bold tracking-[-0.01em]">
           {{ g.title }}
         </h3>
-        <ul class="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <li v-for="t in g.items" :key="t.slug">
-            <ThemeScope :slug="t.slug" :tokens="t.tokens" as="div" class="tile h-full">
-              <NuxtLink :to="`/${t.slug}`" class="tile-link h-full">
-                <span class="font-heading text-lg font-bold">{{ t.name }}</span>
-                <span v-if="t.tagline" class="mt-1 block text-sm text-theme-muted">{{ t.tagline }}</span>
-                <span v-if="t.status === 'interest'" class="mt-3 block text-sm font-semibold text-theme-accent">Coming soon</span>
-              </NuxtLink>
-            </ThemeScope>
+        <ul class="rail mt-3">
+          <li v-for="t in g.items" :key="t.slug" class="rail-item">
+            <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
           </li>
         </ul>
       </div>
     </section>
 
     <section v-if="experiences.length" class="mt-14" aria-labelledby="exp-heading">
-      <div class="mx-auto flex max-w-5xl items-baseline justify-between px-4">
+      <div class="mx-auto flex max-w-5xl flex-col gap-1 px-4 sm:flex-row sm:items-baseline sm:justify-between">
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
-          Experiences at Senchi
+          Things to do near Senchi
         </h2>
         <p v-if="!config.bookingOpen" class="text-sm text-ds-ink-muted">
           Booking opens in {{ config.bookingOpensText }}
@@ -300,6 +283,24 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           </NuxtLink>
         </li>
       </ul>
+    </section>
+
+    <section class="mx-auto mt-12 max-w-5xl px-4" aria-labelledby="friends-heading">
+      <div class="flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl">
+        <div class="flex shrink-0" aria-hidden="true">
+          <span class="size-9 rounded-full border-2 border-ds-ink bg-ds-sun" />
+          <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-hibiscus" />
+          <span class="-ml-2.5 size-9 rounded-full border-2 border-ds-ink bg-ds-lagoon" />
+        </div>
+        <div>
+          <h2 id="friends-heading" class="font-bold">
+            Going with friends?
+          </h2>
+          <p class="mt-0.5 text-sm text-white/80">
+            Soon you'll plan together, vote on the stops, and each pay your own share.
+          </p>
+        </div>
+      </div>
     </section>
 
     <section class="mx-auto mt-14 max-w-5xl px-4 pb-4" aria-labelledby="how-heading">
@@ -357,9 +358,26 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   0%, 100% { box-shadow: 0 0 0 6px rgb(242 179 61 / 0.25), 0 0 0 14px rgb(242 179 61 / 0.10); }
   50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.32), 0 0 0 22px rgb(242 179 61 / 0.14); }
 }
-.tile { border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-bg); }
-.tile-link { display: block; padding: 20px; border-radius: var(--ds-radius-l); }
-.tile-link:hover { background: var(--theme-surface); }
+/* One card per row on phones, the next peeking in; a grid from tablets up */
+.rail {
+  display: flex;
+  gap: 12px;
+  margin: 0 -1rem;
+  padding: 0 1rem 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 1rem;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar { display: none; }
+.rail-item { flex: 0 0 78%; scroll-snap-align: start; }
+@media (min-width: 640px) {
+  .rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
+  .rail-item { flex: none; }
+}
+@media (min-width: 1024px) {
+  .rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .answer, .answer:hover, .answer.is-on { transition: none; transform: none; }
   .orb.is-listening { animation: none; }
