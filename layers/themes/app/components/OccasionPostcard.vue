@@ -1,0 +1,83 @@
+<script setup lang="ts">
+/**
+ * An occasion as a postcard (#149, D36): the occasion's accent as the card,
+ * its accent text colour on top, in the platform's font so the home page
+ * reads as one site. The occasion's full look (fonts, ground) is kept for
+ * its own page. A small motif by mood: water for escaping, confetti for
+ * celebrating, nothing for family occasions; a "Coming soon" card shows its
+ * label instead of the motif so the two never collide on narrow cards.
+ */
+const props = defineProps<{
+  slug: string
+  name: string
+  tagline?: string | null
+  status?: 'bookable' | 'interest'
+  tokens: ThemeTokens
+  /** Taller card for the chosen-mood view */
+  tall?: boolean
+}>()
+
+const mood = computed(() => moodOf(props.slug))
+const style = computed(() => {
+  const t = safeTokens(props.tokens)
+  return { background: t.accent, color: t.accentInk }
+})
+</script>
+
+<template>
+  <NuxtLink :to="`/${slug}`" class="postcard" :class="{ 'is-tall': tall }" :style="style" :data-theme="slug">
+    <svg v-if="mood === 'escaping' && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
+      <circle cx="52" cy="14" r="10" fill="var(--ds-sun)" />
+      <path d="M0 30c9 0 9-5 18-5s9 5 18 5 9-5 18-5 9 5 18 5v14H0z" fill="currentColor" opacity=".35" />
+    </svg>
+    <svg v-else-if="mood === 'celebrating' && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
+      <circle cx="12" cy="12" r="5" fill="var(--ds-sun)" />
+      <rect x="30" y="4" width="9" height="9" rx="2" fill="currentColor" opacity=".55" transform="rotate(20 34 8)" />
+      <circle cx="58" cy="20" r="7" fill="var(--ds-sun)" opacity=".85" />
+      <path d="M16 38l10-8 6 10z" fill="currentColor" opacity=".4" />
+    </svg>
+    <span v-if="status === 'interest'" class="chip">Coming soon</span>
+    <span class="name">{{ name }}</span>
+    <span v-if="tagline" class="tagline">{{ tagline }}</span>
+  </NuxtLink>
+</template>
+
+<style scoped>
+.postcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 11.5rem;
+  padding: 1rem 1.125rem 1.125rem;
+  overflow: hidden;
+  border-radius: var(--ds-radius-xl);
+  font-family: var(--ds-font-sans);
+  text-decoration: none;
+  transition: transform 200ms ease;
+}
+.postcard.is-tall { min-height: 13.5rem; }
+.postcard:hover { transform: translateY(-3px); }
+.motif { position: absolute; right: 14px; top: 14px; }
+.chip {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: var(--ds-radius-pill);
+  background: rgb(255 255 255 / 0.92);
+  color: var(--ds-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.name {
+  margin-top: auto;
+  padding-top: 2.5rem;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.tagline { margin-top: 0.375rem; font-size: 0.875rem; line-height: 1.35; }
+@media (prefers-reduced-motion: reduce) {
+  .postcard, .postcard:hover { transition: none; transform: none; }
+}
+</style>
