@@ -210,10 +210,16 @@ const swaps = computed(() => {
   const k = family(kindOf(s))
   return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
 })
+/** What fits a gap: its length, and its hour (no dinner at 16:00, #160): tried in the layout first, kept only without a clash */
 const fillers = computed(() => {
   const g = pickedGap.value
   if (!g) return []
-  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && !fixed(o.kind) && (o.durationMinutes == null || o.durationMinutes <= g.minutes)).slice(0, 6)
+  return (options.value ?? []).filter((o) => {
+    if (inPlan.value.has(o.slug) || fixed(o.kind) || (o.durationMinutes != null && o.durationMinutes > g.minutes)) return false
+    const trial = layoutDay(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, ...(o.kind === 'add_on' ? {} : { at: roundUpClock(g.start) }) }, g.after))
+    const added = trial.find((i): i is StopItem => i.type === 'stop' && i.product === o.slug)
+    return !!added && !added.clash
+  }).slice(0, 6)
 })
 const tip = computed(() => {
   const s = pickedStop.value
@@ -404,7 +410,10 @@ useHead({ titleTemplate: null })
             </button>
             <template v-else-if="item.type === 'end'">
               <span class="node is-end" aria-hidden="true" />
-              <p class="end">{{ item.label }}</p>
+              <div class="end">
+                <p>{{ item.label }}</p>
+                <p v-if="item.note" class="mt-1 text-sm font-semibold text-ds-danger">{{ item.note }}</p>
+              </div>
             </template>
           </li>
         </ol>
