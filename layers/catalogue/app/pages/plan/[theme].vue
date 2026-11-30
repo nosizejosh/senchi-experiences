@@ -58,6 +58,8 @@ const { data: options } = useFetch<Option[]>('/api/experiences', { server: false
 
 /* The plan: when, how many, and which stops */
 const todayIso = () => new Date().toISOString().slice(0, 10)
+/** The quote engine plans up to 548 days (18 months) ahead (#170) */
+const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
 function nextSaturday(): string {
   const d = new Date(`${todayIso()}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + 3)
@@ -355,7 +357,7 @@ useHead({ titleTemplate: null })
           <label class="stub-field">
             <span class="stub-label">When</span>
             <span class="stub-value">{{ niceDate }}</span>
-            <input v-model="date" type="date" :min="todayIso()" class="stub-date" aria-label="Choose the date">
+            <input v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date">
           </label>
           <div class="stub-field">
             <span class="stub-label">Who</span>
