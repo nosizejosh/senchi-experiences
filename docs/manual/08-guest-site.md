@@ -4,7 +4,7 @@
 
 ## What guests see
 
-- **Home** (`/`): "What are you celebrating or escaping?" with a tile for each occasion.
+- **Home** (`/`): "Escaping or celebrating?" Guests tap a card and the page turns to that mood and shows its occasions. Or they type, or say, what they have in mind ("Kojo's 30th by the water") and I suggest up to three occasions. The mic appears only in browsers with speech-to-text and is used only when tapped. Below: every occasion grouped by mood, then published experiences with their prices.
 - **Each occasion** at its own short address, such as `/lake-day-out` or `/funeral-weekend`, drawn in that occasion's look. Every page shows:
   - the summary;
   - what's arranged, with whether each item is instant or on request;
