@@ -35,20 +35,28 @@ const [{ data: themes }, { data: experiences }] = await Promise.all([
 ])
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
+/*
+ * Occasion groups. The two the answer cards already show (Escaping,
+ * Celebrating) go last, so the tabs lead with the rest (#155).
+ */
 const GROUPS: { mood: Mood, title: string, color: string }[] = [
-  { mood: 'escaping', title: 'Escaping', color: 'var(--ds-lagoon-deep)' },
-  { mood: 'celebrating', title: 'Celebrating', color: 'var(--ds-hibiscus-deep)' },
   { mood: 'work', title: 'Work and teams', color: 'var(--ds-primary)' },
-  { mood: 'family', title: 'Family occasions', color: 'var(--ds-ink)' }
+  { mood: 'family', title: 'Family occasions', color: 'var(--ds-ink)' },
+  { mood: 'escaping', title: 'Escaping', color: 'var(--ds-lagoon-deep)' },
+  { mood: 'celebrating', title: 'Celebrating', color: 'var(--ds-hibiscus-deep)' }
 ]
 const groups = computed(() => GROUPS.map(g => ({ ...g, items: inMood(g.mood) })).filter(g => g.items.length))
 
 /*
- * Occasion tabs (#152): one row of postcards at a time. The tab you pick
- * moves to the front and stays pressed, so on a phone it is always the
- * first thing in view.
+ * One choice drives the cards, the tabs and the page (#152, #155). Picking
+ * a tab or a card does the same thing: its tab moves to the front and shows
+ * pressed, only its postcards show, and for Escaping or Celebrating the
+ * card is selected and the page turns to that mood. Work and family leave
+ * the page plain.
  */
-const active = ref<Mood>('escaping')
+const active = ref<Mood>(GROUPS.find(g => inMood(g.mood).length)?.mood ?? 'work')
+const mood = computed<Choice | null>(() => active.value === 'escaping' || active.value === 'celebrating' ? active.value : null)
+const picked = ref(false)
 const orderedGroups = computed(() => {
   const all = groups.value
   const first = all.find(g => g.mood === active.value)
@@ -56,12 +64,22 @@ const orderedGroups = computed(() => {
 })
 const tablist = ref<{ $el: HTMLElement } | null>(null)
 const tabsSection = ref<HTMLElement | null>(null)
-async function selectTab(m: Mood, focus = true) {
+async function pick(m: Mood, opts: { focusTab?: boolean, reveal?: boolean } = {}) {
   active.value = m
+  picked.value = true
+  asked.value = false
   await nextTick()
-  tablist.value?.$el.scrollTo({ left: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-  if (focus) (tablist.value?.$el.querySelector(`#tab-${m}`) as HTMLElement | null)?.focus({ preventScroll: true })
+  const smooth = prefersReducedMotion() ? 'auto' : 'smooth'
+  tablist.value?.$el.scrollTo({ left: 0, behavior: smooth })
+  if (opts.focusTab) (tablist.value?.$el.querySelector(`#tab-${m}`) as HTMLElement | null)?.focus({ preventScroll: true })
+  // From the cards: bring the postcards into view only if they're mostly off screen
+  if (opts.reveal && tabsSection.value) {
+    const r = tabsSection.value.getBoundingClientRect()
+    if (r.top > window.innerHeight * 0.6) tabsSection.value.scrollIntoView({ behavior: smooth, block: 'start' })
+  }
 }
+const choose = (m: Choice) => pick(m, { reveal: true })
+const selectTab = (m: Mood) => pick(m, { focusTab: true })
 /* Arrow keys move between tabs; Enter or Space picks one (manual activation, so tabs don't jump while you browse) */
 function onTabKey(e: KeyboardEvent) {
   if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return
@@ -70,17 +88,6 @@ function onTabKey(e: KeyboardEvent) {
   const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
   tabs[next]?.focus()
   e.preventDefault()
-}
-
-/* The answer cards: the page turns to the chosen mood and its tab comes to the front */
-const mood = ref<Choice | null>(null)
-async function choose(m: Choice) {
-  mood.value = mood.value === m ? null : m
-  asked.value = false
-  if (mood.value) {
-    await selectTab(m, false)
-    tabsSection.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
-  }
 }
 const prefersReducedMotion = () => import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -104,7 +111,6 @@ const reply = computed(() => {
 })
 function ask() {
   if (!said.value.trim()) return
-  mood.value = null
   asked.value = true
 }
 
@@ -164,7 +170,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 
 <template>
   <div
-    class="transition-colors duration-500 motion-reduce:transition-none"
+    class="transition-colors duration-700 ease-out motion-reduce:transition-none"
     :class="mood === 'celebrating' ? 'bg-ds-surface-tint' : mood === 'escaping' ? 'bg-ds-calm' : ''"
   >
     <section class="mx-auto max-w-5xl px-4 pt-8 sm:pt-14">
@@ -255,9 +261,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </div>
     </section>
 
-    <section id="occasions" ref="tabsSection" class="mx-auto mt-10 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
-      <h2 id="occasions-heading" class="sr-only">
-        Occasions
+    <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
+      <h2 id="occasions-heading" class="px-4 text-sm font-semibold text-ds-ink-muted">
+        Or pick an occasion
       </h2>
       <TransitionGroup
         ref="tablist"
@@ -287,21 +293,23 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           <span class="tab-count">{{ g.items.length }}</span>
         </button>
       </TransitionGroup>
-      <div
-        v-for="g in groups"
-        v-show="active === g.mood"
-        :id="`panel-${g.mood}`"
-        :key="g.mood"
-        role="tabpanel"
-        :aria-labelledby="`tab-${g.mood}`"
-        class="mt-4 px-4"
-      >
-        <ul class="rail">
-          <li v-for="t in g.items" :key="t.slug" class="rail-item">
-            <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
-          </li>
-        </ul>
-      </div>
+      <template v-for="g in groups" :key="g.mood">
+        <Transition name="panel">
+          <div
+            v-show="active === g.mood"
+            :id="`panel-${g.mood}`"
+            role="tabpanel"
+            :aria-labelledby="`tab-${g.mood}`"
+            class="mt-3 px-4"
+          >
+            <ul class="rail">
+              <li v-for="t in g.items" :key="t.slug" class="rail-item">
+                <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
+              </li>
+            </ul>
+          </div>
+        </Transition>
+      </template>
     </section>
 
     <section v-if="experiences.length" class="mt-14" aria-labelledby="exp-heading">
@@ -410,8 +418,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 /* Occasion tabs: pressable buttons; the active one looks pressed in its group's colour */
 .tabs {
   display: flex;
-  gap: 8px;
-  padding: 4px 1rem 6px;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 4px 1rem 8px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -421,27 +430,46 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   flex: none;
   align-items: center;
   gap: 8px;
-  height: 44px;
-  padding: 0 16px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--ds-line);
   border-radius: var(--ds-radius-pill);
   white-space: nowrap;
   font-size: 0.9375rem;
   font-weight: 700;
+  letter-spacing: -0.005em;
   color: var(--ds-ink);
-  background: var(--ds-surface-raised);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(34 34 34 / 0.14), 0 0 0 1px var(--ds-line);
-  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+  background: linear-gradient(180deg, #fff 0%, var(--ds-surface-muted) 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 2px 4px rgb(34 34 34 / 0.08), 0 1px 1px rgb(34 34 34 / 0.06);
+  transition: background 450ms ease, color 450ms ease, box-shadow 450ms ease, border-color 450ms ease, transform 150ms ease;
 }
-.tab:hover { background: var(--ds-surface-muted); }
+.tab:hover { border-color: var(--ds-line-strong); }
+.tab:active { transform: scale(0.97); }
 .tab.is-active {
   color: #fff;
+  border-color: transparent;
   background: var(--tab-color);
-  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35), inset 0 -1px 0 rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.32), inset 0 -1px 0 rgb(255 255 255 / 0.14), 0 1px 0 rgb(255 255 255 / 0.6);
 }
-.tab-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tab-color); }
+.tab-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tab-color); transition: background 450ms ease; }
 .tab.is-active .tab-dot { background: #fff; }
-.tab-count { font-size: 0.75rem; font-weight: 600; opacity: 0.75; }
-.tab-move-move { transition: transform 300ms ease; }
+.tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--ds-radius-pill);
+  background: rgb(34 34 34 / 0.06);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.tab.is-active .tab-count { background: rgb(255 255 255 / 0.2); }
+/* Gentle: tabs glide to their new places; the new row fades up; the old one leaves at once */
+.tab-move-move { transition: transform 550ms cubic-bezier(0.22, 0.61, 0.36, 1); }
+.panel-enter-active { transition: opacity 380ms ease-out, transform 380ms ease-out; }
+.panel-enter-from { opacity: 0; transform: translateY(6px); }
+.panel-leave-active { display: none; }
 
 /* One card per row on phones, the next peeking in; a grid from tablets up */
 .rail {
@@ -464,7 +492,8 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   .rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab, .tab-move-move { transition: none; }
+  .tab, .tab-dot, .tab-move-move, .panel-enter-active { transition: none; }
+  .tab:active { transform: none; }
   .answer, .answer:hover, .answer.is-on { transition: none; transform: none; }
   .orb.is-listening { animation: none; }
 }
