@@ -18,6 +18,9 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
     <h2 class="font-heading text-xl">"Tell me when" sign-ups</h2>
     <p>When you join a list, we keep your name (if you give it), your WhatsApp number or email, which occasion you chose, and when you agreed. We use them only to tell you when that occasion opens, and to send offers if you ticked that box. We do not sell or share them.</p>
 
+    <h2 class="font-heading text-xl">Telling us what you have in mind</h2>
+    <p>What you type in the "Tell me" box on the home page stays in your browser: we use it only to suggest occasions on the page and do not store it. If you tap the mic, your browser turns your speech into text using its own speech service (in Chrome, Google's; in Safari, Apple's), under that company's privacy terms. We receive only the text, and only on your screen.</p>
+
     <h2 class="font-heading text-xl">Bookings</h2>
     <p>When you book, we keep what we need to arrange your trip: your name, contact, party size, dates and requests. We share only what each partner needs (for example, the driver gets your name, number and pick-up point) and partners may keep it for 30 days after your trip. Payments go through Paystack; we never see or keep your card or mobile-money PIN.</p>
 
