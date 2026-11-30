@@ -222,3 +222,11 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** Until `NUXT_PUBLIC_BOOKING_OPEN=true`, all ten theme pages show "Booking opens in February 2027" and the "tell me when" form (consent required, offers separate and unticked), not a booking button. Interest-list themes keep the form after booking opens. The home page `/` is the public guest site for everyone; signing in lands on `/admin` (D30).
 - **Why:** The site can collect leads from WhatsApp ads and search now, three months before guests can pay, without promising anything it can't deliver. The switch opens booking without a code change.
 - **Replaces:** The PRD's assumption that bookable theme pages always show a booking button; it still holds once booking opens.
+
+## 2026-11-30 — D35: How a guest unit price is worked out
+- **Decision:** One function, `guestPricePesewas()` in `layers/catalogue/shared/utils/pricing.ts`, works out every guest unit price; the catalogue admin saves its result, and the slice 2 engine builds on it.
+  - **Net-rate partners:** the net rate plus our markup (15% by default, editable per product), divided by (1 − 0.0195) so that Paystack's 1.95% comes out of the guest price and not our margin, then rounded up to the next whole cedi. For example, GH₵350 net gives GH₵411, and the GH₵1,200 Accra transfer gives GH₵1,408.
+  - **Commission partners:** the partner's own public price, rounded up to the cedi; our commission and the fee come out of the partner's share.
+  - The admin also sees what we keep per unit after the partner and the fee. Guests never see the net rate.
+- **Why:** The TRD says "net cost plus markup … rounded up to the nearest cedi" and "the fee is built into guest prices", but not in what order. Grossing up before rounding is the only order that never loses money on the fee. Paystack's Ghana fee is still 1.95% on cards and mobile money (checked 30 November 2026).
+- **Replaces:** Nothing; makes the TRD's pricing rule exact. If Paystack's fee changes, change `PAYSTACK_FEE_GH` and the TRD together.

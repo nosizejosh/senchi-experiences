@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (242 tests across 18 files)
+npm run test:run     # unit tests (255 tests across 19 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -37,7 +37,7 @@ Never set payment/booking status to "paid"/"confirmed" from frontend code.
 **NEVER open, print or copy any `.env` file or secret.**
 If you need to know which env vars exist, read `.env.example`.
 
-**Amounts come from the server, never the request.** Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
+**Amounts come from the server, never the request.** Guest unit prices come only from `guestPricePesewas()` (D35). Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
 
 **No guest contact details in logs, audit logs or stored webhook payloads.**
 
@@ -64,7 +64,7 @@ If you need to know which env vars exist, read `.env.example`.
 ```
 nuxt.config.ts extends: [
   layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
-  layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin next (#28)
+  layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin, pricing (docs/code/23, D35)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
