@@ -210,7 +210,8 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 | Senchi's own flats, channel manager (Airbnb, Booking.com), founding-guest codes | Phase 2, about three months before opening |
 | In-stay QR ordering, offline host app | Phase 2 |
 | Automatic partner payouts by Paystack split, partner self-service page | Phase 3, after opening |
-| Dynamic pricing, membership, other hosts on the platform, booking by AI agents | Phase 3 |
+| Dynamic pricing, membership, other hosts on the platform | Phase 3 |
+| MCP server for AI agents (D34, #120); full AI concierge with voice and local languages (#61) | Phase 1 |
 | Dollar prices, Twi and Ga, music per theme, native apps | Not planned yet |
 | Displaying reviews on the site | Once there are 10 reviews; collecting them starts in Phase 0 |
 
@@ -275,3 +276,34 @@ Goal: the app is the easiest way for a group to plan a trip together and pay the
 | Team budgets | A company sets a budget or per-person allowance; staff pay any extra themselves; the company gets one receipt | #103 |
 
 Phase 0 groundwork: several payments per booking, each with its payer (#104); shareable plans (#96).
+
+## Experience north star (D33)
+
+Goal: the world's best place to plan and book an experience, starting with occasions at Senchi and the Volta, with rooms as part of the trip. We measure ourselves against Airbnb Experiences and aim to beat it where it is weakest: groups, occasions, local partners and mobile money.
+
+| Principle | What the guest notices | Where it is built |
+| --- | --- | --- |
+| Talk, don't fill in forms | Say or type "a birthday for 8 on the 14th, about GH₵1,000 each" and watch the plan build itself; tap answers for everything else | Conversational planner (#111), concierge (#61) |
+| The occasion sets the mood | Colours, type, photos, motion and wording change with the occasion, from a playful birthday to a quiet funeral weekend | Theme skins (#25), motion and media (#113) |
+| No surprises on price | One total with fees included, shown before anything else; what's due now and when | Pricing engine (slice 2), v2 pages (#112) |
+| Trust you can see | Each operator named with their licence; real reviews after launch; instant or on-request shown on every item | v2 pages (#112) |
+| One place for the trip | Plan, booking, messages, directions, receipts and the group in one page from one link | Trip hub (#114) |
+| Built for groups | Invite, vote, split the bill | Group trips (D31, #98) |
+| Fast on any phone | Under 200 KB of JS on the first page; works on 3G and offline | Quality gates (#115), slow-3G checks (#52) |
+
+Process: concept screens on a Claude Design canvas first (#110); Josh picks a direction; then code. Lighthouse and axe gates in CI keep performance and accessibility from slipping as the design gets richer.
+
+## Agents and AI discovery (D34)
+
+Goal: when someone asks an AI assistant for things to do near Accra or the Volta, the assistant finds us, understands our offers, and can book for them.
+
+| Layer | What it does | When |
+| --- | --- | --- |
+| GEO | JSON-LD (Organization and TravelAgency, TouristTrip, Product or TouristAttraction with Offer, LocalBusiness, FAQPage), `llms.txt` and `llms-full.txt` from published records, AI crawlers allowed, answer-first pages | Phase 0 (#117, sitemap #27) |
+| Open read API | `/api/v1/…` for themes, experiences, partners and availability, with an OpenAPI 3.1 spec linked from `llms.txt` | Slice 2 (#118) |
+| Agent booking | Quote, then a 15-minute hold, then a Paystack link that the human opens and pays, then status by booking code. Idempotent and attributed to the agent | Slice 3 (#119) |
+| MCP server | Tools: search, get, availability, quote, hold and pay link, booking status; listed in the MCP registry | Phase 1 (#120) |
+| Agent payments | ACP, AP2 and UCP once they reach Paystack or Ghana mobile money; until then, payment links | Watch, quarterly (#121) |
+| Measurement | AI-referred visits, API and MCP calls by client, agent-attributed bookings | Slice 5 (#122) |
+
+Rules that never bend for agents: the server computes every price; a human pays or approves every payment; consent is given by the human; agents see only their own booking; rate limits apply.
