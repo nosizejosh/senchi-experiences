@@ -308,6 +308,24 @@ Goal: when someone asks an AI assistant for things to do near Accra or the Volta
 
 Rules that never bend for agents: the server computes every price; a human pays or approves every payment; consent is given by the human; agents see only their own booking; rate limits apply.
 
+## The experience before the experience (D40)
+
+**We sell experiences, so planning one should be an experience too, unmatched anywhere.** From the first question to the plan the group pays for, the site should feel like the trip has already started: playful, warm, easy and shared. Every screen is judged by this. A step that feels like filling in a form fails, however correct it is.
+
+The planner (#111) delivers it with three screens that work as one:
+
+1. **Keep or skip.** Build your own from a deck of stop cards: tap the heart or swipe right to keep, the cross or swipe left to skip, "Tell me more" to turn the card over. Friends keep and skip on the same deck, and what everyone keeps goes into the plan (D31). A plain list of the same stops, by kind, is always one tap away for scanning, keyboards and screen readers.
+2. **The day against the sky.** A boarding pass holds the occasion, date and group. The day runs down a sky from dawn to dusk, with each stop at its hour, the drives between them and free time as an open gap. Kept stops land at sensible times, or the guest starts from an occasion's ready-made plan.
+3. **Shape it.** Hold and drag a stop to move it: it snaps to the partner's times and warns of clashes, with Earlier and Later buttons as the alternative. Tap a stop to swap it or remove it, tap a gap to add from your ideas, or tell me ("move lunch after the cruise").
+
+**Rules:**
+- The total updates with every change, from the quote engine (D39).
+- Unpublished prices say "to confirm"; nothing is invented.
+- The plan saves on the phone and works offline.
+- Motion is gentle and turns off with reduced motion.
+
+Concept boards: C-Swipe, C-Sky and C-Curate on the v2 canvas (https://claude.ai/artifact/5oo6ptpayghAjjMLQGUJJv).
+
 ## Guest design direction (D36)
 
 Josh chose Direction C, "Talk first, made warm", from the v2 concept canvas (#110, https://claude.ai/artifact/5oo6ptpayghAjjMLQGUJJv):

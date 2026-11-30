@@ -80,12 +80,13 @@ Colours, type, spacing and radius come from the design system (D36): `layers/the
 
 New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
 
-## Product direction (D31, D33, D34, D36, D37) — read before any guest-facing or API work
+## Product direction (D31, D33, D34, D36, D37, D40) — read before any guest-facing or API work
 
 - **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. Keep under 200 KB of JS on the first page, accessibility at AA, and the Lighthouse and axe gates green (#115).
 - **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
 - **Groups (D31, epic #98).** Split payment, shared plans, rosters in Phase 1. Don't design anything that assumes one payer or one planner per booking.
 - **Design direction C and the design system (D36).** Build guest screens from the interim design system (https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5): three modes (guest, backoffice, partner), bright colours as fills only, main buttons in `primary` or the occasion's accent. The guide speaks as "I" (a travel buddy), never "we". Adoption in code: #139.
+- **The experience before the experience (D40).** Planning must itself be an experience: no step may feel like a form. The planner (#111) is keep or skip (a deck, with a list for scanning and assistive tech), the day against the sky (a dawn-to-dusk timeline under a boarding pass) and shape it (drag, swap, fill a gap, or say it). Totals always come from the quote engine (D39).
 - **Differentiators (D37, epic #127).** AR, voice in Ghanaian languages, live trips, memories and the rest are phased in the PRD. Camera, location and voice are asked for only when tapped and never required to book; heavy features load only when opened.
 
 ## Payments layer (`layers/payments/`)
