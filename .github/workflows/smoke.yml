@@ -113,8 +113,8 @@ jobs:
 
           echo "== admin has an organisation and lands on its dashboard"
           check -b /tmp/cj $H/api/auth/organization/list; [ "$code" = 200 ]; grep -q '"slug":"82brands"' /tmp/body
-          loc=$(curl -s -o /dev/null -w '%{redirect_url}' -b /tmp/cj $H/)
-          echo "/ redirects to: $loc"; [ "$loc" = "$H/admin/82brands" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' -b /tmp/cj $H/admin)
+          echo "/admin redirects to: $loc"; [ "$loc" = "$H/admin/82brands" ]
           check -b /tmp/cj $H/admin/82brands; [ "$code" = 200 ]
 
           echo "== old back-office addresses redirect under /admin (D30)"
@@ -144,6 +144,27 @@ jobs:
           check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q 'accentInk' /tmp/body
           check $H/api/themes/no-such-theme; [ "$code" = 404 ]
           check -b /tmp/cj $H/admin/82brands/system/themes; [ "$code" = 200 ]
+
+          echo "== guest pages are public and server-rendered (#26)"
+          check $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
+          check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
+          for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
+            check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
+          done
+          check $H/no-such-occasion; [ "$code" = 404 ]
+          check $H/privacy; [ "$code" = 200 ]
+          check $H/robots.txt; grep -q 'Disallow: /admin' /tmp/body
+          echo "== draft products and placeholder partners stay hidden from guests (#26)"
+          check $H/experiences/dodi-island-cruise; [ "$code" = 404 ]
+          check $H/partners/launch-driver; [ "$code" = 404 ]
+          check $H/api/partners/dodi-world; [ "$code" = 404 ]
+          check -b /tmp/cj "$H/api/experiences/dodi-island-cruise?preview=1"; [ "$code" = 200 ]; ! grep -q 'net_rate\|netRate' /tmp/body
+          echo "== interest sign-up: consent required, then stored once (#26)"
+          check -X POST -H 'content-type: application/json' -d '{"theme":"honeymoon","phone":"024 000 0000"}' $H/api/interest; [ "$code" = 400 ]
+          check -X POST -H 'content-type: application/json' -d '{"theme":"no-such","phone":"0240000000","consent":true}' $H/api/interest; [ "$code" = 404 ]
+          check -X POST -H 'content-type: application/json' -d '{"theme":"honeymoon","phone":"024 000 0000","consent":true}' $H/api/interest; [ "$code" = 200 ]
+          check -X POST -H 'content-type: application/json' -d '{"theme":"honeymoon","phone":"+233240000000","consent":true}' $H/api/interest; [ "$code" = 200 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from interest_signup where phone = '+233240000000'"); echo "stored sign-ups for that number: $n"; [ "$n" = 1 ]
 
           echo "== sign-up is by invitation only (D24)"
           check $H/api/platform/signup; [ "$code" = 200 ]; grep -q '"tenantSignup":false' /tmp/body
