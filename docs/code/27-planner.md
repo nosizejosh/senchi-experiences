@@ -37,7 +37,7 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 ## The talk bar
 
-`parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am"; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
+`parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am", and hours in words as speech-to-text may write them, "three pm", "two o'clock", #169; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
 
 ## Privacy and security
 

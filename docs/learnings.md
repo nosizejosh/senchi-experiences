@@ -124,6 +124,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | Romantic weekend: the cruise ran 20:00 to 01:00, after dinner (#165) | The layout followed the stops' stored order (night, dinner, cruise) | Dinner closes the day unless the guest moved it | Same |
 | Funeral weekend: transport to the venue would become a 07:00 Accra pick-up (#166) | Any transfer was treated as one from Accra | Only a transfer from Accra shapes the day; other transport sits with the stops | Same |
 | A saved plan never priced again once a stop the guest added was unpublished (#168) | The quote engine refuses the whole request for a stop that isn't the occasion's own or published | The refusal names the stops (`data.unavailable`); the planner takes them out, says so, and prices the rest | Smoke test (the 400 names the stop); browser check |
+| "Move lunch to three pm" was ignored (#169) | Times were read only as digits; some phones' speech-to-text writes hours as words | One to twelve in words read as an hour with am/pm, o'clock, or after at/to | Unit test |
 | A cruise laid out at 14:30 though its last start is 14:00 | With no start time left, the layout used its own time | The stop says "The last start that day is 14:00; the stops before run past it" | Same |
 
 The smoke test can't see client-side layout, so planner rules are covered by unit tests and by the test plan Josh runs (one per pull request with something to try). Writing that plan from the code's own outputs for every occasion, rather than by hand for one, is what found these.
