@@ -53,6 +53,7 @@ Only these answer without a session, and they return platform content or publish
 - `GET /api/themes` and `GET /api/themes/:slug`;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
 - the guest pages (`docs/code/22-guest-pages.md`).
 
 A new public route must be listed here, return no tenant-private or guest data, and get a smoke check.
