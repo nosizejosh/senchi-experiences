@@ -202,6 +202,7 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 
 | Not in Phase 0 | Comes in |
 | --- | --- |
+| Group trips: shared plans, rosters, split payment by mobile money or card, payment tracker and reminders, team budgets (D31, epic #98) | Phase 1, March to June 2027; groundwork in Phase 0 |
 | AI chat concierge (web and WhatsApp) | Phase 1, March to June 2027 |
 | Gift vouchers, referral and affiliate codes | Phase 1 |
 | Corporate accounts, invoicing, annual rate cards | Phase 1 |
@@ -260,3 +261,17 @@ The build can start now. These items must land before the dates shown, and most 
 | Photos and wording for each theme; Google Business Profile | Growth | 15 February 2027 |
 | Monthly totals into Money OS `hub/experiences` | Finance and Model | From the first month-end after launch |
 | Brand shortlist with domain checks | Site (this chat) | 13 December 2026 |
+
+## Group trips (Phase 1, D31)
+
+Goal: the app is the easiest way for a group to plan a trip together and pay their own shares.
+
+| Part | What the guest gets | Issue |
+| --- | --- | --- |
+| Shared plan | The organiser invites people by link or WhatsApp. Everyone sees the plan and can suggest or vote on options; the organiser decides and submits | #99 |
+| Roster and choices | Who is coming, and each person's add-ons (who joins the cruise, who wants the cake). Prices update on the server as people join or drop out | #100 |
+| Split payment | Equal, by choices, or custom shares. Each person pays their own share by mobile money or card; the booking confirms when the required amount is in before the holds expire; the organiser can cover anyone missing; refunds go back to each payer | #101 |
+| Payment tracker | Who has paid (amounts visible to the organiser by default), WhatsApp reminders before the deadline, a receipt per payer | #102 |
+| Team budgets | A company sets a budget or per-person allowance; staff pay any extra themselves; the company gets one receipt | #103 |
+
+Phase 0 groundwork: several payments per booking, each with its payer (#104); shareable plans (#96).

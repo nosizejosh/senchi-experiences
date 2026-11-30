@@ -48,7 +48,7 @@ async function onSubmitSettings(event: FormSubmitEvent<OrgSchema>): Promise<void
     await $fetch('/api/org/update', { method: 'PATCH', body: event.data })
     toast.add({ title: 'Organization updated', description: 'Your settings have been saved.', icon: 'i-lucide-check', color: 'success' })
     if (event.data.slug !== tenantSlug) {
-      await router.push(`/${event.data.slug}/settings/organizations`)
+      await router.push(`/admin/${event.data.slug}/settings/organizations`)
     } else {
       await refreshCurrentOrg()
     }
@@ -100,7 +100,7 @@ async function setActiveOrg(orgId: string, orgSlug: string): Promise<void> {
     await auth.fetchSession()
     await fetchOrgs()
     await refreshCurrentOrg()
-    await navigateTo(`/${orgSlug}/settings/organizations`)
+    await navigateTo(`/admin/${orgSlug}/settings/organizations`)
   } catch (e) {
     toast.add({ title: (e as Error)?.message ?? 'Failed to switch organization', color: 'error' })
   }
@@ -148,7 +148,7 @@ async function createOrg(): Promise<void> {
     if (newSlug && newId) {
       await auth.organization.setActive({ organizationId: newId })
       await auth.fetchSession()
-      await navigateTo(`/${newSlug}/settings/organizations`)
+      await navigateTo(`/admin/${newSlug}/settings/organizations`)
     }
   } catch (e: any) {
     createError.value = e?.message ?? 'Failed to create organization'
@@ -195,7 +195,7 @@ async function saveEdit(): Promise<void> {
     toast.add({ title: `Organization "${editName.value}" updated.`, color: 'success' })
     editingOrg.value = null
     await fetchOrgs()
-    if (wasActive) await navigateTo(`/${slug}/settings/organizations`)
+    if (wasActive) await navigateTo(`/admin/${slug}/settings/organizations`)
   } catch (e: any) {
     toast.add({ title: e?.message ?? 'Failed to update organization', color: 'error' })
   } finally {

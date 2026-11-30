@@ -53,11 +53,11 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
 }], [{
   label: t('user.profile'),
   icon: 'i-lucide-user',
-  to: `/${tenantSlug.value}/profile`
+  to: `/admin/${tenantSlug.value}/profile`
 }, {
   label: t('user.settings'),
   icon: 'i-lucide-settings',
-  to: `/${tenantSlug.value}/settings`
+  to: `/admin/${tenantSlug.value}/settings`
 }], [{
   label: t('user.theme'),
   icon: 'i-lucide-palette',

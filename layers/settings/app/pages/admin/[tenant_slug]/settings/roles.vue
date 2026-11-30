@@ -205,7 +205,7 @@ function noActions(resource: ResourcePermission, role: string): boolean {
     <!-- Manage Members Link -->
     <p class="text-sm text-muted text-center pb-4">
       To change a member's role, go to
-      <ULink :to="`/${tenantSlug}/settings/members`" class="text-primary font-medium">
+      <ULink :to="`/admin/${tenantSlug}/settings/members`" class="text-primary font-medium">
         Members
       </ULink>.
     </p>

@@ -58,7 +58,7 @@ async function setActiveOrg(orgId: string, orgSlug: string): Promise<void> {
     await auth.organization.setActive({ organizationId: orgId })
     await auth.fetchSession()
     await fetchOrgs()
-    await navigateTo(`/${orgSlug}`)
+    await navigateTo(`/admin/${orgSlug}`)
   } catch {
     // silently fail — org list will still reflect current state
   }
@@ -87,7 +87,7 @@ const items = computed<DropdownMenuItem[][]>(() => {
       ? [{
           label: 'New host or partner',
           icon: 'i-lucide-building-2',
-          onSelect: () => navigateTo(`/${currentSlug}/system/organizations`)
+          onSelect: () => navigateTo(`/admin/${currentSlug}/system/organizations`)
         }]
       : [])
   ]

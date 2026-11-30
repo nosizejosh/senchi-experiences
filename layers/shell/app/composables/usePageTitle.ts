@@ -28,7 +28,8 @@ export function usePageTitle() {
   const route = useRoute()
   const { profile } = useOrgProfile()
   const title = computed(() => {
-    const parts = route.path.split('/').filter(Boolean).slice(1) // drop the organisation slug
+    const segments = route.path.split('/').filter(Boolean)
+    const parts = segments[0] === 'admin' ? segments.slice(2) : segments.slice(1) // drop /admin/<org> (D30)
     const last = parts.at(-1)
     const page = last ? (LABELS[last] ?? last.replace(/-/g, ' ').replace(/^\w/, c => c.toUpperCase())) : 'Home'
     const org = profile.value?.name

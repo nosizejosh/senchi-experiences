@@ -40,7 +40,7 @@ No prices: they come from the pricing engine (slice 2). Nothing tenant-owned or 
 
 ## System → Themes
 
-`/82brands/system/themes` (sys-admins only) draws every theme with its own tokens, with the contrast of text, muted text and button labels. Use it to check a look before guest pages use it (`docs/manual/07-themes.md`).
+`/admin/82brands/system/themes` (sys-admins only) draws every theme with its own tokens, with the contrast of text, muted text and button labels. Use it to check a look before guest pages use it (`docs/manual/07-themes.md`).
 
 ## Tests
 

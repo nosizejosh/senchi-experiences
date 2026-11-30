@@ -11,11 +11,11 @@ const tenantSlug = route.params.tenant_slug
 const items = computed(() => [[{
   label: t('home.newMail'),
   icon: 'i-lucide-send',
-  to: `/${tenantSlug}/inbox`
+  to: `/admin/${tenantSlug}/inbox`
 }, {
   label: t('home.newCustomer'),
   icon: 'i-lucide-user-plus',
-  to: `/${tenantSlug}/customers`
+  to: `/admin/${tenantSlug}/customers`
 }]] satisfies DropdownMenuItem[][])
 
 const range = shallowRef<Range>({

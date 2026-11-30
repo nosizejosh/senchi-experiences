@@ -326,7 +326,7 @@ app root → orchestrates all layers
 - Types used by features
 
 **Feature Layers** provide:
-- Pages under `pages/[tenant_slug]/`
+- Pages under `pages/admin/[tenant_slug]/`
 - Feature-specific components
 - Extend shell (which extends shared)
 

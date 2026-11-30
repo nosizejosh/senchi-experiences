@@ -9,10 +9,10 @@ const _useDashboard = () => {
   const tenantSlug = computed(() => route.params.tenant_slug || 'tenant_slug')
 
   defineShortcuts({
-    'g-h': () => router.push(`/${tenantSlug.value}`),
-    'g-i': () => router.push(`/${tenantSlug.value}/inbox`),
-    'g-c': () => router.push(`/${tenantSlug.value}/customers`),
-    'g-s': () => router.push(`/${tenantSlug.value}/settings`),
+    'g-h': () => router.push(`/admin/${tenantSlug.value}`),
+    'g-i': () => router.push(`/admin/${tenantSlug.value}/inbox`),
+    'g-c': () => router.push(`/admin/${tenantSlug.value}/customers`),
+    'g-s': () => router.push(`/admin/${tenantSlug.value}/settings`),
     'n': () => isNotificationsSlideoverOpen.value = !isNotificationsSlideoverOpen.value
   })
 

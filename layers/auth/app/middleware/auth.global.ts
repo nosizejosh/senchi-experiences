@@ -72,7 +72,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       // Redirect to user's organization instead of '/'
       const orgSlug = await getUserOrgSlug()
       if (orgSlug) {
-        return navigateTo(localePath(`/${orgSlug}`))
+        return navigateTo(localePath(`/admin/${orgSlug}`))
       }
       return navigateTo(localePath(redirectUserTo))
     }
@@ -95,7 +95,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path === localePath('/') || to.path === '/') {
     const orgSlug = await getUserOrgSlug()
     if (orgSlug) {
-      return navigateTo(localePath(`/${orgSlug}`))
+      return navigateTo(localePath(`/admin/${orgSlug}`))
     }
   }
 
@@ -116,19 +116,20 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const current = orgs.find(org => org.slug === tenantSlug)
     if (!current) {
       const userOrgSlug = orgs[0]?.slug
-      return navigateTo(localePath(userOrgSlug ? `/${userOrgSlug}` : '/'))
+      return navigateTo(localePath(userOrgSlug ? `/admin/${userOrgSlug}` : '/'))
     }
 
     // System pages: platform organisation and sys-admins only (D27). The server
     // enforces this on full page loads; this covers in-app navigation.
-    if (to.path.split('/')[2] === 'system') {
+    // /admin/<org>/system (D30)
+    if (to.path.split('/')[3] === 'system') {
       const { user } = useAuth()
       if ((user.value as any)?.role !== 'sys-admin') {
         return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
       }
       const info = await $fetch<{ platformSlug: string | null }>('/api/platform/signup').catch(() => null)
       if (info?.platformSlug && info.platformSlug !== tenantSlug) {
-        return navigateTo(to.fullPath.replace(`/${tenantSlug}/`, `/${info.platformSlug}/`))
+        return navigateTo(to.fullPath.replace(`/admin/${tenantSlug}/`, `/admin/${info.platformSlug}/`))
       }
     }
 

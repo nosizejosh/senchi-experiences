@@ -22,14 +22,14 @@ const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.home'),
   icon: 'i-lucide-house',
-  to: `/${tenantSlug.value}`,
+  to: `/admin/${tenantSlug.value}`,
   onSelect: () => {
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
-  to: `/${tenantSlug.value}/inbox`,
+  to: `/admin/${tenantSlug.value}/inbox`,
   badge: '4',
   onSelect: () => {
     open.value = false
@@ -37,20 +37,20 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
 }, {
   label: t('nav.customers'),
   icon: 'i-lucide-users',
-  to: `/${tenantSlug.value}/customers`,
+  to: `/admin/${tenantSlug.value}/customers`,
   onSelect: () => {
     open.value = false
   }
 }] : []), {
   label: t('nav.settings'),
-  to: `/${tenantSlug.value}/settings`,
+  to: `/admin/${tenantSlug.value}/settings`,
   icon: 'i-lucide-settings',
   defaultOpen: true,
   type: 'trigger',
   children: [{
     label: t('settings.profile'),
     icon: 'i-lucide-user',
-    to: `/${tenantSlug.value}/settings`,
+    to: `/admin/${tenantSlug.value}/settings`,
     exact: true,
     onSelect: () => {
       open.value = false
@@ -58,28 +58,28 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   }, {
     label: t('settings.members'),
     icon: 'i-lucide-users',
-    to: `/${tenantSlug.value}/settings/members`,
+    to: `/admin/${tenantSlug.value}/settings/members`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.organizations'),
     icon: 'i-lucide-building-2',
-    to: `/${tenantSlug.value}/settings/organizations`,
+    to: `/admin/${tenantSlug.value}/settings/organizations`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.notifications'),
     icon: 'i-lucide-bell',
-    to: `/${tenantSlug.value}/settings/notifications`,
+    to: `/admin/${tenantSlug.value}/settings/notifications`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.roles'),
     icon: 'i-lucide-shield-check',
-    to: `/${tenantSlug.value}/settings/roles`,
+    to: `/admin/${tenantSlug.value}/settings/roles`,
     onSelect: () => {
       open.value = false
     }
@@ -87,33 +87,33 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
 },
   ...(canViewSystem.value ? [{
     label: t('system.title'),
-    to: `/${tenantSlug.value}/system`,
+    to: `/admin/${tenantSlug.value}/system`,
     icon: 'i-lucide-server',
     type: 'trigger' as const,
     children: [{
       label: t('system.auditLog'),
-      to: `/${tenantSlug.value}/system`,
+      to: `/admin/${tenantSlug.value}/system`,
       exact: true,
       onSelect: () => { open.value = false }
     }, {
       label: t('system.dbStats'),
-      to: `/${tenantSlug.value}/system/db-stats`,
+      to: `/admin/${tenantSlug.value}/system/db-stats`,
       onSelect: () => { open.value = false }
     }, {
       label: t('system.users'),
-      to: `/${tenantSlug.value}/system/users`,
+      to: `/admin/${tenantSlug.value}/system/users`,
       onSelect: () => { open.value = false }
     }, {
       label: 'Organisations',
-      to: `/${tenantSlug.value}/system/organizations`,
+      to: `/admin/${tenantSlug.value}/system/organizations`,
       onSelect: () => { open.value = false }
     }, {
       label: 'Payments',
-      to: `/${tenantSlug.value}/system/payments`,
+      to: `/admin/${tenantSlug.value}/system/payments`,
       onSelect: () => { open.value = false }
     }, {
       label: 'Themes',
-      to: `/${tenantSlug.value}/system/themes`,
+      to: `/admin/${tenantSlug.value}/system/themes`,
       onSelect: () => { open.value = false }
     }]
   }] : [])

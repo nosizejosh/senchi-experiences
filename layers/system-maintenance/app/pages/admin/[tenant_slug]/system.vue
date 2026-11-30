@@ -11,43 +11,43 @@ const { user } = useAuth()
 // Guard: only system admins (user.role = 'sys-admin') may access System Maintenance
 onMounted(() => {
   if ((user.value as any)?.role !== 'sys-admin') {
-    navigateTo(`/${tenantSlug}`)
+    navigateTo(`/admin/${tenantSlug}`)
   }
 })
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('system.auditLog'),
   icon: 'i-lucide-scroll-text',
-  to: `/${tenantSlug}/system`,
+  to: `/admin/${tenantSlug}/system`,
   exact: true
 }, {
   label: t('system.dbStats'),
   icon: 'i-lucide-database',
-  to: `/${tenantSlug}/system/db-stats`
+  to: `/admin/${tenantSlug}/system/db-stats`
 }, {
   label: t('system.users'),
   icon: 'i-lucide-users',
-  to: `/${tenantSlug}/system/users`
+  to: `/admin/${tenantSlug}/system/users`
 }, {
   label: 'Organisations',
   icon: 'i-lucide-building-2',
-  to: `/${tenantSlug}/system/organizations`
+  to: `/admin/${tenantSlug}/system/organizations`
 }, {
   label: 'Payments',
   icon: 'i-lucide-credit-card',
-  to: `/${tenantSlug}/system/payments`
+  to: `/admin/${tenantSlug}/system/payments`
 }, {
   label: 'Themes',
   icon: 'i-lucide-palette',
-  to: `/${tenantSlug}/system/themes`
+  to: `/admin/${tenantSlug}/system/themes`
 }, {
   label: t('system.accessControl'),
   icon: 'i-lucide-shield-check',
-  to: `/${tenantSlug}/system/access-control`
+  to: `/admin/${tenantSlug}/system/access-control`
 }, {
   label: t('system.migration'),
   icon: 'i-lucide-database-backup',
-  to: `/${tenantSlug}/system/migration`
+  to: `/admin/${tenantSlug}/system/migration`
 }]])
 </script>
 

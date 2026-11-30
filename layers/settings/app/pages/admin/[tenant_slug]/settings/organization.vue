@@ -60,7 +60,7 @@ async function onSubmit(event: FormSubmitEvent<OrgSchema>) {
     
     // If slug changed, redirect to new URL
     if (event.data.slug !== tenantSlug) {
-      await router.push(`/${event.data.slug}/settings/organization`)
+      await router.push(`/admin/${event.data.slug}/settings/organization`)
     } else {
       refreshOrg()
     }

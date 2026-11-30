@@ -152,7 +152,7 @@ The guest side is a server-rendered Nuxt site that installs as a PWA. Themes cha
 | `/experiences/[product]`, `/partners/[partner]` | Server-rendered, cached | One clean page per thing; schema.org offers |
 | `/plan/[theme]` | Client app shell, works offline | Guided form and itinerary |
 | `/checkout`, `/booking/[code]` | Server-rendered, never cached | Status comes from the server |
-| `/admin/**` | Client app behind login | Not indexed |
+| `/admin/<org>/**` | Client app behind login (D30); old `/<org>/…` addresses redirect here | Not indexed |
 
 **Offline and weak signal.** The Vite PWA module precaches the app shell, theme CSS and fonts. The catalogue (themes, products, next 60 days of slot summaries) is one compressed JSON file cached with stale-while-revalidate and refreshed daily. The itinerary and guided-form answers are saved to IndexedDB on every change. Submissions queue while offline and send when the signal returns, carrying their idempotency key. Chat is not in Phase 0, so nothing on the guest side needs a live connection except checkout.
 
@@ -171,7 +171,7 @@ Only admins have accounts. Guests reach their booking through signed links and o
 | Level | Where it lives | Values | Checked by | Opens |
 | --- | --- | --- | --- | --- |
 | Platform | `user.role` (Better-Auth admin plugin) | `sys-admin` or `user` | `isSystemAdmin()`, `requireSysAdmin()` | System pages, `/api/admin/*`, payment test console, creating organisations |
-| Tenant | `member.role` per organisation (organization plugin) | `owner`, `admin`, `member` (the PRD's "helper" is `member`) | `requirePermission()`, `permissions.ts`, RLS helpers `rls.is_org_member/admin/owner` | That organisation's dashboard at `/<slug>` and its rows |
+| Tenant | `member.role` per organisation (organization plugin) | `owner`, `admin`, `member` (the PRD's "helper" is `member`) | `requirePermission()`, `permissions.ts`, RLS helpers `rls.is_org_member/admin/owner` | That organisation's dashboard at `/admin/<slug>` and its rows |
 
 Organisations carry kind flags: `is_platform` (82Brands; created by the bootstrap), `is_host` and `is_partner`; `partnership` links a host to each partner it buys from. Every tenant-owned table gets `organization_id` with RLS policies on membership. The server's admin connection is used only for platform and webhook work. The route middleware refuses a tenant slug the user isn't a member of; platform staff reach a tenant's view by impersonation, which is logged. Sign-up needs a pending invitation unless `NUXT_TENANT_SIGNUP_ENABLED=true`, and only sys-admins create organisations; the rule sits in Better-Auth's user-create hook, so it covers every sign-in method.
 
@@ -308,7 +308,7 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Integration | Vitest with a Postgres service container | Holds under concurrent requests (50 parallel holds on a 10-seat slot never oversell), idempotent submit, webhook signature and duplicate delivery, late payment after hold expiry, refund flow |
 | End to end | Playwright on a mobile profile | One booking per mode (instant, on request, quote) against Paystack test mode; build an itinerary in airplane mode, then submit when back online |
 | Performance | Playwright on slow 3G plus a bundle-size check | First theme page usable within the 200 KB budget |
-| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
+| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/admin/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
 A pull-request template asks: "Decision logged in `docs/decisions.md`?" and "Which PRD or TRD section does this change?". `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.

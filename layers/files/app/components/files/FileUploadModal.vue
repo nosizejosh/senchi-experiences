@@ -1,4 +1,4 @@
-<i18n src="../../pages/[tenant_slug]/files/i18n.json"></i18n>
+<i18n src="../../pages/admin/[tenant_slug]/files/i18n.json"></i18n>
 
 <script setup lang="ts">
 const emit = defineEmits<{
