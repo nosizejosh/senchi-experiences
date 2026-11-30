@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (184 tests across 16 files)
+npm run test:run     # unit tests (220 tests across 17 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -63,6 +63,7 @@ If you need to know which env vars exist, read `.env.example`.
 
 ```
 nuxt.config.ts extends: [
+  layers/themes,         # theme look tokens, re-skinning, /api/themes (docs/code/21)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
@@ -74,7 +75,7 @@ nuxt.config.ts extends: [
 ]
 ```
 
-New domain layers (Steps 6+): `themes`, `catalogue`, `booking`, `messaging`, `seo`.
+New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour.
 
 ## Payments layer (`layers/payments/`)
 

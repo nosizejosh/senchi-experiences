@@ -111,6 +111,10 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       label: 'Payments',
       to: `/${tenantSlug.value}/system/payments`,
       onSelect: () => { open.value = false }
+    }, {
+      label: 'Themes',
+      to: `/${tenantSlug.value}/system/themes`,
+      onSelect: () => { open.value = false }
     }]
   }] : [])
 ], [{
