@@ -292,3 +292,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Limits:** dates from today to 18 months ahead, 1 to 200 guests, nights 1 to 30. Nothing is held or booked by a quote.
 - **Why:** The planner needs real totals as the guest talks. Partners haven't given seat counts, room sizes or schedules yet (the seeds have none), so the engine must be honest about what it doesn't know rather than invent capacity. Booked counts against capacity come with bookings in slice 3.
 - **Replaces:** The open "pricing and policy engine" and "schedule rules to slots" items in slice 2 of `docs/build-plan.md`, for quoting. Holds and booked capacity follow in slice 3.
+
+## 2026-11-30 — D40: The experience before the experience; the planner is keep-or-skip, the day against the sky, and shape it
+- **Decision:** Product principle: *we deliver the experience before the experience.* Planning on the site must itself be an experience, unmatched anywhere (PRD, "The experience before the experience"). The planner (#111) is built as three screens that work as one:
+  - **Keep or skip:** a deck to build your own, made for groups, with a plain list one tap away.
+  - **The day against the sky:** the plan as a timeline from dawn to dusk under a boarding pass, also the starting point for an occasion's ready-made plan.
+  - **Shape it:** drag to move with snapping and clash warnings, tap to swap or remove, tap a gap to add, or say it.
+
+  Build order: the sky plan on the quote engine (D39) first, then shaping, then keep or skip (solo first, shared decks with group trips, D31), with the list throughout.
+- **Why:** Josh (30 November) chose these over the first planner drafts, which lacked innovation: "we are selling experience so we should give them an experience even in the app that is unmatched anywhere."
+- **Replaces:** The "one question at a time as a conversation with a live itinerary card" wording in #111 and the first planner drafts (C-Planner, C-Build). C-Build stays as the list view. The talk bar and voice stay in every screen.
