@@ -163,6 +163,10 @@ jobs:
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; ! grep -qi 'net rate\|netRate' /tmp/body
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
+          echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
+          check $H/lake-day-out; grep -q 'Your day' /tmp/body; ! grep -q 'Dodi World' /tmp/body
+          check $H/api/themes/lake-day-out; ! grep -q '"partnerName":"Dodi World"' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          check $H/funeral-weekend; grep -q 'What I arrange' /tmp/body; grep -q 'is-quiet' /tmp/body
           echo "== draft products and placeholder partners stay hidden from guests (#26)"
           check $H/experiences/dodi-island-cruise; [ "$code" = 404 ]
           check $H/partners/launch-driver; [ "$code" = 404 ]
