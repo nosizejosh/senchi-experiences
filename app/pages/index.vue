@@ -35,22 +35,51 @@ const [{ data: themes }, { data: experiences }] = await Promise.all([
 ])
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
-const groups = computed(() => [
-  { mood: 'escaping' as const, title: 'Escaping', items: inMood('escaping') },
-  { mood: 'celebrating' as const, title: 'Celebrating', items: inMood('celebrating') },
-  { mood: 'family' as const, title: 'Family occasions', items: inMood('family') }
-].filter(g => g.items.length))
+const GROUPS: { mood: Mood, title: string, color: string }[] = [
+  { mood: 'escaping', title: 'Escaping', color: 'var(--ds-lagoon-deep)' },
+  { mood: 'celebrating', title: 'Celebrating', color: 'var(--ds-hibiscus-deep)' },
+  { mood: 'work', title: 'Work and teams', color: 'var(--ds-primary)' },
+  { mood: 'family', title: 'Family occasions', color: 'var(--ds-ink)' }
+]
+const groups = computed(() => GROUPS.map(g => ({ ...g, items: inMood(g.mood) })).filter(g => g.items.length))
 
-/* The answer cards: the page turns to the chosen mood */
+/*
+ * Occasion tabs (#152): one row of postcards at a time. The tab you pick
+ * moves to the front and stays pressed, so on a phone it is always the
+ * first thing in view.
+ */
+const active = ref<Mood>('escaping')
+const orderedGroups = computed(() => {
+  const all = groups.value
+  const first = all.find(g => g.mood === active.value)
+  return first ? [first, ...all.filter(g => g !== first)] : all
+})
+const tablist = ref<{ $el: HTMLElement } | null>(null)
+const tabsSection = ref<HTMLElement | null>(null)
+async function selectTab(m: Mood, focus = true) {
+  active.value = m
+  await nextTick()
+  tablist.value?.$el.scrollTo({ left: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  if (focus) (tablist.value?.$el.querySelector(`#tab-${m}`) as HTMLElement | null)?.focus({ preventScroll: true })
+}
+/* Arrow keys move between tabs; Enter or Space picks one (manual activation, so tabs don't jump while you browse) */
+function onTabKey(e: KeyboardEvent) {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return
+  const tabs = Array.from(tablist.value?.$el.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])
+  const i = tabs.indexOf(document.activeElement as HTMLElement)
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+  tabs[next]?.focus()
+  e.preventDefault()
+}
+
+/* The answer cards: the page turns to the chosen mood and its tab comes to the front */
 const mood = ref<Choice | null>(null)
-const moodHeading = ref<HTMLElement | null>(null)
 async function choose(m: Choice) {
   mood.value = mood.value === m ? null : m
   asked.value = false
   if (mood.value) {
-    await nextTick()
-    moodHeading.value?.focus({ preventScroll: true })
-    moodHeading.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+    await selectTab(m, false)
+    tabsSection.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
   }
 }
 const prefersReducedMotion = () => import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -70,6 +99,7 @@ const reply = computed(() => {
   if (!first) return 'I\'m not sure yet. Tap escaping or celebrating, or tell me who\'s coming and what for.'
   const m = moodOf(first.slug)
   if (m === 'family') return 'I can help with that. Here\'s where I\'d start:'
+  if (m === 'work') return 'Sounds like a work trip. Here\'s where I\'d start:'
   return m === 'celebrating' ? 'Sounds like a celebration. Here\'s where I\'d start:' : 'Sounds like a proper break. Here\'s where I\'d start:'
 })
 function ask() {
@@ -225,29 +255,48 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </div>
     </section>
 
-    <section v-if="mood" class="mx-auto mt-10 max-w-5xl scroll-mt-20 px-4" aria-labelledby="mood-heading">
-      <h2 id="mood-heading" ref="moodHeading" tabindex="-1" class="font-heading text-[2.125rem] font-extrabold leading-[1.06] tracking-[-0.03em] outline-none">
-        {{ mood === 'celebrating' ? 'What are we celebrating?' : 'What kind of escape?' }}
+    <section id="occasions" ref="tabsSection" class="mx-auto mt-10 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
+      <h2 id="occasions-heading" class="sr-only">
+        Occasions
       </h2>
-      <ul class="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <li v-for="t in inMood(mood)" :key="t.slug">
-          <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" tall />
-        </li>
-      </ul>
-      <button type="button" class="mt-5 text-sm font-semibold underline underline-offset-4" @click="mood = null">
-        Show every occasion
-      </button>
-    </section>
-
-    <section v-else id="occasions" class="mx-auto mt-12 max-w-5xl scroll-mt-20 px-4" aria-labelledby="all-heading">
-      <h2 id="all-heading" class="sr-only">
-        Every occasion
-      </h2>
-      <div v-for="g in groups" :key="g.mood" class="mt-8 first:mt-0">
-        <h3 class="font-heading text-xl font-bold tracking-[-0.01em]">
+      <TransitionGroup
+        ref="tablist"
+        tag="div"
+        name="tab-move"
+        role="tablist"
+        aria-label="Kinds of occasion"
+        class="tabs"
+        @keydown="onTabKey"
+      >
+        <button
+          v-for="g in orderedGroups"
+          :id="`tab-${g.mood}`"
+          :key="g.mood"
+          type="button"
+          role="tab"
+          class="tab"
+          :class="{ 'is-active': active === g.mood }"
+          :style="{ '--tab-color': g.color }"
+          :aria-selected="active === g.mood"
+          :aria-controls="`panel-${g.mood}`"
+          :tabindex="active === g.mood ? 0 : -1"
+          @click="selectTab(g.mood)"
+        >
+          <span class="tab-dot" aria-hidden="true" />
           {{ g.title }}
-        </h3>
-        <ul class="rail mt-3">
+          <span class="tab-count">{{ g.items.length }}</span>
+        </button>
+      </TransitionGroup>
+      <div
+        v-for="g in groups"
+        v-show="active === g.mood"
+        :id="`panel-${g.mood}`"
+        :key="g.mood"
+        role="tabpanel"
+        :aria-labelledby="`tab-${g.mood}`"
+        class="mt-4 px-4"
+      >
+        <ul class="rail">
           <li v-for="t in g.items" :key="t.slug" class="rail-item">
             <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
           </li>
@@ -258,7 +307,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     <section v-if="experiences.length" class="mt-14" aria-labelledby="exp-heading">
       <div class="mx-auto flex max-w-5xl flex-col gap-1 px-4 sm:flex-row sm:items-baseline sm:justify-between">
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
-          Things to do near Senchi
+          Near you
         </h2>
         <p v-if="!config.bookingOpen" class="text-sm text-ds-ink-muted">
           Booking opens in {{ config.bookingOpensText }}
@@ -358,6 +407,42 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   0%, 100% { box-shadow: 0 0 0 6px rgb(242 179 61 / 0.25), 0 0 0 14px rgb(242 179 61 / 0.10); }
   50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.32), 0 0 0 22px rgb(242 179 61 / 0.14); }
 }
+/* Occasion tabs: pressable buttons; the active one looks pressed in its group's colour */
+.tabs {
+  display: flex;
+  gap: 8px;
+  padding: 4px 1rem 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--ds-radius-pill);
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ds-ink);
+  background: var(--ds-surface-raised);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(34 34 34 / 0.14), 0 0 0 1px var(--ds-line);
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+}
+.tab:hover { background: var(--ds-surface-muted); }
+.tab.is-active {
+  color: #fff;
+  background: var(--tab-color);
+  box-shadow: inset 0 3px 6px rgb(0 0 0 / 0.35), inset 0 -1px 0 rgb(255 255 255 / 0.12);
+}
+.tab-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tab-color); }
+.tab.is-active .tab-dot { background: #fff; }
+.tab-count { font-size: 0.75rem; font-weight: 600; opacity: 0.75; }
+.tab-move-move { transition: transform 300ms ease; }
+
 /* One card per row on phones, the next peeking in; a grid from tablets up */
 .rail {
   display: flex;
@@ -379,6 +464,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   .rail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .tab, .tab-move-move { transition: none; }
   .answer, .answer:hover, .answer.is-on { transition: none; transform: none; }
   .orb.is-listening { animation: none; }
 }
