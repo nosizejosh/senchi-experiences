@@ -279,3 +279,16 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** The guest brand is the platform's, on every page, for every host, by default. A host can pay a little extra to show its own brand on its own storefront pages: logo, accent, heading font and radius on its catalogue and the occasion pages it sells. This is a per-host setting, off by default, that a sys-admin switches on (#142, Phase 2). The platform stays the seller of record on checkout, receipts, emails and payment pages, and keeps a small "Booked through" mark. Occasion themes still apply on top, within the rules in the design system's Surfaces section.
 - **Why:** Josh (30 November): "the platform but make this a configuration which we can turn on for revenue by making tenants pay a little extra to show their brand." One brand builds trust and recognition across hosts, which matters for an unknown name selling to guests and agents. White-label branding is a familiar paid extra for marketplaces and storefront platforms, and 82Brands is the seller of record anyway (D24). The price of the add-on is a business decision, made when it is built.
 - **Replaces:** The open question "brand architecture" in the design system and PRD. Until #142, any host overrides in `themeSkin` are platform-set occasion themes only.
+
+## 2026-11-30 — D39: How the quote engine counts units, checks dates and takes deposits
+- **Decision:** The planner (#111) prices an occasion's day with one engine, `quoteDay()` (`layers/catalogue/shared/utils/quote.ts`), served by the public `POST /api/plan/quote`. The request says only which occasion, the date, the number of guests and (for stays) nights. Every amount, seat count, schedule and deposit comes from the database.
+  - **Per person:** one unit per guest, at least the product's minimum.
+  - **Group:** one price per group of up to `maxGuests` (one group when there is no maximum).
+  - **Car:** one per car of `maxGuests` seats.
+  - **Night:** rooms of `maxGuests` guests × nights.
+  - **No guessing:** a car or night with no seat or room size, and any stop without a guest price, shows "to confirm" rather than a guessed figure. A stop whose product isn't published shows no units or price.
+  - **Totals:** a total, a per-person share and a deposit (the policy preset's percentage, rounded up to the pesewa) only when every stop is priced.
+  - **Dates:** a stop is open on a day its schedule rules cover, unless an exception closes it. It is full when the guests or units exceed the slot's capacity (the exception's capacity that day if set). With no schedule it is "on request", so the partner confirms the date.
+  - **Limits:** dates from today to 18 months ahead, 1 to 200 guests, nights 1 to 30. Nothing is held or booked by a quote.
+- **Why:** The planner needs real totals as the guest talks. Partners haven't given seat counts, room sizes or schedules yet (the seeds have none), so the engine must be honest about what it doesn't know rather than invent capacity. Booked counts against capacity come with bookings in slice 3.
+- **Replaces:** The open "pricing and policy engine" and "schedule rules to slots" items in slice 2 of `docs/build-plan.md`, for quoting. Holds and booked capacity follow in slice 3.

@@ -1,0 +1,94 @@
+import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { z } from 'zod'
+import { policyPreset, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../../shared/utils/quote'
+
+/**
+ * POST /api/plan/quote — public (#111, D39). Prices an occasion's day for a
+ * group on a date: { theme, date, guests, nights? }. Everything that sets an
+ * amount (prices, seats, schedules, the deposit) is read from the database;
+ * the request only says which occasion, when and how many. Published
+ * products only: a draft or placeholder stop is "to confirm" with no price,
+ * and the response never carries net rates, markups or partner contacts.
+ * Nothing is held or booked here.
+ */
+const body = z.object({
+  theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
+  guests: z.number().int().min(1).max(200),
+  nights: z.number().int().min(1).max(30).optional()
+})
+
+const DAY_MS = 86_400_000
+
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`quote:${clientIp(event)}`, 60, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  }
+  const parsed = body.safeParse(await readBody(event).catch(() => null))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give an occasion, a date (YYYY-MM-DD) and the number of guests (1 to 200).' })
+  const input = parsed.data
+
+  // Ghana is UTC all year: today in Accra is today in UTC
+  const today = new Date().toISOString().slice(0, 10)
+  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (input.date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+
+  const db = getAdminDB()
+  const [t] = await db.select().from(theme).where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
+  if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+  if (t.status !== 'bookable') throw createError({ statusCode: 409, statusMessage: 'This occasion is coming soon and cannot be planned yet.' })
+
+  const [policy] = t.policyPresetSlug
+    ? await db.select({ depositPercent: policyPreset.depositPercent }).from(policyPreset).where(eq(policyPreset.slug, t.policyPresetSlug)).limit(1)
+    : []
+
+  const bundle = t.defaultBundle ?? []
+  const slugs = [...new Set(bundle.map(i => i.product))]
+  const rows = slugs.length
+    ? await db.select({
+        id: product.id,
+        slug: product.slug,
+        priceBasis: product.priceBasis,
+        guestPricePesewas: product.guestPricePesewas,
+        minGuests: product.minGuests,
+        maxGuests: product.maxGuests,
+        bookingMode: product.bookingMode
+      }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
+    : []
+  // The public pages show the oldest published product with a slug; quote the same one
+  const bySlug = new Map<string, (typeof rows)[number]>()
+  for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
+  const ids = [...bySlug.values()].map(r => r.id)
+  const [rules, exceptions] = ids.length
+    ? await Promise.all([
+        db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), eq(scheduleException.onDate, input.date)))
+      ])
+    : [[], []]
+
+  const stops: QuoteStop[] = bundle.map((item) => {
+    const p = bySlug.get(item.product)
+    if (!p) {
+      return { product: item.product, label: item.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [] }
+    }
+    return {
+      product: item.product,
+      label: item.label,
+      priceBasis: p.priceBasis as PriceBasis,
+      guestPricePesewas: p.guestPricePesewas,
+      minGuests: p.minGuests,
+      maxGuests: p.maxGuests,
+      bookingMode: item.booking ?? p.bookingMode,
+      rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
+      exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
+    }
+  })
+
+  const quote = quoteDay(stops, { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100 })
+  setHeader(event, 'cache-control', 'no-store')
+  return { theme: t.slug, currency: 'GHS', ...quote }
+})
