@@ -1,5 +1,7 @@
 @import "tailwindcss" theme(static);
 @import "@nuxt/ui";
+/* Design system tokens as --ds-* variables, per mode (#139, D36; generated) */
+@import "./design-system.css";
 
 /* Tailwind CSS v4 @source directive for layer scanning */
 @source "../../../layers/shell/";
@@ -9,11 +11,12 @@
 @source "../../../layers/settings/";
 @source "../../../layers/auth/";
 @source "../../../layers/themes/";
+@source "../../../layers/catalogue/";
 @source "../../../layers/payments/";
 @source "../../../layers/system-maintenance/";
 
 @theme static {
-  --font-sans: 'Public Sans', sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --color-green-50: #EFFDF5;
   --color-green-100: #D9FBE8;
@@ -40,7 +43,7 @@
   --color-theme-accent: var(--theme-accent);
   --color-theme-accent-ink: var(--theme-accent-ink);
   --color-theme-border: var(--theme-border);
-  --font-heading: var(--theme-font-heading, 'Outfit', ui-sans-serif, system-ui, sans-serif);
+  --font-heading: var(--theme-font-heading, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
   --radius-theme: var(--theme-radius, 0.75rem);
 }
 
@@ -54,4 +57,68 @@ html[data-theme]:not([data-theme='default']) body,
 html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
 .theme-scope :where(h1, h2, h3, h4) {
   font-family: var(--theme-font-heading);
+}
+
+/* Design system (#139, D36, docs/code/25-design-system.md). Utilities for
+   new guest screens: bg-ds-primary, text-ds-ink-muted, rounded-ds-l and so on.
+   Bright colours (sun, mango, lagoon, hibiscus) are fills only. */
+@theme inline {
+  --color-ds-surface: var(--ds-surface);
+  --color-ds-surface-raised: var(--ds-surface-raised);
+  --color-ds-surface-muted: var(--ds-surface-muted);
+  --color-ds-surface-tint: var(--ds-surface-tint);
+  --color-ds-ink: var(--ds-ink);
+  --color-ds-ink-muted: var(--ds-ink-muted);
+  --color-ds-line: var(--ds-line);
+  --color-ds-line-strong: var(--ds-line-strong);
+  --color-ds-primary: var(--ds-primary);
+  --color-ds-primary-hover: var(--ds-primary-hover);
+  --color-ds-on-primary: var(--ds-on-primary);
+  --color-ds-sun: var(--ds-sun);
+  --color-ds-mango: var(--ds-mango);
+  --color-ds-lagoon: var(--ds-lagoon);
+  --color-ds-lagoon-deep: var(--ds-lagoon-deep);
+  --color-ds-hibiscus: var(--ds-hibiscus);
+  --color-ds-hibiscus-deep: var(--ds-hibiscus-deep);
+  --color-ds-calm: var(--ds-calm);
+  --color-ds-focus: var(--ds-focus);
+  --color-ds-success: var(--ds-success);
+  --color-ds-warning: var(--ds-warning);
+  --color-ds-danger: var(--ds-danger);
+  --radius-ds-s: var(--ds-radius-s);
+  --radius-ds-m: var(--ds-radius-m);
+  --radius-ds-l: var(--ds-radius-l);
+  --radius-ds-xl: var(--ds-radius-xl);
+  --shadow-ds-float: var(--ds-shadow-float);
+  --shadow-ds-sheet: var(--ds-shadow-sheet);
+}
+
+/* Nuxt UI follows the design system in light mode: the brand's primary
+   everywhere (guest pages override it again per occasion through
+   useThemeSkin), and the back office and partner surfaces, text and
+   borders by mode. Dark mode keeps Nuxt UI's own palette until the design
+   system has a dark theme. */
+:root:not(.dark) {
+  --ui-primary: var(--ds-primary);
+}
+html[data-mode='backoffice']:not(.dark),
+html[data-mode='partner']:not(.dark) {
+  --ui-bg: var(--ds-surface);
+  --ui-bg-muted: var(--ds-surface-muted);
+  --ui-bg-elevated: var(--ds-surface-raised);
+  --ui-bg-accented: var(--ds-line);
+  --ui-text: var(--ds-ink);
+  --ui-text-highlighted: var(--ds-ink);
+  --ui-text-toned: var(--ds-ink);
+  --ui-text-muted: var(--ds-ink-muted);
+  --ui-text-dimmed: var(--ds-ink-muted);
+  --ui-border: var(--ds-line);
+  --ui-border-muted: var(--ds-line);
+  --ui-border-accented: var(--ds-line-strong);
+}
+
+/* Keyboard focus is always visible, in every mode (design system: Accessibility) */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
 }
