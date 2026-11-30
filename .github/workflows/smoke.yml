@@ -70,6 +70,12 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
+      - name: Load the catalogue seeds twice (the second run must create nothing)
+        run: |
+          node scripts/seed-catalogue.mjs
+          out="$(node scripts/seed-catalogue.mjs)"; echo "$out"
+          echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products"
+
       - name: Cross-tenant checks on tenant tables (#22, #74)
         run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
 

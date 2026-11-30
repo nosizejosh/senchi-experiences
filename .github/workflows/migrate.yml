@@ -1,7 +1,8 @@
 name: Migrate database
 
 # Applies supabase/migrations to Supabase whenever develop changes, so nobody
-# runs `npm run db:migrate` by hand (D29). Railway's "Wait for CI" holds the
+# runs `npm run db:migrate` by hand (D29), then loads the catalogue seeds
+# (scripts/seed-catalogue.mjs). Railway's "Wait for CI" holds the
 # deploy until this and the other checks pass, so new code never starts
 # before its tables exist. Migrations are additive only; the migration guard
 # refuses destructive ones in pull requests.
@@ -15,6 +16,8 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'server/database/**'
+      - 'seeds/**'
+      - 'scripts/seed-catalogue.mjs'
       - '.github/workflows/migrate.yml'
   workflow_dispatch:
 
@@ -50,3 +53,8 @@ jobs:
         env:
           NUXT_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
         run: npm run db:migrate
+
+      - name: Load catalogue seeds (themes and presets upserted; partners and products only if missing)
+        env:
+          NUXT_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+        run: node scripts/seed-catalogue.mjs

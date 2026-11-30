@@ -1,0 +1,94 @@
+{
+  "$comment": "The five payment and cancellation presets (PRD Policies, D9, D14). Platform-wide; the repository is the source and scripts/seed-catalogue.mjs upserts them by slug. Bookings copy the preset they were sold under, so editing one never changes an existing booking. refundTiers: longest notice first; the guest gets refundPercent when cancelling at least minDaysBefore days ahead. tests/unit/seeds/catalogue.test.ts checks no preset refunds more than the D9 partner scale lets us recover.",
+  "version": 1,
+  "presets": [
+    {
+      "slug": "day-trip",
+      "name": "Day trip",
+      "depositPercent": 100,
+      "balanceDaysBefore": null,
+      "refundTiers": [
+        { "minDaysBefore": 14, "refundPercent": 100 },
+        { "minDaysBefore": 7, "refundPercent": 50 },
+        { "minDaysBefore": 0, "refundPercent": 0 }
+      ],
+      "freeDateChanges": 0,
+      "usesPartnerTerms": false,
+      "wording": {
+        "payment": "Pay in full when you book.",
+        "cancellation": "Cancel 14 or more days before for a full refund, 7 to 13 days before for half. No refund within 7 days.",
+        "exception": "Where a partner allows it, an item can be cancelled in full up to 72 hours before; the item says so.",
+        "weather": "If a partner cancels or the weather stops an activity, you get a full refund or a free change of date for that part."
+      }
+    },
+    {
+      "slug": "standard",
+      "name": "Standard",
+      "depositPercent": 30,
+      "balanceDaysBefore": 7,
+      "refundTiers": [
+        { "minDaysBefore": 14, "refundPercent": 100 },
+        { "minDaysBefore": 7, "refundPercent": 50 },
+        { "minDaysBefore": 0, "refundPercent": 0 }
+      ],
+      "freeDateChanges": 0,
+      "usesPartnerTerms": false,
+      "wording": {
+        "payment": "Pay a 30% deposit when you book and the balance 7 days before.",
+        "cancellation": "Cancel 14 or more days before for a full refund, 7 to 13 days before for half. No refund within 7 days.",
+        "weather": "If a partner cancels or the weather stops an activity, you get a full refund or a free change of date for that part."
+      }
+    },
+    {
+      "slug": "team-quote",
+      "name": "Team quote",
+      "depositPercent": 50,
+      "balanceDaysBefore": 7,
+      "refundTiers": [
+        { "minDaysBefore": 14, "refundPercent": 100 },
+        { "minDaysBefore": 7, "refundPercent": 50 },
+        { "minDaysBefore": 0, "refundPercent": 0 }
+      ],
+      "freeDateChanges": 0,
+      "usesPartnerTerms": false,
+      "wording": {
+        "payment": "We send a quote. Pay a 50% deposit to confirm and the balance 7 days before.",
+        "cancellation": "Cancel 14 or more days before for a full refund, 7 to 13 days before for half. No refund within 7 days.",
+        "weather": "If a partner cancels or the weather stops an activity, you get a full refund or a free change of date for that part."
+      }
+    },
+    {
+      "slug": "group-stay",
+      "name": "Group stay",
+      "depositPercent": 50,
+      "balanceDaysBefore": 2,
+      "refundTiers": [
+        { "minDaysBefore": 14, "refundPercent": 100 },
+        { "minDaysBefore": 7, "refundPercent": 50 },
+        { "minDaysBefore": 0, "refundPercent": 0 }
+      ],
+      "freeDateChanges": 1,
+      "usesPartnerTerms": false,
+      "wording": {
+        "payment": "Pay a 50% deposit when you book and the balance 2 days before arrival.",
+        "dateChange": "You can change the date once at no cost.",
+        "cancellation": "Otherwise, cancel 14 or more days before for a full refund, 7 to 13 days before for half. No refund within 7 days.",
+        "weather": "If a partner cancels, you get a full refund or a free change of date for that part."
+      }
+    },
+    {
+      "slug": "partner-run",
+      "name": "Partner-run",
+      "depositPercent": 100,
+      "balanceDaysBefore": null,
+      "refundTiers": [],
+      "freeDateChanges": 0,
+      "usesPartnerTerms": true,
+      "wording": {
+        "payment": "Pay in full when you book.",
+        "cancellation": "This item runs on the partner's own terms, shown on the item before you pay.",
+        "weather": "If the partner cancels, you get a full refund or a free change of date for that part."
+      }
+    }
+  ]
+}

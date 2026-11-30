@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+/**
+ * Loads the catalogue seeds into the database (issues #23, #24; D29).
+ *
+ * - seeds/themes.json and seeds/policy-presets.json are platform content kept
+ *   in the repository: upserted by slug, so the repository wins.
+ * - seeds/partners.json creates Senchi Retreat (if missing), the launch
+ *   partners, their profiles, partnerships and draft products, but only what
+ *   does not exist yet. Once seeded, partners and products belong to the
+ *   admin (#28) and this script never overwrites them.
+ *
+ * Safe to run again and again; runs after every migration in migrate.yml and
+ * twice in the smoke test. One transaction: all or nothing.
+ *
+ * Usage: NUXT_DATABASE_URL=postgres://… node scripts/seed-catalogue.mjs
+ * Prints counts only (no guest data exists in these tables).
+ */
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import pg from 'pg'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const read = name => JSON.parse(readFileSync(join(root, 'seeds', name), 'utf8'))
+const themes = read('themes.json').themes
+const presets = read('policy-presets.json').presets
+const catalogue = read('partners.json')
+
+const url = process.env.NUXT_DATABASE_URL
+if (!url) {
+  console.error('NUXT_DATABASE_URL is not set')
+  process.exit(2)
+}
+
+const client = new pg.Client({ connectionString: url })
+const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0 }
+const json = v => JSON.stringify(v ?? null)
+
+await client.connect()
+try {
+  await client.query('BEGIN')
+
+  // Platform content: the repository wins
+  for (const t of themes) {
+    const { slug, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...content } = t
+    await client.query(
+      `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (slug) DO UPDATE SET
+         name = EXCLUDED.name, status = EXCLUDED.status, sort_order = EXCLUDED.sort_order,
+         booking_mode = EXCLUDED.booking_mode, policy_preset_slug = EXCLUDED.policy_preset_slug,
+         group_size = EXCLUDED.group_size, default_bundle = EXCLUDED.default_bundle, add_ons = EXCLUDED.add_ons,
+         upsell = EXCLUDED.upsell, tokens = EXCLUDED.tokens, photo_set = EXCLUDED.photo_set,
+         content = EXCLUDED.content, updated_at = now()`,
+      [randomUUID(), slug, name, status, order ?? 0, booking ?? null, policyPreset ?? null, json(groupSize),
+        json(defaultBundle ?? []), json(addOns ?? []), json(upsell), json(tokens ?? {}), photoSet ?? null, json(content)]
+    )
+    count.themes++
+  }
+  for (const p of presets) {
+    await client.query(
+      `INSERT INTO policy_preset (id, slug, name, deposit_percent, balance_days_before, refund_tiers, free_date_changes, uses_partner_terms, wording)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (slug) DO UPDATE SET
+         name = EXCLUDED.name, deposit_percent = EXCLUDED.deposit_percent, balance_days_before = EXCLUDED.balance_days_before,
+         refund_tiers = EXCLUDED.refund_tiers, free_date_changes = EXCLUDED.free_date_changes,
+         uses_partner_terms = EXCLUDED.uses_partner_terms, wording = EXCLUDED.wording, updated_at = now()`,
+      [randomUUID(), p.slug, p.name, p.depositPercent, p.balanceDaysBefore, json(p.refundTiers), p.freeDateChanges, p.usesPartnerTerms, json(p.wording)]
+    )
+    count.presets++
+  }
+
+  // Organisations: create only what is missing
+  const orgBySlug = async slug => (await client.query('SELECT id, is_host, is_partner FROM organization WHERE slug = $1', [slug])).rows[0]
+
+  let host = await orgBySlug(catalogue.host.slug)
+  if (!host) {
+    const id = randomUUID()
+    await client.query(
+      `INSERT INTO organization (id, name, slug, is_host, joined_as, joined_via, host_since)
+       VALUES ($1, $2, $3, true, 'host', 'platform', now())`,
+      [id, catalogue.host.name, catalogue.host.slug]
+    )
+    host = { id }
+    count.hostCreated++
+  } else if (!host.is_host) {
+    throw new Error(`Organisation /${catalogue.host.slug} exists but is not a host; fix it in System → Organisations`)
+  }
+
+  const a = catalogue.agreement
+  for (const partner of catalogue.partners) {
+    let org = await orgBySlug(partner.slug)
+    if (!org) {
+      const id = randomUUID()
+      await client.query(
+        `INSERT INTO organization (id, name, slug, is_partner, joined_as, joined_via, partner_since)
+         VALUES ($1, $2, $3, true, 'partner', 'platform', now())`,
+        [id, partner.name, partner.slug]
+      )
+      org = { id, is_partner: true }
+      count.partnersCreated++
+    } else if (!org.is_partner) {
+      throw new Error(`Organisation /${partner.slug} exists but is not a partner; fix it in System → Organisations`)
+    }
+
+    await client.query(
+      `INSERT INTO partner_profile (id, organization_id, partner_type) VALUES ($1, $2, $3)
+       ON CONFLICT (organization_id) DO NOTHING`,
+      [randomUUID(), org.id, partner.partnerType]
+    )
+
+    const inserted = await client.query(
+      `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
+         confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+       ON CONFLICT (host_organization_id, partner_organization_id) DO NOTHING`,
+      [randomUUID(), host.id, org.id, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+    )
+    count.partnershipsCreated += inserted.rowCount
+    const { rows: [deal] } = await client.query(
+      'SELECT id FROM partnership WHERE host_organization_id = $1 AND partner_organization_id = $2',
+      [host.id, org.id]
+    )
+
+    for (const p of partner.products) {
+      const res = await client.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis,
+           booking_mode, needs_licence, net_rate_pesewas, rate_is_estimate, meeting_point, duration_minutes, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, 'draft')
+         ON CONFLICT (organization_id, slug) DO NOTHING`,
+        [randomUUID(), host.id, org.id, deal.id, p.key, p.kind, p.name, p.priceBasis, p.bookingMode,
+          p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null]
+      )
+      count.productsCreated += res.rowCount
+    }
+  }
+
+  await client.query('COMMIT')
+} catch (e) {
+  await client.query('ROLLBACK')
+  console.error(`Seeding failed, nothing changed: ${e.message}`)
+  process.exitCode = 1
+} finally {
+  await client.end()
+}
+
+if (!process.exitCode) {
+  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products`)
+}
