@@ -13,7 +13,7 @@
  *   starting on the half hour, or at the stop's first scheduled start time
  *   at or after that.
  * - Meals: lunch no earlier than 12:00, dinner (named so) no earlier than 18:30.
- * - Add-ons (a cake, a set-up) sit with the stop before them and take no time.
+ * - Add-ons (a cake, a set-up) sit with the stop before them, at its time, and take no time.
  * - A night's stay ends the day: check-in from 14:00, no drive home.
  */
 
@@ -26,12 +26,22 @@ export interface LayoutStop {
   durationMinutes: number | null
   /** 'HH:MM' start times from the schedule, if any */
   startTimes?: string[]
+  /** 'HH:MM' the guest chose by dragging or nudging (shape it, D40) */
+  at?: string
 }
 
 export type LayoutItem =
-  | { type: 'stop', product: string, label: string, kind: StopKind | null, start: string, end: string | null }
+  | {
+    type: 'stop', product: string, label: string, kind: StopKind | null, start: string, end: string | null
+    /** The guest chose this time */
+    pinned?: boolean
+    /** Why this time doesn't work, in the guide's words; null when it does */
+    clash?: string | null
+    /** The time I'd suggest at this place in the day */
+    suggested?: string
+  }
   | { type: 'travel', label: string, start: string, minutes: number }
-  | { type: 'gap', start: string, minutes: number }
+  | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null }
   | { type: 'end', label: string, at: string }
 
 export const DRIVE_MINUTES = 90
@@ -39,6 +49,9 @@ const PICKUP = 7 * 60
 const RETURN_NOT_BEFORE = 17 * 60
 const GAP_AT_LEAST = 45
 const BUFFER = 15
+const LUNCH_FROM = 12 * 60
+const LUNCH_LAST_START = 15 * 60 + 30
+const DINNER_FROM = 18 * 60 + 30
 
 export const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -81,18 +94,27 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
     cursor = PICKUP + DRIVE_MINUTES + BUFFER
   }
 
+  let prev: { product: string, label: string, start: number, end: number } | null = null
   for (const s of daytime) {
     if (s.kind === 'add_on') {
-      items.push({ type: 'stop', product: s.product, label: s.label, kind: 'add_on', start: toClock(cursor), end: null })
+      items.push({ type: 'stop', product: s.product, label: s.label, kind: 'add_on', start: toClock(prev?.start ?? cursor), end: null })
       continue
     }
-    let start = upToHalfHour(cursor)
-    if (s.kind === 'meal') start = Math.max(start, isDinner(s) ? 18 * 60 + 30 : 12 * 60)
-    const scheduled = (s.startTimes ?? []).map(toMinutes).sort((a, b) => a - b).find(t => t >= start)
-    if (scheduled != null) start = scheduled
+    let earliest = upToHalfHour(cursor)
+    if (s.kind === 'meal') earliest = Math.max(earliest, isDinner(s) ? DINNER_FROM : LUNCH_FROM)
+    const scheduled = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y).find(t => t >= earliest)
+    if (scheduled != null) earliest = scheduled
+    const start = s.at ? toMinutes(s.at) : earliest
     const minutes = s.durationMinutes ?? (s.kind ? DEFAULT_MINUTES[s.kind] : 120)
-    items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(start), end: toClock(start + minutes) })
-    cursor = start + minutes + BUFFER
+    if (prev && start - prev.end >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(prev.end), minutes: start - prev.end, after: prev.product })
+    items.push({
+      type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(start), end: toClock(start + minutes),
+      pinned: !!s.at,
+      clash: s.at ? clashFor(s, start, cursor, prev, !!transfer) : null,
+      suggested: toClock(earliest)
+    })
+    prev = { product: s.product, label: s.label, start, end: start + minutes }
+    cursor = Math.max(cursor, start + minutes + BUFFER)
   }
 
   if (stay) {
@@ -105,7 +127,7 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
   if (transfer) {
     const leave = Math.max(upToHalfHour(cursor - BUFFER), RETURN_NOT_BEFORE)
     const free = leave - (cursor - BUFFER)
-    if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free })
+    if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free, after: prev?.product ?? null })
     items.push({ type: 'travel', label: 'Drive back to Accra', start: toClock(leave), minutes: DRIVE_MINUTES })
     items.push({ type: 'end', label: 'Home in Accra', at: toClock(leave + DRIVE_MINUTES) })
   }
@@ -114,3 +136,57 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
   }
   return items
 }
+
+/** Why a time the guest chose doesn't work; null when it does */
+function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: string, end: number } | null, fromAccra: boolean): string | null {
+  if (prev && start < prev.end) return `Starts before ${prev.label.charAt(0).toLowerCase()}${prev.label.slice(1)} ends at ${toClock(prev.end)}`
+  if (!prev && start < cursor - BUFFER) return fromAccra ? `You arrive at about ${toClock(cursor - BUFFER)}` : `The day starts at ${toClock(cursor)}`
+  if (s.kind === 'meal' && !isDinner(s) && start < LUNCH_FROM) return 'Lunch is served from 12:00'
+  if (s.kind === 'meal' && !isDinner(s) && start > LUNCH_LAST_START) return 'Lunch is usually served until 16:00; I\'d check with the kitchen'
+  if (s.kind === 'meal' && isDinner(s) && start < DINNER_FROM) return 'Dinner is served from 18:30'
+  const times = s.startTimes ?? []
+  if (times.length && !times.includes(toClock(start))) return `This starts at ${listTimes(times)} only`
+  return null
+}
+const listTimes = (t: string[]) => t.length === 1 ? t[0]! : `${t.slice(0, -1).join(', ')} or ${t.at(-1)}`
+
+const STRUCTURAL = (k: StopKind | null) => k === 'transfer' || k === 'stay_night'
+
+/**
+ * Move a stop to a new start time (drag or nudge): it takes its place in
+ * the order by that time and keeps the time as the guest's choice. Other
+ * stops keep theirs; unpinned stops after it flow on from it.
+ */
+export function moveStop(stops: LayoutStop[], product: string, at: string): LayoutStop[] {
+  const moving = stops.find(s => s.product === product)
+  if (!moving) return stops
+  const starts = new Map<string, number>()
+  for (const i of layoutDay(stops)) if (i.type === 'stop') starts.set(i.product, toMinutes(i.start))
+  const t = toMinutes(at)
+  const rest = stops.filter(s => s.product !== product)
+  const before = rest.findIndex(s => !STRUCTURAL(s.kind ?? guessKind(s.product, s.label)) && (starts.get(s.product) ?? 0) > t)
+  const moved = { ...moving, at: toClock(t) }
+  if (before === -1) return [...rest, moved]
+  return [...rest.slice(0, before), moved, ...rest.slice(before)]
+}
+
+/** Earlier or later by half an hour from where the stop is now */
+export function nudgeStop(stops: LayoutStop[], product: string, minutes: number): LayoutStop[] {
+  const item = layoutDay(stops).find(i => i.type === 'stop' && i.product === product)
+  if (!item || item.type !== 'stop') return stops
+  return moveStop(stops, product, toClock(Math.min(Math.max(toMinutes(item.start) + minutes, 6 * 60), 22 * 60)))
+}
+
+/** Put a new stop straight after another (or at the start), at a chosen time if given */
+export function insertStop(stops: LayoutStop[], stop: LayoutStop, after: string | null): LayoutStop[] {
+  const rest = stops.filter(s => s.product !== stop.product)
+  const i = after ? rest.findIndex(s => s.product === after) : -1
+  if (i === -1) {
+    const first = rest.findIndex(s => !STRUCTURAL(s.kind ?? guessKind(s.product, s.label)))
+    return first === -1 ? [...rest, stop] : [...rest.slice(0, first), stop, ...rest.slice(first)]
+  }
+  return [...rest.slice(0, i + 1), stop, ...rest.slice(i + 1)]
+}
+
+/** Upper half-hour of a clock time, for dropping a new stop into a gap */
+export const roundUpClock = (hhmm: string) => toClock(upToHalfHour(toMinutes(hhmm)))

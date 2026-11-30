@@ -1,6 +1,6 @@
 /** Reading a change to the plan from words (#111) */
 import { describe, expect, it } from 'vitest'
-import { parsePlanChange } from '../../../layers/catalogue/shared/utils/planChange'
+import { parsePlanChange, parseStopChange } from '../../../layers/catalogue/shared/utils/planChange'
 
 const TODAY = '2026-11-30' // a Monday
 
@@ -34,5 +34,27 @@ describe('parsePlanChange', () => {
   })
   it('leaves anything else alone', () => {
     expect(parsePlanChange('add a cake', TODAY)).toEqual({})
+  })
+})
+
+describe('parseStopChange', () => {
+  const stops = [
+    { product: 'transfer-accra-return', label: 'Return transfer from Accra' },
+    { product: 'dodi-island-cruise', label: 'Island cruise on the Volta' },
+    { product: 'afrikiko-riverside-lunch', label: 'Riverside lunch' }
+  ]
+  it('moves a stop to a time', () => {
+    expect(parseStopChange('move lunch to 3pm', stops)).toEqual({ move: 'afrikiko-riverside-lunch', at: '15:00' })
+    expect(parseStopChange('lunch at 2:30', stops)).toEqual({ move: 'afrikiko-riverside-lunch', at: '14:30' })
+    expect(parseStopChange('cruise at 10', stops)).toEqual({ move: 'dodi-island-cruise', at: '10:00' })
+    expect(parseStopChange('can we do the cruise at 9am', stops)).toEqual({ move: 'dodi-island-cruise', at: '09:00' })
+  })
+  it('removes a stop', () => {
+    expect(parseStopChange('skip the cruise', stops)).toEqual({ remove: 'dodi-island-cruise' })
+    expect(parseStopChange('no lunch please', stops)).toEqual({ remove: 'afrikiko-riverside-lunch' })
+  })
+  it('ignores what it does not understand', () => {
+    expect(parseStopChange('make it 6 people', stops)).toBeNull()
+    expect(parseStopChange('lunch sounds great', stops)).toBeNull()
   })
 })

@@ -302,3 +302,10 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   Build order: the sky plan on the quote engine (D39) first, then shaping, then keep or skip (solo first, shared decks with group trips, D31), with the list throughout.
 - **Why:** Josh (30 November) chose these over the first planner drafts, which lacked innovation: "we are selling experience so we should give them an experience even in the app that is unmatched anywhere."
 - **Replaces:** The "one question at a time as a conversation with a live itinerary card" wording in #111 and the first planner drafts (C-Planner, C-Build). C-Build stays as the list view. The talk bar and voice stay in every screen.
+
+## 2026-11-30 — D41: A shaped day is quoted from the guest's own list of stops
+- **Decision:** `POST /api/plan/quote` takes an optional `stops`, the guest's own day as product slugs in order (1 to 12, each once). Each must be one of the occasion's own stops (which may still be drafts, shown as "to confirm") or a published product; anything else is refused with 400. Labels, prices, units, schedules and the deposit still come only from the database, and the occasion's policy still sets the deposit. The times a guest picks (drag, nudge, "move lunch to 3pm") stay in the browser with the plan; the engine prices the stops, not the clock.
+  - **Clash rules** in the timeline (`layoutDay`): a stop can't start before the one before it ends or before you arrive; lunch from 12:00 and usually until 16:00, dinner from 18:30; a stop with a schedule starts only at its start times. These are the guide's suggestions until partners give opening hours.
+  - **Swap and add options** are published products from `GET /api/experiences`, which now also carries each product's kind, group limits and how it books.
+- **Why:** Shaping the day (D40) means guests swap, remove and add stops, and the meter must stay on real totals as they do. Taking slugs, never amounts, keeps D39's rule that every figure comes from the server.
+- **Replaces:** D39's "the request says only which occasion, the date, the number of guests and nights": the request may now also say which stops.

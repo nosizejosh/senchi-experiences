@@ -3,7 +3,7 @@
 The planner is the first piece of "the experience before the experience" (D40). It has three parts; this file covers the first, and grows as the others land.
 
 1. **The day against the sky** (built): `/plan/:theme`.
-2. **Shape it** (next): drag a stop to a new time, swap or remove it from a sheet, fill a free gap. Needs the quote API to accept a custom list of stops.
+2. **Shape it** (built): drag a stop to a new time, tap it for earlier, later, swap or remove, tap free time to add something, or say it.
 3. **Keep or skip** (after): a deck for building your own day, with a plain list for scanning and assistive technology.
 
 ## Files
@@ -11,8 +11,8 @@ The planner is the first piece of "the experience before the experience" (D40). 
 | File | What it does |
 |------|--------------|
 | `layers/catalogue/app/pages/plan/[theme].vue` | The page: boarding pass (date, group), the sky timeline, the meter and the talk bar |
-| `layers/catalogue/shared/utils/dayLayout.ts` | `layoutDay(stops)`: suggested times for each stop, drives, free gaps and the end of the day. `guessKind()` reads the kind of an unpublished stop from its slug and label |
-| `layers/catalogue/shared/utils/planChange.ts` | `parsePlanChange(text, today)`: reads a group size and a date from what the guest typed or said |
+| `layers/catalogue/shared/utils/dayLayout.ts` | `layoutDay(stops)`: times for each stop (the guest's own where they chose one), drives, free gaps, clashes and the end of the day. `moveStop`, `nudgeStop`, `insertStop` change the order and times. `guessKind()` reads the kind of an unpublished stop from its slug and label |
+| `layers/catalogue/shared/utils/planChange.ts` | `parsePlanChange(text, today)`: a group size and a date. `parseStopChange(text, stops)`: "move lunch to 3pm", "skip the cruise" |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Keeps the plan (occasion, date, group) in IndexedDB `senchi-planner`, falling back to memory |
 | `layers/themes/app/composables/useSpeech.ts` | The mic: Web Speech API (en-GB), only when tapped, hidden where the browser has none |
 | `layers/themes/server/api/themes/[slug].get.ts` | Now returns each published stop's `kind` |
@@ -23,9 +23,18 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - **Times:** `layoutDay` suggests them; partners confirm theirs. Rules: pick-up 07:00 when there is a transfer, about 90 minutes each way, 15 minutes between stops, starts on the half hour, lunch not before 12:00 and dinner not before 18:30, a partner's start times win when they have them, the drive back not before 17:00, free time shown when it is 45 minutes or more, a stay ends the day ("The night by the Volta", check-in not before 14:00). Add-ons take no time.
 - **Unpublished stops** have no kind from the catalogue (the theme API shows published products only), so `guessKind` reads "transfer", "lunch", "night" and similar from the slug and label.
 
+## Shape it (D40, D41)
+
+- **Drag:** hold a stop's grip (the six dots) and drag; each 22 px is half an hour, and the card shows "Drop at 10:00". On release, `moveStop` puts the stop in order by that time and keeps the time as the guest's choice ("Your time"). Transfers, nights and extras have no grip.
+- **Tap a stop:** a sheet with my tip (or the clash), "Move to" my suggested time when the guest chose another, Earlier and Later (half an hour), "Or swap for" published products of the same kind (experiences and day passes count as one), and "Remove from my day".
+- **Tap free time:** a sheet of published products that fit the gap. An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
+- **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
+- **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
+- **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.
+
 ## The talk bar
 
-`parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
+`parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am"; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
 
 ## Privacy and security
 
@@ -33,4 +42,4 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 ## Checks
 
-Unit tests: `tests/unit/catalogue/day-layout.test.ts`, `tests/unit/catalogue/plan-change.test.ts`. Smoke: `/plan/lake-day-out` answers signed out with the boarding pass and no rates, a coming-soon occasion says it can't be planned yet, an unknown one is 404, and the occasion page links to its planner.
+Unit tests: `tests/unit/catalogue/day-layout.test.ts` (including moving, nudging, inserting and clashes), `tests/unit/catalogue/plan-change.test.ts`. Smoke: a shaped day is quoted from the occasion's own stops in any order, a draft from elsewhere and a repeated stop are refused, and `/plan/lake-day-out` answers signed out with the boarding pass and no rates, a coming-soon occasion says it can't be planned yet, an unknown one is 404, and the occasion page links to its planner.

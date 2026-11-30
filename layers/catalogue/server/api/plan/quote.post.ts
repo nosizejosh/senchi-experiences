@@ -7,7 +7,9 @@ import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../../s
 
 /**
  * POST /api/plan/quote — public (#111, D39). Prices an occasion's day for a
- * group on a date: { theme, date, guests, nights? }. Everything that sets an
+ * group on a date: { theme, date, guests, nights?, stops? }. `stops` is the
+ * guest's own day (shape it, D40): product slugs in order, each one either
+ * on the occasion's day or a published product; anything else is refused. Everything that sets an
  * amount (prices, seats, schedules, the deposit) is read from the database;
  * the request only says which occasion, when and how many. Published
  * products only: a draft or placeholder stop is "to confirm" with no price,
@@ -18,7 +20,9 @@ const body = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
   date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
   guests: z.number().int().min(1).max(200),
-  nights: z.number().int().min(1).max(30).optional()
+  nights: z.number().int().min(1).max(30).optional(),
+  stops: z.array(z.string().regex(/^[a-z0-9-]{2,80}$/)).min(1).max(12)
+    .refine(a => new Set(a).size === a.length, 'each stop once').optional()
 })
 
 const DAY_MS = 86_400_000
@@ -28,7 +32,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   }
   const parsed = body.safeParse(await readBody(event).catch(() => null))
-  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give an occasion, a date (YYYY-MM-DD) and the number of guests (1 to 200).' })
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give an occasion, a date (YYYY-MM-DD), the number of guests (1 to 200) and at most 12 different stops.' })
   const input = parsed.data
 
   // Ghana is UTC all year: today in Accra is today in UTC
@@ -47,11 +51,14 @@ export default defineEventHandler(async (event) => {
     : []
 
   const bundle = t.defaultBundle ?? []
-  const slugs = [...new Set(bundle.map(i => i.product))]
+  const fromBundle = new Map(bundle.map(i => [i.product, i]))
+  const wanted = input.stops ?? bundle.map(i => i.product)
+  const slugs = [...new Set([...bundle.map(i => i.product), ...wanted])]
   const rows = slugs.length
     ? await db.select({
         id: product.id,
         slug: product.slug,
+        name: product.name,
         priceBasis: product.priceBasis,
         guestPricePesewas: product.guestPricePesewas,
         minGuests: product.minGuests,
@@ -70,19 +77,24 @@ export default defineEventHandler(async (event) => {
       ])
     : [[], []]
 
-  const stops: QuoteStop[] = bundle.map((item) => {
-    const p = bySlug.get(item.product)
+  // A stop the guest added must be published; the occasion's own stops may still be drafts ("to confirm")
+  const unknown = wanted.filter(slug => !fromBundle.has(slug) && !bySlug.has(slug))
+  if (unknown.length) throw createError({ statusCode: 400, statusMessage: 'One of those stops is not open for planning.' })
+
+  const stops: QuoteStop[] = wanted.map((slug) => {
+    const item = fromBundle.get(slug)
+    const p = bySlug.get(slug)
     if (!p) {
-      return { product: item.product, label: item.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [] }
+      return { product: slug, label: item!.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [] }
     }
     return {
-      product: item.product,
-      label: item.label,
+      product: slug,
+      label: item?.label ?? p.name,
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: p.guestPricePesewas,
       minGuests: p.minGuests,
       maxGuests: p.maxGuests,
-      bookingMode: item.booking ?? p.bookingMode,
+      bookingMode: item?.booking ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
       exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
     }

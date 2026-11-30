@@ -60,3 +60,39 @@ export function parsePlanChange(text: string, todayIso: string): PlanChange {
   }
   return out
 }
+
+export type StopChange =
+  | { remove: string }
+  | { move: string, at: string }
+
+const IGNORED = new Set(['from', 'with', 'your', 'this', 'that', 'the', 'and', 'back', 'return'])
+const words = (s: string) => s.toLowerCase().match(/[a-z]+/g)?.filter(w => w.length >= 4 && !IGNORED.has(w)) ?? []
+
+/**
+ * A change to one stop, from words (shape it, D40): "move lunch to 3pm",
+ * "lunch at half two"... keeps to clear forms: "remove/skip/drop/no <stop>"
+ * and "<stop> at/to <time>". The stop is the one whose name shares the most
+ * words with the text. Times: "3pm", "3:30 pm", "15:00", "at 3" (1 to 6
+ * read as afternoon, 7 to 11 as morning).
+ */
+export function parseStopChange(text: string, stops: Array<{ product: string, label: string }>): StopChange | null {
+  const said = ` ${text.toLowerCase()} `
+  let best: { product: string, score: number } | null = null
+  for (const s of stops) {
+    const score = words(`${s.label} ${s.product.replace(/-/g, ' ')}`).filter(w => said.includes(w)).length
+    if (score && (!best || score > best.score)) best = { product: s.product, score }
+  }
+  if (!best) return null
+  if (/\b(remove|skip|drop|cancel|take out|no more|lose|without)\b|\bno [a-z]/.test(said)) return { remove: best.product }
+  const t = said.match(/\b(?:at|to|for|around)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\W)/)
+    ?? said.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/)
+  if (!t) return null
+  let h = Number(t[1])
+  const m = Number(t[2] ?? 0)
+  const ampm = t[3]?.[0]
+  if (ampm === 'p' && h < 12) h += 12
+  else if (ampm === 'a' && h === 12) h = 0
+  else if (!ampm && h >= 1 && h <= 6) h += 12
+  if (h > 23 || m > 59 || m % 15) return null
+  return { move: best.product, at: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` }
+}

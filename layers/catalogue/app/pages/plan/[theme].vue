@@ -1,18 +1,18 @@
 <script setup lang="ts">
 /**
- * The planner, first screen: the day against the sky (#111, D40). A
- * boarding pass holds the occasion, the date and the group; the day runs
- * down a sky from dawn to dusk with each stop at its suggested hour
- * (layoutDay), the drives, free time and the time home; a meter keeps the
- * total from the quote engine (POST /api/plan/quote, D39), which is the
- * only source of prices. Changes can be typed or said ("make it 6 people
- * on Sunday", parsePlanChange). The plan is saved on the phone
- * (usePlanStore). Next: shaping the day (drag, swap, fill a gap) and keep
- * or skip for building your own.
+ * The planner (#111, D40): the day against the sky, shaped by the guest.
+ * A boarding pass holds the occasion, the date and the group; the day runs
+ * down a sky from dawn to dusk with each stop at its hour (layoutDay), the
+ * drives, free time and the time home. Shape it: hold a stop's grip and
+ * drag it to a new time, tap a stop for earlier, later, swap or remove, tap
+ * free time to fill it, or say it ("move lunch to 3pm", "skip the cruise").
+ * A meter keeps the total from the quote engine (POST /api/plan/quote, D39),
+ * the only source of prices; a shaped day sends its own stops. The plan is
+ * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
 definePageMeta({ layout: 'guest', auth: false })
 
-interface Stop {
+interface BundleStop {
   product: string
   label: string
   booking?: string
@@ -28,11 +28,21 @@ interface ThemePage {
   name: string
   status: 'bookable' | 'interest'
   groupSize: { min: number, max: number } | null
-  bundle: Stop[]
+  bundle: BundleStop[]
   tokens: ThemeTokens
   content: { tagline?: string }
 }
+interface Option {
+  slug: string
+  name: string
+  kind: StopKind | null
+  partnerName: string
+  guestPricePesewas: number | null
+  priceBasis: string
+  durationMinutes: number | null
+}
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
+type PlanStop = { product: string, label: string, at?: string }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -44,8 +54,9 @@ if (error.value || !theme.value) throw createError({ statusCode: 404, statusMess
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
+const { data: options } = useFetch<Option[]>('/api/experiences', { server: false, lazy: true, default: () => [] })
 
-/* The plan: when and how many */
+/* The plan: when, how many, and which stops */
 const todayIso = () => new Date().toISOString().slice(0, 10)
 function nextSaturday(): string {
   const d = new Date(`${todayIso()}T00:00:00Z`)
@@ -61,18 +72,40 @@ const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests
 const niceDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
 const longDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
 
+const ownDay = (): PlanStop[] => t.value.bundle.map(s => ({ product: s.product, label: s.label }))
+const stops = ref<PlanStop[]>(ownDay())
+const shaped = computed(() => JSON.stringify(stops.value) !== JSON.stringify(ownDay()))
+const history = ref<PlanStop[][]>([])
+function shape(next: PlanStop[], message: string) {
+  history.value = [...history.value.slice(-9), stops.value]
+  stops.value = next
+  reply.value = message
+}
+function undo() {
+  const last = history.value.at(-1)
+  if (!last) return
+  history.value = history.value.slice(0, -1)
+  stops.value = last
+  reply.value = 'Put back as it was.'
+}
+function startOver() {
+  shape(ownDay(), `Back to the ${lc(t.value.name)} as I first laid it out.`)
+}
+
 /* Saved on the phone */
 const store = usePlanStore()
 const saved = ref(false)
+const ready = ref(false)
 onMounted(async () => {
   const p = await store.load(slug.value)
   if (p && p.date >= todayIso()) {
     date.value = p.date
     setGuests(p.guests)
+    const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
+    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}) }))
   }
   ready.value = true
 })
-const ready = ref(false)
 
 /* Prices: only ever from the quote engine */
 const quote = ref<QuoteResponse | null>(null)
@@ -80,11 +113,16 @@ const pricing = ref(false)
 const quoteError = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 async function requote() {
-  if (!bookable.value) return
+  if (!bookable.value || !stops.value.length) {
+    quote.value = null
+    return
+  }
   pricing.value = true
   quoteError.value = null
   try {
-    quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value } })
+    const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
+    if (shaped.value) body.stops = stops.value.map(s => s.product)
+    quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
   catch (e) {
     const err = e as { data?: { statusMessage?: string }, statusMessage?: string }
@@ -94,41 +132,165 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, ready], () => {
+watch([date, guests, ready, () => stops.value.map(s => s.product).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
-  timer = setTimeout(() => {
-    requote()
-    store.save({ theme: slug.value, date: date.value, guests: guests.value }).then(() => { saved.value = true })
-  }, 250)
+  timer = setTimeout(requote, 250)
 })
+watch([date, guests, stops, ready], () => {
+  if (!ready.value) return
+  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value ? stops.value : undefined }).then(() => { saved.value = true })
+}, { deep: true })
 
+/* What each stop is */
 const lineFor = (product: string) => quote.value?.lines.find(l => l.product === product) ?? null
-const stopFor = (product: string) => t.value.bundle.find(s => s.product === product)
-const day = computed(() => layoutDay(t.value.bundle.map(s => ({
+const bundleStop = (product: string) => t.value.bundle.find(s => s.product === product)
+const optionFor = (product: string) => options.value?.find(o => o.slug === product)
+const infoFor = (product: string) => {
+  const b = bundleStop(product)
+  const o = optionFor(product)
+  return {
+    kind: b?.kind ?? o?.kind ?? null,
+    partnerName: b?.partnerName ?? o?.partnerName ?? null,
+    durationMinutes: b?.durationMinutes ?? o?.durationMinutes ?? null
+  }
+}
+const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   product: s.product,
   label: s.label,
-  kind: s.kind,
-  durationMinutes: s.durationMinutes,
-  startTimes: lineFor(s.product)?.startTimes
-}))))
+  kind: infoFor(s.product).kind,
+  durationMinutes: infoFor(s.product).durationMinutes,
+  startTimes: lineFor(s.product)?.startTimes,
+  at: s.at
+})))
+const day = computed(() => layoutDay(layoutStops.value))
+type StopItem = Extract<LayoutItem, { type: 'stop' }>
+type GapItem = Extract<LayoutItem, { type: 'gap' }>
+const fixed = (k: StopKind | null) => k === 'transfer' || k === 'stay_night'
+const kindOf = (s: { product: string, label: string, kind: StopKind | null }) => s.kind ?? guessKind(s.product, s.label)
+/** Keep the guest's choices (at) when the layout reorders */
+const withTimes = (next: LayoutStop[]): PlanStop[] => next.map(s => ({ product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}) }))
+
 const priced = computed(() => quote.value?.lines.filter(l => l.amountPesewas != null).length ?? 0)
 const toConfirm = computed(() => (quote.value?.lines.length ?? 0) - priced.value)
 const progress = computed(() => quote.value?.lines.length ? Math.round(priced.value / quote.value.lines.length * 100) : 0)
-const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
+const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} ${m === 60 ? 'hour' : 'hours'}` : `${Math.floor(m / 60)} h ${m % 60} min`
+const freeTime = (m: number) => m >= 90 ? `${Math.round(m / 30) / 2} hours` : m >= 60 ? 'An hour' : `${m} minutes`
 const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = {
   open: { label: 'Open that day', tone: 'ok' },
   on_request: { label: 'Partner confirms', tone: 'req' },
   closed: { label: 'Closed that day', tone: 'no' },
   full: { label: 'Full that day', tone: 'no' }
 }
+const KIND_WORD: Record<StopKind, string> = { experience: 'Experience', meal: 'Food', day_pass: 'Day pass', stay_night: 'Your night', transfer: 'Getting there', add_on: 'Extra' }
+const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
+const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(o.guestPricePesewas)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() : 'Price to confirm'
+
+/* The sheet: one stop, or a free gap */
+const sheet = ref<HTMLDialogElement | null>(null)
+const picked = ref<{ type: 'stop', item: StopItem } | { type: 'gap', item: GapItem } | null>(null)
+function openStop(item: StopItem) {
+  picked.value = { type: 'stop', item }
+  sheet.value?.showModal()
+}
+function openGap(item: GapItem) {
+  picked.value = { type: 'gap', item }
+  sheet.value?.showModal()
+}
+function closeSheet() {
+  sheet.value?.close()
+}
+const pickedStop = computed(() => picked.value?.type === 'stop' ? day.value.find((i): i is StopItem => i.type === 'stop' && i.product === (picked.value!.item as StopItem).product) ?? null : null)
+const pickedGap = computed(() => picked.value?.type === 'gap' ? picked.value.item : null)
+const inPlan = computed(() => new Set(stops.value.map(s => s.product)))
+const family = (k: StopKind | null) => k === 'day_pass' ? 'experience' : k
+const swaps = computed(() => {
+  const s = pickedStop.value
+  if (!s) return []
+  const k = family(kindOf(s))
+  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
+})
+const fillers = computed(() => {
+  const g = pickedGap.value
+  if (!g) return []
+  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && !fixed(o.kind) && (o.durationMinutes == null || o.durationMinutes <= g.minutes)).slice(0, 6)
+})
+const tip = computed(() => {
+  const s = pickedStop.value
+  if (!s) return null
+  if (s.clash) return s.clash
+  if (fixed(kindOf(s))) return kindOf(s) === 'transfer' ? 'Your driver collects you in Accra and brings you home. Times move with your day.' : 'Check-in is from 14:00.'
+  if (s.pinned && s.suggested !== s.start) return `You chose ${s.start}. I'd suggest ${s.suggested} here.`
+  return `I've put this at ${s.start}${s.end && s.end !== s.start ? `, ending about ${s.end}` : ''}.`
+})
+
+function nudge(product: string, minutes: number) {
+  const next = withTimes(nudgeStop(layoutStops.value, product, minutes))
+  const moved = layoutDay(next.map(s => ({ ...layoutStops.value.find(l => l.product === s.product)!, at: s.at }))).find(i => i.type === 'stop' && i.product === product) as StopItem | undefined
+  shape(next, `Moved ${lc(labelOf(product))} to ${moved?.start ?? 'a new time'}.`)
+}
+function backToSuggested(product: string) {
+  shape(stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s), `Back to my suggested time for ${lc(labelOf(product))}.`)
+}
+function remove(product: string) {
+  const label = labelOf(product)
+  shape(stops.value.filter(s => s.product !== product), `Took ${lc(label)} out of your day.`)
+  closeSheet()
+}
+function swap(product: string, o: Option) {
+  const was = labelOf(product)
+  shape(stops.value.map(s => s.product === product ? { product: o.slug, label: o.name } : s), `Swapped ${lc(was)} for ${lc(o.name)}.`)
+  closeSheet()
+}
+function fill(g: GapItem, o: Option) {
+  // An extra (a cake, a set-up) goes with the stop before the gap; anything else starts in the gap
+  const extra = o.kind === 'add_on'
+  const at = roundUpClock(g.start)
+  shape(withTimes(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, ...(extra ? {} : { at }) }, g.after)),
+    extra && g.after ? `Added ${lc(o.name)} to your ${lc(labelOf(g.after))}.` : `Added ${lc(o.name)} at ${at}.`)
+  closeSheet()
+}
+const labelOf = (product: string) => stops.value.find(s => s.product === product)?.label ?? 'that stop'
+/** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
+const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
+/* Hold the grip and drag a stop to a new time */
+const PX_PER_HALF_HOUR = 22
+const drag = ref<{ product: string, startY: number, dy: number, from: number } | null>(null)
+const dragTo = computed(() => {
+  if (!drag.value) return null
+  const m = drag.value.from + Math.round(drag.value.dy / PX_PER_HALF_HOUR) * 30
+  return toClock(Math.min(Math.max(m, 6 * 60), 21 * 60 + 30))
+})
+function grab(e: PointerEvent, item: StopItem) {
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  drag.value = { product: item.product, startY: e.clientY, dy: 0, from: toMinutes(item.start) }
+}
+function dragMove(e: PointerEvent) {
+  if (drag.value) drag.value.dy = e.clientY - drag.value.startY
+}
+function drop() {
+  const d = drag.value
+  const to = dragTo.value
+  drag.value = null
+  if (!d || !to || to === toClock(d.from)) return
+  shape(withTimes(moveStop(layoutStops.value, d.product, to)), `Moved ${lc(labelOf(d.product))} to ${to}.`)
+}
 
 /* Talk or type a change */
 const said = ref('')
 const reply = ref<string | null>(null)
 function applyChange(text: string) {
-  const change = parsePlanChange(text, todayIso())
   const parts: string[] = []
+  const stopChange = parseStopChange(text, stops.value)
+  if (stopChange && 'remove' in stopChange) {
+    remove(stopChange.remove)
+  }
+  else if (stopChange && 'move' in stopChange) {
+    const label = labelOf(stopChange.move)
+    shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at)), `Moved ${lc(label)} to ${stopChange.at}.`)
+  }
+  const change = parsePlanChange(text, todayIso())
   if (change.guests) {
     setGuests(change.guests)
     parts.push(guests.value === change.guests ? `${guests.value} people` : `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`)
@@ -140,20 +302,19 @@ function applyChange(text: string) {
       parts.push(longDate.value)
     }
   }
-  reply.value = parts.length
-    ? `Done: ${parts.join(', ')}. I've priced the day again.`
-    : 'For now I can change the date and the group size. Try "make it 6 people on Sunday".'
+  if (parts.length) reply.value = `${stopChange ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
+  else if (!stopChange) reply.value = 'I can change the date, the group, or a stop. Try "6 of us on Sunday", "move lunch to 3pm" or "skip the cruise".'
   said.value = ''
 }
 const speech = useSpeech(text => applyChange(text))
 
-useSeoMeta({ title: () => `Plan your ${t.value.name.toLowerCase()} · ${appName}`, robots: 'noindex' })
+useSeoMeta({ title: () => `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex' })
 useHead({ titleTemplate: null })
 </script>
 
 <template>
   <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-64 font-sans">
-    <div class="flex items-center justify-between pt-4 text-sm">
+    <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
       <span v-if="saved" class="text-theme-muted">Saved on this phone</span>
     </div>
@@ -172,9 +333,10 @@ useHead({ titleTemplate: null })
       <!-- Boarding pass: what, when, how many -->
       <section class="pass mt-4" aria-label="Your day">
         <div class="pass-main">
-          <p class="text-xs font-semibold opacity-85">Your day out</p>
+          <p class="text-xs font-semibold opacity-85">{{ shaped ? 'Your version of' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ t.name }}</h1>
-          <p v-if="t.content.tagline" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
+          <p v-if="t.content.tagline && !shaped" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
+          <button v-if="shaped" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">Start over</button>
         </div>
         <div class="pass-stub">
           <label class="stub-field">
@@ -197,23 +359,32 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
+      <p class="mt-5 text-sm text-theme-muted">Tap a stop to move, swap or remove it. Hold <span class="grip-dots inline-block align-middle" aria-hidden="true" /> to drag it to a new time.</p>
 
       <!-- The day against the sky -->
-      <section class="sky-wrap mt-6" :aria-label="`Your day, ${longDate}`">
+      <section class="sky-wrap mt-3" :aria-label="`Your day, ${longDate}`">
         <div class="sky" aria-hidden="true" />
         <ol class="relative">
-          <li v-for="(item, i) in day" :key="i" class="row">
-            <span class="hour">{{ item.type === 'stop' ? item.start : item.type === 'end' ? item.at : item.type === 'gap' ? item.start : '' }}</span>
+          <li v-for="item in day" :key="item.type === 'stop' ? item.product : `${item.type}-${item.type === 'end' ? item.at : item.start}`" class="row">
+            <span class="hour">{{ item.type === 'stop' ? (drag?.product === item.product ? dragTo : item.start) : item.type === 'end' ? item.at : item.type === 'gap' ? item.start : '' }}</span>
             <template v-if="item.type === 'stop'">
-              <span class="node" aria-hidden="true" />
-              <div class="card" :class="{ 'is-addon': item.kind === 'add_on' }">
-                <p class="font-bold">{{ item.label }}</p>
-                <p class="mt-0.5 text-[0.8125rem] text-theme-muted">
-                  <template v-if="stopFor(item.product)?.partnerName">{{ stopFor(item.product)!.partnerName }}</template>
-                  <template v-if="stopFor(item.product)?.partnerName && hours(stopFor(item.product)!.durationMinutes)">, </template>
-                  <template v-if="hours(stopFor(item.product)?.durationMinutes ?? null)">{{ hours(stopFor(item.product)!.durationMinutes) }}</template>
-                  <template v-if="!stopFor(item.product)?.partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
-                </p>
+              <span class="node" :class="{ 'is-clash': item.clash }" aria-hidden="true" />
+              <div class="card" :class="{ 'is-addon': item.kind === 'add_on', 'is-dragging': drag?.product === item.product, 'is-clash': item.clash }" :style="drag?.product === item.product ? { transform: `translateY(${drag.dy}px)` } : undefined">
+                <button type="button" class="card-tap" :aria-label="`${item.label}, ${item.start}. Move, swap or remove`" @click="openStop(item)" />
+                <div class="flex items-start gap-2">
+                  <div class="min-w-0 flex-1">
+                    <p class="font-bold">{{ item.label }}</p>
+                    <p class="mt-0.5 text-[0.8125rem] text-theme-muted">
+                      <template v-if="infoFor(item.product).partnerName">{{ infoFor(item.product).partnerName }}</template>
+                      <template v-if="infoFor(item.product).partnerName && hours(infoFor(item.product).durationMinutes)">, </template>
+                      <template v-if="hours(infoFor(item.product).durationMinutes)">{{ hours(infoFor(item.product).durationMinutes) }}</template>
+                      <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
+                    </p>
+                  </div>
+                  <span v-if="!fixed(kindOf(item)) && item.kind !== 'add_on'" class="grip" aria-hidden="true" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><span class="grip-dots" /></span>
+                </div>
+                <p v-if="drag?.product === item.product" class="mt-2 text-sm font-bold text-theme-accent">Drop at {{ dragTo }}</p>
+                <p v-else-if="item.clash" class="mt-2 text-sm font-semibold text-ds-danger">{{ item.clash }}</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
                     <b>{{ formatCedis(lineFor(item.product)!.amountPesewas) }}</b>
@@ -222,33 +393,90 @@ useHead({ titleTemplate: null })
                   <span v-else-if="lineFor(item.product)" class="pill tbc">Price to confirm</span>
                   <span v-else-if="pricing" class="text-xs text-theme-muted">Pricing…</span>
                   <span v-if="lineFor(item.product) && (lineFor(item.product)!.amountPesewas != null || lineFor(item.product)!.availability === 'closed' || lineFor(item.product)!.availability === 'full')" class="pill" :class="AVAILABILITY[lineFor(item.product)!.availability].tone">{{ AVAILABILITY[lineFor(item.product)!.availability].label }}</span>
+                  <span v-if="item.pinned && !item.clash" class="pill mine">Your time</span>
                 </div>
               </div>
             </template>
             <p v-else-if="item.type === 'travel'" class="travel">{{ item.label }}</p>
-            <div v-else-if="item.type === 'gap'" class="gap">
-              <p class="font-bold">{{ item.minutes >= 90 ? `${Math.round(item.minutes / 30) / 2} hours` : `${item.minutes} minutes` }} free before the drive back</p>
-              <p class="mt-0.5 text-[0.8125rem] text-theme-muted">Time to sit by the water and do nothing at all.</p>
-            </div>
+            <button v-else-if="item.type === 'gap'" type="button" class="gap" @click="openGap(item)">
+              <span class="block font-bold">{{ freeTime(item.minutes) }} free</span>
+              <span class="mt-0.5 block text-[0.8125rem] text-theme-muted">Time to sit by the water, or tap to add something.</span>
+            </button>
             <template v-else-if="item.type === 'end'">
               <span class="node is-end" aria-hidden="true" />
               <p class="end">{{ item.label }}</p>
             </template>
           </li>
         </ol>
+        <p v-if="!stops.length" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
         <p class="ml-[5.25rem] mt-3 text-xs text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
       </section>
     </template>
 
+    <!-- One stop, or free time: move, swap, remove, add -->
+    <dialog ref="sheet" class="sheet" aria-labelledby="sheet-h" @click.self="closeSheet" @close="picked = null">
+      <div v-if="pickedStop" class="sheet-body">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm text-theme-muted">{{ kindOf(pickedStop) ? KIND_WORD[kindOf(pickedStop)!] : 'Stop' }}, {{ pickedStop.start }}</p>
+            <h2 id="sheet-h" class="font-heading text-xl font-extrabold">{{ pickedStop.label }}</h2>
+          </div>
+          <button type="button" class="done" @click="closeSheet">Done</button>
+        </div>
+        <p v-if="tip" class="mt-2 text-sm" :class="pickedStop.clash ? 'font-semibold text-ds-danger' : ''">{{ tip }}</p>
+        <div v-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
+          <button v-if="pickedStop.pinned && pickedStop.suggested !== pickedStop.start" type="button" class="chip is-main" @click="backToSuggested(pickedStop.product)">Move to {{ pickedStop.suggested }}</button>
+          <button type="button" class="chip" @click="nudge(pickedStop.product, -30)">Earlier</button>
+          <button type="button" class="chip" @click="nudge(pickedStop.product, 30)">Later</button>
+        </div>
+        <template v-if="swaps.length">
+          <h3 class="mt-5 text-sm font-bold">Or swap for</h3>
+          <ul class="mt-2 space-y-2">
+            <li v-for="o in swaps" :key="o.slug" class="option">
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold">{{ o.name }}</p>
+                <p class="text-[0.8125rem] text-theme-muted">{{ o.partnerName }}, {{ optionPrice(o) }}<template v-if="hours(o.durationMinutes)">, {{ hours(o.durationMinutes) }}</template></p>
+              </div>
+              <button type="button" class="chip" @click="swap(pickedStop.product, o)">Swap</button>
+            </li>
+          </ul>
+        </template>
+        <button type="button" class="mt-5 text-sm font-semibold text-ds-danger underline underline-offset-2" @click="remove(pickedStop.product)">Remove from my day</button>
+      </div>
+      <div v-else-if="pickedGap" class="sheet-body">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm text-theme-muted">From {{ pickedGap.start }}</p>
+            <h2 id="sheet-h" class="font-heading text-xl font-extrabold">{{ freeTime(pickedGap.minutes) }} free</h2>
+          </div>
+          <button type="button" class="done" @click="closeSheet">Done</button>
+        </div>
+        <ul v-if="fillers.length" class="mt-4 space-y-2">
+          <li v-for="o in fillers" :key="o.slug" class="option">
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold">{{ o.name }}</p>
+              <p class="text-[0.8125rem] text-theme-muted">{{ o.partnerName }}, {{ optionPrice(o) }}<template v-if="hours(o.durationMinutes)">, {{ hours(o.durationMinutes) }}</template></p>
+            </div>
+            <button type="button" class="chip" @click="fill(pickedGap, o)">Add</button>
+          </li>
+        </ul>
+        <p v-else class="mt-3 text-sm">Nothing I can book fits {{ freeTime(pickedGap.minutes).toLowerCase() }} yet. Keep it for doing nothing by the water, or tell me below what you'd like and I'll look into it.</p>
+      </div>
+    </dialog>
+
     <!-- The meter and the talk bar -->
     <div v-if="bookable" class="dock">
       <div class="mx-auto max-w-2xl px-4">
-        <p v-if="reply" class="mb-2 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">{{ reply }}</p>
+        <p v-if="reply" class="mb-2 flex items-center justify-between gap-3 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
+          <span>{{ reply }}</span>
+          <button v-if="history.length" type="button" class="shrink-0 font-semibold underline underline-offset-2" @click="undo">Undo</button>
+        </p>
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
             <p class="text-xl font-extrabold tracking-[-0.02em]">
               <template v-if="quote?.totalPesewas != null">{{ formatCedis(quote.totalPesewas) }} <span class="text-sm font-semibold text-theme-muted">for {{ guests }}, {{ formatCedis(quote.perPersonPesewas) }} each</span></template>
               <template v-else-if="quote">{{ formatCedis(quote.pricedTotalPesewas) || 'GH₵0' }} <span class="text-sm font-semibold text-theme-muted">so far for {{ guests }}</span></template>
+              <template v-else-if="!stops.length">GH₵0 <span class="text-sm font-semibold text-theme-muted">nothing planned yet</span></template>
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
@@ -258,7 +486,7 @@ useHead({ titleTemplate: null })
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && applyChange(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : 'Make it 6 people on Sunday'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
+          <input id="plan-talk" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
           <button v-if="said.trim()" type="submit" class="h-10 shrink-0 rounded-full bg-theme-accent px-4 text-sm font-bold text-theme-accent-ink">Change</button>
           <button v-if="speech.supported.value" type="button" class="orb" :class="{ 'is-listening': speech.listening.value }" :aria-pressed="speech.listening.value" :aria-label="speech.listening.value ? 'Stop listening' : 'Say a change'" @click="speech.toggle()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /></svg>
@@ -280,7 +508,7 @@ useHead({ titleTemplate: null })
 .stub-label { font-size: 0.6875rem; opacity: 0.85; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.stub-date:focus-visible + * , .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 .stub-step { width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); font-weight: 800; line-height: 1; }
 .stub-step:disabled { opacity: 0.4; }
 
@@ -290,16 +518,36 @@ useHead({ titleTemplate: null })
 .hour { width: 2.75rem; flex: none; padding-top: 0.75rem; text-align: right; font-size: 0.75rem; font-weight: 700; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
 .node { position: absolute; left: 3.625rem; top: 1rem; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
 .node.is-end { border-color: #f0a37a; }
-.card { margin-left: 1.75rem; flex: 1; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-bg); box-shadow: 0 2px 8px rgb(34 34 34 / 0.05); }
+.node.is-clash { border-color: var(--ds-danger); }
+.card { position: relative; margin-left: 1.75rem; flex: 1; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-bg); box-shadow: 0 2px 8px rgb(34 34 34 / 0.05); transition: box-shadow 150ms ease-out; }
 .card.is-addon { padding: 0.5rem 0.875rem; }
+.card.is-clash { border-color: var(--ds-danger); }
+.card.is-dragging { z-index: 5; box-shadow: 0 12px 28px rgb(34 34 34 / 0.18); border-color: var(--theme-accent); }
+.card-tap { position: absolute; inset: 0; border-radius: inherit; }
+.card-tap:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+.grip { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.75rem; margin: -0.5rem -0.5rem 0 0; flex: none; cursor: grab; touch-action: none; border-radius: 10px; }
+.grip:active { cursor: grabbing; background: var(--ds-surface-muted); }
+.grip-dots { width: 10px; height: 16px; background: radial-gradient(circle, var(--theme-muted) 1.5px, transparent 1.7px) 0 0 / 5px 5.33px; }
 .travel { margin: 0.25rem 0 0 1.75rem; flex: 1; padding: 0.375rem 0 0.375rem 0.875rem; border-left: 2px dashed var(--theme-border); font-size: 0.8125rem; color: var(--theme-muted); }
-.gap { margin-left: 1.75rem; flex: 1; padding: 0.75rem 0.875rem; border: 2px dashed #e3cfa8; border-radius: var(--ds-radius-l); background: rgb(255 255 255 / 0.7); font-size: 0.875rem; }
+.gap { margin-left: 1.75rem; flex: 1; padding: 0.75rem 0.875rem; border: 2px dashed #e3cfa8; border-radius: var(--ds-radius-l); background: rgb(255 255 255 / 0.7); font-size: 0.875rem; text-align: left; }
+.gap:hover { background: #fff; }
 .end { margin: 0.625rem 0 0 1.75rem; font-weight: 700; font-size: 0.875rem; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
 .pill.ok { background: #e6f3ec; color: var(--ds-success); }
 .pill.req { background: #fff4dc; color: var(--ds-warning); }
 .pill.no { background: #fbebeb; color: var(--ds-danger); }
 .pill.tbc { background: #f1f1f1; color: #555; }
+.pill.mine { background: var(--ds-calm); color: var(--ds-lagoon-deep); }
+
+.sheet { width: 100%; max-width: 40rem; margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--theme-bg); color: var(--theme-ink); }
+.sheet::backdrop { background: rgb(34 34 34 / 0.4); }
+.sheet[open] { animation: rise 220ms ease-out; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+.sheet-body { max-height: 80dvh; overflow-y: auto; padding: 1.25rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom)); }
+.done { flex: none; padding: 0.375rem 0.875rem; border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.875rem; font-weight: 700; }
+.chip { flex: none; padding: 0.5rem 0.875rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; }
+.chip.is-main { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
+.option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
@@ -309,7 +557,7 @@ useHead({ titleTemplate: null })
 .orb.is-listening { animation: halo 1.4s ease-in-out infinite; }
 @keyframes halo { 0%, 100% { box-shadow: 0 0 0 5px rgb(242 179 61 / 0.25); } 50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.3); } }
 @media (prefers-reduced-motion: reduce) {
-  .meter span { transition: none; }
-  .orb.is-listening { animation: none; }
+  .meter span, .card { transition: none; }
+  .orb.is-listening, .sheet[open] { animation: none; }
 }
 </style>

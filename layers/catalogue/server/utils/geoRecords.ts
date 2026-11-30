@@ -22,6 +22,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     .select({
       slug: product.slug,
       name: product.name,
+      kind: product.kind,
       description: product.description,
       priceBasis: product.priceBasis,
       guestPricePesewas: product.guestPricePesewas,

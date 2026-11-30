@@ -9,8 +9,8 @@ export interface SavedPlan {
   theme: string
   date: string
   guests: number
-  /** Product slugs in order; absent = the occasion's own stops */
-  stops?: string[]
+  /** The guest's own day in order, with any time they chose; absent = the occasion's own stops */
+  stops?: Array<{ product: string, label: string, at?: string }>
   savedAt: string
 }
 
@@ -44,7 +44,8 @@ export function usePlanStore() {
     })
   }
   async function save(plan: Omit<SavedPlan, 'savedAt'>): Promise<void> {
-    const record: SavedPlan = { ...plan, savedAt: new Date().toISOString() }
+    // A plain copy: IndexedDB can't store Vue's reactive proxies
+    const record: SavedPlan = JSON.parse(JSON.stringify({ ...plan, savedAt: new Date().toISOString() }))
     memory.set(plan.theme, record)
     const db = await open()
     if (!db) return

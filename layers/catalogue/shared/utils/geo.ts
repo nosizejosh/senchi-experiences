@@ -20,6 +20,8 @@ export interface GeoTheme {
 export interface GeoExperience {
   slug: string
   name: string
+  /** experience | meal | day_pass | stay_night | transfer | add_on (optional for older fixtures) */
+  kind?: string
   description: string | null
   partnerName: string
   partnerSlug: string
