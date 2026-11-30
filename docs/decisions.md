@@ -274,3 +274,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - 8th Wall's hosted WebAR service closed in February 2026.
   - Khaya AI offers speech recognition for Twi, Ga, Ewe and Fante, but accuracy on mixed Twi–English is still rough, so voice answers are always shown back to confirm.
 - **Replaces:** Nothing. The Phase 0 scope and the 28 February date are unchanged.
+
+## 2026-11-30 — D38: Guests see the platform brand; a host's own brand is a paid add-on
+- **Decision:** The guest brand is the platform's, on every page, for every host, by default. A host can pay a little extra to show its own brand on its own storefront pages: logo, accent, heading font and radius on its catalogue and the occasion pages it sells. This is a per-host setting, off by default, that a sys-admin switches on (#142, Phase 2). The platform stays the seller of record on checkout, receipts, emails and payment pages, and keeps a small "Booked through" mark. Occasion themes still apply on top, within the rules in the design system's Surfaces section.
+- **Why:** Josh (30 November): "the platform but make this a configuration which we can turn on for revenue by making tenants pay a little extra to show their brand." One brand builds trust and recognition across hosts, which matters for an unknown name selling to guests and agents. White-label branding is a familiar paid extra for marketplaces and storefront platforms, and 82Brands is the seller of record anyway (D24). The price of the add-on is a business decision, made when it is built.
+- **Replaces:** The open question "brand architecture" in the design system and PRD. Until #142, any host overrides in `themeSkin` are platform-set occasion themes only.

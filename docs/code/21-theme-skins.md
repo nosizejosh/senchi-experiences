@@ -21,7 +21,7 @@ Because Nuxt UI reads only variables, one switch re-skins every button, badge, c
 
 ## Applying a theme
 
-- **Whole page:** `useThemeSkin({ slug, tokens })` in a guest page. It sets `data-theme` and the variables on `<html>` during server rendering, so the first paint has the theme's look and nothing flashes. Pass `null` for the default look.
+- **Whole page:** `useThemeSkin({ slug, tokens })` in a guest page. It sets `data-theme`, `data-mode="guest"` and the variables on `<html>` during server rendering, so the first paint has the theme's look and nothing flashes. Pass `null` for the default look, which is the design system's guest mode (docs/code/25).
 - **Part of a page:** `<ThemeScope :slug :tokens>` wraps its content in an element carrying the variables (previews, cards in a theme picker).
 - **Styling inside a theme:** Tailwind utilities read the variables: `bg-theme-bg`, `bg-theme-surface`, `text-theme-ink`, `text-theme-muted`, `bg-theme-accent`, `text-theme-accent-ink`, `border-theme-border`, `rounded-theme`, `font-heading`. Headings `h1`–`h4` inside a theme take the heading font automatically (`app/assets/css/main.css`).
 

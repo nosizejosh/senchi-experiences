@@ -319,7 +319,7 @@ Josh chose Direction C, "Talk first, made warm", from the v2 concept canvas (#11
 
 The look follows Airbnb's principles (white space, photos first, one action per screen, a tab bar on phones) with our own warm palette: ember, sun, lagoon and hibiscus. The guide speaks as "I", like a travel buddy.
 
-The interim design system is at https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5. It has three modes (guest, back office, partner) and the override rules for hosts and occasions. Code adopts it in #139. The brand name and logo replace the placeholders later without renaming any token.
+Guests see the platform brand; a host's own brand on its storefront pages is a paid add-on, off by default (D38, #142). The interim design system is at https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5. It has three modes (guest, back office, partner) and the override rules for hosts and occasions. Code adopts it in #139. The brand name and logo replace the placeholders later without renaming any token.
 
 ## Differentiators (D37, epic #127)
 
