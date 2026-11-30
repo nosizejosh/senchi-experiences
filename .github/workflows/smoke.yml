@@ -146,9 +146,9 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/system/themes; [ "$code" = 200 ]
 
           echo "== guest pages are public and server-rendered (#26)"
-          check $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
+          check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           grep -q 'data-mode="guest"' /tmp/body  # design system guest mode (#139)
-          check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'What are you celebrating or escaping' /tmp/body
+          check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
           done
@@ -168,6 +168,8 @@ jobs:
           check $H/partners/launch-driver; [ "$code" = 404 ]
           check $H/api/partners/dodi-world; [ "$code" = 404 ]
           check -b /tmp/cj "$H/api/experiences/dodi-island-cruise?preview=1"; [ "$code" = 200 ]; ! grep -q 'net_rate\|netRate' /tmp/body
+          echo "== the public experiences list carries published records only, no rates (#112)"
+          check $H/api/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup' /tmp/body
           echo "== interest sign-up: consent required, then stored once (#26)"
           check -X POST -H 'content-type: application/json' -d '{"theme":"honeymoon","phone":"024 000 0000"}' $H/api/interest; [ "$code" = 400 ]
           check -X POST -H 'content-type: application/json' -d '{"theme":"no-such","phone":"0240000000","consent":true}' $H/api/interest; [ "$code" = 404 ]

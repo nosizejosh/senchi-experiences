@@ -51,6 +51,7 @@ Fixed in D27; see `learnings.md`.
 
 Only these answer without a session, and they return platform content or published catalogue data only:
 - `GET /api/themes` and `GET /api/themes/:slug`;
+- `GET /api/experiences`: published experiences only, with name, partner, guest price and duration, and no rates or markups;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);

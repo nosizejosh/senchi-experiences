@@ -6,7 +6,7 @@ The public site: home, theme pages, product and partner pages, the interest sign
 
 | Address | File | Data | Notes |
 | --- | --- | --- | --- |
-| `/` | `app/pages/index.vue` | `GET /api/themes` | "What are you celebrating or escaping?" and a tile per theme, each in its own look. Public for everyone, staff included |
+| `/` | `app/pages/index.vue` | `GET /api/themes`, `GET /api/experiences` | v2 (#112, Direction C): "Escaping or celebrating?" as two answer cards that turn the page to the mood and show its occasions; a "Tell me" box with an optional mic that suggests occasions (`suggestOccasions`, `layers/themes/shared/utils/occasions.ts`); every occasion grouped by mood (server-rendered, so it works without JavaScript); published experiences with prices. Public for everyone, staff included |
 | `/<theme>` | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Answer-first summary, sign-up or plan button, what's arranged, group size, payment and cancellation (from the policy preset), FAQs as `<details>` (work without JavaScript) and FAQPage JSON-LD. Unknown or hidden → 404 |
 | `/experiences/<product>` | `layers/catalogue/app/pages/experiences/[slug].vue` | `GET /api/experiences/:slug` | Published products only. Guest price once the pricing engine sets it (slice 2); Product/Offer JSON-LD only with a price |
 | `/partners/<partner>` | `layers/catalogue/app/pages/partners/[slug].vue` | `GET /api/partners/:slug` | Shown once the partner has a published product, so placeholders never appear |
