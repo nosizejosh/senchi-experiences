@@ -1,24 +1,25 @@
 /**
  * Occasions by mood, for the v2 home page (#112, D36): "Escaping or
- * celebrating?" The two family occasions (funeral weekend, homecoming) are
- * neither and are shown quietly on their own. A slug not listed here is
+ * celebrating?" Work trips and team days have their own group (#152), and
+ * the two family occasions (funeral weekend, homecoming) are neither and
+ * are shown quietly on their own. A slug not listed here is
  * treated as escaping until it is placed.
  *
  * suggestOccasions() is the first, simple step of the conversational
  * planner (#111): it reads what the guest typed or said and suggests up to
  * three occasions by keyword. It never books anything; the guest picks.
  */
-export type Mood = 'escaping' | 'celebrating' | 'family'
+export type Mood = 'escaping' | 'celebrating' | 'work' | 'family'
 
 export const OCCASION_MOOD: Record<string, Mood> = {
   'lake-day-out': 'escaping',
   'romantic-weekend': 'escaping',
-  'business-trip': 'escaping',
   'wellness-reset': 'escaping',
   'anniversary-or-birthday': 'celebrating',
   'graduation': 'celebrating',
-  'team-day-out': 'celebrating',
   'honeymoon': 'celebrating',
+  'business-trip': 'work',
+  'team-day-out': 'work',
   'funeral-weekend': 'family',
   'diaspora-homecoming': 'family'
 }
