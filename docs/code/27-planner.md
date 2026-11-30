@@ -21,7 +21,8 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 - **Prices and availability:** only `POST /api/plan/quote` (D39, `docs/code/26-quote-engine.md`). The page re-asks whenever the date or group changes (250 ms after the last change) and never adds up prices itself; the total shows only when every stop is priced, otherwise "so far".
 - **Times:** `layoutDay` suggests them; partners confirm theirs. Rules: pick-up 07:00 when there is a transfer, about 90 minutes each way, 15 minutes between stops, starts on the half hour, lunch not before 12:00 and dinner not before 18:30, a partner's start times win when they have them, the drive back not before 17:00, free time shown when it is 45 minutes or more, a stay ends the day ("The night by the Volta", check-in not before 14:00). Add-ons take no time.
-- **Unpublished stops** have no kind from the catalogue (the theme API shows published products only), so `guessKind` reads "transfer", "lunch", "night" and similar from the slug and label.
+- **Kinds:** the theme API gives every stop's kind, drafts included (#164); `guessKind` reads it from the slug and label only for a stop with no product, in the order transfer, stay, day pass, meal.
+- **Order:** stops keep the occasion's order, except that dinner closes the day unless the guest moved it (#165). Only a transfer from Accra makes the pick-up, the drive and "Home in Accra"; other transport (to a venue) sits with the stop before it (#166). A stop laid out after its last scheduled start says so.
 
 ## Shape it (D40, D41)
 
