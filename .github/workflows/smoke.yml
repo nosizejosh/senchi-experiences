@@ -211,6 +211,22 @@ jobs:
           for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
 
+          echo "== catalogue admin: hosts only, members of the host only, publishing refused without checks (#28)"
+          # Let the burst's rate-limit window (10 s) pass, or page checks see a signed-out session (#126)
+          sleep 11
+          check $H/api/host/senchi/products; [ "$code" = 401 ]
+          check -b /tmp/cjp $H/api/host/senchi/products; [ "$code" = 403 ]
+          check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/00000000-0000-4000-8000-000000000000; [ "$code" = 403 ]
+          check -b /tmp/cj $H/api/host/82brands/products; [ "$code" = 404 ]
+          check -b /tmp/cj $H/api/host/senchi/products; [ "$code" = 200 ]; grep -q 'dodi-island-cruise' /tmp/body; ! grep -q '"phone"' /tmp/body
+          pid=$(node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/body","utf8"));console.log(d.products.find(p=>p.slug==="dodi-island-cruise").id)')
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/$pid; [ "$code" = 422 ]; grep -q 'not on file' /tmp/body
+          check -b /tmp/cj $H/api/host/senchi/products/$pid; [ "$code" = 200 ]; grep -q '"status":"draft"' /tmp/body
+          # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
+          check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
+          check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || ! grep -q 'Island cruise' /tmp/body
+
           echo "== security headers"
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
@@ -225,7 +241,7 @@ jobs:
           curl -s -b /tmp/cj $H/api/auth/get-session > /tmp/body
           grep -q "$NUXT_SUPER_ADMIN_EMAILS" /tmp/body || { echo "Session lost on restart"; cat /tmp/body; exit 1; }
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from organization where slug='82brands' and is_platform")
-          m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member")
+          m=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select count(*) from member m join organization o on o.id = m.organization_id where o.slug = '82brands'")
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
       - name: No unhandled server errors

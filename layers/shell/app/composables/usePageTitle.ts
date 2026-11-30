@@ -21,7 +21,8 @@ const LABELS: Record<string, string> = {
   'security': 'Security',
   'inbox': 'Inbox',
   'customers': 'Customers',
-  'files': 'Files'
+  'files': 'Files',
+  'catalogue': 'Catalogue'
 }
 
 export function usePageTitle() {
