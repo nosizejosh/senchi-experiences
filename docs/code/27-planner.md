@@ -31,6 +31,7 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - **Tap free time:** a sheet of published products that fit the gap, in length and in hour: each is tried in `layoutDay` first and left out if it would clash (no dinner at 16:00, #160). An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
 - **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
 - **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
+- **Dates:** the When picker runs from today to 548 days ahead, the quote engine's own limit (#170).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
 - **No longer offered:** if a stop the guest added was unpublished since, the quote engine names it and the planner takes it out with a one-line note ("Celebratory riverside lunch is no longer offered, so I took it out."), then prices the rest (#168).
 - **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.
