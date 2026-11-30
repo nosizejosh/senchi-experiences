@@ -125,7 +125,14 @@ async function requote() {
     quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
   catch (e) {
-    const err = e as { data?: { statusMessage?: string }, statusMessage?: string }
+    const err = e as { data?: { statusMessage?: string, data?: { unavailable?: unknown } }, statusMessage?: string }
+    // A stop the guest added that is no longer offered: take it out, say so, and price the rest (#168)
+    const gone = Array.isArray(err.data?.data?.unavailable) ? (err.data!.data!.unavailable as unknown[]).filter((x): x is string => typeof x === 'string') : []
+    const dropping = stops.value.filter(s => gone.includes(s.product))
+    if (dropping.length) {
+      shape(stops.value.filter(s => !gone.includes(s.product)), `${dropping.map(s => s.label).join(' and ')} ${dropping.length > 1 ? 'are' : 'is'} no longer offered, so I took ${dropping.length > 1 ? 'them' : 'it'} out.`)
+      return
+    }
     quoteError.value = err.data?.statusMessage || err.statusMessage || 'I could not price the day just now. Check your connection and try again.'
   }
   finally {
