@@ -1,0 +1,43 @@
+/** Occasions by mood and the first keyword planner step (#112, #111) */
+import { describe, expect, it } from 'vitest'
+import { OCCASION_MOOD, moodOf, suggestOccasions } from '../../../layers/themes/shared/utils/occasions'
+import seeds from '../../../seeds/themes.json'
+
+const all = ((seeds as { themes?: { slug: string }[] }).themes ?? (seeds as unknown as { slug: string }[])).map(t => t.slug)
+
+describe('moods', () => {
+  it('places every seeded occasion', () => {
+    for (const slug of all) expect(OCCASION_MOOD[slug], slug).toBeDefined()
+  })
+  it('keeps funerals and homecomings out of escaping and celebrating', () => {
+    expect(moodOf('funeral-weekend')).toBe('family')
+    expect(moodOf('diaspora-homecoming')).toBe('family')
+    expect(moodOf('something-new')).toBe('escaping')
+  })
+})
+
+describe('suggestOccasions', () => {
+  it('reads a birthday by the water', () => {
+    expect(suggestOccasions("It's Kojo's 30th, about eight of us, by the water", all)[0]).toBe('anniversary-or-birthday')
+  })
+  it('reads a team day', () => {
+    expect(suggestOccasions('a day out for my team of 25 colleagues', all)[0]).toBe('team-day-out')
+  })
+  it('reads a quiet weekend for two', () => {
+    expect(suggestOccasions('a quiet romantic weekend for two', all)[0]).toBe('romantic-weekend')
+  })
+  it('handles a funeral gently and alone', () => {
+    expect(suggestOccasions('rooms for the family for a funeral in Akosombo', all)[0]).toBe('funeral-weekend')
+  })
+  it('only suggests available occasions, at most three', () => {
+    expect(suggestOccasions('birthday party celebration', ['lake-day-out'])).toEqual([])
+    expect(suggestOccasions('lake boat birthday team wedding funeral', all).length).toBe(3)
+  })
+  it('matches word starts, not inside words', () => {
+    expect(suggestOccasions('celebrated', all)).toContain('anniversary-or-birthday')
+    expect(suggestOccasions('update', all)).toEqual([])
+  })
+  it('says nothing for empty input', () => {
+    expect(suggestOccasions('  ', all)).toEqual([])
+  })
+})
