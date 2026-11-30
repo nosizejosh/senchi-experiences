@@ -3,8 +3,8 @@
  * An occasion as a postcard (#149, D36): the occasion's accent as the card,
  * its accent text colour on top, in the platform's font so the home page
  * reads as one site. The occasion's full look (fonts, ground) is kept for
- * its own page. A small motif by mood: water for escaping, confetti for
- * celebrating, nothing for family occasions; a "Coming soon" card shows its
+ * its own page. A small motif by mood: water for escaping and work trips,
+ * confetti for celebrating, nothing for family occasions; a "Coming soon" card shows its
  * label instead of the motif so the two never collide on narrow cards.
  */
 const props = defineProps<{
@@ -26,7 +26,7 @@ const style = computed(() => {
 
 <template>
   <NuxtLink :to="`/${slug}`" class="postcard" :class="{ 'is-tall': tall }" :style="style" :data-theme="slug">
-    <svg v-if="mood === 'escaping' && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
+    <svg v-if="(mood === 'escaping' || mood === 'work') && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
       <circle cx="52" cy="14" r="10" fill="var(--ds-sun)" />
       <path d="M0 30c9 0 9-5 18-5s9 5 18 5 9-5 18-5 9 5 18 5v14H0z" fill="currentColor" opacity=".35" />
     </svg>

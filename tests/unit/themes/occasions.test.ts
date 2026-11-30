@@ -14,6 +14,10 @@ describe('moods', () => {
     expect(moodOf('diaspora-homecoming')).toBe('family')
     expect(moodOf('something-new')).toBe('escaping')
   })
+  it('groups work trips and team days together', () => {
+    expect(moodOf('business-trip')).toBe('work')
+    expect(moodOf('team-day-out')).toBe('work')
+  })
 })
 
 describe('suggestOccasions', () => {
