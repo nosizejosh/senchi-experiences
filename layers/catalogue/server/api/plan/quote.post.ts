@@ -79,7 +79,8 @@ export default defineEventHandler(async (event) => {
 
   // A stop the guest added must be published; the occasion's own stops may still be drafts ("to confirm")
   const unknown = wanted.filter(slug => !fromBundle.has(slug) && !bySlug.has(slug))
-  if (unknown.length) throw createError({ statusCode: 400, statusMessage: 'One of those stops is not open for planning.' })
+  // Named, so the planner can take out a stop that was unpublished after the guest added it (#168)
+  if (unknown.length) throw createError({ statusCode: 400, statusMessage: 'One of those stops is not open for planning.', data: { unavailable: unknown } })
 
   const stops: QuoteStop[] = wanted.map((slug) => {
     const item = fromBundle.get(slug)

@@ -42,6 +42,14 @@ export default defineCachedEventHandler(async (event) => {
     : []
   const bySlug = new Map<string, (typeof published)[number]>()
   for (const p of published) if (!bySlug.has(p.slug)) bySlug.set(p.slug, p)
+  // What kind each stop is (a stay, a meal, a transfer), drafts included, so the
+  // planner lays out the day right before partners are published (#164). The
+  // kind is structural, like the stop's label; prices and partners stay hidden.
+  const kinds = slugs.length
+    ? await getAdminDB().select({ slug: product.slug, kind: product.kind }).from(product).where(inArray(product.slug, slugs)).orderBy(asc(product.createdAt))
+    : []
+  const kindOf = new Map<string, string>()
+  for (const k of kinds) if (!kindOf.has(k.slug)) kindOf.set(k.slug, k.kind)
 
   return {
     slug: row.slug,
@@ -57,7 +65,7 @@ export default defineCachedEventHandler(async (event) => {
         product: item.product,
         label: item.label,
         booking: item.booking,
-        kind: p?.kind ?? null,
+        kind: p?.kind ?? kindOf.get(item.product) ?? null,
         partnerName: p?.partnerName ?? null,
         partnerSlug: p?.partnerSlug ?? null,
         guestPricePesewas: p?.guestPricePesewas ?? null,

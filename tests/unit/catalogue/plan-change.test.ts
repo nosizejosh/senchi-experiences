@@ -49,6 +49,12 @@ describe('parseStopChange', () => {
     expect(parseStopChange('cruise at 10', stops)).toEqual({ move: 'dodi-island-cruise', at: '10:00' })
     expect(parseStopChange('can we do the cruise at 9am', stops)).toEqual({ move: 'dodi-island-cruise', at: '09:00' })
   })
+  it('reads hours spoken as words (#169)', () => {
+    expect(parseStopChange('move lunch to three pm', stops)).toEqual({ move: 'afrikiko-riverside-lunch', at: '15:00' })
+    expect(parseStopChange("lunch at two o'clock", stops)).toEqual({ move: 'afrikiko-riverside-lunch', at: '14:00' })
+    expect(parseStopChange('cruise at ten am', stops)).toEqual({ move: 'dodi-island-cruise', at: '10:00' })
+    expect(parseStopChange('move lunch to 3 p.m.', stops)).toEqual({ move: 'afrikiko-riverside-lunch', at: '15:00' })
+  })
   it('removes a stop', () => {
     expect(parseStopChange('skip the cruise', stops)).toEqual({ remove: 'dodi-island-cruise' })
     expect(parseStopChange('no lunch please', stops)).toEqual({ remove: 'afrikiko-riverside-lunch' })

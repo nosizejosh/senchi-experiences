@@ -108,3 +108,47 @@ describe('shaping the day (D40)', () => {
   })
 })
 
+describe('planner flow fixes (#160, #161, #162)', () => {
+  const day = [transfer, { ...cruise, startTimes: ['10:00', '14:00'] }, lunch]
+  it('lays out nothing for an empty day, and ends a day of extras when they start (#161)', () => {
+    expect(layoutDay([])).toEqual([])
+    const extras = layoutDay([{ product: 'celebration-cake', label: 'Celebration cake', kind: 'add_on', durationMinutes: null }, { product: 'simple-setup', label: 'Simple decorated set-up', kind: 'add_on', durationMinutes: null }])
+    expect(extras.at(-1)).toMatchObject({ type: 'end', at: '09:00' })
+  })
+  it('warns when the day brings the group home after 21:00 (#162)', () => {
+    expect(layoutDay(day).at(-1)).toMatchObject({ type: 'end', at: '18:30', note: null })
+    expect(layoutDay(moveStop(day, 'dodi-island-cruise', '14:00')).at(-1)).toMatchObject({ type: 'end', at: '22:30', note: "That gets you home at 22:30. I'd start earlier or drop a stop." })
+  })
+  it('shows a clash for dinner dropped into an afternoon gap, which the free-time sheet uses to leave it out (#160)', () => {
+    const dinner: LayoutStop = { product: 'afrikiko-riverside-dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null, at: '16:00' }
+    const d = layoutDay(insertStop([transfer, cruise, lunch], dinner, 'afrikiko-riverside-lunch'))
+    expect(d.find(i => i.type === 'stop' && i.product === 'afrikiko-riverside-dinner')).toMatchObject({ clash: 'Dinner is served from 18:30' })
+  })
+})
+
+describe('every occasion lays out sensibly (#164, #165, #166)', () => {
+  const S = (product: string, label: string, kind: LayoutStop['kind'] = null, durationMinutes: number | null = null, startTimes?: string[]): LayoutStop => ({ product, label, kind, durationMinutes, startTimes })
+  const line = (d: ReturnType<typeof layoutDay>) => d.map(i => i.type === 'stop' ? `${i.start} ${i.product}` : i.type === 'end' ? `${i.at} ${i.label}` : i.type).join(' | ')
+  const cruise10 = S('dodi-island-cruise', 'Cruise on the Volta', 'experience', 300, ['10:00', '14:00'])
+  it('reads stays, day passes and venue transport from their names (#164)', () => {
+    expect(guessKind('lodge-night-breakfast', 'Two nights with breakfast')).toBe('stay_night')
+    expect(guessKind('lodge-night-breakfast', 'Rooms for the family, with early breakfast')).toBe('stay_night')
+    expect(guessKind('resort-day-pass-lunch', 'Resort day pass with lunch')).toBe('day_pass')
+    expect(guessKind('venue-transport', 'Transport to and from the venue')).toBe('transfer')
+    expect(guessKind('afrikiko-riverside-dinner', 'Riverside dinner')).toBe('meal')
+  })
+  it('romantic weekend: the cruise, then dinner, then the night (#165)', () => {
+    const d = layoutDay([S('lodge-night-breakfast', 'Two nights with breakfast'), S('afrikiko-riverside-dinner', 'Riverside dinner'), cruise10, S('transfer-accra-return', 'Return transfer from Accra')])
+    expect(line(d)).toBe('07:00 transfer-accra-return | travel | 10:00 dodi-island-cruise | gap | 18:30 afrikiko-riverside-dinner | 20:00 lodge-night-breakfast | 20:00 The night by the Volta')
+  })
+  it('funeral weekend: venue transport is not an Accra pick-up (#166)', () => {
+    const d = layoutDay([S('lodge-night-breakfast', 'Rooms for the family, with early breakfast'), S('venue-transport', 'Transport to and from the venue')])
+    expect(line(d)).toBe('09:00 venue-transport | 14:00 lodge-night-breakfast | 14:00 The night by the Volta')
+  })
+  it('team day out: the day pass runs past the cruise\'s last start, and says so', () => {
+    const d = layoutDay([S('group-transfer-accra-return', 'Group transfer from Accra'), S('resort-day-pass-lunch', 'Resort day pass with lunch'), cruise10])
+    expect(line(d)).toBe('07:00 group-transfer-accra-return | travel | 09:00 resort-day-pass-lunch | 14:30 dodi-island-cruise | travel | 21:00 Home in Accra')
+    expect(d.find(i => i.type === 'stop' && i.product === 'dodi-island-cruise')).toMatchObject({ clash: 'The last start that day is 14:00; the stops before run past it' })
+  })
+})
+

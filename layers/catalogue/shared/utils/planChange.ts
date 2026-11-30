@@ -65,6 +65,7 @@ export type StopChange =
   | { remove: string }
   | { move: string, at: string }
 
+const HOURS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 const IGNORED = new Set(['from', 'with', 'your', 'this', 'that', 'the', 'and', 'back', 'return'])
 const words = (s: string) => s.toLowerCase().match(/[a-z]+/g)?.filter(w => w.length >= 4 && !IGNORED.has(w)) ?? []
 
@@ -84,8 +85,13 @@ export function parseStopChange(text: string, stops: Array<{ product: string, la
   }
   if (!best) return null
   if (/\b(remove|skip|drop|cancel|take out|no more|lose|without)\b|\bno [a-z]/.test(said)) return { remove: best.product }
-  const t = said.match(/\b(?:at|to|for|around)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\W)/)
-    ?? said.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/)
+  // Speech-to-text may write the hour in words: "to three pm", "at two o'clock" (#169)
+  const spoken = said
+    .replace(/\b(at|to|for|around)\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/, (_m, p: string, w: string) => `${p} ${HOURS.indexOf(w) + 1}`)
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\s*(?:am|pm|a\.m\.|p\.m\.|o'?\s?clock))/, w => String(HOURS.indexOf(w) + 1))
+    .replace(/(\d)\s*o'?\s?clock/, '$1')
+  const t = spoken.match(/\b(?:at|to|for|around)\s+(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\W)/)
+    ?? spoken.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/)
   if (!t) return null
   let h = Number(t[1])
   const m = Number(t[2] ?? 0)

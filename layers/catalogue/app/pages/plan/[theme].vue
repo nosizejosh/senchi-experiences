@@ -58,6 +58,8 @@ const { data: options } = useFetch<Option[]>('/api/experiences', { server: false
 
 /* The plan: when, how many, and which stops */
 const todayIso = () => new Date().toISOString().slice(0, 10)
+/** The quote engine plans up to 548 days (18 months) ahead (#170) */
+const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
 function nextSaturday(): string {
   const d = new Date(`${todayIso()}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + 3)
@@ -125,7 +127,14 @@ async function requote() {
     quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
   catch (e) {
-    const err = e as { data?: { statusMessage?: string }, statusMessage?: string }
+    const err = e as { data?: { statusMessage?: string, data?: { unavailable?: unknown } }, statusMessage?: string }
+    // A stop the guest added that is no longer offered: take it out, say so, and price the rest (#168)
+    const gone = Array.isArray(err.data?.data?.unavailable) ? (err.data!.data!.unavailable as unknown[]).filter((x): x is string => typeof x === 'string') : []
+    const dropping = stops.value.filter(s => gone.includes(s.product))
+    if (dropping.length) {
+      shape(stops.value.filter(s => !gone.includes(s.product)), `${dropping.map(s => s.label).join(' and ')} ${dropping.length > 1 ? 'are' : 'is'} no longer offered, so I took ${dropping.length > 1 ? 'them' : 'it'} out.`)
+      return
+    }
     quoteError.value = err.data?.statusMessage || err.statusMessage || 'I could not price the day just now. Check your connection and try again.'
   }
   finally {
@@ -210,10 +219,16 @@ const swaps = computed(() => {
   const k = family(kindOf(s))
   return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
 })
+/** What fits a gap: its length, and its hour (no dinner at 16:00, #160): tried in the layout first, kept only without a clash */
 const fillers = computed(() => {
   const g = pickedGap.value
   if (!g) return []
-  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && !fixed(o.kind) && (o.durationMinutes == null || o.durationMinutes <= g.minutes)).slice(0, 6)
+  return (options.value ?? []).filter((o) => {
+    if (inPlan.value.has(o.slug) || fixed(o.kind) || (o.durationMinutes != null && o.durationMinutes > g.minutes)) return false
+    const trial = layoutDay(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, ...(o.kind === 'add_on' ? {} : { at: roundUpClock(g.start) }) }, g.after))
+    const added = trial.find((i): i is StopItem => i.type === 'stop' && i.product === o.slug)
+    return !!added && !added.clash
+  }).slice(0, 6)
 })
 const tip = computed(() => {
   const s = pickedStop.value
@@ -342,7 +357,7 @@ useHead({ titleTemplate: null })
           <label class="stub-field">
             <span class="stub-label">When</span>
             <span class="stub-value">{{ niceDate }}</span>
-            <input v-model="date" type="date" :min="todayIso()" class="stub-date" aria-label="Choose the date">
+            <input v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date">
           </label>
           <div class="stub-field">
             <span class="stub-label">Who</span>
@@ -404,7 +419,10 @@ useHead({ titleTemplate: null })
             </button>
             <template v-else-if="item.type === 'end'">
               <span class="node is-end" aria-hidden="true" />
-              <p class="end">{{ item.label }}</p>
+              <div class="end">
+                <p>{{ item.label }}</p>
+                <p v-if="item.note" class="mt-1 text-sm font-semibold text-ds-danger">{{ item.note }}</p>
+              </div>
             </template>
           </li>
         </ol>

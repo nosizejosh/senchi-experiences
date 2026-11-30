@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (326 tests across 25 files)
+npm run test:run     # unit tests (334 tests across 25 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -25,6 +25,7 @@ npm run db:migrate   # apply drizzle migrations
 9. **Work is tracked in GitHub Issues (D26).** Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
 10. **Docs follow the code.** `docs/README.md` is the index. A pull request that changes how something works for a user updates its `docs/manual/` page; one that changes how the code works updates `docs/code/15`–`17` (or adds a numbered file). Explanations go in docs, not only in chat or PR descriptions.
 11. **Security baseline (D27): read `docs/code/16-security-baseline.md` before adding any route or page.** Every API route authorises on the server first; restricted pages are refused by the server; never expose `account`, `session`, `jwks` or `verification`; add signed-out and wrong-role checks to the smoke test.
+12. **Test plans for Josh.** When a pull request gives Josh something to try, write a Claude Doc named "Senchi test plan: <area>" with numbered sections (0 for the test data to set up, then A, B, C…) and numbered tests (A1, A2…), each with what to do and the exact expected result. Cover every scenario: each occasion or role, failure and empty paths, saving and reloads, back office changes mid-flow, and whole journeys across screens. Work the expected results out by running the code (layouts, prices, parsers), never by hand; that is how flow bugs surface before Josh tests. Link the plan in the pull request and in `senchi-brief.md`'s Working documents. Josh reports failures by number.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 

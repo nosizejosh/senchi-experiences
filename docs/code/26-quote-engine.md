@@ -24,7 +24,7 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 
 | Code | When |
 | --- | --- |
-| 400 | Bad body, a past date, a date more than 18 months ahead, guests outside 1 to 200, more than 12 stops, a stop twice, or a stop that is neither the occasion's own nor published (D41) |
+| 400 | Bad body, a past date, a date more than 18 months ahead, guests outside 1 to 200, more than 12 stops, a stop twice, or a stop that is neither the occasion's own nor published (D41; the body's `data.unavailable` names those stops, #168) |
 | 404 | Unknown or hidden occasion |
 | 409 | A coming-soon occasion |
 | 429 | More than 60 quotes a minute from one address |

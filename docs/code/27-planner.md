@@ -21,20 +21,24 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 - **Prices and availability:** only `POST /api/plan/quote` (D39, `docs/code/26-quote-engine.md`). The page re-asks whenever the date or group changes (250 ms after the last change) and never adds up prices itself; the total shows only when every stop is priced, otherwise "so far".
 - **Times:** `layoutDay` suggests them; partners confirm theirs. Rules: pick-up 07:00 when there is a transfer, about 90 minutes each way, 15 minutes between stops, starts on the half hour, lunch not before 12:00 and dinner not before 18:30, a partner's start times win when they have them, the drive back not before 17:00, free time shown when it is 45 minutes or more, a stay ends the day ("The night by the Volta", check-in not before 14:00). Add-ons take no time.
-- **Unpublished stops** have no kind from the catalogue (the theme API shows published products only), so `guessKind` reads "transfer", "lunch", "night" and similar from the slug and label.
+- **Kinds:** the theme API gives every stop's kind, drafts included (#164); `guessKind` reads it from the slug and label only for a stop with no product, in the order transfer, stay, day pass, meal.
+- **Order:** stops keep the occasion's order, except that dinner closes the day unless the guest moved it (#165). Only a transfer from Accra makes the pick-up, the drive and "Home in Accra"; other transport (to a venue) sits with the stop before it (#166). A stop laid out after its last scheduled start says so.
 
 ## Shape it (D40, D41)
 
 - **Drag:** hold a stop's grip (the six dots) and drag; each 22 px is half an hour, and the card shows "Drop at 10:00". On release, `moveStop` puts the stop in order by that time and keeps the time as the guest's choice ("Your time"). Transfers, nights and extras have no grip.
 - **Tap a stop:** a sheet with my tip (or the clash), "Move to" my suggested time when the guest chose another, Earlier and Later (half an hour), "Or swap for" published products of the same kind (experiences and day passes count as one), and "Remove from my day".
-- **Tap free time:** a sheet of published products that fit the gap. An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
+- **Tap free time:** a sheet of published products that fit the gap, in length and in hour: each is tried in `layoutDay` first and left out if it would clash (no dinner at 16:00, #160). An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
 - **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
+- **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
+- **Dates:** the When picker runs from today to 548 days ahead, the quote engine's own limit (#170).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
+- **No longer offered:** if a stop the guest added was unpublished since, the quote engine names it and the planner takes it out with a one-line note ("Celebratory riverside lunch is no longer offered, so I took it out."), then prices the rest (#168).
 - **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.
 
 ## The talk bar
 
-`parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am"; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
+`parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am", and hours in words as speech-to-text may write them, "three pm", "two o'clock", #169; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
 
 ## Privacy and security
 
