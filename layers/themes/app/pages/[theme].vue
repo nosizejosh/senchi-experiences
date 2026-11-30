@@ -136,6 +136,10 @@ useHead(() => ({
         <span class="font-heading text-2xl font-extrabold tracking-[-0.02em]">{{ formatCedis(total) }}</span>
         <span class="text-theme-muted"> a person for the whole day, fees included</span>
       </p>
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`/plan/${t.slug}`" class="plan-link mt-4">
+        <span class="font-bold">Plan your day</span>
+        <span class="text-sm text-theme-muted">Pick a date and your group, and I'll lay out the day and the price.</span>
+      </NuxtLink>
     </header>
 
     <section class="mt-8" aria-labelledby="signup-h">
@@ -258,6 +262,8 @@ useHead(() => ({
 </template>
 
 <style scoped>
+.plan-link { display: flex; flex-direction: column; gap: 2px; padding: 0.875rem 1rem; border: 2px dashed var(--theme-accent); border-radius: var(--ds-radius-l); color: var(--theme-ink); }
+.plan-link:hover { background: var(--ds-surface-muted); }
 .postcard {
   position: relative;
   display: flex;
