@@ -154,6 +154,14 @@ jobs:
           check $H/no-such-occasion; [ "$code" = 404 ]
           check $H/privacy; [ "$code" = 200 ]
           check $H/robots.txt; grep -q 'Disallow: /admin' /tmp/body
+          echo "== search and AI discovery from published records only (#27, #117)"
+          grep -q 'User-agent: GPTBot' /tmp/body; grep -q 'User-agent: ClaudeBot' /tmp/body; grep -q '^Sitemap: http.*/sitemap.xml' /tmp/body
+          check $H/sitemap.xml; [ "$code" = 200 ]; grep -q '/lake-day-out</loc>' /tmp/body; grep -q '/funeral-weekend</loc>' /tmp/body
+          ! grep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
+          check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; ! grep -q 'launch-' /tmp/body
+          check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; ! grep -qi 'net rate\|netRate' /tmp/body
+          check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
+          check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== draft products and placeholder partners stay hidden from guests (#26)"
           check $H/experiences/dodi-island-cruise; [ "$code" = 404 ]
           check $H/partners/launch-driver; [ "$code" = 404 ]
