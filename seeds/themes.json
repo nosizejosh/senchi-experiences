@@ -70,11 +70,11 @@
         },
         {
           "q": "Who runs each part of the trip?",
-          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+          "a": "82Brands books on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -147,7 +147,7 @@
       "faqs": [
         {
           "q": "Is the lodge confirmed straight away?",
-          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+          "a": "I hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
         },
         {
           "q": "Can we add something special?",
@@ -159,11 +159,11 @@
         },
         {
           "q": "Who runs each part of the trip?",
-          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+          "a": "82Brands books on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -178,7 +178,7 @@
       "order": 3,
       "tagline": "A day by the lake for teams of 10 to 40.",
       "summary": "A team day-out for 10 to 40 people: group transfer from Accra, a resort day pass with lunch, and a Volta cruise as the shared activity. Priced by quote; a 50% deposit secures the date.",
-      "intro": "Tell us the date, the group size and anything the day needs to achieve. You get a written quote, pay a 50% deposit to hold the date, and the balance is due seven days before.",
+      "intro": "Tell me the date, the group size and anything the day needs to achieve. You get a written quote, pay a 50% deposit to hold the date, and the balance is due seven days before.",
       "booking": "quote",
       "groupSize": {
         "min": 10,
@@ -228,11 +228,11 @@
       "faqs": [
         {
           "q": "How does the quote work?",
-          "a": "Send the date, group size and any needs. We reply with a written quote; a 50% deposit by mobile money or card secures the date, and the balance is due seven days before the day."
+          "a": "Send me the date, group size and any needs. I reply with a written quote; a 50% deposit by mobile money or card secures the date, and the balance is due seven days before the day."
         },
         {
           "q": "Can the company be invoiced?",
-          "a": "In Phase 0 the deposit and balance are paid online. Company accounts with invoices are coming later; tell us if you need one and we'll keep you posted."
+          "a": "In Phase 0 the deposit and balance are paid online. Company accounts with invoices are coming later; tell me if you need one and I'll keep you posted."
         },
         {
           "q": "Can we add our logo?",
@@ -240,11 +240,11 @@
         },
         {
           "q": "Who runs each part of the trip?",
-          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+          "a": "82Brands books on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -259,7 +259,7 @@
       "order": 4,
       "tagline": "Mark the date by the water.",
       "summary": "Celebrate an anniversary or birthday with a romantic weekend or a lake day-out at Senchi, with a cake and a simple set-up on request.",
-      "intro": "Start from a weekend for two or a day on the lake, then add the touches that make it yours. Choose an accent colour and we'll carry it through your trip page.",
+      "intro": "Start from a weekend for two or a day on the lake, then add the touches that make it yours. Choose an accent colour and I'll carry it through your trip page.",
       "booking": "mixed",
       "groupSize": {
         "min": 1,
@@ -312,7 +312,7 @@
         },
         {
           "q": "Is the cake guaranteed?",
-          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+          "a": "I hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
         },
         {
           "q": "How do I pay?",
@@ -320,11 +320,11 @@
         },
         {
           "q": "Who runs each part of the trip?",
-          "a": "We book on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
+          "a": "82Brands books on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms. Water activities are run only by licensed operators with life jackets."
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -406,7 +406,7 @@
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -421,7 +421,7 @@
       "order": 6,
       "tagline": "Rooms and transport for the family, arranged quietly.",
       "summary": "Accommodation for families attending a funeral in the Akosombo and Senchi area: partner-lodge rooms, early breakfasts and transport to the venue. Larger groups are priced by quote.",
-      "intro": "We are sorry for your loss. Tell us the dates, how many people are coming and how much help you would like. We arrange rooms near the venue, early breakfasts and transport, and keep you informed by WhatsApp.",
+      "intro": "I'm sorry for your loss. Tell me the dates, how many people are coming and how much help you would like. I arrange rooms near the venue, early breakfasts and transport, and keep you informed by WhatsApp.",
       "booking": "on_request",
       "groupSize": {
         "min": 1,
@@ -460,7 +460,7 @@
       "helpLevels": [
         "rooms only",
         "rooms and transport",
-        "help with everything we can"
+        "help with everything I can"
       ],
       "wording": {
         "tone": "plain, calm and respectful",
@@ -494,11 +494,11 @@
       "faqs": [
         {
           "q": "How quickly can rooms be confirmed?",
-          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+          "a": "I hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
         },
         {
           "q": "Our numbers may change. Is that a problem?",
-          "a": "No. Tell us as soon as you know and we'll adjust the rooms and transport with the partner where we can. Larger groups are handled by quote so the details can be agreed first."
+          "a": "No. Tell me as soon as you know and I'll adjust the rooms and transport with the partner where I can. Larger groups are handled by quote so the details can be agreed first."
         },
         {
           "q": "Can someone else pay?",
@@ -510,7 +510,7 @@
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -572,7 +572,7 @@
         },
         {
           "q": "Is the room confirmed straight away?",
-          "a": "We hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
+          "a": "I hold your place when you pay, then confirm with the partner. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the partner can't take you, you get a full refund automatically."
         },
         {
           "q": "How do I pay?",
@@ -580,7 +580,7 @@
         },
         {
           "q": "What if I need to cancel?",
-          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner gives us, so what you see is what applies."
+          "a": "Your cancellation terms are shown before you pay and in your confirmation. They never promise more than the partner agrees to, so what you see is what applies."
         }
       ],
       "seo": {
@@ -594,8 +594,8 @@
       "status": "interest",
       "order": 8,
       "tagline": "A private honeymoon on the Volta. Coming soon.",
-      "summary": "Honeymoon stays at Senchi with a private boat and in-room massage are coming soon. Leave your details and we'll tell you when they open.",
-      "intro": "We're lining up a private boat and a massage therapist so the honeymoon can be as private as you'd like. Join the list to hear first.",
+      "summary": "Honeymoon stays at Senchi with a private boat and in-room massage are coming soon. Leave your details and I'll tell you when they open.",
+      "intro": "I'm lining up a private boat and a massage therapist so the honeymoon can be as private as you'd like. Join the list to hear first.",
       "needs": [
         "private boat operator",
         "massage therapist"
@@ -633,7 +633,7 @@
       "order": 9,
       "tagline": "Rest, quiet and a massage by the lake. Coming soon.",
       "summary": "Wellness weekends at Senchi with massage and quiet time by the Volta are coming soon. Leave your details to hear when they open.",
-      "intro": "A slower weekend with massage, simple food and time by the water. We're signing a massage therapist first; join the list to hear when it opens.",
+      "intro": "A slower weekend with massage, simple food and time by the water. I'm signing up a massage therapist first; join the list to hear when it opens.",
       "needs": [
         "massage therapist"
       ],
@@ -670,7 +670,7 @@
       "order": 10,
       "tagline": "Bring the family home to the Volta. December 2027.",
       "summary": "Homecoming trips for the diaspora, planned around December 2027: family stays, Volta days out and transfers. Leave your details to hear when booking opens.",
-      "intro": "Coming home for December? We're planning family stays and days on the Volta around the homecoming season. Join the list and we'll send dates and plans first.",
+      "intro": "Coming home for December? I'm planning family stays and days on the Volta around the homecoming season. Join the list and I'll send you dates and plans first.",
       "needs": [
         "December 2027 lodge allocation",
         "airport transfers"
