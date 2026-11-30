@@ -222,3 +222,20 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** Until `NUXT_PUBLIC_BOOKING_OPEN=true`, all ten theme pages show "Booking opens in February 2027" and the "tell me when" form (consent required, offers separate and unticked), not a booking button. Interest-list themes keep the form after booking opens. The home page `/` is the public guest site for everyone; signing in lands on `/admin` (D30).
 - **Why:** The site can collect leads from WhatsApp ads and search now, three months before guests can pay, without promising anything it can't deliver. The switch opens booking without a code change.
 - **Replaces:** The PRD's assumption that bookable theme pages always show a booking button; it still holds once booking opens.
+
+## 2026-11-30 — D33: The guest experience aims to beat Airbnb for experiences
+- **Decision:** The goal is the world's best platform for experiences, with rooms coming in as part of experiences. The guest site is conversational and voice-ready, fun and engaging, with the booking engine working in the background. v1 pages (#26) are the baseline, not the finish. Before slice 2 builds the planner, a design sprint (#110) shows concept screens on a Claude Design canvas for Josh to choose from. The planner is a conversation (#111), not a plain form. Quality gates in CI (#115) hold performance and accessibility while the design gets richer. Epic #109; PRD "Experience north star".
+- **Why:** Josh (30 November): "not a boring simple site but fun, engaging and keeping with the times of speech and conversational forms… we need to beat the likes of Airbnb." Experiences are where Airbnb is weakest in Ghana, and occasions with groups are where the site can be distinctive.
+- **Replaces:** The PRD's plain "guided form" for slice 2, which becomes the conversational planner; the form remains the fallback. Phase 0 still ships on 28 February: anything that would move that date (the AI-described trip, rich video) is a stretch goal or Phase 1, and the build plan's risks say what gets cut first.
+
+## 2026-11-30 — D34: Agent-ready: found by AI assistants, bookable by AI agents
+- **Decision:** The site is built for AI assistants and agents as well as people, in layers:
+  1. **GEO, Phase 0:** JSON-LD on every page, `llms.txt` and `llms-full.txt` generated from published records, AI crawlers named and allowed in `robots.txt`, answer-first pages (#117).
+  2. **Open read API with an OpenAPI spec, slice 2** (#118).
+  3. **Agent booking path, slice 3:** the agent quotes and holds, and the human pays or approves through a Paystack payment link (#119). This works with any agent today.
+  4. **MCP server, Phase 1** (#120).
+  5. **Agent-payment protocols** (ACP from OpenAI and Stripe, AP2 and UCP from Google) once they support Paystack or Ghana mobile money (#121, checked quarterly).
+
+  Measured from the start (#122). Rules: the server prices everything, a human pays or approves every payment, and agents see no guest data beyond their own booking. Epic #116; PRD "Agents and AI discovery".
+- **Why:** Josh (30 November): "AI agents should be able to find us (GEO) and book experiences easily for their humans." AI assistants are becoming a main route to travel decisions. Structured data is the part of GEO with clear evidence; `llms.txt` costs little but its benefit is unproven. Most travel MCP servers in 2026 only search, so a bookable one stands out.
+- **Replaces:** The PRD's "booking by AI agents: Phase 3". Agent booking now starts in slice 3 through payment links.
