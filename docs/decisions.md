@@ -247,3 +247,30 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - The admin also sees what we keep per unit after the partner and the fee. Guests never see the net rate.
 - **Why:** The TRD says "net cost plus markup … rounded up to the nearest cedi" and "the fee is built into guest prices", but not in what order. Grossing up before rounding is the only order that never loses money on the fee. Paystack's Ghana fee is still 1.95% on cards and mobile money (checked 30 November 2026).
 - **Replaces:** Nothing; makes the TRD's pricing rule exact. If Paystack's fee changes, change `PAYSTACK_FEE_GH` and the TRD together.
+
+## 2026-11-30 — D36: Direction C for the guest app, a buddy voice, and an interim design system
+- **Decision:** The v2 guest app follows Direction C, "Talk first, made warm", from the concept canvas (#110):
+  - a talk-first home that asks "Escaping or celebrating?";
+  - the screen re-skinning to the occasion as the guest answers, with what they say shown as editable chips;
+  - the plan as a stack of tickets (from Direction B), with group votes and shares;
+  - an invite page where friends pay their own share.
+
+  The look follows Airbnb's principles with our own palette. Bright colours (sun, mango, lagoon, hibiscus) are fills only, and main buttons are ember or the occasion's deep accent, both AA with white text. The guide speaks as "I", like a travel buddy, and never as "we".
+
+  An interim design system (https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) holds the tokens, with three modes (guest, back office, partner), the rules for host and occasion overrides, the voice, and the first five components. Code adopts it in #139.
+- **Why:** Josh (30 November): "I am very happy with C", "just tell me, not us… this should feel like a travel and experiences buddy", and "we should now have [a design system] that adjusts for end users vs backend vs partners and tenants." The platform's name and logo are still open (#21), but nothing else blocks the system. Token names stay fixed so the brand can replace the values later.
+- **Replaces:** The current default look in `themeSkin.ts` (Outfit and Inter, blue accent) once #139 lands. The PRD's "guided form" wording for the planner was already replaced by D33.
+
+## 2026-11-30 — D37: Differentiators roadmap: trust, local languages, live trips, memories, then AR and VR
+- **Decision:** Eleven differentiators are planned and scoped under epic #127 (PRD "Differentiators"):
+  - **Phase 1:** trust layer (#136), Ghanaian-language voice (#130), near you anywhere with a plan-from-abroad mode (#131), surprise mode (#134), weather-aware plans (#135), trip companion (#132) and the shared memories album (#133).
+  - **Phase 2:** the AR treasure trail on one pilot route (#128), sharing AR clips (#129), VR previews (#137) and the memories story.
+  - **Phase 3:** guides and creators (#138).
+
+  The AR trail starts with camera, GPS and compass markers that work on any phone, and full WebXR on Android. Precise iPhone AR waits for a native app shell, to be decided after the pilot. Outside costs are quoted before each phase and paid from 82Brands profit.
+- **Why:** Josh (30 November): "we will have location aware implementation and even add VR/AR later. we going all out! … any other differentiators?" The order puts first what helps guests trust, book and come back, all cheap to build. The expensive, content-heavy features (AR, VR, creators) come once Phase 0 has proven demand.
+- **Constraints checked on 30 November 2026:**
+  - iPhone browsers have no WebXR AR.
+  - 8th Wall's hosted WebAR service closed in February 2026.
+  - Khaya AI offers speech recognition for Twi, Ga, Ewe and Fante, but accuracy on mixed Twi–English is still rough, so voice answers are always shown back to confirm.
+- **Replaces:** Nothing. The Phase 0 scope and the 28 February date are unchanged.

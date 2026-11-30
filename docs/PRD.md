@@ -307,3 +307,48 @@ Goal: when someone asks an AI assistant for things to do near Accra or the Volta
 | Measurement | AI-referred visits, API and MCP calls by client, agent-attributed bookings | Slice 5 (#122) |
 
 Rules that never bend for agents: the server computes every price; a human pays or approves every payment; consent is given by the human; agents see only their own booking; rate limits apply.
+
+## Guest design direction (D36)
+
+Josh chose Direction C, "Talk first, made warm", from the v2 concept canvas (#110, https://claude.ai/artifact/5oo6ptpayghAjjMLQGUJJv):
+
+- **Home** asks "Escaping or celebrating?" with two tappable postcards and a press-and-talk orb.
+- **Ask:** the screen turns to the occasion as soon as the guest answers. What they say fills the plan as chips they can change.
+- **Plan:** a stack of tickets with group votes and each person's share.
+- **Invite:** what a friend opens, with their share to pay.
+
+The look follows Airbnb's principles (white space, photos first, one action per screen, a tab bar on phones) with our own warm palette: ember, sun, lagoon and hibiscus. The guide speaks as "I", like a travel buddy.
+
+The interim design system is at https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5. It has three modes (guest, back office, partner) and the override rules for hosts and occasions. Code adopts it in #139. The brand name and logo replace the placeholders later without renaming any token.
+
+## Differentiators (D37, epic #127)
+
+Goal: features Airbnb Experiences doesn't offer in our markets, built in order of how much they help a guest book and come back. Sizes are build-time estimates (S up to a week, M two to three weeks, L four to six). Any outside cost (content shoots, a 360 camera, speech API fees) is quoted before its phase and paid from 82Brands profit.
+
+| Differentiator | What the guest gets | Phase | Size | Issue |
+| --- | --- | --- | --- | --- |
+| Trust layer | Each ticket shows the partner's licences and safety checks, and when we last tested the experience | Phase 1 | S–M | #136 |
+| Voice in Ghanaian languages | Talk to the buddy in Twi, Ga, Ewe or Fante as well as English and French; every answer shown back to correct | Phase 1 | M | #130 |
+| Near you, anywhere | Discovery by travel time from where you are, and a plan-from-abroad mode for the diaspora and visitors | Phase 1 | M | #131 |
+| Surprise mode | Plan a birthday, proposal or anniversary the guest of honour can't see, with a teaser invite and a reveal on the day | Phase 1 | S–M | #134 |
+| Weather-aware plans | I suggest moving outdoor stops before rain or wind, one tap under the change terms | Phase 1 | S–M | #135 |
+| Trip companion | On the day: live timeline, pick-up and boarding status, arrival check-in, share-my-trip with family | Phase 1 | M, then L | #132 |
+| Memories | A shared album for the group, then a short story to share and a reminder a year later | Phase 1 (album), Phase 2 (story) | M + M | #133 |
+| AR treasure trail | Hidden stories and viewpoints overlaid on a hike or boat trip, collected as you go | Phase 2 (one pilot route) | L | #128 |
+| Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2 | M | #129 |
+| VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2 | S–M | #137 |
+| Guides and creators | Local guides publish their own experiences and AR treasures and get paid | Phase 3 | L | #138 |
+
+Already planned elsewhere and part of the same story: the conversational planner and voice (#111), group trips and split payment (#98), agent booking (#116), vouchers and gifting (Phase 1).
+
+**AR and VR on today's phones (checked 30 November 2026).**
+- **WebXR AR runs in Chrome on Android.** It does not run in Safari on iPhone, or in any iPhone browser, since they all use Safari's engine.
+- **The first AR trail needs no WebXR.** It places markers with the camera, GPS and compass, which works on both. Precise anchoring on iPhone needs a native app shell with ARKit; that's a decision for when the pilot proves the idea.
+- **We build on open web APIs.** 8th Wall, the usual hosted WebAR platform, closed its hosted service in February 2026 and is now open source.
+- **VR is ready in headsets.** WebXR VR works in the Meta Quest browser and on Apple Vision Pro, so VR previews can open full screen there.
+
+**Rules for all of them.**
+- Location, camera and voice are asked for only when the guest taps the feature, and are never required to book.
+- Voice and location are personal data and fall under the Data Protection Commission registration.
+- Nothing here may push the first page past the 200 KB JavaScript budget: AR, VR and the story maker load only when opened.
+- No AR is used near water edges or on a boat deck.
