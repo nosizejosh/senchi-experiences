@@ -21,3 +21,5 @@ Bookable themes show **Bookable**. Interest-list themes show **Interest list**: 
 ## Change a theme's look or wording
 
 Ask the Site chat. The change goes into `seeds/themes.json` by pull request. When you merge it, the themes reload automatically, and the guest pages show it within about five minutes (they are cached).
+
+**Voice.** Occasion wording speaks as "I", like a travel buddy ("Tell me the date…", "I hold your place when you pay"), never "we" (D36, the design system's Voice section). Guests' own questions keep "we" ("Can we add something special?"). Wording about who sells the trip stays plain: "82Brands books on your behalf as booking agent." The funeral weekend stays short and calm.
