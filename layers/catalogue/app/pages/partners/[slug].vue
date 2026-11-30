@@ -28,7 +28,12 @@ useSeoMeta({
   description: () => `${p.value!.name} at Senchi and the Volta: what they run for our guests.`,
   robots: () => (p.value!.draft ? 'noindex, nofollow' : 'index, follow')
 })
-useHead({ titleTemplate: null })
+// Published products only, never for a draft partner (#117)
+const site = useGeoSite()
+useHead(() => ({
+  titleTemplate: null,
+  script: p.value!.draft ? [] : ldScript(partnerLd(site, { slug: p.value!.slug, name: p.value!.name, products: p.value!.products.filter(x => !x.draft) }))
+}))
 </script>
 
 <template>

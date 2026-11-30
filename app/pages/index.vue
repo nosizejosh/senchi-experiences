@@ -26,7 +26,9 @@ useSeoMeta({
   ogTitle: `${appName}: trips to Senchi and the Volta`,
   ogType: 'website'
 })
-useHead({ titleTemplate: null })
+// Who we are, for search and AI assistants (#117)
+const site = useGeoSite()
+useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 </script>
 
 <template>

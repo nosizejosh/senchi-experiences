@@ -76,19 +76,11 @@ useSeoMeta({
   ogDescription: description,
   ogType: 'website'
 })
+// The occasion as a trip, with its questions and answers, for search and AI assistants (#117)
+const site = useGeoSite()
 useHead(() => ({
   titleTemplate: null,
-  script: faqs.value.length
-    ? [{
-        type: 'application/ld+json',
-        // FAQ answers are plain text from the seed; JSON.stringify escapes them
-        innerHTML: JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'FAQPage',
-          'mainEntity': faqs.value.map(f => ({ '@type': 'Question', 'name': f.q, 'acceptedAnswer': { '@type': 'Answer', 'text': f.a } }))
-        }).replace(/</g, '\\u003c')
-      }]
-    : []
+  script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }))
 }))
 </script>
 
