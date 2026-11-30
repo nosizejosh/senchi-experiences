@@ -34,7 +34,7 @@ export default defineCachedEventHandler(async (event) => {
   const slugs = [...new Set(bundleItems.map(i => i.product))]
   const published = slugs.length
     ? await getAdminDB()
-      .select({ slug: product.slug, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes })
+      .select({ slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes })
       .from(product)
       .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
       .where(and(inArray(product.slug, slugs), eq(product.status, 'published')))
@@ -57,6 +57,7 @@ export default defineCachedEventHandler(async (event) => {
         product: item.product,
         label: item.label,
         booking: item.booking,
+        kind: p?.kind ?? null,
         partnerName: p?.partnerName ?? null,
         partnerSlug: p?.partnerSlug ?? null,
         guestPricePesewas: p?.guestPricePesewas ?? null,
