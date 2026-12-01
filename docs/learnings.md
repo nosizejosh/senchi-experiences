@@ -128,3 +128,10 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | A cruise laid out at 14:30 though its last start is 14:00 | With no start time left, the layout used its own time | The stop says "The last start that day is 14:00; the stops before run past it" | Same |
 
 The smoke test can't see client-side layout, so planner rules are covered by unit tests and by the test plan Josh runs (one per pull request with something to try). Writing that plan from the code's own outputs for every occasion, rather than by hand for one, is what found these.
+
+## The catalogue
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
+| The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |

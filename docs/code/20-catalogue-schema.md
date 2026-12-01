@@ -47,6 +47,11 @@ $env:NODE_ENV="test"; $env:NUXT_DATABASE_URL="postgres://…/scratch"; node scri
 
 Never point it at Supabase production: it refuses `NODE_ENV=production`, and although it rolls back, it writes inside the transaction.
 
+## Later additions
+
+- `product.show_places` (boolean, default false, migration 0013, #179): whether guests see places per departure on the experience page. Days and start times are always public.
+- Schedule rules: one rule per weekday for overlapping dates, checked by the API (`clashingRule`, #178), not the database, so existing duplicates on live don't block the migration. Remove them by hand.
+
 ## Migration notes
 
 - Drizzle generated the `partnership (id, host, partner)` unique constraint after the foreign key that needs it; it was moved up by hand. After any `db:generate`, run the migrations on an empty database before opening the pull request (docs/learnings.md).
