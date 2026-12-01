@@ -128,3 +128,11 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | A cruise laid out at 14:30 though its last start is 14:00 | With no start time left, the layout used its own time | The stop says "The last start that day is 14:00; the stops before run past it" | Same |
 
 The smoke test can't see client-side layout, so planner rules are covered by unit tests and by the test plan Josh runs (one per pull request with something to try). Writing that plan from the code's own outputs for every occasion, rather than by hand for one, is what found these.
+
+## Guest pages
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
+| "Tell me in your own words" sent guests from an occasion page back home (#183) | The box lived inside the home page | One `TellMe` component, opened in place wherever it's used | Smoke test (no `/#tell-me` link on occasion pages) |
+
