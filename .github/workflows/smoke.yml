@@ -149,7 +149,7 @@ jobs:
           check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           grep -q 'data-mode="guest"' /tmp/body  # design system guest mode (#139)
           grep -q 'class="postcard' /tmp/body  # occasions as postcards in one look (#149)
-          grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-family"' /tmp/body  # occasion tabs, every panel server-rendered (#152)
+          grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-events"' /tmp/body  # occasion tabs, every panel server-rendered (#152); Family became Events (#182)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
