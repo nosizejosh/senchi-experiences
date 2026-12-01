@@ -17,7 +17,9 @@
  * - Add-ons (a cake, a set-up) and other transport (to a venue) sit with the
  *   stop before them, at its time, and take no time.
  * - A stop laid out after its last scheduled start says so.
- * - A night's stay ends the day: check-in from 14:00, no drive home.
+ * - A stay ends the first day (check-in from 14:00); then the nights, and the
+ *   day you leave: check-out at 11:00 (until lodges give their own) and, with a
+ *   return transfer, the drive home that day (#173).
  */
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -46,12 +48,18 @@ export type LayoutItem =
   | { type: 'travel', label: string, start: string, minutes: number }
   | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null }
   | { type: 'end', label: string, at: string, /** a warning about the end of the day, e.g. home very late */ note?: string | null }
+  /** The night (or nights) at the stay, after check-in (#173) */
+  | { type: 'night', label: string, at: string, nights: number }
+  /** A new day of the trip: 0 is the first day, so the departure day is `nights` (#173) */
+  | { type: 'day', day: number }
 
 export const DRIVE_MINUTES = 90
 const PICKUP = 7 * 60
 const RETURN_NOT_BEFORE = 17 * 60
 const GAP_AT_LEAST = 45
 const BUFFER = 15
+/** Check-out from a partner lodge, until lodges give their own (#173) */
+const CHECK_OUT = 11 * 60
 /** Home in Accra after this is late enough to say so */
 const HOME_LATE = 21 * 60
 const LUNCH_FROM = 12 * 60
@@ -89,11 +97,13 @@ export function guessKind(product: string, label: string): StopKind | null {
 /** Only a transfer from Accra shapes the day as pick-up, drive and home (#166) */
 const fromAccra = (s: LayoutStop) => s.kind === 'transfer' && /accra/i.test(`${s.product} ${s.label}`)
 
-export function layoutDay(input: LayoutStop[]): LayoutItem[] {
+export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): LayoutItem[] {
   const items: LayoutItem[] = []
   if (!input.length) return items
   const stops = input.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) })
   const transfer = stops.find(fromAccra)
+  // Where the group sets off from; the transfer's own words for now, the guest's pick-up point once booking asks for it
+  const origin = transfer ? (`${transfer.label}`.match(/\bfrom ([A-Z][\w'-]+)/)?.[1] ?? 'Accra') : null
   const stay = stops.find(s => s.kind === 'stay_night')
   // Dinner closes the day unless the guest moved it (#165); other transport sits with the day's stops (#166)
   const daytime = stops.filter(s => s !== transfer && s.kind !== 'stay_night')
@@ -132,8 +142,16 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
 
   if (stay) {
     const checkIn = Math.max(cursor, 14 * 60)
+    const nights = Math.max(1, Math.round(opts.nights ?? 1))
     items.push({ type: 'stop', product: stay.product, label: stay.label, kind: 'stay_night', start: toClock(checkIn), end: null })
-    items.push({ type: 'end', label: 'The night by the Volta', at: toClock(checkIn) })
+    items.push({ type: 'night', label: nights === 1 ? 'The night by the Volta' : `${nights} nights by the Volta`, at: toClock(checkIn), nights })
+    // The day you leave: check out, and the drive home if the transfer is a return one (#173)
+    items.push({ type: 'day', day: nights })
+    if (transfer) {
+      items.push({ type: 'travel', label: `Check out and drive back to ${origin}`, start: toClock(CHECK_OUT), minutes: DRIVE_MINUTES })
+      items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(CHECK_OUT + DRIVE_MINUTES) })
+    }
+    else items.push({ type: 'end', label: 'Check out', at: toClock(CHECK_OUT) })
     return items
   }
 
@@ -141,9 +159,9 @@ export function layoutDay(input: LayoutStop[]): LayoutItem[] {
     const leave = Math.max(upToHalfHour(cursor - BUFFER), RETURN_NOT_BEFORE)
     const free = leave - (cursor - BUFFER)
     if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free, after: prev?.product ?? null })
-    items.push({ type: 'travel', label: 'Drive back to Accra', start: toClock(leave), minutes: DRIVE_MINUTES })
+    items.push({ type: 'travel', label: `Drive back to ${origin}`, start: toClock(leave), minutes: DRIVE_MINUTES })
     const home = leave + DRIVE_MINUTES
-    items.push({ type: 'end', label: 'Home in Accra', at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
+    items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
   }
   else {
     // With only extras (a cake, a set-up), the day ends when they start, not before (#161)
