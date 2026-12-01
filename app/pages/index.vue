@@ -30,7 +30,7 @@ type Choice = 'escaping' | 'celebrating'
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 const [{ data: themes }, { data: experiences }] = await Promise.all([
-  useFetch<ThemeTile[]>('/api/themes', { default: () => [] }),
+  useFetch<ThemeTile[]>('/api/themes', { default: () => [], key: 'themes-list' }),
   useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] })
 ])
 
@@ -41,7 +41,7 @@ const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
  */
 const GROUPS: { mood: Mood, title: string, color: string }[] = [
   { mood: 'work', title: 'Work and teams', color: 'var(--ds-primary)' },
-  { mood: 'family', title: 'Family occasions', color: 'var(--ds-ink)' },
+  { mood: 'events', title: 'Events', color: 'var(--ds-ink)' },
   { mood: 'escaping', title: 'Escaping', color: 'var(--ds-lagoon-deep)' },
   { mood: 'celebrating', title: 'Celebrating', color: 'var(--ds-hibiscus-deep)' }
 ]
@@ -51,7 +51,7 @@ const groups = computed(() => GROUPS.map(g => ({ ...g, items: inMood(g.mood) }))
  * One choice drives the cards, the tabs and the page (#152, #155). Picking
  * a tab or a card does the same thing: its tab moves to the front and shows
  * pressed, only its postcards show, and for Escaping or Celebrating the
- * card is selected and the page turns to that mood. Work and family leave
+ * card is selected and the page turns to that mood. Work and events leave
  * the page plain.
  */
 const active = ref<Mood>(GROUPS.find(g => inMood(g.mood).length)?.mood ?? 'work')
@@ -67,7 +67,7 @@ const tabsSection = ref<HTMLElement | null>(null)
 async function pick(m: Mood, opts: { focusTab?: boolean, reveal?: boolean } = {}) {
   active.value = m
   picked.value = true
-  asked.value = false
+  tellMe.value?.reset()
   await nextTick()
   const smooth = prefersReducedMotion() ? 'auto' : 'smooth'
   tablist.value?.$el.scrollTo({ left: 0, behavior: smooth })
@@ -91,62 +91,8 @@ function onTabKey(e: KeyboardEvent) {
 }
 const prefersReducedMotion = () => import.meta.client && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/* "Tell me": words or voice, answered with up to three occasions */
-const said = ref('')
-const asked = ref(false)
-watch(said, () => { asked.value = false })
-const suggestions = computed(() => {
-  if (!asked.value) return []
-  return suggestOccasions(said.value, themes.value.map(t => t.slug))
-    .map(slug => themes.value.find(t => t.slug === slug))
-    .filter((t): t is ThemeTile => !!t)
-})
-const reply = computed(() => {
-  const first = suggestions.value[0]
-  if (!first) return 'I\'m not sure yet. Tap escaping or celebrating, or tell me who\'s coming and what for.'
-  const m = moodOf(first.slug)
-  if (m === 'family') return 'I can help with that. Here\'s where I\'d start:'
-  if (m === 'work') return 'Sounds like a work trip. Here\'s where I\'d start:'
-  return m === 'celebrating' ? 'Sounds like a celebration. Here\'s where I\'d start:' : 'Sounds like a proper break. Here\'s where I\'d start:'
-})
-function ask() {
-  if (!said.value.trim()) return
-  asked.value = true
-}
-
-interface SpeechResultEvent { results: ArrayLike<ArrayLike<{ transcript: string }>> }
-interface SpeechRec { lang: string, interimResults: boolean, onresult: ((e: SpeechResultEvent) => void) | null, onend: (() => void) | null, onerror: (() => void) | null, start: () => void, stop: () => void }
-type SpeechRecCtor = new () => SpeechRec
-const canListen = ref(false)
-const listening = ref(false)
-let rec: SpeechRec | null = null
-onMounted(() => {
-  const w = window as unknown as { SpeechRecognition?: SpeechRecCtor, webkitSpeechRecognition?: SpeechRecCtor }
-  canListen.value = !!(w.SpeechRecognition || w.webkitSpeechRecognition)
-})
-function listen() {
-  if (listening.value) {
-    rec?.stop()
-    return
-  }
-  const w = window as unknown as { SpeechRecognition?: SpeechRecCtor, webkitSpeechRecognition?: SpeechRecCtor }
-  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition
-  if (!Ctor) return
-  rec = new Ctor()
-  rec.lang = 'en-GB'
-  rec.interimResults = true
-  rec.onresult = (e) => {
-    said.value = Array.from(e.results).map(r => r[0]?.transcript ?? '').join(' ').trim()
-  }
-  rec.onerror = () => { listening.value = false }
-  rec.onend = () => {
-    listening.value = false
-    ask()
-  }
-  listening.value = true
-  rec.start()
-}
-onBeforeUnmount(() => rec?.stop())
+/* "Tell me": words or voice, answered with up to three occasions (TellMe, #183) */
+const tellMe = ref<{ reset: () => void } | null>(null)
 
 const priceLine = (e: ExperienceCard) => {
   const p = formatCedis(e.guestPricePesewas)
@@ -209,56 +155,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         </button>
       </div>
 
-      <form
-        role="search"
-        class="mt-7 flex max-w-xl items-center gap-2 rounded-full border border-ds-line bg-ds-surface-raised py-1.5 pl-5 pr-1.5 shadow-ds-float"
-        @submit.prevent="ask"
-      >
-        <label for="tell-me" class="sr-only">Tell me what you have in mind</label>
-        <input
-          id="tell-me"
-          v-model="said"
-          type="text"
-          enterkeyhint="go"
-          autocomplete="off"
-          placeholder="A quiet weekend for two in March"
-          class="min-w-0 flex-1 bg-transparent py-3 text-base outline-none placeholder:text-ds-ink-muted"
-        >
-        <button
-          v-if="said.trim() && !listening"
-          type="submit"
-          class="h-11 shrink-0 rounded-full bg-ds-primary px-4 text-sm font-bold text-ds-on-primary hover:bg-ds-primary-hover"
-        >
-          Ask
-        </button>
-        <button
-          v-if="canListen"
-          type="button"
-          class="orb size-14 shrink-0"
-          :class="{ 'is-listening': listening }"
-          :aria-pressed="listening"
-          :aria-label="listening ? 'Stop listening' : 'Speak instead of typing'"
-          @click="listen"
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /></svg>
-        </button>
-      </form>
-      <p v-if="canListen" class="mt-2 max-w-xl pl-5 text-xs text-ds-ink-muted">
-        {{ listening ? 'Listening. Tap the mic again when you are done.' : 'The mic uses your browser\'s speech-to-text.' }}
-      </p>
-
-      <div aria-live="polite" class="max-w-xl">
-        <template v-if="asked">
-          <p class="mt-6 text-base font-semibold">
-            {{ reply }}
-          </p>
-          <ul v-if="suggestions.length" class="rail mt-3">
-            <li v-for="t in suggestions" :key="t.slug" class="rail-item">
-              <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
-            </li>
-          </ul>
-        </template>
-      </div>
+      <TellMe ref="tellMe" class="mt-7" />
     </section>
 
     <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">
@@ -321,7 +218,8 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           Booking opens in {{ config.bookingOpensText }}
         </p>
       </div>
-      <ul class="mx-auto mt-4 flex max-w-5xl snap-x gap-4 overflow-x-auto px-4 pb-2">
+      <!-- scroll-px matches px, or snap-start pulls the first card to the screen edge (#180) -->
+      <ul class="mx-auto mt-4 flex max-w-5xl snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2">
         <li v-for="e in experiences" :key="e.slug" class="w-64 shrink-0 snap-start">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm" aria-hidden="true">
@@ -401,20 +299,6 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 }
 .answer:hover { transform: rotate(0deg) translateY(-2px); }
 .answer.is-on { border-color: var(--ds-ink); background: var(--ds-surface-raised); transform: rotate(0deg); }
-.orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--ds-radius-pill);
-  color: var(--ds-ink);
-  background: radial-gradient(circle at 35% 30%, #fbe3b0 0%, var(--ds-sun) 42%, var(--ds-mango) 100%);
-  box-shadow: 0 0 0 6px rgb(242 179 61 / 0.22);
-}
-.orb.is-listening { animation: halo 1.4s ease-in-out infinite; }
-@keyframes halo {
-  0%, 100% { box-shadow: 0 0 0 6px rgb(242 179 61 / 0.25), 0 0 0 14px rgb(242 179 61 / 0.10); }
-  50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.32), 0 0 0 22px rgb(242 179 61 / 0.14); }
-}
 /* Occasion tabs: pressable buttons; the active one looks pressed in its group's colour */
 .tabs {
   display: flex;
@@ -495,6 +379,5 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   .tab, .tab-dot, .tab-move-move, .panel-enter-active { transition: none; }
   .tab:active { transform: none; }
   .answer, .answer:hover, .answer.is-on { transition: none; transform: none; }
-  .orb.is-listening { animation: none; }
 }
 </style>

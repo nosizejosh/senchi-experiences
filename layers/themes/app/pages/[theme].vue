@@ -52,6 +52,8 @@ if (error.value || !theme.value) {
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 
 const t = computed(() => theme.value!)
+/** "Tell me in your own words" opens the box in place (#183) */
+const talking = ref(false)
 const isInterest = computed(() => t.value.status === 'interest')
 const takesSignups = computed(() => isInterest.value || !config.bookingOpen)
 const faqs = computed(() => t.value.content.faqs ?? [])
@@ -254,9 +256,11 @@ useHead(() => ({
       <p class="mt-1 text-sm text-theme-muted">
         Tell me what you have in mind and I'll suggest what fits.
       </p>
-      <NuxtLink to="/#tell-me" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4">
+      <!-- The box opens right here; it never sends the guest away to ask (#183) -->
+      <button v-if="!talking" type="button" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4" aria-controls="tell-me-here" @click="talking = true">
         Tell me in your own words
-      </NuxtLink>
+      </button>
+      <TellMe v-else input-id="tell-me-here" class="mt-4" autofocus :exclude="t.slug" placeholder="What would make it right?" />
     </section>
   </article>
 </template>
