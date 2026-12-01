@@ -30,7 +30,7 @@ interface ThemePage {
   groupSize: { min: number, max: number } | null
   bundle: BundleStop[]
   tokens: ThemeTokens
-  content: { tagline?: string }
+  content: { tagline?: string, nights?: number }
 }
 interface Option {
   slug: string
@@ -73,6 +73,17 @@ const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
 const longDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
+/** The date `days` after the first day, e.g. the day you leave (#173) */
+const dateAfter = (days: number) => {
+  const d = new Date(`${date.value}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+/** Nights at the stay (#173): the occasion's own number to start, 1 to 14 */
+const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
+const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
+/** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
+const wishes = ref<Array<{ at: string, text: string }>>([])
 
 const ownDay = (): PlanStop[] => t.value.bundle.map(s => ({ product: s.product, label: s.label }))
 const stops = ref<PlanStop[]>(ownDay())
@@ -105,6 +116,8 @@ onMounted(async () => {
     setGuests(p.guests)
     const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
     if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}) }))
+    if (typeof p.nights === 'number') setNights(p.nights)
+    if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
   }
   ready.value = true
 })
@@ -124,6 +137,7 @@ async function requote() {
   try {
     const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
     if (shaped.value) body.stops = stops.value.map(s => s.product)
+    if (hasStay.value) body.nights = nights.value
     quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
   catch (e) {
@@ -141,14 +155,14 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, ready, () => stops.value.map(s => s.product).join()], () => {
+watch([date, guests, nights, ready, () => stops.value.map(s => s.product).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
 })
-watch([date, guests, stops, ready], () => {
+watch([date, guests, stops, nights, wishes, ready], () => {
   if (!ready.value) return
-  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value ? stops.value : undefined }).then(() => { saved.value = true })
+  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined }).then(() => { saved.value = true })
 }, { deep: true })
 
 /* What each stop is */
@@ -172,7 +186,9 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   startTimes: lineFor(s.product)?.startTimes,
   at: s.at
 })))
-const day = computed(() => layoutDay(layoutStops.value))
+const day = computed(() => layoutDay(layoutStops.value, { nights: nights.value }))
+/** A stay makes it a trip, with nights and a day you leave (#173, #174) */
+const hasStay = computed(() => layoutStops.value.some(s => kindOf(s) === 'stay_night'))
 type StopItem = Extract<LayoutItem, { type: 'stop' }>
 type GapItem = Extract<LayoutItem, { type: 'gap' }>
 const fixed = (k: StopKind | null) => k === 'transfer' || k === 'stay_night'
@@ -233,6 +249,7 @@ const fillers = computed(() => {
 const tip = computed(() => {
   const s = pickedStop.value
   if (!s) return null
+  if (unavailable(s.product)) return `${unavailableWhy(s.product)}, so I can't book it then. Change the day, swap it, or remove it.`
   if (s.clash) return s.clash
   if (fixed(kindOf(s))) return kindOf(s) === 'transfer' ? 'Your driver collects you in Accra and brings you home. Times move with your day.' : 'Check-in is from 14:00.'
   if (s.pinned && s.suggested !== s.start) return `You chose ${s.start}. I'd suggest ${s.suggested} here.`
@@ -240,6 +257,7 @@ const tip = computed(() => {
 })
 
 function nudge(product: string, minutes: number) {
+  if (lockedReply(product)) return
   const next = withTimes(nudgeStop(layoutStops.value, product, minutes))
   const moved = layoutDay(next.map(s => ({ ...layoutStops.value.find(l => l.product === s.product)!, at: s.at }))).find(i => i.type === 'stop' && i.product === product) as StopItem | undefined
   shape(next, `Moved ${lc(labelOf(product))} to ${moved?.start ?? 'a new time'}.`)
@@ -266,6 +284,42 @@ function fill(g: GapItem, o: Option) {
   closeSheet()
 }
 const labelOf = (product: string) => stops.value.find(s => s.product === product)?.label ?? 'that stop'
+
+/* A stop closed or full on the chosen date is locked (#176): no new time fixes it,
+   so the guest changes the day, swaps it or removes it; it will also block booking */
+const unavailable = (product: string) => ['closed', 'full'].includes(lineFor(product)?.availability ?? '')
+const unavailableWhy = (product: string) => `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDate.value}`
+function lockedReply(product: string): boolean {
+  if (!unavailable(product)) return false
+  reply.value = `${labelOf(product)} is ${lc(unavailableWhy(product))}, so a new time won't help. Change the day, swap it or remove it.`
+  return true
+}
+
+/* The When picker: open the calendar from anywhere on the field, laptops included (#171) */
+const dateInput = ref<HTMLInputElement | null>(null)
+function openPicker() {
+  const el = dateInput.value
+  if (!el) return
+  try {
+    el.showPicker()
+  }
+  catch {
+    el.focus()
+  }
+}
+
+/* Wishes: what the guest wants in free time that I can't book yet, kept for their host (#175) */
+const wish = ref('')
+function addWish(g: GapItem) {
+  const text = wish.value.trim().slice(0, 200)
+  if (!text) return
+  wishes.value = [...wishes.value.filter(w => w.at !== g.start), { at: g.start, text }].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
+  reply.value = `Noted for ${g.start}: "${text}". I'll pass it to your host when you book.`
+  wish.value = ''
+  closeSheet()
+}
+const dropWish = (at: string) => { wishes.value = wishes.value.filter(w => w.at !== at) }
+
 /** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
@@ -288,7 +342,7 @@ function drop() {
   const d = drag.value
   const to = dragTo.value
   drag.value = null
-  if (!d || !to || to === toClock(d.from)) return
+  if (!d || !to || to === toClock(d.from) || lockedReply(d.product)) return
   shape(withTimes(moveStop(layoutStops.value, d.product, to)), `Moved ${lc(labelOf(d.product))} to ${to}.`)
 }
 
@@ -301,7 +355,7 @@ function applyChange(text: string) {
   if (stopChange && 'remove' in stopChange) {
     remove(stopChange.remove)
   }
-  else if (stopChange && 'move' in stopChange) {
+  else if (stopChange && 'move' in stopChange && !lockedReply(stopChange.move)) {
     const label = labelOf(stopChange.move)
     shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at)), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
@@ -346,9 +400,9 @@ useHead({ titleTemplate: null })
 
     <template v-else>
       <!-- Boarding pass: what, when, how many -->
-      <section class="pass mt-4" aria-label="Your day">
+      <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-xs font-semibold opacity-85">{{ shaped ? 'Your version of' : 'Your day out' }}</p>
+          <p class="text-xs font-semibold opacity-85">{{ shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ t.name }}</h1>
           <p v-if="t.content.tagline && !shaped" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
           <button v-if="shaped" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">Start over</button>
@@ -357,14 +411,22 @@ useHead({ titleTemplate: null })
           <label class="stub-field">
             <span class="stub-label">When</span>
             <span class="stub-value">{{ niceDate }}</span>
-            <input v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date">
+            <input ref="dateInput" v-model="date" type="date" :min="todayIso()" :max="latestIso()" class="stub-date" aria-label="Choose the date" @click="openPicker">
           </label>
           <div class="stub-field">
             <span class="stub-label">Who</span>
             <span class="flex items-center gap-1.5">
-              <button type="button" class="stub-step" :disabled="guests <= minGuests" aria-label="One fewer person" @click="setGuests(guests - 1)">−</button>
+              <button type="button" class="stub-step" :disabled="guests <= minGuests" aria-label="One fewer person" @click="setGuests(guests - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
               <span class="stub-value tabular-nums" aria-live="polite">{{ guests }}</span>
-              <button type="button" class="stub-step" :disabled="guests >= maxGuests" aria-label="One more person" @click="setGuests(guests + 1)">+</button>
+              <button type="button" class="stub-step" :disabled="guests >= maxGuests" aria-label="One more person" @click="setGuests(guests + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+            </span>
+          </div>
+          <div v-if="hasStay" class="stub-field">
+            <span class="stub-label">Nights</span>
+            <span class="flex items-center gap-1.5">
+              <button type="button" class="stub-step" :disabled="nights <= 1" aria-label="One night fewer" @click="setNights(nights - 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+              <span class="stub-value tabular-nums" aria-live="polite">{{ nights }}</span>
+              <button type="button" class="stub-step" :disabled="nights >= 14" aria-label="One more night" @click="setNights(nights + 1)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M6 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
             </span>
           </div>
         </div>
@@ -374,18 +436,18 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
-      <p class="mt-5 text-sm text-theme-muted">Tap a stop to move, swap or remove it. Hold <span class="grip-dots inline-block align-middle" aria-hidden="true" /> to drag it to a new time.</p>
+      <p class="mt-5 flex flex-wrap items-center gap-x-1 text-sm text-theme-muted">Tap a stop to move, swap or remove it. Hold the <span class="inline-flex text-theme-ink"><svg class="hand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span> and drag to change its time.</p>
 
       <!-- The day against the sky -->
-      <section class="sky-wrap mt-3" :aria-label="`Your day, ${longDate}`">
+      <section class="sky-wrap mt-3" :aria-label="`Your ${hasStay ? 'trip' : 'day'}, from ${longDate}`">
         <div class="sky" aria-hidden="true" />
         <ol class="relative">
-          <li v-for="item in day" :key="item.type === 'stop' ? item.product : `${item.type}-${item.type === 'end' ? item.at : item.start}`" class="row">
-            <span class="hour">{{ item.type === 'stop' ? (drag?.product === item.product ? dragTo : item.start) : item.type === 'end' ? item.at : item.type === 'gap' ? item.start : '' }}</span>
+          <li v-for="item in day" :key="item.type === 'stop' ? item.product : item.type === 'day' ? `day-${item.day}` : `${item.type}-${item.type === 'end' || item.type === 'night' ? item.at : item.start}`" class="row" :class="{ 'is-day': item.type === 'day' }">
+            <span class="hour">{{ item.type === 'stop' ? (drag?.product === item.product ? dragTo : item.start) : item.type === 'end' || item.type === 'night' ? item.at : item.type === 'gap' ? item.start : item.type === 'travel' && item.label.startsWith('Check out') ? item.start : '' }}</span>
             <template v-if="item.type === 'stop'">
               <span class="node" :class="{ 'is-clash': item.clash }" aria-hidden="true" />
-              <div class="card" :class="{ 'is-addon': item.kind === 'add_on', 'is-dragging': drag?.product === item.product, 'is-clash': item.clash }" :style="drag?.product === item.product ? { transform: `translateY(${drag.dy}px)` } : undefined">
-                <button type="button" class="card-tap" :aria-label="`${item.label}, ${item.start}. Move, swap or remove`" @click="openStop(item)" />
+              <div class="card" :class="{ 'is-addon': item.kind === 'add_on', 'is-dragging': drag?.product === item.product, 'is-clash': item.clash, 'is-locked': unavailable(item.product) }" :style="drag?.product === item.product ? { transform: `translateY(${drag.dy}px)` } : undefined">
+                <button type="button" class="card-tap" :aria-label="unavailable(item.product) ? `${item.label}, ${unavailableWhy(item.product)}. Swap or remove` : `${item.label}, ${item.start}. Move, swap or remove`" @click="openStop(item)" />
                 <div class="flex items-start gap-2">
                   <div class="min-w-0 flex-1">
                     <p class="font-bold">{{ item.label }}</p>
@@ -396,9 +458,16 @@ useHead({ titleTemplate: null })
                       <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
                     </p>
                   </div>
-                  <span v-if="!fixed(kindOf(item)) && item.kind !== 'add_on'" class="grip" aria-hidden="true" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><span class="grip-dots" /></span>
+                  <span v-if="!fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><svg class="hand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span>
                 </div>
-                <p v-if="drag?.product === item.product" class="mt-2 text-sm font-bold text-theme-accent">Drop at {{ dragTo }}</p>
+                <div v-if="unavailable(item.product)" class="locked">
+                  <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. I can't book it that day.</p>
+                  <p class="mt-2 flex flex-wrap gap-2">
+                    <button type="button" class="chip is-main" @click="openPicker">Change the day</button>
+                    <button type="button" class="chip" @click="remove(item.product)">Remove it</button>
+                  </p>
+                </div>
+                <p v-else-if="drag?.product === item.product" class="mt-2 text-sm font-bold text-theme-accent">Drop at {{ dragTo }}</p>
                 <p v-else-if="item.clash" class="mt-2 text-sm font-semibold text-ds-danger">{{ item.clash }}</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
@@ -413,6 +482,11 @@ useHead({ titleTemplate: null })
               </div>
             </template>
             <p v-else-if="item.type === 'travel'" class="travel">{{ item.label }}</p>
+            <p v-else-if="item.type === 'day'" class="day-head">{{ dateAfter(item.day) }}<span class="font-semibold text-theme-muted">, the day you leave</span></p>
+            <template v-else-if="item.type === 'night'">
+              <span class="node is-night" aria-hidden="true" />
+              <p class="end">{{ item.label }}<span v-if="item.nights > 1" class="block text-sm font-normal text-theme-muted">{{ dateAfter(0) }} to {{ dateAfter(item.nights) }}</span></p>
+            </template>
             <button v-else-if="item.type === 'gap'" type="button" class="gap" @click="openGap(item)">
               <span class="block font-bold">{{ freeTime(item.minutes) }} free</span>
               <span class="mt-0.5 block text-[0.8125rem] text-theme-muted">Time to sit by the water, or tap to add something.</span>
@@ -426,6 +500,15 @@ useHead({ titleTemplate: null })
             </template>
           </li>
         </ol>
+        <div v-if="wishes.length" class="ml-[5.25rem] mt-2 rounded-ds-l bg-ds-surface-muted p-3 text-sm">
+          <p class="font-bold">Your wishes for your host</p>
+          <ul class="mt-1 space-y-1">
+            <li v-for="w in wishes" :key="w.at" class="flex items-start justify-between gap-2">
+              <span><span class="font-semibold tabular-nums">{{ w.at }}</span> {{ w.text }}</span>
+              <button type="button" class="shrink-0 text-theme-muted underline" :aria-label="`Remove the wish at ${w.at}`" @click="dropWish(w.at)">Remove</button>
+            </li>
+          </ul>
+        </div>
         <p v-if="!stops.length" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
         <p class="ml-[5.25rem] mt-3 text-xs text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
       </section>
@@ -441,8 +524,11 @@ useHead({ titleTemplate: null })
           </div>
           <button type="button" class="done" @click="closeSheet">Done</button>
         </div>
-        <p v-if="tip" class="mt-2 text-sm" :class="pickedStop.clash ? 'font-semibold text-ds-danger' : ''">{{ tip }}</p>
-        <div v-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
+        <p v-if="tip" class="mt-2 text-sm" :class="pickedStop.clash || unavailable(pickedStop.product) ? 'font-semibold text-ds-danger' : ''">{{ tip }}</p>
+        <div v-if="unavailable(pickedStop.product)" class="mt-4 flex flex-wrap gap-2">
+          <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">Change the day</button>
+        </div>
+        <div v-else-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
           <button v-if="pickedStop.pinned && pickedStop.suggested !== pickedStop.start" type="button" class="chip is-main" @click="backToSuggested(pickedStop.product)">Move to {{ pickedStop.suggested }}</button>
           <button type="button" class="chip" @click="nudge(pickedStop.product, -30)">Earlier</button>
           <button type="button" class="chip" @click="nudge(pickedStop.product, 30)">Later</button>
@@ -478,7 +564,12 @@ useHead({ titleTemplate: null })
             <button type="button" class="chip" @click="fill(pickedGap, o)">Add</button>
           </li>
         </ul>
-        <p v-else class="mt-3 text-sm">Nothing I can book fits {{ freeTime(pickedGap.minutes).toLowerCase() }} yet. Keep it for doing nothing by the water, or tell me below what you'd like and I'll look into it.</p>
+        <p v-else class="mt-3 text-sm">Nothing I can book fits {{ freeTime(pickedGap.minutes).toLowerCase() }} yet. Keep it for doing nothing by the water, or tell me what you'd like and I'll pass it to your host when you book.</p>
+        <form class="talk mt-4" @submit.prevent="addWish(pickedGap)">
+          <label for="gap-wish" class="sr-only">What would you like at {{ pickedGap.start }}?</label>
+          <input id="gap-wish" v-model="wish" type="text" maxlength="200" autocomplete="off" enterkeyhint="done" :placeholder="fillers.length ? 'Or tell me something else' : 'A massage, kayaking, a nap…'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
+          <button type="submit" class="h-10 shrink-0 rounded-full bg-theme-accent px-4 text-sm font-bold text-theme-accent-ink" :disabled="!wish.trim()">Keep it</button>
+        </form>
       </div>
     </dialog>
 
@@ -527,7 +618,7 @@ useHead({ titleTemplate: null })
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
-.stub-step { width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); font-weight: 800; line-height: 1; }
+.stub-step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); }
 .stub-step:disabled { opacity: 0.4; }
 
 .sky-wrap { position: relative; padding: 0.5rem 0; }
@@ -545,7 +636,14 @@ useHead({ titleTemplate: null })
 .card-tap:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .grip { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.75rem; margin: -0.5rem -0.5rem 0 0; flex: none; cursor: grab; touch-action: none; border-radius: 10px; }
 .grip:active { cursor: grabbing; background: var(--ds-surface-muted); }
-.grip-dots { width: 10px; height: 16px; background: radial-gradient(circle, var(--theme-muted) 1.5px, transparent 1.7px) 0 0 / 5px 5.33px; }
+.grip { color: var(--theme-muted); }
+.grip:hover, .grip:active { color: var(--theme-ink); }
+.card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
+.card.is-locked .card-tap { z-index: 0; }
+.locked { position: relative; z-index: 1; margin-top: 0.5rem; font-size: 0.875rem; }
+.row.is-day { min-height: 0; padding: 0.5rem 0 0.75rem; }
+.day-head { margin-left: 1.75rem; flex: 1; padding-top: 0.25rem; font-weight: 800; }
+.node.is-night { background: #2b3a67; border-color: #2b3a67; }
 .travel { margin: 0.25rem 0 0 1.75rem; flex: 1; padding: 0.375rem 0 0.375rem 0.875rem; border-left: 2px dashed var(--theme-border); font-size: 0.8125rem; color: var(--theme-muted); }
 .gap { margin-left: 1.75rem; flex: 1; padding: 0.75rem 0.875rem; border: 2px dashed #e3cfa8; border-radius: var(--ds-radius-l); background: rgb(255 255 255 / 0.7); font-size: 0.875rem; text-align: left; }
 .gap:hover { background: #fff; }
