@@ -1,5 +1,5 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { organization, partnerProfile, product } from '~~/server/database/schema'
+import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 /**
@@ -7,7 +7,9 @@ import { getAdminDB } from '~~/server/utils/db-admin'
  * is, who runs it, what's included and its guest price (set by the pricing
  * engine; never the partner's net rate). A sys-admin can preview a draft
  * with ?preview=1. Net rates, partnership terms and estimate notes are
- * never returned (D8, D24).
+ * never returned (D8, D24). Also when it runs (#179): the schedule's days and
+ * start times, and closed dates in the next 90 days; places per departure
+ * only when the partner switched `showPlaces` on.
  */
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
@@ -30,6 +32,8 @@ export default defineEventHandler(async (event) => {
       maxGuests: product.maxGuests,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
+      showPlaces: product.showPlaces,
+      id: product.id,
       status: product.status,
       partnerName: organization.name,
       partnerSlug: organization.slug,
@@ -43,6 +47,26 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, ...rest } = row
-  return { ...rest, draft: status !== 'published' }
+  const { status, id, showPlaces, ...rest } = row
+
+  // When it runs (#179): rules still in force, and closures and changes in the next 90 days
+  const today = new Date().toISOString().slice(0, 10)
+  const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  const db = getAdminDB()
+  const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo })
+    .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
+    .orderBy(asc(scheduleRule.validFrom))
+  const exceptions = await db.select({ onDate: scheduleException.onDate, closed: scheduleException.closed, capacity: scheduleException.capacity })
+    .from(scheduleException).where(and(eq(scheduleException.productId, id), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
+    .orderBy(asc(scheduleException.onDate))
+
+  return {
+    ...rest,
+    draft: status !== 'published',
+    schedule: {
+      rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
+      closedDates: exceptions.filter(x => x.closed).map(x => x.onDate),
+      ...(showPlaces ? { changedDates: exceptions.filter(x => !x.closed && x.capacity != null).map(x => ({ date: x.onDate, places: x.capacity })) } : {})
+    }
+  }
 })
