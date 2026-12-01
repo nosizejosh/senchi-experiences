@@ -48,5 +48,7 @@ export default defineEventHandler(async (event) => {
   }).returning({ id: product.id })
 
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'product.create', targetType: 'product', targetId: row!.id, status: 'success', details: JSON.stringify({ host: org.slug, slug: input.slug }) })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return { id: row!.id }
 })

@@ -20,6 +20,7 @@ const body = z.object({
   kind: z.enum(['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on']).optional(),
   priceBasis: z.enum(['per_person', 'group', 'car', 'night']).optional(),
   bookingMode: z.enum(['instant', 'on_request', 'quote']).optional(),
+  showPlaces: z.boolean().optional(),
   netRatePesewas: money.optional(),
   publicPricePesewas: money.optional(),
   markupPercent: z.number().int().min(0).max(300).optional(),
@@ -67,7 +68,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await db.update(product).set({
-    name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode,
+    name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests,
@@ -81,5 +82,7 @@ export default defineEventHandler(async (event) => {
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
     details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas })
   })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status }
 })

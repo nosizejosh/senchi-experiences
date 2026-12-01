@@ -75,5 +75,7 @@ export default defineEventHandler(async (event) => {
     // Field names only: no contact numbers or payout codes in the audit log
     details: JSON.stringify({ host: org.slug, name: !!input.name, agreement: Object.keys(input.agreement ?? {}), profile: Object.keys(input.profile ?? {}) })
   })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return { ok: true }
 })

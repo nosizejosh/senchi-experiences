@@ -23,7 +23,11 @@ Tap a product to edit it.
 
 When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
-**Schedule.** Add when it runs (for example Sat and Sun, 10:00, 60 places) and any closed dates or days with fewer places. Times are Ghana time.
+**Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
+
+Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.
+
+**Changes show at once.** Saving a product, a partner, a rule or a closed date clears the public caches, so the next page load, a fresh visit or a refresh, shows it. A change made straight in the database (not through this page) waits for the caches to expire: up to 10 minutes for lists and 5 for occasion pages.
 
 **New product.** Tap **+ Product**, choose who supplies it (a partner, or ourselves for our own stays), name it, then fill in the rest on its page.
 

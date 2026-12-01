@@ -28,5 +28,7 @@ export default defineEventHandler(async (event) => {
     .onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: values })
     .returning({ id: scheduleException.id })
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.exception.set', targetType: 'product', targetId: p.id, status: 'success' })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return { id: row!.id }
 })
