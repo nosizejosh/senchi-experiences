@@ -1,7 +1,7 @@
 /**
  * Occasions by mood, for the v2 home page (#112, D36): "Escaping or
  * celebrating?" Work trips and team days have their own group (#152), and
- * the two family occasions (funeral weekend, homecoming) are neither and
+ * the two events (funeral weekend, homecoming; family celebrations sit under celebrating, #182) are neither and
  * are shown quietly on their own. A slug not listed here is
  * treated as escaping until it is placed.
  *
@@ -9,7 +9,7 @@
  * planner (#111): it reads what the guest typed or said and suggests up to
  * three occasions by keyword. It never books anything; the guest picks.
  */
-export type Mood = 'escaping' | 'celebrating' | 'work' | 'family'
+export type Mood = 'escaping' | 'celebrating' | 'work' | 'events'
 
 export const OCCASION_MOOD: Record<string, Mood> = {
   'lake-day-out': 'escaping',
@@ -20,8 +20,8 @@ export const OCCASION_MOOD: Record<string, Mood> = {
   'honeymoon': 'celebrating',
   'business-trip': 'work',
   'team-day-out': 'work',
-  'funeral-weekend': 'family',
-  'diaspora-homecoming': 'family'
+  'funeral-weekend': 'events',
+  'diaspora-homecoming': 'events'
 }
 
 export const moodOf = (slug: string): Mood => OCCASION_MOOD[slug] ?? 'escaping'
