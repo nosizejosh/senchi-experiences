@@ -179,6 +179,15 @@ jobs:
           FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
           Q "{\"theme\":\"honeymoon\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 409 ]
           Q '{"theme":"lake-day-out","date":"2020-01-01","guests":2}'; [ "$code" = 400 ]
+          echo "== one schedule rule per weekday: a repeat is refused (#178)"
+          check -b /tmp/cj $H/api/host/senchi/products; [ "$code" = 200 ]
+          PID=$(jq -r '.products[] | select(.slug=="dodi-island-cruise") | .id' /tmp/body); [ -n "$PID" ]
+          RULE='{"daysOfWeek":[2],"startTimes":["09:00"],"capacityPerSlot":5,"validFrom":"2030-01-01","validTo":"2030-01-31"}'
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "$RULE" $H/api/host/senchi/products/$PID/rules; [ "$code" = 200 ]; RID=$(jq -r .id /tmp/body)
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "$RULE" $H/api/host/senchi/products/$PID/rules; [ "$code" = 409 ]; grep -q 'already there' /tmp/body
+          check -b /tmp/cj -X DELETE -H "origin: $H" $H/api/host/senchi/products/$PID/rules/$RID; [ "$code" = 200 ]
+          check -X POST -H 'content-type: application/json' -d "$RULE" $H/api/host/senchi/products/$PID/rules; [ "$code" = 401 ]
+
           echo "== a shaped day: the occasion's own stops in any order, never a draft from elsewhere, each stop once (#111, D40)"
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"afrikiko-riverside-lunch\",\"dodi-island-cruise\"]}"; [ "$code" = 200 ]; grep -q '"product":"afrikiko-riverside-lunch"' /tmp/body; ! grep -q 'transfer-accra-return' /tmp/body
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"venue-transport\"]}"; [ "$code" = 400 ]; grep -q '"unavailable"' /tmp/body; grep -q 'venue-transport' /tmp/body
