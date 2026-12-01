@@ -48,5 +48,7 @@ export default defineEventHandler(async (event) => {
   })
 
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'partner.create', targetType: 'organization', targetId: result.partnerId, status: 'success', details: JSON.stringify({ host: org.slug, slug: input.slug }) })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return result
 })
