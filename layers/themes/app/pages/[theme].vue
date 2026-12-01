@@ -21,6 +21,7 @@ interface ThemePage {
     product: string
     label: string
     booking?: string
+    kind: string | null
     partnerName: string | null
     partnerSlug: string | null
     guestPricePesewas: number | null
@@ -52,6 +53,8 @@ if (error.value || !theme.value) {
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 
 const t = computed(() => theme.value!)
+/** An occasion with a stay is a trip, not a day (#174) */
+const isTrip = computed(() => t.value.bundle.some(b => b.kind === 'stay_night'))
 const isInterest = computed(() => t.value.status === 'interest')
 const takesSignups = computed(() => isInterest.value || !config.bookingOpen)
 const faqs = computed(() => t.value.content.faqs ?? [])
@@ -137,8 +140,8 @@ useHead(() => ({
         <span class="text-theme-muted"> a person for the whole day, fees included</span>
       </p>
       <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`/plan/${t.slug}`" class="plan-link mt-4">
-        <span class="font-bold">Plan your day</span>
-        <span class="text-sm text-theme-muted">Pick a date and your group, and I'll lay out the day and the price.</span>
+        <span class="font-bold">Plan your {{ isTrip ? 'trip' : 'day' }}</span>
+        <span class="text-sm text-theme-muted">{{ isTrip ? "Pick your dates and your group, and I'll lay out the trip and the price." : "Pick a date and your group, and I'll lay out the day and the price." }}</span>
       </NuxtLink>
     </header>
 
@@ -154,9 +157,9 @@ useHead(() => ({
       </template>
       <template v-else>
         <h2 id="signup-h" class="sr-only">
-          Plan this day
+          Plan this {{ isTrip ? 'trip' : 'day' }}
         </h2>
-        <UButton :to="`/plan/${t.slug}`" size="xl" block label="Plan this day" />
+        <UButton :to="`/plan/${t.slug}`" size="xl" block :label="isTrip ? 'Plan this trip' : 'Plan this day'" />
       </template>
     </section>
 

@@ -1,7 +1,7 @@
 /**
  * The guest's plan, saved on the phone (#111, D40): IndexedDB, one record
  * per occasion, so a plan survives a reload, a closed tab or no signal.
- * Only what the guest chose (date, group size, stops); never prices, which
+ * Only what the guest chose (date, group size, stops, nights, wishes); never prices, which
  * always come fresh from the quote engine, and never contact details.
  * Falls back to memory where IndexedDB isn't available (private modes).
  */
@@ -11,6 +11,10 @@ export interface SavedPlan {
   guests: number
   /** The guest's own day in order, with any time they chose; absent = the occasion's own stops */
   stops?: Array<{ product: string, label: string, at?: string }>
+  /** Nights at the stay, when the plan has one (#173) */
+  nights?: number
+  /** What the guest asked for that I can't book yet, kept for their host (#175) */
+  wishes?: Array<{ at: string, text: string }>
   savedAt: string
 }
 
