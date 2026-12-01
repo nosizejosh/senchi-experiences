@@ -40,11 +40,17 @@ describe('layoutDay', () => {
     const withLunch = layoutDay([transfer, cruise, lunch, { product: 'celebration-cake', label: 'Celebration cake', kind: 'add_on', durationMinutes: null }])
     expect(withLunch.find(i => i.type === 'stop' && i.product === 'celebration-cake')).toMatchObject({ start: '14:30' })
   })
-  it('ends with the night when there is a stay, with no drive home', () => {
-    const d = layoutDay([{ product: 'lodge-night-breakfast', label: 'Night with breakfast', kind: 'stay_night', durationMinutes: null }, { product: 'afrikiko-riverside-dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null }, transfer])
+  it('ends the first day with the night, and drives home on the day you leave (#173)', () => {
+    const stay: LayoutStop = { product: 'lodge-night-breakfast', label: 'Night with breakfast', kind: 'stay_night', durationMinutes: null }
+    const d = layoutDay([stay, { product: 'afrikiko-riverside-dinner', label: 'Riverside dinner', kind: 'meal', durationMinutes: null }, transfer])
     expect(d.some(i => i.type === 'travel' && i.label.startsWith('Drive back'))).toBe(false)
     expect(d.find(i => i.type === 'stop' && i.kind === 'meal')).toMatchObject({ start: '18:30' })
-    expect(d.at(-1)).toMatchObject({ type: 'end', label: 'The night by the Volta' })
+    expect(d.find(i => i.type === 'night')).toMatchObject({ label: 'The night by the Volta', nights: 1 })
+    expect(d.slice(-3)).toMatchObject([{ type: 'day', day: 1 }, { type: 'travel', label: 'Check out and drive back to Accra', start: '11:00' }, { type: 'end', label: 'Home in Accra', at: '12:30' }])
+    const two = layoutDay([stay, transfer], { nights: 2 })
+    expect(two.find(i => i.type === 'night')).toMatchObject({ label: '2 nights by the Volta', nights: 2 })
+    expect(two.find(i => i.type === 'day')).toMatchObject({ day: 2 })
+    expect(layoutDay([stay], { nights: 3 }).slice(-2)).toMatchObject([{ type: 'day', day: 3 }, { type: 'end', label: 'Check out', at: '11:00' }])
   })
   it('shows no free time when the day runs to the drive back', () => {
     const d = layoutDay([transfer, { ...cruise, durationMinutes: 480 }])
@@ -137,13 +143,13 @@ describe('every occasion lays out sensibly (#164, #165, #166)', () => {
     expect(guessKind('venue-transport', 'Transport to and from the venue')).toBe('transfer')
     expect(guessKind('afrikiko-riverside-dinner', 'Riverside dinner')).toBe('meal')
   })
-  it('romantic weekend: the cruise, then dinner, then the night (#165)', () => {
+  it('romantic weekend: the cruise, then dinner, the night, and home the day you leave (#165, #173)', () => {
     const d = layoutDay([S('lodge-night-breakfast', 'Two nights with breakfast'), S('afrikiko-riverside-dinner', 'Riverside dinner'), cruise10, S('transfer-accra-return', 'Return transfer from Accra')])
-    expect(line(d)).toBe('07:00 transfer-accra-return | travel | 10:00 dodi-island-cruise | gap | 18:30 afrikiko-riverside-dinner | 20:00 lodge-night-breakfast | 20:00 The night by the Volta')
+    expect(line(d)).toBe('07:00 transfer-accra-return | travel | 10:00 dodi-island-cruise | gap | 18:30 afrikiko-riverside-dinner | 20:00 lodge-night-breakfast | night | day | travel | 12:30 Home in Accra')
   })
   it('funeral weekend: venue transport is not an Accra pick-up (#166)', () => {
     const d = layoutDay([S('lodge-night-breakfast', 'Rooms for the family, with early breakfast'), S('venue-transport', 'Transport to and from the venue')])
-    expect(line(d)).toBe('09:00 venue-transport | 14:00 lodge-night-breakfast | 14:00 The night by the Volta')
+    expect(line(d)).toBe('09:00 venue-transport | 14:00 lodge-night-breakfast | night | day | 11:00 Check out')
   })
   it('team day out: the day pass runs past the cruise\'s last start, and says so', () => {
     const d = layoutDay([S('group-transfer-accra-return', 'Group transfer from Accra'), S('resort-day-pass-lunch', 'Resort day pass with lunch'), cruise10])

@@ -188,6 +188,9 @@ jobs:
           check -b /tmp/cj -X DELETE -H "origin: $H" $H/api/host/senchi/products/$PID/rules/$RID; [ "$code" = 200 ]
           check -X POST -H 'content-type: application/json' -d "$RULE" $H/api/host/senchi/products/$PID/rules; [ "$code" = 401 ]
 
+          echo "== a trip with nights: the occasion says how many, and the quote prices them (#173)"
+          check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q '"nights":2' /tmp/body
+          Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; grep -q '"nights":2' /tmp/body
           echo "== a shaped day: the occasion's own stops in any order, never a draft from elsewhere, each stop once (#111, D40)"
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"afrikiko-riverside-lunch\",\"dodi-island-cruise\"]}"; [ "$code" = 200 ]; grep -q '"product":"afrikiko-riverside-lunch"' /tmp/body; ! grep -q 'transfer-accra-return' /tmp/body
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"venue-transport\"]}"; [ "$code" = 400 ]; grep -q '"unavailable"' /tmp/body; grep -q 'venue-transport' /tmp/body

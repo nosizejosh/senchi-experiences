@@ -24,12 +24,21 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - **Kinds:** the theme API gives every stop's kind, drafts included (#164); `guessKind` reads it from the slug and label only for a stop with no product, in the order transfer, stay, day pass, meal.
 - **Order:** stops keep the occasion's order, except that dinner closes the day unless the guest moved it (#165). Only a transfer from Accra makes the pick-up, the drive and "Home in Accra"; other transport (to a venue) sits with the stop before it (#166). A stop laid out after its last scheduled start says so.
 
+## Trips with nights (#173, #174)
+
+- An occasion with a stay is a **trip**: the pass says "Your trip", the occasion page says "Plan your trip", and the pass gains a **Nights** stepper (1 to 14). The occasion's own number comes from its seed (`"nights": 2` lands in `theme.content.nights`); the quote is asked for that many nights.
+- The first day ends at check-in (from 14:00) and "2 nights by the Volta" with the dates. Then a **day row** ("Mon 7 Dec, the day you leave"): check-out at 11:00 (an assumption until lodges give their own) and, with a return transfer, "Check out and drive back to Accra" and the time home.
+- The place names come from the transfer's own words ("from Accra") until booking asks for the guest's pick-up point.
+
 ## Shape it (D40, D41)
 
-- **Drag:** hold a stop's grip (the six dots) and drag; each 22 px is half an hour, and the card shows "Drop at 10:00". On release, `moveStop` puts the stop in order by that time and keeps the time as the guest's choice ("Your time"). Transfers, nights and extras have no grip.
+- **Drag:** hold a stop's hand and drag; each 22 px is half an hour, and the card shows "Drop at 10:00". On release, `moveStop` puts the stop in order by that time and keeps the time as the guest's choice ("Your time"). Transfers, nights and extras have no grip.
 - **Tap a stop:** a sheet with my tip (or the clash), "Move to" my suggested time when the guest chose another, Earlier and Later (half an hour), "Or swap for" published products of the same kind (experiences and day passes count as one), and "Remove from my day".
 - **Tap free time:** a sheet of published products that fit the gap, in length and in hour: each is tried in `layoutDay` first and left out if it would clash (no dinner at 16:00, #160). An extra (a cake, a set-up) joins the stop before the gap at its time; anything else starts at the gap's next half hour.
 - **Clashes** come from `layoutDay` (D41): starting before the stop before ends or before arrival, lunch outside 12:00 to 16:00, dinner before 18:30, or a time off the partner's schedule. The card and its node turn red with the reason; nothing is blocked.
+- **Closed or full that day (#176):** the stop is locked: red, no hand, no Earlier or Later, and moving it by voice gets "a new time won't help". It offers **Change the day** (opens the calendar) and **Remove it**; its sheet offers swaps. It will also block booking (the "Before you book" check, slice 3).
+- **Wishes (#175):** the free-time sheet has a box ("A massage, kayaking, a nap…"). A wish is kept with the plan on the phone under "Your wishes for your host" and goes to the host with the booking request; nothing is sent before then.
+- **The When field** opens the calendar from anywhere on it, laptops included (`showPicker`, #171).
 - **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
 - **Dates:** the When picker runs from today to 548 days ahead, the quote engine's own limit (#170).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
