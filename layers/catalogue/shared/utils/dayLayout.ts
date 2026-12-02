@@ -229,3 +229,53 @@ export function insertStop(stops: LayoutStop[], stop: LayoutStop, after: string 
 
 /** Upper half-hour of a clock time, for dropping a new stop into a gap */
 export const roundUpClock = (hhmm: string) => toClock(upToHalfHour(toMinutes(hhmm)))
+
+/* Changing a time without dragging (#187): the times to offer for a stop, and what each would do */
+
+export interface StartPreview {
+  /** Why this time doesn't work, or null */
+  clash: string | null
+  /** A warning about the end of the day, e.g. home very late, or null */
+  late: string | null
+}
+export interface StartOption extends StartPreview {
+  at: string
+  /** The stop's time now */
+  current: boolean
+  /** The time I'd suggest at this place in the day */
+  suggested: boolean
+}
+
+/** What moving a stop to `at` would do: its clash, and a late return */
+export function previewStart(stops: LayoutStop[], product: string, at: string, opts: { nights?: number } = {}): StartPreview {
+  const d = layoutDay(moveStop(stops, product, at), opts)
+  const item = d.find(i => i.type === 'stop' && i.product === product)
+  const end = d.find(i => i.type === 'end')
+  return { clash: item?.type === 'stop' ? item.clash ?? null : null, late: end?.type === 'end' ? end.note ?? null : null }
+}
+
+/**
+ * The start times to offer for one stop: the partner's own times when it has
+ * a schedule, otherwise every half hour in its window (lunch 12:00 to 15:30,
+ * dinner 18:30 to 21:00, anything else 07:00 to 19:00), always including its
+ * time now and my suggestion. Each says whether it would clash.
+ */
+export function startOptions(stops: LayoutStop[], product: string, opts: { nights?: number } = {}): StartOption[] {
+  const now = layoutDay(stops, opts).find(i => i.type === 'stop' && i.product === product)
+  const stop = stops.find(s => s.product === product)
+  if (!now || now.type !== 'stop' || !stop) return []
+  const kind = stop.kind ?? guessKind(stop.product, stop.label)
+  if (kind === 'transfer' || kind === 'stay_night' || kind === 'add_on') return []
+  let times: number[]
+  if (stop.startTimes?.length) times = stop.startTimes.map(toMinutes)
+  else {
+    const [from, to] = kind === 'meal' ? (isDinner(stop) ? [DINNER_FROM, 21 * 60] : [LUNCH_FROM, LUNCH_LAST_START]) : [7 * 60, 19 * 60]
+    times = []
+    for (let t = from; t <= to; t += 30) times.push(t)
+  }
+  const all = [...new Set([...times, toMinutes(now.start), ...(now.suggested ? [toMinutes(now.suggested)] : [])])].sort((a, b) => a - b)
+  return all.map((t) => {
+    const at = toClock(t)
+    return { at, ...previewStart(stops, product, at, opts), current: at === now.start, suggested: at === now.suggested }
+  })
+}
