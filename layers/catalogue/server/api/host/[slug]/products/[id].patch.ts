@@ -27,6 +27,8 @@ const body = z.object({
   rateIsEstimate: z.boolean().optional(),
   included: lines.optional(),
   excluded: lines.optional(),
+  /** Photos by link (#193); checked by cleanPhotos below */
+  photos: z.array(z.unknown()).max(20).optional(),
   meetingPoint: z.string().trim().max(200).nullable().optional(),
   durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
@@ -46,7 +48,12 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, ...input } = parsed.data
+  const { tested, photos, ...input } = parsed.data
+  if (photos) {
+    const checked = cleanPhotos(photos)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    Object.assign(input, { photos: checked.photos })
+  }
   const db = getAdminDB()
 
   const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
@@ -70,7 +77,7 @@ export default defineEventHandler(async (event) => {
   await db.update(product).set({
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
-    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded,
+    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
