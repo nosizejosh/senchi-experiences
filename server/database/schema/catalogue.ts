@@ -212,6 +212,8 @@ export const product = pgTable('product', {
   dailyInstantAllotment: integer('daily_instant_allotment').notNull().default(0),
   /** instant | on_request | quote */
   bookingMode: text('booking_mode').notNull().default('on_request'),
+  /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
+  showPlaces: boolean('show_places').notNull().default(false),
   /** Only when this partner's Schedule A row is shorter than the agreement's scale */
   partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
   policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),

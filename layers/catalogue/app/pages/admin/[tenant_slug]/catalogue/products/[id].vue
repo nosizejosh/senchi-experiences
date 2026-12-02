@@ -112,7 +112,14 @@ const exception = reactive({ onDate: today, closed: true, capacity: null as numb
 function toggleDay(d: number) {
   rule.days = rule.days.includes(d) ? rule.days.filter(x => x !== d) : [...rule.days, d]
 }
+const ruleClash = computed(() => rule.days.length && data.value
+  ? ruleClashMessage(data.value.rules, { daysOfWeek: [...rule.days].sort(), startTimes: rule.times.split(/[,\s]+/).filter(Boolean).sort(), capacityPerSlot: rule.capacity, validFrom: rule.validFrom, validTo: rule.validTo || null })
+  : null)
 async function addRule() {
+  if (ruleClash.value) {
+    toast.add({ title: ruleClash.value, color: 'error' })
+    return
+  }
   try {
     await $fetch(`/api/host/${slug.value}/products/${id.value}/rules`, {
       method: 'POST',
@@ -127,6 +134,15 @@ async function addRule() {
     await refresh()
   } catch (e: any) {
     toast.add({ title: e?.data?.statusMessage ?? 'Could not add the rule', color: 'error' })
+  }
+}
+async function setShowPlaces(on: boolean) {
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}`, { method: 'PATCH', body: { showPlaces: on } })
+    await refresh()
+  }
+  catch (e: any) {
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not save that', color: 'error' })
   }
 }
 async function removeRule(ruleId: string) {
@@ -251,12 +267,12 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
           <UCard>
             <template #header>
               <h2 class="font-semibold">Schedule</h2>
-              <p class="text-sm text-muted">When it runs. Slots are generated from these rules (slice 2); times are Ghana time.</p>
+              <p class="text-sm text-muted">When it runs, in Ghana time. One rule per set of days that share the same start times and places, e.g. Sat and Sun at 10:00 and 14:00. Different times on another day? Add a rule for that day.</p>
             </template>
             <ul class="divide-y divide-default mb-4">
               <li v-for="r in data.rules" :key="r.id" class="flex items-center justify-between gap-3 py-2 text-sm">
                 <span>
-                  {{ r.daysOfWeek.map(d => DAYS[d]).join(', ') }} · {{ r.startTimes.length ? r.startTimes.join(', ') : 'all day' }} · {{ r.capacityPerSlot }} places
+                  {{ describeRule(r) }}
                   <span class="text-muted">· from {{ r.validFrom }}{{ r.validTo ? ` to ${r.validTo}` : '' }}</span>
                 </span>
                 <UButton v-if="canEdit" icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" aria-label="Remove rule" @click="removeRule(r.id)" />
@@ -281,8 +297,18 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="From"><UInput v-model="rule.validFrom" type="date" class="w-full" /></UFormField>
                 <UFormField label="Until" hint="Optional"><UInput v-model="rule.validTo" type="date" class="w-full" /></UFormField>
               </div>
-              <UButton size="sm" icon="i-lucide-plus" label="Add rule" :disabled="!rule.days.length" @click="addRule" />
+              <p v-if="ruleClash" class="text-sm text-error" role="status">{{ ruleClash }}</p>
+              <UButton size="sm" icon="i-lucide-plus" label="Add rule" :disabled="!rule.days.length || !!ruleClash" @click="addRule" />
             </div>
+
+            <USwitch
+              class="mt-4"
+              :model-value="!!data.product.showPlaces"
+              :disabled="!canEdit"
+              label="Show guests how many places each departure has"
+              description="Off by default. Guests always see the days and start times."
+              @update:model-value="setShowPlaces"
+            />
 
             <h3 class="font-medium mt-6 mb-2">Closed dates and changes</h3>
             <ul class="divide-y divide-default mb-4">

@@ -13,5 +13,7 @@ export default defineEventHandler(async (event) => {
     .returning({ id: scheduleException.id })
   if (!deleted.length) throw createError({ statusCode: 404, statusMessage: 'Date not found' })
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.exception.remove', targetType: 'product', targetId: productId, status: 'success' })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
   return { ok: true }
 })

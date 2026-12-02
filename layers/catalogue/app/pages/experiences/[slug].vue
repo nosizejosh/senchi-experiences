@@ -26,6 +26,11 @@ interface Experience {
   partnerSlug: string
   partnerType: string | null
   draft: boolean
+  schedule: {
+    rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number }>
+    closedDates: string[]
+    changedDates?: Array<{ date: string, places: number }>
+  }
 }
 
 const route = useRoute()
@@ -42,6 +47,14 @@ const hours = computed(() => {
   if (!m) return null
   return m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 })
+const today = new Date().toISOString().slice(0, 10)
+const niceDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+/** When it runs (#179): days and times always; places only if the partner shows them */
+const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
+  text: whenItRuns(r),
+  places: r.places,
+  dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
+})))
 const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
 
 useSeoMeta({
@@ -91,6 +104,20 @@ useHead(() => ({
         <dd class="font-semibold">{{ hours }}</dd>
       </div>
     </dl>
+
+    <section class="mt-8" aria-labelledby="when-h">
+      <h2 id="when-h" class="font-heading text-lg mb-2">When it runs</h2>
+      <ul v-if="runs.length" class="space-y-1 text-sm">
+        <li v-for="(r, i) in runs" :key="i">
+          <span class="font-semibold">{{ r.text }}</span><template v-if="r.places">, {{ r.places }} places each time</template><template v-if="r.dates"> ({{ r.dates }})</template>
+        </li>
+      </ul>
+      <p v-else class="text-sm">{{ e.partnerName }} confirms the day and time when you ask.</p>
+      <p v-if="e.schedule?.closedDates.length" class="mt-2 text-sm text-theme-muted">
+        Not running on {{ e.schedule.closedDates.slice(0, 6).map(niceDay).join(', ') }}<template v-if="e.schedule.closedDates.length > 6"> and {{ e.schedule.closedDates.length - 6 }} more days</template>.
+      </p>
+      <p v-for="c in e.schedule?.changedDates ?? []" :key="c.date" class="mt-1 text-sm text-theme-muted">{{ niceDay(c.date) }}: {{ c.places }} places only.</p>
+    </section>
 
     <section v-if="e.included.length || e.excluded.length" class="mt-8 grid gap-4 sm:grid-cols-2">
       <div v-if="e.included.length">
