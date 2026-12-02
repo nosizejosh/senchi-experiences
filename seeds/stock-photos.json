@@ -1,0 +1,41 @@
+{
+  "$comment": "Stock photos for testing only (#193). The seed adds them to Senchi Retreat's products that have no photos, and never replaces photos set in the back office. It stops adding them after stockUntil; delete this file when real photos come in (#50). Free to use under the Unsplash License; credits kept for good manners.",
+  "stockUntil": "2027-02-08",
+  "photos": {
+    "dodi-island-cruise": [
+      { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },
+      { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" }
+    ],
+    "afrikiko-riverside-lunch": [
+      { "src": "https://images.unsplash.com/photo-1665332195309-9d75071138f0", "alt": "Jollof rice with grilled fish, skewers and fresh vegetables", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+    ],
+    "afrikiko-celebration-lunch": [
+      { "src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+    ],
+    "afrikiko-riverside-dinner": [
+      { "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3", "alt": "Restaurant tables set beside a flowing river", "credit": "Nadzeya Matskevich on Unsplash (stock photo)" }
+    ],
+    "celebration-cake": [
+      { "src": "https://images.unsplash.com/photo-1606983340126-99ab4feaa64a", "alt": "A chocolate cake with frosting roses and Happy Birthday in icing", "credit": "Stephen Wheeler on Unsplash (stock photo)" }
+    ],
+    "transfer-accra-return": [
+      { "src": "https://images.unsplash.com/photo-1707318645857-fbd66099d2b2", "alt": "Cars on a highway under a cloudy sky", "credit": "Dominic Frimpong on Unsplash (stock photo)" }
+    ],
+    "group-transfer-accra-return": [
+      { "src": "https://images.unsplash.com/photo-1563382454-400a632d7c4e", "alt": "An aerial view of a highway interchange in Accra", "credit": "Tobias Nii Kwatei Quartey on Unsplash (stock photo)" }
+    ],
+    "venue-transport": [
+      { "src": "https://images.unsplash.com/photo-1636389396776-3ed4bbcb3bc5", "alt": "An empty road running through green bush", "credit": "Yoel Winkler on Unsplash (stock photo)" }
+    ],
+    "lodge-night-breakfast": [
+      { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" }
+    ],
+    "simple-setup": [
+      { "src": "https://images.unsplash.com/photo-1530103862676-de8c9debad1d", "alt": "Balloons in many colours", "credit": "Adi Goldstein on Unsplash (stock photo)" }
+    ],
+    "resort-day-pass-lunch": [
+      { "src": "https://images.unsplash.com/photo-1610641818989-c2051b5e2cfd", "alt": "A swimming pool lined with palm trees", "credit": "Fabio Fistarol on Unsplash (stock photo)" },
+      { "src": "https://images.unsplash.com/photo-1557034362-d9b6856e4cab", "alt": "A pool beside a thatched hut", "credit": "Darrell Fraser on Unsplash (stock photo)" }
+    ]
+  }
+}

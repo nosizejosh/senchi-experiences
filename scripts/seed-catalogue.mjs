@@ -9,6 +9,9 @@
  *   does not exist yet. Once seeded, partners and products belong to the
  *   admin (#28) and this script never overwrites them.
  *
+ * - seeds/stock-photos.json gives products with no photos a stock photo for
+ *   testing, until its stockUntil date (#193); never replaces real ones.
+ *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
  *
@@ -26,6 +29,8 @@ const read = name => JSON.parse(readFileSync(join(root, 'seeds', name), 'utf8'))
 const themes = read('themes.json').themes
 const presets = read('policy-presets.json').presets
 const catalogue = read('partners.json')
+// Stock photos for testing (#193); the file goes when real photos come in (#50)
+const stock = (() => { try { return read('stock-photos.json') } catch { return null } })()
 
 const url = process.env.NUXT_DATABASE_URL
 if (!url) {
@@ -34,7 +39,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0 }
+const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -136,6 +141,17 @@ try {
     }
   }
 
+  // Stock photos fill only products with none, and only until stockUntil (#193)
+  if (stock && new Date().toISOString().slice(0, 10) < stock.stockUntil) {
+    for (const [slug, photos] of Object.entries(stock.photos)) {
+      const res = await client.query(
+        `UPDATE product SET photos = $1 WHERE organization_id = $2 AND slug = $3 AND photos = '[]'::jsonb`,
+        [json(photos), host.id, slug]
+      )
+      count.stockPhotos += res.rowCount
+    }
+  }
+
   await client.query('COMMIT')
 } catch (e) {
   await client.query('ROLLBACK')
@@ -146,5 +162,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products`)
+  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}`)
 }
