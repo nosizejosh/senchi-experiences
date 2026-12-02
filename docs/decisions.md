@@ -309,3 +309,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Swap and add options** are published products from `GET /api/experiences`, which now also carries each product's kind, group limits and how it books.
 - **Why:** Shaping the day (D40) means guests swap, remove and add stops, and the meter must stay on real totals as they do. Taking slugs, never amounts, keeps D39's rule that every figure comes from the server.
 - **Replaces:** D39's "the request says only which occasion, the date, the number of guests and nights": the request may now also say which stops.
+
+## 2026-12-02 — D42: Stock photos for testing, real photos before go-live
+- **Decision:** Products get photos by link (`product.photos`, alt text required, the first is the cover). Until real photos are taken, `seeds/stock-photos.json` gives Senchi Retreat's products free Unsplash stock photos, credited "(stock photo)" on the product page, filling only products whose photos were never set (removing them in the back office keeps them removed) and stopping after 8 February 2027. The database is truncated before go-live, the stock file is deleted, and real photos are uploaded (#50). WhatsApp help uses Josh's number as a placeholder until the business line exists (#189).
+- **Why:** Josh (2 December): "lets use stock to get things ready and fully tested, we will truncate db and use real once we are ready." Testing the guest pages without photos hides layout problems that photos bring.
+- **Replaces:** Nothing; uploads through the files layer (`photo_file_ids`, Supabase Storage in the TRD) still come with #50.

@@ -50,6 +50,7 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 ## Later additions
 
 - `product.show_places` (boolean, default false, migration 0013, #179): whether guests see places per departure on the experience page. Days and start times are always public.
+- `product.photos` (jsonb, null until set, migration 0014, #193): photos by link, `{ src, alt, credit? }`, the first is the cover. Null means never set, so the stock seed may fill it; `[]` means none on purpose. The admin page sends `photos` only when they changed. Checked by `cleanPhotos()` (`layers/catalogue/shared/utils/photos.ts`): https only, alt text 3 to 200 characters, up to 6, no repeats. `photo_file_ids` stays for uploads (#50).
 - Schedule rules: one rule per weekday for overlapping dates, checked by the API (`clashingRule`, #178), not the database, so existing duplicates on live don't block the migration. Remove them by hand.
 
 ## Migration notes
@@ -66,6 +67,8 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 | `seeds/themes.json` | The 10 themes (#20, `code/19-themes-seed.md`) | Upserted by slug: **the repository wins**. Change wording in the file, not the database |
 | `seeds/policy-presets.json` | Day trip, Standard, Team quote, Group stay, Partner-run (PRD, D9, D14) | Upserted by slug. Bookings copy their preset, so an edit never changes a sold booking |
 | `seeds/partners.json` | Senchi Retreat (host, slug `senchi`) and the five launch partners (D3), their profiles, partnerships and draft products | **Created only if missing.** Once seeded, partners and products belong to the admin (#28); the script never overwrites them. Don't change a seeded organisation's slug, or the next run creates a second one |
+
+| `seeds/stock-photos.json` | Stock photos for testing (#193), Unsplash links with alt text and credits | **Only on Senchi Retreat's products whose photos were never set** (null), and only until `stockUntil` (8 February 2027). Never replaces photos set in the admin. Delete the file when real photos come in (#50) |
 
 **Rates are estimates.** Every seeded product has `rate_is_estimate = true`, and `estimateSource` in the file says where its figure came from: the partner's public prices, or `senchi-brief.md` where the brief already prices the item. A `null` rate means no public price was found, and the partner quotes it. Products stay drafts until the written rate, terms, Josh's test and a guest price are in (the database refuses publishing otherwise). Build and Operations has written rates by 15 January 2027.
 

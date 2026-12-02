@@ -27,6 +27,7 @@ interface ThemePage {
     guestPricePesewas: number | null
     priceBasis: string | null
     durationMinutes: number | null
+    photo?: { src: string, alt: string, credit?: string } | null
   }[]
   policy: { name: string, depositPercent: number, wording: Record<string, string> } | null
   tokens: ThemeTokens
@@ -197,6 +198,7 @@ useHead(() => ({
               </UBadge>
             </div>
           </div>
+          <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>
         </li>
       </ol>
       <p class="mt-3 text-xs text-theme-muted">
@@ -313,6 +315,7 @@ useHead(() => ({
 }
 .ticket::before { top: -8px; clip-path: inset(50% 0 0 0); }
 .ticket::after { bottom: -8px; clip-path: inset(0 0 50% 0); }
+.ticket-photo { width: 4.5rem; height: 4.5rem; flex: none; align-self: center; margin: 0.625rem 0.75rem 0.625rem 0; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
 .stub {
   width: 72px;
   flex: none;

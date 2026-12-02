@@ -42,6 +42,7 @@ interface Option {
   durationMinutes: number | null
   included?: string[]
   excluded?: string[]
+  photo?: { src: string, alt: string, credit?: string } | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 type PlanStop = { product: string, label: string, at?: string }
@@ -177,6 +178,7 @@ watch([date, guests, stops, nights, wishes, ready], () => {
 const lineFor = (product: string) => quote.value?.lines.find(l => l.product === product) ?? null
 const bundleStop = (product: string) => t.value.bundle.find(s => s.product === product)
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
+const photoFor = (product: string) => optionFor(product)?.photo ?? null
 const infoFor = (product: string) => {
   const b = bundleStop(product)
   const o = optionFor(product)
@@ -505,6 +507,7 @@ useHead({ titleTemplate: null })
               <div class="card" :class="{ 'is-addon': item.kind === 'add_on', 'is-dragging': drag?.product === item.product, 'is-clash': item.clash, 'is-locked': unavailable(item.product) }" :style="drag?.product === item.product ? { transform: `translateY(${drag.dy}px)` } : undefined">
                 <button type="button" class="card-tap" :aria-label="unavailable(item.product) ? `${item.label}, ${unavailableWhy(item.product)}. Swap or remove` : `${item.label}, ${item.start}. Move, swap or remove`" @click="openStop(item)" />
                 <div class="flex items-start gap-2">
+                  <div v-if="item.kind !== 'add_on' && photoFor(item.product)" class="thumb"><ProductPhoto :photo="photoFor(item.product)" sizes="3.5rem" decorative /></div>
                   <div class="min-w-0 flex-1">
                     <p class="font-bold">{{ item.label }}</p>
                     <p class="mt-0.5 text-[0.8125rem] text-theme-muted">
@@ -582,6 +585,7 @@ useHead({ titleTemplate: null })
     <!-- One stop, or free time: move, swap, remove, add -->
     <dialog ref="sheet" class="sheet" aria-labelledby="sheet-h" @click.self="closeSheet" @close="picked = null">
       <div v-if="pickedStop" class="sheet-body">
+        <div v-if="photoFor(pickedStop.product)" class="sheet-photo"><ProductPhoto :photo="photoFor(pickedStop.product)" sizes="(min-width: 640px) 36rem, 100vw" /></div>
         <div class="flex items-start justify-between gap-3">
           <div>
             <p class="text-sm text-theme-muted">{{ kindOf(pickedStop) ? KIND_WORD[kindOf(pickedStop)!] : 'Stop' }}, {{ pickedStop.start }}</p>
@@ -615,6 +619,7 @@ useHead({ titleTemplate: null })
           <h3 class="mt-5 text-sm font-bold">Or swap for</h3>
           <ul class="mt-2 space-y-2">
             <li v-for="o in swaps" :key="o.slug" class="option">
+              <div v-if="o.photo" class="thumb"><ProductPhoto :photo="o.photo" sizes="3.5rem" decorative /></div>
               <div class="min-w-0 flex-1">
                 <p class="font-semibold">{{ o.name }}</p>
                 <p class="text-[0.8125rem] text-theme-muted">{{ o.partnerName }}, {{ optionPrice(o) }}<template v-if="hours(o.durationMinutes)">, {{ hours(o.durationMinutes) }}</template></p>
@@ -635,6 +640,7 @@ useHead({ titleTemplate: null })
         </div>
         <ul v-if="fillers.length" class="mt-4 space-y-2">
           <li v-for="o in fillers" :key="o.slug" class="option">
+            <div v-if="o.photo" class="thumb"><ProductPhoto :photo="o.photo" sizes="3.5rem" decorative /></div>
             <div class="min-w-0 flex-1">
               <p class="font-semibold">{{ o.name }}</p>
               <p class="text-[0.8125rem] text-theme-muted">{{ o.partnerName }}, {{ optionPrice(o) }}<template v-if="hours(o.durationMinutes)">, {{ hours(o.durationMinutes) }}</template></p>
@@ -747,6 +753,8 @@ useHead({ titleTemplate: null })
 .grip:hover, .grip:active { color: var(--theme-ink); }
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
+.thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
+.sheet-photo { aspect-ratio: 16 / 7; margin-bottom: 0.875rem; overflow: hidden; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
 .covers { margin-top: 0.75rem; display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); font-size: 0.875rem; }
 .next { margin-top: 1rem; display: grid; gap: 0.25rem; padding-top: 0.875rem; border-top: 1px solid var(--theme-border); font-size: 0.875rem; }
 .locked { position: relative; z-index: 1; margin-top: 0.5rem; font-size: 0.875rem; }

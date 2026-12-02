@@ -14,7 +14,7 @@ const records: GeoRecords = {
     { slug: 'honeymoon', name: 'Honeymoon', status: 'interest', tagline: null, summary: null, faqs: [], updatedAt: '2026-11-21T10:00:00.000Z' }
   ],
   experiences: [
-    { slug: 'dodi-island-cruise', name: 'Dodi Island cruise [2 h]', description: 'Boat & lunch <b>by the lake</b>', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 41100, priceBasis: 'per_person', durationMinutes: 150, minGuests: 1, maxGuests: 40, included: ['Life jackets', 'Lunch'], excluded: [], meetingPoint: 'Dodi jetty', bookingMode: 'instant', updatedAt: '2026-11-29T08:00:00.000Z' }
+    { slug: 'dodi-island-cruise', name: 'Dodi Island cruise [2 h]', description: 'Boat & lunch <b>by the lake</b>', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 41100, priceBasis: 'per_person', durationMinutes: 150, minGuests: 1, maxGuests: 40, included: ['Life jackets', 'Lunch'], excluded: [], photos: [], meetingPoint: 'Dodi jetty', bookingMode: 'instant', updatedAt: '2026-11-29T08:00:00.000Z' }
   ],
   partners: [{ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', updatedAt: '2026-11-29T08:00:00.000Z' }]
 }

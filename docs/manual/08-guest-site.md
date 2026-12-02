@@ -30,6 +30,8 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 `/experiences/<product>` and `/partners/<partner>` appear to guests only once a product is published (catalogue admin, #28). To check a draft, add `?preview=1` to its address while signed in as a sys-admin. You'll see a "Draft preview" banner, and search engines are told to ignore the page.
 
+A published product's photos show on its Near you card, its ticket on occasion pages, the planner and the top of its page, with the credits under them. Until real photos are taken they are stock photos (catalogue manual, Photos). A product without a photo, or whose photo fails to load, shows the lake drawing.
+
 ## The look
 
 Pages without an occasion (home, experiences, partners, sign-in) use the platform's look from the design system: white, warm ember buttons and the Plus Jakarta Sans font. Each occasion page keeps its own colours and fonts. Guests always see the platform brand. A host showing its own brand is a paid add-on for later (D38).

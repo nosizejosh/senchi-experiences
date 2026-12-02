@@ -26,7 +26,7 @@ All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` 
 | `PATCH partners/:id` | Agreement and profile. Phone numbers are normalised to `+233…`; payout is a `RCP_…` code only; the audit log records field names only |
 | `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
 | `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
-| `PATCH products/:id` | **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`) |
+| `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`) |
 | `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to |
 | `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day |
 

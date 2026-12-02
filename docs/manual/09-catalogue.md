@@ -23,6 +23,8 @@ Tap a product to edit it.
 
 When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
+**Photos.** Paste a photo's https link, say what it shows (screen readers read this aloud) and, if you like, who took it, then **Add photo** and **Save**. The first photo is the cover: it shows on the Near you cards, the occasion page's tickets, the planner and the top of the product's page. **Make cover** moves one to the front. Up to six. Until real photos are taken (#50), Senchi Retreat's products get stock photos from Unsplash, credited on the product page as "(stock photo)"; replacing or removing them here is kept. A product with no photo shows a drawing of the lake.
+
 **Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
 
 Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.

@@ -28,6 +28,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       guestPricePesewas: product.guestPricePesewas,
       included: product.included,
       excluded: product.excluded,
+      photos: product.photos,
       meetingPoint: product.meetingPoint,
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
@@ -59,7 +60,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     if (seen.has(p.slug)) continue
     seen.add(p.slug)
     const updatedAt = p.updatedAt.toISOString()
-    experiences.push({ ...p, included: p.included ?? [], excluded: p.excluded ?? [], updatedAt })
+    experiences.push({ ...p, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt

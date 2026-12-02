@@ -51,6 +51,29 @@ function load() {
 }
 watch(data, load, { immediate: true })
 
+// Photos by link (#193): the first is the cover. Kept with the rest of the form on Save.
+const photos = ref<Array<{ src: string, alt: string, credit?: string }>>([])
+watch(data, () => { photos.value = [...(data.value?.product.photos ?? [])] }, { immediate: true })
+const newPhoto = reactive({ src: '', alt: '', credit: '' })
+const photoError = ref('')
+function addPhoto() {
+  const checked = cleanPhotos([...photos.value, { ...newPhoto }])
+  if ('error' in checked) { photoError.value = checked.error; return }
+  photos.value = checked.photos
+  Object.assign(newPhoto, { src: '', alt: '', credit: '' })
+  photoError.value = ''
+}
+function makeCover(i: number) {
+  const [p] = photos.value.splice(i, 1)
+  if (p) photos.value.unshift(p)
+}
+const removePhoto = (i: number) => { photos.value.splice(i, 1) }
+// Sent only when changed: untouched photos stay as they are (null lets the stock seed fill them, D42)
+const photosChanged = computed(() => {
+  const saved = (data.value?.product.photos ?? []) as Array<{ src: string, alt: string, credit?: string }>
+  return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
+})
+
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
 const toPesewas = (cedis: number | null) => (cedis == null || Number.isNaN(cedis) ? null : Math.round(cedis * 100))
@@ -88,7 +111,7 @@ async function save(extra: Record<string, unknown> = {}) {
       body: {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
-        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded),
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
@@ -243,6 +266,38 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 </div>
               </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Photos</h2>
+              <p class="text-sm text-muted">Paste a photo's https link and say what it shows. The first is the cover on cards, the planner and the product page. Stock photos are fine for testing; real ones replace them before go-live (#50).</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <ul v-if="photos.length" class="space-y-2" aria-label="Photos">
+                <li v-for="(p, i) in photos" :key="p.src" class="flex items-center gap-3 rounded-md border border-default p-2">
+                  <img :src="photoSrc(p.src, 160)" alt="" class="size-16 shrink-0 rounded object-cover bg-elevated" loading="lazy">
+                  <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium text-highlighted">{{ i === 0 ? 'Cover: ' : '' }}{{ p.alt }}</p>
+                    <p v-if="p.credit" class="text-muted">{{ p.credit }}</p>
+                    <p class="truncate text-xs text-muted">{{ p.src }}</p>
+                  </div>
+                  <UButton v-if="i > 0" size="xs" color="neutral" variant="outline" :aria-label="`Make ${p.alt} the cover`" @click="makeCover(i)">Make cover</UButton>
+                  <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${p.alt}`" @click="removePhoto(i)">Remove</UButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">No photos yet. Guests see a drawing of the lake instead.</p>
+              <div v-if="photos.length < MAX_PHOTOS" class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="Photo link"><UInput v-model="newPhoto.src" placeholder="https://…" class="w-full" /></UFormField>
+                <UFormField label="What it shows"><UInput v-model="newPhoto.alt" placeholder="A boat on the Volta at sunset" class="w-full" /></UFormField>
+                <UFormField label="Credit" hint="Optional"><UInput v-model="newPhoto.credit" placeholder="Name on Unsplash" class="w-full" /></UFormField>
+              </div>
+              <div v-if="photos.length < MAX_PHOTOS" class="flex flex-wrap items-center gap-3">
+                <UButton color="neutral" variant="outline" icon="i-lucide-image-plus" :disabled="!newPhoto.src.trim()" @click="addPhoto">Add photo</UButton>
+                <p v-if="photoError" class="text-sm text-error" role="alert">{{ photoError }}</p>
+                <p v-else-if="photosChanged" class="text-sm text-muted">Save to keep the photo changes.</p>
+              </div>
             </fieldset>
           </UCard>
 

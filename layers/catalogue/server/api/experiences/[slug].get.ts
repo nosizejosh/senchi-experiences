@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
       guestPricePesewas: product.guestPricePesewas,
       included: product.included,
       excluded: product.excluded,
+      photos: product.photos,
       meetingPoint: product.meetingPoint,
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
@@ -62,6 +63,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    photos: rest.photos ?? [],
     draft: status !== 'published',
     schedule: {
       rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
