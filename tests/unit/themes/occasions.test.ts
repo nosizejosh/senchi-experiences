@@ -10,8 +10,8 @@ describe('moods', () => {
     for (const slug of all) expect(OCCASION_MOOD[slug], slug).toBeDefined()
   })
   it('keeps funerals and homecomings out of escaping and celebrating', () => {
-    expect(moodOf('funeral-weekend')).toBe('family')
-    expect(moodOf('diaspora-homecoming')).toBe('family')
+    expect(moodOf('funeral-weekend')).toBe('events')
+    expect(moodOf('diaspora-homecoming')).toBe('events')
     expect(moodOf('something-new')).toBe('escaping')
   })
   it('groups work trips and team days together', () => {

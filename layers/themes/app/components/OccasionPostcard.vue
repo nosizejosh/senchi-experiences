@@ -4,7 +4,7 @@
  * its accent text colour on top, in the platform's font so the home page
  * reads as one site. The occasion's full look (fonts, ground) is kept for
  * its own page. A small motif by mood: water for escaping and work trips,
- * confetti for celebrating, nothing for family occasions; a "Coming soon" card shows its
+ * confetti for celebrating, nothing for events (a funeral, a homecoming); a "Coming soon" card shows its
  * label instead of the motif so the two never collide on narrow cards.
  */
 const props = defineProps<{

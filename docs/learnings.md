@@ -137,3 +137,11 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 |---|---|---|---|
 | A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
 | The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |
+
+## Guest pages
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
+| "Tell me in your own words" sent guests from an occasion page back home (#183) | The box lived inside the home page | One `TellMe` component, opened in place wherever it's used | Smoke test (no `/#tell-me` link on occasion pages) |
+

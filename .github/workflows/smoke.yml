@@ -149,7 +149,7 @@ jobs:
           check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           grep -q 'data-mode="guest"' /tmp/body  # design system guest mode (#139)
           grep -q 'class="postcard' /tmp/body  # occasions as postcards in one look (#149)
-          grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-family"' /tmp/body  # occasion tabs, every panel server-rendered (#152)
+          grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-events"' /tmp/body  # occasion tabs, every panel server-rendered (#152); Family became Events (#182)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
@@ -199,6 +199,9 @@ jobs:
           check $H/plan/lake-day-out; [ "$code" = 200 ]; grep -q 'Your day out' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/honeymoon; [ "$code" = 200 ]; grep -q "I can't plan this one yet\|I can&#39;t plan this one yet" /tmp/body
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
+          echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
+          check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
+          check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== the public experiences list carries published records only, no rates (#112)"
           check $H/api/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup' /tmp/body
