@@ -324,7 +324,7 @@ useHead(() => ({
   padding: 12px 0;
 }
 .stub b { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 800; color: var(--theme-accent); line-height: 1; }
-.stub span { margin-top: 2px; font-size: 0.75rem; font-weight: 600; color: var(--theme-muted); }
+.stub span { margin-top: 2px; font-size: 0.8125rem; font-weight: 600; color: var(--theme-muted); }
 @media (prefers-reduced-motion: reduce) {
   .postcard { animation: none; }
 }

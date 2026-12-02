@@ -122,3 +122,11 @@ html[data-mode='partner']:not(.dark) {
   outline: 2px solid var(--ds-focus);
   outline-offset: 2px;
 }
+
+/* Readable text on guest screens (#190): the design system's smallest style is
+   label, 13 px. Tailwind's text-xs (12 px) becomes 13 px in guest mode; the
+   back office keeps 12 px for dense tables. */
+html[data-mode='guest'] {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+}

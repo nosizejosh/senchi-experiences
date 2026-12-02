@@ -65,7 +65,7 @@ const style = computed(() => {
   border-radius: var(--ds-radius-pill);
   background: rgb(255 255 255 / 0.92);
   color: var(--ds-ink);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 .name {

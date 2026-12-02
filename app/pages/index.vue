@@ -345,7 +345,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   padding: 0 7px;
   border-radius: var(--ds-radius-pill);
   background: rgb(34 34 34 / 0.06);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 .tab.is-active .tab-count { background: rgb(255 255 255 / 0.2); }
