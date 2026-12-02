@@ -24,6 +24,9 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - **Kinds:** the theme API gives every stop's kind, drafts included (#164); `guessKind` reads it from the slug and label only for a stop with no product, in the order transfer, stay, day pass, meal.
 - **Order:** stops keep the occasion's order, except that dinner closes the day unless the guest moved it (#165). Only a transfer from Accra makes the pick-up, the drive and "Home in Accra"; other transport (to a venue) sits with the stop before it (#166). A stop laid out after its last scheduled start says so.
 
+- **What a stop covers:** `GET /api/experiences` carries each published product's `included` and `excluded` lists (#191); the stop sheet shows them under the stop's name. Drafts show nothing.
+- **What happens when you book (#192):** under the day, a fixed note says how booking works (pay by mobile money or card, each partner confirms, the plan and contacts on WhatsApp), that nothing is paid yet and that there is no booking fee on top (the platform's share is inside the guest price, D35). The 1% levy line waits for the accountant (#59).
+
 ## Trips with nights (#173, #174)
 
 - An occasion with a stay is a **trip**: the pass says "Your trip", the occasion page says "Plan your trip", and the pass gains a **Nights** stepper (1 to 14). The occasion's own number comes from its seed (`"nights": 2` lands in `theme.content.nights`); the quote is asked for that many nights.
