@@ -2,7 +2,8 @@
 /**
  * Guest site layout (#26): light header and footer that take the page's
  * theme (useThemeSkin on <html>). Phone first. No back-office chrome.
- * Ask a person on WhatsApp sits in the header on every page (#189).
+ * Ask a person on WhatsApp sits in the header on every page (#189), and on
+ * wide screens the two doors, Experiences and Stays, sit in its middle (#196).
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
@@ -13,12 +14,16 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 <template>
   <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
-      <div class="mx-auto max-w-5xl px-4 h-14 flex items-center justify-between gap-3">
+      <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
         <NuxtLink to="/" class="font-heading text-lg font-semibold">
           {{ appName }}
         </NuxtLink>
-        <div class="flex items-center gap-4">
-          <NuxtLink to="/#occasions" class="hidden sm:inline text-sm text-theme-muted hover:text-theme-ink">
+        <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
+        <div class="hidden md:block">
+          <StartDoors compact />
+        </div>
+        <div class="flex items-center justify-end gap-4">
+          <NuxtLink to="/#occasions" class="hidden lg:inline text-sm text-theme-muted hover:text-theme-ink">
             Occasions
           </NuxtLink>
           <AskWhatsApp />

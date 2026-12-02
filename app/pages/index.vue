@@ -7,6 +7,8 @@
  * is booked from here. Server-rendered with every occasion listed, so it
  * works without JavaScript and for crawlers. Voice uses the browser's own
  * speech-to-text and is asked for only when the mic is tapped (D37).
+ * Two doors (#196): Experiences (this page) or Stays (/?start=stays,
+ * StaysHome), with Make it a night on the Experiences side.
  */
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -25,6 +27,7 @@ interface ExperienceCard {
   priceBasis: string
   durationMinutes: number | null
   photo: { src: string, alt: string, credit?: string } | null
+  kind: string | null
 }
 type Choice = 'escaping' | 'celebrating'
 
@@ -34,6 +37,12 @@ const [{ data: themes }, { data: experiences }] = await Promise.all([
   useFetch<ThemeTile[]>('/api/themes', { default: () => [], key: 'themes-list' }),
   useFetch<ExperienceCard[]>('/api/experiences', { default: () => [] })
 ])
+
+/* The two doors (#196): /?start=stays opens the Stays door; everything else is Experiences */
+const route = useRoute()
+const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experiences')
+const nearYou = computed(() => experiences.value.filter(e => e.kind !== 'stay_night'))
+const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
 /*
@@ -107,7 +116,7 @@ const hours = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} h` : `
 
 useThemeSkin(null)
 useSeoMeta({
-  title: `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
+  title: () => door.value === 'stays' ? `${appName}: stays by the Volta, and what to do while you're there` : `${appName}: escaping or celebrating? Trips at Senchi and the Volta`,
   description: 'Day trips, weekends and stays at Senchi on the Volta in Ghana. Tell me the occasion; I arrange the driver, the cruise, the food and the stay with licensed local partners, and you pay by mobile money or card.',
   ogTitle: `${appName}: escaping or celebrating?`,
   ogType: 'website'
@@ -120,8 +129,16 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
 <template>
   <div
     class="transition-colors duration-700 ease-out motion-reduce:transition-none"
-    :class="mood === 'celebrating' ? 'bg-ds-surface-tint' : mood === 'escaping' ? 'bg-ds-calm' : ''"
+    :class="door === 'experiences' && mood === 'celebrating' ? 'bg-ds-surface-tint' : door === 'experiences' && mood === 'escaping' ? 'bg-ds-calm' : ''"
   >
+    <!-- The two doors on phones; wide screens have them in the header (#196) -->
+    <div class="mx-auto max-w-5xl px-4 pt-4 md:hidden">
+      <StartDoors />
+    </div>
+
+    <StaysHome v-if="door === 'stays'" />
+
+    <template v-else>
     <section class="mx-auto max-w-5xl px-4 pt-8 sm:pt-14">
       <p class="text-sm text-ds-ink-muted">
         Senchi and the Volta, Ghana
@@ -212,7 +229,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </template>
     </section>
 
-    <section v-if="experiences.length" class="mt-14" aria-labelledby="exp-heading">
+    <section v-if="nearYou.length" class="mt-14" aria-labelledby="exp-heading">
       <div class="mx-auto flex max-w-5xl flex-col gap-1 px-4 sm:flex-row sm:items-baseline sm:justify-between">
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
           Near you
@@ -223,7 +240,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </div>
       <!-- scroll-px matches px, or snap-start pulls the first card to the screen edge (#180) -->
       <ul class="mx-auto mt-4 flex max-w-5xl snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2">
-        <li v-for="e in experiences" :key="e.slug" class="w-64 shrink-0 snap-start">
+        <li v-for="e in nearYou" :key="e.slug" class="w-64 shrink-0 snap-start">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
               <!-- Photo when the product has one (#193); otherwise the lake and the sun -->
@@ -248,6 +265,8 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </ul>
     </section>
 
+    <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
+
     <section class="mx-auto mt-12 max-w-5xl px-4" aria-labelledby="friends-heading">
       <div class="flex items-center gap-4 rounded-ds-xl bg-ds-ink p-5 text-white sm:max-w-xl">
         <div class="flex shrink-0" aria-hidden="true">
@@ -265,6 +284,8 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         </div>
       </div>
     </section>
+
+    </template>
 
     <section class="mx-auto mt-14 max-w-5xl px-4 pb-4" aria-labelledby="how-heading">
       <h2 id="how-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
