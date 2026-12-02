@@ -9,7 +9,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
  * with ?preview=1. Net rates, partnership terms and estimate notes are
  * never returned (D8, D24). Also when it runs (#179): the schedule's days and
  * start times, and closed dates in the next 90 days; places per departure
- * only when the partner switched `showPlaces` on.
+ * only when the partner switched `showPlaces` on. And who runs it (#194):
+ * the month the host tried it, the licence and insurance on file (trustFacts).
  */
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
@@ -38,7 +39,12 @@ export default defineEventHandler(async (event) => {
       status: product.status,
       partnerName: organization.name,
       partnerSlug: organization.slug,
-      partnerType: partnerProfile.partnerType
+      partnerType: partnerProfile.partnerType,
+      testedOn: product.testedOn,
+      needsLicence: product.needsLicence,
+      licenceOnFile: product.licenceOnFile,
+      licenceExpiresOn: partnerProfile.licenceExpiresOn,
+      insuranceExpiresOn: partnerProfile.insuranceExpiresOn
     })
     .from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -48,7 +54,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next 90 days
   const today = new Date().toISOString().slice(0, 10)
@@ -64,6 +70,8 @@ export default defineEventHandler(async (event) => {
   return {
     ...rest,
     photos: rest.photos ?? [],
+    // Who runs this (#194): only facts on file, worked out here
+    trust: trustFacts({ testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn }, today),
     draft: status !== 'published',
     schedule: {
       rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
