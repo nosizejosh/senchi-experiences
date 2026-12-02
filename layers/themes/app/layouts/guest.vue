@@ -2,9 +2,12 @@
 /**
  * Guest site layout (#26): light header and footer that take the page's
  * theme (useThemeSkin on <html>). Phone first. No back-office chrome.
+ * Ask a person on WhatsApp sits in the header on every page (#189).
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
+// Every guest page is in the design system's guest mode (D36), the error page too
+useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 </script>
 
 <template>
@@ -14,9 +17,12 @@ const year = new Date().getFullYear()
         <NuxtLink to="/" class="font-heading text-lg font-semibold">
           {{ appName }}
         </NuxtLink>
-        <NuxtLink to="/#occasions" class="text-sm text-theme-muted hover:text-theme-ink">
-          Occasions
-        </NuxtLink>
+        <div class="flex items-center gap-4">
+          <NuxtLink to="/#occasions" class="hidden sm:inline text-sm text-theme-muted hover:text-theme-ink">
+            Occasions
+          </NuxtLink>
+          <AskWhatsApp />
+        </div>
       </div>
     </header>
 
