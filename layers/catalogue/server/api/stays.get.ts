@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
 import { z } from 'zod'
 import { organization, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -9,7 +9,8 @@ import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shar
  * GET /api/stays?date=&nights=&guests= — public (#196, the Stays door).
  * Published stays for a first night, each priced for the nights and group by
  * the quote engine (D39), and the published experiences, meals and day passes
- * open on that first day ("fits your first day"). Everything that sets an
+ * open on that first day ("fits your first day"). A stay is only free when
+ * every one of its nights is (the worst night wins). Everything that sets an
  * amount comes from the database; no rates, markups, contacts or guest data.
  * Nothing is held. Rate-limited like the quote.
  */
@@ -34,6 +35,9 @@ export default defineEventHandler(async (event) => {
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
   if (date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
 
+  // Every night of the stay must be open, not just the first (a weekends-only chalet isn't free Sat to Mon)
+  const nightsOf = Array.from({ length: nights }, (_, i) => new Date(Date.parse(`${date}T00:00:00Z`) + i * DAY_MS).toISOString().slice(0, 10))
+  const lastNight = nightsOf.at(-1)!
   const db = getAdminDB()
   const rows = await db.select({
     id: product.id,
@@ -59,7 +63,7 @@ export default defineEventHandler(async (event) => {
   const [rules, exceptions] = ids.length
     ? await Promise.all([
         db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
-        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), eq(scheduleException.onDate, date)))
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, lastNight)))
       ])
     : [[], []]
 
@@ -75,7 +79,18 @@ export default defineEventHandler(async (event) => {
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
   // One quote per product: the engine works out units, the amount and availability on the first day
-  const quoted = chosen.map(p => ({ p, line: quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]! }))
+  const RANK = { open: 0, on_request: 1, full: 2, closed: 3 } as const
+  const quoted = chosen.map((p) => {
+    const line = quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]!
+    if (p.kind !== 'stay_night') return { p, line }
+    // A stay takes the worst night: closed or full on any night means not free for these dates
+    let availability = line.availability
+    for (const night of nightsOf.slice(1)) {
+      const a = quoteDay([stopOf(p)], { date: night, guests, nights: 1, depositPercent: 100 }).lines[0]!.availability
+      if (RANK[a] > RANK[availability]) availability = a
+    }
+    return { p, line: { ...line, availability } }
+  })
 
   setHeader(event, 'cache-control', 'no-store')
   return {
