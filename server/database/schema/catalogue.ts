@@ -188,6 +188,8 @@ export const product = pgTable('product', {
   description: text('description'),
   /** file ids, first is the cover */
   photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
+  /** Photos by link, first is the cover; stock photos for testing until real ones are uploaded (#193, #50) */
+  photos: jsonb('photos').$type<{ src: string, alt: string, credit?: string }[]>().notNull().default([]),
   /** per_person | group | car | night */
   priceBasis: text('price_basis').notNull(),
   /** What we pay the partner per unit (net_rate basis) */
