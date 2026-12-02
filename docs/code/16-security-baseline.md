@@ -56,6 +56,7 @@ Only these answer without a session, and they return platform content or publish
 - `GET /api/experiences`: published products only, with name, kind, partner, guest price, duration, group limits and booking mode, and no rates or markups;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`; an experience also carries its schedule (days, start times, closed dates in the next 90 days), places per departure only when the product's `show_places` is on (#179), and who runs it (#194): the month it was tried, and licence and insurance validity from the partner's dates, with no file ids or contacts;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
 - the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
 

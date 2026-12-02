@@ -95,6 +95,8 @@ const prefersReducedMotion = () => import.meta.client && window.matchMedia('(pre
 /* "Tell me": words or voice, answered with up to three occasions (TellMe, #183) */
 const tellMe = ref<{ reset: () => void } | null>(null)
 
+// About £/$/€ for visitors from abroad, after load (#195)
+const about = useApproxPrice()
 const priceLine = (e: ExperienceCard) => {
   const p = formatCedis(e.guestPricePesewas)
   if (!p) return null
@@ -239,7 +241,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
               {{ e.partnerName }}<template v-if="hours(e.durationMinutes)">, {{ hours(e.durationMinutes) }}</template>
             </p>
             <p v-if="priceLine(e)" class="mt-1 text-sm">
-              <span class="font-bold">{{ priceLine(e) }}</span>
+              <span class="font-bold">{{ priceLine(e) }}</span><span v-if="about(e.guestPricePesewas)" class="text-ds-ink-muted"> ({{ about(e.guestPricePesewas) }})</span>
             </p>
           </NuxtLink>
         </li>

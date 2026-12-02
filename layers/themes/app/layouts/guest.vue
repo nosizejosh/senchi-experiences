@@ -34,6 +34,7 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
       <div class="mx-auto max-w-5xl px-4 py-8 text-sm text-theme-muted flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <p>
           © {{ year }} 82Brands, Accra. Trips at Senchi and the Volta, run by licensed local partners.
+          <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
         <nav class="flex gap-4">
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>

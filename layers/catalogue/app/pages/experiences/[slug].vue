@@ -57,6 +57,7 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   places: r.places,
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
+const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 /** Who runs this (#194): one line per fact on file; the guide speaks as "I" */
 const trustLines = computed(() => {
@@ -118,6 +119,7 @@ useHead(() => ({
         <dt class="text-theme-muted">Price</dt>
         <dd class="font-semibold">
           {{ price ? `${price} ${priceBasisLabel(e.priceBasis)}` : 'Being confirmed' }}
+          <span v-if="about(e.guestPricePesewas)" class="block text-[0.8125rem] font-normal text-theme-muted">{{ about(e.guestPricePesewas) }}</span>
         </dd>
       </div>
       <div class="rounded-theme bg-theme-surface p-3">

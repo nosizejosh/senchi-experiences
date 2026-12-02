@@ -20,6 +20,8 @@
 
 Until booking opens, every occasion page shows **Booking opens in February 2027** and a sign-up form instead of a booking button. To open booking, set `NUXT_PUBLIC_BOOKING_OPEN=true` in Railway → Variables once payments are live (slice 3). To change the month shown, set `NUXT_PUBLIC_BOOKING_OPENS_TEXT`.
 
+Visitors whose browser is set to the UK, the US or Canada, or a euro country see an approximate amount in pounds, dollars or euros beside cedi prices (Near you, experience pages, the planner's total). It comes from a public daily rate; guests always pay in cedis. Visitors in Ghana see cedis only.
+
 Every guest page has **Ask a person** at the top: it opens WhatsApp with the support number and the page the guest is on. The number is `NUXT_PUBLIC_SUPPORT_WHATSAPP` in Railway → Variables (digits with 233, no plus); until it is set, it is Josh's number. Experience pages show what's included and not included right under the price.
 
 ## Sign-ups

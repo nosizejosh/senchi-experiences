@@ -79,6 +79,14 @@ Nothing else is claimed: no file ids, contacts or rates leave the server. Life j
 
 Public APIs carry the cover only (`photo` on `GET /api/experiences` and on each published stop of `GET /api/themes/:slug`); the experience page gets all of them. JSON-LD has no `image` while photos are stock, so search engines aren't told a stock photo is the experience; add it with real photos (#50). Images come from third-party hosts until then; the security pass (#51) sets which hosts the CSP allows.
 
+## Approximate pounds, dollars and euros (#195)
+
+`useApproxPrice()` (catalogue layer) returns `about(pesewas)`: "about £18" for browsers whose language region is the UK (pounds), the US or Canada (dollars) or the euro area (euros); null for Ghana and everywhere else (`currencyForLocale`, `approxForeign` in `layers/catalogue/shared/utils/fx.ts`). It asks `GET /api/fx` only after the page has mounted, so nothing blocks the first paint and Ghanaian visitors never fetch it. Rounding: to the unit under 100, to 5 under 1,000, then to 10, so it never reads as more exact than it is.
+
+`GET /api/fx` serves `loadFxRates()` (`server/utils/fx.ts`): the Exchange Rate API's open access endpoint (`open.er-api.com/v6/latest/GHS`, no key, updated daily), cached six hours and served stale while it refreshes; a failed fetch isn't cached and the route answers `{ rates: {} }`, so pages show cedis alone. The licence asks for "Rates By Exchange Rate API" with a link on pages that use the rates: it is in the guest footer on every page.
+
+Shown on Near you cards (after the price), the experience page's price box, and the planner's meter line ("That's about £37; you pay in cedis"). Cedis are always the price charged.
+
 ## Scroll rows
 
 A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
