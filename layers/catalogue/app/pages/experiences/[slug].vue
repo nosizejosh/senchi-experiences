@@ -56,6 +56,7 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   places: r.places,
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
+const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
 const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
@@ -105,6 +106,7 @@ useHead(() => ({
         <dt class="text-theme-muted">Price</dt>
         <dd class="font-semibold">
           {{ price ? `${price} ${priceBasisLabel(e.priceBasis)}` : 'Being confirmed' }}
+          <span v-if="about(e.guestPricePesewas)" class="block text-[0.8125rem] font-normal text-theme-muted">{{ about(e.guestPricePesewas) }}</span>
         </dd>
       </div>
       <div class="rounded-theme bg-theme-surface p-3">

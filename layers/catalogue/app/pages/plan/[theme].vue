@@ -178,6 +178,7 @@ watch([date, guests, stops, nights, wishes, ready], () => {
 const lineFor = (product: string) => quote.value?.lines.find(l => l.product === product) ?? null
 const bundleStop = (product: string) => t.value.bundle.find(s => s.product === product)
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
+const about = useApproxPrice()
 const photoFor = (product: string) => optionFor(product)?.photo ?? null
 const infoFor = (product: string) => {
   const b = bundleStop(product)
@@ -682,7 +683,7 @@ useHead({ titleTemplate: null })
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
-            <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template></p>
+            <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
           <NuxtLink v-if="!config.bookingOpen" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
