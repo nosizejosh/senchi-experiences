@@ -14,7 +14,6 @@ interface PartnerPage {
   products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceBasis: string, draft: boolean }[]
 }
 
-const TYPE: Record<string, string> = { cruise: 'Boat cruises', restaurant: 'Restaurant', resort: 'Resort', lodge: 'Lodge', driver: 'Transport', cook: 'Private cook', other: 'Partner' }
 
 const route = useRoute()
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
@@ -39,7 +38,7 @@ useHead(() => ({
 <template>
   <article v-if="p" class="mx-auto max-w-3xl px-4 pt-6">
     <UAlert v-if="p.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Guests see this page once the partner has a published product." />
-    <p class="text-sm text-theme-muted">{{ TYPE[p.partnerType] ?? 'Partner' }}</p>
+    <p class="text-sm text-theme-muted">{{ PARTNER_TYPE_LABEL[p.partnerType] ?? 'Partner' }}</p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">{{ p.name }}</h1>
 
     <h2 class="font-heading text-xl mt-8 mb-3">With our guests</h2>
