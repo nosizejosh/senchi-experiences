@@ -58,6 +58,16 @@ Titles and descriptions come from each theme's `seo` wording. `robots.txt` allow
 
 `AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
 
+## Who runs this (#194)
+
+Experience pages have a **Who runs this** box under what's included: the partner (linked) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
+
+- the month the host tried it in person (`product.tested_on`, a publishing check);
+- for products that need a licence and have it on file: valid until the partner's `licence_expires_on`, or "on file" with no date; past that date, a warning that I'm checking the renewal and will confirm before the guest pays;
+- insurance, only while the partner's `insurance_expires_on` is in the future.
+
+Nothing else is claimed: no file ids, contacts or rates leave the server. Life jackets and other kit show only when the product's Included list says so. The trust layer on tickets and partner checks (#136) builds on this in Phase 1.
+
 ## Photos (#193)
 
 `ProductPhoto` (catalogue layer) draws a product photo, or its slot when there is none or the photo fails to load. Unsplash links are fetched at the width the screen needs (`photoSrc`, `photoSrcset`: 320 to 1280 px); other hosts are used as they are. Lazy, except the experience page's cover. Where it shows:
