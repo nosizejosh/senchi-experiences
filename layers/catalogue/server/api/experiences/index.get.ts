@@ -1,7 +1,7 @@
 /**
  * GET /api/experiences — public (#112). Published experiences for the home
  * page and the planner's swap and add sheets (#111): name, kind, partner,
- * guest price, duration, group limits and how it books. The same published-only
+ * guest price, duration, group limits, how it books and what's included (#191). The same published-only
  * records as the sitemap (loadGeoRecords): no drafts, no placeholder
  * partners, no net rates, nothing about guests (D27, docs/code/22).
  */
@@ -17,6 +17,8 @@ export default defineEventHandler(async () => {
     durationMinutes: e.durationMinutes,
     minGuests: e.minGuests,
     maxGuests: e.maxGuests,
-    bookingMode: e.bookingMode
+    bookingMode: e.bookingMode,
+    included: e.included,
+    excluded: e.excluded
   }))
 })

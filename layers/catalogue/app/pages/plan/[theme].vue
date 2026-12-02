@@ -40,6 +40,8 @@ interface Option {
   guestPricePesewas: number | null
   priceBasis: string
   durationMinutes: number | null
+  included?: string[]
+  excluded?: string[]
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 type PlanStop = { product: string, label: string, at?: string }
@@ -441,7 +443,7 @@ useHead({ titleTemplate: null })
     <template v-if="!bookable">
       <div class="pass mt-4">
         <div class="pass-main">
-          <p class="text-xs font-semibold opacity-85">Coming soon</p>
+          <p class="text-[0.8125rem] font-semibold opacity-85">Coming soon</p>
           <h1 class="mt-1 font-heading text-2xl font-extrabold">{{ t.name }}</h1>
         </div>
       </div>
@@ -452,7 +454,7 @@ useHead({ titleTemplate: null })
       <!-- Boarding pass: what, when, how many -->
       <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-xs font-semibold opacity-85">{{ shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
+          <p class="text-[0.8125rem] font-semibold opacity-85">{{ shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ t.name }}</h1>
           <p v-if="t.content.tagline && !shaped" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
           <button v-if="shaped" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">Start over</button>
@@ -530,10 +532,10 @@ useHead({ titleTemplate: null })
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
                     <b>{{ formatCedis(lineFor(item.product)!.amountPesewas) }}</b>
-                    <span v-if="lineFor(item.product)!.units && lineFor(item.product)!.units! > 1" class="text-xs text-theme-muted">{{ lineFor(item.product)!.unitLabel }} × {{ formatCedis(lineFor(item.product)!.unitPricePesewas) }}</span>
+                    <span v-if="lineFor(item.product)!.units && lineFor(item.product)!.units! > 1" class="text-[0.8125rem] text-theme-muted">{{ lineFor(item.product)!.unitLabel }} × {{ formatCedis(lineFor(item.product)!.unitPricePesewas) }}</span>
                   </template>
                   <span v-else-if="lineFor(item.product)" class="pill tbc">Price to confirm</span>
-                  <span v-else-if="pricing" class="text-xs text-theme-muted">Pricing…</span>
+                  <span v-else-if="pricing" class="text-[0.8125rem] text-theme-muted">Pricing…</span>
                   <span v-if="lineFor(item.product) && (lineFor(item.product)!.amountPesewas != null || lineFor(item.product)!.availability === 'closed' || lineFor(item.product)!.availability === 'full')" class="pill" :class="AVAILABILITY[lineFor(item.product)!.availability].tone">{{ AVAILABILITY[lineFor(item.product)!.availability].label }}</span>
                   <span v-if="item.pinned && !item.clash" class="pill mine">Your time</span>
                 </div>
@@ -568,7 +570,12 @@ useHead({ titleTemplate: null })
           </ul>
         </div>
         <p v-if="!stops.length" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
-        <p class="ml-[5.25rem] mt-3 text-xs text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
+        <p class="ml-[5.25rem] mt-3 text-[0.8125rem] text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
+        <div v-if="stops.length" class="next ml-[5.25rem]">
+          <p class="font-bold">What happens when you book</p>
+          <p>You pay by mobile money or card, and each partner confirms their part. I send the plan and every contact on WhatsApp.</p>
+          <p class="text-theme-muted">Nothing to pay yet. The price you see has no booking fee on top.</p>
+        </div>
       </section>
     </template>
 
@@ -583,13 +590,17 @@ useHead({ titleTemplate: null })
           <button type="button" class="done" @click="closeSheet">Done</button>
         </div>
         <p v-if="tip" class="mt-2 text-sm" :class="pickedStop.clash || unavailable(pickedStop.product) ? 'font-semibold text-ds-danger' : ''">{{ tip }}</p>
+        <div v-if="optionFor(pickedStop.product)?.included?.length || optionFor(pickedStop.product)?.excluded?.length" class="covers">
+          <p v-if="optionFor(pickedStop.product)?.included?.length"><span class="font-bold">Included:</span> {{ optionFor(pickedStop.product)!.included!.join(', ') }}</p>
+          <p v-if="optionFor(pickedStop.product)?.excluded?.length" class="text-theme-muted"><span class="font-bold">Not included:</span> {{ optionFor(pickedStop.product)!.excluded!.join(', ') }}</p>
+        </div>
         <div v-if="unavailable(pickedStop.product)" class="mt-4 flex flex-wrap gap-2">
           <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">Change the day</button>
         </div>
         <div v-else-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
           <div class="w-full">
             <p class="text-sm font-bold">Start at</p>
-            <p v-if="scheduledTimes" class="text-xs text-theme-muted">The times {{ infoFor(pickedStop.product).partnerName ?? 'the partner' }} runs</p>
+            <p v-if="scheduledTimes" class="text-[0.8125rem] text-theme-muted">The times {{ infoFor(pickedStop.product).partnerName ?? 'the partner' }} runs</p>
             <div class="time-row" role="group" aria-label="Start times">
               <button v-for="o in timeOptions" :key="o.at" type="button" class="time-chip" :class="{ 'is-warn': !o.current && (o.clash || o.late) }" :aria-pressed="o.current" :aria-label="timeLabel(o)" @click="setTime(pickedStop.product, o.at)">
                 <span class="tabular-nums">{{ o.at }}</span>
@@ -597,7 +608,7 @@ useHead({ titleTemplate: null })
                 <span v-else-if="!o.current && (o.clash || o.late)" class="time-dot" aria-hidden="true" />
               </button>
             </div>
-            <p v-if="timeOptions.some(o => !o.current && (o.clash || o.late))" class="mt-1 text-xs text-theme-muted"><span class="time-dot is-inline" aria-hidden="true" /> doesn't fit as well; I'll say why if you pick it.</p>
+            <p v-if="timeOptions.some(o => !o.current && (o.clash || o.late))" class="mt-1 text-[0.8125rem] text-theme-muted"><span class="time-dot is-inline" aria-hidden="true" /> doesn't fit as well; I'll say why if you pick it.</p>
           </div>
         </div>
         <template v-if="swaps.length">
@@ -643,10 +654,10 @@ useHead({ titleTemplate: null })
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
       <p class="text-2xl font-extrabold tabular-nums">{{ dragTo }}</p>
-      <p v-if="dragPreview?.clash" class="text-xs font-semibold text-ds-danger">{{ dragPreview.clash }}</p>
-      <p v-else-if="dragPreview?.late" class="text-xs font-semibold text-ds-warning">{{ dragPreview.late }}</p>
-      <p v-else-if="dragPreview" class="text-xs text-theme-muted">Fits. Let go to move it here.</p>
-      <p v-else class="text-xs text-theme-muted">Drag up for earlier, down for later.</p>
+      <p v-if="dragPreview?.clash" class="text-[0.8125rem] font-semibold text-ds-danger">{{ dragPreview.clash }}</p>
+      <p v-else-if="dragPreview?.late" class="text-[0.8125rem] font-semibold text-ds-warning">{{ dragPreview.late }}</p>
+      <p v-else-if="dragPreview" class="text-[0.8125rem] text-theme-muted">Fits. Let go to move it here.</p>
+      <p v-else class="text-[0.8125rem] text-theme-muted">Drag up for earlier, down for later.</p>
     </div>
 
     <!-- The meter and the talk bar -->
@@ -665,7 +676,7 @@ useHead({ titleTemplate: null })
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
-            <p v-if="quote" class="mt-1 text-xs text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template></p>
+            <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template></p>
           </div>
           <NuxtLink v-if="!config.bookingOpen" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
@@ -690,7 +701,7 @@ useHead({ titleTemplate: null })
 .pass::before { top: -9px; }
 .pass::after { bottom: -9px; }
 .stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; background: rgb(255 255 255 / 0.16); }
-.stub-label { font-size: 0.6875rem; opacity: 0.85; }
+.stub-label { font-size: 0.8125rem; opacity: 0.85; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -700,7 +711,7 @@ useHead({ titleTemplate: null })
 .sky-wrap { position: relative; padding: 0.5rem 0; }
 .sky { position: absolute; left: 3.25rem; top: 0; bottom: 2.75rem; width: 22px; border-radius: 11px; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 12%, #cfe9f7 30%, #9fd3ee 55%, #fbd59a 82%, #f0a37a 100%); }
 .row { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; min-height: 3.5rem; padding-bottom: 0.75rem; }
-.hour { width: 2.75rem; flex: none; padding-top: 0.75rem; text-align: right; font-size: 0.75rem; font-weight: 700; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
+.hour { width: 2.75rem; flex: none; padding-top: 0.75rem; text-align: right; font-size: 0.8125rem; font-weight: 700; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
 .node { position: absolute; left: 3.625rem; top: 1rem; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
 .node.is-end { border-color: #f0a37a; }
 .node.is-clash { border-color: var(--ds-danger); }
@@ -730,12 +741,14 @@ useHead({ titleTemplate: null })
 .time-chip[aria-pressed="true"] { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
 .time-chip.is-warn { color: var(--theme-muted); }
 .time-chip:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
-.time-tag { margin-top: 2px; font-size: 0.6875rem; font-weight: 600; color: var(--ds-lagoon-deep); }
+.time-tag { margin-top: 2px; font-size: 0.8125rem; font-weight: 600; color: var(--ds-lagoon-deep); }
 .time-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-danger); }
 .time-dot.is-inline { position: static; display: inline-block; vertical-align: middle; margin-right: 2px; }
 .grip:hover, .grip:active { color: var(--theme-ink); }
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
+.covers { margin-top: 0.75rem; display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); font-size: 0.875rem; }
+.next { margin-top: 1rem; display: grid; gap: 0.25rem; padding-top: 0.875rem; border-top: 1px solid var(--theme-border); font-size: 0.875rem; }
 .locked { position: relative; z-index: 1; margin-top: 0.5rem; font-size: 0.875rem; }
 .row.is-day { min-height: 0; padding: 0.5rem 0 0.75rem; }
 .day-head { margin-left: 1.75rem; flex: 1; padding-top: 0.25rem; font-weight: 800; }
@@ -744,7 +757,7 @@ useHead({ titleTemplate: null })
 .gap { margin-left: 1.75rem; flex: 1; padding: 0.75rem 0.875rem; border: 2px dashed #e3cfa8; border-radius: var(--ds-radius-l); background: rgb(255 255 255 / 0.7); font-size: 0.875rem; text-align: left; }
 .gap:hover { background: #fff; }
 .end { margin: 0.625rem 0 0 1.75rem; font-weight: 700; font-size: 0.875rem; }
-.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700; }
 .pill.ok { background: #e6f3ec; color: var(--ds-success); }
 .pill.req { background: #fff4dc; color: var(--ds-warning); }
 .pill.no { background: #fbebeb; color: var(--ds-danger); }
