@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (368 tests across 31 files)
+npm run test:run     # unit tests (372 tests across 32 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```

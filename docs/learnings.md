@@ -136,6 +136,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
+| A weekends-only stay showed as free from Saturday to Monday on the Stays door (#205) | `GET /api/stays` checked availability on the arrival date only | Every night of the stay is checked; the worst night wins | Smoke test (the test chalet is free Saturday for 1 night, not for 2) |
 | The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |
 
 ## Guest pages
