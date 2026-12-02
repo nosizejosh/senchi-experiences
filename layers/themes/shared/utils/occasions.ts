@@ -14,6 +14,7 @@ export type Mood = 'escaping' | 'celebrating' | 'work' | 'events'
 export const OCCASION_MOOD: Record<string, Mood> = {
   'lake-day-out': 'escaping',
   'romantic-weekend': 'escaping',
+  'stay-by-the-volta': 'escaping',
   'wellness-reset': 'escaping',
   'anniversary-or-birthday': 'celebrating',
   'graduation': 'celebrating',
@@ -34,6 +35,7 @@ export const moodOf = (slug: string): Mood => OCCASION_MOOD[slug] ?? 'escaping'
  */
 const KEYWORDS: Record<string, { strong: string[], weak: string[] }> = {
   'lake-day-out': { strong: ['day trip', 'day out', 'cruise', 'boat'], weak: ['lake', 'volta', 'river', 'water', 'island', 'akosombo'] },
+  'stay-by-the-volta': { strong: ['stay', 'overnight', 'night', 'lodge', 'hotel', 'sleep over'], weak: ['weekend', 'nights', 'room'] },
   'romantic-weekend': { strong: ['romantic', 'couple', 'getaway', 'two of us', 'date'], weak: ['partner', 'wife', 'husband', 'girlfriend', 'boyfriend', 'weekend'] },
   'business-trip': { strong: ['business', 'work trip', 'conference', 'client'], weak: ['meeting', 'midweek'] },
   'wellness-reset': { strong: ['wellness', 'reset', 'spa', 'massage', 'yoga'], weak: ['rest', 'relax', 'quiet', 'tired', 'switch off'] },

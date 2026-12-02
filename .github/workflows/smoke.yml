@@ -154,7 +154,7 @@ jobs:
           grep -q 'class="postcard' /tmp/body  # occasions as postcards in one look (#149)
           grep -q 'role="tablist"' /tmp/body; grep -q 'id="tab-work"' /tmp/body; grep -q 'id="panel-events"' /tmp/body  # occasion tabs, every panel server-rendered (#152); Family became Events (#182)
           check -b /tmp/cj $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
-          for t in lake-day-out romantic-weekend team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
+          for t in lake-day-out romantic-weekend stay-by-the-volta team-day-out anniversary-or-birthday graduation funeral-weekend business-trip honeymoon wellness-reset diaspora-homecoming; do
             check $H/$t; [ "$code" = 200 ]; grep -q "data-theme=\"$t\"" /tmp/body
           done
           check $H/no-such-occasion; [ "$code" = 404 ]
@@ -206,6 +206,15 @@ jobs:
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
           check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
           grep -q 'https://wa.me/233' /tmp/body  # a person to ask on WhatsApp, even when lost (#189)
+          echo "== the two doors: Experiences and Stays (#196)"
+          check $H/; grep -q 'aria-label="Start from"' /tmp/body; grep -q 'Escaping or celebrating?' /tmp/body
+          check "$H/?start=stays"; [ "$code" = 200 ]; grep -q 'When are you coming?' /tmp/body; grep -q 'aria-current="page"' /tmp/body
+          d=$(date -u -d '+3 days' +%F)
+          check "$H/api/stays?date=$d&nights=2&guests=2"; [ "$code" = 200 ]; grep -q '"stays"' /tmp/body; grep -q '"fits"' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup\|whatsappContact' /tmp/body
+          check "$H/api/stays?date=2020-01-01"; [ "$code" = 400 ]
+          check "$H/api/stays?date=nope"; [ "$code" = 400 ]
+          check "$H/api/stays?date=$d&nights=99"; [ "$code" = 400 ]
+          check $H/plan/stay-by-the-volta; [ "$code" = 200 ]
           echo "== Ask a person on WhatsApp on every guest page (#189)"
           for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body

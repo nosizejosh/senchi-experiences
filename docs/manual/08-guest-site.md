@@ -22,6 +22,8 @@ Until booking opens, every occasion page shows **Booking opens in February 2027*
 
 Visitors whose browser is set to the UK, the US or Canada, or a euro country see an approximate amount in pounds, dollars or euros beside cedi prices (Near you, experience pages, the planner's total). It comes from a public daily rate; guests always pay in cedis. Visitors in Ghana see cedis only.
 
+**Two doors.** Guests start from **Experiences** (the home page) or **Stays**. On laptops and tablets the two doors sit in the middle of the header on every page; on phones they sit at the top of the home page. Stays asks "When are you coming?" (this weekend, next weekend, midweek, or a date), how many nights and how many people, then shows each published stay with its price for those nights and what's open on the first day. Guests keep what they like and tap **Make it a trip**, which opens the planner on **A stay by the Volta** with the stay and what they kept. On the Experiences side, **Make it a night?** shows a published stay, and in the planner a day that gets home after 21:00 offers **Stay the night**. Stays appear only once a stay product is published; until then the Stays door says lodges are being signed up and offers Ask a person.
+
 Every guest page has **Ask a person** at the top: it opens WhatsApp with the support number and the page the guest is on. The number is `NUXT_PUBLIC_SUPPORT_WHATSAPP` in Railway → Variables (digits with 233, no plus); until it is set, it is Josh's number. Experience pages show what's included and not included right under the price.
 
 ## Sign-ups

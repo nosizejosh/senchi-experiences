@@ -27,7 +27,7 @@
 
 ## Rules the test enforces
 
-1. **The D2 line-up:** exactly the seven bookable and three interest-list themes, unique slugs, orders 1 to 10.
+1. **The D2 line-up, plus A stay by the Volta (D44):** exactly the eight bookable and three interest-list themes, unique slugs, orders 1 to 11.
 2. **No prices anywhere.** A guest price comes from the partner's written net rate plus markup (PRD). No `price`, `amount`, `rate` or `pesewas` keys, and no "GH₵ 1,200"-style text.
 3. **Contrast:** ink on background and surface, accent ink on accent, and accent on background all meet WCAG AA (4.5:1).
 4. **At most two font families per theme** (self-hosted, TRD).

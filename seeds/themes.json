@@ -703,6 +703,78 @@
         "title": "Diaspora homecoming trips to the Volta, December 2027",
         "description": "Family homecoming stays and Volta days out for December 2027. Join the list to hear first when booking opens."
       }
+    },
+    {
+      "slug": "stay-by-the-volta",
+      "name": "A stay by the Volta",
+      "status": "bookable",
+      "order": 11,
+      "nights": 1,
+      "tagline": "Sleep by the lake and plan the days around it.",
+      "summary": "A night or more at a partner lodge by the Volta with breakfast, and the cruises, meals and day passes that fit your dates, with an Accra transfer if you want one.",
+      "intro": "Pick your dates and your stay, then keep what you'd like to do while you're there. I check each partner's days and times so everything fits.",
+      "booking": "mixed",
+      "groupSize": {
+        "min": 1,
+        "max": 10
+      },
+      "policyPreset": "standard",
+      "defaultBundle": [
+        {
+          "product": "lodge-night-breakfast",
+          "partner": "partner-lodge",
+          "label": "Night with breakfast",
+          "booking": "on_request"
+        },
+        {
+          "product": "transfer-accra-return",
+          "partner": "driver",
+          "label": "Return transfer from Accra",
+          "booking": "instant",
+          "optional": true
+        }
+      ],
+      "addOns": [
+        "celebration-cake",
+        "simple-setup"
+      ],
+      "upsell": {
+        "offers": true,
+        "maxAtCheckout": 2
+      },
+      "tokens": {
+        "background": "#F3F5F9",
+        "surface": "#FFFFFF",
+        "ink": "#1B2333",
+        "accent": "#2B4C7E",
+        "accentInk": "#FFFFFF",
+        "headingFont": "Plus Jakarta Sans",
+        "bodyFont": "Source Sans 3",
+        "radius": "1rem"
+      },
+      "photoSet": "stay-by-the-volta",
+      "faqs": [
+        {
+          "q": "Is the stay confirmed straight away?",
+          "a": "I hold your place when you pay, then confirm with the lodge. You hear back within 4 hours between 7am and 8pm (otherwise by 10am the next day). If the lodge can't take you, you get a full refund automatically."
+        },
+        {
+          "q": "What can we do while we're there?",
+          "a": "When you pick your dates I show the cruises, meals and day passes running on your first day, and you keep the ones you like. You can add or swap more in the planner."
+        },
+        {
+          "q": "How do I pay?",
+          "a": "By mobile money (MTN, Telecel or AirtelTigo) or card, through Paystack's secure checkout. You see the full price, what is included and the cancellation terms before you pay."
+        },
+        {
+          "q": "Who runs each part of the trip?",
+          "a": "82Brands books on your behalf as booking agent. Each part is delivered by a named partner, shown on the item before you book, with its own terms."
+        }
+      ],
+      "seo": {
+        "title": "A stay by the Volta at Senchi: lodge nights and what to do",
+        "description": "Nights at a partner lodge by the Volta at Senchi with breakfast, plus the cruises, meals and day passes that fit your dates."
+      }
     }
   ]
 }
