@@ -1,6 +1,6 @@
 /** The day against the sky: suggested times for an occasion's stops (#111, D40) */
 import { describe, expect, it } from 'vitest'
-import { guessKind, insertStop, layoutDay, moveStop, nudgeStop, roundUpClock, toClock, toMinutes, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
+import { guessKind, insertStop, layoutDay, moveStop, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 
 const transfer: LayoutStop = { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: 120 }
 const cruise: LayoutStop = { product: 'dodi-island-cruise', label: 'Island cruise on the Volta', kind: 'experience', durationMinutes: 300 }
@@ -155,6 +155,31 @@ describe('every occasion lays out sensibly (#164, #165, #166)', () => {
     const d = layoutDay([S('group-transfer-accra-return', 'Group transfer from Accra'), S('resort-day-pass-lunch', 'Resort day pass with lunch'), cruise10])
     expect(line(d)).toBe('07:00 group-transfer-accra-return | travel | 09:00 resort-day-pass-lunch | 14:30 dodi-island-cruise | travel | 21:00 Home in Accra')
     expect(d.find(i => i.type === 'stop' && i.product === 'dodi-island-cruise')).toMatchObject({ clash: 'The last start that day is 14:00; the stops before run past it' })
+  })
+})
+
+describe('changing a time without dragging (#187)', () => {
+  const day = [transfer, { ...cruise, startTimes: ['10:00', '14:00'] }, lunch]
+  it("offers the partner's own times when there is a schedule, and says what each does", () => {
+    expect(startOptions(day, 'dodi-island-cruise')).toEqual([
+      { at: '10:00', clash: null, late: null, current: true, suggested: true },
+      { at: '14:00', clash: null, late: "That gets you home at 22:30. I'd start earlier or drop a stop.", current: false, suggested: false }
+    ])
+  })
+  it("offers lunch every half hour in lunch hours, marking clashes", () => {
+    const o = startOptions(day, 'afrikiko-riverside-lunch')
+    expect(o.map(x => x.at)).toEqual(['12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30'])
+    expect(o[0]).toMatchObject({ clash: 'Starts before island cruise on the Volta ends at 15:00' })
+    expect(o.find(x => x.at === '15:00')).toMatchObject({ clash: null })
+    expect(o.at(-1)).toMatchObject({ current: true, suggested: true, clash: null })
+  })
+  it('keeps the current time in the list even outside the window, and offers nothing for transfers', () => {
+    const late = moveStop(day, 'afrikiko-riverside-lunch', '17:00')
+    expect(startOptions(late, 'afrikiko-riverside-lunch').at(-1)).toMatchObject({ at: '17:00', current: true })
+    expect(startOptions(day, 'transfer-accra-return')).toEqual([])
+  })
+  it('previews a drag before the drop', () => {
+    expect(previewStart(day, 'dodi-island-cruise', '11:00')).toEqual({ clash: 'This starts at 10:00 or 14:00 only', late: null })
   })
 })
 
