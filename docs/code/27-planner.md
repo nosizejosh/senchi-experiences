@@ -33,6 +33,11 @@ The planner is the first piece of "the experience before the experience" (D40). 
 - The first day ends at check-in (from 14:00) and "2 nights by the Volta" with the dates. Then a **day row** ("Mon 7 Dec, the day you leave"): check-out at 11:00 (an assumption until lodges give their own) and, with a return transfer, "Check out and drive back to Accra" and the time home.
 - The place names come from the transfer's own words ("from Accra") until booking asks for the guest's pick-up point.
 
+## From the Stays door, and Stay the night (#196)
+
+- `?stay=<slug>&with=<a,b>&date=&nights=&guests=` on `/plan/:theme` starts a fresh trip: the kept stops, then the stay, with labels from `GET /api/experiences` (or the occasion's own). The date must be after today and within 18 months; anything not published is dropped by the quote engine as usual (#168). The address is then cleared, so a reload keeps the guest's own changes (saved on the phone). The Stays door uses the occasion **A stay by the Volta** (`stay-by-the-volta`, D44).
+- **Or stay the night?** When the day's end says home after 21:00 and there's no stay, the first published stay is offered under the day: **Stay the night** adds it as the last stop with one night (the drive home moves to the next morning, from check-out); **Keep it a day** hides the offer until the page is reloaded.
+
 ## Shape it (D40, D41)
 
 - **Three ways to change a time (#187), so nobody has to drag:**
