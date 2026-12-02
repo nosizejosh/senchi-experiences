@@ -32,6 +32,7 @@ export interface GeoExperience {
   maxGuests: number | null
   included: string[]
   excluded: string[]
+  photos: { src: string, alt: string, credit?: string }[]
   meetingPoint: string | null
   bookingMode: string
   updatedAt: string

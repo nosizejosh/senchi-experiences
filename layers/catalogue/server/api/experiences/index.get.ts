@@ -19,6 +19,8 @@ export default defineEventHandler(async () => {
     maxGuests: e.maxGuests,
     bookingMode: e.bookingMode,
     included: e.included,
-    excluded: e.excluded
+    excluded: e.excluded,
+    // The cover only: the list feeds cards and the planner (#193)
+    photo: e.photos[0] ?? null
   }))
 })

@@ -24,6 +24,7 @@ interface ExperienceCard {
   guestPricePesewas: number | null
   priceBasis: string
   durationMinutes: number | null
+  photo: { src: string, alt: string, credit?: string } | null
 }
 type Choice = 'escaping' | 'celebrating'
 
@@ -222,9 +223,14 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       <ul class="mx-auto mt-4 flex max-w-5xl snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2">
         <li v-for="e in experiences" :key="e.slug" class="w-64 shrink-0 snap-start">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
-            <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm" aria-hidden="true">
-              <svg class="absolute inset-x-0 bottom-0 w-full" height="70" viewBox="0 0 256 70" preserveAspectRatio="none"><path d="M0 30c32 0 32-10 64-10s32 10 64 10 32-10 64-10 32 10 64 10v40H0z" fill="var(--ds-lagoon)" opacity=".85" /><path d="M0 48c32 0 32-8 64-8s32 8 64 8 32-8 64-8 32 8 64 8v22H0z" fill="var(--ds-lagoon-deep)" /></svg>
-              <svg class="absolute right-6 top-6" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="var(--ds-sun)" /></svg>
+            <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
+              <!-- Photo when the product has one (#193); otherwise the lake and the sun -->
+              <ProductPhoto :photo="e.photo" sizes="16rem" decorative>
+                <div aria-hidden="true">
+                  <svg class="absolute inset-x-0 bottom-0 w-full" height="70" viewBox="0 0 256 70" preserveAspectRatio="none"><path d="M0 30c32 0 32-10 64-10s32 10 64 10 32-10 64-10 32 10 64 10v40H0z" fill="var(--ds-lagoon)" opacity=".85" /><path d="M0 48c32 0 32-8 64-8s32 8 64 8 32-8 64-8 32 8 64 8v22H0z" fill="var(--ds-lagoon-deep)" /></svg>
+                  <svg class="absolute right-6 top-6" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="var(--ds-sun)" /></svg>
+                </div>
+              </ProductPhoto>
             </div>
             <p class="mt-3 font-bold group-hover:underline">
               {{ e.name }}

@@ -16,6 +16,7 @@ interface Experience {
   guestPricePesewas: number | null
   included: string[]
   excluded: string[]
+  photos: Array<{ src: string, alt: string, credit?: string }>
   meetingPoint: string | null
   durationMinutes: number | null
   minGuests: number
@@ -55,6 +56,8 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   places: r.places,
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
+const photos = computed(() => e.value.photos ?? [])
+const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
 const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
 
 useSeoMeta({
@@ -73,6 +76,19 @@ useHead(() => ({
 <template>
   <article v-if="x" class="mx-auto max-w-3xl px-4 pt-6">
     <UAlert v-if="e.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Only sys-admins see this page until the product is published." />
+
+    <!-- Photos (#193): the cover, then the rest in a row -->
+    <figure v-if="photos.length" class="mb-6">
+      <div class="aspect-[16/10] overflow-hidden rounded-ds-xl bg-ds-surface-muted">
+        <ProductPhoto :photo="photos[0]" sizes="(min-width: 768px) 46rem, 100vw" eager />
+      </div>
+      <ul v-if="photos.length > 1" class="mt-2 flex gap-2 overflow-x-auto" aria-label="More photos">
+        <li v-for="p in photos.slice(1)" :key="p.src" class="aspect-[3/2] w-36 shrink-0 overflow-hidden rounded-ds-m bg-ds-surface-muted">
+          <ProductPhoto :photo="p" sizes="9rem" />
+        </li>
+      </ul>
+      <figcaption v-if="credits" class="mt-1.5 text-[0.8125rem] text-theme-muted">Photos: {{ credits }}</figcaption>
+    </figure>
 
     <p class="text-sm text-theme-muted">
       Run by <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>

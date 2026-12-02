@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
       guestPricePesewas: product.guestPricePesewas,
       included: product.included,
       excluded: product.excluded,
+      photos: product.photos,
       meetingPoint: product.meetingPoint,
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
