@@ -120,6 +120,12 @@ onMounted(async () => {
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
   }
   ready.value = true
+  try {
+    hintOpen.value = !localStorage.getItem(HINT_KEY)
+  }
+  catch {
+    hintOpen.value = false
+  }
 })
 
 /* Prices: only ever from the quote engine */
@@ -214,9 +220,18 @@ const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(
 /* The sheet: one stop, or a free gap */
 const sheet = ref<HTMLDialogElement | null>(null)
 const picked = ref<{ type: 'stop', item: StopItem } | { type: 'gap', item: GapItem } | null>(null)
-function openStop(item: StopItem) {
+function openStop(item: StopItem, focus?: 'time') {
+  dismissHint()
   picked.value = { type: 'stop', item }
   sheet.value?.showModal()
+  // Opened from the time beside the stop: put the guest on its time now (#187)
+  if (focus === 'time') {
+    nextTick(() => {
+      const el = sheet.value?.querySelector<HTMLButtonElement>('.time-chip[aria-pressed="true"]')
+      el?.focus()
+      el?.scrollIntoView({ inline: 'center', block: 'nearest' })
+    })
+  }
 }
 function openGap(item: GapItem) {
   picked.value = { type: 'gap', item }
@@ -256,15 +271,20 @@ const tip = computed(() => {
   return `I've put this at ${s.start}${s.end && s.end !== s.start ? `, ending about ${s.end}` : ''}.`
 })
 
-function nudge(product: string, minutes: number) {
+/* Changing a time without dragging (#187): a row of start times in the stop's sheet,
+   the partner's own when it has a schedule, each marked if it doesn't fit */
+const timeOptions = computed(() => pickedStop.value && movable(pickedStop.value) ? startOptions(layoutStops.value, pickedStop.value.product, { nights: nights.value }) : [])
+const scheduledTimes = computed(() => !!pickedStop.value && (lineFor(pickedStop.value.product)?.startTimes?.length ?? 0) > 0)
+function setTime(product: string, at: string) {
   if (lockedReply(product)) return
-  const next = withTimes(nudgeStop(layoutStops.value, product, minutes))
-  const moved = layoutDay(next.map(s => ({ ...layoutStops.value.find(l => l.product === s.product)!, at: s.at }))).find(i => i.type === 'stop' && i.product === product) as StopItem | undefined
-  shape(next, `Moved ${lc(labelOf(product))} to ${moved?.start ?? 'a new time'}.`)
+  const o = timeOptions.value.find(x => x.at === at)
+  if (o?.current) return
+  // My suggested time unpins the stop, so it keeps flowing with the day
+  const next = o?.suggested ? stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s) : withTimes(moveStop(layoutStops.value, product, at))
+  const heads = o?.clash ?? o?.late
+  shape(next, `Moved ${lc(labelOf(product))} to ${at}.${heads ? ` Heads up: ${heads}` : ''}`)
 }
-function backToSuggested(product: string) {
-  shape(stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s), `Back to my suggested time for ${lc(labelOf(product))}.`)
-}
+const timeLabel = (o: StartOption) => `${o.at}${o.current ? ', now' : ''}${o.suggested ? ', my suggestion' : ''}${o.clash ? `, doesn't fit: ${o.clash}` : o.late ? `, ${o.late}` : ''}`
 function remove(product: string) {
   const label = labelOf(product)
   shape(stops.value.filter(s => s.product !== product), `Took ${lc(label)} out of your day.`)
@@ -289,6 +309,8 @@ const labelOf = (product: string) => stops.value.find(s => s.product === product
    so the guest changes the day, swaps it or removes it; it will also block booking */
 const unavailable = (product: string) => ['closed', 'full'].includes(lineFor(product)?.availability ?? '')
 const unavailableWhy = (product: string) => `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDate.value}`
+/** A stop whose time the guest can change: not transport, a night, an extra, or locked */
+const movable = (item: StopItem) => !fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)
 function lockedReply(product: string): boolean {
   if (!unavailable(product)) return false
   reply.value = `${labelOf(product)} is ${lc(unavailableWhy(product))}, so a new time won't help. Change the day, swap it or remove it.`
@@ -325,19 +347,47 @@ const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /* Hold the grip and drag a stop to a new time */
 const PX_PER_HALF_HOUR = 22
-const drag = ref<{ product: string, startY: number, dy: number, from: number } | null>(null)
+const drag = ref<{ product: string, startY: number, dy: number, from: number, x: number, y: number } | null>(null)
 const dragTo = computed(() => {
   if (!drag.value) return null
   const m = drag.value.from + Math.round(drag.value.dy / PX_PER_HALF_HOUR) * 30
   return toClock(Math.min(Math.max(m, 6 * 60), 21 * 60 + 30))
 })
 function grab(e: PointerEvent, item: StopItem) {
+  dismissHint()
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  drag.value = { product: item.product, startY: e.clientY, dy: 0, from: toMinutes(item.start) }
+  drag.value = { product: item.product, startY: e.clientY, dy: 0, from: toMinutes(item.start), x: e.clientX, y: e.clientY }
 }
 function dragMove(e: PointerEvent) {
-  if (drag.value) drag.value.dy = e.clientY - drag.value.startY
+  if (!drag.value) return
+  drag.value.dy = e.clientY - drag.value.startY
+  drag.value.x = e.clientX
+  drag.value.y = e.clientY
 }
+/** While dragging (#187): what the drop would do, shown in the bubble by the finger */
+const dragPreview = computed(() => drag.value && dragTo.value && dragTo.value !== toClock(drag.value.from)
+  ? previewStart(layoutStops.value, drag.value.product, dragTo.value, { nights: nights.value })
+  : null)
+const bubbleStyle = computed(() => {
+  if (!drag.value || !import.meta.client) return {}
+  const left = Math.min(Math.max(drag.value.x - 200, 12), window.innerWidth - 232)
+  return { left: `${left}px`, top: `${Math.max(drag.value.y - 96, 12)}px` }
+})
+
+/* First visit (#187): one quiet hint on the first stop that can move, until "Got it" or the first move */
+const HINT_KEY = 'senchi:planner-hint-seen'
+const hintOpen = ref(false)
+function dismissHint() {
+  if (!hintOpen.value) return
+  hintOpen.value = false
+  try {
+    localStorage.setItem(HINT_KEY, '1')
+  }
+  catch {
+    // Private browsing or storage off: the hint simply shows again next time
+  }
+}
+const firstMovable = computed(() => day.value.find((i): i is StopItem => i.type === 'stop' && movable(i))?.product ?? null)
 function drop() {
   const d = drag.value
   const to = dragTo.value
@@ -436,14 +486,18 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
-      <p class="mt-5 flex flex-wrap items-center gap-x-1 text-sm text-theme-muted">Tap a stop to move, swap or remove it. Hold the <span class="inline-flex text-theme-ink"><svg class="hand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span> and drag to change its time.</p>
+      <p class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
       <!-- The day against the sky -->
       <section class="sky-wrap mt-3" :aria-label="`Your ${hasStay ? 'trip' : 'day'}, from ${longDate}`">
         <div class="sky" aria-hidden="true" />
         <ol class="relative">
-          <li v-for="item in day" :key="item.type === 'stop' ? item.product : item.type === 'day' ? `day-${item.day}` : `${item.type}-${item.type === 'end' || item.type === 'night' ? item.at : item.start}`" class="row" :class="{ 'is-day': item.type === 'day' }">
-            <span class="hour">{{ item.type === 'stop' ? (drag?.product === item.product ? dragTo : item.start) : item.type === 'end' || item.type === 'night' ? item.at : item.type === 'gap' ? item.start : item.type === 'travel' && item.label.startsWith('Check out') ? item.start : '' }}</span>
+          <li v-for="item in day" :key="item.type === 'stop' ? item.product : item.type === 'day' ? `day-${item.day}` : `${item.type}-${item.type === 'end' || item.type === 'night' ? item.at : item.start}`" class="row" :class="{ 'is-day': item.type === 'day', 'is-lifted': item.type === 'stop' && drag?.product === item.product }">
+            <!-- The time beside a stop that can move is a button: change it without dragging (#187) -->
+            <button v-if="item.type === 'stop' && movable(item)" type="button" class="hour hour-btn" :aria-label="`${item.label} starts at ${item.start}. Change the time`" @click="openStop(item, 'time')">
+              {{ drag?.product === item.product ? dragTo : item.start }}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <span v-else class="hour">{{ item.type === 'stop' ? item.start : item.type === 'end' || item.type === 'night' ? item.at : item.type === 'gap' ? item.start : item.type === 'travel' && item.label.startsWith('Check out') ? item.start : '' }}</span>
             <template v-if="item.type === 'stop'">
               <span class="node" :class="{ 'is-clash': item.clash }" aria-hidden="true" />
               <div class="card" :class="{ 'is-addon': item.kind === 'add_on', 'is-dragging': drag?.product === item.product, 'is-clash': item.clash, 'is-locked': unavailable(item.product) }" :style="drag?.product === item.product ? { transform: `translateY(${drag.dy}px)` } : undefined">
@@ -458,7 +512,7 @@ useHead({ titleTemplate: null })
                       <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
                     </p>
                   </div>
-                  <span v-if="!fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><svg class="hand" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4" /><path d="M14 10V4a2 2 0 0 0-4 0v6" /><path d="M10 10.5V6a2 2 0 0 0-4 0v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" /></svg></span>
+                  <span v-if="movable(item)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><PlanHand /></span>
                 </div>
                 <div v-if="unavailable(item.product)" class="locked">
                   <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. I can't book it that day.</p>
@@ -467,7 +521,11 @@ useHead({ titleTemplate: null })
                     <button type="button" class="chip" @click="remove(item.product)">Remove it</button>
                   </p>
                 </div>
-                <p v-else-if="drag?.product === item.product" class="mt-2 text-sm font-bold text-theme-accent">Drop at {{ dragTo }}</p>
+                <div v-if="hintOpen && firstMovable === item.product && !drag" class="hint" role="note">
+                  <span class="hint-hand" aria-hidden="true"><PlanHand :size="22" /></span>
+                  <p class="text-sm"><b>Changing a time?</b> Hold the hand and drag, or tap the time on the left.</p>
+                  <button type="button" class="hint-ok" @click="dismissHint">Got it</button>
+                </div>
                 <p v-else-if="item.clash" class="mt-2 text-sm font-semibold text-ds-danger">{{ item.clash }}</p>
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                   <template v-if="lineFor(item.product)?.amountPesewas != null">
@@ -529,9 +587,18 @@ useHead({ titleTemplate: null })
           <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">Change the day</button>
         </div>
         <div v-else-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
-          <button v-if="pickedStop.pinned && pickedStop.suggested !== pickedStop.start" type="button" class="chip is-main" @click="backToSuggested(pickedStop.product)">Move to {{ pickedStop.suggested }}</button>
-          <button type="button" class="chip" @click="nudge(pickedStop.product, -30)">Earlier</button>
-          <button type="button" class="chip" @click="nudge(pickedStop.product, 30)">Later</button>
+          <div class="w-full">
+            <p class="text-sm font-bold">Start at</p>
+            <p v-if="scheduledTimes" class="text-xs text-theme-muted">The times {{ infoFor(pickedStop.product).partnerName ?? 'the partner' }} runs</p>
+            <div class="time-row" role="group" aria-label="Start times">
+              <button v-for="o in timeOptions" :key="o.at" type="button" class="time-chip" :class="{ 'is-warn': !o.current && (o.clash || o.late) }" :aria-pressed="o.current" :aria-label="timeLabel(o)" @click="setTime(pickedStop.product, o.at)">
+                <span class="tabular-nums">{{ o.at }}</span>
+                <span v-if="o.suggested && !o.current" class="time-tag">my pick</span>
+                <span v-else-if="!o.current && (o.clash || o.late)" class="time-dot" aria-hidden="true" />
+              </button>
+            </div>
+            <p v-if="timeOptions.some(o => !o.current && (o.clash || o.late))" class="mt-1 text-xs text-theme-muted"><span class="time-dot is-inline" aria-hidden="true" /> doesn't fit as well; I'll say why if you pick it.</p>
+          </div>
         </div>
         <template v-if="swaps.length">
           <h3 class="mt-5 text-sm font-bold">Or swap for</h3>
@@ -572,6 +639,15 @@ useHead({ titleTemplate: null })
         </form>
       </div>
     </dialog>
+
+    <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
+    <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
+      <p class="text-2xl font-extrabold tabular-nums">{{ dragTo }}</p>
+      <p v-if="dragPreview?.clash" class="text-xs font-semibold text-ds-danger">{{ dragPreview.clash }}</p>
+      <p v-else-if="dragPreview?.late" class="text-xs font-semibold text-ds-warning">{{ dragPreview.late }}</p>
+      <p v-else-if="dragPreview" class="text-xs text-theme-muted">Fits. Let go to move it here.</p>
+      <p v-else class="text-xs text-theme-muted">Drag up for earlier, down for later.</p>
+    </div>
 
     <!-- The meter and the talk bar -->
     <div v-if="bookable" class="dock">
@@ -637,6 +713,26 @@ useHead({ titleTemplate: null })
 .grip { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.75rem; margin: -0.5rem -0.5rem 0 0; flex: none; cursor: grab; touch-action: none; border-radius: 10px; }
 .grip:active { cursor: grabbing; background: var(--ds-surface-muted); }
 .grip { color: var(--theme-muted); }
+.hour-btn { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; margin-top: 0.4rem; padding: 0.25rem 0.125rem 0.25rem 0; border-radius: 8px; color: var(--theme-ink); text-decoration: underline dotted; text-underline-offset: 3px; }
+.hour-btn:hover { background: var(--ds-surface-muted); }
+.hour-btn:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+/* Where the stop was, while it's being dragged */
+.row.is-lifted::after { content: ""; position: absolute; left: 5.25rem; right: 0; top: 0; bottom: 0.75rem; border: 2px dashed var(--theme-accent); border-radius: var(--ds-radius-l); opacity: 0.45; pointer-events: none; }
+.drag-bubble { position: fixed; z-index: 40; width: 13.5rem; padding: 0.5rem 0.75rem; border-radius: 14px; background: var(--theme-bg); box-shadow: 0 10px 28px rgb(34 34 34 / 0.22); border: 1px solid var(--theme-border); pointer-events: none; }
+.hint { position: absolute; z-index: 6; right: -0.25rem; top: calc(100% + 8px); width: 15rem; display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.5rem; align-items: start; padding: 0.75rem; border-radius: 14px; background: var(--ds-ink); color: #fff; box-shadow: 0 10px 24px rgb(34 34 34 / 0.25); }
+.hint::before { content: ""; position: absolute; top: -6px; right: 1rem; width: 12px; height: 12px; background: var(--ds-ink); transform: rotate(45deg); }
+.hint-hand { grid-row: span 2; animation: press-drag 2.4s ease-in-out infinite; }
+.hint-ok { grid-column: 2; justify-self: start; margin-top: 0.25rem; padding: 0.25rem 0.75rem; border-radius: 999px; background: #fff; color: var(--ds-ink); font-size: 0.8125rem; font-weight: 700; }
+@keyframes press-drag { 0%, 20% { transform: translateY(0) scale(1); } 30% { transform: translateY(0) scale(0.88); } 70% { transform: translateY(12px) scale(0.88); } 85%, 100% { transform: translateY(12px) scale(1); opacity: 0; } }
+.time-row { display: flex; gap: 0.5rem; margin: 0.5rem -1.25rem 0; padding: 0 1.25rem 0.25rem; overflow-x: auto; scroll-padding: 0 1.25rem; scrollbar-width: none; }
+.time-row::-webkit-scrollbar { display: none; }
+.time-chip { position: relative; flex: none; display: inline-flex; flex-direction: column; align-items: center; min-width: 4rem; padding: 0.5rem 0.625rem; border: 1px solid var(--ds-line); border-radius: 12px; background: var(--ds-surface-raised); font-weight: 700; line-height: 1.1; }
+.time-chip[aria-pressed="true"] { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
+.time-chip.is-warn { color: var(--theme-muted); }
+.time-chip:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+.time-tag { margin-top: 2px; font-size: 0.6875rem; font-weight: 600; color: var(--ds-lagoon-deep); }
+.time-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ds-danger); }
+.time-dot.is-inline { position: static; display: inline-block; vertical-align: middle; margin-right: 2px; }
 .grip:hover, .grip:active { color: var(--theme-ink); }
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
@@ -674,6 +770,6 @@ useHead({ titleTemplate: null })
 @keyframes halo { 0%, 100% { box-shadow: 0 0 0 5px rgb(242 179 61 / 0.25); } 50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.3); } }
 @media (prefers-reduced-motion: reduce) {
   .meter span, .card { transition: none; }
-  .orb.is-listening, .sheet[open] { animation: none; }
+  .orb.is-listening, .sheet[open], .hint-hand { animation: none; }
 }
 </style>
