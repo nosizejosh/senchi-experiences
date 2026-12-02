@@ -26,6 +26,7 @@ interface Experience {
   partnerName: string
   partnerSlug: string
   partnerType: string | null
+  trust: { triedIn: string | null, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null }
   draft: boolean
   schedule: {
     rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number }>
@@ -57,6 +58,18 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
 const photos = computed(() => e.value.photos ?? [])
+/** Who runs this (#194): one line per fact on file; the guide speaks as "I" */
+const trustLines = computed(() => {
+  const t = e.value.trust
+  if (!t) return []
+  const out: Array<{ text: string, warn?: boolean }> = []
+  if (t.triedIn) out.push({ text: `I tried it in person in ${monthYear(t.triedIn)}.` })
+  if (t.licence === 'valid' && t.licenceUntil) out.push({ text: `Their operator's licence is on file, valid until ${monthYear(t.licenceUntil)}.` })
+  if (t.licence === 'on_file') out.push({ text: 'Their operator\'s licence is on file.' })
+  if (t.licence === 'expired') out.push({ text: 'The licence I have on file has run out. I\'m checking the renewal and will confirm it before you pay.', warn: true })
+  if (t.insuranceUntil) out.push({ text: `They're insured until ${monthYear(t.insuranceUntil)}.` })
+  return out
+})
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
 const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
 
@@ -134,6 +147,21 @@ useHead(() => ({
           <li v-for="i in e.excluded" :key="i">{{ i }}</li>
         </ul>
       </div>
+    </section>
+
+    <!-- Who runs this (#194): only facts on file -->
+    <section class="mt-8 rounded-ds-xl bg-ds-surface-muted p-4 sm:p-5" aria-labelledby="who-h">
+      <h2 id="who-h" class="font-heading text-lg">Who runs this</h2>
+      <p class="mt-1">
+        <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="font-semibold underline underline-offset-2">{{ e.partnerName }}</NuxtLink><template v-if="e.partnerType && e.partnerType !== 'other'">, {{ PARTNER_TYPE_LABEL[e.partnerType]?.toLowerCase() }}</template>
+      </p>
+      <ul v-if="trustLines.length" class="mt-3 space-y-2 text-sm">
+        <li v-for="l in trustLines" :key="l.text" class="flex items-start gap-2" :class="l.warn ? 'font-semibold text-ds-danger' : ''">
+          <svg v-if="!l.warn" class="mt-0.5 shrink-0" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--ds-lagoon-deep)" /><path d="M4.5 8.2 7 10.5l4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <svg v-else class="mt-0.5 shrink-0" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--ds-danger)" /><path d="M8 4.2v4.6M8 11.3v.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" /></svg>
+          <span>{{ l.text }}</span>
+        </li>
+      </ul>
     </section>
 
     <section class="mt-8" aria-labelledby="when-h">

@@ -177,6 +177,7 @@ jobs:
           check $H/partners/launch-driver; [ "$code" = 404 ]
           check $H/api/partners/dodi-world; [ "$code" = 404 ]
           check -b /tmp/cj "$H/api/experiences/dodi-island-cruise?preview=1"; [ "$code" = 200 ]; ! grep -q 'net_rate\|netRate' /tmp/body
+          grep -q '"trust"' /tmp/body; ! grep -q 'licenceFileId\|insuranceFileId\|payoutRecipientRef\|whatsappContact' /tmp/body  # who runs this: facts only, no partner files or contacts (#194)
           echo "== quote engine: prices from the database only, drafts to confirm, coming-soon refused (#111, D39)"
           Q() { code=$(curl -s -o /tmp/body -w '%{http_code}' -H 'content-type: application/json' -d "$1" $H/api/plan/quote); echo "$code quote $1"; }
           FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
