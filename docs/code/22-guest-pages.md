@@ -58,6 +58,17 @@ Titles and descriptions come from each theme's `seo` wording. `robots.txt` allow
 
 `AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
 
+## Photos (#193)
+
+`ProductPhoto` (catalogue layer) draws a product photo, or its slot when there is none or the photo fails to load. Unsplash links are fetched at the width the screen needs (`photoSrc`, `photoSrcset`: 320 to 1280 px); other hosts are used as they are. Lazy, except the experience page's cover. Where it shows:
+
+- **Near you** cards on the home page: the cover, else the lake drawing;
+- **occasion pages**: a square on each ticket for published stops;
+- **the planner**: a square on each stop card (not add-ons), a banner at the top of a stop's sheet, and squares on swap and add options;
+- **experience pages**: the cover at the top, the rest in a row, and the credits under them.
+
+Public APIs carry the cover only (`photo` on `GET /api/experiences` and on each published stop of `GET /api/themes/:slug`); the experience page gets all of them. JSON-LD has no `image` while photos are stock, so search engines aren't told a stock photo is the experience; add it with real photos (#50). Images come from third-party hosts until then; the security pass (#51) sets which hosts the CSP allows.
+
 ## Scroll rows
 
 A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
