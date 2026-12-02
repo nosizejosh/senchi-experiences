@@ -61,12 +61,12 @@ describe('seeds/themes.json (#20, D2)', () => {
     }
   })
 
-  it('has the D2 line-up: seven bookable, three interest-list', () => {
+  it('has the D2 line-up plus the Stays door\'s trip (D44): eight bookable, three interest-list', () => {
     const by = (s: string) => themes.filter(t => t.status === s).map(t => t.slug).sort()
-    expect(by('bookable')).toEqual(['anniversary-or-birthday', 'business-trip', 'funeral-weekend', 'graduation', 'lake-day-out', 'romantic-weekend', 'team-day-out'])
+    expect(by('bookable')).toEqual(['anniversary-or-birthday', 'business-trip', 'funeral-weekend', 'graduation', 'lake-day-out', 'romantic-weekend', 'stay-by-the-volta', 'team-day-out'])
     expect(by('interest')).toEqual(['diaspora-homecoming', 'honeymoon', 'wellness-reset'])
-    expect(new Set(themes.map(t => t.slug)).size).toBe(10)
-    expect(themes.map(t => t.order).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(new Set(themes.map(t => t.slug)).size).toBe(11)
+    expect(themes.map(t => t.order).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
   })
 
   it('every colour pair meets WCAG AA (4.5:1)', () => {
