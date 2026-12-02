@@ -209,6 +209,9 @@ jobs:
           for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
+          echo "== approximate pounds, dollars and euros: public, answers even when the rate source is down (#195)"
+          check $H/api/fx; [ "$code" = 200 ]; grep -q '"rates"' /tmp/body
+          check $H/; grep -q 'Rates By Exchange Rate API' /tmp/body
           echo "== the public experiences list carries published records only, no rates (#112)"
           check $H/api/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup' /tmp/body
           echo "== interest sign-up: consent required, then stored once (#26)"
