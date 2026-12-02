@@ -201,6 +201,9 @@ jobs:
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
           check -H 'accept: text/html' $H/no-such-page-anywhere; [ "$code" = 404 ]; grep -q 'drifted downstream' /tmp/body
+          grep -q 'https://wa.me/233' /tmp/body  # a person to ask on WhatsApp, even when lost (#189)
+          echo "== Ask a person on WhatsApp on every guest page (#189)"
+          for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== the public experiences list carries published records only, no rates (#112)"
