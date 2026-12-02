@@ -69,6 +69,8 @@ export const generateRuntimeConfig = () => ({
     bookingOpen: process.env.NUXT_PUBLIC_BOOKING_OPEN === 'true',
     /** When booking opens, in guests' words */
     bookingOpensText: process.env.NUXT_PUBLIC_BOOKING_OPENS_TEXT || 'February 2027',
+    /** Support WhatsApp number, digits with country code (PRD: site configuration). Josh's number is a placeholder until the business line exists (#189) */
+    supportWhatsapp: process.env.NUXT_PUBLIC_SUPPORT_WHATSAPP || '233242706972',
     
     auth: {
       redirectUserTo: '/admin',

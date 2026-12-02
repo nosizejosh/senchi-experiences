@@ -105,6 +105,21 @@ useHead(() => ({
       </div>
     </dl>
 
+    <section v-if="e.included.length || e.excluded.length" class="mt-6 grid gap-4 sm:grid-cols-2" aria-label="What the price covers">
+      <div v-if="e.included.length">
+        <h2 class="font-heading text-lg mb-2">Included</h2>
+        <ul class="list-disc pl-5 space-y-1 text-sm">
+          <li v-for="i in e.included" :key="i">{{ i }}</li>
+        </ul>
+      </div>
+      <div v-if="e.excluded.length">
+        <h2 class="font-heading text-lg mb-2">Not included</h2>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-theme-muted">
+          <li v-for="i in e.excluded" :key="i">{{ i }}</li>
+        </ul>
+      </div>
+    </section>
+
     <section class="mt-8" aria-labelledby="when-h">
       <h2 id="when-h" class="font-heading text-lg mb-2">When it runs</h2>
       <ul v-if="runs.length" class="space-y-1 text-sm">
@@ -119,20 +134,6 @@ useHead(() => ({
       <p v-for="c in e.schedule?.changedDates ?? []" :key="c.date" class="mt-1 text-sm text-theme-muted">{{ niceDay(c.date) }}: {{ c.places }} places only.</p>
     </section>
 
-    <section v-if="e.included.length || e.excluded.length" class="mt-8 grid gap-4 sm:grid-cols-2">
-      <div v-if="e.included.length">
-        <h2 class="font-heading text-lg mb-2">Included</h2>
-        <ul class="list-disc pl-5 space-y-1 text-sm">
-          <li v-for="i in e.included" :key="i">{{ i }}</li>
-        </ul>
-      </div>
-      <div v-if="e.excluded.length">
-        <h2 class="font-heading text-lg mb-2">Not included</h2>
-        <ul class="list-disc pl-5 space-y-1 text-sm text-theme-muted">
-          <li v-for="i in e.excluded" :key="i">{{ i }}</li>
-        </ul>
-      </div>
-    </section>
 
     <p v-if="e.meetingPoint" class="mt-6 text-sm">
       <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}

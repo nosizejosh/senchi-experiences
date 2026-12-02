@@ -37,6 +37,7 @@ An organisation that is both host and partner is shown in back office mode.
 - Sun, mango, lagoon and hibiscus are fills only, too pale for text on white. The test checks this.
 - Main buttons are `primary`, or the occasion's accent on an occasion page. Quiet buttons are ink on a raised surface.
 - The guide speaks as "I" (the design system's Voice section).
+- Nothing smaller than the label style, 13 px; sentences at 16 px (#190). In guest mode `main.css` sets Tailwind's `--text-xs` to 13 px, so `text-xs` is safe there; the back office keeps 12 px for dense tables. Write scoped CSS sizes as `0.8125rem` or more.
 - Hosts don't re-brand guest pages until the paid host brand add-on is built (D38, #142).
 
 ## Changing a token

@@ -54,6 +54,10 @@ Titles and descriptions come from each theme's `seo` wording. `robots.txt` allow
 
 `app/error.vue`, inside the guest layout. A 404 shows a paper boat with a "?" drifting on the Volta, "This page drifted downstream.", **Back to the start**, **See the occasions** (and **Back office** under `/admin`), and `TellMe` to ask in place. Any other error says "Something went wrong on my side." with **Try again**. Both are `noindex`. Motion stops with reduced motion.
 
+## Ask a person (#189)
+
+`AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
+
 ## Scroll rows
 
 A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
