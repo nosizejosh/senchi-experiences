@@ -112,8 +112,35 @@ function startOver() {
 const store = usePlanStore()
 const saved = ref(false)
 const ready = ref(false)
+/*
+ * Arriving from the Stays door (#196): ?stay=<slug>&with=<a,b>&date=&nights=&guests=
+ * starts a fresh trip with that stay and the kept stops, then clears the address so
+ * a reload keeps the guest's own changes. Unknown or unpublished slugs are dropped
+ * by the quote engine (#168); amounts still come only from it.
+ */
+const SLUG = /^[a-z0-9-]{2,80}$/
+async function fromStaysDoor(): Promise<boolean> {
+  const q = route.query
+  const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
+  if (!stay) return false
+  const extra = (typeof q.with === 'string' ? q.with.split(',') : []).filter(x => SLUG.test(x) && x !== stay).slice(0, 10)
+  const list = options.value?.length ? options.value : await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[])
+  const label = (slugOf: string) => list.find(o => o.slug === slugOf)?.name ?? t.value.bundle.find(b => b.product === slugOf)?.label ?? null
+  const next = [...new Set([...extra, stay])].map(x => ({ product: x, label: label(x) })).filter((x): x is PlanStop => !!x.label)
+  if (!next.some(x => x.product === stay)) return false
+  stops.value = next
+  if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
+  if (typeof q.guests === 'string' && /^\d{1,3}$/.test(q.guests)) setGuests(Number(q.guests))
+  if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
+  const stayLabel = next.find(x => x.product === stay)!.label
+  const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
+  reply.value = `Here's your trip: ${lc(stayLabel)}${others.length ? `, plus ${others.join(' and ')}` : ''}. Shape it however you like.`
+  await navigateTo({ path: route.path }, { replace: true })
+  return true
+}
+
 onMounted(async () => {
-  const p = await store.load(slug.value)
+  const p = (await fromStaysDoor()) ? null : await store.load(slug.value)
   if (p && p.date >= todayIso()) {
     date.value = p.date
     setGuests(p.guests)
@@ -392,6 +419,25 @@ function dismissHint() {
     // Private browsing or storage off: the hint simply shows again next time
   }
 }
+/*
+ * Or stay the night? (#196): when the day gets the group home after 21:00 and
+ * there's no stay yet, offer the first published stay. Staying adds it as the
+ * last stop with one night; the drive home moves to the next morning.
+ */
+const nightOffer = computed(() => {
+  if (hasStay.value || nightDeclined.value) return null
+  const end = day.value.find(i => i.type === 'end')
+  if (!end || end.type !== 'end' || !end.note) return null
+  return options.value?.find(o => o.kind === 'stay_night') ?? null
+})
+const nightDeclined = ref(false)
+function stayTheNight() {
+  const o = nightOffer.value
+  if (!o) return
+  shape([...stops.value, { product: o.slug, label: o.name }], `Added ${lc(o.name)}. You drive home after breakfast instead.`)
+  setNights(1)
+}
+
 const firstMovable = computed(() => day.value.find((i): i is StopItem => i.type === 'stop' && movable(i))?.product ?? null)
 function drop() {
   const d = drag.value
@@ -574,6 +620,24 @@ useHead({ titleTemplate: null })
           </ul>
         </div>
         <p v-if="!stops.length" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
+        <div v-if="nightOffer" class="night-offer ml-[5.25rem]" role="region" aria-labelledby="night-h">
+          <div class="flex items-center gap-2">
+            <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M19 4a10 10 0 1 0 5 17A9 9 0 0 1 19 4z" fill="var(--ds-sun)" /></svg>
+            <h2 id="night-h" class="text-lg font-bold">Or stay the night?</h2>
+          </div>
+          <p class="mt-1 text-sm text-white/85">Sleep by the lake instead of driving home in the dark, and go back after breakfast.</p>
+          <div class="mt-3 flex items-center gap-3 rounded-ds-l bg-white p-2.5 text-ds-ink">
+            <div class="thumb"><ProductPhoto :photo="nightOffer.photo" sizes="3.5rem" decorative /></div>
+            <div class="min-w-0 text-sm">
+              <p class="font-bold">{{ nightOffer.name }}</p>
+              <p class="text-theme-muted">{{ nightOffer.partnerName }}, {{ optionPrice(nightOffer) }}</p>
+            </div>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" class="night-btn" @click="nightDeclined = true">Keep it a day</button>
+            <button type="button" class="night-btn is-main" @click="stayTheNight">Stay the night</button>
+          </div>
+        </div>
         <p class="ml-[5.25rem] mt-3 text-[0.8125rem] text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
         <div v-if="stops.length" class="next ml-[5.25rem]">
           <p class="font-bold">What happens when you book</p>
@@ -756,6 +820,9 @@ useHead({ titleTemplate: null })
 .card.is-locked .card-tap { z-index: 0; }
 .thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
 .sheet-photo { aspect-ratio: 16 / 7; margin-bottom: 0.875rem; overflow: hidden; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
+.night-offer { margin-top: 1rem; padding: 1rem; border-radius: var(--ds-radius-xl); background: var(--ds-lagoon-deep); color: #fff; }
+.night-btn { min-height: 44px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 999px; font-size: 0.9375rem; font-weight: 700; color: #fff; }
+.night-btn.is-main { border-color: transparent; background: #fff; color: var(--ds-ink); }
 .covers { margin-top: 0.75rem; display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); font-size: 0.875rem; }
 .next { margin-top: 1rem; display: grid; gap: 0.25rem; padding-top: 0.875rem; border-top: 1px solid var(--theme-border); font-size: 0.875rem; }
 .locked { position: relative; z-index: 1; margin-top: 0.5rem; font-size: 0.875rem; }
