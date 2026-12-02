@@ -12,6 +12,9 @@
  * - seeds/stock-photos.json gives products with no photos a stock photo for
  *   testing, until its stockUntil date (#193); never replaces real ones.
  *
+ * - seeds/test-stays.json adds three made-up test lodges with published stays
+ *   for testing the Stays door, once each, until the same date (#203).
+ *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
  *
@@ -31,6 +34,8 @@ const presets = read('policy-presets.json').presets
 const catalogue = read('partners.json')
 // Stock photos for testing (#193); the file goes when real photos come in (#50)
 const stock = (() => { try { return read('stock-photos.json') } catch { return null } })()
+// Test lodges with published stays for testing the Stays door (#203); same date and fate as the stock photos
+const testStays = (() => { try { return read('test-stays.json') } catch { return null } })()
 
 const url = process.env.NUXT_DATABASE_URL
 if (!url) {
@@ -39,7 +44,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0 }
+const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, testLodges: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -141,6 +146,48 @@ try {
     }
   }
 
+  // Test lodges (#203): each added once, published, only until stockUntil; never touched again
+  if (testStays && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+    const a = catalogue.agreement
+    for (const lodge of testStays.lodges) {
+      if (await orgBySlug(lodge.slug)) continue
+      const orgId = randomUUID()
+      await client.query(
+        `INSERT INTO organization (id, name, slug, is_partner, joined_as, joined_via, partner_since)
+         VALUES ($1, $2, $3, true, 'partner', 'platform', now())`,
+        [orgId, lodge.name, lodge.slug]
+      )
+      await client.query('INSERT INTO partner_profile (id, organization_id, partner_type) VALUES ($1, $2, $3)', [randomUUID(), orgId, lodge.partnerType])
+      const dealId = randomUUID()
+      await client.query(
+        `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
+           confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)`,
+        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+      )
+      const p = lodge.product
+      const productId = randomUUID()
+      await client.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis,
+           booking_mode, net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded,
+           photos, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $3, $4, $5, 'stay_night', $6, $7, $8, $9, $10, $11, $12, false, $13, $14, $15, $16, $17, true, true, current_date, 'published')`,
+        [productId, host.id, orgId, dealId, p.slug, p.name, p.description, p.priceBasis, p.bookingMode, p.netRatePesewas, p.markupPercent,
+          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos)]
+      )
+      for (const r of p.rules) {
+        await client.query(
+          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES ($1, $2, $3, $4, $5, $6, current_date)',
+          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot]
+        )
+      }
+      for (const d of p.closedDates) {
+        await client.query('INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES ($1, $2, $3, $4, true)', [randomUUID(), host.id, productId, d])
+      }
+      count.testLodges += 1
+    }
+  }
+
   // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
   if (stock && new Date().toISOString().slice(0, 10) < stock.stockUntil) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
@@ -162,5 +209,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}`)
+  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}; test lodges ${count.testLodges}`)
 }

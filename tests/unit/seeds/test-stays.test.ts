@@ -1,0 +1,38 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { guestPricePesewas } from '../../../layers/catalogue/shared/utils/pricing'
+import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photos'
+
+const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.json'), 'utf8'))
+const stock = JSON.parse(readFileSync(join(__dirname, '../../../seeds/stock-photos.json'), 'utf8'))
+
+describe('seeds/test-stays.json (#203)', () => {
+  it('names every lodge as a test so nobody mistakes it for a partner', () => {
+    for (const l of file.lodges) {
+      expect(l.name.startsWith('Test lodge: ')).toBe(true)
+      expect(l.slug.startsWith('test-')).toBe(true)
+      expect(l.product.slug.startsWith('test-')).toBe(true)
+      expect(l.product.description).toMatch(/Test data\.$/)
+    }
+  })
+
+  it('stores the pricing engine\'s guest price, never a hand-typed one (D35)', () => {
+    for (const l of file.lodges) {
+      const p = l.product
+      expect(p.guestPricePesewas, p.slug).toBe(guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: p.netRatePesewas, publicPricePesewas: null, markupPercent: p.markupPercent } as never))
+    }
+  })
+
+  it('has photos the back office would accept, and stops on the same day as the stock photos', () => {
+    for (const l of file.lodges) expect('photos' in cleanPhotos(l.product.photos)).toBe(true)
+    expect(file.stockUntil).toBe(stock.stockUntil)
+  })
+
+  it('gives each stay a room size, so the quote can price it', () => {
+    for (const l of file.lodges) {
+      expect(l.product.priceBasis).toBe('night')
+      expect(l.product.maxGuests).toBeGreaterThan(0)
+    }
+  })
+})

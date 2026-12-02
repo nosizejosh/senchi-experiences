@@ -1,0 +1,79 @@
+{
+  "$comment": "Test stays for testing the Stays door (#203, D42). Three made-up lodges, named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts.",
+  "stockUntil": "2027-02-08",
+  "lodges": [
+    {
+      "slug": "test-riverside-rooms",
+      "name": "Test lodge: Riverside Rooms",
+      "partnerType": "lodge",
+      "product": {
+        "slug": "test-riverside-room",
+        "name": "Riverside room with breakfast",
+        "description": "A double room a short walk from the river, with breakfast. Test data.",
+        "priceBasis": "night",
+        "bookingMode": "on_request",
+        "netRatePesewas": 65000,
+        "markupPercent": 15,
+        "guestPricePesewas": 76300,
+        "minGuests": 1,
+        "maxGuests": 2,
+        "included": ["Breakfast for two", "Wi-Fi"],
+        "excluded": ["Dinner", "Airport pick-up"],
+        "rules": [],
+        "closedDates": [],
+        "photos": [
+          { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" }
+        ]
+      }
+    },
+    {
+      "slug": "test-hilltop-chalets",
+      "name": "Test lodge: Hilltop Chalets",
+      "partnerType": "lodge",
+      "product": {
+        "slug": "test-hilltop-chalet",
+        "name": "Hilltop chalet for four",
+        "description": "A chalet that sleeps four, open on Friday and Saturday nights. Two chalets. Test data.",
+        "priceBasis": "night",
+        "bookingMode": "instant",
+        "netRatePesewas": 140000,
+        "markupPercent": 15,
+        "guestPricePesewas": 164300,
+        "minGuests": 1,
+        "maxGuests": 4,
+        "included": ["Breakfast", "A small kitchen", "Parking"],
+        "excluded": ["Dinner"],
+        "rules": [ { "daysOfWeek": [5, 6], "startTimes": ["14:00"], "capacityPerSlot": 2 } ],
+        "closedDates": [],
+        "photos": [
+          { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" }
+        ]
+      }
+    },
+    {
+      "slug": "test-lakeside-guesthouse",
+      "name": "Test lodge: Lakeside Guesthouse",
+      "partnerType": "lodge",
+      "product": {
+        "slug": "test-lakeside-family-room",
+        "name": "Family room for three",
+        "description": "A room for three by the lake, every night except 31 December. Four rooms. Test data.",
+        "priceBasis": "night",
+        "bookingMode": "on_request",
+        "netRatePesewas": 90000,
+        "markupPercent": 15,
+        "guestPricePesewas": 105600,
+        "minGuests": 1,
+        "maxGuests": 3,
+        "included": ["Breakfast", "A cot on request"],
+        "excluded": ["Lunch and dinner"],
+        "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 4 } ],
+        "closedDates": ["2026-12-31"],
+        "photos": [
+          { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" }
+        ]
+      }
+    }
+  ]
+}
