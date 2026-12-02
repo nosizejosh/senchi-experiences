@@ -55,8 +55,8 @@ Only these answer without a session, and they return platform content or publish
 - `POST /api/plan/quote`: prices an occasion's day from published products, schedules and the policy in the database; the request gives only occasion, date, guests, nights and optionally the guest's own stops as slugs, each the occasion's own or published (D41); no rates, markups, contacts or guest data; rate-limited to 60 a minute per address; holds nothing (`docs/code/26-quote-engine.md`);
 - `GET /api/experiences`: published products only, with name, kind, partner, guest price, duration, group limits and booking mode, and no rates or markups;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`; an experience also carries its schedule (days, start times, closed dates in the next 90 days), and places per departure only when the product's `show_places` is on (#179);
-- `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
 - the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
 
