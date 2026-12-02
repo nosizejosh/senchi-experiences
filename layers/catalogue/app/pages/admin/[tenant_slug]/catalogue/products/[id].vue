@@ -68,6 +68,11 @@ function makeCover(i: number) {
   if (p) photos.value.unshift(p)
 }
 const removePhoto = (i: number) => { photos.value.splice(i, 1) }
+// Sent only when changed: untouched photos stay as they are (null lets the stock seed fill them, D42)
+const photosChanged = computed(() => {
+  const saved = (data.value?.product.photos ?? []) as Array<{ src: string, alt: string, credit?: string }>
+  return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
+})
 
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
@@ -106,7 +111,7 @@ async function save(extra: Record<string, unknown> = {}) {
       body: {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
-        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), photos: photos.value,
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
@@ -291,7 +296,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <div v-if="photos.length < MAX_PHOTOS" class="flex flex-wrap items-center gap-3">
                 <UButton color="neutral" variant="outline" icon="i-lucide-image-plus" :disabled="!newPhoto.src.trim()" @click="addPhoto">Add photo</UButton>
                 <p v-if="photoError" class="text-sm text-error" role="alert">{{ photoError }}</p>
-                <p v-else-if="photos.length !== (data?.product.photos ?? []).length || photos.some((p, i) => p.src !== data?.product.photos?.[i]?.src)" class="text-sm text-muted">Save to keep the photo changes.</p>
+                <p v-else-if="photosChanged" class="text-sm text-muted">Save to keep the photo changes.</p>
               </div>
             </fieldset>
           </UCard>

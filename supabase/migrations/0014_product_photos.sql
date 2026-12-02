@@ -1,1 +1,1 @@
-ALTER TABLE "product" ADD COLUMN "photos" jsonb DEFAULT '[]'::jsonb NOT NULL;
+ALTER TABLE "product" ADD COLUMN "photos" jsonb;

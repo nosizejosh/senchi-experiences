@@ -1,5 +1,5 @@
 {
-  "id": "46711f6c-163d-41e6-9f97-447f24e734f4",
+  "id": "fa889d64-7681-4ed1-81cc-05967f45aa4c",
   "prevId": "5e7e5c48-6829-4a8c-82b5-a8c0066e8a01",
   "version": "7",
   "dialect": "postgresql",
@@ -800,8 +800,7 @@
           "name": "photos",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
+          "notNull": false
         },
         "price_basis": {
           "name": "price_basis",

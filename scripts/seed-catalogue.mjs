@@ -141,11 +141,11 @@ try {
     }
   }
 
-  // Stock photos fill only products with none, and only until stockUntil (#193)
+  // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
   if (stock && new Date().toISOString().slice(0, 10) < stock.stockUntil) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
       const res = await client.query(
-        `UPDATE product SET photos = $1 WHERE organization_id = $2 AND slug = $3 AND photos = '[]'::jsonb`,
+        `UPDATE product SET photos = $1 WHERE organization_id = $2 AND slug = $3 AND photos IS NULL`,
         [json(photos), host.id, slug]
       )
       count.stockPhotos += res.rowCount

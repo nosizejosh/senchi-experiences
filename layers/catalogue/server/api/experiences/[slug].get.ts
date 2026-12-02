@@ -63,6 +63,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...rest,
+    photos: rest.photos ?? [],
     draft: status !== 'published',
     schedule: {
       rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
