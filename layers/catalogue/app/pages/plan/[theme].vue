@@ -59,7 +59,7 @@ type PlanStop = {
 }
 /** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
 interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
-interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, picks: StayPickOut[] }
+interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, picks: StayPickOut[], tight?: boolean, roomier?: { key: string, names: string[], morePesewas: number } | null }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -286,7 +286,8 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   open: { label: 'Open that day', tone: 'ok' },
   on_request: { label: 'Partner confirms', tone: 'req' },
   closed: { label: 'Closed that day', tone: 'no' },
-  full: { label: 'Full that day', tone: 'no' }
+  full: { label: 'Full that day', tone: 'no' },
+  too_short: { label: 'More nights needed', tone: 'no' }
 }
 const KIND_WORD: Record<StopKind, string> = { experience: 'Experience', meal: 'Food', day_pass: 'Day pass', stay_night: 'Your night', transfer: 'Getting there', add_on: 'Extra' }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
@@ -408,8 +409,10 @@ function setDay(product: string, d: number) {
 
 /* A stop closed or full on the chosen date is locked (#176): no new time fixes it,
    so the guest changes the day, swaps it or removes it; it will also block booking */
-const unavailable = (product: string) => ['closed', 'full'].includes(lineFor(product)?.availability ?? '')
-const unavailableWhy = (product: string) => `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
+const unavailable = (product: string) => ['closed', 'full', 'too_short'].includes(lineFor(product)?.availability ?? '')
+/** A stay booked for fewer nights than it takes from that arrival day (#215): the nights the trip needs */
+const needsNights = (product: string) => lineFor(product)?.availability === 'too_short' && lineFor(product)?.minNights ? lineFor(product)!.minNights! + (lineFor(product)!.day ?? 0) : null
+const unavailableWhy = (product: string) => lineFor(product)?.availability === 'too_short' ? (lineFor(product)?.note ?? 'It needs more nights') : `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
 /** A stop whose time the guest can change: not transport, a night, an extra, or locked */
 const movable = (item: StopItem) => !fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)
 function lockedReply(product: string): boolean {
@@ -496,6 +499,8 @@ function dismissHint() {
  * sleeps the group.
  */
 const suggestions = ref<StayOptionOut[]>([])
+/** Stays left out only for needing more nights than the trip has (#215) */
+const tooShort = ref<Array<{ slug: string, minNights: number }>>([])
 const suggested = ref(false)
 let suggestTimer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
@@ -503,8 +508,11 @@ async function suggest() {
   if (!bookable.value) return
   const n = ++asked
   try {
-    const res = await $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
-    if (n === asked) suggestions.value = res.options
+    const res = await $fetch<{ options: StayOptionOut[], tooShort?: Array<{ slug: string, minNights: number }> }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
+    if (n === asked) {
+      suggestions.value = res.options
+      tooShort.value = res.tooShort ?? []
+    }
   }
   catch {
     if (n === asked) suggestions.value = []
@@ -529,6 +537,9 @@ const names = (o: StayOptionOut) => {
 }
 /** The reasons as one phrase; names keep their capitals */
 const why = (o: StayOptionOut) => o.why.map(w => w.charAt(0).toLowerCase() + w.slice(1)).join(', ')
+/** A tight pick names the roomier one (#214): "F2, a flat for two is GH₵293 more and roomier." */
+const roomierLine = (o: StayOptionOut | null) => o?.roomier ? `${o.roomier.names.join(' and ')} ${o.roomier.names.length > 1 ? 'are' : 'is'} ${formatCedis(o.roomier.morePesewas)} more and roomier.` : null
+const roomierOption = (o: StayOptionOut | null) => o?.roomier ? suggestions.value.find(x => x.key === o.roomier!.key) ?? null : null
 /** A stay option in the plan where the stay was (or at the end), each unit with its share */
 function placeStay(o: StayOptionOut, auto: boolean): PlanStop[] {
   const picks: PlanStop[] = o.picks.map(p => ({ product: p.slug, label: p.name, ...(o.picks.length > 1 ? { guests: p.guests } : {}), ...(auto ? { auto: true } : {}) }))
@@ -551,6 +562,12 @@ watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 
     const still = currentStay.value
     if (still) {
       if (stayStops.value.some(s => s.guests !== shareOf(still, s.product))) stops.value = stops.value.map(s => isStay(s) ? withShare(s, shareOf(still, s.product)) : s)
+      return
+    }
+    // Too short for these nights: it stays theirs, locked, with Make it N nights on its card (#215)
+    const short = stayStops.value.map(s => tooShort.value.find(x => x.slug === s.product)).find(Boolean)
+    if (short) {
+      reply.value = `${labelOf(short.slug)} takes at least ${short.minNights} nights from that day. Make it ${short.minNights} nights, or tap it for other places.`
       return
     }
     stops.value = placeStay(top, true)
@@ -739,13 +756,15 @@ useHead({ titleTemplate: null })
                       <template v-if="stops.find(x => x.product === item.product)?.guests">, for {{ stops.find(x => x.product === item.product)!.guests }}</template>
                     </p>
                     <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]">I picked it: {{ stayWhy(item.product) }}.</p>
+                    <p v-if="item.kind === 'stay_night' && stayStops[0]?.product === item.product && roomierLine(currentStay)" class="mt-1 text-[0.8125rem]">{{ roomierLine(currentStay) }} <button type="button" class="relative z-[1] font-semibold underline" @click.stop="chooseStay(roomierOption(currentStay)!)">Take it</button></p>
                   </div>
                   <span v-if="movable(item)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><PlanHand /></span>
                 </div>
                 <div v-if="unavailable(item.product)" class="locked">
-                  <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. I can't book it that day.</p>
+                  <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. {{ needsNights(item.product) ? `I can't book it for ${nights === 1 ? '1 night' : `${nights} nights`}.` : 'I can\'t book it that day.' }}</p>
                   <p class="mt-2 flex flex-wrap gap-2">
-                    <button v-if="hasStay && !fixed(kindOf(item))" type="button" class="chip is-main" @click="openStop(item)">Another day</button>
+                    <button v-if="needsNights(item.product)" type="button" class="chip is-main" @click="setNights(needsNights(item.product)!)">Make it {{ needsNights(item.product) }} nights</button>
+                    <button v-else-if="hasStay && !fixed(kindOf(item))" type="button" class="chip is-main" @click="openStop(item)">Another day</button>
                     <button v-else type="button" class="chip is-main" @click="openPicker">Change the day</button>
                     <button type="button" class="chip" @click="remove(item.product)">Remove it</button>
                   </p>
@@ -810,7 +829,7 @@ useHead({ titleTemplate: null })
               <p class="text-theme-muted">{{ p.partnerName }}<template v-if="p.amountPesewas != null">, {{ formatCedis(p.amountPesewas) }}</template></p>
             </div>
           </div>
-          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}.</p>
+          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}.<template v-if="roomierLine(nightOffer)"> {{ roomierLine(nightOffer) }}</template></p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="night-btn" @click="nightDeclined = true">Keep it a day</button>
             <button type="button" class="night-btn is-main" @click="stayTheNight">Stay the night</button>
@@ -854,6 +873,7 @@ useHead({ titleTemplate: null })
         <!-- Where you sleep (#207): other places that sleep everyone, best fit first -->
         <div v-if="kindOf(pickedStop) === 'stay_night'" class="mt-4">
           <p v-if="currentStay" class="text-sm">{{ stayStops.every(s => s.auto) ? 'I picked it' : 'Why it fits' }}: {{ why(currentStay) }}.</p>
+          <p v-if="roomierLine(currentStay)" class="mt-1 text-sm">{{ roomierLine(currentStay) }}</p>
           <p class="mt-3 text-sm font-bold">{{ otherStays.length ? 'Other places that sleep all of you' : 'No other place sleeps all of you then' }}</p>
           <ul class="mt-2 space-y-2">
             <li v-for="o in otherStays" :key="o.key">

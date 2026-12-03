@@ -78,6 +78,7 @@ export default defineEventHandler(async (event) => {
         guestPricePesewas: product.guestPricePesewas,
         minGuests: product.minGuests,
         maxGuests: product.maxGuests,
+        minNights: product.minNights,
         bookingMode: product.bookingMode
       }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
@@ -110,8 +111,9 @@ export default defineEventHandler(async (event) => {
       guestPricePesewas: p.guestPricePesewas,
       minGuests: p.minGuests,
       maxGuests: p.maxGuests,
+      minNights: p.minNights,
       bookingMode: item?.booking ?? p.bookingMode,
-      rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
+      rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
       exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
       day: Math.min(dayOf.get(slug) ?? 0, lastDay),
       guests: shareOf.get(slug)

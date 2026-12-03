@@ -4,11 +4,13 @@ import { product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 
-/** POST /api/host/:slug/products/:id/rules — when the product runs, e.g. Sat and Sun at 10:00 for 60 (#28); one rule per weekday for any dates (#178) */
+/** POST /api/host/:slug/products/:id/rules — when the product runs, e.g. Sat and Sun at 10:00 for 60 (#28); one rule per weekday for any dates (#178); a stay's rule may set the fewest nights for arrivals on its days (#215) */
 const body = z.object({
   daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7),
   startTimes: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(12),
   capacityPerSlot: z.number().int().min(1).max(10_000),
+  /** Stays: the fewest nights for an arrival on these days, e.g. 2 from Friday and Saturday (#215) */
+  minNights: z.number().int().min(1).max(30).nullable().optional(),
   validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
 })
@@ -36,6 +38,7 @@ export default defineEventHandler(async (event) => {
     daysOfWeek: days,
     startTimes: times,
     capacityPerSlot: r.capacityPerSlot,
+    minNights: r.minNights ?? null,
     validFrom: r.validFrom,
     validTo: r.validTo
   }).returning({ id: scheduleRule.id })

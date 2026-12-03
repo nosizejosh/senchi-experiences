@@ -47,8 +47,10 @@ export default defineEventHandler(async (event) => {
     guestPricePesewas: product.guestPricePesewas,
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
+    minNights: product.minNights,
     bookingMode: product.bookingMode,
     photos: product.photos,
+    stayFit: product.stayFit,
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -73,8 +75,9 @@ export default defineEventHandler(async (event) => {
     guestPricePesewas: p.guestPricePesewas,
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
+    minNights: p.minNights,
     bookingMode: p.bookingMode,
-    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
+    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
   // One quote per product: units, amount, and availability (a stay on every night, #201)
@@ -97,6 +100,9 @@ export default defineEventHandler(async (event) => {
       note: line.note,
       availability: line.availability,
       // Too small for the group on any date: all its rooms together sleep fewer than the group (#210)
+      // Fewer nights than it takes from this arrival day (#215); and how many it suits, when fewer than it sleeps (#214)
+      minNights: line.minNights,
+      bestFor: p.stayFit?.comfortableFor && p.maxGuests && p.stayFit.comfortableFor < p.maxGuests ? p.stayFit.comfortableFor : null,
       tooSmall: !!p.maxGuests && rules.some(r => r.productId === p.id) && p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) < guests,
       sleepsUpTo: p.maxGuests && rules.some(r => r.productId === p.id) ? p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) : null
     })),

@@ -32,6 +32,7 @@ export default defineEventHandler(async (event) => {
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
+      minNights: product.minNights,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
       showPlaces: product.showPlaces,
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
   const today = new Date().toISOString().slice(0, 10)
   const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
   const db = getAdminDB()
-  const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo })
+  const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
     .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
     .orderBy(asc(scheduleRule.validFrom))
   const exceptions = await db.select({ onDate: scheduleException.onDate, closed: scheduleException.closed, capacity: scheduleException.capacity })
@@ -74,7 +75,7 @@ export default defineEventHandler(async (event) => {
     trust: trustFacts({ testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn }, today),
     draft: status !== 'published',
     schedule: {
-      rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
+      rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(r.minNights && r.minNights > 1 ? { minNights: r.minNights } : {}), ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
       closedDates: exceptions.filter(x => x.closed).map(x => x.onDate),
       ...(showPlaces ? { changedDates: exceptions.filter(x => !x.closed && x.capacity != null).map(x => ({ date: x.onDate, places: x.capacity })) } : {})
     }
