@@ -47,9 +47,11 @@ describe('layoutDay', () => {
     expect(d.find(i => i.type === 'stop' && i.kind === 'meal')).toMatchObject({ start: '18:30' })
     expect(d.find(i => i.type === 'night')).toMatchObject({ label: 'The night by the Volta', nights: 1 })
     expect(d.slice(-3)).toMatchObject([{ type: 'day', day: 1 }, { type: 'travel', label: 'Check out and drive back to Accra', start: '11:00' }, { type: 'end', label: 'Home in Accra', at: '12:30' }])
+    // Two or more nights show each day, with free days to fill (#201)
     const two = layoutDay([stay, transfer], { nights: 2 })
-    expect(two.find(i => i.type === 'night')).toMatchObject({ label: '2 nights by the Volta', nights: 2 })
-    expect(two.find(i => i.type === 'day')).toMatchObject({ day: 2 })
+    expect(two.filter(i => i.type === 'night').map(i => i.type === 'night' && i.label)).toEqual(['The night by the Volta', 'Another night by the Volta'])
+    expect(two.filter(i => i.type === 'day').map(i => i.type === 'day' && i.day)).toEqual([1, 2])
+    expect(two.find(i => i.type === 'gap')).toMatchObject({ day: 1, start: '09:00', minutes: 540, after: null })
     expect(layoutDay([stay], { nights: 3 }).slice(-2)).toMatchObject([{ type: 'day', day: 3 }, { type: 'end', label: 'Check out', at: '11:00' }])
   })
   it('shows no free time when the day runs to the drive back', () => {
@@ -192,10 +194,15 @@ describe('day by day (#201)', () => {
   const dinner = { product: 'dinner', label: 'Riverside dinner', kind: 'meal' as const, durationMinutes: null }
   const line = (i: LayoutItem) => i.type === 'stop' ? `${i.day} ${i.start} ${i.label}` : i.type === 'day' ? `day ${i.day}` : i.type === 'night' ? `night ${i.label}` : i.type === 'gap' ? `${i.day} gap ${i.start} ${i.minutes}` : i.type === 'travel' ? `travel ${i.start} ${i.label}` : `end ${i.at} ${i.label}${i.note ? ' !' : ''}`
 
-  it('keeps the old shape when every stop is on the first day', () => {
+  it('keeps one night compact when everything is on the first day, and shows the free day of a two-night trip', () => {
+    expect(layoutDay([transfer, cruise, stay], { nights: 1 }).map(line)).toEqual([
+      '0 07:00 Return transfer from Accra', 'travel 07:00 About 90 minutes on the Akosombo road', '0 10:00 Island cruise on the Volta',
+      '0 15:15 Night with breakfast', 'night The night by the Volta', 'day 1', 'travel 11:00 Check out and drive back to Accra', 'end 12:30 Home in Accra'
+    ])
     expect(layoutDay([transfer, cruise, stay], { nights: 2 }).map(line)).toEqual([
       '0 07:00 Return transfer from Accra', 'travel 07:00 About 90 minutes on the Akosombo road', '0 10:00 Island cruise on the Volta',
-      '0 15:15 Night with breakfast', 'night 2 nights by the Volta', 'day 2', 'travel 11:00 Check out and drive back to Accra', 'end 12:30 Home in Accra'
+      '0 15:15 Night with breakfast', 'night The night by the Volta', 'day 1', '1 gap 09:00 540', 'night Another night by the Volta',
+      'day 2', 'travel 11:00 Check out and drive back to Accra', 'end 12:30 Home in Accra'
     ])
   })
 

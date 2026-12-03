@@ -21,9 +21,11 @@
  *   day you leave: check-out at 11:00 (until lodges give their own) and, with a
  *   return transfer, the drive home that day (#173).
  * - Days (#201): on a trip with nights a stop can sit on any day, 0 (arrival)
- *   to `nights` (the day you leave). Days in between start at 09:00 after
- *   breakfast, an empty one is a free day; the day you leave starts after
- *   check-out, and with a transfer the drive home follows the last stop.
+ *   to `nights` (the day you leave). With two or more nights, or anything
+ *   after the first day, each day shows: days in between start at 09:00
+ *   after breakfast and an empty one is a free day to fill; the day you leave
+ *   starts after check-out, and with a transfer the drive home follows its
+ *   last stop.
  */
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -139,7 +141,8 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
     const checkIn = Math.max(cursor, 14 * 60)
     items.push({ type: 'stop', product: stay.product, label: stay.label, kind: 'stay_night', start: toClock(checkIn), end: null, day: 0 })
     const later = daytime.filter(s => dayOf(s) > 0)
-    if (!later.length) {
+    // One night with nothing on the next day stays compact; two or more show each day, free days included, to fill (#201)
+    if (!later.length && nights < 2) {
       items.push({ type: 'night', label: nights === 1 ? 'The night by the Volta' : `${nights} nights by the Volta`, at: toClock(checkIn), nights })
       // The day you leave: check out, and the drive home if the transfer is a return one (#173)
       items.push({ type: 'day', day: nights })
