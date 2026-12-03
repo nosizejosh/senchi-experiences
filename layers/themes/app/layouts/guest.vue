@@ -15,21 +15,24 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
   <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
     <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
       <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
-        <NuxtLink to="/" class="font-heading text-lg font-semibold">
+        <NuxtLink to="/" class="font-heading whitespace-nowrap text-base font-semibold sm:text-lg">
           {{ appName }}
         </NuxtLink>
         <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
         <div class="hidden md:block">
           <StartDoors compact />
         </div>
-        <div class="flex items-center justify-end gap-4">
+        <div class="flex items-center justify-end gap-2 sm:gap-4">
           <NuxtLink to="/#occasions" class="hidden lg:inline text-sm text-theme-muted hover:text-theme-ink">
             Occasions
           </NuxtLink>
+          <SavedLink />
           <AskWhatsApp />
         </div>
       </div>
     </header>
+    <!-- Save to a list (#229): one sheet for every heart -->
+    <ClientOnly><SaveListSheet /></ClientOnly>
 
     <main class="flex-1">
       <slot />

@@ -145,7 +145,8 @@ const store = usePlanStore()
 const saved = ref(false)
 const ready = ref(false)
 /*
- * Arriving from the Stays door (#196): ?stay=<slug>&with=<a,b@1>&date=&nights=&guests=
+ * Arriving from a stay's page (#196, D49) or a saved list (#229): ?stay=<slug>&with=<a,b@1>&date=&nights=&guests=
+ * (or ?with= alone, for a day out with those things)
  * starts a fresh trip with that stay and the kept stops, then clears the address so
  * a reload keeps the guest's own changes. Unknown or unpublished slugs are dropped
  * by the quote engine (#168); amounts still come only from it.
@@ -154,7 +155,8 @@ const SLUG = /^[a-z0-9-]{2,80}$/
 async function fromStaysDoor(): Promise<boolean> {
   const q = route.query
   const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
-  if (!stay) return false
+  // A saved list can send things to do without a stay (#229): a day out with them
+  if (!stay && typeof q.with !== 'string') return false
   // Each kept stop as slug or slug@day (#201)
   const extra = (typeof q.with === 'string' ? q.with.split(',') : []).map((x) => {
     const [product, d] = x.split('@')
@@ -162,17 +164,18 @@ async function fromStaysDoor(): Promise<boolean> {
   }).filter(x => SLUG.test(x.product) && x.product !== stay).slice(0, 10)
   const list = options.value?.length ? options.value : await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[])
   const label = (slugOf: string) => list.find(o => o.slug === slugOf)?.name ?? t.value.bundle.find(b => b.product === slugOf)?.label ?? null
-  const unique = [...new Map([...extra, { product: stay, day: 0 }].map(x => [x.product, x])).values()]
+  const unique = [...new Map([...extra, ...(stay ? [{ product: stay, day: 0 }] : [])].map(x => [x.product, x])).values()]
   const next = unique.map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
-  if (!next.some(x => x.product === stay)) return false
+  if (stay ? !next.some(x => x.product === stay) : !next.length) return false
   stops.value = next
   if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
   if (typeof q.guests === 'string' && /^\d{1,3}$/.test(q.guests)) setGuests(Number(q.guests))
   if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
-  const stayLabel = next.find(x => x.product === stay)!.label
   const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
   const plus = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0]
-  reply.value = `Here's your trip: ${lc(stayLabel)}${plus ? `, plus ${plus}` : ''}. Shape it however you like.`
+  reply.value = stay
+    ? `Here's your trip: ${lc(next.find(x => x.product === stay)!.label)}${plus ? `, plus ${plus}` : ''}. Shape it however you like.`
+    : `Here's your day: ${plus}. Shape it however you like.`
   await navigateTo({ path: route.path }, { replace: true })
   return true
 }

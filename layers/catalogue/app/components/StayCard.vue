@@ -92,6 +92,8 @@ const nightsText = computed(() => props.nights === 1 ? '1 night' : `${props.nigh
         <p v-if="stay.availability === 'on_request'" class="text-[0.8125rem] font-semibold text-ds-warning">The lodge confirms</p>
       </template>
     </div>
+    <!-- The heart sits over the photo but comes after the name for keyboards and screen readers (#229) -->
+    <SaveHeart :slug="stay.slug" :name="stay.name" class="card-heart" />
   </li>
 </template>
 
@@ -103,6 +105,8 @@ const nightsText = computed(() => props.nights === 1 ? '1 night' : `${props.nigh
 .strip::-webkit-scrollbar { display: none; }
 .slide { position: relative; display: block; flex: 0 0 100%; height: 100%; scroll-snap-align: start; }
 .slide.is-empty { background: var(--ds-calm); }
+.stay-card { position: relative; }
+.card-heart { position: absolute; top: 0.25rem; right: 0.25rem; z-index: 2; }
 .card-link { color: inherit; }
 .card-link:hover { text-decoration: underline; }
 .card-link:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; border-radius: 4px; }

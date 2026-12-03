@@ -62,3 +62,8 @@ All of it updates by itself within ten minutes of publishing or unpublishing. Dr
 The back office is at `/admin`. Signing in takes you there, and the guest site footer has a **Staff sign in** link.
 
 **Photos.** Every experience and stay page opens with its photos: on a laptop one large and up to four small, with **Show all N photos**; on a phone a strip to swipe, with "1 / 5" in the corner. Tapping any photo opens it full screen; swipe or use the arrow keys, and Close or Esc goes back. In the planner, tapping a stop shows all its photos the same way. Up to six photos per product, set in the catalogue (see `09-catalogue.md`); the first is the cover.
+
+**Saved (wishlists).** Every stay, experience and occasion card has a heart, and so does the top of each product page. One tap saves it: the first time into a list called **My saves**, after that into the list used last, and a message says which, with **Change list** and **Undo**. Change list shows every list with ticks, and a box to start a new one by name ("Mum's 60th", "Team day"); a thing can be in several lists. Tapping a filled heart takes it out of every list (with Undo). The heart in the header shows how many things are saved and opens **Saved**, where guests pick a list and can **Plan a stay with these** (or a day), **Share on WhatsApp**, **Rename** or **Delete** it. Anyone who opens a shared link sees the list and can **Keep this list**. Lists stay on the guest's phone; nothing about them reaches us except a count.
+
+**Saves in the catalogue.** Catalogue → the products table has **Saves (30 days)**: how many times guests tapped the heart on each product in the last 30 days. It's a count only: we never know who saved it.
+

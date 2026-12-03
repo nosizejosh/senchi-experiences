@@ -84,3 +84,5 @@ The stop sheet shows all the stop's photos (`option.photos`, else the cover) in 
 ## Checks
 
 Unit tests: `tests/unit/catalogue/day-layout.test.ts` (including moving, nudging, inserting and clashes), `tests/unit/catalogue/plan-change.test.ts`. Smoke: a shaped day is quoted from the occasion's own stops in any order, a draft from elsewhere and a repeated stop are refused, and `/plan/lake-day-out` answers signed out with the boarding pass and no rates, a coming-soon occasion says it can't be planned yet, an unknown one is 404, and the occasion page links to its planner.
+
+A saved list (#229, D51) can open the planner with `?with=a,b` and no stay: the day starts with just those things and I say "Here's your day: …". Unknown or unpublished slugs are dropped; with none left, the occasion opens as laid out.

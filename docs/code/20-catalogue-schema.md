@@ -92,3 +92,5 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 Three partners are placeholders (`placeholder: true`: driver, lodge, resort day pass) until Build and Operations signs them. Rename them in the admin when they are chosen. The add-ons photographer, branded banner, food trays and laundry have no partner yet (#94). Theme pages must hide them until one is signed.
 
 **Tests:** `tests/unit/seeds/catalogue.test.ts` checks the shapes; the PRD and D14 terms; that no preset refunds more than the D9 scale lets us recover, at any notice from 0 to 60 days; that cruise products need the licence; and that every bundle item, add-on and preset a theme names exists.
+
+`product_save_day` (#229, D51): one row per product per Ghana day with `saves` and `unsaves`, written only by `POST /api/saves`; RLS lets the host's and the supplying partner's members read it. No guest, device or address is stored.

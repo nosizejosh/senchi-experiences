@@ -101,6 +101,11 @@ useHead(() => ({
   <article v-if="x" class="mx-auto px-4 pt-6" :class="isStay ? 'max-w-6xl' : 'max-w-4xl'">
     <UAlert v-if="e.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Only sys-admins see this page until the product is published." />
 
+    <!-- Save it (#229): the heart, above the photos as on the cards -->
+    <div v-if="!e.draft" class="-mr-3 mb-1 flex justify-end">
+      <SaveHeart :slug="e.slug" :name="e.name" variant="plain" />
+    </div>
+
     <!-- Photos (#193, #228): a grid on laptops, a swipe strip on phones, full screen on tap -->
     <div v-if="photos.length" class="mb-6">
       <PhotoGallery :photos="photos" :label="e.name" variant="listing" />
