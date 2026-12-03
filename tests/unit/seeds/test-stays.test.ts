@@ -64,3 +64,20 @@ describe('seeds/test-stays.json (#203)', () => {
     expect(cabin.rules.find((r: { daysOfWeek: number[] }) => r.daysOfWeek.includes(0)).minNights).toBeUndefined()
   })
 })
+
+describe('photos for the listing grid (#228)', () => {
+  const stays = [...file.lodges.map((l: { product: unknown }) => l.product), ...file.hostUnits] as Array<{ slug: string, photos: Array<{ src: string }> }>
+  it('gives every test stay two to five photos, none repeated', () => {
+    for (const p of stays) {
+      expect(p.photos.length, p.slug).toBeGreaterThanOrEqual(2)
+      expect(p.photos.length, p.slug).toBeLessThanOrEqual(5)
+      expect(new Set(p.photos.map(x => x.src)).size, p.slug).toBe(p.photos.length)
+    }
+  })
+  it('never repeats a photo within a stock-photo product', () => {
+    for (const [slug, photos] of Object.entries(stock.photos) as Array<[string, Array<{ src: string }>]>) {
+      expect(new Set(photos.map(x => x.src)).size, slug).toBe(photos.length)
+      expect('photos' in cleanPhotos(photos)).toBe(true)
+    }
+  })
+})
