@@ -120,6 +120,13 @@
       "when": 1796278363784,
       "tag": "0016_crazy_mole_man",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796279111328,
+      "tag": "0017_yellow_lenny_balinger",
+      "breakpoints": true
     }
   ]
 }

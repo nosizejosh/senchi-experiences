@@ -126,6 +126,19 @@ export const interestSignup = pgTable('interest_signup', {
   check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null`)
 ])
 
+/**
+ * Platform setting (#216): a value 82Brands tunes without a release, by key,
+ * e.g. `stay_suggest.weights` (the points the stay suggestions give).
+ * Platform-wide; only sys-admins change it, through /api/admin routes that
+ * audit every change. RLS on with no policies, like interest_signup.
+ */
+export const platformSetting = pgTable('platform_setting', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: uuid('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+})
+
 // ---------------------------------------------------------------------------
 // Tenant-owned (organization_id + RLS)
 // ---------------------------------------------------------------------------
