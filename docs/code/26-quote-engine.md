@@ -35,6 +35,6 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 
 ## Not yet
 
-- Holds and booked counts against capacity: slice 3.
+- Holds and booked counts against capacity: slice 3. Slots exist from #34 (`slot`, 120 days ahead); until holds are built, the quote still reads the rules and exceptions directly, which give the same capacity.
 - The public `/api/v1` version with OpenAPI: #118.
 - Start-time choice per stop: the planner UI.

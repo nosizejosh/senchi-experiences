@@ -31,6 +31,8 @@ When nothing is missing, tap **Save and publish**. **Unpublish** hides it again 
 
 **Minimum nights (stays).** A stay has **Min nights** (any arrival day, 1 to start). A schedule rule for a stay can also set **Min nights** for arrivals on its days, so a lodge can ask for 2 nights from Friday and Saturday and 1 on other days: add one rule for Sun–Thu and one for Fri–Sat with Min nights 2. Guests asking for fewer see "At least 2 nights when you arrive on a Saturday" with **Make it 2 nights**, and the planner doesn't suggest the stay for shorter trips.
 
+**Slots.** Every night the site makes the bookable slots for the next 120 days from each product's schedule. When you add or remove a rule or a closed date, that product's slots change within a minute. A closed day keeps its slots but closes them, so nothing already booked is lost; bookings (from slice 3) hold places in these slots.
+
 **Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
 
 Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.
