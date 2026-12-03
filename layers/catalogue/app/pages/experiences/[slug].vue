@@ -99,7 +99,9 @@ useHead(() => ({
 
 <template>
   <article v-if="x" class="mx-auto px-4 pt-6" :class="isStay ? 'max-w-6xl' : 'max-w-4xl'">
-    <UAlert v-if="e.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Only sys-admins see this page until the product is published." />
+    <p v-if="e.draft" class="mb-4 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink">
+      <strong>Draft preview.</strong> Only sys-admins see this page until the product is published.
+    </p>
 
     <!-- Save it (#229): the heart, above the photos as on the cards -->
     <div v-if="!e.draft" class="-mr-3 mb-1 flex justify-end">
