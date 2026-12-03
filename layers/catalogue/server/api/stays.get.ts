@@ -95,7 +95,10 @@ export default defineEventHandler(async (event) => {
       amountPesewas: line.amountPesewas,
       unitLabel: line.unitLabel,
       note: line.note,
-      availability: line.availability
+      availability: line.availability,
+      // Too small for the group on any date: all its rooms together sleep fewer than the group (#210)
+      tooSmall: !!p.maxGuests && rules.some(r => r.productId === p.id) && p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) < guests,
+      sleepsUpTo: p.maxGuests && rules.some(r => r.productId === p.id) ? p.maxGuests * Math.max(...rules.filter(r => r.productId === p.id).map(r => r.capacityPerSlot)) : null
     })),
     // What's open on each day of the stay, 0 (arrival) to `nights` (the day you leave)
     fits: quoted.filter(q => FITS.includes(q.p.kind)).map(({ p }) => {
