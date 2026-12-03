@@ -135,7 +135,7 @@
     },
     {
       "slug": "senchi-f4-studio",
-      "name": "The studio",
+      "name": "Studio, for one",
       "description": "A small studio with its own door, a shower room and a tea counter: one person, one or two nights. Test listing; opens 2028.",
       "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat" },
       "priceBasis": "night", "bookingMode": "instant",

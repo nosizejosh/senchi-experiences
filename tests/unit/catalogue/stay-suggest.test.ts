@@ -30,7 +30,7 @@ describe('suggestStays (#207, D46)', () => {
   it('puts Senchi units together for a team of 10, F1 with a flat for two first', () => {
     const options = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 })
     expect(options[0]!.picks).toEqual([{ slug: 'senchi-f1', rooms: 1, guests: 8 }, { slug: 'senchi-f2', rooms: 1, guests: 2 }])
-    expect(options[0]!.why[0]).toBe('Sleeps all 10 across F1, the big flat and F2, a flat for two')
+    expect(options[0]!.why[0]).toBe('Sleeps all 10 between them')
     expect(options[1]!.picks.map(p => p.slug)).toEqual(['senchi-f1', 'senchi-f3'])
     // Other places that sleep everyone come after
     expect(options.map(o => o.key)).toContain('test-riverside-room')

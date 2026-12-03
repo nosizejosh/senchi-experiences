@@ -102,8 +102,6 @@ export function splitGuests(rooms: Array<{ slug: string, sleeps: number }>, gues
   return [...new Set(rooms.map(r => r.slug))].map(s => picks.get(s)!).filter(p => p.guests > 0)
 }
 
-const nameList = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
-
 function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheapest: number): { score: number, why: string[], estimate: number } {
   const nights = Math.max(1, ask.nights)
   const used = picks.map(p => ({ p, c: units.find(u => u.slug === p.slug)! }))
@@ -139,7 +137,8 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
   if (any(c => c.onRequest)) score -= 1
 
   // Why, in a few words
-  if (used.length > 1) why.push(`Sleeps all ${ask.guests} across ${nameList(used.map(({ c }) => c.name))}`)
+  // The names are on the cards already
+  if (used.length > 1) why.push(`Sleeps all ${ask.guests} between them`)
   else why.push(ask.guests === 1 ? `Sleeps ${sleeps === 1 ? 'one' : sleeps}` : rooms > 1 ? `${rooms} rooms sleep all ${ask.guests}` : `Sleeps ${sleeps}`)
   if (estimate <= cheapest) why.push(ask.spend === 'light' ? 'The lightest price I have' : 'The lowest price that fits')
   if (ask.occasion && all(c => c.fit?.suits?.includes(ask.occasion!))) why.push('Made for this kind of trip')
