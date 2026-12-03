@@ -372,7 +372,7 @@ Already planned elsewhere and part of the same story: the conversational planner
 - Nothing here may push the first page past the 200 KB JavaScript budget: AR, VR and the story maker load only when opened.
 - No AR is used near water edges or on a boat deck.
 
-## Saved: the guest's wishlist (#229, proposed, awaiting Josh's approval)
+## Saved: the guest's wishlist (#229, approved in D51)
 
 Goal: a guest can keep anything they like with one tap, come back to it later, and share it with the people they're planning with, without signing in.
 
@@ -387,7 +387,7 @@ Goal: a guest can keep anything they like with one tap, come back to it later, a
 | Keep it across phones | Phase 0 keeps the list on the phone. Once guests can sign in (slice 3), signing in moves it to their account and merges it with anything saved on another phone. |
 
 **Rules**
-- The list lives on the phone, in the same store as saved plans (IndexedDB, falling back to memory in private modes): slugs and when each was saved, at most 100. No prices (they always come fresh), no contact details, nothing on the server until the guest signs in.
+- The lists live on the phone (localStorage; for this visit only in private modes): names, slugs and when each was saved, at most 20 lists of 100. No prices (they always come fresh), no contact details, nothing on the server until the guest signs in, except the anonymous daily count per product.
 - The Saved page says that clearing the browser's data clears the list, until the guest signs in.
 - The heart is a real button: it says "Save F2, a flat for two" or "Remove F2, a flat for two from saved", shows its state to screen readers (`aria-pressed`), is at least 44 px, and works without hover.
 - Agents (D34) never see a guest's list; the shared link carries slugs only.
@@ -397,7 +397,4 @@ Goal: a guest can keep anything they like with one tap, come back to it later, a
 
 **Size:** S–M, about a week, no outside cost. Depends on nothing new; account sync waits for guest sign-in (slice 3).
 
-**For Josh to decide before it's built**
-1. One list in Phase 0, or named lists ("Mum's 60th", "Team day") as Airbnb does? I recommend one list now and named lists with group trips in Phase 1, when a list becomes something you share and vote on.
-2. A heart, or a bookmark? I recommend the heart: it's what guests already know from Airbnb and Instagram, and it reads as "I'd love this" rather than "read later".
-3. Count saves per product, anonymously, so partners can see interest in their back office? It needs one public endpoint that stores a counter and nothing about the guest. I recommend yes, after launch.
+**Josh's choices (D51):** named lists from the start, a heart, and anonymous save counts now. In practice: the first heart makes "My saves" and later hearts go to the list used last; **Change list** in the toast after a save moves or copies it into any list or a new one. Hosts see **Saves (30 days)** in the catalogue; partners see theirs when the partner back office comes.

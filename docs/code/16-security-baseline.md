@@ -58,8 +58,9 @@ Only these answer without a session, and they return platform content or publish
 - `GET /api/stays/suggest`: published stays that sleep the group on every night, ranked for an occasion, spend and feel, with units at one place put together; each option priced by the quote engine for its share (#207); same rate limit; no rates, markups, contacts or guest data; holds nothing;
 - `GET /api/stays`: published stays priced for a date, nights and group by the quote engine, and the published experiences, meals and day passes open that first day (#196); rate-limited to 60 a minute per address; no rates, markups, contacts or guest data; holds nothing;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- `POST /api/saves`: a heart on a published product adds one to that product's count for the day (D51); the body is only a product slug and saved or not; nothing about the guest is stored or logged; 60 a minute per address (beyond that it answers 204 and counts nothing); unknown or unpublished products are ignored;
 - `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
-- the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
+- `/saved` (the guest's lists, kept in their browser's localStorage, never on the server) and the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
 
 A new public route must be listed here, return no tenant-private or guest data, and get a smoke check.
