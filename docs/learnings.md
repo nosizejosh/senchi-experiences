@@ -145,5 +145,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
+| The planner's timeline dots sat about 1 px right of the sky bar in the app and 6 px right on the canvas boards (#224) | The dots were placed with a fixed left offset, guessed separately from the bar's position and width | One pair of variables (`--sky-x`, `--sky-w`) places both; each dot is centred with `translateX(-50%)` | Browser check measuring each dot's centre against the bar's (0 px at phone and laptop); the smoke test can't see layout |
+| Near you showed the browser's grey horizontal scrollbar, and only about three cards across on a laptop (#225) | A plain overflow row with fixed 16 rem cards | `CardRail`: no browser scrollbar, four across from 1024 px, swipe with snap on phones, arrows on mouse devices and dots | Browser check of card widths, scrollbar height (0) and arrows at phone and laptop |
 | "Tell me in your own words" sent guests from an occasion page back home (#183) | The box lived inside the home page | One `TellMe` component, opened in place wherever it's used | Smoke test (no `/#tell-me` link on occasion pages) |
 
