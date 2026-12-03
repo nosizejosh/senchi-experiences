@@ -137,6 +137,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 |---|---|---|---|
 | A publish or price change took up to 10 minutes to show, even on a fresh page load (#177) | Lists, sitemaps and occasion pages are cached for speed (10 and 5 minutes) | Every back office write clears those caches (`clearPublicCaches`); only direct database edits still wait | Local check: unpublish, then the list at once |
 | A weekends-only stay showed as free from Saturday to Monday on the Stays door (#205) | `GET /api/stays` checked availability on the arrival date only | Every night of the stay is checked; the worst night wins | Smoke test (the test chalet is free Saturday for 1 night, not for 2) |
+| The studio (sleeps one) said "Full on Sat 12 Dec. Try other dates." to a couple on the Stays door (#210) | Too small and fully booked were one state: the quote engine needs two of a one-unit stay, so it's full on every date | `GET /api/stays` says `tooSmall` when all a stay's rooms together sleep fewer than the group, and the card says "Sleeps one, so it can't take 2 of you." | Smoke test (the studio for 2 is too small, F2 isn't); found writing test plan R from the code's outputs |
 | The same schedule rule could be added twice (#178) | No check on existing rules | One rule per weekday for overlapping dates, refused with the reason in the form and by the API | Unit test; smoke test (a repeat gets 409) |
 
 ## Guest pages
