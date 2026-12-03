@@ -49,3 +49,5 @@ No prices: they come from the pricing engine (slice 2). Nothing tenant-owned or 
 - Nuxt UI's variables follow the tokens;
 - text, muted text and button labels pass AA on every theme;
 - every theme font is self-hosted.
+
+**Body font (D54).** Guest pages set body text in the phone's own font (`html[data-mode='guest']` overrides `--font-sans` in `app/assets/css/main.css`); `--theme-font-body` is still produced by `themeSkin()` but guest pages don't use it. Headings use `--theme-font-heading`.

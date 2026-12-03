@@ -44,6 +44,8 @@ What took every page from 69–87 to 90 or more, and what keeps it there:
 | Load-when-needed pieces | `LazyInterestSignup hydrate-on-interaction` (the tap is replayed), `LazyAppUpdate`, `LazyInstallApp`, `LazySaveListSheet` (opens with `immediate` if a heart asked first) | Less work before the page is interactive |
 | Stays door: first row first; other photos on reach | `StaysHome.vue` (`shownStays`), `StayCard.vue` (`primed`) | Nine cards times five photos was most of the door's start-up work |
 | Server-rendered first content | Saved's heading and intro | The largest paint is server-rendered text, not a list drawn later |
+| Phone font for body text (D54) | `app/assets/css/main.css` (`html[data-mode='guest']`), `layers/themes/nuxt.config.ts` | Body fonts were the largest files on an occasion page's first paint; headings keep their font |
+| Fonts from npm, Latin and upright only | `layers/themes/nuxt.config.ts`, `@fontsource/*` in package.json | Every page inlined 226 @font-face rules, now 78; builds need no network, so local checks match CI |
 
 Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the component hydrates (a heart on the Near you row didn't save), so it isn't used where a first tap matters, and a lazily hydrated `CardRail` showed no dots or arrows until touched, so the rail hydrates normally.
 

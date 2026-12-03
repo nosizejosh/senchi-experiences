@@ -372,3 +372,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Josh (3 December): "90 as hard bar. So fix all speed issues and put hard rule in project notes". Each extra language tripled the routes the browser builds at start-up and nothing for guests was translated; Ghanaian languages and French come with #130 as locale files.
 - **Replaces:** D52's floor of 65 with a warning under 90; the three locales and `prefix_except_default` in `nuxt.config.ts`.
 
+## 2026-12-03 — D54: Guest body text uses the phone's own font; headings keep the occasion's
+- **Decision:** On guest pages (`data-mode="guest"`) body text is set in the system font stack (San Francisco on iPhone, Roboto on Android, Segoe UI on Windows); headings keep each occasion's heading font (and Plus Jakarta Sans on the home page and doors). The occasions' `bodyFont` stays in the seed but isn't used on guest pages; Source Sans 3 is no longer loaded, and Inter and Source Serif 4 load only their heading weights. The back office keeps Plus Jakarta Sans throughout. Fonts come from @fontsource npm packages, upright Latin faces only.
+- **Why:** Josh (3 December), choosing between phone font for body, keeping every theme font, or loading fonts after the page: "Phone font for body". Each occasion page downloaded two or three font files (up to about 160 KB) before its first paint; without the body font, occasion pages went from 83–89 to 90–93 on Lighthouse's phone profile.
+- **Replaces:** D36's body font per occasion on guest pages (`--theme-font-body`).
+
