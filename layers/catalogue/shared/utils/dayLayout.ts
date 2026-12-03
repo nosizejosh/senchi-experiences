@@ -20,6 +20,12 @@
  * - A stay ends the first day (check-in from 14:00); then the nights, and the
  *   day you leave: check-out at 11:00 (until lodges give their own) and, with a
  *   return transfer, the drive home that day (#173).
+ * - Days (#201): on a trip with nights a stop can sit on any day, 0 (arrival)
+ *   to `nights` (the day you leave). With two or more nights, or anything
+ *   after the first day, each day shows: days in between start at 09:00
+ *   after breakfast and an empty one is a free day to fill; the day you leave
+ *   starts after check-out, and with a transfer the drive home follows its
+ *   last stop.
  */
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -33,6 +39,8 @@ export interface LayoutStop {
   startTimes?: string[]
   /** 'HH:MM' the guest chose by dragging or nudging (shape it, D40) */
   at?: string
+  /** Which day of a trip with nights: 0 is the arrival day (#201) */
+  day?: number
 }
 
 export type LayoutItem =
@@ -44,9 +52,11 @@ export type LayoutItem =
     clash?: string | null
     /** The time I'd suggest at this place in the day */
     suggested?: string
+    /** The day of the trip it's on (#201) */
+    day: number
   }
   | { type: 'travel', label: string, start: string, minutes: number }
-  | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null }
+  | { type: 'gap', start: string, minutes: number, /** the stop before it */ after: string | null, /** the day it's on */ day: number }
   | { type: 'end', label: string, at: string, /** a warning about the end of the day, e.g. home very late */ note?: string | null }
   /** The night (or nights) at the stay, after check-in (#173) */
   | { type: 'night', label: string, at: string, nights: number }
@@ -62,6 +72,10 @@ const BUFFER = 15
 const CHECK_OUT = 11 * 60
 /** Home in Accra after this is late enough to say so */
 const HOME_LATE = 21 * 60
+/** Days after the first start after breakfast (#201) */
+const AFTER_BREAKFAST = 9 * 60
+/** A free day at the lake runs until about here */
+const FREE_DAY_UNTIL = 18 * 60
 const LUNCH_FROM = 12 * 60
 const LUNCH_LAST_START = 15 * 60 + 30
 const DINNER_FROM = 18 * 60 + 30
@@ -112,53 +126,69 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
   let cursor = transfer ? PICKUP : 9 * 60
 
   if (transfer) {
-    items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(PICKUP), end: null })
+    items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(PICKUP), end: null, day: 0 })
     items.push({ type: 'travel', label: 'About 90 minutes on the Akosombo road', start: toClock(PICKUP), minutes: DRIVE_MINUTES })
     cursor = PICKUP + DRIVE_MINUTES + BUFFER
   }
 
-  let prev: { product: string, label: string, start: number, end: number } | null = null
-  for (const s of daytime) {
-    if (s.kind === 'add_on' || s.kind === 'transfer') {
-      items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(prev?.start ?? cursor), end: null })
-      continue
-    }
-    let earliest = upToHalfHour(cursor)
-    if (s.kind === 'meal') earliest = Math.max(earliest, isDinner(s) ? DINNER_FROM : LUNCH_FROM)
-    const scheduled = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y).find(t => t >= earliest)
-    if (scheduled != null) earliest = scheduled
-    const start = s.at ? toMinutes(s.at) : earliest
-    const minutes = s.durationMinutes ?? (s.kind ? DEFAULT_MINUTES[s.kind] : 120)
-    if (prev && start - prev.end >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(prev.end), minutes: start - prev.end, after: prev.product })
-    items.push({
-      type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(start), end: toClock(start + minutes),
-      pinned: !!s.at,
-      clash: s.at ? clashFor(s, start, cursor, prev, !!transfer) : missedLastStart(s, earliest, scheduled),
-      suggested: toClock(earliest)
-    })
-    prev = { product: s.product, label: s.label, start, end: start + minutes }
-    cursor = Math.max(cursor, start + minutes + BUFFER)
-  }
+  const nights = stay ? Math.max(1, Math.round(opts.nights ?? 1)) : 0
+  const dayOf = (s: LayoutStop) => stay ? Math.min(Math.max(0, Math.floor(s.day ?? 0)), nights) : 0
+  const first = runDay(items, daytime.filter(s => dayOf(s) === 0), cursor, 0, transfer ? `You arrive at about ${toClock(cursor - BUFFER)}` : null)
+  cursor = first.cursor
+  const prev = first.prev
 
   if (stay) {
     const checkIn = Math.max(cursor, 14 * 60)
-    const nights = Math.max(1, Math.round(opts.nights ?? 1))
-    items.push({ type: 'stop', product: stay.product, label: stay.label, kind: 'stay_night', start: toClock(checkIn), end: null })
-    items.push({ type: 'night', label: nights === 1 ? 'The night by the Volta' : `${nights} nights by the Volta`, at: toClock(checkIn), nights })
-    // The day you leave: check out, and the drive home if the transfer is a return one (#173)
-    items.push({ type: 'day', day: nights })
-    if (transfer) {
-      items.push({ type: 'travel', label: `Check out and drive back to ${origin}`, start: toClock(CHECK_OUT), minutes: DRIVE_MINUTES })
-      items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(CHECK_OUT + DRIVE_MINUTES) })
+    items.push({ type: 'stop', product: stay.product, label: stay.label, kind: 'stay_night', start: toClock(checkIn), end: null, day: 0 })
+    const later = daytime.filter(s => dayOf(s) > 0)
+    // One night with nothing on the next day stays compact; two or more show each day, free days included, to fill (#201)
+    if (!later.length && nights < 2) {
+      items.push({ type: 'night', label: nights === 1 ? 'The night by the Volta' : `${nights} nights by the Volta`, at: toClock(checkIn), nights })
+      // The day you leave: check out, and the drive home if the transfer is a return one (#173)
+      items.push({ type: 'day', day: nights })
+      if (transfer) {
+        items.push({ type: 'travel', label: `Check out and drive back to ${origin}`, start: toClock(CHECK_OUT), minutes: DRIVE_MINUTES })
+        items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(CHECK_OUT + DRIVE_MINUTES) })
+      }
+      else items.push({ type: 'end', label: 'Check out', at: toClock(CHECK_OUT) })
+      return items
     }
-    else items.push({ type: 'end', label: 'Check out', at: toClock(CHECK_OUT) })
+    // Day by day (#201): each night, then the next day's stops
+    items.push({ type: 'night', label: 'The night by the Volta', at: toClock(checkIn), nights: 1 })
+    for (let d = 1; d < nights; d++) {
+      items.push({ type: 'day', day: d })
+      const list = daytime.filter(s => dayOf(s) === d)
+      if (list.length) runDay(items, list, AFTER_BREAKFAST, d, null)
+      else items.push({ type: 'gap', start: toClock(AFTER_BREAKFAST), minutes: FREE_DAY_UNTIL - AFTER_BREAKFAST, after: null, day: d })
+      items.push({ type: 'night', label: 'Another night by the Volta', at: toClock(FREE_DAY_UNTIL), nights: 1 })
+    }
+    items.push({ type: 'day', day: nights })
+    const leaving = daytime.filter(s => dayOf(s) === nights)
+    if (!leaving.length) {
+      if (transfer) {
+        items.push({ type: 'travel', label: `Check out and drive back to ${origin}`, start: toClock(CHECK_OUT), minutes: DRIVE_MINUTES })
+        items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(CHECK_OUT + DRIVE_MINUTES) })
+      }
+      else items.push({ type: 'end', label: 'Check out', at: toClock(CHECK_OUT) })
+      return items
+    }
+    items.push({ type: 'travel', label: 'Check out', start: toClock(CHECK_OUT), minutes: 0 })
+    const last = runDay(items, leaving, CHECK_OUT + BUFFER, nights, `You check out at ${toClock(CHECK_OUT)}`)
+    const done = last.cursor - BUFFER
+    if (transfer) {
+      const leave = upToHalfHour(done)
+      items.push({ type: 'travel', label: `Drive back to ${origin}`, start: toClock(leave), minutes: DRIVE_MINUTES })
+      const home = leave + DRIVE_MINUTES
+      items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
+    }
+    else items.push({ type: 'end', label: 'The end of your trip', at: toClock(done) })
     return items
   }
 
   if (transfer) {
     const leave = Math.max(upToHalfHour(cursor - BUFFER), RETURN_NOT_BEFORE)
     const free = leave - (cursor - BUFFER)
-    if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free, after: prev?.product ?? null })
+    if (free >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(cursor - BUFFER), minutes: free, after: prev?.product ?? null, day: 0 })
     items.push({ type: 'travel', label: `Drive back to ${origin}`, start: toClock(leave), minutes: DRIVE_MINUTES })
     const home = leave + DRIVE_MINUTES
     items.push({ type: 'end', label: `Home in ${origin}`, at: toClock(home), note: home > HOME_LATE ? `That gets you home at ${toClock(home)}. I'd start earlier or drop a stop.` : null })
@@ -170,10 +200,43 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
   return items
 }
 
+/**
+ * Lays out one day's stops from `cursor` (the earliest start, buffer included)
+ * into `items`, with free time between them. `before` is what to say when a
+ * guest's time is before the day starts. Returns where the day got to.
+ */
+function runDay(items: LayoutItem[], list: LayoutStop[], start: number, day: number, before: string | null) {
+  let cursor = start
+  let prev: { product: string, label: string, start: number, end: number } | null = null
+  for (const s of list) {
+    if (s.kind === 'add_on' || s.kind === 'transfer') {
+      items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(prev?.start ?? cursor), end: null, day })
+      continue
+    }
+    let earliest = upToHalfHour(cursor)
+    if (s.kind === 'meal') earliest = Math.max(earliest, isDinner(s) ? DINNER_FROM : LUNCH_FROM)
+    const scheduled = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y).find(t => t >= earliest)
+    if (scheduled != null) earliest = scheduled
+    const at = s.at ? toMinutes(s.at) : earliest
+    const minutes = s.durationMinutes ?? (s.kind ? DEFAULT_MINUTES[s.kind] : 120)
+    if (prev && at - prev.end >= GAP_AT_LEAST) items.push({ type: 'gap', start: toClock(prev.end), minutes: at - prev.end, after: prev.product, day })
+    items.push({
+      type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(at), end: toClock(at + minutes),
+      pinned: !!s.at,
+      clash: s.at ? clashFor(s, at, cursor, prev, before) : missedLastStart(s, earliest, scheduled),
+      suggested: toClock(earliest),
+      day
+    })
+    prev = { product: s.product, label: s.label, start: at, end: at + minutes }
+    cursor = Math.max(cursor, at + minutes + BUFFER)
+  }
+  return { cursor, prev }
+}
+
 /** Why a time the guest chose doesn't work; null when it does */
-function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: string, end: number } | null, fromAccra: boolean): string | null {
+function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: string, end: number } | null, before: string | null): string | null {
   if (prev && start < prev.end) return `Starts before ${prev.label.charAt(0).toLowerCase()}${prev.label.slice(1)} ends at ${toClock(prev.end)}`
-  if (!prev && start < cursor - BUFFER) return fromAccra ? `You arrive at about ${toClock(cursor - BUFFER)}` : `The day starts at ${toClock(cursor)}`
+  if (!prev && start < cursor - BUFFER) return before ?? `The day starts at ${toClock(cursor)}`
   if (s.kind === 'meal' && !isDinner(s) && start < LUNCH_FROM) return 'Lunch is served from 12:00'
   if (s.kind === 'meal' && !isDinner(s) && start > LUNCH_LAST_START) return 'Lunch is usually served until 16:00; I\'d check with the kitchen'
   if (s.kind === 'meal' && isDinner(s) && start < DINNER_FROM) return 'Dinner is served from 18:30'
@@ -196,24 +259,26 @@ const STRUCTURAL = (k: StopKind | null) => k === 'transfer' || k === 'stay_night
  * the order by that time and keeps the time as the guest's choice. Other
  * stops keep theirs; unpinned stops after it flow on from it.
  */
-export function moveStop(stops: LayoutStop[], product: string, at: string): LayoutStop[] {
+export function moveStop(stops: LayoutStop[], product: string, at: string, opts: { nights?: number } = {}): LayoutStop[] {
   const moving = stops.find(s => s.product === product)
   if (!moving) return stops
   const starts = new Map<string, number>()
-  for (const i of layoutDay(stops)) if (i.type === 'stop') starts.set(i.product, toMinutes(i.start))
+  for (const i of layoutDay(stops, opts)) if (i.type === 'stop') starts.set(i.product, toMinutes(i.start))
   const t = toMinutes(at)
   const rest = stops.filter(s => s.product !== product)
-  const before = rest.findIndex(s => !STRUCTURAL(s.kind ?? guessKind(s.product, s.label)) && (starts.get(s.product) ?? 0) > t)
+  // Only stops on the same day decide its place (#201)
+  const day = moving.day ?? 0
+  const before = rest.findIndex(s => (s.day ?? 0) === day && !STRUCTURAL(s.kind ?? guessKind(s.product, s.label)) && (starts.get(s.product) ?? 0) > t)
   const moved = { ...moving, at: toClock(t) }
   if (before === -1) return [...rest, moved]
   return [...rest.slice(0, before), moved, ...rest.slice(before)]
 }
 
 /** Earlier or later by half an hour from where the stop is now */
-export function nudgeStop(stops: LayoutStop[], product: string, minutes: number): LayoutStop[] {
-  const item = layoutDay(stops).find(i => i.type === 'stop' && i.product === product)
+export function nudgeStop(stops: LayoutStop[], product: string, minutes: number, opts: { nights?: number } = {}): LayoutStop[] {
+  const item = layoutDay(stops, opts).find(i => i.type === 'stop' && i.product === product)
   if (!item || item.type !== 'stop') return stops
-  return moveStop(stops, product, toClock(Math.min(Math.max(toMinutes(item.start) + minutes, 6 * 60), 22 * 60)))
+  return moveStop(stops, product, toClock(Math.min(Math.max(toMinutes(item.start) + minutes, 6 * 60), 22 * 60)), opts)
 }
 
 /** Put a new stop straight after another (or at the start), at a chosen time if given */
@@ -225,6 +290,14 @@ export function insertStop(stops: LayoutStop[], stop: LayoutStop, after: string 
     return first === -1 ? [...rest, stop] : [...rest.slice(0, first), stop, ...rest.slice(first)]
   }
   return [...rest.slice(0, i + 1), stop, ...rest.slice(i + 1)]
+}
+
+/** Put a stop on another day of the trip (#201): it loses any time the guest set, and joins the end of that day */
+export function moveToDay(stops: LayoutStop[], product: string, day: number): LayoutStop[] {
+  const moving = stops.find(s => s.product === product)
+  if (!moving || (moving.day ?? 0) === day) return stops
+  const { at: _at, ...rest } = moving
+  return [...stops.filter(s => s.product !== product), { ...rest, day }]
 }
 
 /** Upper half-hour of a clock time, for dropping a new stop into a gap */
@@ -248,7 +321,7 @@ export interface StartOption extends StartPreview {
 
 /** What moving a stop to `at` would do: its clash, and a late return */
 export function previewStart(stops: LayoutStop[], product: string, at: string, opts: { nights?: number } = {}): StartPreview {
-  const d = layoutDay(moveStop(stops, product, at), opts)
+  const d = layoutDay(moveStop(stops, product, at, opts), opts)
   const item = d.find(i => i.type === 'stop' && i.product === product)
   const end = d.find(i => i.type === 'end')
   return { clash: item?.type === 'stop' ? item.clash ?? null : null, late: end?.type === 'end' ? end.note ?? null : null }

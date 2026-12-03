@@ -2,9 +2,10 @@
 /**
  * The Stays door (#196): "When are you coming?" with tap answers (no form),
  * nights and who, then the published stays priced for that by the quote
- * engine (GET /api/stays), each with what's open on the first day. Keep any
- * of those and Make it a trip opens the planner on "A stay by the Volta"
- * with the stay and the kept stops. Nothing is held or booked here.
+ * engine (GET /api/stays), each with what's open on each day of the stay
+ * (#201). Keep any of those, on the day you want, and Make it a trip opens
+ * the planner on "A stay by the Volta" with the stay and the kept stops on
+ * their days. Nothing is held or booked here.
  */
 import type { WhenChoice } from '../../shared/utils/stayDates'
 
@@ -27,8 +28,8 @@ interface Fit {
   kind: string
   partnerName: string
   photo: Photo | null
-  startTimes: string[]
-  availability: 'open' | 'on_request'
+  /** Each day of the stay it's open, 0 (arrival) to nights (the day you leave), #201 */
+  days: Array<{ day: number, date: string, startTimes: string[], availability: 'open' | 'on_request' }>
 }
 interface StaysReply { date: string, nights: number, guests: number, stays: StayResult[], fits: Fit[] }
 
@@ -71,18 +72,40 @@ watch([arrival, nights, guests], () => {
 onMounted(load)
 
 const range = computed(() => stayRange(arrival.value, nights.value))
-const firstDay = computed(() => new Date(`${arrival.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }))
+const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+const firstDay = computed(() => weekdayOf(arrival.value))
 const about = useApproxPrice()
 
-/* What the guest keeps for the first day, shared by every stay card */
-const kept = ref<string[]>([])
-const toggle = (slug: string) => { kept.value = kept.value.includes(slug) ? kept.value.filter(s => s !== slug) : [...kept.value, slug] }
-watch(() => data.value?.fits.map(f => f.slug).join(), () => { kept.value = kept.value.filter(s => data.value?.fits.some(f => f.slug === s)) })
-const fitLabel = (f: Fit) => f.startTimes.length ? `${f.name}, ${f.startTimes[0]}` : f.name
+/* What the guest keeps, and on which day (#201): slug → day, shared by every stay card */
+const kept = ref<Record<string, number>>({})
+const keptCount = computed(() => Object.keys(kept.value).length)
+const isKept = (slug: string, day: number) => kept.value[slug] === day
+function toggle(slug: string, day: number) {
+  const next = { ...kept.value }
+  // One day each: keeping it on another day moves it there
+  if (next[slug] === day) delete next[slug]
+  else next[slug] = day
+  kept.value = next
+}
+// Drop what's no longer open on its day after a change of dates
+watch(() => data.value, (d) => {
+  if (!d) return
+  kept.value = Object.fromEntries(Object.entries(kept.value).filter(([slug, day]) => d.fits.some(f => f.slug === slug && f.days.some(x => x.day === day))))
+})
+/** The days of the stay with something open, each with what's open */
+const fitDays = computed(() => {
+  const d = data.value
+  if (!d) return []
+  return Array.from({ length: d.nights + 1 }, (_, day) => ({
+    day,
+    label: day === d.nights ? `${weekdayOf(addDays(d.date, day))}, the day you leave` : weekdayOf(addDays(d.date, day)),
+    fits: d.fits.flatMap(f => f.days.filter(x => x.day === day).map(x => ({ slug: f.slug, label: x.startTimes.length ? `${f.name}, ${x.startTimes[0]}` : f.name })))
+  })).filter(g => g.fits.length)
+})
 
 const tripLink = (stay: StayResult) => ({
   path: `/plan/${TRIP_THEME}`,
-  query: { stay: stay.slug, ...(kept.value.length ? { with: kept.value.join(',') } : {}), date: arrival.value, nights: String(nights.value), guests: String(guests.value) }
+  query: { stay: stay.slug, ...(keptCount.value ? { with: Object.entries(kept.value).map(([slug, day]) => day ? `${slug}@${day}` : slug).join(',') } : {}), date: arrival.value, nights: String(nights.value), guests: String(guests.value) }
 })
 const priceText = (s: StayResult) => s.amountPesewas != null
   ? `${formatCedis(s.amountPesewas)} for ${nights.value === 1 ? '1 night' : `${nights.value} nights`}, ${guests.value === 1 ? 'just you' : `${guests.value} of you`}`
@@ -148,7 +171,7 @@ const unavailable = (s: StayResult) => s.availability === 'closed' || s.availabi
         </div>
         <template v-else>
           <p class="mt-1 text-sm text-ds-ink-muted">
-            Each stay shows what's open on {{ firstDay }}. Keep what you like, then make it a trip.
+            Each stay shows what's open each day you're here. Keep what you like, then make it a trip.
           </p>
           <ul class="mt-4 grid gap-4 sm:grid-cols-2">
             <li v-for="s in data.stays" :key="s.slug" class="stay" :class="{ 'is-off': unavailable(s) }">
@@ -166,22 +189,24 @@ const unavailable = (s: StayResult) => s.availability === 'closed' || s.availabi
                 <p v-else class="mt-2 text-[0.9375rem] font-bold">
                   {{ priceText(s) }}<span v-if="about(s.amountPesewas)" class="font-normal text-ds-ink-muted"> ({{ about(s.amountPesewas) }})</span>
                 </p>
-                <template v-if="!unavailable(s) && data.fits.length">
-                  <p class="mt-4 text-sm font-bold">Open on {{ firstDay }}</p>
-                  <ul class="mt-2 flex flex-wrap gap-2">
-                    <li v-for="f in data.fits" :key="f.slug">
-                      <button type="button" class="fit" :aria-pressed="kept.includes(f.slug)" @click="toggle(f.slug)">
-                        <span class="fit-mark" aria-hidden="true">
-                          <svg v-if="kept.includes(f.slug)" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                          <svg v-else width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
-                        </span>
-                        {{ fitLabel(f) }}
-                      </button>
-                    </li>
-                  </ul>
+                <template v-if="!unavailable(s)">
+                  <div v-for="g in fitDays" :key="g.day" class="mt-4">
+                    <p class="text-sm font-bold">Open on {{ g.label }}</p>
+                    <ul class="mt-2 flex flex-wrap gap-2">
+                      <li v-for="f in g.fits" :key="f.slug">
+                        <button type="button" class="fit" :aria-pressed="isKept(f.slug, g.day)" @click="toggle(f.slug, g.day)">
+                          <span class="fit-mark" aria-hidden="true">
+                            <svg v-if="isKept(f.slug, g.day)" width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                            <svg v-else width="12" height="12" viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+                          </span>
+                          {{ f.label }}
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
                 </template>
                 <NuxtLink v-if="!unavailable(s)" :to="tripLink(s)" class="trip">
-                  Make it a trip<template v-if="kept.length"> with {{ kept.length === 1 ? '1 thing' : `${kept.length} things` }}</template>
+                  Make it a trip<template v-if="keptCount"> with {{ keptCount === 1 ? '1 thing' : `${keptCount} things` }}</template>
                 </NuxtLink>
               </div>
             </li>

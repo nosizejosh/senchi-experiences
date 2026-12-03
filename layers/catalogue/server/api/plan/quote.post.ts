@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { policyPreset, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -9,7 +9,10 @@ import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../../s
  * POST /api/plan/quote — public (#111, D39). Prices an occasion's day for a
  * group on a date: { theme, date, guests, nights?, stops? }. `stops` is the
  * guest's own day (shape it, D40): product slugs in order, each one either
- * on the occasion's day or a published product; anything else is refused. Everything that sets an
+ * on the occasion's day or a published product; anything else is refused.
+ * On a trip with nights, a stop may be { product, day }: day 0 is the
+ * arrival day, `nights` the day you leave, and each stop is checked on its
+ * own day's date (#201). Everything that sets an
  * amount (prices, seats, schedules, the deposit) is read from the database;
  * the request only says which occasion, when and how many. Published
  * products only: a draft or placeholder stop is "to confirm" with no price,
@@ -21,8 +24,12 @@ const body = z.object({
   date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
   guests: z.number().int().min(1).max(200),
   nights: z.number().int().min(1).max(30).optional(),
-  stops: z.array(z.string().regex(/^[a-z0-9-]{2,80}$/)).min(1).max(12)
-    .refine(a => new Set(a).size === a.length, 'each stop once').optional()
+  // A slug, or { product, day } for a stop on another day of a trip with nights (#201)
+  stops: z.array(z.union([
+    z.string().regex(/^[a-z0-9-]{2,80}$/),
+    z.object({ product: z.string().regex(/^[a-z0-9-]{2,80}$/), day: z.number().int().min(0).max(30) })
+  ])).min(1).max(12)
+    .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional()
 })
 
 const DAY_MS = 86_400_000
@@ -52,7 +59,12 @@ export default defineEventHandler(async (event) => {
 
   const bundle = t.defaultBundle ?? []
   const fromBundle = new Map(bundle.map(i => [i.product, i]))
-  const wanted = input.stops ?? bundle.map(i => i.product)
+  const asked = (input.stops ?? bundle.map(i => i.product)).map(x => typeof x === 'string' ? { product: x, day: 0 } : x)
+  const wanted = asked.map(x => x.product)
+  const dayOf = new Map(asked.map(x => [x.product, x.day]))
+  // Days run from the arrival day (0) to the day you leave; without nights, everything is on day 0
+  const lastDay = input.nights ?? 0
+  const lastDate = new Date(Date.parse(`${input.date}T00:00:00Z`) + lastDay * DAY_MS).toISOString().slice(0, 10)
   const slugs = [...new Set([...bundle.map(i => i.product), ...wanted])]
   const rows = slugs.length
     ? await db.select({
@@ -73,7 +85,7 @@ export default defineEventHandler(async (event) => {
   const [rules, exceptions] = ids.length
     ? await Promise.all([
         db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
-        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), eq(scheduleException.onDate, input.date)))
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, input.date), lte(scheduleException.onDate, lastDate)))
       ])
     : [[], []]
 
@@ -86,7 +98,7 @@ export default defineEventHandler(async (event) => {
     const item = fromBundle.get(slug)
     const p = bySlug.get(slug)
     if (!p) {
-      return { product: slug, label: item!.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [] }
+      return { product: slug, label: item!.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [], day: Math.min(dayOf.get(slug) ?? 0, lastDay) }
     }
     return {
       product: slug,
@@ -97,7 +109,8 @@ export default defineEventHandler(async (event) => {
       maxGuests: p.maxGuests,
       bookingMode: item?.booking ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
-      exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
+      exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
+      day: Math.min(dayOf.get(slug) ?? 0, lastDay)
     }
   })
 

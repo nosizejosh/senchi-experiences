@@ -17,6 +17,7 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 ```
 
 - **`availability`:** one of `open`, `closed`, `full` or `on_request`. `bookable` is false if any stop is closed or full.
+- **Days (#201):** on a trip with `nights`, a stop in `stops` may be `{ "product": "dodi-island-cruise", "day": 1 }`: day 0 is the arrival date, `nights` the day you leave (larger days are kept to the last day; without `nights` every stop is on day 0). Each line carries its `day` and `date`, and availability is checked on that date. A stay (`night` basis) is checked on every night from its day, rooms counted per night against each night's capacity, and the worst night wins. Exceptions are loaded for the whole trip.
 - **Totals:** `totalPesewas`, `perPersonPesewas` and `depositPesewas` are null until every stop is priced. `pricedTotalPesewas` is the sum of the priced stops so far.
 - **What it never carries:** net rates, markups, partner contacts or any guest data. The response is `no-store`.
 

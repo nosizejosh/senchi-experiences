@@ -45,7 +45,7 @@ interface Option {
   photo?: { src: string, alt: string, credit?: string } | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
-type PlanStop = { product: string, label: string, at?: string }
+type PlanStop = { product: string, label: string, at?: string, /** day of a trip with nights, 0 = arrival (#201) */ day?: number }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -76,6 +76,8 @@ const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
 const longDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
+/** The long date of a day of the trip, e.g. "Sunday 13 December" (#201) */
+const longDateOf = (days: number) => new Date(Date.parse(`${date.value}T00:00:00Z`) + days * 86_400_000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 /** The date `days` after the first day, e.g. the day you leave (#173) */
 const dateAfter = (days: number) => {
   const d = new Date(`${date.value}T00:00:00Z`)
@@ -84,7 +86,11 @@ const dateAfter = (days: number) => {
 }
 /** Nights at the stay (#173): the occasion's own number to start, 1 to 14 */
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
-const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
+const setNights = (n: number) => {
+  nights.value = Math.min(Math.max(n, 1), 14)
+  // A stop on a day the trip no longer has moves to the day you leave (#201)
+  if (stops.value.some(s => (s.day ?? 0) > nights.value)) stops.value = stops.value.map(s => (s.day ?? 0) > nights.value ? { ...s, day: nights.value } : s)
+}
 /** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
 const wishes = ref<Array<{ at: string, text: string }>>([])
 
@@ -113,7 +119,7 @@ const store = usePlanStore()
 const saved = ref(false)
 const ready = ref(false)
 /*
- * Arriving from the Stays door (#196): ?stay=<slug>&with=<a,b>&date=&nights=&guests=
+ * Arriving from the Stays door (#196): ?stay=<slug>&with=<a,b@1>&date=&nights=&guests=
  * starts a fresh trip with that stay and the kept stops, then clears the address so
  * a reload keeps the guest's own changes. Unknown or unpublished slugs are dropped
  * by the quote engine (#168); amounts still come only from it.
@@ -123,10 +129,15 @@ async function fromStaysDoor(): Promise<boolean> {
   const q = route.query
   const stay = typeof q.stay === 'string' && SLUG.test(q.stay) ? q.stay : null
   if (!stay) return false
-  const extra = (typeof q.with === 'string' ? q.with.split(',') : []).filter(x => SLUG.test(x) && x !== stay).slice(0, 10)
+  // Each kept stop as slug or slug@day (#201)
+  const extra = (typeof q.with === 'string' ? q.with.split(',') : []).map((x) => {
+    const [product, d] = x.split('@')
+    return { product: product ?? '', day: d && /^\d{1,2}$/.test(d) ? Number(d) : 0 }
+  }).filter(x => SLUG.test(x.product) && x.product !== stay).slice(0, 10)
   const list = options.value?.length ? options.value : await $fetch<Option[]>('/api/experiences').catch(() => [] as Option[])
   const label = (slugOf: string) => list.find(o => o.slug === slugOf)?.name ?? t.value.bundle.find(b => b.product === slugOf)?.label ?? null
-  const next = [...new Set([...extra, stay])].map(x => ({ product: x, label: label(x) })).filter((x): x is PlanStop => !!x.label)
+  const unique = [...new Map([...extra, { product: stay, day: 0 }].map(x => [x.product, x])).values()]
+  const next = unique.map(x => ({ product: x.product, label: label(x.product), ...(x.day ? { day: x.day } : {}) })).filter((x): x is PlanStop => !!x.label)
   if (!next.some(x => x.product === stay)) return false
   stops.value = next
   if (typeof q.date === 'string' && isIsoDate(q.date) && q.date > todayIso() && q.date <= latestIso()) date.value = q.date
@@ -134,7 +145,8 @@ async function fromStaysDoor(): Promise<boolean> {
   if (typeof q.nights === 'string' && /^\d{1,2}$/.test(q.nights)) setNights(Number(q.nights))
   const stayLabel = next.find(x => x.product === stay)!.label
   const others = next.filter(x => x.product !== stay).map(x => lc(x.label))
-  reply.value = `Here's your trip: ${lc(stayLabel)}${others.length ? `, plus ${others.join(' and ')}` : ''}. Shape it however you like.`
+  const plus = others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0]
+  reply.value = `Here's your trip: ${lc(stayLabel)}${plus ? `, plus ${plus}` : ''}. Shape it however you like.`
   await navigateTo({ path: route.path }, { replace: true })
   return true
 }
@@ -145,7 +157,7 @@ onMounted(async () => {
     date.value = p.date
     setGuests(p.guests)
     const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
-    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}) }))
+    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}) }))
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
   }
@@ -172,7 +184,8 @@ async function requote() {
   quoteError.value = null
   try {
     const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
-    if (shaped.value) body.stops = stops.value.map(s => s.product)
+    // Stops on later days of a trip say which day (#201)
+    if (shaped.value) body.stops = stops.value.map(s => hasStay.value && s.day ? { product: s.product, day: s.day } : s.product)
     if (hasStay.value) body.nights = nights.value
     quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
@@ -222,7 +235,8 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   kind: infoFor(s.product).kind,
   durationMinutes: infoFor(s.product).durationMinutes,
   startTimes: lineFor(s.product)?.startTimes,
-  at: s.at
+  at: s.at,
+  day: s.day
 })))
 const day = computed(() => layoutDay(layoutStops.value, { nights: nights.value }))
 /** A stay makes it a trip, with nights and a day you leave (#173, #174) */
@@ -232,7 +246,7 @@ type GapItem = Extract<LayoutItem, { type: 'gap' }>
 const fixed = (k: StopKind | null) => k === 'transfer' || k === 'stay_night'
 const kindOf = (s: { product: string, label: string, kind: StopKind | null }) => s.kind ?? guessKind(s.product, s.label)
 /** Keep the guest's choices (at) when the layout reorders */
-const withTimes = (next: LayoutStop[]): PlanStop[] => next.map(s => ({ product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}) }))
+const withTimes = (next: LayoutStop[]): PlanStop[] => next.map(s => ({ product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}), ...(s.day ? { day: s.day } : {}) }))
 
 const priced = computed(() => quote.value?.lines.filter(l => l.amountPesewas != null).length ?? 0)
 const toConfirm = computed(() => (quote.value?.lines.length ?? 0) - priced.value)
@@ -282,21 +296,39 @@ const swaps = computed(() => {
   const k = family(kindOf(s))
   return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
 })
-/** What fits a gap: its length, and its hour (no dinner at 16:00, #160): tried in the layout first, kept only without a clash */
+/**
+ * What fits a gap: its length, and its hour (no dinner at 16:00, #160). Each
+ * option is tried where it would naturally go after the stop before the gap,
+ * 15 minutes on as between any two stops, a lunch from 12:00 (#201). It isn't
+ * pinned, so once the quote brings its schedule it moves to its own start
+ * time. It's offered only if it lands inside the gap without a clash.
+ */
+const tryStop = (g: GapItem, o: Option, at?: string) => {
+  const stop: LayoutStop = { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, day: g.day, ...(at ? { at } : {}) }
+  const next = insertStop(layoutStops.value, stop, g.after)
+  const added = layoutDay(next, { nights: nights.value }).find((i): i is StopItem => i.type === 'stop' && i.product === o.slug) ?? null
+  return { next, added }
+}
+const trialIn = (g: GapItem, o: Option) => tryStop(g, o)
+const fitsGap = (g: GapItem, added: StopItem | null) => {
+  if (!added || added.clash || added.day !== g.day) return false
+  // An extra goes with the stop before it; a free day has none
+  if (added.kind === 'add_on') return !!g.after
+  const from = toMinutes(g.start)
+  return toMinutes(added.start) >= from && toMinutes(added.end ?? added.start) <= from + g.minutes
+}
 const fillers = computed(() => {
   const g = pickedGap.value
   if (!g) return []
   return (options.value ?? []).filter((o) => {
     if (inPlan.value.has(o.slug) || fixed(o.kind) || (o.durationMinutes != null && o.durationMinutes > g.minutes)) return false
-    const trial = layoutDay(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, ...(o.kind === 'add_on' ? {} : { at: roundUpClock(g.start) }) }, g.after))
-    const added = trial.find((i): i is StopItem => i.type === 'stop' && i.product === o.slug)
-    return !!added && !added.clash
+    return fitsGap(g, trialIn(g, o).added)
   }).slice(0, 6)
 })
 const tip = computed(() => {
   const s = pickedStop.value
   if (!s) return null
-  if (unavailable(s.product)) return `${unavailableWhy(s.product)}, so I can't book it then. Change the day, swap it, or remove it.`
+  if (unavailable(s.product)) return `${unavailableWhy(s.product)}, so I can't book it then. ${hasStay.value ? 'Put it on another day' : 'Change the day'}, swap it, or remove it.`
   if (s.clash) return s.clash
   if (fixed(kindOf(s))) return kindOf(s) === 'transfer' ? 'Your driver collects you in Accra and brings you home. Times move with your day.' : 'Check-in is from 14:00.'
   if (s.pinned && s.suggested !== s.start) return `You chose ${s.start}. I'd suggest ${s.suggested} here.`
@@ -312,7 +344,7 @@ function setTime(product: string, at: string) {
   const o = timeOptions.value.find(x => x.at === at)
   if (o?.current) return
   // My suggested time unpins the stop, so it keeps flowing with the day
-  const next = o?.suggested ? stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s) : withTimes(moveStop(layoutStops.value, product, at))
+  const next = o?.suggested ? stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s) : withTimes(moveStop(layoutStops.value, product, at, { nights: nights.value }))
   const heads = o?.clash ?? o?.late
   shape(next, `Moved ${lc(labelOf(product))} to ${at}.${heads ? ` Heads up: ${heads}` : ''}`)
 }
@@ -328,24 +360,32 @@ function swap(product: string, o: Option) {
   closeSheet()
 }
 function fill(g: GapItem, o: Option) {
-  // An extra (a cake, a set-up) goes with the stop before the gap; anything else starts in the gap
+  // An extra (a cake, a set-up) goes with the stop before the gap; anything else where it fits in the gap, flowing with the day
   const extra = o.kind === 'add_on'
-  const at = roundUpClock(g.start)
-  shape(withTimes(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, ...(extra ? {} : { at }) }, g.after)),
-    extra && g.after ? `Added ${lc(o.name)} to your ${lc(labelOf(g.after))}.` : `Added ${lc(o.name)} at ${at}.`)
+  const trial = trialIn(g, o)
+  // No time in the reply: a stop with a schedule moves to its own start once priced; the card shows it
+  shape(withTimes(trial.next),
+    extra && g.after ? `Added ${lc(o.name)} to your ${lc(labelOf(g.after))}.` : g.after ? `Added ${lc(o.name)} after ${lc(labelOf(g.after))}.` : `Added ${lc(o.name)} to ${dateAfter(g.day)}.`)
   closeSheet()
 }
 const labelOf = (product: string) => stops.value.find(s => s.product === product)?.label ?? 'that stop'
+/** Put a stop on another day of the trip (#201) */
+function setDay(product: string, d: number) {
+  const now = stops.value.find(s => s.product === product)
+  if (!now || (now.day ?? 0) === d) return
+  shape(withTimes(moveToDay(layoutStops.value, product, d)), `Moved ${lc(labelOf(product))} to ${dateAfter(d)}${d === nights.value ? ', the day you leave' : ''}.`)
+  closeSheet()
+}
 
 /* A stop closed or full on the chosen date is locked (#176): no new time fixes it,
    so the guest changes the day, swaps it or removes it; it will also block booking */
 const unavailable = (product: string) => ['closed', 'full'].includes(lineFor(product)?.availability ?? '')
-const unavailableWhy = (product: string) => `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDate.value}`
+const unavailableWhy = (product: string) => `${lineFor(product)?.availability === 'full' ? 'Full' : 'Closed'} on ${longDateOf(lineFor(product)?.day ?? 0)}`
 /** A stop whose time the guest can change: not transport, a night, an extra, or locked */
 const movable = (item: StopItem) => !fixed(kindOf(item)) && item.kind !== 'add_on' && !unavailable(item.product)
 function lockedReply(product: string): boolean {
   if (!unavailable(product)) return false
-  reply.value = `${labelOf(product)} is ${lc(unavailableWhy(product))}, so a new time won't help. Change the day, swap it or remove it.`
+  reply.value = `${labelOf(product)} is ${lc(unavailableWhy(product))}, so a new time won't help. ${hasStay.value ? 'Put it on another day' : 'Change the day'}, swap it or remove it.`
   return true
 }
 
@@ -444,7 +484,7 @@ function drop() {
   const to = dragTo.value
   drag.value = null
   if (!d || !to || to === toClock(d.from) || lockedReply(d.product)) return
-  shape(withTimes(moveStop(layoutStops.value, d.product, to)), `Moved ${lc(labelOf(d.product))} to ${to}.`)
+  shape(withTimes(moveStop(layoutStops.value, d.product, to, { nights: nights.value })), `Moved ${lc(labelOf(d.product))} to ${to}.`)
 }
 
 /* Talk or type a change */
@@ -458,7 +498,7 @@ function applyChange(text: string) {
   }
   else if (stopChange && 'move' in stopChange && !lockedReply(stopChange.move)) {
     const label = labelOf(stopChange.move)
-    shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at)), `Moved ${lc(label)} to ${stopChange.at}.`)
+    shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, { nights: nights.value })), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
   const change = parsePlanChange(text, todayIso())
   if (change.guests) {
@@ -569,7 +609,8 @@ useHead({ titleTemplate: null })
                 <div v-if="unavailable(item.product)" class="locked">
                   <p class="font-semibold text-ds-danger">{{ unavailableWhy(item.product) }}. I can't book it that day.</p>
                   <p class="mt-2 flex flex-wrap gap-2">
-                    <button type="button" class="chip is-main" @click="openPicker">Change the day</button>
+                    <button v-if="hasStay && !fixed(kindOf(item))" type="button" class="chip is-main" @click="openStop(item)">Another day</button>
+                    <button v-else type="button" class="chip is-main" @click="openPicker">Change the day</button>
                     <button type="button" class="chip" @click="remove(item.product)">Remove it</button>
                   </p>
                 </div>
@@ -592,7 +633,7 @@ useHead({ titleTemplate: null })
               </div>
             </template>
             <p v-else-if="item.type === 'travel'" class="travel">{{ item.label }}</p>
-            <p v-else-if="item.type === 'day'" class="day-head">{{ dateAfter(item.day) }}<span class="font-semibold text-theme-muted">, the day you leave</span></p>
+            <p v-else-if="item.type === 'day'" class="day-head">{{ dateAfter(item.day) }}<span v-if="item.day === nights" class="font-semibold text-theme-muted">, the day you leave</span></p>
             <template v-else-if="item.type === 'night'">
               <span class="node is-night" aria-hidden="true" />
               <p class="end">{{ item.label }}<span v-if="item.nights > 1" class="block text-sm font-normal text-theme-muted">{{ dateAfter(0) }} to {{ dateAfter(item.nights) }}</span></p>
@@ -663,8 +704,18 @@ useHead({ titleTemplate: null })
           <p v-if="optionFor(pickedStop.product)?.included?.length"><span class="font-bold">Included:</span> {{ optionFor(pickedStop.product)!.included!.join(', ') }}</p>
           <p v-if="optionFor(pickedStop.product)?.excluded?.length" class="text-theme-muted"><span class="font-bold">Not included:</span> {{ optionFor(pickedStop.product)!.excluded!.join(', ') }}</p>
         </div>
+        <!-- Which day of the trip (#201): any stop but the transfer and the stay -->
+        <div v-if="hasStay && !fixed(kindOf(pickedStop))" class="mt-4">
+          <p class="text-sm font-bold">Which day</p>
+          <div class="time-row" role="group" aria-label="Which day">
+            <button v-for="d in nights + 1" :key="d" type="button" class="time-chip" :aria-pressed="pickedStop.day === d - 1" @click="setDay(pickedStop.product, d - 1)">
+              <span>{{ dateAfter(d - 1) }}</span>
+              <span v-if="d - 1 === nights" class="time-tag">you leave</span>
+            </button>
+          </div>
+        </div>
         <div v-if="unavailable(pickedStop.product)" class="mt-4 flex flex-wrap gap-2">
-          <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">Change the day</button>
+          <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">{{ hasStay ? 'Change the dates' : 'Change the day' }}</button>
         </div>
         <div v-else-if="!fixed(kindOf(pickedStop)) && pickedStop.kind !== 'add_on'" class="mt-4 flex flex-wrap gap-2">
           <div class="w-full">

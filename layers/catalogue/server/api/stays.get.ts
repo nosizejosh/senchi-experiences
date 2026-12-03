@@ -9,7 +9,7 @@ import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shar
  * GET /api/stays?date=&nights=&guests= — public (#196, the Stays door).
  * Published stays for a first night, each priced for the nights and group by
  * the quote engine (D39), and the published experiences, meals and day passes
- * open on that first day ("fits your first day"). A stay is only free when
+ * open on each day of the stay, from arrival to the day you leave (#201). A stay is only free when
  * every one of its nights is (the worst night wins). Everything that sets an
  * amount comes from the database; no rates, markups, contacts or guest data.
  * Nothing is held. Rate-limited like the quote.
@@ -35,9 +35,8 @@ export default defineEventHandler(async (event) => {
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
   if (date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
 
-  // Every night of the stay must be open, not just the first (a weekends-only chalet isn't free Sat to Mon)
-  const nightsOf = Array.from({ length: nights }, (_, i) => new Date(Date.parse(`${date}T00:00:00Z`) + i * DAY_MS).toISOString().slice(0, 10))
-  const lastNight = nightsOf.at(-1)!
+  // From the arrival day to the day you leave: stays are checked on every night, the rest on every day (#201)
+  const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)
   const db = getAdminDB()
   const rows = await db.select({
     id: product.id,
@@ -63,7 +62,7 @@ export default defineEventHandler(async (event) => {
   const [rules, exceptions] = ids.length
     ? await Promise.all([
         db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
-        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, lastNight)))
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
       ])
     : [[], []]
 
@@ -78,19 +77,8 @@ export default defineEventHandler(async (event) => {
     rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
-  // One quote per product: the engine works out units, the amount and availability on the first day
-  const RANK = { open: 0, on_request: 1, full: 2, closed: 3 } as const
-  const quoted = chosen.map((p) => {
-    const line = quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]!
-    if (p.kind !== 'stay_night') return { p, line }
-    // A stay takes the worst night: closed or full on any night means not free for these dates
-    let availability = line.availability
-    for (const night of nightsOf.slice(1)) {
-      const a = quoteDay([stopOf(p)], { date: night, guests, nights: 1, depositPercent: 100 }).lines[0]!.availability
-      if (RANK[a] > RANK[availability]) availability = a
-    }
-    return { p, line: { ...line, availability } }
-  })
+  // One quote per product: units, amount, and availability (a stay on every night, #201)
+  const quoted = chosen.map(p => ({ p, line: quoteDay([stopOf(p)], { date, guests, nights, depositPercent: 100 }).lines[0]! }))
 
   setHeader(event, 'cache-control', 'no-store')
   return {
@@ -109,14 +97,19 @@ export default defineEventHandler(async (event) => {
       note: line.note,
       availability: line.availability
     })),
-    fits: quoted.filter(q => FITS.includes(q.p.kind) && (q.line.availability === 'open' || q.line.availability === 'on_request')).map(({ p, line }) => ({
+    // What's open on each day of the stay, 0 (arrival) to `nights` (the day you leave)
+    fits: quoted.filter(q => FITS.includes(q.p.kind)).map(({ p }) => {
+      const days = Array.from({ length: nights + 1 }, (_, d) => quoteDay([{ ...stopOf(p), day: d }], { date, guests, nights, depositPercent: 100 }).lines[0]!)
+        .filter(l => l.availability === 'open' || l.availability === 'on_request')
+      return { p, days }
+    }).filter(f => f.days.length).map(({ p, days }) => ({
       slug: p.slug,
       name: p.name,
       kind: p.kind,
       partnerName: p.partnerName,
       photo: p.photos?.[0] ?? null,
-      startTimes: line.startTimes,
-      availability: line.availability
+      // Each day it's open, with its start times that day
+      days: days.map(l => ({ day: l.day, date: l.date, startTimes: l.startTimes, availability: l.availability }))
     }))
   }
 })

@@ -14,6 +14,10 @@
  *   room size.
  * A stop without a guest price is "to confirm" too, and the total is only
  * complete when every stop is priced.
+ *
+ * Days (#201): a trip with nights has days 0 (arrival) to `nights` (the day
+ * you leave). Each stop is checked on its own day's date; a stay is checked
+ * on every night it covers, and the worst night wins.
  */
 
 export type PriceBasis = 'per_person' | 'group' | 'car' | 'night'
@@ -44,6 +48,8 @@ export interface QuoteStop {
   bookingMode: string | null
   rules: QuoteRule[]
   exceptions: QuoteException[]
+  /** Which day of the trip: 0 is the arrival day (the default) */
+  day?: number
 }
 
 export interface QuoteInput {
@@ -65,6 +71,9 @@ export interface QuoteLine {
   availability: StopAvailability
   startTimes: string[]
   note: string | null
+  /** The day of the trip and its date, YYYY-MM-DD (#201) */
+  day: number
+  date: string
 }
 
 export interface Quote {
@@ -86,6 +95,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 export const isIsoDate = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s
 /** 0 = Sunday … 6 = Saturday; Ghana has no daylight saving, so the UTC weekday of the date is its local weekday */
 export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
+
+const DAY_MS = 86_400_000
+/** The date `n` days after `date` */
+export const addDaysIso = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10)
+const WORST: Record<StopAvailability, number> = { open: 0, on_request: 1, full: 2, closed: 3 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -133,7 +147,19 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const lines: QuoteLine[] = stops.map((stop) => {
     const u = units(stop, guests, nights)
     const needed = stop.priceBasis === 'per_person' ? (u.units ?? guests) : (u.units ?? 1)
-    const a = availability(stop, input.date, needed)
+    // Its own day, kept inside the trip; a stay covers every night from its day (#201)
+    const day = Math.min(Math.max(0, Math.floor(stop.day ?? 0)), nights)
+    const date = addDaysIso(input.date, day)
+    let a = availability(stop, date, needed)
+    if (stop.priceBasis === 'night') {
+      // Rooms are counted per night against each night's capacity, not rooms × nights
+      const rooms = units(stop, guests, 1).units ?? 1
+      a = availability(stop, date, rooms)
+      for (let n = 1; n < nights - day; n++) {
+        const each = availability(stop, addDaysIso(date, n), rooms)
+        if (WORST[each.availability] > WORST[a.availability]) a = { ...each, startTimes: a.startTimes }
+      }
+    }
     const unitPrice = stop.guestPricePesewas
     const amount = unitPrice != null && u.units != null ? unitPrice * u.units : null
     const note = !stop.priceBasis ? 'Not open for booking yet' : unitPrice == null ? 'Price to confirm with the partner' : u.note
@@ -146,7 +172,9 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
       amountPesewas: amount,
       availability: stop.bookingMode === 'on_request' && a.availability === 'open' ? 'on_request' : a.availability,
       startTimes: a.startTimes,
-      note
+      note,
+      day,
+      date
     }
   })
   const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
