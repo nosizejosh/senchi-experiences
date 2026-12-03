@@ -44,6 +44,8 @@ interface Option {
   included?: string[]
   excluded?: string[]
   photo?: { src: string, alt: string, credit?: string } | null
+  /** Every photo, for the stop sheet's gallery (#228) */
+  photos?: Array<{ src: string, alt: string, credit?: string }>
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 type PlanStop = {
@@ -246,6 +248,11 @@ const bundleStop = (product: string) => t.value.bundle.find(s => s.product === p
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
 const about = useApproxPrice()
 const photoFor = (product: string) => optionFor(product)?.photo ?? null
+/** All the stop's photos for its sheet (#228), the cover alone when that's all there is */
+const photosFor = (product: string) => {
+  const o = optionFor(product)
+  return o?.photos?.length ? o.photos : o?.photo ? [o.photo] : []
+}
 const infoFor = (product: string) => {
   const b = bundleStop(product)
   const o = optionFor(product)
@@ -847,7 +854,7 @@ useHead({ titleTemplate: null })
     <!-- One stop, or free time: move, swap, remove, add -->
     <dialog ref="sheet" class="sheet" aria-labelledby="sheet-h" @click.self="closeSheet" @close="picked = null">
       <div v-if="pickedStop" class="sheet-body">
-        <div v-if="photoFor(pickedStop.product)" class="sheet-photo"><ProductPhoto :photo="photoFor(pickedStop.product)" sizes="(min-width: 640px) 36rem, 100vw" /></div>
+        <PhotoGallery v-if="photosFor(pickedStop.product).length" :photos="photosFor(pickedStop.product)" :label="pickedStop.label" variant="sheet" class="mb-3.5" />
         <div class="flex items-start justify-between gap-3">
           <div>
             <p class="text-sm text-theme-muted">{{ kindOf(pickedStop) ? KIND_WORD[kindOf(pickedStop)!] : 'Stop' }}, {{ pickedStop.start }}</p>
@@ -1039,7 +1046,6 @@ useHead({ titleTemplate: null })
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
 .thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
-.sheet-photo { aspect-ratio: 16 / 7; margin-bottom: 0.875rem; overflow: hidden; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
 .night-offer { margin-top: 1rem; padding: 1rem; border-radius: var(--ds-radius-xl); background: var(--ds-lagoon-deep); color: #fff; }
 .night-btn { min-height: 44px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 999px; font-size: 0.9375rem; font-weight: 700; color: #fff; }
 .night-btn.is-main { border-color: transparent; background: #fff; color: var(--ds-ink); }
