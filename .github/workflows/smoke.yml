@@ -77,7 +77,7 @@ jobs:
           echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products; stock photos on 0"  # stock photos fill once, never over set ones (#193)
           if [ -f seeds/stock-photos.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/stock-photos.json").stockUntil')" ]; then
             n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where jsonb_array_length(photos) > 0"); echo "products with stock photos: $n"; [ "$n" -ge 10 ]
-            n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = 3 ]  # #203
+            n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = "$(node -p 'require("./seeds/test-stays.json").lodges.length')" ]  # #203, one per lodge in the file (#215 added the fourth)
           fi
 
       - name: Cross-tenant checks on tenant tables (#22, #74)
