@@ -17,7 +17,8 @@
  * - Add-ons (a cake, a set-up) and other transport (to a venue) sit with the
  *   stop before them, at its time, and take no time.
  * - A stop laid out after its last scheduled start says so.
- * - A stay ends the first day (check-in from 14:00); then the nights, and the
+ * - A stay ends the first day (check-in from 14:00); units put together for a
+ *   group (#207) check in at the same time; then the nights, and the
  *   day you leave: check-out at 11:00 (until lodges give their own) and, with a
  *   return transfer, the drive home that day (#173).
  * - Days (#201): on a trip with nights a stop can sit on any day, 0 (arrival)
@@ -102,7 +103,7 @@ export function guessKind(product: string, label: string): StopKind | null {
   const text = `${product} ${label}`.toLowerCase()
   // Order matters: "nights with breakfast" is a stay and "day pass with lunch" a day pass, not meals (#164)
   if (/transfer|transport|pick-?up|shuttle|\bdriver?\b/.test(text)) return 'transfer'
-  if (/\bnights?\b|\brooms?\b|\bstay\b|\blodge\b|\bflat\b|check-?in/.test(text)) return 'stay_night'
+  if (/\bnights?\b|\brooms?\b|\bstay\b|\blodge\b|\bflat\b|\bstudio\b|check-?in/.test(text)) return 'stay_night'
   if (/day[- ]pass/.test(text)) return 'day_pass'
   if (/lunch|dinner|breakfast|brunch|meal|supper/.test(text)) return 'meal'
   return null
@@ -118,7 +119,8 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
   const transfer = stops.find(fromAccra)
   // Where the group sets off from; the transfer's own words for now, the guest's pick-up point once booking asks for it
   const origin = transfer ? (`${transfer.label}`.match(/\bfrom ([A-Z][\w'-]+)/)?.[1] ?? 'Accra') : null
-  const stay = stops.find(s => s.kind === 'stay_night')
+  const stays = stops.filter(s => s.kind === 'stay_night')
+  const stay = stays[0]
   // Dinner closes the day unless the guest moved it (#165); other transport sits with the day's stops (#166)
   const daytime = stops.filter(s => s !== transfer && s.kind !== 'stay_night')
   const lastly = (s: LayoutStop) => !s.at && s.kind === 'meal' && isDinner(s)
@@ -139,7 +141,7 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
 
   if (stay) {
     const checkIn = Math.max(cursor, 14 * 60)
-    items.push({ type: 'stop', product: stay.product, label: stay.label, kind: 'stay_night', start: toClock(checkIn), end: null, day: 0 })
+    for (const s of stays) items.push({ type: 'stop', product: s.product, label: s.label, kind: 'stay_night', start: toClock(checkIn), end: null, day: 0 })
     const later = daytime.filter(s => dayOf(s) > 0)
     // One night with nothing on the next day stays compact; two or more show each day, free days included, to fill (#201)
     if (!later.length && nights < 2) {

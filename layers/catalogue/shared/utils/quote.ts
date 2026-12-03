@@ -15,6 +15,9 @@
  * A stop without a guest price is "to confirm" too, and the total is only
  * complete when every stop is priced.
  *
+ * Shares (#207): a stop may be for part of the group, so two units put
+ * together are each priced (and their rooms counted) for their own guests.
+ *
  * Days (#201): a trip with nights has days 0 (arrival) to `nights` (the day
  * you leave). Each stop is checked on its own day's date; a stay is checked
  * on every night it covers, and the worst night wins.
@@ -50,6 +53,8 @@ export interface QuoteStop {
   exceptions: QuoteException[]
   /** Which day of the trip: 0 is the arrival day (the default) */
   day?: number
+  /** How many of the group this stop is for (#207): two flats put together each take their share. Defaults to everyone */
+  guests?: number
 }
 
 export interface QuoteInput {
@@ -145,15 +150,16 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const guests = Math.max(1, Math.floor(input.guests))
   const nights = Math.max(1, Math.floor(input.nights ?? 1))
   const lines: QuoteLine[] = stops.map((stop) => {
-    const u = units(stop, guests, nights)
-    const needed = stop.priceBasis === 'per_person' ? (u.units ?? guests) : (u.units ?? 1)
+    const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
+    const u = units(stop, share, nights)
+    const needed = stop.priceBasis === 'per_person' ? (u.units ?? share) : (u.units ?? 1)
     // Its own day, kept inside the trip; a stay covers every night from its day (#201)
     const day = Math.min(Math.max(0, Math.floor(stop.day ?? 0)), nights)
     const date = addDaysIso(input.date, day)
     let a = availability(stop, date, needed)
     if (stop.priceBasis === 'night') {
       // Rooms are counted per night against each night's capacity, not rooms × nights
-      const rooms = units(stop, guests, 1).units ?? 1
+      const rooms = units(stop, share, 1).units ?? 1
       a = availability(stop, date, rooms)
       for (let n = 1; n < nights - day; n++) {
         const each = availability(stop, addDaysIso(date, n), rooms)
@@ -192,4 +198,23 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     depositPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas * pct / 100),
     bookable: lines.every(l => l.availability !== 'closed' && l.availability !== 'full')
   }
+}
+
+/**
+ * Rooms free on every night of a stay from `date` (#207): the lowest capacity
+ * across the nights, 0 if any night is closed, and Infinity for a stay with
+ * no schedule (it confirms on request). Bookings will lower this in slice 3.
+ */
+export function roomsFree(stop: Pick<QuoteStop, 'rules' | 'exceptions'>, date: string, nights: number): number {
+  if (!stop.rules.length) return Number.POSITIVE_INFINITY
+  let free = Number.POSITIVE_INFINITY
+  for (let n = 0; n < Math.max(1, nights); n++) {
+    const d = addDaysIso(date, n)
+    const ex = stop.exceptions.find(e => e.onDate === d)
+    if (ex?.closed) return 0
+    const rules = stop.rules.filter(r => r.daysOfWeek.includes(weekday(d)) && r.validFrom <= d && (!r.validTo || r.validTo >= d))
+    if (!rules.length) return 0
+    free = Math.min(free, ex?.capacity ?? Math.max(...rules.map(r => r.capacityPerSlot)))
+  }
+  return free
 }
