@@ -447,7 +447,7 @@ function addWish(g: GapItem) {
 const dropWish = (at: string) => { wishes.value = wishes.value.filter(w => w.at !== at) }
 
 /** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
-const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const lc = midSentence
 
 /* Hold the grip and drag a stop to a new time */
 const PX_PER_HALF_HOUR = 22
