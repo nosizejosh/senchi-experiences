@@ -148,6 +148,17 @@ jobs:
           check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q 'accentInk' /tmp/body
           check $H/api/themes/no-such-theme; [ "$code" = 404 ]
           check -b /tmp/cj $H/admin/82brands/system/themes; [ "$code" = 200 ]
+          echo "== System → Suggestions: read, try, save and audit the points (#216)"
+          check -b /tmp/cj $H/admin/82brands/system/suggestions; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/admin/suggestions; [ "$code" = 200 ]; jq -e '.weights.tight == 2 and .defaults.occasion == 3' /tmp/body
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"date\":\"$(date -u -d '+9 days' +%F)\",\"nights\":1,\"guests\":2,\"occasion\":\"lake-day-out\",\"weights\":{\"tight\":0}}" $H/api/admin/suggestions/preview; [ "$code" = 200 ]; jq -e '.weights.tight == 0 and (.options | length) > 0 and (.options[0] | has("breakdown"))' /tmp/body
+          W=$(jq -c '.weights | .tight = 3' /tmp/body)
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{"tight":2}' $H/api/admin/suggestions; [ "$code" = 400 ]
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$W" $H/api/admin/suggestions; [ "$code" = 200 ]; grep -q 'tight: 2 → 3' /tmp/body
+          check -b /tmp/cj $H/api/admin/suggestions; jq -e '.weights.tight == 3 and .updatedAt != null' /tmp/body
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
+          check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
 
           echo "== guest pages are public and server-rendered (#26)"
           check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
@@ -319,8 +330,10 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
+          check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== catalogue admin: hosts only, members of the host only, publishing refused without checks (#28)"
           # Let the burst's rate-limit window (10 s) pass, or page checks see a signed-out session (#126)
