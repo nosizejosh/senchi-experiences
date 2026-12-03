@@ -220,8 +220,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
             class="mt-3 px-4"
           >
             <ul class="rail">
-              <li v-for="t in g.items" :key="t.slug" class="rail-item">
+              <li v-for="t in g.items" :key="t.slug" class="rail-item relative">
                 <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
+                <SaveHeart kind="occasion" :slug="t.slug" :name="t.name" class="absolute right-1 top-1" />
               </li>
             </ul>
           </div>
@@ -240,7 +241,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
       </div>
       <!-- Four across on laptops, a swipe row on phones, no browser scrollbar (#225) -->
       <CardRail label="Experiences near you" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
-        <li v-for="e in nearYou" :key="e.slug">
+        <li v-for="e in nearYou" :key="e.slug" class="relative">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
               <!-- Photo when the product has one (#193); otherwise the lake and the sun -->
@@ -261,6 +262,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
               <span class="font-bold">{{ priceLine(e) }}</span><span v-if="about(e.guestPricePesewas)" class="text-ds-ink-muted"> ({{ about(e.guestPricePesewas) }})</span>
             </p>
           </NuxtLink>
+          <SaveHeart :slug="e.slug" :name="e.name" class="absolute right-1 top-1" />
         </li>
       </CardRail>
     </section>
