@@ -94,3 +94,30 @@ describe('totals and deposit', () => {
     expect(quoteDay([cruise], { date: SAT, guests: 0, depositPercent: 100 }).guests).toBe(1)
   })
 })
+
+describe('days of a trip (#201)', () => {
+  const weekendCruise: QuoteStop = { ...base, product: 'cruise', label: 'Island cruise', priceBasis: 'per_person', guestPricePesewas: 35200, rules: [{ daysOfWeek: [0, 6], startTimes: ['10:00', '14:00'], capacityPerSlot: 20, validFrom: '2026-01-01', validTo: null }] }
+  const chalet: QuoteStop = { ...base, product: 'chalet', label: 'Hilltop chalet', priceBasis: 'night', guestPricePesewas: 164300, maxGuests: 4, rules: [{ daysOfWeek: [5, 6], startTimes: ['14:00'], capacityPerSlot: 2, validFrom: '2026-01-01', validTo: null }] }
+
+  it('checks each stop on its own day', () => {
+    // Fri 11 Dec 2026 for 2 nights: day 0 Fri, day 1 Sat, day 2 Sun. The cruise runs at weekends only.
+    const q = quoteDay([{ ...weekendCruise, day: 2 }, { ...weekendCruise, product: 'cruise-fri', day: 0 }], { date: '2026-12-11', guests: 2, nights: 2, depositPercent: 100 })
+    expect(q.lines.map(l => [l.product, l.day, l.date, l.availability])).toEqual([['cruise', 2, '2026-12-13', 'open'], ['cruise-fri', 0, '2026-12-11', 'closed']])
+    expect(q.bookable).toBe(false)
+  })
+
+  it('keeps a day inside the trip (one night when none is given); a stop without a day is on day 0', () => {
+    expect(quoteDay([{ ...weekendCruise, day: 9 }], { date: '2026-12-11', guests: 2, nights: 2, depositPercent: 100 }).lines[0]!.day).toBe(2)
+    expect(quoteDay([{ ...weekendCruise, day: 1 }], { date: SAT, guests: 2, depositPercent: 100 }).lines[0]!.day).toBe(1)
+    expect(quoteDay([weekendCruise], { date: SAT, guests: 2, depositPercent: 100 }).lines[0]).toMatchObject({ day: 0, date: SAT })
+  })
+
+  it('checks a stay on every night, counting rooms per night', () => {
+    const fri = quoteDay([chalet], { date: '2026-12-11', guests: 8, nights: 2, depositPercent: 100 }).lines[0]!
+    expect([fri.availability, fri.amountPesewas, fri.unitLabel]).toEqual(['open', 164300 * 4, '2 rooms × 2 nights'])
+    // Sat and Sun: the chalet is closed on Sunday night
+    expect(quoteDay([chalet], { date: '2026-12-12', guests: 2, nights: 2, depositPercent: 100 }).lines[0]!.availability).toBe('closed')
+    // Nine people need three chalets; there are two
+    expect(quoteDay([chalet], { date: '2026-12-11', guests: 9, nights: 1, depositPercent: 100 }).lines[0]!.availability).toBe('full')
+  })
+})
