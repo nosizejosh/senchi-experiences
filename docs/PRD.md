@@ -371,3 +371,33 @@ Already planned elsewhere and part of the same story: the conversational planner
 - Voice and location are personal data and fall under the Data Protection Commission registration.
 - Nothing here may push the first page past the 200 KB JavaScript budget: AR, VR and the story maker load only when opened.
 - No AR is used near water edges or on a boat deck.
+
+## Saved: the guest's wishlist (#229, proposed, awaiting Josh's approval)
+
+Goal: a guest can keep anything they like with one tap, come back to it later, and share it with the people they're planning with, without signing in.
+
+**What the guest gets**
+
+| Part | What the guest gets |
+| --- | --- |
+| A heart on everything bookable | Every stay card, Near you card, occasion card and planner option, and the top of every experience and stay page, has a heart. One tap fills it with a short pop and shows "Saved. See your saved list" with **Undo**. Tapping a filled heart takes it off. No sign-in, no pop-up, no form. |
+| The Saved page | `/saved`, from a heart with a count in the header on laptops and in the menu on phones. Stays, things to do and occasions in their own rows, as the same cards as elsewhere, with today's prices from the server. Something no longer published says "No longer available" with **Remove**. Empty: "Tap the heart on anything you like and I'll keep it here." |
+| Plan from what you saved | **Plan a trip with these** opens the planner on A stay by the Volta with the saved stay and things to do (the same address the stay page uses, D49). With no stay saved, it opens the planner for a day trip. |
+| Share on WhatsApp | **Share** sends a link that opens a read-only copy of the list (`/saved?items=…`, product and occasion slugs only). Whoever opens it can tap hearts to keep any of them in their own list. Groups then plan together in the shared plan (#99). |
+| Keep it across phones | Phase 0 keeps the list on the phone. Once guests can sign in (slice 3), signing in moves it to their account and merges it with anything saved on another phone. |
+
+**Rules**
+- The list lives on the phone, in the same store as saved plans (IndexedDB, falling back to memory in private modes): slugs and when each was saved, at most 100. No prices (they always come fresh), no contact details, nothing on the server until the guest signs in.
+- The Saved page says that clearing the browser's data clears the list, until the guest signs in.
+- The heart is a real button: it says "Save F2, a flat for two" or "Remove F2, a flat for two from saved", shows its state to screen readers (`aria-pressed`), is at least 44 px, and works without hover.
+- Agents (D34) never see a guest's list; the shared link carries slugs only.
+- No new JavaScript on the first page beyond the heart itself; the Saved page loads when opened.
+
+**Measures:** the share of visits that save something, and how many saved items end up in a booking.
+
+**Size:** S–M, about a week, no outside cost. Depends on nothing new; account sync waits for guest sign-in (slice 3).
+
+**For Josh to decide before it's built**
+1. One list in Phase 0, or named lists ("Mum's 60th", "Team day") as Airbnb does? I recommend one list now and named lists with group trips in Phase 1, when a list becomes something you share and vote on.
+2. A heart, or a bookmark? I recommend the heart: it's what guests already know from Airbnb and Instagram, and it reads as "I'd love this" rather than "read later".
+3. Count saves per product, anonymously, so partners can see interest in their back office? It needs one public endpoint that stores a counter and nothing about the guest. I recommend yes, after launch.
