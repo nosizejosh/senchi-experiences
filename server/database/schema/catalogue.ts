@@ -219,10 +219,13 @@ export const product = pgTable('product', {
   /**
    * Stays only (#207, D46): who it suits, for the planner's suggestions. Occasion
    * slugs, feel (quiet, lively, romantic, family, group, solo, work), price band
-   * (light, middle, treat) and a `together` key shared by units at one place that
-   * can be booked together for a group. Null until set.
+   * (light, middle, treat), a `together` key shared by units at one place that
+   * can be booked together for a group, and `comfortableFor`, how many it suits
+   * when that's fewer than it sleeps (a studio sleeps 2, suits 1, #214). Null until set.
    */
-  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null }>(),
+  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number }>(),
+  /** Stays: the fewest nights a booking may have, whatever the arrival day (#215); a schedule rule may ask for more on its days */
+  minNights: smallint('min_nights').notNull().default(1),
   /** Only when this partner's Schedule A row is shorter than the agreement's scale */
   partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
   policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),
@@ -255,6 +258,7 @@ export const product = pgTable('product', {
   check('product_money_check', sql`coalesce(${t.netRatePesewas}, 0) >= 0 and coalesce(${t.publicPricePesewas}, 0) >= 0 and coalesce(${t.guestPricePesewas}, 0) >= 0`),
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
+  check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
   // A partner's product needs its partnership; a host's own product needs none
   check('product_partnership_check', sql`(${t.supplierOrganizationId} = ${t.organizationId}) = (${t.partnershipId} is null)`),
   // Publishing needs every check (water and tour products also need the licence)
@@ -276,6 +280,8 @@ export const scheduleRule = pgTable('schedule_rule', {
   /** 'HH:MM' local start times; an empty list for stays (one slot per night) */
   startTimes: text('start_times').array().notNull(),
   capacityPerSlot: integer('capacity_per_slot').notNull(),
+  /** Stays: the fewest nights for an arrival on these days, e.g. 2 from Friday and Saturday (#215); null = the product's own minimum */
+  minNights: smallint('min_nights'),
   validFrom: date('valid_from').notNull(),
   validTo: date('valid_to'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -287,6 +293,7 @@ export const scheduleRule = pgTable('schedule_rule', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('cascade'),
   check('schedule_rule_capacity_check', sql`${t.capacityPerSlot} > 0`),
+  check('schedule_rule_min_nights_check', sql`${t.minNights} is null or ${t.minNights} between 1 and 30`),
   check('schedule_rule_days_check', sql`cardinality(${t.daysOfWeek}) > 0 and ${t.daysOfWeek} <@ array[0,1,2,3,4,5,6]::smallint[]`),
   check('schedule_rule_dates_check', sql`${t.validTo} is null or ${t.validTo} >= ${t.validFrom}`)
 ])
