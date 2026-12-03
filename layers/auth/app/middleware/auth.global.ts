@@ -45,7 +45,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.meta?.auth === false) {
     return
   }
-  const { loggedIn, fetchSession, organization } = useAuth()
+  // Loaded only here, past the guest pages' early return, so the Better-Auth
+  // client stays out of the guest site's first download (#239)
+  const auth = (await import('../composables/useAuth')).useAuth()
+  const { loggedIn, fetchSession, organization } = auth
   const redirectOptions = useRuntimeConfig().public.auth
   const { only, redirectUserTo, redirectGuestTo, publicPages } = defu(to.meta?.auth, redirectOptions)
 
@@ -124,7 +127,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // enforces this on full page loads; this covers in-app navigation.
     // /admin/<org>/system (D30)
     if (to.path.split('/')[3] === 'system') {
-      const { user } = useAuth()
+      const { user } = auth
       if ((user.value as any)?.role !== 'sys-admin') {
         return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
       }
@@ -137,7 +140,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Keep the active organisation in step with the URL (D27), so
     // organisation-scoped API calls act on the organisation on screen
     if (import.meta.client) {
-      const { session } = useAuth()
+      const { session } = auth
       const activeId = (session.value as any)?.session?.activeOrganizationId ?? (session.value as any)?.activeOrganizationId
       if (activeId !== current.id) {
         await organization.setActive({ organizationId: current.id }).catch(() => {})
