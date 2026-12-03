@@ -1000,7 +1000,8 @@ useHead({ titleTemplate: null })
 .pass::before, .pass::after { content: ""; position: absolute; right: calc(8.5rem - 9px); width: 18px; height: 18px; border-radius: 50%; background: var(--theme-bg); }
 .pass::before { top: -9px; }
 .pass::after { bottom: -9px; }
-.stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; background: rgb(255 255 255 / 0.16); }
+/* An outline, not a light tint: text keeps the accent ink on the accent itself, which themeSkin keeps at AA (a 16% white tint took one theme to 4.1:1, #239) */
+.stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; border: 1.5px solid color-mix(in srgb, var(--theme-accent-ink) 45%, transparent); }
 .stub-label { font-size: 0.8125rem; opacity: 0.85; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
 .stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; background: transparent; color: transparent; border: 0; }
