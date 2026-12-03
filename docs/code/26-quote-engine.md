@@ -18,6 +18,7 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 
 - **`availability`:** one of `open`, `closed`, `full` or `on_request`. `bookable` is false if any stop is closed or full.
 - **Days (#201):** on a trip with `nights`, a stop in `stops` may be `{ "product": "dodi-island-cruise", "day": 1 }`: day 0 is the arrival date, `nights` the day you leave (larger days are kept to the last day; without `nights` every stop is on day 0). Each line carries its `day` and `date`, and availability is checked on that date. A stay (`night` basis) is checked on every night from its day, rooms counted per night against each night's capacity, and the worst night wins. Exceptions are loaded for the whole trip.
+- **Shares (#207):** a stop may say how many of the group it's for, `{ "product": "senchi-f1", "guests": 8 }`, so units put together are each priced, and their rooms counted, for their own share. If any stay has a share, every stay must, and the shares must add up to `guests`, or the quote is refused with 400. `roomsFree(stop, date, nights)` gives the rooms free on every night (0 if a night is closed, Infinity for a stay with no schedule); `GET /api/stays/suggest` uses it.
 - **Totals:** `totalPesewas`, `perPersonPesewas` and `depositPesewas` are null until every stop is priced. `pricedTotalPesewas` is the sum of the priced stops so far.
 - **What it never carries:** net rates, markups, partner contacts or any guest data. The response is `no-store`.
 
@@ -25,6 +26,7 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 
 | Code | When |
 | --- | --- |
+| 400 | Stay shares that don't add up to the group (#207) |
 | 400 | Bad body, a past date, a date more than 18 months ahead, guests outside 1 to 200, more than 12 stops, a stop twice, or a stop that is neither the occasion's own nor published (D41; the body's `data.unavailable` names those stops, #168) |
 | 404 | Unknown or hidden occasion |
 | 409 | A coming-soon occasion |
