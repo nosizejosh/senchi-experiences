@@ -30,6 +30,10 @@ export interface GeoExperience {
   durationMinutes: number | null
   minGuests: number
   maxGuests: number | null
+  /** Stays: the fewest nights whatever the arrival day (optional for older fixtures) */
+  minNights?: number
+  /** Hours' notice the partner needs (optional for older fixtures) */
+  noticeHours?: number | null
   included: string[]
   excluded: string[]
   photos: { src: string, alt: string, credit?: string }[]
