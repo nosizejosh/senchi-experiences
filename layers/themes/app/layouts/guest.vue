@@ -33,6 +33,8 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
     </header>
     <!-- Save to a list (#229): one sheet for every heart -->
     <ClientOnly><LazySaveListSheet /></ClientOnly>
+    <!-- Saved, Undo and the like (#243): the guest pages' own toast, not Nuxt UI's -->
+    <ClientOnly><LazyGuestToaster /></ClientOnly>
 
     <main class="flex-1">
       <slot />
