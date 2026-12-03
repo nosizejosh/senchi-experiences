@@ -77,6 +77,7 @@ jobs:
           echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products; stock photos on 0"  # stock photos fill once, never over set ones (#193)
           if [ -f seeds/stock-photos.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/stock-photos.json").stockUntil')" ]; then
             n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where jsonb_array_length(photos) > 0"); echo "products with stock photos: $n"; [ "$n" -ge 10 ]
+            n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = 3 ]  # #203
           fi
 
       - name: Cross-tenant checks on tenant tables (#22, #74)
@@ -215,6 +216,14 @@ jobs:
           check "$H/api/stays?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays?date=$d&nights=99"; [ "$code" = 400 ]
           check $H/plan/stay-by-the-volta; [ "$code" = 200 ]
+          echo "== a stay is free only when every night is: the weekends-only test chalet, Saturday for 1 night and for 2 (#205)"
+          sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
+          if [ -f seeds/test-stays.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/test-stays.json").stockUntil')" ]; then
+            check "$H/api/stays?date=$sat&nights=1&guests=2"; [ "$code" = 200 ]
+            node -e "const s=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).stays.find(x=>x.slug==='test-hilltop-chalet');if(!s||s.availability!=='open')process.exit(1)"
+            check "$H/api/stays?date=$sat&nights=2&guests=2"; [ "$code" = 200 ]
+            node -e "const s=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).stays.find(x=>x.slug==='test-hilltop-chalet');if(!s||s.availability!=='closed')process.exit(1)"
+          fi
           echo "== Ask a person on WhatsApp on every guest page (#189)"
           for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
           check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body

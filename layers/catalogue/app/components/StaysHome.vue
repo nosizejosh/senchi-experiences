@@ -162,7 +162,7 @@ const unavailable = (s: StayResult) => s.availability === 'closed' || s.availabi
                   <NuxtLink :to="`/experiences/${s.slug}`" class="hover:underline">{{ s.name }}</NuxtLink>
                 </h3>
                 <p class="text-sm text-ds-ink-muted">{{ s.partnerName }}</p>
-                <p v-if="unavailable(s)" class="mt-2 text-sm font-semibold text-ds-danger">{{ s.availability === 'full' ? 'Full' : 'Not open' }} on {{ firstDay }}. Try another date.</p>
+                <p v-if="unavailable(s)" class="mt-2 text-sm font-semibold text-ds-danger">{{ s.availability === 'full' ? 'Full' : 'Not open' }} {{ nights === 1 ? `on ${firstDay}` : 'on one of these nights' }}. Try other dates.</p>
                 <p v-else class="mt-2 text-[0.9375rem] font-bold">
                   {{ priceText(s) }}<span v-if="about(s.amountPesewas)" class="font-normal text-ds-ink-muted"> ({{ about(s.amountPesewas) }})</span>
                 </p>
