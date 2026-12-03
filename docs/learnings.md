@@ -146,4 +146,6 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 |---|---|---|---|
 | Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
 | "Tell me in your own words" sent guests from an occasion page back home (#183) | The box lived inside the home page | One `TellMe` component, opened in place wherever it's used | Smoke test (no `/#tell-me` link on occasion pages) |
+| The first build with `@vite-pwa/nuxt` failed: "Cannot add property path, object is not extensible" (#33) | The module loads `pwa.config.ts` from the project root by itself, and ours exported named options | The options live in `pwa-options.ts` | The build in CI; the file name is noted at the top of `pwa-options.ts` |
+| `selfDestroying: true` built a normal service worker with no warning (#33) | `@vite-pwa/nuxt` v2 dropped the option | Our own kill switch: `pwa.disable` plus `server/sw-self-destroy.ts` at `/sw.js` | Browser check in a persistent profile (one registration before, none after); the smoke test checks the normal `/sw.js` |
 
