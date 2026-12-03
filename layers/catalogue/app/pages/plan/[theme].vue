@@ -998,11 +998,12 @@ useHead({ titleTemplate: null })
 .stub-step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); }
 .stub-step:disabled { opacity: 0.4; }
 
-.sky-wrap { position: relative; padding: 0.5rem 0; }
-.sky { position: absolute; left: 3.25rem; top: 0; bottom: 2.75rem; width: 22px; border-radius: 11px; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 12%, #cfe9f7 30%, #9fd3ee 55%, #fbd59a 82%, #f0a37a 100%); }
+.sky-wrap { --sky-x: 3.25rem; --sky-w: 22px; position: relative; padding: 0.5rem 0; }
+.sky { position: absolute; left: var(--sky-x); top: 0; bottom: 2.75rem; width: var(--sky-w); border-radius: 11px; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 12%, #cfe9f7 30%, #9fd3ee 55%, #fbd59a 82%, #f0a37a 100%); }
 .row { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; min-height: 3.5rem; padding-bottom: 0.75rem; }
 .hour { width: 2.75rem; flex: none; padding-top: 0.75rem; text-align: right; font-size: 0.8125rem; font-weight: 700; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
-.node { position: absolute; left: 3.625rem; top: 1rem; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
+/* Centred on the sky bar whatever its size (#224) */
+.node { position: absolute; left: calc(var(--sky-x) + var(--sky-w) / 2); top: 1rem; transform: translateX(-50%); box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
 .node.is-end { border-color: #f0a37a; }
 .node.is-clash { border-color: var(--ds-danger); }
 .card { position: relative; margin-left: 1.75rem; flex: 1; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-bg); box-shadow: 0 2px 8px rgb(34 34 34 / 0.05); transition: box-shadow 150ms ease-out; }
