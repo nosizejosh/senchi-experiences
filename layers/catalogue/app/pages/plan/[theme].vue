@@ -296,15 +296,33 @@ const swaps = computed(() => {
   const k = family(kindOf(s))
   return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && family(o.kind) === k && !fixed(o.kind)).slice(0, 6)
 })
-/** What fits a gap: its length, and its hour (no dinner at 16:00, #160): tried in the layout first, kept only without a clash */
+/**
+ * What fits a gap: its length, and its hour (no dinner at 16:00, #160). Each
+ * option is tried where it would naturally go after the stop before the gap,
+ * 15 minutes on as between any two stops, a lunch from 12:00 (#201). It isn't
+ * pinned, so once the quote brings its schedule it moves to its own start
+ * time. It's offered only if it lands inside the gap without a clash.
+ */
+const tryStop = (g: GapItem, o: Option, at?: string) => {
+  const stop: LayoutStop = { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, day: g.day, ...(at ? { at } : {}) }
+  const next = insertStop(layoutStops.value, stop, g.after)
+  const added = layoutDay(next, { nights: nights.value }).find((i): i is StopItem => i.type === 'stop' && i.product === o.slug) ?? null
+  return { next, added }
+}
+const trialIn = (g: GapItem, o: Option) => tryStop(g, o)
+const fitsGap = (g: GapItem, added: StopItem | null) => {
+  if (!added || added.clash || added.day !== g.day) return false
+  // An extra goes with the stop before it; a free day has none
+  if (added.kind === 'add_on') return !!g.after
+  const from = toMinutes(g.start)
+  return toMinutes(added.start) >= from && toMinutes(added.end ?? added.start) <= from + g.minutes
+}
 const fillers = computed(() => {
   const g = pickedGap.value
   if (!g) return []
   return (options.value ?? []).filter((o) => {
     if (inPlan.value.has(o.slug) || fixed(o.kind) || (o.durationMinutes != null && o.durationMinutes > g.minutes)) return false
-    const trial = layoutDay(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, day: g.day, ...(o.kind === 'add_on' ? {} : { at: roundUpClock(g.start) }) }, g.after), { nights: nights.value })
-    const added = trial.find((i): i is StopItem => i.type === 'stop' && i.product === o.slug)
-    return !!added && !added.clash
+    return fitsGap(g, trialIn(g, o).added)
   }).slice(0, 6)
 })
 const tip = computed(() => {
@@ -342,11 +360,12 @@ function swap(product: string, o: Option) {
   closeSheet()
 }
 function fill(g: GapItem, o: Option) {
-  // An extra (a cake, a set-up) goes with the stop before the gap; anything else starts in the gap
+  // An extra (a cake, a set-up) goes with the stop before the gap; anything else where it fits in the gap, flowing with the day
   const extra = o.kind === 'add_on'
-  const at = roundUpClock(g.start)
-  shape(withTimes(insertStop(layoutStops.value, { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, day: g.day, ...(extra ? {} : { at }) }, g.after)),
-    extra && g.after ? `Added ${lc(o.name)} to your ${lc(labelOf(g.after))}.` : `Added ${lc(o.name)} at ${at}${g.day ? ` on ${dateAfter(g.day)}` : ''}.`)
+  const trial = trialIn(g, o)
+  // No time in the reply: a stop with a schedule moves to its own start once priced; the card shows it
+  shape(withTimes(trial.next),
+    extra && g.after ? `Added ${lc(o.name)} to your ${lc(labelOf(g.after))}.` : g.after ? `Added ${lc(o.name)} after ${lc(labelOf(g.after))}.` : `Added ${lc(o.name)} to ${dateAfter(g.day)}.`)
   closeSheet()
 }
 const labelOf = (product: string) => stops.value.find(s => s.product === product)?.label ?? 'that stop'
