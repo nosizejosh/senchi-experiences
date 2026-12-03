@@ -1003,7 +1003,7 @@ useHead({ titleTemplate: null })
 .stub-field { position: relative; display: flex; flex-direction: column; border-radius: 12px; padding: 0.375rem 0.625rem; background: rgb(255 255 255 / 0.16); }
 .stub-label { font-size: 0.8125rem; opacity: 0.85; }
 .stub-value { font-size: 0.9375rem; font-weight: 800; }
-.stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.stub-date { position: absolute; inset: 0; opacity: 0; cursor: pointer; background: transparent; color: transparent; border: 0; }
 .stub-field:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
 .stub-step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); }
 .stub-step:disabled { opacity: 0.4; }
