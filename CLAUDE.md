@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (437 tests across 37 files)
+npm run test:run     # unit tests (439 tests across 38 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -32,7 +32,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Critical rules — read first
 
 **Guest pages stay fast and accessible: hard bars, never lowered (D52, D53).**
-Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: no Nuxt UI components on guest pages where plain markup will do, heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
+Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: guest pages render without Nuxt UI's `<UApp>` and stylesheet (#243), so no Nuxt UI components, `useToast()` (use `useGuestToast()`) or Nuxt UI colour utilities in guest files; leave headroom (about 93 locally, `docs/code/30-quality-gates.md`); heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
 
 
 **The browser never marks anything paid.**
