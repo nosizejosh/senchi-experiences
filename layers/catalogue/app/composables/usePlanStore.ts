@@ -10,7 +10,7 @@ export interface SavedPlan {
   date: string
   guests: number
   /** The guest's own day in order, with any time they chose; absent = the occasion's own stops */
-  stops?: Array<{ product: string, label: string, at?: string }>
+  stops?: Array<{ product: string, label: string, at?: string, /** day of a trip with nights (#201) */ day?: number }>
   /** Nights at the stay, when the plan has one (#173) */
   nights?: number
   /** What the guest asked for that I can't book yet, kept for their host (#175) */
