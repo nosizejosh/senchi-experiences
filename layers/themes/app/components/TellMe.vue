@@ -82,27 +82,10 @@ defineExpose({ reset })
         :placeholder="speech.listening.value ? 'Listening…' : placeholder"
         class="tell-input min-w-0 flex-1 bg-transparent py-3 text-base text-ds-ink outline-none placeholder:text-ds-ink-muted"
       >
-      <button
-        v-if="said.trim() && !speech.listening.value"
-        type="submit"
-        class="h-11 shrink-0 rounded-full bg-ds-primary px-4 text-sm font-bold text-ds-on-primary hover:bg-ds-primary-hover"
-      >
-        Ask
-      </button>
-      <button
-        v-if="speech.supported.value"
-        type="button"
-        class="orb size-14 shrink-0"
-        :class="{ 'is-listening': speech.listening.value }"
-        :aria-pressed="speech.listening.value"
-        :aria-label="speech.listening.value ? 'Stop listening' : 'Speak instead of typing'"
-        @click="speech.toggle()"
-      >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /></svg>
-      </button>
+      <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Ask" size="lg" @listen="speech.toggle()" />
     </form>
     <p v-if="speech.supported.value" class="mt-2 max-w-xl pl-5 text-xs text-ds-ink-muted">
-      {{ speech.listening.value ? 'Listening. Tap the mic again when you are done.' : 'The mic uses your browser\'s speech-to-text.' }}
+      {{ speech.listening.value ? 'Listening. Tap stop when you are done.' : 'The mic uses your browser\'s speech-to-text.' }}
     </p>
 
     <div aria-live="polite" class="max-w-xl">
@@ -124,21 +107,7 @@ defineExpose({ reset })
 /* The focus ring goes round the whole pill, not a square inside it */
 .tell-input:focus, .tell-input:focus-visible { outline: none; box-shadow: none; }
 .tell-box:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 2px var(--ds-ink); }
-.orb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--ds-radius-pill);
-  color: var(--ds-ink);
-  background: radial-gradient(circle at 35% 30%, #fbe3b0 0%, var(--ds-sun) 42%, var(--ds-mango) 100%);
-  box-shadow: 0 0 0 6px rgb(242 179 61 / 0.22);
-}
-.orb:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 3px; }
-.orb.is-listening { animation: halo 1.4s ease-in-out infinite; }
-@keyframes halo {
-  0%, 100% { box-shadow: 0 0 0 6px rgb(242 179 61 / 0.25), 0 0 0 14px rgb(242 179 61 / 0.10); }
-  50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.32), 0 0 0 22px rgb(242 179 61 / 0.14); }
-}
+
 /* One card per row on phones, the next peeking in; three across from tablets up */
 .tell-rail { display: flex; gap: 12px; margin: 0 -1rem; padding: 0 1rem 4px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; scrollbar-width: none; }
 .tell-rail::-webkit-scrollbar { display: none; }
@@ -146,8 +115,5 @@ defineExpose({ reset })
 @media (min-width: 640px) {
   .tell-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
   .tell-item { flex: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orb.is-listening { animation: none; }
 }
 </style>

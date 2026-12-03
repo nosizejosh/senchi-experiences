@@ -956,10 +956,7 @@ useHead({ titleTemplate: null })
         <form class="talk mt-3" @submit.prevent="said.trim() && applyChange(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
           <input id="plan-talk" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
-          <button v-if="said.trim()" type="submit" class="h-10 shrink-0 rounded-full bg-theme-accent px-4 text-sm font-bold text-theme-accent-ink">Change</button>
-          <button v-if="speech.supported.value" type="button" class="orb" :class="{ 'is-listening': speech.listening.value }" :aria-pressed="speech.listening.value" :aria-label="speech.listening.value ? 'Stop listening' : 'Say a change'" @click="speech.toggle()">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /></svg>
-          </button>
+          <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Change the plan" @listen="speech.toggle()" />
         </form>
       </div>
     </div>
@@ -1055,13 +1052,13 @@ useHead({ titleTemplate: null })
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
 .meter span { display: block; height: 100%; background: var(--theme-accent); transition: width 500ms ease-out; }
-.talk { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 1rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); }
-.orb { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--ds-ink); background: radial-gradient(circle at 35% 30%, #fbe3b0 0%, var(--ds-sun) 42%, var(--ds-mango) 100%); }
-.orb.is-listening { animation: halo 1.4s ease-in-out infinite; }
-@keyframes halo { 0%, 100% { box-shadow: 0 0 0 5px rgb(242 179 61 / 0.25); } 50% { box-shadow: 0 0 0 10px rgb(242 179 61 / 0.3); } }
+.talk { --talk-send: var(--theme-accent); --talk-send-ink: var(--theme-accent-ink); display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 1rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); }
+/* The focus ring goes round the whole pill, as in Tell me (#213) */
+.talk input:focus, .talk input:focus-visible { outline: none; box-shadow: none; }
+.talk:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 2px var(--ds-ink); }
 @media (prefers-reduced-motion: reduce) {
   .meter span, .card { transition: none; }
-  .orb.is-listening, .sheet[open], .hint-hand { animation: none; }
+  .sheet[open], .hint-hand { animation: none; }
 }
 .matters { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
 .matters-label { margin-right: 0.25rem; font-size: 0.8125rem; font-weight: 700; color: var(--theme-muted); }

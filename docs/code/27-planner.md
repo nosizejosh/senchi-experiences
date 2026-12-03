@@ -67,6 +67,8 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 ## The talk bar
 
+**One button (#213):** `TalkButton` (`layers/themes/app/components/TalkButton.vue`, also used by `TellMe`) is the only button in a talk box: the mic while the box is empty, a send arrow once there's text, and a pulsing stop while listening; Enter sends. Without speech-to-text it's always the send arrow, dimmed while the box is empty. The send arrow takes the occasion's accent in the planner (`--talk-send`) and the primary colour elsewhere. Icons swap with a short turn, off with reduced motion.
+
 `parseStopChange` reads changes to one stop: "remove", "skip", "drop" or "no" plus a stop's name, or a stop's name with a time ("lunch at 2:30", "move the cruise to 10am", and hours in words as speech-to-text may write them, "three pm", "two o'clock", #169; 1 to 6 without am or pm read as afternoon). The stop is the one whose name shares the most words with what was said. `parsePlanChange` understands group sizes in digits or words ("6 people", "six of us", "make it 8") and dates (today, tomorrow, this or next weekday, "13 March", "the 14th"; a past day of the year rolls to next year). Anything else gets a reply saying what it can change for now. The reply speaks as "I" (D36). Nothing typed or said leaves the browser except the date and group sent to the quote API.
 
 ## Privacy and security
