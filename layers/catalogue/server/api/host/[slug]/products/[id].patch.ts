@@ -33,6 +33,8 @@ const body = z.object({
   durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
+  /** Stays: the fewest nights, whatever the arrival day (#215) */
+  minNights: z.number().int().min(1).max(30).optional(),
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
@@ -78,7 +80,7 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { isIsoDate, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../../shared/utils/quote'
+import { isIsoDate, minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../../shared/utils/quote'
 import { suggestStays, type StayCandidate, type StayFit } from '../../../shared/utils/staySuggest'
 
 /**
@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
     guestPricePesewas: product.guestPricePesewas,
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
+    minNights: product.minNights,
     bookingMode: product.bookingMode,
     photos: product.photos,
     stayFit: product.stayFit,
@@ -80,8 +81,9 @@ export default defineEventHandler(async (event) => {
     guestPricePesewas: p.guestPricePesewas,
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
+    minNights: p.minNights,
     bookingMode: p.bookingMode,
-    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
+    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
     exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
   })
 
@@ -93,7 +95,9 @@ export default defineEventHandler(async (event) => {
     pricePesewas: p.guestPricePesewas!,
     onRequest: p.bookingMode !== 'instant',
     own: p.supplierOrganizationId === p.organizationId,
-    fit: (p.stayFit as StayFit | null) ?? null
+    fit: (p.stayFit as StayFit | null) ?? null,
+    // The fewest nights for this arrival day (#215): stays that need more than the trip has are left out
+    minNights: minNightsOn(stopOf(p), date).nights
   }))
   // Up to 12, so a stay the guest picked is still recognised as fitting when it isn't in the top few
   const ranked = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, 12)
@@ -105,6 +109,7 @@ export default defineEventHandler(async (event) => {
       key: o.key,
       sleeps: o.sleeps,
       why: o.why,
+      tight: o.tight,
       totalPesewas: q.totalPesewas,
       bookable: q.bookable,
       picks: o.picks.map((pk, i) => {
@@ -125,7 +130,16 @@ export default defineEventHandler(async (event) => {
       })
     }
   }).filter(o => o.bookable)
+  // A tight option names the cheapest roomier one that costs more (#214): "F2 is GH₵293 more and roomier"
+  const roomy = options.filter(o => !o.tight && o.totalPesewas != null)
+  const withRoomier = options.map((o) => {
+    if (!o.tight || o.totalPesewas == null) return { ...o, roomier: null }
+    const r = roomy.filter(x => x.totalPesewas! >= o.totalPesewas!).sort((a, b) => a.totalPesewas! - b.totalPesewas!)[0]
+    return { ...o, roomier: r ? { key: r.key, names: r.picks.map(p => p.name), morePesewas: r.totalPesewas! - o.totalPesewas! } : null }
+  })
 
   setHeader(event, 'cache-control', 'no-store')
-  return { date, nights, guests, options }
+  // Stays left out only for being too short for these nights (#215): the planner keeps a guest's own pick and offers the nights
+  const tooShort = candidates.filter(c => (c.minNights ?? 1) > nights).map(c => ({ slug: c.slug, minNights: c.minNights! }))
+  return { date, nights, guests, options: withRoomier, tooShort }
 })
