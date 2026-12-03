@@ -19,6 +19,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
 | `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
+| `NUXT_PWA_SELF_DESTROY` | unset | The guest app's kill switch: `true` and redeploy removes the app's saved copies and service worker from every phone. Only when a release breaks the app itself; delete it and redeploy afterwards. See `10-guest-app.md`. |
 
 The full list with explanations is in `.env.example` in the repository.
 

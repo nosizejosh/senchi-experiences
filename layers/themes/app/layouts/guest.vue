@@ -45,6 +45,7 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
           <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
         <nav class="flex gap-4">
+          <InstallApp />
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/admin" class="hover:text-theme-ink" rel="nofollow">Staff sign in</NuxtLink>
         </nav>
