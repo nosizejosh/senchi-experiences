@@ -17,7 +17,7 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     services:
       postgres:
@@ -389,6 +389,43 @@ jobs:
           echo "== security headers"
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
+
+      - name: Pages and assets sent compressed (#115)
+        run: |
+          set -e
+          H=http://localhost:3000
+          curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: br' $H/; grep -qi '^content-encoding: br' /tmp/h
+          curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: gzip' $H/lake-day-out; grep -qi '^content-encoding: gzip' /tmp/h
+          curl -s $H/ | grep -q '<html[^>]* lang="en"'
+          JS=$(curl -s $H/ | grep -o '/_nuxt/[A-Za-z0-9_-]*\.js' | head -1)
+          curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: br' $H$JS; grep -qi '^content-encoding: br' /tmp/h
+          curl -s -D /tmp/h -o /tmp/body -H 'accept-encoding: br' $H/api/health; ! grep -qi '^content-encoding' /tmp/h
+
+      - name: Accessibility gate, axe on every guest page (#115)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/axe-check.mjs http://localhost:3000
+
+      - name: Lighthouse gate on a phone profile (#115, D52)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          set -e
+          # Warm the server first so the first page isn't measured cold
+          for p in / /lake-day-out /plan/lake-day-out /saved; do curl -s -o /dev/null http://localhost:3000$p; done
+          EXP=$(curl -s http://localhost:3000/api/experiences)
+          STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
+          THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
+          npx lhci autorun --config=./lighthouserc.cjs
+
+      - name: Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/reports
+          if-no-files-found: ignore
 
       - name: Still signed in after a restart, bootstrap idempotent
         run: |
