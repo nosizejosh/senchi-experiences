@@ -172,15 +172,15 @@ try {
       await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis,
            booking_mode, net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded,
-           photos, rate_in_writing, terms_on_file, tested_on, status)
-         VALUES ($1, $2, $3, $4, $5, 'stay_night', $6, $7, $8, $9, $10, $11, $12, false, $13, $14, $15, $16, $17, true, true, current_date, 'published')`,
+           photos, min_nights, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $3, $4, $5, 'stay_night', $6, $7, $8, $9, $10, $11, $12, false, $13, $14, $15, $16, $17, $18, true, true, current_date, 'published')`,
         [productId, host.id, orgId, dealId, p.slug, p.name, p.description, p.priceBasis, p.bookingMode, p.netRatePesewas, p.markupPercent,
-          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos)]
+          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos), p.minNights ?? 1]
       )
       for (const r of p.rules) {
         await client.query(
-          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES ($1, $2, $3, $4, $5, $6, current_date)',
-          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot]
+          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, min_nights, valid_from) VALUES ($1, $2, $3, $4, $5, $6, $7, current_date)',
+          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot, r.minNights ?? null]
         )
       }
       for (const d of p.closedDates) {
@@ -212,6 +212,14 @@ try {
       }
       count.testUnits += 1
     }
+    // The studio sleeps two (#214): one change to the first seeded version, only if nobody has edited it since
+    const studio = await client.query(
+      `UPDATE product SET name = 'Compact studio', max_guests = 2, stay_fit = stay_fit || '{"comfortableFor": 1}'::jsonb,
+         description = $3
+       WHERE organization_id = $1 AND slug = $2 AND name = 'Studio, for one' AND max_guests = 1`,
+      [host.id, 'senchi-f4-studio', testStays.hostUnits.find(u => u.slug === 'senchi-f4-studio')?.description]
+    )
+    count.stayFits += studio.rowCount
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue

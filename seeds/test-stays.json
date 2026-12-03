@@ -1,5 +1,5 @@
 {
-  "$comment": "Test stays for testing the Stays door (#203, D42). Three made-up lodges, named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts.",
+  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts.",
   "stockUntil": "2027-02-08",
   "lodges": [
     {
@@ -77,6 +77,35 @@
           { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" }
         ]
       }
+    },
+    {
+      "slug": "test-weekend-cabins",
+      "name": "Test lodge: Weekend Cabins",
+      "partnerType": "lodge",
+      "product": {
+        "slug": "test-weekend-cabin",
+        "fit": { "suits": ["romantic-weekend", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle" },
+        "name": "Cabin for two",
+        "description": "A cabin for two among the trees, every night, three cabins. Arrive on a Friday or Saturday and it's at least 2 nights; any other day, 1 is fine. Test data.",
+        "priceBasis": "night",
+        "bookingMode": "instant",
+        "netRatePesewas": 80000,
+        "markupPercent": 15,
+        "guestPricePesewas": 93900,
+        "minGuests": 1,
+        "maxGuests": 2,
+        "minNights": 1,
+        "included": ["Breakfast for two", "A porch with a hammock"],
+        "excluded": ["Dinner"],
+        "rules": [
+          { "daysOfWeek": [0, 1, 2, 3, 4], "startTimes": ["14:00"], "capacityPerSlot": 3 },
+          { "daysOfWeek": [5, 6], "startTimes": ["14:00"], "capacityPerSlot": 3, "minNights": 2 }
+        ],
+        "closedDates": [],
+        "photos": [
+          { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" }
+        ]
+      }
     }
   ],
   "hostUnitsComment": "Senchi Retreat's own units as test listings (#207, D46): the host supplies them itself, so no partner or partnership. Opening is planned for 2028; these are open on every date only so the planner's stay suggestions can be tested now, and go with the rest of this file before go-live. Rates are the brief's (GH₵600 a night per flat, Sun–Thu) or estimates where the brief has none (F1, F4); all are marked estimates. F4 follows Layout 3 of the split study: a two-bedroom family unit and a studio.",
@@ -135,12 +164,12 @@
     },
     {
       "slug": "senchi-f4-studio",
-      "name": "Studio, for one",
-      "description": "A small studio with its own door, a shower room and a tea counter: one person, one or two nights. Test listing; opens 2028.",
-      "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat" },
+      "name": "Compact studio",
+      "description": "A small studio with its own door, a double bed, a shower room and a tea counter: best for one, tight for two. Test listing; opens 2028.",
+      "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat", "comfortableFor": 1 },
       "priceBasis": "night", "bookingMode": "instant",
       "netRatePesewas": 35000, "markupPercent": 15, "guestPricePesewas": 41100,
-      "minGuests": 1, "maxGuests": 1,
+      "minGuests": 1, "maxGuests": 2,
       "included": ["Shower room", "Tea counter", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "A kitchen"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
