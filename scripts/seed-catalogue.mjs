@@ -13,7 +13,9 @@
  *   testing, until its stockUntil date (#193); never replaces real ones.
  *
  * - seeds/test-stays.json adds three made-up test lodges with published stays
- *   for testing the Stays door, once each, until the same date (#203).
+ *   for testing the Stays door, once each, until the same date (#203), and
+ *   Senchi Retreat's own units as test stays the host supplies itself (#207).
+ *   Each stay's fit (who it suits) is filled only while it was never set.
  *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
@@ -44,7 +46,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, testLodges: 0 }
+const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -188,6 +190,36 @@ try {
     }
   }
 
+  // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until stockUntil
+  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+    for (const p of testStays.hostUnits) {
+      const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
+      if (exists.rowCount) continue
+      const productId = randomUUID()
+      await client.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis,
+           booking_mode, net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded,
+           photos, stay_fit, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $2, NULL, $3, 'stay_night', $4, $5, $6, $7, $8, $9, $10, true, $11, $12, $13, $14, $15, $16, true, true, current_date, 'published')`,
+        [productId, host.id, p.slug, p.name, p.description, p.priceBasis, p.bookingMode, p.netRatePesewas, p.markupPercent,
+          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), json(p.photos), json(p.fit)]
+      )
+      for (const r of p.rules) {
+        await client.query(
+          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES ($1, $2, $3, $4, $5, $6, current_date)',
+          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot]
+        )
+      }
+      count.testUnits += 1
+    }
+    // Who each test stay suits, only where it was never set (the back office wins once it sets one)
+    for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
+      if (!p.fit) continue
+      const res = await client.query('UPDATE product SET stay_fit = $1 WHERE organization_id = $2 AND slug = $3 AND stay_fit IS NULL', [json(p.fit), host.id, p.slug])
+      count.stayFits += res.rowCount
+    }
+  }
+
   // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
   if (stock && new Date().toISOString().slice(0, 10) < stock.stockUntil) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
@@ -209,5 +241,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}; test lodges ${count.testLodges}`)
+  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }
