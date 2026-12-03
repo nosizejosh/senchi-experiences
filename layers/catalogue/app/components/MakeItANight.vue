@@ -20,7 +20,7 @@ defineProps<{
           Make it a night?
         </h2>
       </div>
-      <p class="mt-2 text-[0.9375rem] leading-relaxed text-white/85">
+      <p class="mt-2 text-[0.9375rem] leading-relaxed text-white">
         Days by the lake end late. Stay over, and take the next morning slowly.
       </p>
       <NuxtLink :to="`/experiences/${stay.slug}`" class="mt-4 flex items-center gap-3 rounded-ds-l bg-white p-3 text-ds-ink">

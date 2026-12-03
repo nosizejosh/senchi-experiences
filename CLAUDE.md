@@ -136,7 +136,7 @@ Full list: `.env.example`.
 ## Tech stack
 
 - **Nuxt 4** + **Nuxt UI 4**, Better-Auth 1.7.x, Drizzle ORM 0.45.x (Postgres/Supabase)
-- **Vitest** for unit tests, plus the CI smoke test against the production build. No browser tests yet (Playwright added in a later step)
+- **Vitest** for unit tests, plus the CI smoke test against the production build, which also runs axe and Lighthouse on every guest page (D52, `docs/code/30-quality-gates.md`). No end-to-end browser tests yet
 - **Node 22** (pinned in `engines` and `.nvmrc`)
 - **Railway** hosting (EU), **Cloudflare** CDN, **Supabase** Postgres (London)
 

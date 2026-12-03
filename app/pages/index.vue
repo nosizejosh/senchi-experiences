@@ -280,7 +280,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           <h2 id="friends-heading" class="font-bold">
             Going with friends?
           </h2>
-          <p class="mt-0.5 text-sm text-white/80">
+          <p class="mt-0.5 text-sm text-white">
             Soon you'll plan together, vote on the stops, and each pay your own share.
           </p>
         </div>

@@ -53,6 +53,11 @@ export default defineNuxtConfig({
     }
   },
 
+  // Build files are stored brotli and gzip too, and sent compressed when the browser asks (#115): about a quarter of the bytes on a phone
+  nitro: {
+    compressPublicAssets: { gzip: true, brotli: true }
+  },
+
   // The service worker and manifest are never cached on the way, so an update reaches phones on their next check
   routeRules: {
     '/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
@@ -63,6 +68,10 @@ export default defineNuxtConfig({
     server: {
       allowedHosts: ['.loca.lt',
       '.ngrok-free.dev', 'localhost']
+    },
+    // Fewer, larger chunks on the first page (#115): Rollup folds pieces under 20 KB into the chunks that use them
+    build: {
+      rollupOptions: { output: { experimentalMinChunkSize: 20_000 } }
     }
   },
 

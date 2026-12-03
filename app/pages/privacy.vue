@@ -11,7 +11,8 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
 
 <template>
   <article class="mx-auto max-w-3xl px-4 pt-8 space-y-5 text-base leading-relaxed">
-    <UAlert color="warning" variant="subtle" title="Draft" description="This notice is being reviewed before the site opens for bookings." />
+    <!-- Not UAlert's subtle warning: its amber text on cream fails AA contrast (#115) -->
+    <p class="rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink"><strong>Draft.</strong> This notice is being reviewed before the site opens for bookings.</p>
     <h1 class="font-heading text-3xl">Privacy notice</h1>
     <p>This site is run by 82Brands, Accra. This notice explains what we keep about you and why.</p>
 

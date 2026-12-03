@@ -667,7 +667,7 @@ function applyChange(text: string) {
 }
 const speech = useSpeech(text => applyChange(text))
 
-useSeoMeta({ title: () => `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex' })
+useSeoMeta({ title: () => `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
 useHead({ titleTemplate: null })
 </script>
 
@@ -831,7 +831,7 @@ useHead({ titleTemplate: null })
             <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M19 4a10 10 0 1 0 5 17A9 9 0 0 1 19 4z" fill="var(--ds-sun)" /></svg>
             <h2 id="night-h" class="text-lg font-bold">{{ lateHome ? 'Or stay the night?' : 'Make it a night?' }}</h2>
           </div>
-          <p class="mt-1 text-sm text-white/85">{{ lateHome ? 'Sleep by the lake instead of driving home in the dark, and go back after breakfast.' : 'Stay over by the lake and go back after breakfast.' }}</p>
+          <p class="mt-1 text-sm text-white">{{ lateHome ? 'Sleep by the lake instead of driving home in the dark, and go back after breakfast.' : 'Stay over by the lake and go back after breakfast.' }}</p>
           <div v-for="p in nightOffer.picks" :key="p.slug" class="mt-3 flex items-center gap-3 rounded-ds-l bg-white p-2.5 text-ds-ink">
             <div class="thumb"><ProductPhoto :photo="p.photo" sizes="3.5rem" decorative /></div>
             <div class="min-w-0 text-sm">
