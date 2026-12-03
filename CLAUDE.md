@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (437 tests across 37 files)
+npm run test:run     # unit tests (447 tests across 38 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -88,7 +88,7 @@ New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`theme
 ## Product direction (D31, D33, D34, D36, D37, D40) — read before any guest-facing or API work
 
 - **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. The speed and accessibility bars in Critical rules apply to every guest change.
-- **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
+- **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec (`docs/code/31-public-api.md`): add fields through `apiV1.ts` only, additive within v1. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
 - **Groups (D31, epic #98).** Split payment, shared plans, rosters in Phase 1. Don't design anything that assumes one payer or one planner per booking.
 - **Design direction C and the design system (D36).** Build guest screens from the interim design system (https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5): three modes (guest, backoffice, partner), bright colours as fills only, main buttons in `primary` or the occasion's accent. The guide speaks as "I" (a travel buddy), never "we". Adoption in code: #139.
 - **The experience before the experience (D40).** Planning must itself be an experience: no step may feel like a form. The planner (#111) is keep or skip (a deck, with a list for scanning and assistive tech), the day against the sky (a dawn-to-dusk timeline under a boarding pass) and shape it (drag, swap, fill a gap, or say it). Totals always come from the quote engine (D39).

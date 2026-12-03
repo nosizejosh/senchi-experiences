@@ -41,6 +41,7 @@ Draft previews (`?preview=1`) carry no structured data.
 - a `#` title and a `>` summary;
 - one line on whether booking is open;
 - link lists of occasions, experiences and partners;
+- an API link to `/api/v1/openapi.json` (`docs/code/31-public-api.md`);
 - an Optional link to `/llms-full.txt`.
 
 The full file adds each theme's tagline, summary and FAQs, and each experience's price (with "fees included"), duration, group size, booking mode, meeting point, description and inclusions. Link text has brackets and line breaks removed so records can't break the Markdown.

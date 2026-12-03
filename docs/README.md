@@ -46,5 +46,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [28 The installable guest app: manifest, service worker, updates, kill switch](code/28-guest-app.md)
 - [29 Saved lists: hearts, named lists, sharing and save counts](code/29-saved-lists.md)
 - [30 Quality gates: axe, Lighthouse and compression in the smoke test](code/30-quality-gates.md)
+- [31 Public API v1: occasions, experiences, partners and availability](code/31-public-api.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
