@@ -195,6 +195,26 @@ jobs:
           FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
           Q "{\"theme\":\"honeymoon\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 409 ]
           Q '{"theme":"lake-day-out","date":"2020-01-01","guests":2}'; [ "$code" = 400 ]
+          echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
+          check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; ! grep -q 'Dodi World' /tmp/body
+          check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
+          check $H/api/v1/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
+          STAY=$(jq -r '([.experiences[] | select(.kind == "stay_night")] + .experiences)[0].slug // empty' /tmp/body); [ -n "$STAY" ]  # a published stay, else any published product
+          check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
+          check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
+          check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
+          check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
+          check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=3&guests=2&nights=2"; [ "$code" = 200 ]; jq -e '.currency == "GHS" and (.days | length) == 3 and .days[0].date != null' /tmp/body
+          check "$H/api/v1/availability?product=$STAY&date=2020-01-01"; [ "$code" = 400 ]
+          check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=15"; [ "$code" = 400 ]
+          check "$H/api/v1/availability?product=no-such-product&date=$FUTURE"; [ "$code" = 404 ]
+          check -X POST $H/api/v1/themes; [ "$code" = 405 ]
+          check -X OPTIONS $H/api/v1/themes; [ "$code" = 204 ]
+          n429=0; for i in $(seq 1 125); do c=$(curl -s -o /dev/null -w '%{http_code}' $H/api/v1/partners); [ "$c" = 429 ] && n429=$((n429+1)); done; echo "429s: $n429"; [ "$n429" -ge 5 ]
+          curl -s -D - -o /dev/null $H/api/v1/partners | grep -qi '^retry-after: 60'
+          check $H/api/themes; [ "$code" = 200 ]  # the API's limit is its own; the site keeps answering
           echo "== a heart counts on the product and nothing about the guest; hosts see 30 days of saves (#229, D51)"
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1","saved":true}' $H/api/saves; [ "$code" = 204 ]
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1"}' $H/api/saves; [ "$code" = 400 ]
