@@ -17,12 +17,12 @@ export default defineNuxtConfig({
     defaults: { styles: ['normal'], subsets: ['latin', 'latin-ext'] },
     families: [
       { name: 'Outfit', weights: [400, 600, 700], global: true, provider: 'npm' },
-      { name: 'Inter', weights: [400, 500, 600, 700], global: true, provider: 'npm' },
+      // Headings only on guest pages (D54): body text is in the phone's own font
+      { name: 'Inter', weights: [600, 700], global: true, provider: 'npm' },
       { name: 'Cormorant Garamond', weights: [500, 600, 700], global: true, provider: 'npm' },
-      { name: 'Source Sans 3', weights: [400, 600, 700], global: true, provider: 'npm' },
       { name: 'Plus Jakarta Sans', weights: [400, 500, 600, 700, 800], global: true, provider: 'npm' },
       { name: 'DM Serif Display', weights: [400], global: true, provider: 'npm' },
-      { name: 'Source Serif 4', weights: [400, 600], global: true, provider: 'npm' },
+      { name: 'Source Serif 4', weights: [600], global: true, provider: 'npm' },
       { name: 'Fraunces', weights: [500, 600, 700], global: true, provider: 'npm' }
     ]
   }

@@ -47,11 +47,19 @@
   --radius-theme: var(--theme-radius, 0.75rem);
 }
 
+/* Guest pages read in the phone's own font; headings keep the occasion's font
+   (#239, D54). No body-font download stands between a guest and the first
+   paint, and text reads the way the rest of their phone does. The back
+   office keeps Plus Jakarta Sans. */
+html[data-mode='guest'] {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
 html[data-theme]:not([data-theme='default']) body,
 .theme-scope {
   background-color: var(--theme-bg);
   color: var(--theme-ink);
-  font-family: var(--theme-font-body);
+  font-family: var(--font-sans);
 }
 
 html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
