@@ -1053,6 +1053,9 @@ useHead({ titleTemplate: null })
 .meter { margin-top: 0.375rem; height: 6px; width: 12rem; max-width: 100%; overflow: hidden; border-radius: 3px; background: #eee; }
 .meter span { display: block; height: 100%; background: var(--theme-accent); transition: width 500ms ease-out; }
 .talk { --talk-send: var(--theme-accent); --talk-send-ink: var(--theme-accent-ink); display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 1rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); }
+/* The focus ring goes round the whole pill, as in Tell me (#213) */
+.talk input:focus, .talk input:focus-visible { outline: none; box-shadow: none; }
+.talk:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 2px var(--ds-ink); }
 @media (prefers-reduced-motion: reduce) {
   .meter span, .card { transition: none; }
   .sheet[open], .hint-hand { animation: none; }
