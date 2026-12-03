@@ -367,3 +367,27 @@ export const slot = pgTable('slot', {
   uniqueIndex('slot_product_date_time_idx').on(t.productId, t.onDate, t.startTime),
   check('slot_counts_check', sql`${t.capacity} >= 0 and ${t.held} >= 0 and ${t.booked} >= 0`)
 ])
+
+/**
+ * How often guests save each product, per day (#229, D51). Counts only:
+ * no guest, device or address is stored. The host and the supplying
+ * partner can read their products' rows; only the server writes.
+ */
+export const productSaveDay = pgTable('product_save_day', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  onDate: date('on_date').notNull(),
+  saves: integer('saves').notNull().default(0),
+  unsaves: integer('unsaves').notNull().default(0)
+}, t => [
+  foreignKey({
+    name: 'product_save_day_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  uniqueIndex('product_save_day_product_date_idx').on(t.productId, t.onDate),
+  check('product_save_day_counts_check', sql`${t.saves} >= 0 and ${t.unsaves} >= 0`)
+])

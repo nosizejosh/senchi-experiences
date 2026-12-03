@@ -22,6 +22,8 @@ interface ProductRow {
   partnershipId: string | null
   margin: number | null
   blockers: string[]
+  /** Guests' hearts in the last 30 days (#229) */
+  saves30: number
 }
 interface PartnerRow {
   partnershipId: string
@@ -89,6 +91,11 @@ const productColumns: TableColumn<ProductRow>[] = [
     accessorKey: 'guestPricePesewas',
     header: 'Guest price',
     cell: ({ row }) => h('span', { class: 'whitespace-nowrap font-medium' }, row.original.guestPricePesewas == null ? '—' : `${formatCedis(row.original.guestPricePesewas)} ${priceBasisLabel(row.original.priceBasis)}`)
+  },
+  {
+    accessorKey: 'saves30',
+    header: () => h('span', { title: 'How many times guests tapped the heart on it in the last 30 days' }, 'Saves (30 days)'),
+    cell: ({ row }) => h('span', { class: 'tabular-nums' + (row.original.saves30 ? '' : ' text-muted') }, String(row.original.saves30 ?? 0))
   },
   {
     id: 'ready',
