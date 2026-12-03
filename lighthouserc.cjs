@@ -4,10 +4,10 @@
  * 4G connection) on the home page, both doors, the planner, a stay and an
  * experience, Saved and every occasion page.
  *
- * Fails a pull request when accessibility is under 95, SEO under 100 on a
- * page search engines should index, or performance under the floor in D52.
- * Performance under 90 is a warning until #239 brings every page there; then
- * the floor becomes 90.
+ * Fails a pull request when, on the median of three runs, performance is
+ * under 90, accessibility under 95, or SEO under 100 on a page search
+ * engines should index (D52, D53: these bars are hard and never lowered to
+ * get a pull request through; fix the page instead).
  */
 const { readFileSync } = require('node:fs')
 const base = process.env.LHCI_BASE || 'http://localhost:3000'
@@ -21,7 +21,7 @@ module.exports = {
   ci: {
     collect: {
       url: pages.map(p => base + p),
-      numberOfRuns: 1,
+      numberOfRuns: 3,
       settings: {
         chromeFlags: '--headless=new --no-sandbox',
         onlyCategories: ['performance', 'accessibility', 'seo', 'best-practices'],
@@ -34,23 +34,23 @@ module.exports = {
         {
           matchingUrlPattern: '.*',
           assertions: {
-            'categories:accessibility': ['error', { minScore: 0.95 }],
-            'categories:performance': ['error', { minScore: 0.65 }],
+            'categories:accessibility': ['error', { minScore: 0.95, aggregationMethod: 'median' }],
+            'categories:performance': ['error', { minScore: 0.9, aggregationMethod: 'median' }],
             'categories:best-practices': ['warn', { minScore: 0.9 }]
           }
         },
         {
           matchingUrlPattern: `^(?!${noindex}).*$`,
-          assertions: { 'categories:seo': ['error', { minScore: 1 }] }
+          assertions: { 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] }
         },
         {
           matchingUrlPattern: '.*',
           assertions: {
             'performance-budget-warning': 'off',
-            'resource-summary:script:size': ['warn', { maxNumericValue: 204800 }],
-            'largest-contentful-paint': ['warn', { maxNumericValue: 2500 }],
-            'total-blocking-time': ['warn', { maxNumericValue: 300 }],
-            'cumulative-layout-shift': ['error', { maxNumericValue: 0.1 }]
+            'resource-summary:script:size': ['warn', { maxNumericValue: 204800, aggregationMethod: 'median' }],
+            'largest-contentful-paint': ['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }],
+            'total-blocking-time': ['warn', { maxNumericValue: 300, aggregationMethod: 'median' }],
+            'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }]
           }
         }
       ]

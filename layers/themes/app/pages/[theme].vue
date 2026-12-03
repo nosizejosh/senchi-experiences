@@ -156,13 +156,15 @@ useHead(() => ({
         <p class="text-sm text-theme-muted mb-3">
           {{ isInterest ? 'Leave a WhatsApp number or email and I\'ll message you once.' : 'Join the list and I\'ll message you when you can book.' }}
         </p>
+        <!-- Hydrated normally: a form typed into before hydration would show text its model never saw (#239) -->
         <InterestSignup :theme-slug="t.slug" :theme-name="t.name" :cta="signupCta" :consent-text="signupConsent" />
       </template>
       <template v-else>
         <h2 id="signup-h" class="sr-only">
           Plan this {{ isTrip ? 'trip' : 'day' }}
         </h2>
-        <UButton :to="`/plan/${t.slug}`" size="xl" block :label="isTrip ? 'Plan this trip' : 'Plan this day'" />
+        <!-- A plain link styled as Nuxt UI's xl button: no component code on the occasion page (#239) -->
+        <NuxtLink :to="`/plan/${t.slug}`" class="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-base font-medium text-inverted hover:bg-primary/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
       </template>
     </section>
 
@@ -193,9 +195,7 @@ useHead(() => ({
             </p>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>
-              <UBadge v-if="item.booking" variant="subtle" :color="item.booking === 'instant' ? 'primary' : 'neutral'" size="sm">
-                {{ bookingModeLabel(item.booking) }}
-              </UBadge>
+              <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-primary/10 text-primary ring-primary/25' : 'bg-elevated text-default ring-accented'">{{ bookingModeLabel(item.booking) }}</span>
             </div>
           </div>
           <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>

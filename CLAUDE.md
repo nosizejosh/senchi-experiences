@@ -31,6 +31,10 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 
 ## Critical rules — read first
 
+**Guest pages stay fast and accessible: hard bars, never lowered (D52, D53).**
+Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: no Nuxt UI components on guest pages where plain markup will do, heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
+
+
 **The browser never marks anything paid.**
 Booking state is advanced only by the server after re-verifying with Paystack.
 Never set payment/booking status to "paid"/"confirmed" from frontend code.
@@ -83,7 +87,7 @@ New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`theme
 
 ## Product direction (D31, D33, D34, D36, D37, D40) — read before any guest-facing or API work
 
-- **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. Keep under 200 KB of JS on the first page, accessibility at AA, and the Lighthouse and axe gates green (#115).
+- **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. The speed and accessibility bars in Critical rules apply to every guest change.
 - **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
 - **Groups (D31, epic #98).** Split payment, shared plans, rosters in Phase 1. Don't design anything that assumes one payer or one planner per booking.
 - **Design direction C and the design system (D36).** Build guest screens from the interim design system (https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5): three modes (guest, backoffice, partner), bright colours as fills only, main buttons in `primary` or the occasion's accent. The guide speaks as "I" (a travel buddy), never "we". Adoption in code: #139.

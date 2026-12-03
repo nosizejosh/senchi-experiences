@@ -124,23 +124,30 @@ const linkTo = (p: Product) => p.kind === 'stay_night' ? `/stays/${p.slug}` : `/
 
 <template>
   <div class="mx-auto max-w-6xl px-4 pb-16 pt-6">
-    <ClientOnly>
-      <!-- A list someone shared -->
-      <template v-if="shared">
-        <p class="text-sm font-semibold text-ds-ink-muted">Shared with you</p>
-        <h1 class="font-heading text-3xl font-extrabold tracking-tight">{{ shared.name }}</h1>
-        <p class="mt-1 text-sm text-ds-ink-muted">Tap a heart to save any of these, or keep the whole list.</p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <button type="button" class="act is-main" @click="keep">Keep this list</button>
-          <NuxtLink to="/saved" class="act">Your lists</NuxtLink>
-        </div>
-      </template>
+    <!-- The heading is server-rendered so it paints at once (#239); the lists come from this phone -->
+    <!-- A list someone shared -->
+    <template v-if="shared">
+      <p class="text-sm font-semibold text-ds-ink-muted">Shared with you</p>
+      <h1 class="font-heading text-3xl font-extrabold tracking-tight">{{ shared.name }}</h1>
+      <p class="mt-1 text-sm text-ds-ink-muted">Tap a heart to save any of these, or keep the whole list.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <button type="button" class="act is-main" @click="keep">Keep this list</button>
+        <NuxtLink to="/saved" class="act">Your lists</NuxtLink>
+      </div>
+    </template>
 
+    <template v-else>
+      <h1 class="font-heading text-3xl font-extrabold tracking-tight">Saved</h1>
+      <p class="mt-2 max-w-prose text-ds-ink-muted">
+        Everything you've hearted, in lists you name: one for Mum's 60th, one for the team day. Plan a trip from a list, or send it to your group on WhatsApp.
+      </p>
+    </template>
+
+    <ClientOnly>
       <!-- Your lists -->
-      <template v-else>
-        <h1 class="font-heading text-3xl font-extrabold tracking-tight">Saved</h1>
-        <p v-if="!lists.length" class="mt-3 max-w-prose text-ds-ink-muted">
-          Tap the heart on anything you like and I'll keep it here, in lists you name: one for Mum's 60th, one for the team day. Then plan a trip with a list or send it to your group on WhatsApp.
+      <template v-if="!shared">
+        <p v-if="!lists.length" class="mt-4 font-semibold">
+          Nothing saved yet. Tap the heart on anything you like and I'll keep it here.
         </p>
         <div v-if="!lists.length" class="mt-5 flex flex-wrap gap-2">
           <NuxtLink to="/?start=stays" class="act is-main">See stays</NuxtLink>
@@ -213,9 +220,6 @@ const linkTo = (p: Product) => p.kind === 'stay_night' ? `/stays/${p.slug}` : `/
       <p v-if="lists.length && !shared" class="mt-10 max-w-prose text-[0.8125rem] text-ds-ink-muted">
         Your lists are kept on this phone, not on our server. Clearing your browser's data clears them; once you can sign in, they'll move to your account.
       </p>
-      <template #fallback>
-        <h1 class="font-heading text-3xl font-extrabold tracking-tight">Saved</h1>
-      </template>
     </ClientOnly>
   </div>
 </template>

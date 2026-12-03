@@ -1,4 +1,4 @@
-# 30 Quality gates: accessibility, Lighthouse and compression (#115, D52)
+# 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
 The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build after the other smoke checks. A pull request fails when a page loses accessibility or search basics, or gets much slower.
 
@@ -8,9 +8,9 @@ The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real
 | --- | --- | --- | --- |
 | Pages and assets sent compressed | curl | `/`, an occasion, a build file, `/api/health` | A page or build file isn't brotli or gzip when asked, `<html>` has no `lang`, or an API reply is compressed (they stay plain) |
 | Accessibility gate | `scripts/axe-check.mjs` (axe-core through `playwright-core` with the runner's Chrome) | Home, Stays door, planner, Saved, privacy, all 11 occasions, a published stay and experience; at 390 px and 1280 px | Any WCAG 2.1 A or AA problem axe finds |
-| Lighthouse gate | `lighthouserc.cjs` (Lighthouse CI, one run per page, mobile profile) | The same pages | Accessibility under 95; SEO under 100 on a page meant for search (the planner and Saved are `noindex`, so no SEO score is asked of them); performance under 65; layout shift over 0.1 |
+| Lighthouse gate | `lighthouserc.cjs` (Lighthouse CI, three runs per page, mobile profile, judged on the median) | The same pages | Performance under 90; accessibility under 95; SEO under 100 on a page meant for search (the planner and Saved are `noindex`, so no SEO score is asked of them); layout shift over 0.1 |
 
-Warnings (shown, not failing): performance under 90, JavaScript over 200 KB, largest paint over 2.5 s, blocking time over 300 ms, best practices under 90. The reports are uploaded as the **lighthouse-reports** artifact on the run.
+Warnings (shown, not failing): JavaScript over 200 KB, largest paint over 2.5 s, blocking time over 300 ms, best practices under 90. The reports are uploaded as the **lighthouse-reports** artifact on the run.
 
 ## Running it yourself
 
@@ -29,9 +29,25 @@ CHROME_PATH=/usr/bin/google-chrome npx lhci autorun --config=./lighthouserc.cjs
 - Pages are compressed as they're sent by `server/plugins/compress-html.ts` (brotli quality 5, else gzip): a home page of about 87 KB goes out as about 18 KB. API replies are left alone.
 - `vite.build.rollupOptions.output.experimentalMinChunkSize` folds chunks under 20 KB into the ones that use them, so the first page asks for fewer files.
 
-## Where performance stands
+## Keeping guest pages at 90 (#239, D53)
 
-Measured on the production build in this environment, one run each (December 2026): accessibility 100 and SEO 100 on every indexable page; performance 69–87 on the home page, doors and occasions, 84–90 on the planner. The causes and the plan to reach 90 are in #239. When every page is at 90 on three runs, the floor in `lighthouserc.cjs` goes to 0.9 and D52 says so.
+What took every page from 69–87 to 90 or more, and what keeps it there:
+
+| Change | Where | Why it matters |
+| --- | --- | --- |
+| No module-preload or prefetch hints on guest pages; links prefetch on interaction | `server/plugins/guest-preloads.ts`; `experimental.defaults.nuxtLink.prefetchOn` | On a slow phone connection about 200 KB of scripts at high priority competed with the stylesheet (first paint went from about 2.6 s to 2.0 s), and about 45 prefetched files for pages the guest may never open kept the connection busy for seconds. The scripts still load straight after; a link fetches its page's code when hovered, focused or touched. Staff pages keep the hints |
+| Better-Auth client only for signed-in pages | `layers/auth/app/plugins/auth.client.ts`, `middleware/auth.global.ts`, `subscription.global.ts` import `useAuth` dynamically after their guest-page early return | About 40 KB of script off every guest page. Don't call `useAuth()` from a guest page or a global plugin |
+| Messages precompiled | `i18n/locales/en.json`, `bundle.dropMessageCompiler` | The vue-i18n message compiler (17 KB) is out of the bundle. Add messages to the JSON file, never inline in `app/i18n/i18n.config.ts` |
+| English only (D53) | `nuxt.config.ts` `i18n.locales` | Each extra language tripled the routes the browser builds at start-up |
+| Nuxt UI component detection | `ui.experimental.componentDetection` | Styles and theme code only for the 56 components in use: the stylesheet went from 247 KB to 195 KB |
+| Plain markup for small UI on guest pages | Occasion page button and booking-mode chip | A Nuxt UI component pulls in its variant engine at hydration |
+| Load-when-needed pieces | `LazyInterestSignup hydrate-on-interaction` (the tap is replayed), `LazyAppUpdate`, `LazyInstallApp`, `LazySaveListSheet` (opens with `immediate` if a heart asked first) | Less work before the page is interactive |
+| Stays door: first row first; other photos on reach | `StaysHome.vue` (`shownStays`), `StayCard.vue` (`primed`) | Nine cards times five photos was most of the door's start-up work |
+| Server-rendered first content | Saved's heading and intro | The largest paint is server-rendered text, not a list drawn later |
+| Phone font for body text (D54) | `app/assets/css/main.css` (`html[data-mode='guest']`), `layers/themes/nuxt.config.ts` | Body fonts were the largest files on an occasion page's first paint; headings keep their font |
+| Fonts from npm, Latin and upright only | `layers/themes/nuxt.config.ts`, `@fontsource/*` in package.json | Every page inlined 226 @font-face rules, now 78; builds need no network, so local checks match CI |
+
+Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the component hydrates (a heart on the Near you row didn't save), so it isn't used where a first tap matters, and a lazily hydrated `CardRail` showed no dots or arrows until touched, so the rail hydrates normally.
 
 ## Fixed on the way
 

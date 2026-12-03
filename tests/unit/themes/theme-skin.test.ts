@@ -83,8 +83,9 @@ describe.each(themes.map(t => [t.slug, t.tokens] as const))('theme %s', (_slug, 
     expect(contrastRatio(v['--theme-accent-ink']!, v['--theme-accent']!)).toBeGreaterThanOrEqual(4.5)
   })
 
+  // Guest body text is in the phone's own font (D54), so only heading fonts are loaded
   it('uses only self-hosted fonts', () => {
-    for (const font of [tokens.headingFont, tokens.bodyFont]) {
+    for (const font of [tokens.headingFont]) {
       expect(layerConfig, `${font} missing from layers/themes/nuxt.config.ts fonts.families`).toContain(`name: '${font}'`)
     }
   })

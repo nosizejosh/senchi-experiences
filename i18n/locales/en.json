@@ -1,0 +1,60 @@
+{
+  "global": {
+    "appName": "NuxtLayersStarter"
+  },
+  "nav": {
+    "home": "Home",
+    "inbox": "Inbox",
+    "customers": "Customers",
+    "settings": "Settings",
+    "billing": "Billing"
+  },
+  "inbox": {
+    "all": "All",
+    "unread": "Unread"
+  },
+  "settings": {
+    "general": "General",
+    "profile": "Profile",
+    "organization": "Organization",
+    "organizations": "Organizations",
+    "members": "Members",
+    "notifications": "Notifications",
+    "security": "Security",
+    "roles": "Roles & Permissions",
+    "documentation": "Documentation"
+  },
+  "user": {
+    "profile": "Profile",
+    "billing": "Billing",
+    "settings": "Settings",
+    "theme": "Theme",
+    "appearance": "Appearance",
+    "language": "Language",
+    "documentation": "Documentation",
+    "github": "GitHub repository",
+    "logout": "Log out",
+    "light": "Light",
+    "dark": "Dark",
+    "primary": "Primary",
+    "neutral": "Neutral"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "search": "Search",
+    "loading": "Loading...",
+    "noResults": "No results found"
+  },
+  "system": {
+    "title": "System Maintenance",
+    "auditLog": "Audit Log",
+    "dbStats": "Database Stats",
+    "users": "Users",
+    "subscriptions": "Subscriptions",
+    "accessControl": "Access Control"
+  }
+}

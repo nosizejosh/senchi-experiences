@@ -26,13 +26,28 @@ const props = defineProps<{ stay: StayCardData, to: string | Record<string, unkn
 const emit = defineEmits<{ nights: [n: number] }>()
 
 const photos = computed(() => props.stay.photos?.length ? props.stay.photos.slice(0, 6) : props.stay.photo ? [props.stay.photo] : [])
+// Only the cover renders at first; the rest of the strip appears when the
+// guest reaches for it (hover, touch, focus) or the page goes idle (#239):
+// nine cards × five photos was most of the Stays door's start-up work
+const primed = ref(false)
+const prime = () => { primed.value = true }
+const shown = computed(() => primed.value ? photos.value : photos.value.slice(0, 1))
+onMounted(() => {
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+  if (idle) idle(prime, { timeout: 4000 })
+  else setTimeout(prime, 2500)
+})
 const strip = ref<HTMLDivElement | null>(null)
 const at = ref(0)
 const onScroll = () => {
   const el = strip.value
   if (el) at.value = Math.round(el.scrollLeft / Math.max(1, el.clientWidth))
 }
-function go(step: 1 | -1) {
+async function go(step: 1 | -1) {
+  if (!primed.value) {
+    prime()
+    await nextTick()
+  }
   const el = strip.value
   if (!el) return
   const next = Math.min(Math.max(at.value + step, 0), photos.value.length - 1)
@@ -48,8 +63,8 @@ const nightsText = computed(() => props.nights === 1 ? '1 night' : `${props.nigh
 <template>
   <li class="stay-card" :class="{ 'is-off': off }">
     <div class="photo-wrap">
-      <div v-if="photos.length" ref="strip" class="strip" @scroll.passive="onScroll">
-        <NuxtLink v-for="(p, i) in photos" :key="p.src + i" :to="to" class="slide" tabindex="-1" aria-hidden="true">
+      <div v-if="photos.length" ref="strip" class="strip" @scroll.passive="onScroll" @pointerenter.once="prime" @touchstart.passive.once="prime" @focusin.once="prime">
+        <NuxtLink v-for="(p, i) in shown" :key="p.src + i" :to="to" class="slide" tabindex="-1" aria-hidden="true">
           <ProductPhoto :photo="p" sizes="(min-width: 1024px) 16rem, (min-width: 640px) 33vw, 100vw" decorative />
         </NuxtLink>
       </div>
