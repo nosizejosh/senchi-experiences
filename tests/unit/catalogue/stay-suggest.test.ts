@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { bandOf, splitGuests, suggestStays, type StayCandidate } from '../../../layers/catalogue/shared/utils/staySuggest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
-import { quoteDay, roomsFree, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
+import { minNightsOn, quoteDay, roomsFree, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 
 /* The test stays as the server would see them, every night free (#207) */
 const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.json'), 'utf8'))
@@ -15,7 +15,8 @@ const fromSeed = (p: Record<string, any>, own: boolean): StayCandidate => ({
   pricePesewas: p.guestPricePesewas,
   onRequest: p.bookingMode !== 'instant',
   own,
-  fit: p.fit ?? null
+  fit: p.fit ?? null,
+  minNights: p.minNights ?? 1
 })
 // The hilltop chalets open Friday and Saturday only; on a Saturday they're free
 const all: StayCandidate[] = [...file.lodges.map((l: { product: Record<string, unknown> }) => fromSeed(l.product, false)), ...file.hostUnits.map((u: Record<string, unknown>) => fromSeed(u, true))]
@@ -24,11 +25,12 @@ describe('suggestStays (#207, D46)', () => {
   it('suggests the studio to one person on a quiet day trip on a light budget', () => {
     const [top] = suggestStays(all, { occasion: 'lake-day-out', guests: 1, nights: 1, spend: 'light', feel: 'quiet' })
     expect(top!.picks).toEqual([{ slug: 'senchi-f4-studio', rooms: 1, guests: 1 }])
-    expect(top!.why).toEqual(['Quiet', 'Sleeps one', 'The lightest price I have', 'Made for this kind of trip'])
+    expect(top!.why).toEqual(['Quiet', 'Just right for one', 'The lightest price I have', 'Made for this kind of trip'])
+    expect(top!.tight).toBe(false)
   })
 
   it('puts Senchi units together for a team of 10, F1 with a flat for two first', () => {
-    const options = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 })
+    const options = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 }, 50)
     expect(options[0]!.picks).toEqual([{ slug: 'senchi-f1', rooms: 1, guests: 8 }, { slug: 'senchi-f2', rooms: 1, guests: 2 }])
     expect(options[0]!.why[0]).toBe('Sleeps all 10 between them')
     expect(options[1]!.picks.map(p => p.slug)).toEqual(['senchi-f1', 'senchi-f3'])
@@ -47,8 +49,9 @@ describe('suggestStays (#207, D46)', () => {
     const taken = all.map(c => c.slug === 'senchi-f1' ? { ...c, roomsFree: 0 } : c)
     const options = suggestStays(taken, { occasion: 'team-day-out', guests: 10, nights: 1 }, 50)
     expect(options.some(o => o.key.includes('senchi-f1'))).toBe(false)
-    // F2, F3 and F4 sleep 2 + 2 + 4 + 1 = 9: not enough together, so only the lodges are left
-    expect(options.some(o => o.key.startsWith('senchi'))).toBe(false)
+    // Without F1 the rest sleep exactly 10 only with two in the studio: offered, but tight
+    const rest = options.filter(o => o.key.startsWith('senchi'))
+    expect(rest.map(o => [o.key, o.tight])).toEqual([['senchi-f2+senchi-f3+senchi-f4-family+senchi-f4-studio', true]])
   })
 
   it('a couple asking for romance and a treat gets the garden flat', () => {
@@ -73,6 +76,24 @@ describe('suggestStays (#207, D46)', () => {
 
   it('returns nothing when nothing sleeps the group', () => {
     expect(suggestStays(all.filter(c => c.slug === 'senchi-f4-studio'), { occasion: null, guests: 3, nights: 1 })).toEqual([])
+  })
+
+  it('lets a couple have the studio, tight, and ranks it below the flats unless they asked for light (#214)', () => {
+    const middle = suggestStays(all, { occasion: 'stay-by-the-volta', guests: 2, nights: 1 }, 50)
+    const studio = middle.find(o => o.key === 'senchi-f4-studio')!
+    expect(studio.tight).toBe(true)
+    expect(studio.why).toContain('Best for one, tight for two')
+    expect(middle.findIndex(o => o.key === 'senchi-f4-studio')).toBeGreaterThan(middle.findIndex(o => o.key === 'senchi-f2'))
+    const light = suggestStays(all, { occasion: 'stay-by-the-volta', guests: 2, nights: 1, spend: 'light' })
+    expect(light[0]!.key).toBe('senchi-f4-studio')
+    expect(light[0]!.why).toEqual(['Best for one, tight for two', 'The lightest price I have', 'Made for this kind of trip'])
+  })
+
+  it('leaves out a stay that takes more nights than the trip has (#215)', () => {
+    const cabin = all.find(c => c.slug === 'test-weekend-cabin')!
+    const short = suggestStays([{ ...cabin, minNights: 2 }], { occasion: null, guests: 2, nights: 1 })
+    expect(short).toEqual([])
+    expect(suggestStays([{ ...cabin, minNights: 2 }], { occasion: null, guests: 2, nights: 2 })[0]!.key).toBe('test-weekend-cabin')
   })
 })
 
@@ -104,6 +125,23 @@ describe('shares in the quote engine and the layout (#207)', () => {
   it('without shares, ten guests need two of a unit there is only one of', () => {
     const q = quoteDay([unit('senchi-f1', 8, 187_700)], { date: '2027-01-09', guests: 10, nights: 1, depositPercent: 30 })
     expect(q.lines[0]!.availability).toBe('full')
+  })
+
+  it('a stay needs its minimum nights for the arrival day (#215)', () => {
+    const cabin: QuoteStop = { ...unit('cabin', 2, 93_900), rules: [
+      { daysOfWeek: [0, 1, 2, 3, 4], startTimes: ['14:00'], capacityPerSlot: 3, validFrom: '2026-01-01', validTo: null },
+      { daysOfWeek: [5, 6], startTimes: ['14:00'], capacityPerSlot: 3, validFrom: '2026-01-01', validTo: null, minNights: 2 }
+    ] }
+    const sat1 = quoteDay([cabin], { date: '2027-01-09', guests: 2, nights: 1, depositPercent: 30 })
+    expect(sat1.lines[0]).toMatchObject({ availability: 'too_short', minNights: 2, note: 'At least 2 nights when you arrive on a Saturday' })
+    expect(sat1.bookable).toBe(false)
+    expect(quoteDay([cabin], { date: '2027-01-09', guests: 2, nights: 2, depositPercent: 30 }).lines[0]!.availability).toBe('open')
+    expect(quoteDay([cabin], { date: '2027-01-10', guests: 2, nights: 1, depositPercent: 30 }).lines[0]!.availability).toBe('open')
+    // The product's own minimum, any day
+    const three = quoteDay([{ ...unit('lodge', 2, 1), minNights: 3 }], { date: '2027-01-10', guests: 2, nights: 2, depositPercent: 30 }).lines[0]!
+    expect(three).toMatchObject({ availability: 'too_short', minNights: 3, note: 'At least 3 nights' })
+    expect(minNightsOn(cabin, '2027-01-08')).toEqual({ nights: 2, byDay: true })
+    expect(minNightsOn(cabin, '2027-01-07')).toEqual({ nights: 1, byDay: false })
   })
 
   it('counts rooms free over every night, and none if a night is closed', () => {

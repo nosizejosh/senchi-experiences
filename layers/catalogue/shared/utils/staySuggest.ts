@@ -12,9 +12,14 @@
  * - the feel asked for (quiet, lively): +3; the opposite feel: −3
  * - the spend asked for: +3 on the band, +1 a band below (not when asking for a
  *   treat), −3 for each band above
- * - beds left empty: −1 each, up to −4; each extra unit to put together: −1
+ * - beds left empty (counting what each unit suits, not squeezes): −1 each,
+ *   up to −4; each extra unit to put together: −1
+ * - a unit holding more than it suits (two in a studio for one): −2, and it
+ *   says "tight for two" (#214)
  * - the host's own stay: +1; a stay that confirms on request: −1
- * Without a spend or feel, only the occasion, the fit and the price decide.
+ * A stay whose minimum nights for that arrival day is more than the trip has
+ * is left out (#215). Without a spend or feel, only the occasion, the fit and
+ * the price decide.
  */
 
 export type StayBand = 'light' | 'middle' | 'treat'
@@ -28,6 +33,8 @@ export interface StayFit {
   band?: StayBand
   /** Units at one place that can be booked together for a group share this key */
   together?: string | null
+  /** How many it suits, when fewer than it sleeps: a studio sleeps 2 but suits 1 (#214) */
+  comfortableFor?: number
 }
 
 export interface StayCandidate {
@@ -42,6 +49,8 @@ export interface StayCandidate {
   onRequest: boolean
   own: boolean
   fit: StayFit | null
+  /** The fewest nights it takes for this arrival day (#215); a stay that needs more than the trip has is left out */
+  minNights?: number
 }
 
 export interface StayAsk {
@@ -71,6 +80,8 @@ export interface StayOption {
   score: number
   /** Short reasons, in the guide's voice */
   why: string[]
+  /** A unit holds more than it suits: still bookable, but tight (#214) */
+  tight: boolean
 }
 
 const BANDS: StayBand[] = ['light', 'middle', 'treat']
@@ -102,7 +113,10 @@ export function splitGuests(rooms: Array<{ slug: string, sleeps: number }>, gues
   return [...new Set(rooms.map(r => r.slug))].map(s => picks.get(s)!).filter(p => p.guests > 0)
 }
 
-function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheapest: number): { score: number, why: string[], estimate: number } {
+const WORD = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
+const suits = (c: StayCandidate) => Math.min(c.sleeps, Math.max(1, c.fit?.comfortableFor ?? c.sleeps))
+
+function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheapest: number): { score: number, why: string[], estimate: number, tight: boolean } {
   const nights = Math.max(1, ask.nights)
   const used = picks.map(p => ({ p, c: units.find(u => u.slug === p.slug)! }))
   const sleeps = used.reduce((n, { p, c }) => n + p.rooms * c.sleeps, 0)
@@ -130,8 +144,12 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
     else if (have === want - 1 && ask.spend !== 'treat') score += 1
     else if (have > want) score -= 3 * (have - want)
   }
-  const empty = sleeps - ask.guests
-  score -= Math.min(4, Math.max(0, empty))
+  // Empty beds count what each unit suits, so a studio for one isn't "a bed short" of a flat for two
+  const comfy = used.reduce((n, { p, c }) => n + p.rooms * suits(c), 0)
+  score -= Math.min(4, Math.max(0, comfy - ask.guests))
+  // Two in a studio for one: allowed, but tight (#214)
+  const squeezed = used.filter(({ p, c }) => Math.ceil(p.guests / p.rooms) > suits(c))
+  if (squeezed.length) score -= 2 * squeezed.length
   score -= rooms - 1 > 0 && used.length > 1 ? used.length - 1 : 0
   if (all(c => c.own)) score += 1
   if (any(c => c.onRequest)) score -= 1
@@ -139,10 +157,18 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
   // Why, in a few words
   // The names are on the cards already
   if (used.length > 1) why.push(`Sleeps all ${ask.guests} between them`)
-  else why.push(ask.guests === 1 ? `Sleeps ${sleeps === 1 ? 'one' : sleeps}` : rooms > 1 ? `${rooms} rooms sleep all ${ask.guests}` : `Sleeps ${sleeps}`)
+  else why.push(ask.guests === 1 ? (suits(used[0]!.c) === 1 ? 'Just right for one' : `Sleeps ${sleeps}`) : rooms > 1 ? `${rooms} rooms sleep all ${ask.guests}` : `Sleeps ${sleeps}`)
   if (estimate <= cheapest) why.push(ask.spend === 'light' ? 'The lightest price I have' : 'The lowest price that fits')
   if (ask.occasion && all(c => c.fit?.suits?.includes(ask.occasion!))) why.push('Made for this kind of trip')
-  return { score, why, estimate }
+  for (const { p, c } of squeezed) {
+    const n = Math.ceil(p.guests / p.rooms)
+    const tight = `best for ${WORD[suits(c)] ?? suits(c)}, tight for ${WORD[n] ?? n}`
+    // One stay: say it in place of "Sleeps 2"; units put together: name the tight one
+    const at = why.findIndex(w => w.startsWith('Sleeps') || w.includes('rooms sleep'))
+    if (used.length === 1 && at >= 0) why[at] = tight.charAt(0).toUpperCase() + tight.slice(1)
+    else why.push(`${c.name} is ${tight}`)
+  }
+  return { score, why, estimate, tight: squeezed.length > 0 }
 }
 
 /**
@@ -152,7 +178,7 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
  */
 export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 5): StayOption[] {
   const guests = Math.max(1, Math.floor(ask.guests))
-  const usable = candidates.filter(c => c.sleeps > 0 && c.roomsFree > 0 && c.pricePesewas >= 0)
+  const usable = candidates.filter(c => c.sleeps > 0 && c.roomsFree > 0 && c.pricePesewas >= 0 && (c.minNights ?? 1) <= Math.max(1, ask.nights))
   const found = new Map<string, StayPick[]>()
 
   // One stay: enough of its rooms for everyone
@@ -196,7 +222,7 @@ export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 
   return [...found.entries()]
     .map(([key, picks]) => {
       const s = scoreOf(usable, picks, { ...ask, guests }, cheapest)
-      return { key, picks, sleeps: picks.reduce((n, p) => n + p.rooms * usable.find(c => c.slug === p.slug)!.sleeps, 0), estimatePesewas: s.estimate, score: s.score, why: s.why }
+      return { key, picks, sleeps: picks.reduce((n, p) => n + p.rooms * usable.find(c => c.slug === p.slug)!.sleeps, 0), estimatePesewas: s.estimate, score: s.score, why: s.why, tight: s.tight }
     })
     .sort((a, b) => b.score - a.score || a.estimatePesewas - b.estimatePesewas || a.key.localeCompare(b.key))
     .slice(0, limit)

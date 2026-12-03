@@ -10,6 +10,8 @@ export interface RuleShape {
   capacityPerSlot: number
   validFrom: string
   validTo: string | null
+  /** Stays: the fewest nights for an arrival on these days (#215) */
+  minNights?: number | null
 }
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -28,7 +30,7 @@ export function clashingRule<T extends RuleShape>(existing: T[], candidate: Rule
 /** "Sat, Sun · 10:00, 14:00 · 20 places" for messages and lists */
 export function describeRule(r: RuleShape): string {
   const days = [...r.daysOfWeek].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join(', ')
-  return `${days} · ${r.startTimes.length ? r.startTimes.join(', ') : 'all day'} · ${r.capacityPerSlot} places`
+  return `${days} · ${r.startTimes.length ? r.startTimes.join(', ') : 'all day'} · ${r.capacityPerSlot} places${r.minNights && r.minNights > 1 ? ` · at least ${r.minNights} nights from these days` : ''}`
 }
 
 /** Why a new rule can't be added, in plain words, or null */
