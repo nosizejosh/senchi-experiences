@@ -262,7 +262,7 @@ useHead(() => ({
         Tell me what you have in mind and I'll suggest what fits.
       </p>
       <!-- The box opens right here; it never sends the guest away to ask (#183) -->
-      <button v-if="!talking" type="button" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4" aria-controls="tell-me-here" @click="talking = true">
+      <button v-if="!talking" type="button" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4" @click="talking = true">
         Tell me in your own words
       </button>
       <TellMe v-else input-id="tell-me-here" class="mt-4" autofocus :exclude="t.slug" placeholder="What would make it right?" />
