@@ -238,9 +238,9 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
           Booking opens in {{ config.bookingOpensText }}
         </p>
       </div>
-      <!-- scroll-px matches px, or snap-start pulls the first card to the screen edge (#180) -->
-      <ul class="mx-auto mt-4 flex max-w-5xl snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-2">
-        <li v-for="e in nearYou" :key="e.slug" class="w-64 shrink-0 snap-start">
+      <!-- Four across on laptops, a swipe row on phones, no browser scrollbar (#225) -->
+      <CardRail label="Experiences near you" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
+        <li v-for="e in nearYou" :key="e.slug">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
               <!-- Photo when the product has one (#193); otherwise the lake and the sun -->
@@ -262,7 +262,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
             </p>
           </NuxtLink>
         </li>
-      </ul>
+      </CardRail>
     </section>
 
     <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
