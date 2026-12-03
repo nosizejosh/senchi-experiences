@@ -18,7 +18,7 @@ watch(() => sheet.item.value, (it) => {
     nextTick(() => dlg.value?.open || dlg.value?.showModal())
   }
   else if (dlg.value?.open) dlg.value.close()
-})
+}, { immediate: true }) // the sheet loads lazily (#239): open at once if a heart asked before it arrived
 function onClose() {
   sheet.close()
   opener.value?.focus?.()

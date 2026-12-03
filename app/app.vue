@@ -18,7 +18,7 @@ useHead({
         <NuxtPage />
       </NuxtLayout>
       <!-- "A new version is ready" (#33, D50), on every page -->
-      <ClientOnly><AppUpdate /></ClientOnly>
+      <ClientOnly><LazyAppUpdate /></ClientOnly>
     </UApp>
   </div>
 </template>

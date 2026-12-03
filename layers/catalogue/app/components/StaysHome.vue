@@ -71,6 +71,16 @@ async function load() {
     failed.value = true
   }
 }
+// The first row renders straight away and the rest a moment later, so a phone
+// never spends one long stretch drawing every card (#239)
+const allShown = ref(false)
+const shownStays = computed(() => allShown.value ? data.value?.stays ?? [] : (data.value?.stays ?? []).slice(0, 4))
+watch(data, (d) => {
+  if (!d || allShown.value || d.stays.length <= 4) return
+  const later = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+  if (later) later(() => { allShown.value = true }, { timeout: 1200 })
+  else setTimeout(() => { allShown.value = true }, 300)
+})
 let timer: ReturnType<typeof setTimeout> | undefined
 watch([arrival, nights, guests], () => {
   clearTimeout(timer)
@@ -148,7 +158,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
           </p>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->
           <ul class="stay-grid mt-5">
-            <StayCard v-for="s in data.stays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
+            <LazyStayCard v-for="s in shownStays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
           </ul>
         </template>
       </template>
