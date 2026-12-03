@@ -46,7 +46,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
+const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -81,6 +81,21 @@ try {
       [randomUUID(), p.slug, p.name, p.depositPercent, p.balanceDaysBefore, json(p.refundTiers), p.freeDateChanges, p.usesPartnerTerms, json(p.wording)]
     )
     count.presets++
+  }
+
+  /**
+   * More stock photos for a product seeded with fewer (#228): only while its
+   * photos are still exactly the first ones from the seed file, so anything
+   * set or reordered in the back office is never touched. Returns 1 if grown.
+   */
+  const growPhotos = async (slug, photos) => {
+    const row = (await client.query('SELECT id, photos FROM product WHERE organization_id = $1 AND slug = $2', [host.id, slug])).rows[0]
+    const now = Array.isArray(row?.photos) ? row.photos : null
+    if (!now || !now.length || now.length >= photos.length) return 0
+    const same = now.every((p, i) => p?.src === photos[i].src && p?.alt === photos[i].alt && (p?.credit ?? null) === (photos[i].credit ?? null))
+    if (!same) return 0
+    await client.query('UPDATE product SET photos = $1 WHERE id = $2', [json(photos), row.id])
+    return 1
   }
 
   // Organisations: create only what is missing
@@ -236,7 +251,12 @@ try {
         [json(photos), host.id, slug]
       )
       count.stockPhotos += res.rowCount
+      count.morePhotos += await growPhotos(slug, photos)
     }
+  }
+  // More photos for the test stays seeded with one or two (#228), same rule
+  if (testStays && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+    for (const p of [...testStays.lodges.map(l => l.product), ...(testStays.hostUnits ?? [])]) count.morePhotos += await growPhotos(p.slug, p.photos)
   }
 
   await client.query('COMMIT')
@@ -249,5 +269,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }

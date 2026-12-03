@@ -93,6 +93,8 @@ export default defineEventHandler(async (event) => {
       name: p.name,
       partnerName: p.partnerName,
       photo: p.photos?.[0] ?? null,
+      // Every photo, for the card's swipe (#226)
+      photos: p.photos ?? [],
       guestPricePesewas: p.guestPricePesewas,
       priceBasis: p.priceBasis,
       amountPesewas: line.amountPesewas,

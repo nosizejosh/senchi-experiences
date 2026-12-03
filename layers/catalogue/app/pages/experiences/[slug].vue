@@ -4,8 +4,11 @@
  * Published products only; a sys-admin can preview a draft with ?preview=1.
  * Answer-first summary, who runs it, what's included, and the guest price
  * once the pricing engine has set it (never a partner's net rate).
+ * Stays also answer at /stays/<slug> (#227): the same page, wider, with the
+ * booking box beside it (StayBooking) so a guest can book the stay alone.
+ * Photos open as a grid on laptops and a swipe strip on phones (#228).
  */
-definePageMeta({ layout: 'guest', auth: false })
+definePageMeta({ layout: 'guest', auth: false, alias: ['/stays/:slug'] })
 
 interface Experience {
   slug: string
@@ -42,6 +45,8 @@ const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const query = computed(() => (route.query.preview === '1' ? { preview: '1' } : {}))
 const { data: x, error } = await useFetch<Experience>(() => `/api/experiences/${route.params.slug}`, { query })
 if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+// /stays/<slug> is for stays only; an experience lives at /experiences/<slug>
+if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
 useThemeSkin(null)
 const e = computed(() => x.value!)
@@ -74,6 +79,7 @@ const trustLines = computed(() => {
   return out
 })
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
+const isStay = computed(() => e.value.kind === 'stay_night')
 const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
 
 useSeoMeta({
@@ -85,27 +91,24 @@ useSeoMeta({
 const site = useGeoSite()
 useHead(() => ({
   titleTemplate: null,
+  // One address per product for search engines, the one the sitemap and JSON-LD use
+  link: [{ rel: 'canonical', href: experienceUrl(site, e.value.slug) }],
   script: e.value.draft ? [] : ldScript(experienceLd(site, e.value))
 }))
 </script>
 
 <template>
-  <article v-if="x" class="mx-auto max-w-3xl px-4 pt-6">
+  <article v-if="x" class="mx-auto px-4 pt-6" :class="isStay ? 'max-w-6xl' : 'max-w-4xl'">
     <UAlert v-if="e.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Only sys-admins see this page until the product is published." />
 
-    <!-- Photos (#193): the cover, then the rest in a row -->
-    <figure v-if="photos.length" class="mb-6">
-      <div class="aspect-[16/10] overflow-hidden rounded-ds-xl bg-ds-surface-muted">
-        <ProductPhoto :photo="photos[0]" sizes="(min-width: 768px) 46rem, 100vw" eager />
-      </div>
-      <ul v-if="photos.length > 1" class="mt-2 flex gap-2 overflow-x-auto" aria-label="More photos">
-        <li v-for="p in photos.slice(1)" :key="p.src" class="aspect-[3/2] w-36 shrink-0 overflow-hidden rounded-ds-m bg-ds-surface-muted">
-          <ProductPhoto :photo="p" sizes="9rem" />
-        </li>
-      </ul>
-      <figcaption v-if="credits" class="mt-1.5 text-[0.8125rem] text-theme-muted">Photos: {{ credits }}</figcaption>
-    </figure>
+    <!-- Photos (#193, #228): a grid on laptops, a swipe strip on phones, full screen on tap -->
+    <div v-if="photos.length" class="mb-6">
+      <PhotoGallery :photos="photos" :label="e.name" variant="listing" />
+      <p v-if="credits" class="mt-1.5 text-[0.8125rem] text-theme-muted">Photos: {{ credits }}</p>
+    </div>
 
+    <div :class="isStay ? 'stay-cols' : ''">
+    <div class="min-w-0">
     <p class="text-sm text-theme-muted">
       Run by <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
     </p>
@@ -187,8 +190,27 @@ useHead(() => ({
     <p v-if="e.meetingPoint" class="mt-6 text-sm">
       <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}
     </p>
-    <p class="mt-2 text-sm text-theme-muted">
+    <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
       Book at least {{ e.noticeHours }} hours ahead.
     </p>
+    </div>
+
+    <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->
+    <aside v-if="isStay && !e.draft" class="stay-book mt-8 lg:mt-0" aria-label="Book this stay">
+      <ClientOnly>
+        <StayBooking :slug="e.slug" :name="e.name" />
+        <template #fallback>
+          <p class="text-sm text-ds-ink-muted">Checking those nights…</p>
+        </template>
+      </ClientOnly>
+    </aside>
+    </div>
   </article>
 </template>
+
+<style scoped>
+@media (min-width: 1024px) {
+  .stay-cols { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 3rem; align-items: start; }
+  .stay-book { position: sticky; top: 5rem; }
+}
+</style>

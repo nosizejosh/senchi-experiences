@@ -1,5 +1,5 @@
 {
-  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts.",
+  "$comment": "Test stays for testing the Stays door (#203, D42). Four made-up lodges (the fourth, Weekend Cabins, has a 2-night minimum for Friday and Saturday arrivals, #215), named 'Test lodge: …' so nobody mistakes them for real partners, each with one published stay. The seed adds a lodge only if it isn't there yet and only until stockUntil; the database is truncated before go-live and this file deleted (#50). Guest prices are the pricing engine's (guestPricePesewas at a 15% markup), checked by tests/unit/seeds/test-stays.test.ts. Each stay has two to five stock photos for the listing grid (#228); the seed adds the later ones to a test stay that still has only its earlier photos from this file.",
   "stockUntil": "2027-02-08",
   "lodges": [
     {
@@ -24,7 +24,10 @@
         "closedDates": [],
         "photos": [
           { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
-          { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" }
+          { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3", "alt": "Restaurant tables set beside a flowing river", "credit": "Nadzeya Matskevich on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1665332195309-9d75071138f0", "alt": "Jollof rice with grilled fish, skewers and fresh vegetables", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
         ]
       }
     },
@@ -49,7 +52,10 @@
         "rules": [ { "daysOfWeek": [5, 6], "startTimes": ["14:00"], "capacityPerSlot": 2 } ],
         "closedDates": [],
         "photos": [
-          { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" }
+          { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1610641818989-c2051b5e2cfd", "alt": "A swimming pool lined with palm trees", "credit": "Fabio Fistarol on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1557034362-d9b6856e4cab", "alt": "A pool beside a thatched hut", "credit": "Darrell Fraser on Unsplash (stock photo)" }
         ]
       }
     },
@@ -74,7 +80,11 @@
         "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 4 } ],
         "closedDates": ["2026-12-31"],
         "photos": [
-          { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" }
+          { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
         ]
       }
     },
@@ -103,7 +113,9 @@
         ],
         "closedDates": [],
         "photos": [
-          { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" }
+          { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
+          { "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3", "alt": "Restaurant tables set beside a flowing river", "credit": "Nadzeya Matskevich on Unsplash (stock photo)" }
         ]
       }
     }
@@ -121,7 +133,13 @@
       "included": ["Two en-suite bedrooms", "Kitchen", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
-      "photos": [ { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" } ]
+      "photos": [
+        { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1665332195309-9d75071138f0", "alt": "Jollof rice with grilled fish, skewers and fresh vegetables", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+      ]
     },
     {
       "slug": "senchi-f2",
@@ -134,7 +152,12 @@
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
-      "photos": [ { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" } ]
+      "photos": [
+        { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3", "alt": "Restaurant tables set beside a flowing river", "credit": "Nadzeya Matskevich on Unsplash (stock photo)" }
+      ]
     },
     {
       "slug": "senchi-f3",
@@ -147,7 +170,11 @@
       "included": ["Kitchen with an island", "A porch", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
-      "photos": [ { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" } ]
+      "photos": [
+        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39", "alt": "A made bed with white linen and throw pillows", "credit": "Vojtech Bruzek on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" }
+      ]
     },
     {
       "slug": "senchi-f4-family",
@@ -160,7 +187,13 @@
       "included": ["Private water garden", "Deck", "Kitchen", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "Dinner"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
-      "photos": [ { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" } ]
+      "photos": [
+        { "src": "https://images.unsplash.com/photo-1576354302919-96748cb8299e", "alt": "Pillows on a neatly made bed", "credit": "Gabriel Alenius on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1631049307264-da0ec9d70304", "alt": "A made double bed with white linen", "credit": "Point3D Commercial Imaging on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66", "alt": "A brightly painted wooden boat pulled up on the shore", "credit": "orva studio on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1664992960082-0ea299a9c53e", "alt": "A bowl of rice and stew ready to share", "credit": "Keesha's Kitchen on Unsplash (stock photo)" }
+      ]
     },
     {
       "slug": "senchi-f4-studio",
@@ -173,7 +206,10 @@
       "included": ["Shower room", "Tea counter", "Wi-Fi", "Parking"],
       "excluded": ["Breakfast (add it)", "A kitchen"],
       "rules": [ { "daysOfWeek": [0, 1, 2, 3, 4, 5, 6], "startTimes": ["14:00"], "capacityPerSlot": 1 } ],
-      "photos": [ { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" } ]
+      "photos": [
+        { "src": "https://images.unsplash.com/photo-1711059985570-4c32ed12a12c", "alt": "A bed with white sheets in a bright room", "credit": "Lisha Riabinina on Unsplash (stock photo)" },
+        { "src": "https://images.unsplash.com/photo-1552858725-2758b5fb1286", "alt": "A lamp lit beside a bed", "credit": "Jp Valery on Unsplash (stock photo)" }
+      ]
     }
   ]
 }

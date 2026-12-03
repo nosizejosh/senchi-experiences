@@ -21,6 +21,8 @@ export default defineEventHandler(async () => {
     included: e.included,
     excluded: e.excluded,
     // The cover only: the list feeds cards and the planner (#193)
-    photo: e.photos[0] ?? null
+    photo: e.photos[0] ?? null,
+    // Every photo, for the planner's stop sheet (#228)
+    photos: e.photos
   }))
 })

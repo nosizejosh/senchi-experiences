@@ -44,6 +44,8 @@ interface Option {
   included?: string[]
   excluded?: string[]
   photo?: { src: string, alt: string, credit?: string } | null
+  /** Every photo, for the stop sheet's gallery (#228) */
+  photos?: Array<{ src: string, alt: string, credit?: string }>
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 type PlanStop = {
@@ -246,6 +248,11 @@ const bundleStop = (product: string) => t.value.bundle.find(s => s.product === p
 const optionFor = (product: string) => options.value?.find(o => o.slug === product)
 const about = useApproxPrice()
 const photoFor = (product: string) => optionFor(product)?.photo ?? null
+/** All the stop's photos for its sheet (#228), the cover alone when that's all there is */
+const photosFor = (product: string) => {
+  const o = optionFor(product)
+  return o?.photos?.length ? o.photos : o?.photo ? [o.photo] : []
+}
 const infoFor = (product: string) => {
   const b = bundleStop(product)
   const o = optionFor(product)
@@ -447,7 +454,7 @@ function addWish(g: GapItem) {
 const dropWish = (at: string) => { wishes.value = wishes.value.filter(w => w.at !== at) }
 
 /** "Island cruise on the Volta" → "island cruise on the Volta", for the middle of a sentence */
-const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const lc = midSentence
 
 /* Hold the grip and drag a stop to a new time */
 const PX_PER_HALF_HOUR = 22
@@ -847,7 +854,7 @@ useHead({ titleTemplate: null })
     <!-- One stop, or free time: move, swap, remove, add -->
     <dialog ref="sheet" class="sheet" aria-labelledby="sheet-h" @click.self="closeSheet" @close="picked = null">
       <div v-if="pickedStop" class="sheet-body">
-        <div v-if="photoFor(pickedStop.product)" class="sheet-photo"><ProductPhoto :photo="photoFor(pickedStop.product)" sizes="(min-width: 640px) 36rem, 100vw" /></div>
+        <PhotoGallery v-if="photosFor(pickedStop.product).length" :photos="photosFor(pickedStop.product)" :label="pickedStop.label" variant="sheet" class="mb-3.5" />
         <div class="flex items-start justify-between gap-3">
           <div>
             <p class="text-sm text-theme-muted">{{ kindOf(pickedStop) ? KIND_WORD[kindOf(pickedStop)!] : 'Stop' }}, {{ pickedStop.start }}</p>
@@ -998,11 +1005,12 @@ useHead({ titleTemplate: null })
 .stub-step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgb(255 255 255 / 0.22); }
 .stub-step:disabled { opacity: 0.4; }
 
-.sky-wrap { position: relative; padding: 0.5rem 0; }
-.sky { position: absolute; left: 3.25rem; top: 0; bottom: 2.75rem; width: 22px; border-radius: 11px; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 12%, #cfe9f7 30%, #9fd3ee 55%, #fbd59a 82%, #f0a37a 100%); }
+.sky-wrap { --sky-x: 3.25rem; --sky-w: 22px; position: relative; padding: 0.5rem 0; }
+.sky { position: absolute; left: var(--sky-x); top: 0; bottom: 2.75rem; width: var(--sky-w); border-radius: 11px; background: linear-gradient(180deg, #fde2c4 0%, #fff1c9 12%, #cfe9f7 30%, #9fd3ee 55%, #fbd59a 82%, #f0a37a 100%); }
 .row { position: relative; display: flex; align-items: flex-start; gap: 0.75rem; min-height: 3.5rem; padding-bottom: 0.75rem; }
 .hour { width: 2.75rem; flex: none; padding-top: 0.75rem; text-align: right; font-size: 0.8125rem; font-weight: 700; color: var(--theme-muted); font-variant-numeric: tabular-nums; }
-.node { position: absolute; left: 3.625rem; top: 1rem; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
+/* Centred on the sky bar whatever its size (#224) */
+.node { position: absolute; left: calc(var(--sky-x) + var(--sky-w) / 2); top: 1rem; transform: translateX(-50%); box-sizing: border-box; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--theme-accent); }
 .node.is-end { border-color: #f0a37a; }
 .node.is-clash { border-color: var(--ds-danger); }
 .card { position: relative; margin-left: 1.75rem; flex: 1; min-width: 0; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-bg); box-shadow: 0 2px 8px rgb(34 34 34 / 0.05); transition: box-shadow 150ms ease-out; }
@@ -1038,7 +1046,6 @@ useHead({ titleTemplate: null })
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
 .thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
-.sheet-photo { aspect-ratio: 16 / 7; margin-bottom: 0.875rem; overflow: hidden; border-radius: var(--ds-radius-l); background: var(--ds-surface-muted); }
 .night-offer { margin-top: 1rem; padding: 1rem; border-radius: var(--ds-radius-xl); background: var(--ds-lagoon-deep); color: #fff; }
 .night-btn { min-height: 44px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 999px; font-size: 0.9375rem; font-weight: 700; color: #fff; }
 .night-btn.is-main { border-color: transparent; background: #fff; color: var(--ds-ink); }
