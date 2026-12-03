@@ -32,6 +32,16 @@ export default defineNuxtConfig({
     '@vite-pwa/nuxt'
   ],
 
+  // Links fetch their page's code when hovered, focused or touched, not as soon as they scroll into view (#239)
+  experimental: {
+    defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } }
+  },
+
+  // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
+  ui: {
+    experimental: { componentDetection: true }
+  },
+
   // The installable guest app (#33, #96, D50): manifest, service worker and update prompt (docs/code/28-guest-app.md)
   pwa: pwaOptions,
   // The kill switch (NUXT_PWA_SELF_DESTROY=true): /sw.js removes itself from every phone that has it
@@ -81,15 +91,18 @@ export default defineNuxtConfig({
 
   i18n: {
     vueI18n: '~/i18n/i18n.config.ts',
+    // English only in Phase 0 (D53): every extra language tripled the routes the
+    // browser builds at start-up. Languages come back with #130 (Twi, Ga, Ewe,
+    // Fante, French) as locale files in i18n/locales.
     locales: [
-      { code: 'en', language: 'en-US', name: 'English' },
-      { code: 'fr', language: 'fr-FR', name: 'Français' },
-      { code: 'es', language: 'es-ES', name: 'Español' }
+      { code: 'en', language: 'en-GH', name: 'English', file: 'en.json' }
     ],
     defaultLocale: 'en',
-    strategy: 'prefix_except_default',
+    strategy: 'no_prefix',
     bundle: {
-      onlyLocales: ['en', 'fr', 'es']
+      onlyLocales: ['en'],
+      // Messages are precompiled from i18n/locales, so the browser never needs the compiler (#239)
+      dropMessageCompiler: true
     }
   },
 

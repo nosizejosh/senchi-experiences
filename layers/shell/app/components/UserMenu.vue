@@ -129,7 +129,8 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
       e.preventDefault()
     }
   }]
-}, {
+}, ...(availableLocales.value.length > 1 ? [{
+  // Shown again when there's more than one language (#130; English only in Phase 0, D53)
   label: t('user.language'),
   icon: 'i-lucide-languages',
   children: availableLocales.value.map(loc => ({
@@ -141,7 +142,7 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
       setLocale(loc.code)
     }
   }))
-}], [{
+}] : [])], [{
   label: t('user.documentation'),
   icon: 'i-lucide-book-open',
   to: 'https://ui.nuxt.com/docs/getting-started/installation/nuxt',

@@ -11,10 +11,10 @@ const build = (path: string) => rule('senchi-build')({ request: {}, url: new URL
 
 describe('pwa-options (#33, D50)', () => {
   it('keeps guest pages for offline', () => {
-    for (const p of ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2', '/fr/plan/lake-day-out']) expect(nav(p), p).toBe(true)
+    for (const p of ['/', '/?start=stays', '/lake-day-out', '/plan/lake-day-out', '/stays/senchi-f2', '/experiences/dodi-island-cruise', '/partners/dodi-world', '/privacy', '/saved', '/saved?name=Team+day&items=p:senchi-f2']) expect(nav(p), p).toBe(true)
   })
   it('never keeps the back office, sign-in, accounts, the API or a draft preview', () => {
-    for (const p of ['/admin', '/admin/senchi/catalogue', '/fr/admin/senchi', '/signin', '/signup', '/logout', '/forgot-password', '/reset-password', '/accept-invitation', '/pricing', '/upgrade', '/403', '/api/auth/session', '/experiences/x?preview=1']) expect(nav(p), p).toBe(false)
+    for (const p of ['/admin', '/admin/senchi/catalogue', '/signin', '/signup', '/logout', '/forgot-password', '/reset-password', '/accept-invitation', '/pricing', '/upgrade', '/403', '/api/auth/session', '/experiences/x?preview=1']) expect(nav(p), p).toBe(false)
     expect(nav('/', false)).toBe(false)
   })
   it('keeps the public catalogue but never prices, plans or anything signed in', () => {
