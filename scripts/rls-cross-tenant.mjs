@@ -105,6 +105,10 @@ try {
       `INSERT INTO schedule_exception (id, organization_id, product_id, on_date) VALUES ($1, $2, $3, current_date)`,
       [id(), org, pid]
     )
+    await client.query(
+      `INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES ($1, $2, $3, current_date, '09:00', 10)`,
+      [id(), org, pid]
+    )
   }
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -118,6 +122,7 @@ try {
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],
+    ['slot', 2, 1, 1, 0],
     ['partner_profile', 1, 0, 1, 0],
     ['partnership', 1, 0, 1, 0],
     ['interest_signup', 0, 0, 0, 0]

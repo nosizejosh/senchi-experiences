@@ -59,6 +59,8 @@ export default defineNitroPlugin(async (nitroApp) => {
   _boss = boss
 
   console.log('[pg-boss] Worker started')
+  // Layers register their queues and schedules on this hook (the slots job, #34)
+  await nitroApp.hooks.callHook('pgboss:ready' as never, boss as never)
 
   nitroApp.hooks.hook('close', async () => {
     await boss.stop({ graceful: true })

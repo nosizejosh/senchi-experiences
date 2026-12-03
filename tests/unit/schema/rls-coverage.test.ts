@@ -45,7 +45,9 @@ describe('row-level security coverage (D24)', () => {
     partner_profile: true,
     product: true,
     schedule_rule: true,
-    schedule_exception: true
+    schedule_exception: true,
+    slot: true,
+    platform_setting: false
   }
 
   it.each(Object.entries(catalogue))('catalogue table %s has RLS and the right policies', (name, readable) => {
@@ -55,7 +57,7 @@ describe('row-level security coverage (D24)', () => {
   })
 
   it('no catalogue policy lets a tenant write (the server writes after its own checks)', () => {
-    const policies = sqlText.match(/CREATE POLICY "[^"]+" ON "(theme|policy_preset|interest_signup|partner_profile|product|schedule_rule|schedule_exception)"[^;]*/g) ?? []
+    const policies = sqlText.match(/CREATE POLICY "[^"]+" ON "(theme|policy_preset|interest_signup|partner_profile|product|schedule_rule|schedule_exception|slot|platform_setting)"[^;]*/g) ?? []
     expect(policies.length).toBeGreaterThan(0)
     for (const p of policies) expect(p).toMatch(/FOR SELECT/)
   })

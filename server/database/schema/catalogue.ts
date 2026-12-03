@@ -333,3 +333,37 @@ export const scheduleException = pgTable('schedule_exception', {
   uniqueIndex('schedule_exception_product_date_idx').on(t.productId, t.onDate),
   check('schedule_exception_capacity_check', sql`${t.closed} or (${t.capacity} is not null and ${t.capacity} >= 0)`)
 ])
+
+/**
+ * Slot (#34, TRD Availability): one bookable departure, or one night of a
+ * stay, made from the schedule rules and exceptions for the next 120 days by
+ * a nightly job (`syncSlots`). Holds and bookings (slice 3) count against it:
+ * free space is capacity minus booked minus held. A rule with no start times
+ * makes one all-day slot (start_time ''). A slot with holds or bookings is
+ * never deleted when the rules change; it is closed instead.
+ */
+export const slot = pgTable('slot', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'cascade' }),
+  productId: uuid('product_id').notNull(),
+  onDate: date('on_date').notNull(),
+  /** 'HH:MM' local start (Ghana time); '' for all day */
+  startTime: text('start_time').notNull().default(''),
+  capacity: integer('capacity').notNull(),
+  /** Closed that day by an exception, or no longer in the rules but holding bookings */
+  closed: boolean('closed').notNull().default(false),
+  held: integer('held').notNull().default(0),
+  booked: integer('booked').notNull().default(0),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'slot_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('cascade'),
+  uniqueIndex('slot_product_date_time_idx').on(t.productId, t.onDate, t.startTime),
+  check('slot_counts_check', sql`${t.capacity} >= 0 and ${t.held} >= 0 and ${t.booked} >= 0`)
+])

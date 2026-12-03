@@ -30,5 +30,7 @@ export default defineEventHandler(async (event) => {
   await logAuditEvent({ userId: user.id, category: 'catalogue', action: 'schedule.exception.set', targetType: 'product', targetId: p.id, status: 'success' })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
+  // The product's slots follow its schedule within a minute (#34)
+  await queueSlotSync(p.id)
   return { id: row!.id }
 })
