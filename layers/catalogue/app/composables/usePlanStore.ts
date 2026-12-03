@@ -40,6 +40,18 @@ function open(): Promise<IDBDatabase | null> {
   })
 }
 
+/**
+ * Ask the browser once to keep this site's storage (#96): Safari can clear a
+ * site's data after weeks unused unless the app is on the home screen. The
+ * browser decides quietly (no prompt in Chrome or Safari); a no changes nothing.
+ */
+let askedToKeep = false
+function keep() {
+  if (askedToKeep || !import.meta.client) return
+  askedToKeep = true
+  navigator.storage?.persisted?.().then(p => (p ? true : navigator.storage.persist?.())).catch(() => {})
+}
+
 export function usePlanStore() {
   async function load(theme: string): Promise<SavedPlan | null> {
     const db = await open()
@@ -56,6 +68,7 @@ export function usePlanStore() {
     memory.set(plan.theme, record)
     const db = await open()
     if (!db) return
+    keep()
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE, 'readwrite')
       tx.objectStore(STORE).put(record, plan.theme)
