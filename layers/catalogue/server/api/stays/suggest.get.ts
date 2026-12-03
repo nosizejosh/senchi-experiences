@@ -1,0 +1,131 @@
+import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
+import { z } from 'zod'
+import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { isIsoDate, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../../shared/utils/quote'
+import { suggestStays, type StayCandidate, type StayFit } from '../../../shared/utils/staySuggest'
+
+/**
+ * GET /api/stays/suggest?date=&nights=&guests=&occasion=&spend=&feel= — public
+ * (#207, D46). The published stays that can sleep the group on every night,
+ * ranked for the occasion and what the guest asked for (spend: light, middle
+ * or treat; feel: quiet or lively), with units at one place put together when
+ * no single stay sleeps everyone. Each option is priced by the quote engine
+ * (D39) for its own share of the group. No net rates, markups, contacts or
+ * guest data; nothing is held.
+ */
+const query = z.object({
+  date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
+  nights: z.coerce.number().int().min(1).max(14).default(1),
+  guests: z.coerce.number().int().min(1).max(200).default(2),
+  occasion: z.string().regex(/^[a-z0-9-]{2,60}$/).optional(),
+  spend: z.enum(['light', 'middle', 'treat']).optional(),
+  feel: z.enum(['quiet', 'lively']).optional()
+})
+
+const DAY_MS = 86_400_000
+
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`stays:${clientIp(event)}`, 60, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  }
+  const parsed = query.safeParse(getQuery(event))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights, 1 to 200 guests, and optionally an occasion, a spend (light, middle, treat) and a feel (quiet, lively).' })
+  const { date, nights, guests, occasion, spend, feel } = parsed.data
+  const today = new Date().toISOString().slice(0, 10)
+  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+
+  const db = getAdminDB()
+  // The occasion's own stay, if it has one, scores a little higher
+  const [t] = occasion ? await db.select({ bundle: theme.defaultBundle }).from(theme).where(and(eq(theme.slug, occasion), ne(theme.status, 'hidden'))).limit(1) : []
+  const rows = await db.select({
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    organizationId: product.organizationId,
+    supplierOrganizationId: product.supplierOrganizationId,
+    priceBasis: product.priceBasis,
+    guestPricePesewas: product.guestPricePesewas,
+    minGuests: product.minGuests,
+    maxGuests: product.maxGuests,
+    bookingMode: product.bookingMode,
+    photos: product.photos,
+    stayFit: product.stayFit,
+    partnerName: organization.name
+  }).from(product)
+    .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
+    .where(and(eq(product.status, 'published'), eq(product.kind, 'stay_night')))
+    .orderBy(asc(product.createdAt))
+  // The public pages show the oldest published product with a slug; use the same one
+  const bySlug = new Map<string, (typeof rows)[number]>()
+  for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
+  const chosen = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
+  const prefer = t?.bundle?.map(b => b.product).find(s => bySlug.has(s)) ?? null
+
+  const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)
+  const ids = chosen.map(r => r.id)
+  const [rules, exceptions] = ids.length
+    ? await Promise.all([
+        db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
+      ])
+    : [[], []]
+  const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    product: p.slug,
+    label: p.name,
+    priceBasis: p.priceBasis as PriceBasis,
+    guestPricePesewas: p.guestPricePesewas,
+    minGuests: p.minGuests,
+    maxGuests: p.maxGuests,
+    bookingMode: p.bookingMode,
+    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })),
+    exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
+  })
+
+  const candidates: StayCandidate[] = chosen.map(p => ({
+    slug: p.slug,
+    name: p.name,
+    sleeps: p.maxGuests!,
+    roomsFree: roomsFree(stopOf(p), date, nights),
+    pricePesewas: p.guestPricePesewas!,
+    onRequest: p.bookingMode !== 'instant',
+    own: p.supplierOrganizationId === p.organizationId,
+    fit: (p.stayFit as StayFit | null) ?? null
+  }))
+  // Up to 12, so a stay the guest picked is still recognised as fitting when it isn't in the top few
+  const ranked = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, 12)
+
+  // Each option priced by the quote engine, every unit for its own share of the group
+  const options = ranked.map((o) => {
+    const q = quoteDay(o.picks.map(pk => ({ ...stopOf(bySlug.get(pk.slug)!), guests: o.picks.length > 1 ? pk.guests : undefined })), { date, guests, nights, depositPercent: 100 })
+    return {
+      key: o.key,
+      sleeps: o.sleeps,
+      why: o.why,
+      totalPesewas: q.totalPesewas,
+      bookable: q.bookable,
+      picks: o.picks.map((pk, i) => {
+        const p = bySlug.get(pk.slug)!
+        const line = q.lines[i]!
+        return {
+          slug: p.slug,
+          name: p.name,
+          partnerName: p.partnerName,
+          photo: p.photos?.[0] ?? null,
+          sleeps: p.maxGuests,
+          rooms: pk.rooms,
+          guests: pk.guests,
+          amountPesewas: line.amountPesewas,
+          unitLabel: line.unitLabel,
+          availability: line.availability
+        }
+      })
+    }
+  }).filter(o => o.bookable)
+
+  setHeader(event, 'cache-control', 'no-store')
+  return { date, nights, guests, options }
+})
