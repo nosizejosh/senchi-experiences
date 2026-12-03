@@ -1,0 +1,133 @@
+import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
+import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+
+const DAY_MS = 86_400_000
+
+export interface StayAskInput {
+  date: string
+  nights: number
+  guests: number
+  occasion?: string
+  spend?: 'light' | 'middle' | 'treat'
+  feel?: 'quiet' | 'lively'
+}
+
+/**
+ * Stays that fit a trip (#207, #216): the published stays that sleep the
+ * group on every night, ranked by `suggestStays` with the given weights, each
+ * option priced by the quote engine for its share of the group. Shared by
+ * the public GET /api/stays/suggest and System → Suggestions' preview, which
+ * also asks for each option's score and breakdown. The caller checks dates.
+ */
+export async function stayOptions(input: StayAskInput, weights: SuggestWeights, opts: { limit?: number, withScore?: boolean } = {}) {
+  const { date, nights, guests, occasion, spend, feel } = input
+  const limit = opts.limit ?? 12
+  const withScore = !!opts.withScore
+  const db = getAdminDB()
+  // The occasion's own stay, if it has one, scores a little higher
+  const [t] = occasion ? await db.select({ bundle: theme.defaultBundle }).from(theme).where(and(eq(theme.slug, occasion), ne(theme.status, 'hidden'))).limit(1) : []
+  const rows = await db.select({
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    organizationId: product.organizationId,
+    supplierOrganizationId: product.supplierOrganizationId,
+    priceBasis: product.priceBasis,
+    guestPricePesewas: product.guestPricePesewas,
+    minGuests: product.minGuests,
+    maxGuests: product.maxGuests,
+    minNights: product.minNights,
+    bookingMode: product.bookingMode,
+    photos: product.photos,
+    stayFit: product.stayFit,
+    partnerName: organization.name
+  }).from(product)
+    .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
+    .where(and(eq(product.status, 'published'), eq(product.kind, 'stay_night')))
+    .orderBy(asc(product.createdAt))
+  // The public pages show the oldest published product with a slug; use the same one
+  const bySlug = new Map<string, (typeof rows)[number]>()
+  for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
+  const chosen = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
+  const prefer = t?.bundle?.map(b => b.product).find(s => bySlug.has(s)) ?? null
+
+  const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)
+  const ids = chosen.map(r => r.id)
+  const [rules, exceptions] = ids.length
+    ? await Promise.all([
+        db.select().from(scheduleRule).where(inArray(scheduleRule.productId, ids)),
+        db.select().from(scheduleException).where(and(inArray(scheduleException.productId, ids), gte(scheduleException.onDate, date), lte(scheduleException.onDate, leaving)))
+      ])
+    : [[], []]
+  const stopOf = (p: (typeof chosen)[number]): QuoteStop => ({
+    product: p.slug,
+    label: p.name,
+    priceBasis: p.priceBasis as PriceBasis,
+    guestPricePesewas: p.guestPricePesewas,
+    minGuests: p.minGuests,
+    maxGuests: p.maxGuests,
+    minNights: p.minNights,
+    bookingMode: p.bookingMode,
+    rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
+    exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
+  })
+
+  const candidates: StayCandidate[] = chosen.map(p => ({
+    slug: p.slug,
+    name: p.name,
+    sleeps: p.maxGuests!,
+    roomsFree: roomsFree(stopOf(p), date, nights),
+    pricePesewas: p.guestPricePesewas!,
+    onRequest: p.bookingMode !== 'instant',
+    own: p.supplierOrganizationId === p.organizationId,
+    fit: (p.stayFit as StayFit | null) ?? null,
+    // The fewest nights for this arrival day (#215): stays that need more than the trip has are left out
+    minNights: minNightsOn(stopOf(p), date).nights
+  }))
+  // Up to 12 by default, so a stay the guest picked is still recognised as fitting when it isn't in the top few
+  const ranked = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, limit, weights)
+
+  // Each option priced by the quote engine, every unit for its own share of the group
+  const options = ranked.map((o) => {
+    const q = quoteDay(o.picks.map(pk => ({ ...stopOf(bySlug.get(pk.slug)!), guests: o.picks.length > 1 ? pk.guests : undefined })), { date, guests, nights, depositPercent: 100 })
+    return {
+      key: o.key,
+      sleeps: o.sleeps,
+      why: o.why,
+      tight: o.tight,
+      ...(withScore ? { score: o.score, breakdown: o.breakdown } : {}),
+      totalPesewas: q.totalPesewas,
+      bookable: q.bookable,
+      picks: o.picks.map((pk, i) => {
+        const p = bySlug.get(pk.slug)!
+        const line = q.lines[i]!
+        return {
+          slug: p.slug,
+          name: p.name,
+          partnerName: p.partnerName,
+          photo: p.photos?.[0] ?? null,
+          sleeps: p.maxGuests,
+          rooms: pk.rooms,
+          guests: pk.guests,
+          amountPesewas: line.amountPesewas,
+          unitLabel: line.unitLabel,
+          availability: line.availability
+        }
+      })
+    }
+  }).filter(o => o.bookable)
+  // A tight option names the cheapest roomier one that costs more (#214): "F2 is GH₵293 more and roomier"
+  const roomy = options.filter(o => !o.tight && o.totalPesewas != null)
+  const withRoomier = options.map((o) => {
+    if (!o.tight || o.totalPesewas == null) return { ...o, roomier: null }
+    const r = roomy.filter(x => x.totalPesewas! >= o.totalPesewas!).sort((a, b) => a.totalPesewas! - b.totalPesewas!)[0]
+    return { ...o, roomier: r ? { key: r.key, names: r.picks.map(p => p.name), morePesewas: r.totalPesewas! - o.totalPesewas! } : null }
+  })
+
+  // Stays left out only for being too short for these nights (#215): the planner keeps a guest's own pick and offers the nights
+  const tooShort = candidates.filter(c => (c.minNights ?? 1) > nights).map(c => ({ slug: c.slug, minNights: c.minNights! }))
+  return { date, nights, guests, options: withRoomier, tooShort }
+}

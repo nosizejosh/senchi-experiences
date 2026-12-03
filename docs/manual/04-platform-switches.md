@@ -1,5 +1,11 @@
 # Platform switches
 
+**Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:
+
+- **System → Suggestions** (#216): the points the planner gives when it picks a stay for a trip (made for the occasion, the feel and spend asked for, empty beds, units put together, tight, the host's own stay, on request, and the price bands for stays with none set). Change a number and the **Try a trip** list on the right re-ranks at once, with each stay's points broken down, before you save. **Save** applies them to guests; **Undo changes** goes back to what's saved; **Back to the defaults** puts the code's defaults in the boxes (save to apply). Sys-admins only.
+
+## Railway variables
+
 Some behaviour is controlled by **Railway variables** (service → Variables). Changing one restarts the service in about a minute; no code change is needed. Secrets (keys, passwords) also live only here: never in chat, email or code.
 
 | Variable | Default | What it does |
