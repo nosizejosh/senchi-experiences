@@ -216,6 +216,13 @@ export const product = pgTable('product', {
   bookingMode: text('booking_mode').notNull().default('on_request'),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
+  /**
+   * Stays only (#207, D46): who it suits, for the planner's suggestions. Occasion
+   * slugs, feel (quiet, lively, romantic, family, group, solo, work), price band
+   * (light, middle, treat) and a `together` key shared by units at one place that
+   * can be booked together for a group. Null until set.
+   */
+  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null }>(),
   /** Only when this partner's Schedule A row is shorter than the agreement's scale */
   partnerCancellation: jsonb('partner_cancellation').$type<CancellationTier[]>(),
   policyPresetId: uuid('policy_preset_id').references(() => policyPreset.id, { onDelete: 'set null' }),

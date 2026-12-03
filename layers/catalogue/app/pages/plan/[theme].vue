@@ -40,12 +40,26 @@ interface Option {
   guestPricePesewas: number | null
   priceBasis: string
   durationMinutes: number | null
+  maxGuests?: number | null
   included?: string[]
   excluded?: string[]
   photo?: { src: string, alt: string, credit?: string } | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
-type PlanStop = { product: string, label: string, at?: string, /** day of a trip with nights, 0 = arrival (#201) */ day?: number }
+type PlanStop = {
+  product: string
+  label: string
+  at?: string
+  /** day of a trip with nights, 0 = arrival (#201) */
+  day?: number
+  /** How many of the group stay here, when units are put together (#207) */
+  guests?: number
+  /** A stay I picked (#207): it changes with the group, the dates, the spend and the feel until the guest picks one */
+  auto?: boolean
+}
+/** A stay that fits the trip (GET /api/stays/suggest, #207); amounts from the quote engine */
+interface StayPickOut { slug: string, name: string, partnerName: string, photo: Option['photo'], sleeps: number | null, rooms: number, guests: number, amountPesewas: number | null, unitLabel: string, availability: string }
+interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesewas: number | null, picks: StayPickOut[] }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -91,12 +105,22 @@ const setNights = (n: number) => {
   // A stop on a day the trip no longer has moves to the day you leave (#201)
   if (stops.value.some(s => (s.day ?? 0) > nights.value)) stops.value = stops.value.map(s => (s.day ?? 0) > nights.value ? { ...s, day: nights.value } : s)
 }
+/* What matters for the stay (#207): taps, never a form; tap again to clear */
+type Spend = 'light' | 'middle' | 'treat'
+type Feel = 'quiet' | 'lively'
+const SPENDS: Array<{ key: Spend, label: string }> = [{ key: 'light', label: 'Light' }, { key: 'middle', label: 'Middle' }, { key: 'treat', label: 'A treat' }]
+const FEELS: Array<{ key: Feel, label: string }> = [{ key: 'quiet', label: 'Quiet' }, { key: 'lively', label: 'Lively' }]
+const spend = ref<Spend | null>(null)
+const feel = ref<Feel | null>(null)
 /** What the guest wants that I can't book yet, kept with the plan for their host (#175) */
 const wishes = ref<Array<{ at: string, text: string }>>([])
 
-const ownDay = (): PlanStop[] => t.value.bundle.map(s => ({ product: s.product, label: s.label }))
+// The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
+const ownDay = (): PlanStop[] => t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
 const stops = ref<PlanStop[]>(ownDay())
-const shaped = computed(() => JSON.stringify(stops.value) !== JSON.stringify(ownDay()))
+/** Shaped by the guest: a stay I picked doesn't count */
+const core = (list: PlanStop[]) => JSON.stringify(list.filter(s => !s.auto).map(s => ({ product: s.product, label: s.label, at: s.at, day: s.day, guests: s.guests })))
+const shaped = computed(() => core(stops.value) !== core(ownDay()))
 const history = ref<PlanStop[][]>([])
 function shape(next: PlanStop[], message: string) {
   history.value = [...history.value.slice(-9), stops.value]
@@ -157,7 +181,9 @@ onMounted(async () => {
     date.value = p.date
     setGuests(p.guests)
     const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
-    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}) }))
+    if (kept.length) stops.value = kept.map(s => ({ product: s.product, label: s.label, ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}), ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}), ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}), ...(s.auto === true ? { auto: true } : {}) }))
+    if (p.spend && SPENDS.some(x => x.key === p.spend)) spend.value = p.spend
+    if (p.feel && FEELS.some(x => x.key === p.feel)) feel.value = p.feel
     if (typeof p.nights === 'number') setNights(p.nights)
     if (Array.isArray(p.wishes)) wishes.value = p.wishes.filter(w => w && typeof w.text === 'string' && typeof w.at === 'string').slice(0, 10).map(w => ({ at: w.at.slice(0, 5), text: w.text.slice(0, 200) }))
   }
@@ -184,8 +210,8 @@ async function requote() {
   quoteError.value = null
   try {
     const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
-    // Stops on later days of a trip say which day (#201)
-    if (shaped.value) body.stops = stops.value.map(s => hasStay.value && s.day ? { product: s.product, day: s.day } : s.product)
+    // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
+    body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product)
     if (hasStay.value) body.nights = nights.value
     quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
   }
@@ -204,14 +230,14 @@ async function requote() {
     pricing.value = false
   }
 }
-watch([date, guests, nights, ready, () => stops.value.map(s => s.product).join()], () => {
+watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s.guests ?? ''}`).join()], () => {
   if (!ready.value) return
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
 })
-watch([date, guests, stops, nights, wishes, ready], () => {
+watch([date, guests, stops, nights, wishes, spend, feel, ready], () => {
   if (!ready.value) return
-  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined }).then(() => { saved.value = true })
+  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
 }, { deep: true })
 
 /* What each stop is */
@@ -246,7 +272,10 @@ type GapItem = Extract<LayoutItem, { type: 'gap' }>
 const fixed = (k: StopKind | null) => k === 'transfer' || k === 'stay_night'
 const kindOf = (s: { product: string, label: string, kind: StopKind | null }) => s.kind ?? guessKind(s.product, s.label)
 /** Keep the guest's choices (at) when the layout reorders */
-const withTimes = (next: LayoutStop[]): PlanStop[] => next.map(s => ({ product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}), ...(s.day ? { day: s.day } : {}) }))
+const withTimes = (next: LayoutStop[]): PlanStop[] => next.map((s) => {
+  const was = stops.value.find(x => x.product === s.product)
+  return { product: s.product, label: s.label, ...(s.at ? { at: s.at } : {}), ...(s.day ? { day: s.day } : {}), ...(was?.guests ? { guests: was.guests } : {}), ...(was?.auto ? { auto: true } : {}) }
+})
 
 const priced = computed(() => quote.value?.lines.filter(l => l.amountPesewas != null).length ?? 0)
 const toConfirm = computed(() => (quote.value?.lines.length ?? 0) - priced.value)
@@ -460,21 +489,104 @@ function dismissHint() {
   }
 }
 /*
- * Or stay the night? (#196): when the day gets the group home after 21:00 and
- * there's no stay yet, offer the first published stay. Staying adds it as the
- * last stop with one night; the drive home moves to the next morning.
+ * Stays that fit (#207, D46): ranked for the occasion, the group, the nights,
+ * the spend and the feel, with Senchi's units put together for a group when
+ * no one place sleeps everyone. While the stay is mine (auto) it follows the
+ * guest's changes; once they pick one, it stays theirs unless it no longer
+ * sleeps the group.
  */
-const nightOffer = computed(() => {
-  if (hasStay.value || nightDeclined.value) return null
-  const end = day.value.find(i => i.type === 'end')
-  if (!end || end.type !== 'end' || !end.note) return null
-  return options.value?.find(o => o.kind === 'stay_night') ?? null
+const suggestions = ref<StayOptionOut[]>([])
+const suggested = ref(false)
+let suggestTimer: ReturnType<typeof setTimeout> | undefined
+let asked = 0
+async function suggest() {
+  if (!bookable.value) return
+  const n = ++asked
+  try {
+    const res = await $fetch<{ options: StayOptionOut[] }>('/api/stays/suggest', { query: { date: date.value, nights: hasStay.value ? nights.value : 1, guests: guests.value, occasion: slug.value, ...(spend.value ? { spend: spend.value } : {}), ...(feel.value ? { feel: feel.value } : {}) } })
+    if (n === asked) suggestions.value = res.options
+  }
+  catch {
+    if (n === asked) suggestions.value = []
+  }
+  finally {
+    if (n === asked) suggested.value = true
+  }
+}
+watch([date, guests, nights, spend, feel, ready, hasStay], () => {
+  if (!ready.value) return
+  clearTimeout(suggestTimer)
+  suggestTimer = setTimeout(suggest, 200)
 })
+const isStay = (s: PlanStop) => kindOf({ product: s.product, label: s.label, kind: infoFor(s.product).kind }) === 'stay_night'
+const stayStops = computed(() => stops.value.filter(isStay))
+const keyOf = (list: Array<{ product?: string, slug?: string }>) => list.map(x => x.product ?? x.slug).join('+')
+/** The option the current stay is, if it's one of the suggestions */
+const currentStay = computed(() => suggestions.value.find(o => o.key === keyOf(stayStops.value)) ?? null)
+const names = (o: StayOptionOut) => {
+  const n = o.picks.map(p => p.name)
+  return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] ?? ''
+}
+/** The reasons as one phrase; names keep their capitals */
+const why = (o: StayOptionOut) => o.why.map(w => w.charAt(0).toLowerCase() + w.slice(1)).join(', ')
+/** A stay option in the plan where the stay was (or at the end), each unit with its share */
+function placeStay(o: StayOptionOut, auto: boolean): PlanStop[] {
+  const picks: PlanStop[] = o.picks.map(p => ({ product: p.slug, label: p.name, ...(o.picks.length > 1 ? { guests: p.guests } : {}), ...(auto ? { auto: true } : {}) }))
+  const at = stops.value.findIndex(isStay)
+  const rest = stops.value.filter(s => !isStay(s))
+  return at < 0 ? [...rest, ...picks] : [...rest.slice(0, at), ...picks, ...rest.slice(at)]
+}
+const withShare = (s: PlanStop, g: number | undefined): PlanStop => {
+  const { guests: _was, ...rest } = s
+  return g ? { ...rest, guests: g } : rest
+}
+const shareOf = (o: StayOptionOut, slugOf: string) => o.picks.length > 1 ? o.picks.find(p => p.slug === slugOf)?.guests : undefined
+// Keep my pick in step with the trip; a guest's own pick changes only when it no longer sleeps everyone
+watch([suggestions, () => stayStops.value.map(s => `${s.product}:${s.auto ? 1 : 0}:${s.guests ?? ''}`).join()], () => {
+  const top = suggestions.value[0]
+  if (!ready.value || !suggested.value || !top || !stayStops.value.length) return
+  const mine = stayStops.value.every(s => s.auto)
+  if (!mine) {
+    // Still one of the places that sleep everyone: it stays theirs, with the beds shared out again
+    const still = currentStay.value
+    if (still) {
+      if (stayStops.value.some(s => s.guests !== shareOf(still, s.product))) stops.value = stops.value.map(s => isStay(s) ? withShare(s, shareOf(still, s.product)) : s)
+      return
+    }
+    stops.value = placeStay(top, true)
+    reply.value = `That stay can't sleep all ${guests.value} of you then, so I picked ${names(top)}: ${why(top)}.`
+    return
+  }
+  if (keyOf(stayStops.value) === top.key && stayStops.value.every(s => s.guests === shareOf(top, s.product))) return
+  stops.value = placeStay(top, true)
+  reply.value = `For ${guests.value === 1 ? 'one' : guests.value}, I picked ${names(top)}: ${why(top)}. Tap it to see other places.`
+}, { flush: 'post' })
+/** The guest picks a stay: it's theirs now */
+function chooseStay(o: StayOptionOut) {
+  shape(placeStay(o, false), `${names(o)} it is${o.picks.length > 1 ? `: ${o.picks.map(p => `${p.guests} in ${p.name}`).join(', ')}` : ''}.`)
+  closeSheet()
+}
+/** Other places for the stay sheet: everything but the current one */
+const otherStays = computed(() => suggestions.value.filter(o => o.key !== keyOf(stayStops.value)).slice(0, 4))
+/** Why I picked the stay, on its card while it's still my pick */
+const stayWhy = (product: string) => currentStay.value && stayStops.value[0]?.product === product && stayStops.value.every(s => s.auto) ? why(currentStay.value) : null
+
+/*
+ * Or stay the night? (#196, #207): on a day trip, the stay that fits best.
+ * When the day gets the group home after 21:00 it says why; otherwise it's
+ * a quieter "make it a night". Staying adds it with one night; the drive
+ * home moves to the next morning.
+ */
+const lateHome = computed(() => {
+  const end = day.value.find(i => i.type === 'end')
+  return !!(end && end.type === 'end' && end.note)
+})
+const nightOffer = computed(() => hasStay.value || nightDeclined.value ? null : suggestions.value[0] ?? null)
 const nightDeclined = ref(false)
 function stayTheNight() {
   const o = nightOffer.value
   if (!o) return
-  shape([...stops.value, { product: o.slug, label: o.name }], `Added ${lc(o.name)}. You drive home after breakfast instead.`)
+  shape(placeStay(o, true), `Added ${names(o)}. You drive home after breakfast instead.`)
   setNights(1)
 }
 
@@ -501,6 +613,16 @@ function applyChange(text: string) {
     shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, { nights: nights.value })), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
   const change = parsePlanChange(text, todayIso())
+  // "Quiet, on a budget" changes where you sleep (#207)
+  const sleepWish = parseStayWish(text)
+  if (sleepWish.spend) {
+    spend.value = sleepWish.spend
+    parts.push(`a ${SPENDS.find(x => x.key === sleepWish.spend)!.label.toLowerCase().replace(/^a /, '')} spend`)
+  }
+  if (sleepWish.feel) {
+    feel.value = sleepWish.feel
+    parts.push(`somewhere ${sleepWish.feel}`)
+  }
   if (change.guests) {
     setGuests(change.guests)
     parts.push(guests.value === change.guests ? `${guests.value} people` : `${guests.value} people (this day takes ${minGuests.value} to ${maxGuests.value})`)
@@ -513,7 +635,7 @@ function applyChange(text: string) {
     }
   }
   if (parts.length) reply.value = `${stopChange ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
-  else if (!stopChange) reply.value = 'I can change the date, the group, or a stop. Try "6 of us on Sunday", "move lunch to 3pm" or "skip the cruise".'
+  else if (!stopChange) reply.value = 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
   said.value = ''
 }
 const speech = useSpeech(text => applyChange(text))
@@ -573,6 +695,18 @@ useHead({ titleTemplate: null })
         </div>
       </section>
 
+      <!-- What matters for the stay (#207): taps, not a form -->
+      <div class="matters mt-3" role="group" aria-label="What matters for where you sleep">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Spend">
+          <span class="matters-label">Spend</span>
+          <button v-for="x in SPENDS" :key="x.key" type="button" class="matter" :aria-pressed="spend === x.key" @click="spend = spend === x.key ? null : x.key">{{ x.label }}</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Feel">
+          <span class="matters-label">Feel</span>
+          <button v-for="x in FEELS" :key="x.key" type="button" class="matter" :aria-pressed="feel === x.key" @click="feel = feel === x.key ? null : x.key">{{ x.label }}</button>
+        </div>
+      </div>
+
       <p v-if="quote && !quote.bookable" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm font-semibold" role="status">
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
@@ -602,7 +736,9 @@ useHead({ titleTemplate: null })
                       <template v-if="infoFor(item.product).partnerName && hours(infoFor(item.product).durationMinutes)">, </template>
                       <template v-if="hours(infoFor(item.product).durationMinutes)">{{ hours(infoFor(item.product).durationMinutes) }}</template>
                       <template v-if="!infoFor(item.product).partnerName && lineFor(item.product)?.note">{{ lineFor(item.product)!.note }}</template>
+                      <template v-if="stops.find(x => x.product === item.product)?.guests">, for {{ stops.find(x => x.product === item.product)!.guests }}</template>
                     </p>
+                    <p v-if="item.kind === 'stay_night' && stayWhy(item.product)" class="mt-1 text-[0.8125rem]">I picked it: {{ stayWhy(item.product) }}.</p>
                   </div>
                   <span v-if="movable(item)" class="grip" aria-hidden="true" title="Hold and drag to change the time" @pointerdown.prevent="grab($event, item)" @pointermove="dragMove" @pointerup="drop" @pointercancel="drag = null"><PlanHand /></span>
                 </div>
@@ -664,16 +800,17 @@ useHead({ titleTemplate: null })
         <div v-if="nightOffer" class="night-offer ml-[5.25rem]" role="region" aria-labelledby="night-h">
           <div class="flex items-center gap-2">
             <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M19 4a10 10 0 1 0 5 17A9 9 0 0 1 19 4z" fill="var(--ds-sun)" /></svg>
-            <h2 id="night-h" class="text-lg font-bold">Or stay the night?</h2>
+            <h2 id="night-h" class="text-lg font-bold">{{ lateHome ? 'Or stay the night?' : 'Make it a night?' }}</h2>
           </div>
-          <p class="mt-1 text-sm text-white/85">Sleep by the lake instead of driving home in the dark, and go back after breakfast.</p>
-          <div class="mt-3 flex items-center gap-3 rounded-ds-l bg-white p-2.5 text-ds-ink">
-            <div class="thumb"><ProductPhoto :photo="nightOffer.photo" sizes="3.5rem" decorative /></div>
+          <p class="mt-1 text-sm text-white/85">{{ lateHome ? 'Sleep by the lake instead of driving home in the dark, and go back after breakfast.' : 'Stay over by the lake and go back after breakfast.' }}</p>
+          <div v-for="p in nightOffer.picks" :key="p.slug" class="mt-3 flex items-center gap-3 rounded-ds-l bg-white p-2.5 text-ds-ink">
+            <div class="thumb"><ProductPhoto :photo="p.photo" sizes="3.5rem" decorative /></div>
             <div class="min-w-0 text-sm">
-              <p class="font-bold">{{ nightOffer.name }}</p>
-              <p class="text-theme-muted">{{ nightOffer.partnerName }}, {{ optionPrice(nightOffer) }}</p>
+              <p class="font-bold">{{ p.name }}<span v-if="nightOffer.picks.length > 1" class="font-normal">, for {{ p.guests }}</span></p>
+              <p class="text-theme-muted">{{ p.partnerName }}<template v-if="p.amountPesewas != null">, {{ formatCedis(p.amountPesewas) }}</template></p>
             </div>
           </div>
+          <p class="mt-2 text-sm text-white/90">I'd pick {{ nightOffer.picks.length > 1 ? 'these' : 'this' }}: {{ why(nightOffer) }}.</p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="night-btn" @click="nightDeclined = true">Keep it a day</button>
             <button type="button" class="night-btn is-main" @click="stayTheNight">Stay the night</button>
@@ -713,6 +850,20 @@ useHead({ titleTemplate: null })
               <span v-if="d - 1 === nights" class="time-tag">you leave</span>
             </button>
           </div>
+        </div>
+        <!-- Where you sleep (#207): other places that sleep everyone, best fit first -->
+        <div v-if="kindOf(pickedStop) === 'stay_night'" class="mt-4">
+          <p v-if="currentStay" class="text-sm">{{ stayStops.every(s => s.auto) ? 'I picked it' : 'Why it fits' }}: {{ why(currentStay) }}.</p>
+          <p class="mt-3 text-sm font-bold">{{ otherStays.length ? 'Other places that sleep all of you' : 'No other place sleeps all of you then' }}</p>
+          <ul class="mt-2 space-y-2">
+            <li v-for="o in otherStays" :key="o.key">
+              <button type="button" class="stay-alt" @click="chooseStay(o)">
+                <span class="block font-bold">{{ names(o) }}</span>
+                <span class="block text-[0.8125rem] text-theme-muted">{{ o.picks[0]!.partnerName }}<template v-if="o.totalPesewas != null">, {{ formatCedis(o.totalPesewas) }} in all</template></span>
+                <span class="mt-0.5 block text-[0.8125rem]">{{ why(o).replace(/^./, c => c.toUpperCase()) }}</span>
+              </button>
+            </li>
+          </ul>
         </div>
         <div v-if="unavailable(pickedStop.product)" class="mt-4 flex flex-wrap gap-2">
           <button type="button" class="chip is-main" @click="closeSheet(); openPicker()">{{ hasStay ? 'Change the dates' : 'Change the day' }}</button>
@@ -912,4 +1063,10 @@ useHead({ titleTemplate: null })
   .meter span, .card { transition: none; }
   .orb.is-listening, .sheet[open], .hint-hand { animation: none; }
 }
+.matters { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.matters-label { margin-right: 0.25rem; font-size: 0.8125rem; font-weight: 700; color: var(--theme-muted); }
+.matter { min-height: 2.25rem; padding: 0 0.875rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; }
+.matter[aria-pressed="true"] { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
+.matter:focus-visible, .stay-alt:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+.stay-alt { display: block; width: 100%; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); text-align: left; }
 </style>

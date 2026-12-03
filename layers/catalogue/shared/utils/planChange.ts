@@ -102,3 +102,20 @@ export function parseStopChange(text: string, stops: Array<{ product: string, la
   if (h > 23 || m > 59 || m % 15) return null
   return { move: best.product, at: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` }
 }
+
+/**
+ * What matters for the stay, from words (#207): "on a budget" or "cheap" is
+ * a light spend, "a treat" or "luxury" a treat, "quiet" or "peaceful" a quiet
+ * feel, "lively" or "party" a lively one. Only what was said; the rest is left
+ * as it was.
+ */
+export function parseStayWish(text: string): { spend?: 'light' | 'middle' | 'treat', feel?: 'quiet' | 'lively' } {
+  const t = text.toLowerCase()
+  const out: { spend?: 'light' | 'middle' | 'treat', feel?: 'quiet' | 'lively' } = {}
+  if (/\b(on a budget|budget|cheap(est|er)?|affordable|not too expensive|save money)\b/.test(t)) out.spend = 'light'
+  else if (/\b(a treat|treat (ourselves|myself|us)|luxury|luxurious|splurge|spoil)\b/.test(t)) out.spend = 'treat'
+  else if (/\b(mid(dle)?[- ]range|moderate)\b/.test(t)) out.spend = 'middle'
+  if (/\b(quiet|peaceful|calm|tranquil)\b/.test(t)) out.feel = 'quiet'
+  else if (/\b(lively|party|buzz(y|ing)?)\b/.test(t)) out.feel = 'lively'
+  return out
+}

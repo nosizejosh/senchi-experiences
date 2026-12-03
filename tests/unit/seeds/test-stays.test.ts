@@ -35,4 +35,23 @@ describe('seeds/test-stays.json (#203)', () => {
       expect(l.product.maxGuests).toBeGreaterThan(0)
     }
   })
+
+  it('marks Senchi\'s own units as test listings priced by the engine, all at one place (#207)', () => {
+    for (const u of file.hostUnits) {
+      expect(u.slug.startsWith('senchi-')).toBe(true)
+      expect(u.description).toMatch(/Test listing; opens 2028\.$/)
+      expect(u.guestPricePesewas, u.slug).toBe(guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: u.netRatePesewas, publicPricePesewas: null, markupPercent: u.markupPercent } as never))
+      expect(u.fit.together).toBe('senchi-retreat')
+      expect(['light', 'middle', 'treat']).toContain(u.fit.band)
+      expect(u.maxGuests).toBeGreaterThan(0)
+      expect('photos' in cleanPhotos(u.photos)).toBe(true)
+    }
+  })
+
+  it('gives every test stay a fit with occasions that exist', () => {
+    const themes = JSON.parse(readFileSync(join(__dirname, '../../../seeds/themes.json'), 'utf8')).themes.map((t: { slug: string }) => t.slug)
+    for (const p of [...file.lodges.map((l: { product: unknown }) => l.product), ...file.hostUnits] as Array<{ slug: string, fit: { suits: string[] } }>) {
+      for (const s of p.fit.suits) expect(themes, `${p.slug}: ${s}`).toContain(s)
+    }
+  })
 })

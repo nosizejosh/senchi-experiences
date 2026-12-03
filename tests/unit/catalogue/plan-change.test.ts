@@ -1,6 +1,6 @@
 /** Reading a change to the plan from words (#111) */
 import { describe, expect, it } from 'vitest'
-import { parsePlanChange, parseStopChange } from '../../../layers/catalogue/shared/utils/planChange'
+import { parsePlanChange, parseStayWish, parseStopChange } from '../../../layers/catalogue/shared/utils/planChange'
 
 const TODAY = '2026-11-30' // a Monday
 
@@ -62,5 +62,18 @@ describe('parseStopChange', () => {
   it('ignores what it does not understand', () => {
     expect(parseStopChange('make it 6 people', stops)).toBeNull()
     expect(parseStopChange('lunch sounds great', stops)).toBeNull()
+  })
+})
+
+describe('parseStayWish (#207)', () => {
+  it('reads a spend and a feel', () => {
+    expect(parseStayWish('just me, quiet and on a budget')).toEqual({ spend: 'light', feel: 'quiet' })
+    expect(parseStayWish('we want to treat ourselves')).toEqual({ spend: 'treat' })
+    expect(parseStayWish('somewhere lively for the team')).toEqual({ feel: 'lively' })
+    expect(parseStayWish('mid-range is fine')).toEqual({ spend: 'middle' })
+  })
+  it('leaves everything else alone', () => {
+    expect(parseStayWish('move lunch to 3pm')).toEqual({})
+    expect(parseStayWish('6 of us on Sunday')).toEqual({})
   })
 })
