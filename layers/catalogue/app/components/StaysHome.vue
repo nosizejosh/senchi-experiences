@@ -20,7 +20,11 @@ interface StayResult {
   amountPesewas: number | null
   unitLabel: string
   note: string | null
-  availability: 'open' | 'closed' | 'full' | 'on_request'
+  availability: 'open' | 'closed' | 'full' | 'on_request' | 'too_short'
+  /** Too few nights for this arrival day: the nights it takes (#215) */
+  minNights?: number | null
+  /** How many it suits when fewer than it sleeps: the studio, best for one (#214) */
+  bestFor?: number | null
   /** All its rooms together sleep fewer than the group, whatever the date (#210) */
   tooSmall?: boolean
   sleepsUpTo?: number | null
@@ -113,7 +117,9 @@ const tripLink = (stay: StayResult) => ({
 const priceText = (s: StayResult) => s.amountPesewas != null
   ? `${formatCedis(s.amountPesewas)} for ${nights.value === 1 ? '1 night' : `${nights.value} nights`}, ${guests.value === 1 ? 'just you' : `${guests.value} of you`}`
   : s.note ?? 'Price to confirm'
-const unavailable = (s: StayResult) => s.availability === 'closed' || s.availability === 'full'
+const unavailable = (s: StayResult) => s.availability === 'closed' || s.availability === 'full' || s.availability === 'too_short'
+const WORDS = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
+const word = (n: number) => WORDS[n] ?? String(n)
 </script>
 
 <template>
@@ -189,10 +195,15 @@ const unavailable = (s: StayResult) => s.availability === 'closed' || s.availabi
                 </h3>
                 <p class="text-sm text-ds-ink-muted">{{ s.partnerName }}</p>
                 <p v-if="unavailable(s) && s.tooSmall" class="mt-2 text-sm font-semibold text-ds-danger">Sleeps {{ s.sleepsUpTo === 1 ? 'one' : `up to ${s.sleepsUpTo}` }}, so it can't take {{ guests }} of you.</p>
+                <div v-else-if="s.availability === 'too_short' && s.minNights" class="mt-2">
+                  <p class="text-sm font-semibold">{{ s.note }}.</p>
+                  <button type="button" class="mt-2 rounded-full bg-ds-primary px-4 py-2 text-sm font-bold text-ds-on-primary hover:bg-ds-primary-hover" @click="setNights(s.minNights)">Make it {{ s.minNights }} nights</button>
+                </div>
                 <p v-else-if="unavailable(s)" class="mt-2 text-sm font-semibold text-ds-danger">{{ s.availability === 'full' ? 'Full' : 'Not open' }} {{ nights === 1 ? `on ${firstDay}` : 'on one of these nights' }}. Try other dates.</p>
                 <p v-else class="mt-2 text-[0.9375rem] font-bold">
                   {{ priceText(s) }}<span v-if="about(s.amountPesewas)" class="font-normal text-ds-ink-muted"> ({{ about(s.amountPesewas) }})</span>
                 </p>
+                <p v-if="!unavailable(s) && s.bestFor && guests > s.bestFor" class="mt-1 text-sm text-ds-ink-muted">Best for {{ word(s.bestFor) }}, tight for {{ word(guests) }}.</p>
                 <template v-if="!unavailable(s)">
                   <div v-for="g in fitDays" :key="g.day" class="mt-4">
                     <p class="text-sm font-bold">Open on {{ g.label }}</p>

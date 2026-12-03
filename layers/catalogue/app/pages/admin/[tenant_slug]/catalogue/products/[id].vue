@@ -10,7 +10,7 @@ const slug = computed(() => route.params.tenant_slug as string)
 const id = computed(() => route.params.id as string)
 const toast = useToast()
 
-interface Rule { id: string, daysOfWeek: number[], startTimes: string[], capacityPerSlot: number, validFrom: string, validTo: string | null }
+interface Rule { id: string, daysOfWeek: number[], startTimes: string[], capacityPerSlot: number, validFrom: string, validTo: string | null, minNights: number | null }
 interface Exception { id: string, onDate: string, closed: boolean, capacity: number | null, note: string | null }
 interface Detail {
   canEdit: boolean
@@ -32,7 +32,7 @@ const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null,
-  minGuests: 1, maxGuests: null as number | null, noticeHours: 24, dailyInstantAllotment: 0,
+  minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
   needsLicence: false, rateInWriting: false, termsOnFile: false, licenceOnFile: false
 })
 function load() {
@@ -44,7 +44,7 @@ function load() {
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
-    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests,
+    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile, licenceOnFile: p.licenceOnFile
   })
@@ -113,7 +113,7 @@ async function save(extra: Record<string, unknown> = {}) {
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
-        minGuests: f.minGuests, maxGuests: f.maxGuests || null, noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
+        minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
         ...extra
       }
@@ -130,7 +130,7 @@ async function save(extra: Record<string, unknown> = {}) {
 // Schedule
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const today = new Date().toISOString().slice(0, 10)
-const rule = reactive({ days: [6, 0] as number[], times: '10:00', capacity: 20, validFrom: today, validTo: '' })
+const rule = reactive({ days: [6, 0] as number[], times: '10:00', capacity: 20, minNights: null as number | null, validFrom: today, validTo: '' })
 const exception = reactive({ onDate: today, closed: true, capacity: null as number | null, note: '' })
 function toggleDay(d: number) {
   rule.days = rule.days.includes(d) ? rule.days.filter(x => x !== d) : [...rule.days, d]
@@ -150,6 +150,7 @@ async function addRule() {
         daysOfWeek: rule.days,
         startTimes: rule.times.split(/[,\s]+/).filter(Boolean),
         capacityPerSlot: rule.capacity,
+        ...(f.kind === 'stay_night' && rule.minNights ? { minNights: rule.minNights } : {}),
         validFrom: rule.validFrom,
         validTo: rule.validTo || null
       }
@@ -309,10 +310,11 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Not included" hint="One per line"><UTextarea v-model="f.excluded" :rows="4" class="w-full" /></UFormField>
               </div>
               <UFormField label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
-              <div class="grid gap-3 grid-cols-2 sm:grid-cols-5">
+              <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
                 <UFormField label="Minutes"><UInputNumber v-model="f.durationMinutes" :min="5" class="w-full" /></UFormField>
                 <UFormField label="Min guests"><UInputNumber v-model="f.minGuests" :min="1" class="w-full" /></UFormField>
                 <UFormField label="Max guests"><UInputNumber v-model="f.maxGuests" :min="1" class="w-full" /></UFormField>
+                <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Any arrival day"><UInputNumber v-model="f.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
                 <UFormField label="Instant per day" hint="Then on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
               </div>
@@ -346,9 +348,10 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                   @click="toggleDay(i)"
                 />
               </div>
-              <div class="grid gap-3 grid-cols-2 sm:grid-cols-4">
+              <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'">
                 <UFormField label="Start times" hint="e.g. 10:00, 14:00"><UInput v-model="rule.times" class="w-full" /></UFormField>
                 <UFormField label="Places"><UInputNumber v-model="rule.capacity" :min="1" class="w-full" /></UFormField>
+                <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Arriving these days; optional"><UInputNumber v-model="rule.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="From"><UInput v-model="rule.validFrom" type="date" class="w-full" /></UFormField>
                 <UFormField label="Until" hint="Optional"><UInput v-model="rule.validTo" type="date" class="w-full" /></UFormField>
               </div>

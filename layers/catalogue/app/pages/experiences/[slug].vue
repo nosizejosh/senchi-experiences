@@ -28,8 +28,10 @@ interface Experience {
   partnerType: string | null
   trust: { triedIn: string | null, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null }
   draft: boolean
+  /** Stays: the fewest nights whatever the arrival day (#215) */
+  minNights?: number
   schedule: {
-    rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number }>
+    rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number, minNights?: number }>
     closedDates: string[]
     changedDates?: Array<{ date: string, places: number }>
   }
@@ -170,9 +172,10 @@ useHead(() => ({
       <h2 id="when-h" class="font-heading text-lg mb-2">When it runs</h2>
       <ul v-if="runs.length" class="space-y-1 text-sm">
         <li v-for="(r, i) in runs" :key="i">
-          <span class="font-semibold">{{ r.text }}</span><template v-if="r.places">, {{ r.places }} places each time</template><template v-if="r.dates"> ({{ r.dates }})</template>
+          <span class="font-semibold">{{ r.text }}</span><template v-if="r.places">, {{ r.places }} places each time</template><template v-if="r.minNights">, at least {{ r.minNights }} nights when you arrive then</template><template v-if="r.dates"> ({{ r.dates }})</template>
         </li>
       </ul>
+      <p v-if="e.kind === 'stay_night' && (e.minNights ?? 1) > 1" class="mt-2 text-sm font-semibold">At least {{ e.minNights }} nights.</p>
       <p v-else class="text-sm">{{ e.partnerName }} confirms the day and time when you ask.</p>
       <p v-if="e.schedule?.closedDates.length" class="mt-2 text-sm text-theme-muted">
         Not running on {{ e.schedule.closedDates.slice(0, 6).map(niceDay).join(', ') }}<template v-if="e.schedule.closedDates.length > 6"> and {{ e.schedule.closedDates.length - 6 }} more days</template>.
