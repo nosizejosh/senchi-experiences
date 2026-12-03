@@ -86,7 +86,9 @@ describe('suggestStays (#207, D46)', () => {
     expect(middle.findIndex(o => o.key === 'senchi-f4-studio')).toBeGreaterThan(middle.findIndex(o => o.key === 'senchi-f2'))
     const light = suggestStays(all, { occasion: 'stay-by-the-volta', guests: 2, nights: 1, spend: 'light' })
     expect(light[0]!.key).toBe('senchi-f4-studio')
-    expect(light[0]!.why).toEqual(['Best for one, tight for two', 'The lightest price I have', 'Made for this kind of trip'])
+    expect(light[0]!.why).toEqual(['Best for one, tight for two', 'The lightest price I have'])
+    // No spend: a couple on a day trip is offered a flat for two first, not the studio
+    expect(suggestStays(all, { occasion: 'lake-day-out', guests: 2, nights: 1 })[0]!.key).toBe('senchi-f2')
   })
 
   it('leaves out a stay that takes more nights than the trip has (#215)', () => {

@@ -8,7 +8,7 @@
  * from here.
  *
  * How an option scores (higher first; ties go to the lower price):
- * - suits the occasion: +3; the occasion's own stay: +2
+ * - suits the occasion (and nobody squeezed in): +3; the occasion's own stay: +2
  * - the feel asked for (quiet, lively): +3; the opposite feel: −3
  * - the spend asked for: +3 on the band, +1 a band below (not when asking for a
  *   treat), −3 for each band above
@@ -127,7 +127,10 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
   const all = <T>(f: (c: StayCandidate) => T) => used.every(({ c }) => f(c))
   const any = <T>(f: (c: StayCandidate) => T) => used.some(({ c }) => f(c))
 
-  if (ask.occasion && all(c => c.fit?.suits?.includes(ask.occasion!))) score += 3
+  // Two in a studio for one: allowed, but tight (#214); a squeezed stay doesn't count as made for the trip
+  const squeezed = used.filter(({ p, c }) => Math.ceil(p.guests / p.rooms) > suits(c))
+  const madeFor = !!ask.occasion && !squeezed.length && all(c => c.fit?.suits?.includes(ask.occasion!))
+  if (madeFor) score += 3
   if (ask.prefer && used.length === 1 && used[0]!.c.slug === ask.prefer) score += 2
   if (ask.feel) {
     if (all(c => c.fit?.feel?.includes(ask.feel!))) {
@@ -147,8 +150,6 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
   // Empty beds count what each unit suits, so a studio for one isn't "a bed short" of a flat for two
   const comfy = used.reduce((n, { p, c }) => n + p.rooms * suits(c), 0)
   score -= Math.min(4, Math.max(0, comfy - ask.guests))
-  // Two in a studio for one: allowed, but tight (#214)
-  const squeezed = used.filter(({ p, c }) => Math.ceil(p.guests / p.rooms) > suits(c))
   if (squeezed.length) score -= 2 * squeezed.length
   score -= rooms - 1 > 0 && used.length > 1 ? used.length - 1 : 0
   if (all(c => c.own)) score += 1
@@ -159,7 +160,7 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
   if (used.length > 1) why.push(`Sleeps all ${ask.guests} between them`)
   else why.push(ask.guests === 1 ? (suits(used[0]!.c) === 1 ? 'Just right for one' : `Sleeps ${sleeps}`) : rooms > 1 ? `${rooms} rooms sleep all ${ask.guests}` : `Sleeps ${sleeps}`)
   if (estimate <= cheapest) why.push(ask.spend === 'light' ? 'The lightest price I have' : 'The lowest price that fits')
-  if (ask.occasion && all(c => c.fit?.suits?.includes(ask.occasion!))) why.push('Made for this kind of trip')
+  if (madeFor) why.push('Made for this kind of trip')
   for (const { p, c } of squeezed) {
     const n = Math.ceil(p.guests / p.rooms)
     const tight = `best for ${WORD[suits(c)] ?? suits(c)}, tight for ${WORD[n] ?? n}`
