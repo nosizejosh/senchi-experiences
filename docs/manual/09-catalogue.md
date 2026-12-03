@@ -29,6 +29,8 @@ When nothing is missing, tap **Save and publish**. **Unpublish** hides it again 
 
 **What guests see about the partner.** The product's page has a **Who runs this** box: the partner, the month you marked it tested, and, for boats and tours, "licence on file, valid until …" from the partner's **Licence expires** date, and "insured until …" from **Insurance expires**. Keep those dates current on the partner's page: once a licence date passes, guests see that you're checking the renewal. Anything not recorded isn't shown.
 
+**Minimum nights (stays).** A stay has **Min nights** (any arrival day, 1 to start). A schedule rule for a stay can also set **Min nights** for arrivals on its days, so a lodge can ask for 2 nights from Friday and Saturday and 1 on other days: add one rule for Sun–Thu and one for Fri–Sat with Min nights 2. Guests asking for fewer see "At least 2 nights when you arrive on a Saturday" with **Make it 2 nights**, and the planner doesn't suggest the stay for shorter trips.
+
 **Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
 
 Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") and the closed dates in the next 90 days. **Show guests how many places each departure has** is off by default; switch it on only if the partner is happy for guests to see it.

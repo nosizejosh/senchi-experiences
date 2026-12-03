@@ -27,7 +27,7 @@ All routes are under `/api/host/:slug/…` and start with `requireHostAccess()` 
 | `GET products`, `GET products/:id` | With `margin` and `blockers`; the detail includes rules and closed dates |
 | `POST products` | Draft, under one of this host's partnerships or supplied by the host itself |
 | `PATCH products/:id` | `photos` are checked by `cleanPhotos()` (400 with the reason). **The server always recomputes the guest price**; the request can't set it. `tested: true` stamps today and the user. `status: published` returns 422 with `blockers` unless every check passes; the database refuses it too (`product_publish_check`) |
-| `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to |
+| `POST products/:id/rules`, `DELETE …/rules/:ruleId` | Days, start times (Ghana time), places per slot, valid from and to, and for stays `minNights` (1 to 30, optional) for arrivals on those days (#215) |
 | `POST products/:id/exceptions`, `DELETE …/exceptions/:exId` | A closed date or a changed capacity; one per product per day |
 
 Every change writes an audit entry (`category: catalogue`).
