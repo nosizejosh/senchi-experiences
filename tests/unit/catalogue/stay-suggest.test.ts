@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bandOf, splitGuests, suggestStays, type StayCandidate } from '../../../layers/catalogue/shared/utils/staySuggest'
+import { bandOf, DEFAULT_WEIGHTS, mergeWeights, splitGuests, suggestStays, type StayCandidate } from '../../../layers/catalogue/shared/utils/staySuggest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { minNightsOn, quoteDay, roomsFree, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
 
@@ -161,5 +161,33 @@ describe('shares in the quote engine and the layout (#207)', () => {
     ], { nights: 1 })
     const stays = items.filter(i => i.type === 'stop' && i.kind === 'stay_night')
     expect(stays.map(i => i.type === 'stop' ? [i.product, i.start] : null)).toEqual([['senchi-f1', '14:00'], ['senchi-f2', '14:00']])
+  })
+})
+
+describe('tunable weights (#216)', () => {
+  it('falls back to the defaults for anything missing or out of range', () => {
+    expect(mergeWeights(null)).toEqual(DEFAULT_WEIGHTS)
+    const w = mergeWeights({ tight: 5, occasion: -1, feelMatch: 2.5, emptyBed: 99, bandLightUpTo: 50_000, bandMiddleUpTo: 10_000, stray: 4 })
+    expect(w.tight).toBe(5)
+    expect(w.occasion).toBe(DEFAULT_WEIGHTS.occasion)
+    expect(w.feelMatch).toBe(DEFAULT_WEIGHTS.feelMatch)
+    expect(w.emptyBed).toBe(DEFAULT_WEIGHTS.emptyBed)
+    // Middle can't end below light
+    expect(w.bandMiddleUpTo).toBe(50_000)
+    expect('stray' in w).toBe(false)
+  })
+
+  it('a weight changes the ranking: with no penalty for tight, a couple on a day trip gets the studio', () => {
+    const ask = { occasion: 'lake-day-out', guests: 2, nights: 1 }
+    expect(suggestStays(all, ask)[0]!.key).toBe('senchi-f2')
+    expect(suggestStays(all, ask, 5, mergeWeights({ tight: 0 }))[0]!.key).toBe('senchi-f4-studio')
+  })
+
+  it('every option says where its points came from, and they add up', () => {
+    for (const o of suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1, spend: 'middle', feel: 'lively' }, 20)) {
+      expect(o.breakdown.reduce((n, b) => n + b.points, 0)).toBe(o.score)
+    }
+    const [f1f2] = suggestStays(all, { occasion: 'team-day-out', guests: 10, nights: 1 })
+    expect(f1f2!.breakdown).toEqual([{ label: '1 more unit put together', points: -1 }, { label: 'The host\'s own stay', points: 1 }])
   })
 })

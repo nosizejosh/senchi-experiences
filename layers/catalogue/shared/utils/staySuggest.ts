@@ -7,22 +7,84 @@
  * rows and prices each option with the quote engine, so no amount comes
  * from here.
  *
- * How an option scores (higher first; ties go to the lower price):
- * - suits the occasion (and nobody squeezed in): +3; the occasion's own stay: +2
- * - the feel asked for (quiet, lively): +3; the opposite feel: −3
- * - the spend asked for: +3 on the band, +1 a band below (not when asking for a
- *   treat), −3 for each band above
- * - beds left empty (counting what each unit suits, not squeezes): −1 each,
- *   up to −4; each extra unit to put together: −1
- * - a unit holding more than it suits (two in a studio for one): −2, and it
- *   says "tight for two" (#214)
- * - the host's own stay: +1; a stay that confirms on request: −1
+ * How an option scores (higher first; ties go to the lower price). The
+ * points are a setting, not code (#216): `SuggestWeights`, with the defaults
+ * below, edited by a sys-admin in System → Suggestions and passed in by the
+ * server. Each option carries its breakdown, so the page can show why.
+ * - suits the occasion (and nobody squeezed in): +occasion; the occasion's own stay: +ownPick
+ * - the feel asked for (quiet, lively): +feelMatch; the opposite feel: −feelOpposite
+ * - the spend asked for: +spendMatch on the band, +spendBelow a band below (not
+ *   when asking for a treat), −spendAbove for each band above
+ * - beds left empty (counting what each unit suits, not squeezes): −emptyBed
+ *   each, up to emptyBedCap beds; each extra unit to put together: −extraUnit
+ * - a unit holding more than it suits (two in a studio for one): −tight, and
+ *   it says "tight for two" (#214)
+ * - the host's own stay: +hostOwn; a stay that confirms on request: −onRequest
+ * - with no band set on a stay, the price a guest a night decides it:
+ *   up to bandLightUpTo is light, up to bandMiddleUpTo middle, above that a treat
  * A stay whose minimum nights for that arrival day is more than the trip has
  * is left out (#215). Without a spend or feel, only the occasion, the fit and
  * the price decide.
  */
 
 export type StayBand = 'light' | 'middle' | 'treat'
+
+/** The points the ranking gives (#216). Every value is a whole number of points, 0 to 20, except the band limits in pesewas */
+export interface SuggestWeights {
+  occasion: number
+  ownPick: number
+  feelMatch: number
+  feelOpposite: number
+  spendMatch: number
+  spendBelow: number
+  spendAbove: number
+  emptyBed: number
+  emptyBedCap: number
+  extraUnit: number
+  tight: number
+  hostOwn: number
+  onRequest: number
+  bandLightUpTo: number
+  bandMiddleUpTo: number
+}
+
+export const DEFAULT_WEIGHTS: SuggestWeights = {
+  occasion: 3, ownPick: 2, feelMatch: 3, feelOpposite: 3, spendMatch: 3, spendBelow: 1, spendAbove: 3,
+  emptyBed: 1, emptyBedCap: 4, extraUnit: 1, tight: 2, hostOwn: 1, onRequest: 1,
+  bandLightUpTo: 40_000, bandMiddleUpTo: 90_000
+}
+
+/** What each weight means, in the words the settings page shows */
+export const WEIGHT_LABELS: Record<keyof SuggestWeights, string> = {
+  occasion: 'Made for the occasion',
+  ownPick: 'The occasion\'s own stay',
+  feelMatch: 'The feel asked for (quiet, lively)',
+  feelOpposite: 'The opposite feel (minus)',
+  spendMatch: 'The spend asked for',
+  spendBelow: 'A band cheaper than asked',
+  spendAbove: 'Each band dearer than asked (minus)',
+  emptyBed: 'Each empty bed (minus)',
+  emptyBedCap: 'Most empty beds counted',
+  extraUnit: 'Each extra unit put together (minus)',
+  tight: 'A unit holding more than it suits (minus)',
+  hostOwn: 'The host\'s own stay',
+  onRequest: 'Confirms on request (minus)',
+  bandLightUpTo: 'Light up to (pesewas a guest a night)',
+  bandMiddleUpTo: 'Middle up to (pesewas a guest a night)'
+}
+
+/** Saved weights over the defaults: anything missing or out of range falls back (#216) */
+export function mergeWeights(saved: unknown): SuggestWeights {
+  const out = { ...DEFAULT_WEIGHTS }
+  if (!saved || typeof saved !== 'object') return out
+  for (const k of Object.keys(DEFAULT_WEIGHTS) as Array<keyof SuggestWeights>) {
+    const v = (saved as Record<string, unknown>)[k]
+    const band = k === 'bandLightUpTo' || k === 'bandMiddleUpTo'
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= (band ? 10_000_000 : 20)) out[k] = v
+  }
+  if (out.bandMiddleUpTo < out.bandLightUpTo) out.bandMiddleUpTo = out.bandLightUpTo
+  return out
+}
 export type StayFeel = 'quiet' | 'lively' | 'romantic' | 'family' | 'group' | 'solo' | 'work'
 
 /** What a stay suits, set per stay in the back office (product.stay_fit) */
@@ -82,6 +144,8 @@ export interface StayOption {
   why: string[]
   /** A unit holds more than it suits: still bookable, but tight (#214) */
   tight: boolean
+  /** Where the score came from, for System → Suggestions (#216) */
+  breakdown: Array<{ label: string, points: number }>
 }
 
 const BANDS: StayBand[] = ['light', 'middle', 'treat']
@@ -90,10 +154,10 @@ const MAX_ROOMS_EACH = 6
 const MAX_COMBOS = 5000
 
 /** The band from the price a guest a night, when the stay doesn't set one */
-export function bandOf(c: Pick<StayCandidate, 'pricePesewas' | 'sleeps' | 'fit'>): StayBand {
+export function bandOf(c: Pick<StayCandidate, 'pricePesewas' | 'sleeps' | 'fit'>, w: SuggestWeights = DEFAULT_WEIGHTS): StayBand {
   if (c.fit?.band) return c.fit.band
   const each = c.pricePesewas / Math.max(1, c.sleeps)
-  return each <= 40_000 ? 'light' : each <= 90_000 ? 'middle' : 'treat'
+  return each <= w.bandLightUpTo ? 'light' : each <= w.bandMiddleUpTo ? 'middle' : 'treat'
 }
 
 /** Guests into rooms, biggest rooms first, each room as full as it can be */
@@ -116,44 +180,51 @@ export function splitGuests(rooms: Array<{ slug: string, sleeps: number }>, gues
 const WORD = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
 const suits = (c: StayCandidate) => Math.min(c.sleeps, Math.max(1, c.fit?.comfortableFor ?? c.sleeps))
 
-function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheapest: number): { score: number, why: string[], estimate: number, tight: boolean } {
+function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheapest: number, w: SuggestWeights): { score: number, why: string[], estimate: number, tight: boolean, breakdown: Array<{ label: string, points: number }> } {
   const nights = Math.max(1, ask.nights)
   const used = picks.map(p => ({ p, c: units.find(u => u.slug === p.slug)! }))
   const sleeps = used.reduce((n, { p, c }) => n + p.rooms * c.sleeps, 0)
   const estimate = used.reduce((n, { p, c }) => n + p.rooms * c.pricePesewas * nights, 0)
   const rooms = used.reduce((n, { p }) => n + p.rooms, 0)
   const why: string[] = []
+  const breakdown: Array<{ label: string, points: number }> = []
   let score = 0
+  const add = (label: string, points: number) => {
+    if (!points) return
+    score += points
+    breakdown.push({ label, points })
+  }
   const all = <T>(f: (c: StayCandidate) => T) => used.every(({ c }) => f(c))
   const any = <T>(f: (c: StayCandidate) => T) => used.some(({ c }) => f(c))
 
   // Two in a studio for one: allowed, but tight (#214); a squeezed stay doesn't count as made for the trip
   const squeezed = used.filter(({ p, c }) => Math.ceil(p.guests / p.rooms) > suits(c))
   const madeFor = !!ask.occasion && !squeezed.length && all(c => c.fit?.suits?.includes(ask.occasion!))
-  if (madeFor) score += 3
-  if (ask.prefer && used.length === 1 && used[0]!.c.slug === ask.prefer) score += 2
+  if (madeFor) add(WEIGHT_LABELS.occasion, w.occasion)
+  if (ask.prefer && used.length === 1 && used[0]!.c.slug === ask.prefer) add(WEIGHT_LABELS.ownPick, w.ownPick)
   if (ask.feel) {
     if (all(c => c.fit?.feel?.includes(ask.feel!))) {
-      score += 3
+      add(WEIGHT_LABELS.feelMatch, w.feelMatch)
       why.push(ask.feel === 'quiet' ? 'Quiet' : 'Lively')
     }
-    else if (any(c => c.fit?.feel?.includes(OPPOSITE[ask.feel!]))) score -= 3
+    else if (any(c => c.fit?.feel?.includes(OPPOSITE[ask.feel!]))) add('The opposite feel', -w.feelOpposite)
   }
   if (ask.spend) {
     const want = BANDS.indexOf(ask.spend)
-    const have = Math.max(...used.map(({ c }) => BANDS.indexOf(bandOf(c))))
-    if (have === want) score += 3
+    const have = Math.max(...used.map(({ c }) => BANDS.indexOf(bandOf(c, w))))
+    if (have === want) add(WEIGHT_LABELS.spendMatch, w.spendMatch)
     // Asking for a treat, cheaper is no plus
-    else if (have === want - 1 && ask.spend !== 'treat') score += 1
-    else if (have > want) score -= 3 * (have - want)
+    else if (have === want - 1 && ask.spend !== 'treat') add(WEIGHT_LABELS.spendBelow, w.spendBelow)
+    else if (have > want) add(`${have - want} ${have - want > 1 ? 'bands' : 'band'} dearer than asked`, -w.spendAbove * (have - want))
   }
   // Empty beds count what each unit suits, so a studio for one isn't "a bed short" of a flat for two
   const comfy = used.reduce((n, { p, c }) => n + p.rooms * suits(c), 0)
-  score -= Math.min(4, Math.max(0, comfy - ask.guests))
-  if (squeezed.length) score -= 2 * squeezed.length
-  score -= rooms - 1 > 0 && used.length > 1 ? used.length - 1 : 0
-  if (all(c => c.own)) score += 1
-  if (any(c => c.onRequest)) score -= 1
+  const empty = Math.min(w.emptyBedCap, Math.max(0, comfy - ask.guests))
+  if (empty) add(`${empty} empty ${empty > 1 ? 'beds' : 'bed'}`, -w.emptyBed * empty)
+  if (squeezed.length) add('Tight', -w.tight * squeezed.length)
+  if (used.length > 1) add(`${used.length - 1} more ${used.length > 2 ? 'units' : 'unit'} put together`, -w.extraUnit * (used.length - 1))
+  if (all(c => c.own)) add(WEIGHT_LABELS.hostOwn, w.hostOwn)
+  if (any(c => c.onRequest)) add('Confirms on request', -w.onRequest)
 
   // Why, in a few words
   // The names are on the cards already
@@ -169,7 +240,7 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
     if (used.length === 1 && at >= 0) why[at] = tight.charAt(0).toUpperCase() + tight.slice(1)
     else why.push(`${c.name} is ${tight}`)
   }
-  return { score, why, estimate, tight: squeezed.length > 0 }
+  return { score, why, estimate, tight: squeezed.length > 0, breakdown }
 }
 
 /**
@@ -177,7 +248,7 @@ function scoreOf(units: StayCandidate[], picks: StayPick[], ask: StayAsk, cheape
  * own (as many of its rooms as the group needs), and for each `together`
  * place the smallest set of its units that sleeps everyone.
  */
-export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 5): StayOption[] {
+export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 5, weights: SuggestWeights = DEFAULT_WEIGHTS): StayOption[] {
   const guests = Math.max(1, Math.floor(ask.guests))
   const usable = candidates.filter(c => c.sleeps > 0 && c.roomsFree > 0 && c.pricePesewas >= 0 && (c.minNights ?? 1) <= Math.max(1, ask.nights))
   const found = new Map<string, StayPick[]>()
@@ -222,8 +293,8 @@ export function suggestStays(candidates: StayCandidate[], ask: StayAsk, limit = 
   const cheapest = Math.min(...estimates)
   return [...found.entries()]
     .map(([key, picks]) => {
-      const s = scoreOf(usable, picks, { ...ask, guests }, cheapest)
-      return { key, picks, sleeps: picks.reduce((n, p) => n + p.rooms * usable.find(c => c.slug === p.slug)!.sleeps, 0), estimatePesewas: s.estimate, score: s.score, why: s.why, tight: s.tight }
+      const s = scoreOf(usable, picks, { ...ask, guests }, cheapest, weights)
+      return { key, picks, sleeps: picks.reduce((n, p) => n + p.rooms * usable.find(c => c.slug === p.slug)!.sleeps, 0), estimatePesewas: s.estimate, score: s.score, why: s.why, tight: s.tight, breakdown: s.breakdown }
     })
     .sort((a, b) => b.score - a.score || a.estimatePesewas - b.estimatePesewas || a.key.localeCompare(b.key))
     .slice(0, limit)
