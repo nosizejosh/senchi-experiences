@@ -9,6 +9,7 @@ The tables that hold what the site sells: themes, policy presets, partners, prod
 | `theme` | Platform | Everyone, signed in or not | Loaded from `seeds/themes.json` by slug. Bundle and add-ons name product slugs, resolved inside the host that sells them |
 | `policy_preset` | Platform | Everyone | Refund tiers, deposit %, balance days, free date changes, wording; `uses_partner_terms` for Partner-run (migration 0012). Bookings copy the preset they were sold under (slice 3) |
 | `interest_signup` | Platform | Nobody (no policy) | Guest contact details. Only the server reads them; never logged |
+| `platform_setting` | Platform | Nobody (no policy) | Settings 82Brands tunes without a release, by key (migration 0017, #216): `stay_suggest.weights`. Only sys-admins change them, through `/api/admin` routes that audit every change |
 | `partnership` | Host and partner | Members of either | Now also holds the agreement terms (D8, D9): rate basis, commission %, rates fixed until, confirmation window (4 h), cancellation scale, guest-data days (30), signed agreement file, "rates are estimates" flag |
 | `partner_profile` | The partner organisation | Its members, and members of every host it supplies | Type, WhatsApp contact, licence and insurance files with expiry dates, Schedule B files, payout method and the gateway's recipient code (never an account or phone number), status |
 | `product` | The host that lists it (`organization_id`) | The host's members and the supplier's members | `supplier_organization_id` is the partner, or the host itself for its own stays |
