@@ -163,7 +163,7 @@ jobs:
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
 
           echo "== every page inlines only the font faces English text needs (#248)"
-          check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; ! grep -q 'U+400-45F' /tmp/body
+          check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
           grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
