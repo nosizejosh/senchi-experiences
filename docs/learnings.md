@@ -21,6 +21,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Server crashed at start: `PgBoss is not a constructor` | pg-boss 12 has no default export | `import { PgBoss } from 'pg-boss'` (PR #5) | Unit test `pgboss-import.test.ts` |
 | Server crashed at start: cannot find `@opentelemetry/api` | pg-boss needs it as a peer dependency, and `npm install --legacy-peer-deps` skips peers | Added as a direct dependency (PR #5) | Smoke test (server must start) |
 | Smoke test failed with exit 127 on `drizzle-kit` | `NODE_ENV=production` at install time makes npm skip devDependencies | Set `NODE_ENV=production` only when starting the server (PR #11) | Smoke test itself |
+| 26 "must not contain" checks in the smoke test could never fail (#253) | They were written `! grep …`, and bash's `set -e` ignores a failed command negated with `!` (the run carries on) | A `nogrep` helper in each step that returns 1 on a match; run against a fresh, seeded database, all 26 pass, so nothing was hiding behind them. Never write `! cmd` as a check; use `nogrep`, or `[ "$(grep -c …)" = 0 ]` | Found while adding a check for #252; a deliberate match now fails the step |
 
 ## Railway and Supabase
 
