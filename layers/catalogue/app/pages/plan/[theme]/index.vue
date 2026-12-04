@@ -299,7 +299,6 @@ const AVAILABILITY: Record<StopAvailability, { label: string, tone: string }> = 
   full: { label: 'Full that day', tone: 'no' },
   too_short: { label: 'More nights needed', tone: 'no' }
 }
-const KIND_WORD: Record<StopKind, string> = { experience: 'Experience', meal: 'Food', day_pass: 'Day pass', stay_night: 'Your night', transfer: 'Getting there', add_on: 'Extra' }
 const BASIS_WORD: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
 const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(o.guestPricePesewas)} ${BASIS_WORD[o.priceBasis] ?? ''}`.trim() : 'Price to confirm'
 
@@ -696,6 +695,8 @@ useHead({ titleTemplate: null })
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ t.name }}</h1>
           <p v-if="t.content.tagline && !shaped" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
           <button v-if="shaped" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">Start over</button>
+          <!-- Keep or skip (#111): build your own from the ideas -->
+          <NuxtLink :to="`/plan/${t.slug}/ideas`" class="mt-2 block text-sm font-semibold underline underline-offset-2">Build your own from ideas</NuxtLink>
         </div>
         <div class="pass-stub">
           <label class="stub-field">

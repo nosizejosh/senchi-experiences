@@ -4,13 +4,15 @@ The planner is the first piece of "the experience before the experience" (D40). 
 
 1. **The day against the sky** (built): `/plan/:theme`.
 2. **Shape it** (built): drag a stop to a new time, tap it for earlier, later, swap or remove, tap free time to add something, or say it.
-3. **Keep or skip** (after): a deck for building your own day, with a plain list for scanning and assistive technology.
+3. **Keep or skip** (built, solo): `/plan/:theme/ideas`, a deck for building your own day, with a plain list for scanning and assistive technology. Friends on the same deck come with group trips (D31).
 
 ## Files
 
 | File | What it does |
 |------|--------------|
-| `layers/catalogue/app/pages/plan/[theme].vue` | The page: boarding pass (date, group), the sky timeline, the meter and the talk bar |
+| `layers/catalogue/app/pages/plan/[theme]/index.vue` | The page: boarding pass (date, group), the sky timeline, the meter and the talk bar |
+| `layers/catalogue/app/pages/plan/[theme]/ideas.vue` | Keep or skip (#111): the deck, the list, what's kept and its total |
+| `layers/catalogue/shared/utils/deck.ts` | `buildDeck()`, `decide()`, `undecide()`, `cleanDeckState()`, `planLink()`, `KIND_WORD`, and the words on a card |
 | `layers/catalogue/shared/utils/dayLayout.ts` | `layoutDay(stops)`: times for each stop (the guest's own where they chose one), drives, free gaps, clashes and the end of the day. `moveStop`, `nudgeStop`, `insertStop` change the order and times. `guessKind()` reads the kind of an unpublished stop from its slug and label |
 | `layers/catalogue/shared/utils/planChange.ts` | `parsePlanChange(text, today)`: a group size and a date. `parseStopChange(text, stops)`: "move lunch to 3pm", "skip the cruise" |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Keeps the plan (occasion, date, group) in IndexedDB `senchi-planner`, falling back to memory |
@@ -86,3 +88,17 @@ The stop sheet shows all the stop's photos (`option.photos`, else the cover) in 
 Unit tests: `tests/unit/catalogue/day-layout.test.ts` (including moving, nudging, inserting and clashes), `tests/unit/catalogue/plan-change.test.ts`. Smoke: a shaped day is quoted from the occasion's own stops in any order, a draft from elsewhere and a repeated stop are refused, and `/plan/lake-day-out` answers signed out with the boarding pass and no rates, a coming-soon occasion says it can't be planned yet, an unknown one is 404, and the occasion page links to its planner.
 
 A saved list (#229, D51) can open the planner with `?with=a,b` and no stay: the day starts with just those things and I say "Here's your day: …". Unknown or unpublished slugs are dropped; with none left, the occasion opens as laid out.
+
+## Keep or skip (#111, D40)
+
+`/plan/:theme/ideas`, reached from **Or build your own from ideas** on a bookable occasion's page and **Build your own from ideas** on the planner's boarding pass.
+
+- **The cards (`buildDeck`):** the occasion's own stops first, published ones in the occasion's order and then those still being set up (they can still be quoted, "Price to confirm"), then other published things to do by kind: getting there, experiences, food, day passes, extras. Other stays aren't cards; the planner offers the night that fits the group (#207). An occasion's own stay is a card. At most ten, because the planner takes up to ten kept stops. The page asks `/api/experiences` on the server and keeps only what a card shows.
+- **A card:** photo (the first one eager), kind, name, partner and duration, the guest price and its basis (`guestPricePesewas`, never a group total worked out in the browser), and how it confirms (`confirmWords`). **Tell me more** turns it over: what's in it, what isn't, the group limit, and a link to its page when published. Each side hides half-way through the turn, so neither shows through.
+- **Deciding:** drag the card past about a quarter of its width (Keep or Skip fades in as it leans; a short drag springs back), tap the cross or the heart, or focus the card and press the left or right arrow. Vertical drags scroll the page. Reduced motion skips the fly-off and the turn. Each decision is read out ("Kept island cruise on the Volta. 4 more to go."). **Undo** steps back up to 20 decisions. Kept things show as chips under the deck, each with a cross to take it out.
+- **The list:** "see them all as a list" in the line under the heading shows every card by kind, each with a Keep / Kept toggle (`aria-pressed`).
+- **The end:** "That's every idea. You kept 2 of 7.", with **See my day** and **Look at the 5 I skipped** (back in the deck).
+- **The total:** the dock asks `POST /api/plan/quote` with the kept stops (and nights when a stay is kept), 250 ms after a change, and shows the total, or "so far" and how many prices are to confirm. Group size and the date come from the plan saved for the occasion, else two people next Saturday; the group can be changed with − and + in the top line.
+- **See my day:** `planLink()` opens the planner with `?with=` the kept stops in deck order (a kept stay as `stay=`, with `nights`), `date` and `guests`, the same address the Stays door and saved lists use. The planner lays them out and says "Here's your day: …".
+- **Saved on the phone:** decisions go in the planner's IndexedDB store under `deck:<occasion>` (`usePlanStore().loadDeck`, `saveDeck`); a card no longer in the deck is dropped on load.
+
