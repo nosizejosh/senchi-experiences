@@ -146,6 +146,8 @@ useHead(() => ({
         <span class="font-bold">Plan your {{ isTrip ? 'trip' : 'day' }}</span>
         <span class="text-sm text-theme-muted">{{ isTrip ? "Pick your dates and your group, and I'll lay out the trip and the price." : "Pick a date and your group, and I'll lay out the day and the price." }}</span>
       </NuxtLink>
+      <!-- Keep or skip (#111): start from my plan, or build your own from the ideas -->
+      <NuxtLink v-if="!isInterest && t.bundle.length && takesSignups" :to="`/plan/${t.slug}/ideas`" class="mt-2 inline-block text-sm font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink>
     </header>
 
     <section class="mt-8" aria-labelledby="signup-h">
@@ -165,6 +167,7 @@ useHead(() => ({
         </h2>
         <!-- A plain link styled as Nuxt UI's xl button: no component code or Nuxt UI styles on the occasion page (#239, #243) -->
         <NuxtLink :to="`/plan/${t.slug}`" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
+        <p class="mt-3 text-center text-sm"><NuxtLink :to="`/plan/${t.slug}/ideas`" class="font-semibold underline underline-offset-2">Or build your own from ideas</NuxtLink></p>
       </template>
     </section>
 
