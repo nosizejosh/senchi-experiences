@@ -2,6 +2,7 @@
 import { generateRuntimeConfig } from './server/utils/runtimeConfig'
 import { resolve } from 'path'
 import { pwaOff, pwaOptions } from './pwa-options'
+import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -27,7 +28,6 @@ export default defineNuxtConfig({
 
   modules: [
     '@nuxt/ui',
-    '@nuxtjs/i18n',
     '@vueuse/nuxt',
     '@vite-pwa/nuxt'
   ],
@@ -90,29 +90,37 @@ export default defineNuxtConfig({
     // Fewer, larger chunks on the first page (#115): Rollup folds pieces under 20 KB into the chunks that use them
     build: {
       rollupOptions: { output: { experimentalMinChunkSize: 20_000 } }
-    }
+    },
+    // Back-office text (D58): vue-i18n runs only inside BackofficeShell, never on guest pages.
+    // Messages in i18n/locales and <i18n> blocks are compiled at build time, so the
+    // browser never needs the message compiler (#239).
+    plugins: [
+      VueI18nPlugin({
+        include: [resolve(__dirname, 'i18n/locales/**')],
+        compositionOnly: true,
+        fullInstall: false,
+        runtimeOnly: true,
+        dropMessageCompiler: true,
+        allowDynamic: true
+      })
+    ]
+  },
+
+  // vue-i18n is bundled into the server build rather than loaded from node_modules:
+  // the runtime-only build the plugin points it to isn't traced into .output otherwise (D58)
+  build: {
+    transpile: ['vue-i18n', '@intlify/core-base', '@intlify/shared']
+  },
+
+  // useI18n() in back-office components comes straight from vue-i18n (D58)
+  imports: {
+    presets: [{ from: 'vue-i18n', imports: ['useI18n'] }]
   },
 
   alias: {
     '#layers': './layers'
   },
 
-  i18n: {
-    vueI18n: '~/i18n/i18n.config.ts',
-    // English only in Phase 0 (D53): every extra language tripled the routes the
-    // browser builds at start-up. Languages come back with #130 (Twi, Ga, Ewe,
-    // Fante, French) as locale files in i18n/locales.
-    locales: [
-      { code: 'en', language: 'en-GH', name: 'English', file: 'en.json' }
-    ],
-    defaultLocale: 'en',
-    strategy: 'no_prefix',
-    bundle: {
-      onlyLocales: ['en'],
-      // Messages are precompiled from i18n/locales, so the browser never needs the compiler (#239)
-      dropMessageCompiler: true
-    }
-  },
 
   runtimeConfig: generateRuntimeConfig(),
 
