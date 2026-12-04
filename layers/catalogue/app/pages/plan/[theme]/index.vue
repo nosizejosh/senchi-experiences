@@ -180,7 +180,23 @@ async function fromStaysDoor(): Promise<boolean> {
   return true
 }
 
+function wentOffline() {
+  offline.value = true
+}
+function backOnline() {
+  offline.value = false
+  // Price the plan again the moment the signal is back, with no tap (#255)
+  if (ready.value && (quoteError.value || !quote.value)) requote()
+}
+onBeforeUnmount(() => {
+  window.removeEventListener('offline', wentOffline)
+  window.removeEventListener('online', backOnline)
+})
+
 onMounted(async () => {
+  offline.value = !navigator.onLine
+  window.addEventListener('offline', wentOffline)
+  window.addEventListener('online', backOnline)
   const p = (await fromStaysDoor()) ? null : await store.load(slug.value)
   if (p && p.date >= todayIso()) {
     date.value = p.date
@@ -205,6 +221,9 @@ onMounted(async () => {
 const quote = ref<QuoteResponse | null>(null)
 const pricing = ref(false)
 const quoteError = ref<string | null>(null)
+/* No signal (#31, #255): the plan keeps saving on the phone; prices wait for the connection */
+const offline = ref(false)
+const OFFLINE_NOTE = 'You\'re offline. Your plan is saved on this phone, and I\'ll price it as soon as you\'re back online.'
 let timer: ReturnType<typeof setTimeout> | undefined
 async function requote() {
   if (!bookable.value || !stops.value.length) {
@@ -229,7 +248,10 @@ async function requote() {
       shape(stops.value.filter(s => !gone.includes(s.product)), `${dropping.map(s => s.label).join(' and ')} ${dropping.length > 1 ? 'are' : 'is'} no longer offered, so I took ${dropping.length > 1 ? 'them' : 'it'} out.`)
       return
     }
-    quoteError.value = err.data?.statusMessage || err.statusMessage || 'I could not price the day just now. Check your connection and try again.'
+    // A price for the plan as it was is wrong for the plan as it is now (#255)
+    quote.value = null
+    if (!navigator.onLine) offline.value = true
+    quoteError.value = offline.value ? OFFLINE_NOTE : err.data?.statusMessage || err.statusMessage || 'I could not price the day just now. Check your connection and try again.'
   }
   finally {
     pricing.value = false
@@ -977,6 +999,7 @@ useHead({ titleTemplate: null })
               <template v-if="quote?.totalPesewas != null">{{ formatCedis(quote.totalPesewas) }} <span class="text-sm font-semibold text-theme-muted">for {{ guests }}, {{ formatCedis(quote.perPersonPesewas) }} each</span></template>
               <template v-else-if="quote">{{ formatCedis(quote.pricedTotalPesewas) || 'GH₵0' }} <span class="text-sm font-semibold text-theme-muted">so far for {{ guests }}</span></template>
               <template v-else-if="!stops.length">GH₵0 <span class="text-sm font-semibold text-theme-muted">nothing planned yet</span></template>
+              <template v-else-if="quoteError && !pricing">{{ offline ? 'Priced when you\'re back online' : 'Not priced yet' }}</template>
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
