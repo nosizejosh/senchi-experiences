@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
   if (t.status !== 'bookable') throw createError({ statusCode: 409, statusMessage: 'This occasion is coming soon and cannot be planned yet.' })
 
   const [policy] = t.policyPresetSlug
-    ? await db.select({ depositPercent: policyPreset.depositPercent }).from(policyPreset).where(eq(policyPreset.slug, t.policyPresetSlug)).limit(1)
+    ? await db.select({ slug: policyPreset.slug, name: policyPreset.name, depositPercent: policyPreset.depositPercent, balanceDaysBefore: policyPreset.balanceDaysBefore }).from(policyPreset).where(eq(policyPreset.slug, t.policyPresetSlug)).limit(1)
     : []
 
   const bundle = t.defaultBundle ?? []
@@ -126,7 +126,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'When the group is shared between stays, the shares must add up to everyone.' })
   }
 
-  const quote = quoteDay(stops, { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100 })
+  const quote = quoteDay(stops, { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today })
   setHeader(event, 'cache-control', 'no-store')
-  return { theme: t.slug, currency: 'GHS', ...quote }
+  // The terms the money follows (#32): deposit and when the balance is due
+  return { theme: t.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore } : null, ...quote }
 })
