@@ -74,14 +74,26 @@ describe('totals and deposit', () => {
     expect(q.perPersonPesewas).toBe(Math.ceil((140800 + 4 * 35200) / 4))
     expect(q.depositPesewas).toBe(q.totalPesewas)
   })
-  it('takes a 30% deposit rounded up to the pesewa', () => {
-    const q = quoteDay([{ ...cake, guestPricePesewas: 33333 }], { date: SAT, guests: 2, depositPercent: 30 })
-    expect(q.depositPesewas).toBe(10000)
+  it('takes a 30% deposit rounded up to the pesewa, the rest due 7 days before (#32)', () => {
+    const q = quoteDay([{ ...cake, guestPricePesewas: 33333 }], { date: SAT, guests: 2, depositPercent: 30, balanceDaysBefore: 7, today: '2027-02-01' })
+    expect(q).toMatchObject({ totalPesewas: 33333, depositPesewas: 10000, balancePesewas: 23333, balanceDueDate: '2027-03-06' })
+  })
+  it('pays in full when booking inside the balance window, or with no balance days (D57)', () => {
+    const cakeQ = (o: { balanceDaysBefore?: number | null, today: string, depositPercent?: number }) => quoteDay([{ ...cake, guestPricePesewas: 33333 }], { date: SAT, guests: 2, depositPercent: o.depositPercent ?? 30, balanceDaysBefore: o.balanceDaysBefore, today: o.today })
+    // The day before the balance would be due: still a deposit
+    expect(cakeQ({ balanceDaysBefore: 7, today: '2027-03-05' })).toMatchObject({ depositPesewas: 10000, balancePesewas: 23333, balanceDueDate: '2027-03-06' })
+    // On the day it would be due, or after: everything now
+    expect(cakeQ({ balanceDaysBefore: 7, today: '2027-03-06' })).toMatchObject({ depositPesewas: 33333, balancePesewas: 0, balanceDueDate: null })
+    expect(cakeQ({ balanceDaysBefore: 2, today: '2027-03-12' })).toMatchObject({ depositPesewas: 33333, balancePesewas: 0, balanceDueDate: null })
+    expect(cakeQ({ balanceDaysBefore: null, today: '2027-02-01' })).toMatchObject({ depositPesewas: 33333, balancePesewas: 0, balanceDueDate: null })
+    expect(cakeQ({ balanceDaysBefore: 7, today: '2027-02-01', depositPercent: 100 })).toMatchObject({ depositPesewas: 33333, balancePesewas: 0, balanceDueDate: null })
   })
   it('gives no total while any stop is unpriced, but keeps the priced part', () => {
     const q = quoteDay([cruise, { ...cake, guestPricePesewas: null }], { date: SAT, guests: 2, depositPercent: 100 })
     expect(q.totalPesewas).toBeNull()
     expect(q.depositPesewas).toBeNull()
+    expect(q.balancePesewas).toBeNull()
+    expect(q.balanceDueDate).toBeNull()
     expect(q.pricedTotalPesewas).toBe(70400)
     expect(q.lines[1]!.note).toBe('Price to confirm with the partner')
   })

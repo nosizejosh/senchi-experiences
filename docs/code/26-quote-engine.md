@@ -13,14 +13,18 @@ How the planner (#111) gets real totals. The rules themselves are in D39.
 { "theme": "lake-day-out", "currency": "GHS", "date": "2027-03-13", "guests": 4, "nights": 1,
   "lines": [{ "product": "dodi-island-cruise", "label": "Island cruise on the Volta", "units": 4, "unitLabel": "4 people",
               "unitPricePesewas": 35200, "amountPesewas": 140800, "availability": "on_request", "startTimes": [], "note": null }],
-  "pricedTotalPesewas": 140800, "totalPesewas": null, "perPersonPesewas": null, "depositPesewas": null, "bookable": true }
+  "pricedTotalPesewas": 140800, "totalPesewas": null, "perPersonPesewas": null, "depositPesewas": null,
+  "balancePesewas": null, "balanceDueDate": null, "policy": { "slug": "day-trip", "name": "Day trip", "depositPercent": 100, "balanceDaysBefore": null },
+  "bookable": true }
 ```
 
 - **`availability`:** one of `open`, `closed`, `full`, `on_request` or `too_short` (#215). `bookable` is false if any stop is closed or full.
 - **Days (#201):** on a trip with `nights`, a stop in `stops` may be `{ "product": "dodi-island-cruise", "day": 1 }`: day 0 is the arrival date, `nights` the day you leave (larger days are kept to the last day; without `nights` every stop is on day 0). Each line carries its `day` and `date`, and availability is checked on that date. A stay (`night` basis) is checked on every night from its day, rooms counted per night against each night's capacity, and the worst night wins. Exceptions are loaded for the whole trip.
 - **Shares (#207):** a stop may say how many of the group it's for, `{ "product": "senchi-f1", "guests": 8 }`, so units put together are each priced, and their rooms counted, for their own share. If any stay has a share, every stay must, and the shares must add up to `guests`, or the quote is refused with 400. `roomsFree(stop, date, nights)` gives the rooms free on every night (0 if a night is closed, Infinity for a stay with no schedule); `GET /api/stays/suggest` uses it.
 - **Minimum nights (#215, D47):** a stay booked for fewer nights (from its day to the day you leave) than `minNightsOn(stop, arrival)` (the product's `minNights`, or the arrival weekday rule's when larger) is `too_short`, with `minNights` on the line and the note "At least 2 nights when you arrive on a Saturday" (or "At least 3 nights" from the product). `too_short` makes `bookable` false.
-- **Totals:** `totalPesewas`, `perPersonPesewas` and `depositPesewas` are null until every stop is priced. `pricedTotalPesewas` is the sum of the priced stops so far.
+- **Totals:** `totalPesewas`, `perPersonPesewas`, `depositPesewas`, `balancePesewas` and `balanceDueDate` are null until every stop is priced. `pricedTotalPesewas` is the sum of the priced stops so far.
+- **Deposit and balance (#32, D57, `splitPayment()`):** the deposit is the occasion's policy percent of the total, rounded up to the pesewa; the balance is the rest, due `balanceDaysBefore` days before the date (the arrival date for a trip). With a 100% deposit, no balance days, or a due date that is today or past (booking inside the window), everything is paid at booking: `depositPesewas` is the total, `balancePesewas` 0 and `balanceDueDate` null. "Today" is the server's date in Ghana. `policy` names the terms used.
+- **Worked examples (#32):** ten quotes with the seed prices and each policy, checked by Josh, are in the Claude Doc "Senchi quote worked examples" (https://claude.ai/artifact/ModTg18hqwnGciHX6Vy3kv) and pinned by `tests/unit/catalogue/quote-examples.test.ts`. Change one and the other must change with it.
 - **What it never carries:** net rates, markups, partner contacts or any guest data. The response is `no-store`.
 
 ## Errors

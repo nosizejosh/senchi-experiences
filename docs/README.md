@@ -26,6 +26,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 9. [The guest site: pages, sign-ups, previews](manual/08-guest-site.md)
 10. [Catalogue: partners, products, prices and publishing](manual/09-catalogue.md)
 11. [The guest app: installing, updates, offline and rolling back](manual/10-guest-app.md)
+12. [Payment terms: deposits, balances and how to change them](manual/11-payment-terms.md)
 11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
