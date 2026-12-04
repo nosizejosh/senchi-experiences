@@ -102,3 +102,10 @@ A saved list (#229, D51) can open the planner with `?with=a,b` and no stay: the 
 - **See my day:** `planLink()` opens the planner with `?with=` the kept stops in deck order (a kept stay as `stay=`, with `nights`), `date` and `guests`, the same address the Stays door and saved lists use. The planner lays them out and says "Here's your day: …".
 - **Saved on the phone:** decisions go in the planner's IndexedDB store under `deck:<occasion>` (`usePlanStore().loadDeck`, `saveDeck`); a card no longer in the deck is dropped on load.
 
+## No signal (#31, #255)
+
+- The plan saves to IndexedDB on every change, online or not, and the service worker serves the planner page from the phone when there's no signal (`pwa-options.ts`, `senchi-pages`). A plan changed offline survives a reload.
+- When a quote fails, `requote()` clears `quote`, because a price for the plan as it was is wrong for the plan as it is (D39). The dock then shows "Not priced yet", or offline "Priced when you're back online", and the status line gives the offline note.
+- `offline` follows the window's `online`/`offline` events and `navigator.onLine`. On `online` the planner re-quotes if the last quote failed or is missing.
+- `scripts/offline-check.mjs` is the exit test, and the smoke test runs it against the production build. It opens the planner so the worker takes control, goes offline, changes the group, checks no price shows, reloads offline, checks the group and stops, goes online and checks the new price arrives with no tap.
+

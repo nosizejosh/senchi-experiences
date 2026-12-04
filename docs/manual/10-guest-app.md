@@ -40,7 +40,7 @@ There's nothing to approve in an app store, so a release reaches everyone as soo
 
 - Pages a guest has opened (the home page, occasions, the planner, experience and stay pages) open again without a signal, as they were last seen. After 4 seconds on a weak signal the saved copy shows instead of a spinner.
 - The plan in progress is saved on the phone as the guest works (date, group, stops, nights; never prices or contact details), and the app asks the browser to keep it, which stops iPhones clearing it after a few weeks unused.
-- Prices and availability always need a signal: the quote engine works them out fresh. Offline, the planner shows the plan but can't price it.
+- Prices and availability always need a signal: the quote engine works them out fresh. Offline, the planner still lets the guest change the plan (date, group, stops), keeps every change on the phone and shows no price: the bar says **"Priced when you're back online"**, and I say the plan is saved. No price from before the change is ever shown for the changed plan. The moment the signal comes back, the plan is priced again without a tap (#31, #255).
 - A page the guest has never opened can't open offline; the phone shows its own "no internet" page. (A friendlier offline page is #235.)
 - The back office, sign-in and draft previews are never kept on the phone.
 
