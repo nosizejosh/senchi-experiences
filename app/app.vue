@@ -8,17 +8,25 @@ useHead({
   htmlAttrs: { lang: () => locale.value || 'en' },
   titleTemplate: (title?: string) => (title && title !== appName ? `${title} · ${appName}` : appName)
 })
+// Guest pages don't need Nuxt UI's app shell (toasts, overlays, tooltips) or
+// its stylesheet: leaving BackofficeShell out keeps reka-ui, tailwind-merge
+// and 140 KB of CSS off their first download (#243, D53).
+const route = useRoute()
+const guest = computed(() => route.meta.layout === 'guest')
 </script>
 
 <template>
   <div>
     <NuxtRouteAnnouncer />
-    <UApp>
+    <NuxtLayout v-if="guest">
+      <NuxtPage />
+    </NuxtLayout>
+    <LazyBackofficeShell v-else>
       <NuxtLayout>
         <NuxtPage />
       </NuxtLayout>
-      <!-- "A new version is ready" (#33, D50), on every page -->
-      <ClientOnly><LazyAppUpdate /></ClientOnly>
-    </UApp>
+    </LazyBackofficeShell>
+    <!-- "A new version is ready" (#33, D50), on every page -->
+    <ClientOnly><LazyAppUpdate /></ClientOnly>
   </div>
 </template>

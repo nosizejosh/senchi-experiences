@@ -9,7 +9,9 @@ The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6
 | `layers/themes/design/tokens.json` | A copy of the design system's `tokens.json`: colours for the three modes, type, spacing, radius, shadows, sizes. The design system artifact is the source; update this copy when the system changes. |
 | `scripts/design-css.mjs` | Turns the tokens into CSS: `node scripts/design-css.mjs`. |
 | `app/assets/css/design-system.css` | Generated. Every token as a `--ds-<name>` variable, per mode. Don't edit it by hand: `tests/unit/themes/design-system.test.ts` fails when it is out of date. |
-| `app/assets/css/main.css` | Imports it, adds Tailwind utilities (`bg-ds-primary`, `text-ds-ink-muted`, `rounded-ds-l`, `shadow-ds-float`…), maps Nuxt UI to it, and draws the focus ring. |
+| `app/assets/css/main.css` | The stylesheet on every page (guest pages load only this, #243): Tailwind for the guest layers, imports the tokens, maps Nuxt UI's variables to them and draws the focus ring. No Nuxt UI. |
+| `app/assets/css/theme-tokens.css` | The Tailwind theme both sheets share: utilities such as `bg-ds-primary`, `text-ds-ink-muted`, `rounded-ds-l`, `shadow-ds-float`, the theme-skin utilities and the back office's font. |
+| `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
 | `layers/themes/shared/utils/themeSkin.ts` | `DEFAULT_THEME_TOKENS` is the guest mode (surface, surface-muted, ink, primary, on-primary, Plus Jakarta Sans, radius-m). The test keeps it equal to the tokens. |
 
 ## Modes

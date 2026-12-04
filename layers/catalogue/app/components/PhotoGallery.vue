@@ -10,6 +10,8 @@
 type Photo = { src: string, alt: string, credit?: string }
 const props = withDefaults(defineProps<{ photos: Photo[], label: string, variant?: 'listing' | 'sheet' }>(), { variant: 'listing' })
 const open = ref<number | null>(null)
+const viewerUsed = ref(false)
+watch(open, (i) => { if (i != null) viewerUsed.value = true })
 const strip = ref<HTMLDivElement | null>(null)
 const at = ref(0)
 const onScroll = () => {
@@ -47,7 +49,8 @@ const side = computed(() => props.photos.slice(1, 5))
         </div>
         <span v-if="photos.length > 1" class="count" aria-hidden="true">{{ at + 1 }} / {{ photos.length }}</span>
       </div>
-      <PhotoViewer v-model:index="open" :photos="photos" :label="label" />
+      <!-- Loaded when a photo is first tapped, then kept (#243) -->
+      <LazyPhotoViewer v-if="viewerUsed" v-model:index="open" :photos="photos" :label="label" />
     </template>
     <div v-else class="empty"><slot /></div>
   </div>

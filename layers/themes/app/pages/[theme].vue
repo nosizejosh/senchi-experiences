@@ -163,8 +163,8 @@ useHead(() => ({
         <h2 id="signup-h" class="sr-only">
           Plan this {{ isTrip ? 'trip' : 'day' }}
         </h2>
-        <!-- A plain link styled as Nuxt UI's xl button: no component code on the occasion page (#239) -->
-        <NuxtLink :to="`/plan/${t.slug}`" class="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-base font-medium text-inverted hover:bg-primary/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
+        <!-- A plain link styled as Nuxt UI's xl button: no component code or Nuxt UI styles on the occasion page (#239, #243) -->
+        <NuxtLink :to="`/plan/${t.slug}`" class="flex w-full items-center justify-center gap-2 rounded-md bg-(--ui-primary) px-3 py-2 text-base font-medium text-white hover:bg-(--ui-primary)/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--ui-primary)">{{ isTrip ? 'Plan this trip' : 'Plan this day' }}</NuxtLink>
       </template>
     </section>
 
@@ -195,7 +195,7 @@ useHead(() => ({
             </p>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>
-              <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-primary/10 text-primary ring-primary/25' : 'bg-elevated text-default ring-accented'">{{ bookingModeLabel(item.booking) }}</span>
+              <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-(--ui-primary)/10 text-(--ui-primary) ring-(--ui-primary)/25' : 'bg-ds-surface-muted text-ds-ink ring-ds-line-strong'">{{ bookingModeLabel(item.booking) }}</span>
             </div>
           </div>
           <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>

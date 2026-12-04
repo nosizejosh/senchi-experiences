@@ -75,7 +75,7 @@ onMounted(load)
 
 const off = computed(() => !!line.value && ['closed', 'full', 'too_short'].includes(line.value.availability))
 const range = computed(() => stayRange(date.value, nights.value))
-const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const WORDS = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
 const word = (n: number) => WORDS[n] ?? String(n)
 const about = useApproxPrice()

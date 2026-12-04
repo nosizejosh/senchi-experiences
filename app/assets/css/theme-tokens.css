@@ -1,0 +1,69 @@
+/* Theme tokens shared by the guest sheet (main.css) and the back-office
+   sheet (backoffice.css), so a utility such as bg-ds-primary or
+   font-heading means the same in both (#243). Tailwind only: no rules here. */
+
+@theme static {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-green-50: #EFFDF5;
+  --color-green-100: #D9FBE8;
+  --color-green-200: #B3F5D1;
+  --color-green-300: #75EDAE;
+  --color-green-400: #00DC82;
+  --color-green-500: #00C16A;
+  --color-green-600: #00A155;
+  --color-green-700: #007F45;
+  --color-green-800: #016538;
+  --color-green-900: #0A5331;
+  --color-green-950: #052E16;
+}
+
+/* Theme skins (#25, docs/code/21-theme-skins.md). A theme's variables are
+   set on <html> (useThemeSkin) or on a wrapper (ThemeScope); these rules
+   apply its colours and fonts. Utilities: bg-theme-surface, text-theme-muted,
+   font-heading and so on. */
+@theme inline {
+  --color-theme-bg: var(--theme-bg);
+  --color-theme-surface: var(--theme-surface);
+  --color-theme-ink: var(--theme-ink);
+  --color-theme-muted: var(--theme-muted);
+  --color-theme-accent: var(--theme-accent);
+  --color-theme-accent-ink: var(--theme-accent-ink);
+  --color-theme-border: var(--theme-border);
+  --font-heading: var(--theme-font-heading, 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif);
+  --radius-theme: var(--theme-radius, 0.75rem);
+}
+
+/* Design system (#139, D36, docs/code/25-design-system.md). Utilities for
+   new guest screens: bg-ds-primary, text-ds-ink-muted, rounded-ds-l and so on.
+   Bright colours (sun, mango, lagoon, hibiscus) are fills only. */
+@theme inline {
+  --color-ds-surface: var(--ds-surface);
+  --color-ds-surface-raised: var(--ds-surface-raised);
+  --color-ds-surface-muted: var(--ds-surface-muted);
+  --color-ds-surface-tint: var(--ds-surface-tint);
+  --color-ds-ink: var(--ds-ink);
+  --color-ds-ink-muted: var(--ds-ink-muted);
+  --color-ds-line: var(--ds-line);
+  --color-ds-line-strong: var(--ds-line-strong);
+  --color-ds-primary: var(--ds-primary);
+  --color-ds-primary-hover: var(--ds-primary-hover);
+  --color-ds-on-primary: var(--ds-on-primary);
+  --color-ds-sun: var(--ds-sun);
+  --color-ds-mango: var(--ds-mango);
+  --color-ds-lagoon: var(--ds-lagoon);
+  --color-ds-lagoon-deep: var(--ds-lagoon-deep);
+  --color-ds-hibiscus: var(--ds-hibiscus);
+  --color-ds-hibiscus-deep: var(--ds-hibiscus-deep);
+  --color-ds-calm: var(--ds-calm);
+  --color-ds-focus: var(--ds-focus);
+  --color-ds-success: var(--ds-success);
+  --color-ds-warning: var(--ds-warning);
+  --color-ds-danger: var(--ds-danger);
+  --radius-ds-s: var(--ds-radius-s);
+  --radius-ds-m: var(--ds-radius-m);
+  --radius-ds-l: var(--ds-radius-l);
+  --radius-ds-xl: var(--ds-radius-xl);
+  --shadow-ds-float: var(--ds-shadow-float);
+  --shadow-ds-sheet: var(--ds-shadow-sheet);
+}

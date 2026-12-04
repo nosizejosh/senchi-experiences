@@ -3,6 +3,7 @@
  * and how a stay's dates read. All dates are YYYY-MM-DD in Ghana time, which
  * is UTC all year. The earliest arrival is tomorrow (partners need notice).
  */
+import { formatDate } from './intlFormat'
 const DAY = 86_400_000
 const iso = (d: Date) => d.toISOString().slice(0, 10)
 const at = (s: string) => new Date(`${s}T00:00:00Z`)
@@ -31,7 +32,7 @@ export function stayRange(arrival: string, nights: number): string {
   const leave = addDays(arrival, nights)
   const a = at(arrival)
   const b = at(leave)
-  const day = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
-  const month = (d: Date) => d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })
+  const day = (d: Date) => formatDate(d, { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+  const month = (d: Date) => formatDate(d, { month: 'short', timeZone: 'UTC' })
   return a.getUTCMonth() === b.getUTCMonth() ? `${day(a)} to ${day(b)} ${month(b)}` : `${day(a)} ${month(a)} to ${day(b)} ${month(b)}`
 }

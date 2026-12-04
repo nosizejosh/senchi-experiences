@@ -37,7 +37,9 @@ useHead(() => ({
 
 <template>
   <article v-if="p" class="mx-auto max-w-3xl px-4 pt-6">
-    <UAlert v-if="p.draft" color="warning" variant="subtle" class="mb-4" title="Draft preview" description="Guests see this page once the partner has a published product." />
+    <p v-if="p.draft" class="mb-4 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink">
+      <strong>Draft preview.</strong> Guests see this page once the partner has a published product.
+    </p>
     <p class="text-sm text-theme-muted">{{ PARTNER_TYPE_LABEL[p.partnerType] ?? 'Partner' }}</p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">{{ p.name }}</h1>
 
@@ -47,7 +49,7 @@ useHead(() => ({
         <NuxtLink :to="`/experiences/${x.slug}${x.draft ? '?preview=1' : ''}`" class="flex items-center justify-between gap-3 p-3 hover:bg-theme-surface">
           <span>
             {{ x.name }}
-            <UBadge v-if="x.draft" color="warning" variant="subtle" size="sm" class="ml-1">Draft</UBadge>
+            <span v-if="x.draft" class="ml-1 rounded-ds-m border border-ds-line px-1.5 text-xs font-semibold text-ds-ink">Draft</span>
           </span>
           <span class="text-sm text-theme-muted shrink-0">
             {{ formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}

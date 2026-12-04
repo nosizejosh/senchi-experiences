@@ -377,3 +377,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Josh (3 December), choosing between phone font for body, keeping every theme font, or loading fonts after the page: "Phone font for body". Each occasion page downloaded two or three font files (up to about 160 KB) before its first paint; without the body font, occasion pages went from 83–89 to 90–93 on Lighthouse's phone profile.
 - **Replaces:** D36's body font per occasion on guest pages (`--theme-font-body`).
 
+## 2026-12-03 — D56: Guest pages are built without Nuxt UI; the back office keeps it
+- **Decision:** Guest pages (layout `guest`) render without Nuxt UI's `<UApp>` and without its stylesheet. `app/assets/css/main.css` is the guest sheet (Tailwind for the guest layers, the design system, theme skins); `app/assets/css/backoffice.css` adds Nuxt UI and every layer and loads with `BackofficeShell` (which wraps `<UApp>`) on every other page. Guest toasts use `useGuestToast()`. Moving between the guest site and the back office is a full page load. Guest files use plain markup, design-system utilities or `var(--ui-primary)`, never Nuxt UI components, `useToast()` or Nuxt UI colour utilities; a unit test and the smoke test check it.
+- **Why:** #243: three guest pages sat at 88–91 in CI, so the hard bar of 90 (D53) passed or failed by chance. This took the first script from 138 KB to 108 KB compressed and the stylesheet from 23 KB to 10 KB compressed; pages now measure 93–97 locally.
+- **Replaces:** One stylesheet and `<UApp>` on every page (since the starter). Nuxt UI stays the back office's component library (D36 unchanged).
+

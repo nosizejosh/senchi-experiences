@@ -10,7 +10,7 @@ import type { SavedKind } from '../../shared/utils/savedLists'
 const props = withDefaults(defineProps<{ kind?: SavedKind, slug: string, name: string, variant?: 'on-photo' | 'plain' }>(), { kind: 'product', variant: 'on-photo' })
 const saved = useSaved()
 const sheet = useSaveSheet()
-const toast = useToast()
+const toast = useGuestToast()
 const on = computed(() => saved.ready.value && saved.has(props.kind, props.slug))
 const pop = ref(false)
 
@@ -24,13 +24,13 @@ function tap(e: Event) {
       id: `saved-${props.slug}`,
       title: `Removed ${props.name} from your saves`,
       duration: 4000,
-      actions: [{ label: 'Undo', color: 'neutral', variant: 'outline', onClick: () => { for (const id of lists) saved.save(props.kind, props.slug, id) } }]
+      actions: [{ label: 'Undo', onClick: () => { for (const id of lists) saved.save(props.kind, props.slug, id) } }]
     })
     return
   }
   const listId = saved.save(props.kind, props.slug)
   if (!listId) {
-    toast.add({ title: 'That list is full. Remove something first.', color: 'warning' })
+    toast.add({ title: 'That list is full. Remove something first.', tone: 'warning' })
     return
   }
   pop.value = true
@@ -41,8 +41,8 @@ function tap(e: Event) {
     title: `Saved to ${listName}`,
     duration: 5000,
     actions: [
-      { label: 'Change list', color: 'neutral', variant: 'outline', onClick: () => sheet.open(props.kind, props.slug, props.name) },
-      { label: 'Undo', color: 'neutral', variant: 'ghost', onClick: () => saved.unsave(props.kind, props.slug, listId) }
+      { label: 'Change list', main: true, onClick: () => sheet.open(props.kind, props.slug, props.name) },
+      { label: 'Undo', onClick: () => saved.unsave(props.kind, props.slug, listId) }
     ]
   })
 }
