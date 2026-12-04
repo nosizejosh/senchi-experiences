@@ -140,7 +140,7 @@ Full list: `.env.example`.
 ## Tech stack
 
 - **Nuxt 4** + **Nuxt UI 4**, Better-Auth 1.7.x, Drizzle ORM 0.45.x (Postgres/Supabase)
-- **Vitest** for unit tests, plus the CI smoke test against the production build, which also runs axe and Lighthouse on every guest page (D52, `docs/code/30-quality-gates.md`) and the offline exit test on the planner (`scripts/offline-check.mjs`, #31). No other end-to-end browser tests yet
+- **Vitest** for unit tests, plus the CI smoke test against the production build, which also runs axe and Lighthouse on every guest page (D52, `docs/code/30-quality-gates.md`), the offline exit test on the planner (`scripts/offline-check.mjs`, #31) and guest flow checks (`scripts/flow-check.mjs`, #257; add one when a flow bug gets past the smoke test). No other end-to-end browser tests yet
 - **Node 22** (pinned in `engines` and `.nvmrc`)
 - **Railway** hosting (EU), **Cloudflare** CDN, **Supabase** Postgres (London)
 
