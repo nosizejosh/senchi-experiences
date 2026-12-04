@@ -51,6 +51,8 @@ What took every page from 69–87 to 90 or more, and what keeps it there:
 | Nuxt UI's locale plugin removed | `nuxt.config.ts` `hooks['app:resolve']` drops `ui-i18n.mjs` | It loaded @vueuse on every page to follow a locale that never changes (D53) |
 | Fonts from npm, Latin and upright only | `layers/themes/nuxt.config.ts`, `@fontsource/*` in package.json | Every page inlined 226 @font-face rules, now 78; builds need no network, so local checks match CI |
 
+Reading a failure: the smoke log's **Lighthouse numbers per page** step (`scripts/lhci-summary.mjs`) prints each page's three runs (performance, FCP, LCP, TBT, CLS), its costliest scripts and main-thread work, its long tasks, and the runner's **machine benchmark**. GitHub's runners vary: the same build scored the stay page 87–90 on one run and 95–96 on another (benchmark about 3,400) on 4 December. A failure on a low benchmark still has to be fixed in the page, but it says where the margin went.
+
 Leave headroom: in CI the same build scores a few points either side of a run in this sandbox, so a page that measures 90–91 here will fail some pull requests. Keep every guest page at about 93 or more locally (`RUNS=3`, median), and watch layout shift on pages that draw content after loading: the Stays door shifted 0.12 until placeholders held the first row (#243).
 
 Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the component hydrates (a heart on the Near you row didn't save), so it isn't used where a first tap matters, and a lazily hydrated `CardRail` showed no dots or arrows until touched, so the rail hydrates normally.
