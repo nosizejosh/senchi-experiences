@@ -150,7 +150,8 @@ The guest side is a server-rendered Nuxt site that installs as a PWA. Themes cha
 | --- | --- | --- |
 | `/` and `/[theme]` | Server-rendered, cached at the edge for 10 minutes | The pages Google and AI assistants read |
 | `/experiences/[product]`, `/partners/[partner]` | Server-rendered, cached | One clean page per thing; schema.org offers |
-| `/plan/[theme]` | Client app shell, works offline | Guided form and itinerary |
+| `/plan/[theme]` | Client app shell, works offline | The day against the sky, shaped by the guest (D40) |
+| `/plan/[theme]/ideas` | Server-rendered first card, decisions on the phone | Keep or skip: build your own from a deck of ideas (#111) |
 | `/checkout`, `/booking/[code]` | Server-rendered, never cached | Status comes from the server |
 | `/admin/<org>/**` | Client app behind login (D30); old `/<org>/…` addresses redirect here | Not indexed |
 
