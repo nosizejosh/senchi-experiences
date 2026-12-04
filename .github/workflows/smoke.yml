@@ -440,8 +440,14 @@ jobs:
           EXP=$(curl -s http://localhost:3000/api/experiences)
           STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
+          # Warm those two as well (#243): the first visit compiles their server code
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
           export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
           npx lhci autorun --config=./lighthouserc.cjs
+
+      - name: Lighthouse numbers per page
+        if: always()
+        run: node scripts/lhci-summary.mjs .lighthouseci/reports
 
       - name: Lighthouse reports
         if: always()
