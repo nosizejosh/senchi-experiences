@@ -51,5 +51,5 @@ Adding a guest page needs nothing here. Adding a top-level path that is **not** 
 ## Known limits
 
 - A page never opened before can't open offline (#235: an offline page that lists what's saved).
-- Web push, background sync, sharing, calendar files and maps links are the rest of #96.
+- Sharing, calendar files and maps links (#96) are in `docs/code/27-planner.md`, "Take the plan with you". Web push and background sync are Phase 1 (#246).
 - iOS shows no install prompt; the steps sheet is the only way.
