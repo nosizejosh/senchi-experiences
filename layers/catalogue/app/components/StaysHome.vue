@@ -52,9 +52,12 @@ const nights = ref(1)
 const guests = ref(2)
 const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
+/* Pick a date opens the calendar on the same tap, not a field to tap again (#257) */
+const dateInput = ref<HTMLInputElement | null>(null)
 function choose(c: WhenChoice | 'pick') {
   if (c === 'pick') picked.value = arrival.value
   when.value = c
+  if (c === 'pick') nextTick(() => openDatePicker(dateInput.value))
 }
 const validArrival = computed(() => arrival.value >= tomorrow && arrival.value <= latest)
 
@@ -116,7 +119,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
       </div>
       <div v-if="when === 'pick'" class="mt-3">
         <label for="stay-date" class="text-sm font-bold">Arriving on</label>
-        <input id="stay-date" v-model="picked" type="date" :min="tomorrow" :max="latest" class="mt-1 block h-12 rounded-ds-m border border-ds-line bg-white px-3 text-base">
+        <input id="stay-date" ref="dateInput" v-model="picked" type="date" :min="tomorrow" :max="latest" class="mt-1 block h-12 rounded-ds-m border border-ds-line bg-white px-3 text-base" @click="openDatePicker($event.target)">
         <p v-if="!validArrival" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to 18 months ahead.</p>
       </div>
 
