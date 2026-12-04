@@ -13,6 +13,10 @@ useHead({
 // and 140 KB of CSS off their first download (#243, D53).
 const route = useRoute()
 const guest = computed(() => route.meta.layout === 'guest')
+// "A new version is ready" waits until the browser is idle after the first page load (#259):
+// it only checks for a release now and then, so it needn't add work while the page settles
+const idle = ref(false)
+onNuxtReady(() => { idle.value = true })
 </script>
 
 <template>
@@ -27,6 +31,6 @@ const guest = computed(() => route.meta.layout === 'guest')
       </NuxtLayout>
     </LazyBackofficeShell>
     <!-- "A new version is ready" (#33, D50), on every page -->
-    <ClientOnly><LazyAppUpdate /></ClientOnly>
+    <ClientOnly><LazyAppUpdate v-if="idle" /></ClientOnly>
   </div>
 </template>
