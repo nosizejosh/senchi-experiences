@@ -173,6 +173,11 @@ jobs:
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css" disabled>' /tmp/body)" = 0 ]
           done
           check $H/signin; grep -qE '<link rel="stylesheet" href="/_nuxt/entry\.[^"]+\.css"' /tmp/body  # staff pages keep the cached file
+          echo "== guest pages leave out vue-i18n; the back office loads it (D58, #259)"
+          i18njs() { n=0; for j in $(curl -s "$H$1" | grep -oE '/_nuxt/[A-Za-z0-9_.-]+\.js' | sort -u); do c=$(curl -s "$H$j" | grep -c '__VUE_I18N_SYMBOL__' || true); n=$((n + c)); done; echo "$n"; }
+          for p in / /stay-by-the-volta /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
+          n=$(i18njs /signin); echo "/signin: vue-i18n in $n of its scripts"; [ "$n" -ge 1 ]
+          check $H/signin; [ "$code" = 200 ]; grep -q 'Welcome to' /tmp/body  # back-office text still rendered on the server
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
           check $H/; [ "$code" = 200 ]; nogrep -q 'BackofficeShell' /tmp/body
           check $H/lake-day-out; nogrep -q 'BackofficeShell' /tmp/body
