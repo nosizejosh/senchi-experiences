@@ -18,7 +18,7 @@ interface Theme { slug: string, name: string, tagline: string | null, status: st
 const route = useRoute()
 const router = useRouter()
 const saved = useSaved()
-const toast = useToast()
+const toast = useGuestToast()
 const { data: products } = await useFetch<Product[]>('/api/experiences', { default: () => [] })
 const { data: themesReply } = await useFetch<Theme[] | { themes: Theme[] }>('/api/themes', { default: () => [] })
 const themes = computed(() => Array.isArray(themesReply.value) ? themesReply.value : themesReply.value?.themes ?? [])
@@ -31,7 +31,7 @@ function keep() {
   if (!shared.value) return
   const id = saved.keepShared(shared.value)
   if (!id) {
-    toast.add({ title: 'You have 20 lists, the most I keep. Delete one first.', color: 'warning' })
+    toast.add({ title: 'You have 20 lists, the most I keep. Delete one first.', tone: 'warning' })
     return
   }
   router.replace({ query: { list: id } })
@@ -94,7 +94,7 @@ function rename() {
   if (current.value) {
     const before = current.value.name
     saved.renameList(current.value.id, newName.value)
-    if (cleanListName(newName.value) && current.value.name === before && cleanListName(newName.value) !== before) toast.add({ title: 'You already have a list with that name.', color: 'warning' })
+    if (cleanListName(newName.value) && current.value.name === before && cleanListName(newName.value) !== before) toast.add({ title: 'You already have a list with that name.', tone: 'warning' })
   }
   renaming.value = false
 }

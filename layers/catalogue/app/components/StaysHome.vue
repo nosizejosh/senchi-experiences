@@ -89,7 +89,7 @@ watch([arrival, nights, guests], () => {
 onMounted(load)
 
 const range = computed(() => stayRange(arrival.value, nights.value))
-const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const firstDay = computed(() => weekdayOf(arrival.value))
 
 /** The listing (#227), carrying the dates and group so its price matches the card */
@@ -145,7 +145,13 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
         {{ range }}
       </h2>
       <p v-if="failed" class="mt-2 text-sm font-semibold text-ds-danger">I couldn't check what's free just now. Check your connection and try again.</p>
-      <p v-else-if="!data" class="mt-2 text-sm text-ds-ink-muted">Checking what's free…</p>
+      <template v-else-if="!data">
+        <p class="mt-2 text-sm text-ds-ink-muted">Checking what's free…</p>
+        <!-- Room for the first row while the stays load, so nothing below jumps when they arrive (#243) -->
+        <ul class="stay-grid mt-5" aria-hidden="true">
+          <li v-for="i in 4" :key="i" class="ghost"><div class="ghost-photo" /></li>
+        </ul>
+      </template>
       <template v-else-if="data">
         <div v-if="!data.stays.length" class="mt-3 max-w-xl rounded-ds-xl bg-ds-surface-muted p-5">
           <p class="font-bold">I'm still signing lodges up.</p>
@@ -157,9 +163,17 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
             Tap a stay to see it, then book it on its own or plan things to do around it.
           </p>
           <!-- Four to a row on laptops, three on tablets, two on large phones (#226) -->
-          <ul class="stay-grid mt-5">
-            <LazyStayCard v-for="s in shownStays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
-          </ul>
+          <!-- The placeholders stay until the cards' code has loaded, so nothing below jumps (#243) -->
+          <Suspense>
+            <ul class="stay-grid mt-5">
+              <LazyStayCard v-for="s in shownStays" :key="s.slug" :stay="s" :to="listingLink(s)" :nights="nights" :guests="guests" :first-day="firstDay" @nights="setNights" />
+            </ul>
+            <template #fallback>
+              <ul class="stay-grid mt-5" aria-hidden="true">
+                <li v-for="i in 4" :key="i" class="ghost"><div class="ghost-photo" /></li>
+              </ul>
+            </template>
+          </Suspense>
         </template>
       </template>
     </section>
@@ -167,6 +181,8 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
 </template>
 
 <style scoped>
+.ghost { padding-bottom: 6rem; }
+.ghost-photo { aspect-ratio: 1 / 1; border-radius: var(--ds-radius-xl); background: var(--ds-surface-muted); }
 .stay-grid { display: grid; gap: 1.75rem 1.25rem; grid-template-columns: 1fr; }
 @media (min-width: 480px) { .stay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 768px) { .stay-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

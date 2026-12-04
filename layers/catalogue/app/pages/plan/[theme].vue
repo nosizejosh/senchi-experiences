@@ -90,15 +90,15 @@ const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 const date = ref(nextSaturday())
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
-const niceDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
-const longDate = computed(() => new Date(`${date.value}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
+const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
+const longDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }))
 /** The long date of a day of the trip, e.g. "Sunday 13 December" (#201) */
-const longDateOf = (days: number) => new Date(Date.parse(`${date.value}T00:00:00Z`) + days * 86_400_000).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+const longDateOf = (days: number) => formatDate(new Date(Date.parse(`${date.value}T00:00:00Z`) + days * 86_400_000), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 /** The date `days` after the first day, e.g. the day you leave (#173) */
 const dateAfter = (days: number) => {
   const d = new Date(`${date.value}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return formatDate(d, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
 /** Nights at the stay (#173): the occasion's own number to start, 1 to 14 */
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))

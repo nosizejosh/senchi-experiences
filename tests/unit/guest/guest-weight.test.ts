@@ -1,0 +1,50 @@
+/**
+ * Guest pages stay light (#243, D53): they render without Nuxt UI's <UApp>
+ * and its stylesheet. So the guest sheet (main.css) never imports Nuxt UI,
+ * guest files never use Nuxt UI's colour utilities (they'd be unstyled), and
+ * guest files use the guest toast, not Nuxt UI's.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const root = resolve(__dirname, '../../..')
+const read = (p: string) => readFileSync(join(root, p), 'utf8')
+
+function files(dir: string): string[] {
+  const out: string[] = []
+  for (const f of readdirSync(join(root, dir))) {
+    const p = join(dir, f)
+    if (statSync(join(root, p)).isDirectory()) {
+      if (f !== 'admin' && f !== 'node_modules') out.push(...files(p))
+    }
+    else if (/\.(vue|ts)$/.test(f)) out.push(p)
+  }
+  return out
+}
+// What guest pages are built from: the themes and catalogue layers (not their admin pages) and app/ (home, privacy, error)
+const guestFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
+  // Back-office components that live in these layers
+  .filter(f => !/components\/(Catalogue|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) || /ProductPhoto|ThemeScope/.test(f))
+
+describe('guest pages without Nuxt UI', () => {
+  it('main.css has no Nuxt UI; backoffice.css has it and BackofficeShell loads it', () => {
+    expect(read('app/assets/css/main.css')).not.toMatch(/@import\s+["']@nuxt\/ui["']/)
+    expect(read('app/assets/css/backoffice.css')).toMatch(/@import\s+["']@nuxt\/ui["']/)
+    expect(read('app/components/BackofficeShell.vue')).toContain('backoffice.css')
+    expect(read('app/app.vue')).toMatch(/LazyBackofficeShell v-else/)
+  })
+
+  it('guest files use no Nuxt UI colour utilities and no Nuxt UI toast', () => {
+    const semantic = /(?<![\w(-])(?:hover:|focus-visible:|focus:)?(?:bg|text|ring|border|outline|divide)-(?:primary|secondary|muted|dimmed|toned|highlighted|elevated|accented|inverted|default)(?:\/\d+)?(?![\w-])/
+    const offenders: string[] = []
+    for (const f of guestFiles) {
+      const s = read(f)
+      // Class lists only: the template, and strings inside :class bindings
+      const template = s.slice(s.indexOf('<template>'))
+      if (s.includes('<template>') && semantic.test(template)) offenders.push(`${f}: ${template.match(semantic)![0]}`)
+      if (/\buseToast\(/.test(s)) offenders.push(`${f}: useToast()`)
+    }
+    expect(offenders).toEqual([])
+  })
+})

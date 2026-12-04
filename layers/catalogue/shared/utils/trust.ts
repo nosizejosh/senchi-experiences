@@ -4,6 +4,7 @@
  * product and the partner's profile. Only what is on file is said; nothing is
  * claimed that the back office hasn't recorded.
  */
+import { formatDate } from './intlFormat'
 export interface TrustInput {
   /** The day the host tried it in person (a publishing check), YYYY-MM-DD */
   testedOn: string | null
@@ -38,7 +39,7 @@ export function trustFacts(p: TrustInput, today: string): TrustFacts {
 
 /** "November 2026" from YYYY-MM or YYYY-MM-DD */
 export function monthYear(iso: string): string {
-  return new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return formatDate(new Date(`${iso.slice(0, 7)}-01T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
 /** What each kind of partner does, in guests' words */

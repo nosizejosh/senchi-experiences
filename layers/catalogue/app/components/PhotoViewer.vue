@@ -20,7 +20,7 @@ function show(i: number, smooth: boolean) {
   if (!el) return
   el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !reduce() ? 'smooth' : 'auto' })
 }
-watch(index, async (i, was) => {
+async function follow(i: number | null, was?: number | null) {
   const d = dialog.value
   if (!d) return
   if (i == null) {
@@ -34,7 +34,10 @@ watch(index, async (i, was) => {
     show(i, false)
   }
   else if (i !== was) show(i, true)
-})
+}
+watch(index, follow)
+// PhotoGallery mounts this only when a photo is first tapped (#243): open at once
+onMounted(() => follow(index.value))
 function onClose() {
   index.value = null
   opener?.focus()

@@ -160,6 +160,10 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
 
+          echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
+          check $H/; [ "$code" = 200 ]; ! grep -q 'BackofficeShell' /tmp/body
+          check $H/lake-day-out; ! grep -q 'BackofficeShell' /tmp/body
+          check $H/signin; [ "$code" = 200 ]; grep -q 'BackofficeShell[^"]*\.css' /tmp/body
           echo "== guest pages are public and server-rendered (#26)"
           check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
           grep -q 'data-mode="guest"' /tmp/body  # design system guest mode (#139)

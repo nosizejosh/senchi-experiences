@@ -4,6 +4,7 @@
  * a daily rate. Shown only to browsers set to the UK, the US or Canada, or the
  * euro area; Ghana and everyone else see cedis alone.
  */
+import { formatNumber } from './intlFormat'
 export type Foreign = 'GBP' | 'USD' | 'EUR'
 export interface FxRates { rates: Partial<Record<Foreign, number>>, updated: string | null }
 
@@ -33,7 +34,7 @@ export function approxForeign(pesewas: number | null | undefined, currency: Fore
   const amount = (pesewas / 100) * rate
   const step = amount < 10 ? 1 : amount < 100 ? 1 : amount < 1000 ? 5 : 10
   const rounded = Math.max(1, Math.round(amount / step) * step)
-  return `about ${SIGN[currency]}${rounded.toLocaleString('en-GB')}`
+  return `about ${SIGN[currency]}${formatNumber(rounded)}`
 }
 
 /** Pulls GBP, USD and EUR per cedi out of an open.er-api.com reply for base GHS; null if it isn't one */

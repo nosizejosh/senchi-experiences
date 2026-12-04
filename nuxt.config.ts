@@ -37,6 +37,14 @@ export default defineNuxtConfig({
     defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } }
   },
 
+  hooks: {
+    // Nuxt UI's plugin that follows the i18n locale loads @vueuse and its locale code on every page;
+    // the site is English only (D53), Nuxt UI's own default, so it does nothing here (#243)
+    'app:resolve'(app) {
+      app.plugins = app.plugins.filter(p => !/ui-i18n\.mjs$/.test(typeof p === 'string' ? p : p.src))
+    }
+  },
+
   // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
   ui: {
     experimental: { componentDetection: true }
