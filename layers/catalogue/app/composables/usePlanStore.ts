@@ -24,6 +24,7 @@ export interface SavedPlan {
 const DB = 'senchi-planner'
 const STORE = 'plans'
 const memory = new Map<string, SavedPlan>()
+const decks = new Map<string, unknown>()
 
 function open(): Promise<IDBDatabase | null> {
   if (!import.meta.client || !('indexedDB' in window)) return Promise.resolve(null)
@@ -76,5 +77,30 @@ export function usePlanStore() {
       tx.onerror = () => resolve()
     })
   }
-  return { load, save }
+  /** Keep or skip (#111): what was kept and skipped on an occasion's deck, under its own key */
+  async function loadDeck(theme: string): Promise<{ kept?: unknown, skipped?: unknown } | null> {
+    const key = `deck:${theme}`
+    const db = await open()
+    if (!db) return (decks.get(key) as { kept?: unknown, skipped?: unknown } | undefined) ?? null
+    return new Promise((resolve) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(key)
+      req.onsuccess = () => resolve((req.result as { kept?: unknown, skipped?: unknown } | undefined) ?? null)
+      req.onerror = () => resolve(null)
+    })
+  }
+  async function saveDeck(theme: string, state: { kept: string[], skipped: string[] }): Promise<void> {
+    const key = `deck:${theme}`
+    const record = { kept: [...state.kept], skipped: [...state.skipped], savedAt: new Date().toISOString() }
+    decks.set(key, record)
+    const db = await open()
+    if (!db) return
+    keep()
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      tx.objectStore(STORE).put(record, key)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => resolve()
+    })
+  }
+  return { load, save, loadDeck, saveDeck }
 }
