@@ -128,6 +128,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 | The When calendar didn't open on a laptop (#171) | Desktop Chrome opens a date input's picker only from its own icon, and ours is transparent over the field | `showPicker()` on click | Browser check |
 | The romantic weekend was priced as one night (#173) | No occasion said how many nights, so the quote used its default of one | `"nights"` in the occasion's seed, a Nights stepper, and the quote asked for them | Smoke test |
 | A cruise laid out at 14:30 though its last start is 14:00 | With no start time left, the layout used its own time | The stop says "The last start that day is 14:00; the stops before run past it" | Same |
+| Offline, changing the group showed the old total as if for the new group, the bar said "Pricing your day…" forever after an offline reload, and nothing re-priced when the signal came back (#255) | `requote()` kept the last quote when a request failed and had no state for a failed quote; nothing listened for `online` | Clear the quote on failure, an offline state and note, re-quote on `online` | `scripts/offline-check.mjs` in the smoke test (the #31 exit test), which fails on the old code at three points |
 
 The smoke test can't see client-side layout, so planner rules are covered by unit tests and by the test plan Josh runs (one per pull request with something to try). Writing that plan from the code's own outputs for every occasion, rather than by hand for one, is what found these.
 
