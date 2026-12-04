@@ -238,6 +238,10 @@ jobs:
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"dodi-island-cruise\",\"dodi-island-cruise\"]}"; [ "$code" = 400 ]
           echo "== the planner: public, signed out, coming-soon says so, unknown occasions 404 (#111, D40)"
           check $H/plan/lake-day-out; [ "$code" = 200 ]; grep -q 'Your day out' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          echo "== take a plan with you: share, calendar and directions (#96)"
+          check $H/plan/lake-day-out; grep -q 'Share this plan' /tmp/body; grep -q 'Add to my calendar' /tmp/body
+          check $H/lake-day-out; grep -q 'share-btn' /tmp/body
+          check $H/api/experiences; [ "$code" = 200 ]; jq -e 'all(.[]; has("meetingPoint"))' /tmp/body
           echo "== keep or skip: the deck of ideas is server-rendered, published things first, no private fields (#111)"
           check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/lake-day-out; grep -q '/plan/lake-day-out/ideas' /tmp/body
