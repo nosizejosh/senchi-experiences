@@ -382,3 +382,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** #243: three guest pages sat at 88–91 in CI, so the hard bar of 90 (D53) passed or failed by chance. This took the first script from 138 KB to 108 KB compressed and the stylesheet from 23 KB to 10 KB compressed; pages now measure 93–97 locally.
 - **Replaces:** One stylesheet and `<UApp>` on every page (since the starter). Nuxt UI stays the back office's component library (D36 unchanged).
 
+## 2026-12-04 — D57: Booked inside the balance window, the guest pays in full
+- **Decision:** A quote's deposit is the occasion's policy percent of the total (rounded up to the pesewa) and the balance is due the policy's days before the date. If that due date is today or already past when the guest books (for example, a Standard-policy trip booked 5 days before), the whole total is paid at booking and there is no balance. A policy with a 100% deposit or no balance days is always paid in full. The quote engine returns `depositPesewas`, `balancePesewas`, `balanceDueDate` and the `policy` (#32).
+- **Why:** The presets say "balance 7 days before" but not what happens when there are fewer than 7 days left. Asking for a deposit with a balance already due would leave a payment to chase in the last days before a trip, when partners need confirmed numbers. Paying in full then is the usual practice.
+- **Replaces:** Nothing; fills a gap in the PRD's policy table. Josh to confirm with the worked examples (examples 5, 6 and 10).
+
