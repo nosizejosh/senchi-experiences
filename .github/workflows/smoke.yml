@@ -162,6 +162,13 @@ jobs:
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; ! grep -q 'U+400-45F' /tmp/body
+          echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
+          for p in / /stay-by-the-volta /lake-day-out; do
+            check $H$p; [ "$code" = 200 ]; grep -q '<style data-css="/_nuxt/entry\.' /tmp/body
+            [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css"( crossorigin(="")?)?>' /tmp/body)" = 0 ]
+            [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css" disabled>' /tmp/body)" = 0 ]
+          done
+          check $H/signin; grep -qE '<link rel="stylesheet" href="/_nuxt/entry\.[^"]+\.css"' /tmp/body  # staff pages keep the cached file
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
           grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
