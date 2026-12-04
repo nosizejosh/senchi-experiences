@@ -89,7 +89,7 @@ watch([arrival, nights, guests], () => {
 onMounted(load)
 
 const range = computed(() => stayRange(arrival.value, nights.value))
-const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })
+const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const firstDay = computed(() => weekdayOf(arrival.value))
 
 /** The listing (#227), carrying the dates and group so its price matches the card */

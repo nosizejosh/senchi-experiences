@@ -57,7 +57,7 @@ const hours = computed(() => {
   return m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 })
 const today = new Date().toISOString().slice(0, 10)
-const niceDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const niceDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 /** When it runs (#179): days and times always; places only if the partner shows them */
 const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   text: whenItRuns(r),
