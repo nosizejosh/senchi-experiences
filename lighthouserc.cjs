@@ -15,7 +15,7 @@ const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
 const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/saved', ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them
-const noindex = '.*/(plan/[^/]+|saved)(\\?.*)?$'
+const noindex = '.*/(plan/[^?]+|saved)(\\?.*)?$'
 
 module.exports = {
   ci: {
