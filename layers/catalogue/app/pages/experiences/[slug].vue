@@ -195,7 +195,8 @@ useHead(() => ({
 
 
     <p v-if="e.meetingPoint" class="mt-6 text-sm">
-      <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}
+      <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}.
+      <a :href="mapsLink(e.meetingPoint)" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Directions<span class="sr-only"> (opens maps)</span></a>
     </p>
     <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
       Book at least {{ e.noticeHours }} hours ahead.
