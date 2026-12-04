@@ -111,3 +111,10 @@ Under the day, **Share this plan** and **Add to my calendar**; occasion pages ha
 - **Calendar** (`calendarEvents()`, `buildIcs()`): a `.ics` file, `<occasion>-<date>.ics`, made in the browser from the day's layout. One event per stop at its time (an hour when it has no end), the pick-up as 15 minutes, each drive for its minutes, and a stay from check-in to 11:00 on the day you leave. Times are written in UTC (Ghana's time all year). Each event has the meeting point as its location when the product has one, the plan's link, and "Times are my suggestions until you book and each partner confirms theirs." Event ids are `<occasion>-<date>-<n>@senchi`, so adding the same plan again replaces events in calendars that follow ids. Text is escaped and lines folded at 75 bytes without splitting a character.
 - **Directions** (`mapsLink()`, `maps.ts`): a Google Maps search for the meeting point with ", Ghana" added, which opens the maps app on a phone. On product pages and in the planner's stop sheet. `GET /api/experiences` now carries `meetingPoint`.
 
+## No signal (#31, #255)
+
+- The plan saves to IndexedDB on every change, online or not, and the service worker serves the planner page from the phone when there's no signal (`pwa-options.ts`, `senchi-pages`). A plan changed offline survives a reload.
+- When a quote fails, `requote()` clears `quote`, because a price for the plan as it was is wrong for the plan as it is (D39). The dock then shows "Not priced yet", or offline "Priced when you're back online", and the status line gives the offline note.
+- `offline` follows the window's `online`/`offline` events and `navigator.onLine`. On `online` the planner re-quotes if the last quote failed or is missing.
+- `scripts/offline-check.mjs` is the exit test, and the smoke test runs it against the production build. It opens the planner so the worker takes control, goes offline, changes the group, checks no price shows, reloads offline, checks the group and stops, goes online and checks the new price arrives with no tap.
+
