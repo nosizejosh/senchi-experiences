@@ -199,6 +199,9 @@ jobs:
           FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
           Q "{\"theme\":\"honeymoon\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 409 ]
           Q '{"theme":"lake-day-out","date":"2020-01-01","guests":2}'; [ "$code" = 400 ]
+          echo "== the quote names its policy and when the balance is due (#32, D57)"
+          Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "day-trip" and (has("balancePesewas")) and (has("balanceDueDate"))' /tmp/body
+          Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "standard" and .policy.depositPercent == 30 and .policy.balanceDaysBefore == 7' /tmp/body
           echo "== a heart counts on the product and nothing about the guest; hosts see 30 days of saves (#229, D51)"
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1","saved":true}' $H/api/saves; [ "$code" = 204 ]
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1"}' $H/api/saves; [ "$code" = 400 ]
