@@ -430,6 +430,9 @@ jobs:
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
 
+      - name: Guest flows in a real browser (#257)
+        run: node scripts/flow-check.mjs http://localhost:3000
+
       - name: Lighthouse gate on a phone profile (#115, D52)
         env:
           CHROME_PATH: /usr/bin/google-chrome
