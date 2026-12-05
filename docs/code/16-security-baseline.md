@@ -24,7 +24,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
 ## Cookies (D59)
 
-- The site sets only essential cookies: the Better-Auth session for staff sign-in. Guest pages set none; a guest's plan and saves live in IndexedDB and local storage on the phone.
+- The site sets only essential cookies, all for signed-in staff: Better-Auth's `better-auth.session_token` and `better-auth.dont_remember`, and `dashboard-sidebar-default` (the sidebar width the user set). Guest pages set none; a guest's plan and saves live in IndexedDB and local storage on the phone.
 - Essential cookies need no consent, so there is no cookie notice.
 - Adding any analytics, advertising or other non-essential cookie or tracker needs a new decision and a consent bar first. The bar must be small, must not cover content, must have a working "No", and must load nothing until the visitor agrees.
 
