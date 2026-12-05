@@ -17,7 +17,8 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.0",
@@ -56,12 +57,14 @@
     "@axe-core/playwright": "^4.14.1",
     "@intlify/unplugin-vue-i18n": "^11.2.8",
     "@lhci/cli": "^0.15.1",
+    "@nuxt/eslint-config": "^1.17.0",
     "@types/pg": "^8.16.0",
     "@vite-pwa/nuxt": "^2.0.5",
     "@vitest/coverage-v8": "^4.0.0",
     "@vue/test-utils": "^2.4.0",
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.5",
     "eslint-plugin-nuxt-layers": "^0.2.0",
     "jsdom": "^23.0.0",
     "pinia": "^2.1.0",
