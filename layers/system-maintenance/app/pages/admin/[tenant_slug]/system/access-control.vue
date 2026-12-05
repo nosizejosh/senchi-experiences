@@ -17,8 +17,6 @@ interface RolesData {
 const { t } = useI18n()
 const { client, session } = useAuth()
 const toast = useToast()
-const route = useRoute()
-const tenantSlug = route.params.tenant_slug
 
 // ── System Admins ─────────────────────────────────────────────────────────────
 const filters: AdminTableFilter[] = reactive([

@@ -6,7 +6,9 @@ import {
 
 describe('saved lists (#229, D51)', () => {
   it('makes "My saves" on the first heart, then uses the last list', () => {
-    let { state, id } = addTo(emptySaved(), 'product', 'dodi-island-cruise')
+    const first = addTo(emptySaved(), 'product', 'dodi-island-cruise')
+    let { state } = first
+    const { id } = first
     expect(state.lists.map(l => l.name)).toEqual([FIRST_LIST])
     expect(state.last).toBe(id)
     const made = createList(state, 'Mum\'s 60th')
@@ -18,7 +20,9 @@ describe('saved lists (#229, D51)', () => {
   })
 
   it('keeps an item once per list but allows it in several lists', () => {
-    let { state, id: a } = addTo(emptySaved(), 'product', 'senchi-f2')
+    const first = addTo(emptySaved(), 'product', 'senchi-f2')
+    let { state } = first
+    const a = first.id
     ;({ state } = addTo(state, 'product', 'senchi-f2', a))
     const b = createList(state, 'Team day')
     ;({ state } = addTo(b.state, 'product', 'senchi-f2', b.id))

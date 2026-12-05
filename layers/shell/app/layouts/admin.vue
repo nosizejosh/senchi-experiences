@@ -4,7 +4,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const { t } = useI18n()
 const route = useRoute()
 const toast = useToast()
-const { user, loggedIn } = useAuth()
+const { user } = useAuth()
 
 const open = ref(false)
 

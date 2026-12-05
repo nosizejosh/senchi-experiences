@@ -413,7 +413,7 @@ async function onSubmit(event: any) {
                   'text-green-600': slugStatus === 'available'
                 }"
                 @input="onSlugInput"
-              />
+              >
             </div>
           </UFormField>
 

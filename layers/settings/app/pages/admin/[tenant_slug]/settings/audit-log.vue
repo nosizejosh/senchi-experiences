@@ -1,8 +1,6 @@
 <script setup lang="ts">
 definePageMeta({})
 
-const { t } = useI18n()
-
 // Filters
 const category = ref('')
 const status = ref('')

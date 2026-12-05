@@ -1,7 +1,5 @@
 <script setup lang="ts">
 const toast = useToast()
-const route = useRoute()
-const tenantSlug = route.params.tenant_slug
 const { organization } = useAuth()
 
 const canInvite = ref(false)

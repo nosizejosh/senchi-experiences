@@ -18,7 +18,7 @@ export function cleanPhotos(input: unknown): { photos: ProductPhoto[] } | { erro
     const src = typeof p.src === 'string' ? p.src.trim() : ''
     const alt = typeof p.alt === 'string' ? p.alt.trim() : ''
     const credit = typeof p.credit === 'string' ? p.credit.trim() : ''
-    let url: URL | null = null
+    let url: URL | null
     try { url = new URL(src) } catch { url = null }
     if (!url || url.protocol !== 'https:' || src.length > 600) return { error: `Photo ${i + 1}: use a full https:// link` }
     if (alt.length < 3 || alt.length > 200) return { error: `Photo ${i + 1}: say what the photo shows (3 to 200 characters)` }
