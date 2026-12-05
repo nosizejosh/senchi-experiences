@@ -457,14 +457,7 @@ function lockedReply(product: string): boolean {
 /* The When picker: open the calendar from anywhere on the field, laptops included (#171) */
 const dateInput = ref<HTMLInputElement | null>(null)
 function openPicker() {
-  const el = dateInput.value
-  if (!el) return
-  try {
-    el.showPicker()
-  }
-  catch {
-    el.focus()
-  }
+  openDatePicker(dateInput.value)
 }
 
 /* Wishes: what the guest wants in free time that I can't book yet, kept for their host (#175) */
@@ -907,6 +900,11 @@ useHead({ titleTemplate: null })
         <div v-if="stops.length" class="next ml-[5.25rem]">
           <p class="font-bold">What happens when you book</p>
           <p>You pay by mobile money or card, and each partner confirms their part. I send the plan and every contact on WhatsApp.</p>
+          <!-- What's paid when (#32, D57): from the quote engine and the occasion's policy -->
+          <p v-if="quote?.depositPesewas != null">
+            <template v-if="quote.balancePesewas && quote.balanceDueDate">{{ formatCedis(quote.depositPesewas) }} when you book, and the other {{ formatCedis(quote.balancePesewas) }} by {{ formatDate(new Date(`${quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }}.</template>
+            <template v-else>{{ formatCedis(quote.depositPesewas) }}, all when you book.</template>
+          </p>
           <p class="text-theme-muted">Nothing to pay yet. The price you see has no booking fee on top.</p>
         </div>
       </section>

@@ -168,6 +168,8 @@ Five payment and cancellation presets cover all seven bookable themes, and each 
 
 In every preset, if a partner cancels or weather stops an activity, the guest gets a full refund or a free date change. The partner agreement must back this.
 
+A trip booked once its balance date has come (for example, a Standard trip booked 5 days before) is paid in full at booking (D57).
+
 **Guest terms never beat the partner's.** Saving a product checks its policy against its partner's terms and refuses anything more generous. When a guest cancels, the partner is still owed what the agreement says (nothing at 14+ days, 50% of the net rate at 7 to 13 days, 100% under 7 days or for a no-show), and that amount goes on the payout list.
 
 **Payments**

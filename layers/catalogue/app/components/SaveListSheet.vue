@@ -18,7 +18,14 @@ watch(() => sheet.item.value, (it) => {
     nextTick(() => dlg.value?.open || dlg.value?.showModal())
   }
   else if (dlg.value?.open) dlg.value.close()
-}, { immediate: true }) // the sheet loads lazily (#239): open at once if a heart asked before it arrived
+})
+// The sheet loads only when a heart asks for it (#239, #259), so it opens as soon as its dialog is in the page
+onMounted(() => {
+  if (!sheet.item.value) return
+  opener.value = document.activeElement as HTMLElement | null
+  newName.value = ''
+  if (!dlg.value?.open) dlg.value?.showModal()
+})
 function onClose() {
   sheet.close()
   opener.value?.focus?.()

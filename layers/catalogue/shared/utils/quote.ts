@@ -73,6 +73,10 @@ export interface QuoteInput {
   /** For stays; defaults to 1 */
   nights?: number
   depositPercent: number
+  /** The policy's days before the date that the balance is due (#32); none = pay in full */
+  balanceDaysBefore?: number | null
+  /** Today in Ghana, YYYY-MM-DD: a balance that would be due by today means paying in full now (D57) */
+  today?: string
 }
 
 export interface QuoteLine {
@@ -102,7 +106,12 @@ export interface Quote {
   /** Only when every line is priced */
   totalPesewas: number | null
   perPersonPesewas: number | null
+  /** Paid at booking: the policy's deposit, or everything when there is no balance to wait for (D57) */
   depositPesewas: number | null
+  /** The rest, due on `balanceDueDate`; 0 when paying in full */
+  balancePesewas: number | null
+  /** YYYY-MM-DD, or null when there is no balance */
+  balanceDueDate: string | null
   /** No stop is closed or full on the date */
   bookable: boolean
 }
@@ -209,7 +218,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
   const complete = lines.length > 0 && lines.every(l => l.amountPesewas != null)
   const totalPesewas = complete ? pricedTotalPesewas : null
-  const pct = Math.min(100, Math.max(0, input.depositPercent))
+  const pay = splitPayment(totalPesewas, input)
   return {
     date: input.date,
     guests,
@@ -218,9 +227,27 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     pricedTotalPesewas,
     totalPesewas,
     perPersonPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas / guests),
-    depositPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas * pct / 100),
+    ...pay,
     bookable: lines.every(l => l.availability !== 'closed' && l.availability !== 'full' && l.availability !== 'too_short')
   }
+}
+
+/**
+ * Deposit, balance and the balance's date (#32, D57). The deposit is the
+ * policy's percent of the total, rounded up to the pesewa; the balance is
+ * due `balanceDaysBefore` days before the date. With no balance days, a 100%
+ * deposit, or a due date that is today or already past (booking inside the
+ * window), the whole total is paid at booking.
+ */
+export function splitPayment(totalPesewas: number | null, input: Pick<QuoteInput, 'date' | 'depositPercent' | 'balanceDaysBefore' | 'today'>): { depositPesewas: number | null, balancePesewas: number | null, balanceDueDate: string | null } {
+  if (totalPesewas == null) return { depositPesewas: null, balancePesewas: null, balanceDueDate: null }
+  const pct = Math.min(100, Math.max(0, input.depositPercent))
+  const days = input.balanceDaysBefore
+  const due = days != null && days >= 0 ? addDaysIso(input.date, -days) : null
+  const today = input.today ?? new Date().toISOString().slice(0, 10)
+  if (pct >= 100 || !due || due <= today) return { depositPesewas: totalPesewas, balancePesewas: 0, balanceDueDate: null }
+  const deposit = Math.ceil(totalPesewas * pct / 100)
+  return { depositPesewas: deposit, balancePesewas: totalPesewas - deposit, balanceDueDate: due }
 }
 
 /**

@@ -221,7 +221,7 @@ export default defineNuxtConfig({
     }
   } : {}),
   
-  // i18n
+  // i18n (starter example; Senchi removed @nuxtjs/i18n in D58: see docs/code/32-i18n.md)
   i18n: {
     vueI18n: '~/i18n/i18n.config.ts',
     baseUrl: process.env.NUXT_APP_URL,
