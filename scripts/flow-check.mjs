@@ -56,6 +56,19 @@ try {
   else {
     console.log('skip no published stay, so no stay page to check')
   }
+  // Save to a list (#229): the heart's toast and the sheet still come, now loaded when wanted (#259)
+  const heartPage = stay ? `/stays/${stay.slug}` : null
+  if (heartPage) {
+    await page.goto(`${base}${heartPage}`, { waitUntil: 'networkidle' })
+    const heart = page.getByRole('button', { name: /^Save / }).first()
+    await heart.click()
+    const toast = page.locator('.toast').first()
+    await toast.waitFor({ timeout: 5000 }).catch(() => {})
+    expect(await toast.isVisible() && /Saved to/.test(await toast.innerText()), `${heartPage}: tapping Save shows "Saved to …"`)
+    await page.getByRole('button', { name: 'Change list' }).click().catch(() => {})
+    await page.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 5000 }).catch(() => {})
+    expect(await page.evaluate(() => !!document.querySelector('dialog[open]')), `${heartPage}: Change list opens the save sheet`)
+  }
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {

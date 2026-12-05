@@ -17,7 +17,7 @@ LayersStarter is a Nuxt.js full-stack SaaS starter kit built with a **modular mo
 - **Stripe / Polar Integration** - Subscription management
 - **Resend Emails** - Transactional email delivery
 - **System Maintenance** - Admin dashboard with AdminTable
-- **i18n** - Multi-language support with @nuxtjs/i18n
+- **i18n** - vue-i18n in the back office only, English only for now (D58, `docs/code/32-i18n.md`)
 - **TailwindCSS + Nuxt UI v3** - Modern UI components
 - **ESLint + TypeScript DX** - Developer tooling
 
@@ -154,10 +154,10 @@ app root → orchestrates all layers
 
 ### Internationalization (i18n)
 
-- **@nuxtjs/i18n** module configured in `nuxt.config.ts`
-- **Per-page translations** via `<i18n src="./i18n.json" />`
-- **Locale-aware routing** with `useLocalePath()`
-- **Currently supported:** English, French
+- **vue-i18n, back office only** (D58): installed by `BackofficeShell`; guest pages carry no translation code. `@nuxtjs/i18n` was removed
+- **Component translations** via `<i18n>` blocks; shared text in `i18n/locales/en.json`
+- **No language prefixes**: `useLocalePath()` returns the path unchanged
+- **Currently supported:** English (D53); languages return with #130. See `docs/code/32-i18n.md`
 
 ### Database
 
