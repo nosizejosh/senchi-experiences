@@ -111,7 +111,7 @@ const bookLink = computed(() => ({
       <div class="mt-3 grid grid-cols-2 gap-2">
         <label class="field col-span-2">
           <span class="text-[0.8125rem] text-ds-ink-muted">Arriving</span>
-          <input v-model="date" type="date" :min="tomorrow" :max="latest" class="mt-0.5 block w-full bg-transparent text-base font-bold" aria-describedby="range-l">
+          <input v-model="date" type="date" :min="tomorrow" :max="latest" class="mt-0.5 block w-full bg-transparent text-base font-bold" aria-describedby="range-l" @click="openDatePicker($event.target)">
         </label>
         <div class="field">
           <p id="bn-l" class="text-[0.8125rem] text-ds-ink-muted">Nights</p>

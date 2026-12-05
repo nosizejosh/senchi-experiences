@@ -9,6 +9,18 @@ const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
+
+// The save sheet loads the first time a heart asks for it, and the toast once the page is idle
+// (or sooner if a toast comes first), not straight after every page load (#259): each was a chunk
+// fetched and drawn as the page became interactive, inside Lighthouse's window. The toast's
+// polite live region must be in the page before its first message, so it doesn't wait for one.
+const sheet = useSaveSheet()
+const toast = useGuestToast()
+const sheetWanted = ref(false)
+const toastWanted = ref(false)
+watch(() => sheet.item.value, (it) => { if (it) sheetWanted.value = true }, { immediate: true })
+watch(() => toast.current.value, (t) => { if (t) toastWanted.value = true }, { immediate: true })
+onNuxtReady(() => { toastWanted.value = true })
 </script>
 
 <template>
@@ -32,9 +44,9 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
       </div>
     </header>
     <!-- Save to a list (#229): one sheet for every heart -->
-    <ClientOnly><LazySaveListSheet /></ClientOnly>
+    <ClientOnly><LazySaveListSheet v-if="sheetWanted" /></ClientOnly>
     <!-- Saved, Undo and the like (#243): the guest pages' own toast, not Nuxt UI's -->
-    <ClientOnly><LazyGuestToaster /></ClientOnly>
+    <ClientOnly><LazyGuestToaster v-if="toastWanted" /></ClientOnly>
 
     <main class="flex-1">
       <slot />
@@ -47,7 +59,8 @@ useHead({ htmlAttrs: { 'data-mode': 'guest' } })
           <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
         <nav class="flex gap-4">
-          <LazyInstallApp />
+          <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
+          <LazyInstallApp hydrate-on-idle />
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/admin" class="hover:text-theme-ink" rel="nofollow">Staff sign in</NuxtLink>
         </nav>

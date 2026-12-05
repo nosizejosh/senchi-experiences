@@ -99,6 +99,8 @@ jobs:
           set -e
           H=http://localhost:3000
           check() { code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 10 "$@"); echo "$code $*"; }
+          # A check that text is NOT there. Never write `! grep`: bash's set -e ignores a failed command negated with !, so such a check can't fail (#253)
+          nogrep() { if grep "$@" > /dev/null; then echo "unexpected match: grep $*"; return 1; fi; }
 
           echo "== health"
           check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body
@@ -161,7 +163,7 @@ jobs:
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
 
           echo "== every page inlines only the font faces English text needs (#248)"
-          check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; ! grep -q 'U+400-45F' /tmp/body
+          check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
           echo "== an occasion's reading part is drawn on the server and never hydrated (#248)"
           grep -q 'class="ticket"' /tmp/body; grep -q '<details' /tmp/body
           echo "== guest pages carry their stylesheets inside the page, and the browser skips Nuxt's markers (#252)"
@@ -171,9 +173,14 @@ jobs:
             [ "$(grep -cE '<link rel="stylesheet" href="/_nuxt/[^"]+\.css" disabled>' /tmp/body)" = 0 ]
           done
           check $H/signin; grep -qE '<link rel="stylesheet" href="/_nuxt/entry\.[^"]+\.css"' /tmp/body  # staff pages keep the cached file
+          echo "== guest pages leave out vue-i18n; the back office loads it (D58, #259)"
+          i18njs() { n=0; for j in $(curl -s "$H$1" | grep -oE '/_nuxt/[A-Za-z0-9_.-]+\.js' | sort -u); do c=$(curl -s "$H$j" | grep -c '__VUE_I18N_SYMBOL__' || true); n=$((n + c)); done; echo "$n"; }
+          for p in / /stay-by-the-volta /plan/lake-day-out "/?start=stays"; do n=$(i18njs "$p"); echo "$p: vue-i18n in $n of its scripts"; [ "$n" = 0 ]; done
+          n=$(i18njs /signin); echo "/signin: vue-i18n in $n of its scripts"; [ "$n" -ge 1 ]
+          check $H/signin; [ "$code" = 200 ]; grep -q 'Welcome to' /tmp/body  # back-office text still rendered on the server
           echo "== guest pages leave out Nuxt UI's shell and stylesheet; the back office has them (#243)"
-          check $H/; [ "$code" = 200 ]; ! grep -q 'BackofficeShell' /tmp/body
-          check $H/lake-day-out; ! grep -q 'BackofficeShell' /tmp/body
+          check $H/; [ "$code" = 200 ]; nogrep -q 'BackofficeShell' /tmp/body
+          check $H/lake-day-out; nogrep -q 'BackofficeShell' /tmp/body
           check $H/signin; [ "$code" = 200 ]; grep -q 'BackofficeShell[^"]*\.css' /tmp/body
           echo "== guest pages are public and server-rendered (#26)"
           check $H/; [ "$code" = 200 ]; grep -q 'Escaping or celebrating?' /tmp/body
@@ -190,34 +197,37 @@ jobs:
           echo "== search and AI discovery from published records only (#27, #117)"
           grep -q 'User-agent: GPTBot' /tmp/body; grep -q 'User-agent: ClaudeBot' /tmp/body; grep -q '^Sitemap: http.*/sitemap.xml' /tmp/body
           check $H/sitemap.xml; [ "$code" = 200 ]; grep -q '/lake-day-out</loc>' /tmp/body; grep -q '/funeral-weekend</loc>' /tmp/body
-          ! grep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
-          check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; ! grep -q 'launch-' /tmp/body
-          check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; ! grep -qi 'net rate\|netRate' /tmp/body
+          nogrep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
+          check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
+          check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
-          check $H/lake-day-out; grep -q 'Your day' /tmp/body; ! grep -q 'Dodi World' /tmp/body
-          check $H/api/themes/lake-day-out; ! grep -q '"partnerName":"Dodi World"' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          check $H/lake-day-out; grep -q 'Your day' /tmp/body; nogrep -q 'Dodi World' /tmp/body
+          check $H/api/themes/lake-day-out; nogrep -q '"partnerName":"Dodi World"' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/funeral-weekend; grep -q 'What I arrange' /tmp/body; grep -q 'is-quiet' /tmp/body
           echo "== draft products and placeholder partners stay hidden from guests (#26)"
           check $H/experiences/dodi-island-cruise; [ "$code" = 404 ]
           check $H/partners/launch-driver; [ "$code" = 404 ]
           check $H/api/partners/dodi-world; [ "$code" = 404 ]
-          check -b /tmp/cj "$H/api/experiences/dodi-island-cruise?preview=1"; [ "$code" = 200 ]; ! grep -q 'net_rate\|netRate' /tmp/body
-          grep -q '"trust"' /tmp/body; ! grep -q 'licenceFileId\|insuranceFileId\|payoutRecipientRef\|whatsappContact' /tmp/body  # who runs this: facts only, no partner files or contacts (#194)
+          check -b /tmp/cj "$H/api/experiences/dodi-island-cruise?preview=1"; [ "$code" = 200 ]; nogrep -q 'net_rate\|netRate' /tmp/body
+          grep -q '"trust"' /tmp/body; nogrep -q 'licenceFileId\|insuranceFileId\|payoutRecipientRef\|whatsappContact' /tmp/body  # who runs this: facts only, no partner files or contacts (#194)
           echo "== quote engine: prices from the database only, drafts to confirm, coming-soon refused (#111, D39)"
           Q() { code=$(curl -s -o /tmp/body -w '%{http_code}' -H 'content-type: application/json' -d "$1" $H/api/plan/quote); echo "$code quote $1"; }
-          FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          FUTURE=$(date -u -d '+30 days' +%F); Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"totalPesewas\":1}"; [ "$code" = 200 ]; grep -q '"totalPesewas":null' /tmp/body; grep -q 'Not open for booking yet' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           Q "{\"theme\":\"honeymoon\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 409 ]
           Q '{"theme":"lake-day-out","date":"2020-01-01","guests":2}'; [ "$code" = 400 ]
+          echo "== the quote names its policy and when the balance is due (#32, D57)"
+          Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "day-trip" and (has("balancePesewas")) and (has("balanceDueDate"))' /tmp/body
+          Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "standard" and .policy.depositPercent == 30 and .policy.balanceDaysBefore == 7' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
           check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
-          check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; ! grep -q 'Dodi World' /tmp/body
+          check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
-          check $H/api/v1/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
+          check $H/api/v1/experiences; [ "$code" = 200 ]; nogrep -q 'dodi-island-cruise' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
           STAY=$(jq -r '([.experiences[] | select(.kind == "stay_night")] + .experiences)[0].slug // empty' /tmp/body); [ -n "$STAY" ]  # a published stay, else any published product
-          check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
+          check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
           check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
           check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
@@ -264,13 +274,13 @@ jobs:
           check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q '"nights":2' /tmp/body
           Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; grep -q '"nights":2' /tmp/body
           echo "== a shaped day: the occasion's own stops in any order, never a draft from elsewhere, each stop once (#111, D40)"
-          Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"afrikiko-riverside-lunch\",\"dodi-island-cruise\"]}"; [ "$code" = 200 ]; grep -q '"product":"afrikiko-riverside-lunch"' /tmp/body; ! grep -q 'transfer-accra-return' /tmp/body
+          Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"afrikiko-riverside-lunch\",\"dodi-island-cruise\"]}"; [ "$code" = 200 ]; grep -q '"product":"afrikiko-riverside-lunch"' /tmp/body; nogrep -q 'transfer-accra-return' /tmp/body
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"venue-transport\"]}"; [ "$code" = 400 ]; grep -q '"unavailable"' /tmp/body; grep -q 'venue-transport' /tmp/body
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"dodi-island-cruise\",\"dodi-island-cruise\"]}"; [ "$code" = 400 ]
           echo "== the planner: public, signed out, coming-soon says so, unknown occasions 404 (#111, D40)"
-          check $H/plan/lake-day-out; [ "$code" = 200 ]; grep -q 'Your day out' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          check $H/plan/lake-day-out; [ "$code" = 200 ]; grep -q 'Your day out' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           echo "== keep or skip: the deck of ideas is server-rendered, published things first, no private fields (#111)"
-          check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; ! grep -qi 'netRate\|net_rate\|markup' /tmp/body
+          check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/lake-day-out; grep -q '/plan/lake-day-out/ideas' /tmp/body
           check $H/plan/no-such-theme/ideas; [ "$code" = 404 ]
           check $H/plan/honeymoon; [ "$code" = 200 ]; grep -q "I can't plan this one yet\|I can&#39;t plan this one yet" /tmp/body
@@ -282,7 +292,7 @@ jobs:
           check $H/; grep -q 'aria-label="Start from"' /tmp/body; grep -q 'Escaping or celebrating?' /tmp/body
           check "$H/?start=stays"; [ "$code" = 200 ]; grep -q 'When are you coming?' /tmp/body; grep -q 'aria-current="page"' /tmp/body
           d=$(date -u -d '+3 days' +%F)
-          check "$H/api/stays?date=$d&nights=2&guests=2"; [ "$code" = 200 ]; grep -q '"stays"' /tmp/body; grep -q '"fits"' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup\|whatsappContact' /tmp/body
+          check "$H/api/stays?date=$d&nights=2&guests=2"; [ "$code" = 200 ]; grep -q '"stays"' /tmp/body; grep -q '"fits"' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup\|whatsappContact' /tmp/body
           check "$H/api/stays?date=2020-01-01"; [ "$code" = 400 ]
           check "$H/api/stays?date=nope"; [ "$code" = 400 ]
           check "$H/api/stays?date=$d&nights=99"; [ "$code" = 400 ]
@@ -301,7 +311,7 @@ jobs:
             check "$H/api/stays?date=$sat&nights=2&guests=2"; [ "$code" = 200 ]
             node -e "const s=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).stays.find(x=>x.slug==='test-hilltop-chalet');if(!s||s.availability!=='closed')process.exit(1)"
             echo "== stays that fit: the studio for one, quiet, light; Senchi units put together for a team of 10 (#207)"
-            check "$H/api/stays/suggest?date=$sat&nights=1&guests=1&occasion=lake-day-out&spend=light&feel=quiet"; [ "$code" = 200 ]; ! grep -qi 'net_rate\|netRate\|markup\|whatsappContact' /tmp/body
+            check "$H/api/stays/suggest?date=$sat&nights=1&guests=1&occasion=lake-day-out&spend=light&feel=quiet"; [ "$code" = 200 ]; nogrep -qi 'net_rate\|netRate\|markup\|whatsappContact' /tmp/body
             node -e "const o=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).options[0];if(!o||o.key!=='senchi-f4-studio'||o.totalPesewas!==41100)process.exit(1)"
             check "$H/api/stays/suggest?date=$sat&nights=1&guests=10&occasion=team-day-out"; [ "$code" = 200 ]
             node -e "const o=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).options[0];if(!o||o.key!=='senchi-f1+senchi-f2'||o.picks.map(p=>p.guests).join()!=='8,2')process.exit(1)"
@@ -328,7 +338,7 @@ jobs:
             echo "== a stay's own page with its photos and booking box; only stays answer at /stays (#227, #228)"
             check "$H/api/stays?date=$sat&nights=1&guests=2"; [ "$code" = 200 ]
             node -e "const s=JSON.parse(require('fs').readFileSync('/tmp/body','utf8')).stays.find(x=>x.slug==='senchi-f1');if(!s||!Array.isArray(s.photos)||s.photos.length<2)process.exit(1)"
-            check $H/stays/senchi-f2; [ "$code" = 200 ]; grep -q 'Show all' /tmp/body; grep -q 'rel="canonical" href="[^"]*/experiences/senchi-f2"' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup' /tmp/body
+            check $H/stays/senchi-f2; [ "$code" = 200 ]; grep -q 'Show all' /tmp/body; grep -q 'rel="canonical" href="[^"]*/experiences/senchi-f2"' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup' /tmp/body
             check $H/stays/no-such-stay; [ "$code" = 404 ]
             check $H/stays/dodi-island-cruise; [ "$code" = 404 ]
             check $H/api/experiences; node -e "const l=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(!l.every(x=>Array.isArray(x.photos)))process.exit(1)"
@@ -338,18 +348,18 @@ jobs:
           echo "== the installable app (#33, #96, D50): manifest, a service worker never cached on the way, and the page links them"
           check $H/manifest.webmanifest; [ "$code" = 200 ]; node -e "const m=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));if(m.short_name!=='Senchi'||m.display!=='standalone'||!m.icons.some(i=>i.purpose==='maskable'))process.exit(1)"
           curl -sI --max-time 10 $H/sw.js | tee /tmp/headers | grep -qi '^cache-control: no-cache, no-store'; grep -q ' 200' /tmp/headers
-          check $H/sw.js; grep -q 'senchi-pages' /tmp/body; ! grep -q 'selfDestroying' /tmp/body
+          check $H/sw.js; grep -q 'senchi-pages' /tmp/body; nogrep -q 'selfDestroying' /tmp/body
           check $H/icons/icon-512.png; [ "$code" = 200 ]
           check $H/; grep -q 'rel="manifest" href="/manifest.webmanifest"' /tmp/body; grep -q 'apple-touch-icon' /tmp/body
           echo "== Ask a person on WhatsApp on every guest page (#189)"
           for p in / /lake-day-out /plan/lake-day-out /privacy; do check $H$p; grep -q 'https://wa.me/233' /tmp/body; done
-          check $H/lake-day-out; [ "$code" = 200 ]; ! grep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
+          check $H/lake-day-out; [ "$code" = 200 ]; nogrep -q 'href="/#tell-me"' /tmp/body; grep -q 'Tell me in your own words' /tmp/body
           check $H/lake-day-out; grep -q '/plan/lake-day-out' /tmp/body
           echo "== approximate pounds, dollars and euros: public, answers even when the rate source is down (#195)"
           check $H/api/fx; [ "$code" = 200 ]; grep -q '"rates"' /tmp/body
           check $H/; grep -q 'Rates By Exchange Rate API' /tmp/body
           echo "== the public experiences list carries published records only, no rates (#112)"
-          check $H/api/experiences; [ "$code" = 200 ]; ! grep -q 'dodi-island-cruise' /tmp/body; ! grep -qi 'net_rate\|netRate\|markup' /tmp/body
+          check $H/api/experiences; [ "$code" = 200 ]; nogrep -q 'dodi-island-cruise' /tmp/body; nogrep -qi 'net_rate\|netRate\|markup' /tmp/body
           echo "== interest sign-up: consent required, then stored once (#26)"
           check -X POST -H 'content-type: application/json' -d '{"theme":"honeymoon","phone":"024 000 0000"}' $H/api/interest; [ "$code" = 400 ]
           check -X POST -H 'content-type: application/json' -d '{"theme":"no-such","phone":"0240000000","consent":true}' $H/api/interest; [ "$code" = 404 ]
@@ -370,7 +380,7 @@ jobs:
           echo "== burst: 100 concurrent session checks, no 5xx allowed"
           seq 100 | xargs -P 100 -I{} curl -s -o /dev/null -w '%{http_code}\n' --max-time 15 $H/api/auth/get-session > /tmp/codes
           sort /tmp/codes | uniq -c
-          ! grep -qE '^(5..|000)$' /tmp/codes
+          nogrep -qE '^(5..|000)$' /tmp/codes
 
           echo "== still healthy after the burst"
           check $H/api/health; [ "$code" = 200 ]
@@ -380,6 +390,8 @@ jobs:
           set -e
           H=http://localhost:3000
           check() { code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 10 "$@"); echo "$code $*"; }
+          # A check that text is NOT there. Never write `! grep`: bash's set -e ignores a failed command negated with !, so such a check can't fail (#253)
+          nogrep() { if grep "$@" > /dev/null; then echo "unexpected match: grep $*"; return 1; fi; }
 
           echo "== nothing readable signed out"
           for t in account session jwks verification user; do check "$H/api/admin/list/$t?limit=1"; [ "$code" = 401 ]; done
@@ -399,7 +411,7 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; ! grep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
@@ -411,7 +423,7 @@ jobs:
           check -b /tmp/cjp $H/api/host/senchi/products; [ "$code" = 403 ]
           check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/00000000-0000-4000-8000-000000000000; [ "$code" = 403 ]
           check -b /tmp/cj $H/api/host/82brands/products; [ "$code" = 404 ]
-          check -b /tmp/cj $H/api/host/senchi/products; [ "$code" = 200 ]; grep -q 'dodi-island-cruise' /tmp/body; ! grep -q '"phone"' /tmp/body
+          check -b /tmp/cj $H/api/host/senchi/products; [ "$code" = 200 ]; grep -q 'dodi-island-cruise' /tmp/body; nogrep -q '"phone"' /tmp/body
           pid=$(node -e 'const d=JSON.parse(require("fs").readFileSync("/tmp/body","utf8"));console.log(d.products.find(p=>p.slug==="dodi-island-cruise").id)')
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/$pid; [ "$code" = 422 ]; grep -q 'not on file' /tmp/body
           check -b /tmp/cj $H/api/host/senchi/products/$pid; [ "$code" = 200 ]; grep -q '"status":"draft"' /tmp/body
@@ -425,7 +437,7 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
           grep -q 'data-mode="backoffice"' /tmp/body  # design system back office mode (#139)
-          check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || ! grep -q 'Island cruise' /tmp/body
+          check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || nogrep -q 'Island cruise' /tmp/body
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
@@ -434,13 +446,15 @@ jobs:
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
+          # A check that text is NOT there. Never write `! grep`: bash's set -e ignores a failed command negated with !, so such a check can't fail (#253)
+          nogrep() { if grep "$@" > /dev/null; then echo "unexpected match: grep $*"; return 1; fi; }
           H=http://localhost:3000
           curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: br' $H/; grep -qi '^content-encoding: br' /tmp/h
           curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: gzip' $H/lake-day-out; grep -qi '^content-encoding: gzip' /tmp/h
           curl -s $H/ | grep -q '<html[^>]* lang="en"'
           JS=$(curl -s $H/ | grep -o '/_nuxt/[A-Za-z0-9_-]*\.js' | head -1)
           curl -s -o /dev/null -D /tmp/h -H 'accept-encoding: br' $H$JS; grep -qi '^content-encoding: br' /tmp/h
-          curl -s -D /tmp/h -o /tmp/body -H 'accept-encoding: br' $H/api/health; ! grep -qi '^content-encoding' /tmp/h
+          curl -s -D /tmp/h -o /tmp/body -H 'accept-encoding: br' $H/api/health; nogrep -qi '^content-encoding' /tmp/h
 
       - name: Accessibility gate, axe on every guest page (#115)
         env:
@@ -449,6 +463,9 @@ jobs:
 
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
+
+      - name: Guest flows in a real browser (#257)
+        run: node scripts/flow-check.mjs http://localhost:3000
 
       - name: Lighthouse gate on a phone profile (#115, D52)
         env:

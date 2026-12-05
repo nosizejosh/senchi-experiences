@@ -26,6 +26,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 9. [The guest site: pages, sign-ups, previews](manual/08-guest-site.md)
 10. [Catalogue: partners, products, prices and publishing](manual/09-catalogue.md)
 11. [The guest app: installing, updates, offline and rolling back](manual/10-guest-app.md)
+12. [Payment terms: deposits, balances and how to change them](manual/11-payment-terms.md)
 11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
@@ -47,5 +48,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [29 Saved lists: hearts, named lists, sharing and save counts](code/29-saved-lists.md)
 - [30 Quality gates: axe, Lighthouse and compression in the smoke test](code/30-quality-gates.md)
 - [31 Public API v1: occasions, experiences, partners and availability](code/31-public-api.md)
+- [32 Text and languages: vue-i18n in the back office only, adding text, bringing languages back](code/32-i18n.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

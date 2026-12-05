@@ -7,7 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
-npm run test:run     # unit tests (466 tests across 42 files)
+npm run test:run     # unit tests (478 tests across 43 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -32,7 +32,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Critical rules — read first
 
 **Guest pages stay fast and accessible: hard bars, never lowered (D52, D53).**
-Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: guest pages render without Nuxt UI's `<UApp>` and stylesheet (#243), so no Nuxt UI components, `useToast()` (use `useGuestToast()`) or Nuxt UI colour utilities in guest files; leave headroom (about 93 locally, `docs/code/30-quality-gates.md`); reading sections that need no JavaScript as `hydrate-never` components (#248), stylesheets inside the page, never a new `<link rel="stylesheet">` the browser fetches before first paint (#252), heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
+Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: guest pages render without Nuxt UI's `<UApp>` and stylesheet (#243), so no Nuxt UI components, `useToast()` (use `useGuestToast()`) or Nuxt UI colour utilities in guest files; no `useI18n()` or `$t()` in guest files either (vue-i18n loads only in the back office, D58, `docs/code/32-i18n.md`; use `useSiteLocale()` for the language); leave headroom (about 93 locally, `docs/code/30-quality-gates.md`); reading sections that need no JavaScript as `hydrate-never` components (#248), stylesheets inside the page, never a new `<link rel="stylesheet">` the browser fetches before first paint (#252), heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
 
 
 **The browser never marks anything paid.**
@@ -140,7 +140,8 @@ Full list: `.env.example`.
 ## Tech stack
 
 - **Nuxt 4** + **Nuxt UI 4**, Better-Auth 1.7.x, Drizzle ORM 0.45.x (Postgres/Supabase)
-- **Vitest** for unit tests, plus the CI smoke test against the production build, which also runs axe and Lighthouse on every guest page (D52, `docs/code/30-quality-gates.md`) and the offline exit test on the planner (`scripts/offline-check.mjs`, #31). No other end-to-end browser tests yet
+- **vue-i18n 11** in the back office only, installed by `BackofficeShell`; no `@nuxtjs/i18n` (D58). English only until #130
+- **Vitest** for unit tests, plus the CI smoke test against the production build, which also runs axe and Lighthouse on every guest page (D52, `docs/code/30-quality-gates.md`), the offline exit test on the planner (`scripts/offline-check.mjs`, #31) and guest flow checks (`scripts/flow-check.mjs`, #257; add one when a flow bug gets past the smoke test). No other end-to-end browser tests yet
 - **Node 22** (pinned in `engines` and `.nvmrc`)
 - **Railway** hosting (EU), **Cloudflare** CDN, **Supabase** Postgres (London)
 
