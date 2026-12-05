@@ -22,6 +22,12 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
 11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
 
+## Cookies (D59)
+
+- The site sets only essential cookies: the Better-Auth session for staff sign-in. Guest pages set none; a guest's plan and saves live in IndexedDB and local storage on the phone.
+- Essential cookies need no consent, so there is no cookie notice.
+- Adding any analytics, advertising or other non-essential cookie or tracker needs a new decision and a consent bar first. The bar must be small, must not cover content, must have a working "No", and must load nothing until the visitor agrees.
+
 ## Checklist for a new route or page
 
 - Which of the guards in rule 1 applies? Is it the first line?
