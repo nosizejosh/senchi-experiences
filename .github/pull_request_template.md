@@ -14,6 +14,13 @@
 - [ ] Decision logged in `docs/decisions.md`? (Required when this changes schema, seeds, pricing, policies or payments, or differs from the PRD or TRD.)
 - Which PRD or TRD section does this change? <!-- e.g. PRD › Data model; TRD › Payments; none -->
 
+## Test plan sections
+
+<!-- For Test Lab rounds (D64). Name the plan and list its sections this PR adds or changes, or "none". -->
+- Plan: <!-- e.g. Senchi test plan: the planner (link) -->
+- New sections: <!-- e.g. AH, AI -->
+- Changed sections: <!-- e.g. C (C4, C7), F -->
+
 ## Checklist
 
 - [ ] `npm run build` passes locally
