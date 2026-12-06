@@ -62,6 +62,7 @@ onNuxtReady(() => { toastWanted.value = true })
           <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
           <LazyInstallApp hydrate-on-idle />
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
+          <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
           <NuxtLink to="/admin" class="hover:text-theme-ink" rel="nofollow">Staff sign in</NuxtLink>
         </nav>
       </div>
