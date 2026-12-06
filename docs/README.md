@@ -34,10 +34,10 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
 16. [Your pay](manual/15-lab-pay.md) (testers)
 17. [Using Help](manual/16-help.md)
+18. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
-11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
 
