@@ -1,4 +1,4 @@
-# 35 In-app manual: Help from docs/manual (#332)
+# 36 In-app manual: Help from docs/manual (#332)
 
 Decisions D91 (how it's served) and D92 (who reads what). User-facing page: `manual/16-help.md`.
 
