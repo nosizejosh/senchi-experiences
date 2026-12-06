@@ -2,7 +2,10 @@
    the guest layers, the design system and the theme skins, without Nuxt UI
    (about 50 KB instead of 190 KB). Back-office pages add backoffice.css
    (Nuxt UI and every layer) through BackofficeShell. */
-@import "tailwindcss" theme(static) source(none);
+/* No theme(static) (#259): Tailwind writes only the theme variables guest
+   utilities use, not its whole palette (about 400 variables on :root, 13 KB
+   in every page). The back office keeps the full palette in backoffice.css. */
+@import "tailwindcss" source(none);
 /* Design system tokens as --ds-* variables, per mode (#139, D36; generated) */
 @import "./design-system.css";
 @import "./theme-tokens.css";
