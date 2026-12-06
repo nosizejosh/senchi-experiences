@@ -22,3 +22,27 @@ E,E1,Signed out: /lab goes to sign-in,2,guest
 E,E2,A tester can't open System,2,backoffice
 E,E3,A sys-admin who isn't a tester can't open /lab,2,sysadmin
 E,E4,End the test tester,2,sysadmin
+F,F1,Make a round,3,sysadmin
+F,F2,Only the phones a tester has are offered,2,sysadmin
+F,F3,Assign two sections; load and coverage appear,4,sysadmin
+F,F4,Assigning again changes nothing,2,sysadmin
+F,F5,Assign and remove an assignment,3,sysadmin
+G,G1,The tester's round and sections,3,backoffice
+G,G2,The report page offers only the right phone and network,3,backoffice
+G,G3,A fail needs steps,2,backoffice
+G,G4,Send a fail with a screenshot,6,backoffice
+G,G5,A sent report opens with its answers,2,backoffice
+G,G6,Town and speed are remembered,3,backoffice
+G,G7,An unfinished report stays on the phone,3,backoffice
+H,H1,The review queue shows what's needed,4,sysadmin
+H,H2,Reject with a reason the tester sees,3,sysadmin
+H,H3,The tester sends it again,2,backoffice
+H,H4,Accept as a repeat of an open issue,3,sysadmin
+H,H5,Accept a pass with its verified minutes,2,sysadmin
+H,H6,Open a new GitHub issue,5,sysadmin
+I,I1,The tester's pay for the month,3,backoffice
+I,I2,The payout list,2,sysadmin
+I,I3,The payout CSV,3,sysadmin
+I,I4,Changing the rate changes the list,3,sysadmin
+I,I5,Coverage after review,2,sysadmin
+I,I6,Close the round,3,sysadmin
