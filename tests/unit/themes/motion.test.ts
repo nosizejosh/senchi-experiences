@@ -39,11 +39,26 @@ describe('the seeded themes', () => {
   })
 })
 
+describe('the moods match docs/code/37-motion-and-media.md', () => {
+  it.each([
+    ['lively', '420ms', '24px', '4deg', '90ms', '0.93', 'confetti'],
+    ['easy', '600ms', '16px', '1.5deg', '120ms', '0.97', 'ripple'],
+    ['crisp', '240ms', '8px', '0deg', '50ms', '0.97', 'stamp'],
+    ['still', '200ms', '0px', '0deg', '0ms', '1', 'words']
+  ] as const)('%s', (mood, dur, rise, tilt, stagger, press, booked) => {
+    expect(motionVars(mood)).toMatchObject({ '--m-dur': dur, '--m-rise': rise, '--m-tilt': tilt, '--m-stagger': stagger, '--m-press': press })
+    expect(MOTION[mood].booked).toBe(booked)
+  })
+  it('gives each occasion the mood in the docs', () => {
+    const want: Record<string, string> = { 'anniversary-or-birthday': 'lively', 'graduation': 'lively', 'diaspora-homecoming': 'lively', 'lake-day-out': 'easy', 'romantic-weekend': 'easy', 'stay-by-the-volta': 'easy', 'wellness-reset': 'easy', 'honeymoon': 'easy', 'team-day-out': 'crisp', 'business-trip': 'crisp', 'funeral-weekend': 'still' }
+    expect(Object.fromEntries(themes.map(t => [t.slug, motionOf(t.slug, t.tokens)]))).toEqual(want)
+  })
+})
+
 describe('motionVars', () => {
   it.each(MOTION_MOODS)('%s writes only plain numbers and the ease', (mood) => {
     const v = motionVars(mood)
     expect(Object.keys(v)).toEqual(['--m-dur', '--m-ease', '--m-rise', '--m-tilt', '--m-stagger', '--m-press'])
-    expect(v['--m-dur']).toBe(`${MOTION[mood].durMs}ms`)
     expect(motionStyle(mood)).not.toMatch(/[<>{}"]/)
   })
   it('keeps Still still: no rise, tilt, stagger or press', () => {

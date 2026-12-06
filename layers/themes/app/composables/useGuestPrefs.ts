@@ -1,7 +1,7 @@
 /**
  * Data and motion (#113, D95): the guest's own choices for this phone, kept
- * in a cookie so the server draws the page the right way first time (no
- * photos fetched and then hidden). A choice left unset follows the phone:
+ * in a cookie once they flip a switch, so the server draws the page the
+ * right way first time (no photos fetched and then hidden). A choice left unset follows the phone:
  * its Data Saver (the `Save-Data: on` request header, or
  * navigator.connection.saveData after loading) and its Less motion setting
  * (the CSS media query, which wins whatever the guest picks here).
@@ -17,22 +17,25 @@ export interface GuestPrefs { light?: boolean, less?: boolean, buzz?: boolean }
 export const PREFS_COOKIE = 'senchi_prefs'
 
 export function useGuestPrefs() {
-  const cookie = useCookie<GuestPrefs>(PREFS_COOKIE, {
-    default: () => ({}),
-    maxAge: 60 * 60 * 24 * 365,
-    sameSite: 'lax',
-    path: '/'
+  // Read once per page load and shared (one cookie reader, however many photos ask, #113).
+  // Nothing is written until the guest flips a switch: a first visit sets no cookie (D59)
+  const saved = useState<GuestPrefs>('guest-prefs', () => {
+    const raw = useCookie<GuestPrefs | undefined>(PREFS_COOKIE, { readonly: true }).value
+    return raw && typeof raw === 'object' ? { ...raw } : {}
   })
   // The phone's Data Saver: from the request on the server, from the browser after loading
   const phoneSavesData = useState('phone-saves-data', () => import.meta.server ? useRequestHeader('save-data')?.toLowerCase() === 'on' : false)
-  const saved = computed<GuestPrefs>(() => (cookie.value && typeof cookie.value === 'object') ? cookie.value : {})
 
   const light = computed(() => saved.value.light ?? phoneSavesData.value)
   const less = computed(() => saved.value.less === true)
   const buzz = computed(() => saved.value.buzz !== false)
 
+  /** A switch flipped in Data and motion: kept for a year on this phone */
   function set(key: keyof GuestPrefs, value: boolean) {
-    cookie.value = { ...saved.value, [key]: value }
+    saved.value = { ...saved.value, [key]: value }
+    if (import.meta.client) {
+      document.cookie = `${PREFS_COOKIE}=${encodeURIComponent(JSON.stringify(saved.value))}; Max-Age=${60 * 60 * 24 * 365}; Path=/; SameSite=Lax`
+    }
   }
 
   /** After loading: the browser may know the phone saves data when the request didn't say */
@@ -78,3 +81,6 @@ export function useBuzz() {
     }
   }
 }
+
+/** The occasion whose postcard is growing into its page, or grew into it last (#113) */
+export const useMorphSlug = () => useState<string | null>('morph-slug', () => null)

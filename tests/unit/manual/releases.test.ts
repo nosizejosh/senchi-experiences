@@ -52,7 +52,10 @@ describe('docs/releases.md as What\'s new (#333, D93)', () => {
     const [top] = forWho('tester')
     expect(top!.unreleased).toBe(true)
     expect(top!.retest?.html).toMatch(/<a href="https:\/\/claude\.ai\/artifact\/[\w-]+" target="_blank" rel="noopener">Senchi test plan: Help and What&#39;s new<\/a>/)
-    expect(top!.groups.map(g => g.label)).toEqual(['Help and What\'s new', 'For testers'])
+    // Unreleased grows with every pull request: check the groups a tester must and mustn't see, not the whole list
+    const labels = top!.groups.map(g => g.label)
+    expect(labels).toEqual(expect.arrayContaining(['Help and What\'s new', 'For testers']))
+    expect(labels).not.toContain('Platform')
   })
 
   it('every Retest line links its plan', () => {

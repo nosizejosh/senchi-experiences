@@ -61,9 +61,10 @@ export default defineNuxtConfig({
   serverHandlers: pwaOff ? [{ route: '/sw.js', handler: './server/sw-self-destroy.ts' }] : [],
 
   app: {
-    // Moving between pages (#113, D95): the browser's own page transition where it has one,
-    // timed by the occasion's mood in main.css; skipped when the phone asks for less motion
-    viewTransition: true,
+    // Moving between pages (#113, D95): off here, and turned on between guest pages only by
+    // app/middleware/shell-switch.global.ts; timed by the occasion's mood in main.css, and
+    // skipped by Nuxt when the phone asks for less motion
+    viewTransition: false,
     head: {
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },

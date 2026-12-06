@@ -130,13 +130,23 @@ try {
 
   // Motion and media (#113, D95): each occasion moves in its mood, a postcard grows into its page,
   // a broken hero photo gives way to the drawing, and Data and motion's switches reach <html>
+  const first = await fetch(`${base}/`)
+  expect(!(first.headers.getSetCookie?.() ?? []).some(c => c.startsWith('senchi_prefs=')), 'a first visit to a guest page sets no Data and motion cookie (D59)')
   await page.goto(`${base}/funeral-weekend`, { waitUntil: 'networkidle' })
   expect(await page.evaluate(() => document.documentElement.dataset.motion) === 'still', '/funeral-weekend moves the Still way')
   await page.goto(`${base}/`, { waitUntil: 'networkidle' })
+  expect(await page.evaluate(() => [...document.body.querySelectorAll('*')].filter(el => getComputedStyle(el).viewTransitionName !== 'none').length) === 0, 'the home page names no postcard until one is tapped, so no two share a name')
   await page.evaluate(() => {
-    window.__vt = 0
+    window.__vt = []
     const start = document.startViewTransition?.bind(document)
-    if (start) document.startViewTransition = (...a) => { window.__vt++; return start(...a) }
+    if (start) {
+      document.startViewTransition = (...a) => {
+        const t = start(...a)
+        const i = window.__vt.push('pending') - 1
+        t.ready.then(() => { window.__vt[i] = 'ran' }, (e) => { window.__vt[i] = `skipped: ${e?.name}` })
+        return t
+      }
+    }
   })
   const card = page.locator('a.postcard:visible').first()
   const cardSlug = await card.getAttribute('data-theme')
@@ -147,9 +157,18 @@ try {
     const el = document.querySelector('article .postcard')
     return { name: el ? getComputedStyle(el).viewTransitionName : null, settle: el ? getComputedStyle(el).animationName : null, vt: window.__vt }
   })
-  expect(hero.vt === 1 && hero.name === `oc-${cardSlug}` && hero.settle === 'none', `a postcard grows into /${cardSlug}: one page transition, the same name, no second settle (got ${JSON.stringify(hero)})`)
-  // Unsplash is blocked here, so any stock hero photo fails: the drawn postcard must take its place
-  expect(await page.locator('article .postcard img.hero-photo').count() === 0, `/${cardSlug}: a hero photo that can't load gives way to the drawing`)
+  expect(hero.vt.length === 1 && hero.vt[0] === 'ran' && hero.name === `oc-${cardSlug}` && hero.settle === 'none', `a postcard grows into /${cardSlug}: one page transition that ran, the same name, no second settle (got ${JSON.stringify(hero)})`)
+  // Images from Unsplash are blocked in this browser (top of the file), so a stock hero photo can't load
+  const lake = await (await fetch(`${base}/api/themes/lake-day-out`)).json()
+  if (lake.media?.photo) {
+    const html = await (await fetch(`${base}/lake-day-out`)).text()
+    await page.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle' })
+    const after = await page.evaluate(() => ({ img: document.querySelectorAll('article .postcard img.hero-photo').length, drawn: !!document.querySelector('article .postcard > svg') }))
+    expect(/<img[^>]*hero-photo/.test(html) && after.img === 0 && after.drawn, `/lake-day-out: the server draws the hero photo, and when it can't load the drawn postcard takes its place (got ${JSON.stringify(after)})`)
+  }
+  else {
+    console.log('skip /lake-day-out has no hero photo (stock heroes end at stockUntil)')
+  }
   await page.getByRole('button', { name: 'Data and motion' }).click()
   await page.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 5000 }).catch(() => {})
   const lightSwitch = page.getByRole('switch', { name: 'Light on data' })

@@ -81,9 +81,9 @@ onMounted(() => {
   if (img?.complete && !img.naturalWidth) photoFailed.value = true
 })
 const clipOn = ref(false)
-// Arriving by a link with page transitions, the postcard grows into this hero, so it doesn't settle in as well
+// Arriving from its postcard with page transitions, the card grows into this hero, so it doesn't settle in as well
 const nuxtApp = useNuxtApp()
-const morphed = import.meta.client && !isQuiet(slug.value) && !nuxtApp.isHydrating && 'startViewTransition' in document && !lessMotionNow()
+const morphed = import.meta.client && !nuxtApp.isHydrating && useMorphSlug().value === slug.value && !isQuiet(slug.value) && 'startViewTransition' in document && !lessMotionNow()
 const total = computed(() => perPersonTotal(t.value.bundle))
 const signupCta = computed(() => isInterest.value ? (t.value.content.interest?.cta || 'Tell me when it opens') : 'Tell me when booking opens')
 const signupConsent = computed(() => isInterest.value ? t.value.content.interest?.consentText : undefined)
@@ -151,7 +151,7 @@ useHead(() => ({
         <svg v-else-if="!quiet" class="pointer-events-none absolute right-5 top-5" width="110" height="80" viewBox="0 0 110 80" aria-hidden="true">
           <circle cx="20" cy="16" r="6" fill="var(--ds-sun)" /><rect x="56" y="6" width="12" height="12" rx="3" fill="currentColor" opacity=".55" transform="rotate(25 62 12)" /><circle cx="94" cy="30" r="9" fill="var(--ds-sun)" opacity=".8" /><path d="M60 60l14-10 6 16z" fill="currentColor" opacity=".4" />
         </svg>
-        <p v-if="isInterest" class="relative text-sm font-semibold opacity-90">
+        <p v-if="isInterest" class="relative" :class="heroPhoto ? 'soon-chip' : 'text-sm font-semibold opacity-90'">
           Coming soon
         </p>
         <h1 class="relative mt-auto font-heading text-[2.375rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-6xl">
@@ -249,7 +249,9 @@ useHead(() => ({
 .hero-photo, .scrim { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-photo { object-fit: cover; background: var(--theme-accent); }
 .hero-photo.drift { animation: drift 18s ease-in-out infinite alternate; }
-.scrim { background: linear-gradient(to top, rgb(0 0 0 / 0.72) 0%, rgb(0 0 0 / 0.35) 45%, rgb(0 0 0 / 0) 75%); }
+.scrim { background: linear-gradient(to top, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.2) 100%); }
+/* On a photo, Coming soon sits in a solid chip so it reads whatever the photo is */
+.soon-chip { align-self: flex-start; padding: 3px 10px; border-radius: var(--ds-radius-pill); background: rgb(255 255 255 / 0.94); color: var(--ds-ink); font-size: 0.8125rem; font-weight: 700; }
 .see-it {
   position: absolute; right: 0.875rem; top: 0.875rem; z-index: 1;
   display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem;
