@@ -6,7 +6,7 @@ import { createRefund } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { BookingError } from './submitBooking'
 
-export type RefundReason = 'admin' | 'late_payment' | 'partner_declined' | 'cancelled'
+export type RefundReason = 'admin' | 'late_payment' | 'partner_declined' | 'cancelled' | 'overpaid'
 
 /**
  * Refunds one payment (#104): the whole of what's left of it, or part. The

@@ -60,7 +60,7 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 | --- | --- |
 | `booking_payer` | Number (1 = organiser, made at submit), share in pesewas (null = whatever the booking still needs), contact for payers other than the organiser (the organiser's is on `booking`) |
 | `payment` | One Paystack charge attempt: payer, purpose (`deposit`, `balance`, `full`, `share`), attempt, reference, amount, status (`initialized`, `success`, `failed`, `abandoned`, `mismatch`), Paystack transaction id, checkout link |
-| `payment_refund` | One refund of one payment: amount, reason (`admin`, `late_payment`, `partner_declined`, `cancelled`), status (`pending`, `processed`, `failed`), Paystack refund id |
+| `payment_refund` | One refund of one payment: amount, reason (`admin`, `late_payment`, `partner_declined`, `cancelled`, `overpaid`), status (`pending`, `processed`, `failed`), Paystack refund id |
 
 - **References** (`paymentReference()`, `parseReference()` in `layers/booking/shared/utils/payments.ts`): `SNCH-7KQ2MD-1` for the organiser's first attempt, `SNCH-7KQ2MD-P3-2` for payer 3's second. Anything else (`TEST-…` from the console) isn't a booking payment.
 - **Money** (`bookingMoney()`, `paymentNet()`): paid = successful payments; refunded = processed refunds; a payment's refundable amount also subtracts its pending refunds. The booking view shows `paidPesewas`, `refundedPesewas`, `refundPendingPesewas`, `netPesewas` and the payments (reference, purpose, amount, status, refunded; no payer contact).

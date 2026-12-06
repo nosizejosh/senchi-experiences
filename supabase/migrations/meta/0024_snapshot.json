@@ -5000,7 +5000,7 @@
         },
         "payment_refund_reason_check": {
           "name": "payment_refund_reason_check",
-          "value": "\"payment_refund\".\"reason\" in ('admin', 'late_payment', 'partner_declined', 'cancelled')"
+          "value": "\"payment_refund\".\"reason\" in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')"
         }
       },
       "isRLSEnabled": false

@@ -288,7 +288,7 @@ export const paymentRefund = pgTable('payment_refund', {
   bookingId: uuid('booking_id').notNull(),
   paymentId: uuid('payment_id').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
-  /** admin | late_payment | partner_declined | cancelled */
+  /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
@@ -310,5 +310,5 @@ export const paymentRefund = pgTable('payment_refund', {
   index('payment_refund_payment_idx').on(t.paymentId),
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
-  check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled')`)
+  check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)
 ])

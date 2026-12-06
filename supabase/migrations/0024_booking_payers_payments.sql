@@ -57,7 +57,7 @@ CREATE TABLE "payment_refund" (
 	CONSTRAINT "payment_refund_paystack_refund_id_unique" UNIQUE("paystack_refund_id"),
 	CONSTRAINT "payment_refund_amount_check" CHECK ("payment_refund"."amount_pesewas" > 0),
 	CONSTRAINT "payment_refund_status_check" CHECK ("payment_refund"."status" in ('pending', 'processed', 'failed')),
-	CONSTRAINT "payment_refund_reason_check" CHECK ("payment_refund"."reason" in ('admin', 'late_payment', 'partner_declined', 'cancelled'))
+	CONSTRAINT "payment_refund_reason_check" CHECK ("payment_refund"."reason" in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid'))
 );
 --> statement-breakpoint
 ALTER TABLE "booking_payer" ADD CONSTRAINT "booking_payer_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
