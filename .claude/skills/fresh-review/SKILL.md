@@ -1,0 +1,35 @@
+---
+name: fresh-review
+description: Have a reviewer that didn't build the change check it before a feature or one-way-door pull request is marked ready (D89). The reviewer gets only the diff, the issue, CLAUDE.md and the decisions it names, never the chat. Skip for chores and docs-only pull requests.
+---
+
+# Fresh review before ready (D89)
+
+The agent that built a change grades it generously: it knows what it meant. A reviewer with none of that context reads only what's there. Adapted from Matt Pocock's `code-review` skill (MIT, see `../THIRD_PARTY.md`).
+
+Use Claude Code's `/code-review` if this session has it. Otherwise:
+
+## 1. Package what the reviewer may see
+
+```bash
+mkdir -p /tmp/review-<n>
+git diff --merge-base origin/develop > /tmp/review-<n>/diff.patch     # stacked branch: diff against the branch below
+gh api repos/nosizejosh/senchi-experiences/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
+cp CLAUDE.md /tmp/review-<n>/
+awk '/— D(<n1>|<n2>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md > /tmp/review-<n>/decisions.md
+```
+
+Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.
+
+## 2. Two axes, two reviewers, in parallel
+
+Start both as subagents, each with a fresh context, each told the repository is checked out read-only (no edits, commits, pushes or servers; never open `.env`).
+
+- **Standards:** does the diff follow CLAUDE.md, the decisions it names and the `docs/code/` pages for the area? Look for the Critical rules first (guest page bars, paid status only from the server, amounts from the server, no guest contact details in logs, security baseline, RLS on tenant tables), then one-way doors (`docs/code/35-one-way-doors.md`). Also: a test that can't fail (it recomputes the expected value the way the code does, or asserts through the code's own internals), and smoke lines that can't fail (`! grep` under `set -e`, #253).
+- **Spec:** against the issue: what was asked for and is missing or partial, what was built that wasn't asked for, and what looks done but is wrong. Quote the issue line for each.
+
+Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
+
+## 3. Act on it
+
+Fix each real finding, or answer it in the pull request under **Proof** ("Fresh review: 5 findings, 4 fixed, 1 answered: …"). Re-run the checks the fixes touch. A fix to a check is proved red first again (D86).

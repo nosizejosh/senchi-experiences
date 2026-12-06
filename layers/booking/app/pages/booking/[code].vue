@@ -1,14 +1,20 @@
 <script setup lang="ts">
 /**
- * The guest's booking (#311, canvas "Your booking"): /booking/<code>?token=…,
- * the page Paystack sends the guest back to (D72). It reads the booking with
- * its signed link (GET /api/bookings/:code, D69) and says where it stands in
- * words: places held with a countdown, "Checking your payment…" while the
- * server asks Paystack (check=1), booked, paid, or let go. It never decides
- * anything itself: Pay asks the server for a checkout, and only the server
- * marks anything paid. No contact details are shown or kept here.
- * docs/code/34-bookings.md, "Guest screens".
+ * The trip hub (#114, chosen 6 Dec on the canvas: B on phones, C on laptops),
+ * at /booking/<code>?token=…, the booking's signed link (D69) and the page
+ * Paystack returns to (D72). No account. One page per trip:
+ *  - the pass: status, code, when, who, the countdown, what's left to pay;
+ *  - Next up (nextUp()): the one thing to do now, from paying to the day itself;
+ *  - The day (each stop at its time, where to meet, Directions, Add to my calendar),
+ *    Pay (money and each payment), Group (Plan it with your group, #287) and Help
+ *    (Ask a person on WhatsApp, the terms). Tabs on phones; all at once on laptops.
+ * Messages show only what exists today: no thread until WhatsApp updates arrive (#43).
+ * It never decides anything itself: Pay asks the server for a checkout, and only the
+ * server marks anything paid. No contact details are shown or kept here.
+ * docs/code/34-bookings.md, "Trip hub".
  */
+import type { TripStop } from '../../../shared/utils/tripCard'
+
 definePageMeta({ layout: 'guest', auth: false })
 
 interface View {
@@ -28,17 +34,19 @@ interface View {
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null }>
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   quoteNote?: string | null
 }
+interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
 const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
-const seller = useRuntimeConfig().public.sellerName as string
+const config = useRuntimeConfig().public
+const appName = config.appName || 'Senchi Experiences'
+const seller = config.sellerName as string
 
 const { data: view, error, refresh } = await useFetch<View>(`/api/bookings/${code}`, { query: { token }, key: `booking-${code}` })
 if (error.value || !view.value) throw createError({ statusCode: 404, statusMessage: 'Booking not found', fatal: true })
@@ -49,20 +57,70 @@ const { data: themes } = await useFetch<Array<{ slug: string, name: string, toke
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 
+/* Once booked, the trip card's data gives the day's times and meeting points (#287) */
+const { data: tripData, refresh: refreshTrip } = await useAsyncData(`trip-${code}`, async () => {
+  if (!TRIP_STATUSES.has(view.value?.status ?? '')) return null
+  try {
+    const { path } = await $fetch<{ path: string }>(`/api/bookings/${code}/trip`, { query: { token } })
+    const trip = await $fetch<Trip>(`/api/trips/${path.slice(3)}`)
+    return { path, trip }
+  }
+  catch {
+    return null // the day still shows from the booking's own lines
+  }
+})
+const trip = computed(() => tripData.value?.trip ?? null)
+
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z`), long ? { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
-/** What Pay asks for now: the deposit while places are held, else what's left */
 const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
-const checking = computed(() => v.value.status === 'awaiting_payment' && v.value.payments.some(p => p.status === 'initialized'))
+const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 const terms = computed(() => termsLine(v.value.policy?.refundTiers))
-const timed = computed(() => v.value.lines.some(l => l.startTime))
 const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
+const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
+const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
 
-/* The hold's countdown, ticking once a second while places are held */
+/* The day: the trip card's stops once booked, else the booking's own lines */
+const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
+const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
+const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
+const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your trip')
+
+/* The countdown and the hold, ticking once a second */
 const now = ref(Date.now())
 const countdown = computed(() => holdLeft(v.value.holdExpiresAt, now.value))
+const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
+const next = computed(() => nextUp({
+  status: v.value.status,
+  today: todayIso(),
+  tripDate: v.value.date,
+  checking: checking.value,
+  holdLeft: countdown.value,
+  payNow: cedis(payAmount.value),
+  left: left.value && v.value.netPesewas ? cedis(left.value) : null,
+  total: cedis(v.value.totalPesewas),
+  dueWords: v.value.status === 'quoted' ? (v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
+  meet: meet.value,
+  paidAny: v.value.paidPesewas > 0
+}))
+
+/* Tabs on phones; on laptops every panel shows */
+const TABS = [{ key: 'day', label: 'The day' }, { key: 'pay', label: 'Pay' }, { key: 'group', label: 'Group' }, { key: 'help', label: 'Help' }] as const
+type Tab = typeof TABS[number]['key']
+const tab = ref<Tab>('day')
+const tabEls = ref<HTMLAnchorElement[]>([])
+/** The page's script has arrived: buttons that need it work from now (slow 3G, #52) */
+const ready = ref(false)
+function onTabKey(e: KeyboardEvent, i: number) {
+  const to = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
+  if (to < 0) return
+  e.preventDefault()
+  tab.value = TABS[to]!.key
+  tabEls.value[to]?.focus()
+}
 
 /*
  * Keep checking while money or a partner may move it: every 4 seconds for two
@@ -75,12 +133,31 @@ const started = Date.now()
 async function check() {
   if (!WATCHED.has(v.value.status)) return
   try {
+    const was = v.value.status
     view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token, check: '1' } })
+    if (was !== v.value.status) await refreshTrip()
   }
   catch { /* no signal: try again next round */ }
   poll = setTimeout(check, Date.now() - started < 120_000 ? 4_000 : 20_000)
 }
+/** Back online: fetch the latest at once, then keep watching if it still needs it */
+async function catchUp() {
+  try {
+    view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token, check: '1' } })
+    await refreshTrip()
+  }
+  catch { /* still no way through: the next round tries again */ }
+  clearTimeout(poll)
+  if (WATCHED.has(v.value.status)) poll = setTimeout(check, 4000)
+}
 onMounted(() => {
+  ready.value = true
+  // A tab tapped before the script arrived left its panel in the address: take it over
+  const fromHash = TABS.find(t => location.hash === `#panel-${t.key}`)
+  if (fromHash) {
+    tab.value = fromHash.key
+    history.replaceState(history.state, '', location.pathname + location.search)
+  }
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   if (WATCHED.has(v.value.status)) poll = setTimeout(check, 1500)
 })
@@ -105,72 +182,183 @@ async function pay() {
     await refresh()
   }
 }
+const canPay = computed(() => PAYABLE.has(v.value.status) && !!payAmount.value && !checking.value && (v.value.status !== 'awaiting_payment' || !!countdown.value))
+const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
+
+function addToCalendar() {
+  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  a.download = `${v.value.theme}-${v.value.date}.ics`
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+// The page without its link: whoever answers knows which booking, and the link stays private
+const ask = computed(() => whatsappLink(config.supportWhatsapp as string | undefined, `${String(config.baseURL || '').replace(/\/$/, '')}/booking/${code}`))
 
 useSeoMeta({ title: () => `Booking ${code} · ${appName}`, robots: 'noindex, nofollow' })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
 </script>
 
 <template>
-  <div class="mx-auto max-w-xl px-4 pb-24 pt-6 font-sans">
-    <p class="text-sm font-bold text-theme-muted">Booking {{ v.code }}</p>
-    <div class="mt-1.5 flex items-center gap-2.5">
-      <span v-if="words.tone === 'good'" class="tick" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5 9-10" /></svg></span>
-      <h1 class="font-heading text-3xl font-extrabold tracking-[-0.02em]">{{ checking ? 'Checking your payment…' : words.headline }}</h1>
+  <div class="hub mx-auto px-4 pb-24 pt-5 font-sans">
+    <div class="hub-main">
+      <!-- No signal (#52): the page comes from the phone; say how old it may be, and catch up when the signal is back -->
+      <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
+      <!-- The pass: what, when, who, and what's left -->
+      <section class="pass" :aria-label="`Booking ${v.code}`">
+        <div class="pass-main">
+          <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
+          <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>
+          <p v-if="daysTo && !['cancelled', 'refunded', 'expired'].includes(v.status)" class="mt-2 text-base font-extrabold">{{ daysTo }}</p>
+        </div>
+        <div class="pass-stub">
+          <p><span class="stub-label">When</span><b>{{ day(v.date) }}</b><span v-if="v.nights" class="block text-xs">{{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</span></p>
+          <p><span class="stub-label">Who</span><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b></p>
+          <p v-if="left && v.netPesewas"><span class="stub-label">Left to pay</span><b>{{ cedis(left) }}</b></p>
+          <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
+        </div>
+      </section>
+
+      <!-- Next up: the one thing to do now -->
+      <section class="next mt-3" aria-labelledby="next-h">
+        <p class="next-label">Next up</p>
+        <h2 id="next-h" class="mt-1 text-lg font-extrabold leading-snug" aria-live="polite">{{ next.title }}</h2>
+        <p v-if="next.line" class="mt-0.5 text-sm">{{ next.line }}</p>
+        <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
+        <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
+        <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
+        <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
+        <p v-if="payProblem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
+      </section>
+
+      <!-- Tabs, on phones and tablets -->
+      <div class="tabs mt-5" role="tablist" aria-label="Your trip">
+        <!-- Links before the page's script arrives (slow 3G, #52): the tapped panel shows by itself (:target) -->
+        <a
+          v-for="(t, i) in TABS"
+          :id="`tab-${t.key}`"
+          :key="t.key"
+          :ref="el => { if (el) tabEls[i] = el as HTMLAnchorElement }"
+          :href="`#panel-${t.key}`"
+          role="tab"
+          class="tab"
+          :aria-selected="tab === t.key"
+          :aria-controls="`panel-${t.key}`"
+          :tabindex="tab === t.key ? 0 : -1"
+          @click.prevent="tab = t.key"
+          @keydown="onTabKey($event, i)"
+        >
+          {{ t.label }}
+        </a>
+      </div>
+
+      <section id="panel-day" role="tabpanel" aria-labelledby="tab-day" class="panel" :class="{ 'is-active': tab === 'day' }">
+        <h2 class="panel-h">The day</h2>
+        <div class="card">
+          <template v-for="d in dayDates" :key="d">
+            <p v-if="dayDates.length > 1" class="mb-2 mt-1 text-sm font-bold text-theme-muted">{{ day(d, true) }}</p>
+            <ul class="space-y-3">
+              <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
+                <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span></span>
+                <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
+              </li>
+            </ul>
+          </template>
+          <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
+          <div v-if="trip" class="mt-3 flex flex-wrap gap-2">
+            <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
+            <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
+          </div>
+          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
+        </div>
+      </section>
     </div>
-    <p class="mt-1.5 text-base">{{ occasion?.name ?? 'Your trip' }}, {{ day(v.date, true) }}<template v-if="v.nights">, {{ v.nights === 1 ? '1 night' : `${v.nights} nights` }}</template>, {{ v.guests === 1 ? '1 person' : `${v.guests} people` }}.</p>
-    <p class="mt-1 text-sm text-theme-muted" aria-live="polite">{{ checking ? 'Paystack is telling me. This page updates by itself.' : words.line }}</p>
 
-    <!-- Places held: the countdown and Pay -->
-    <div v-if="v.status === 'awaiting_payment' && countdown && !checking" class="panel is-tint mt-4">
-      <p class="font-extrabold">Your places are held for <span class="tabular-nums">{{ countdown }}</span></p>
-      <p class="mt-1 text-sm">Pay {{ cedis(payAmount) }} to keep them.</p>
+    <div class="hub-side">
+      <section id="panel-pay" role="tabpanel" aria-labelledby="tab-pay" class="panel" :class="{ 'is-active': tab === 'pay' }">
+        <h2 class="panel-h">Pay</h2>
+        <div class="card space-y-1 text-sm">
+          <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
+          <p v-else class="row"><span>Total</span><span>Being priced</span></p>
+          <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
+          <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
+          <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
+          <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
+          <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
+            <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">
+              <span>{{ PURPOSE[p.purpose] ?? 'Payment' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
+            </li>
+          </ul>
+          <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
+        </div>
+      </section>
+
+      <section id="panel-group" role="tabpanel" aria-labelledby="tab-group" class="panel" :class="{ 'is-active': tab === 'group' }">
+        <h2 class="panel-h">Group</h2>
+        <div class="card text-sm">
+          <p><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b> on this booking.</p>
+          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-3" />
+          <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
+          <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
+        </div>
+      </section>
+
+      <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" class="panel" :class="{ 'is-active': tab === 'help' }">
+        <h2 class="panel-h">Help</h2>
+        <div class="card text-sm">
+          <p>Questions about your trip? A person answers on WhatsApp.</p>
+          <a v-if="ask" :href="ask" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Ask a person on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
+          <p class="mt-2 text-[0.8125rem] text-theme-muted">Updates about your trip will come on WhatsApp too, once they're switched on.</p>
+          <p class="mt-3 text-[0.8125rem]">{{ terms ? `${terms} ` : '' }}<NuxtLink to="/terms" class="font-semibold underline underline-offset-2">Booking terms</NuxtLink>. Sold by {{ seller }}; each partner runs their part.</p>
+          <p class="mt-2 text-[0.8125rem] text-theme-muted">Keep this page's link to yourself: it's how you get back to your trip.</p>
+        </div>
+      </section>
     </div>
-
-    <!-- A quote: the host's note and the last day to pay (#39) -->
-    <div v-if="v.status === 'quoted'" class="panel is-tint mt-4">
-      <p class="font-extrabold">Pay {{ cedis(payAmount) }}<template v-if="v.quoteValidUntil"> by {{ day(v.quoteValidUntil) }}</template> to book it</p>
-      <p v-if="v.quoteNote" class="mt-1 text-sm">From your host: "{{ v.quoteNote }}"</p>
-    </div>
-
-    <ul class="panel mt-4 space-y-3" aria-label="Your day">
-      <li v-for="l in v.lines" :key="`${l.product}-${l.day}`" class="flex items-start gap-3 text-sm">
-        <b v-if="timed" class="w-11 shrink-0 tabular-nums">{{ l.startTime ?? '' }}</b>
-        <span class="min-w-0 flex-1">{{ l.label }}<span v-if="v.nights" class="block text-[0.8125rem] text-theme-muted">{{ day(l.date) }}</span></span>
-        <span class="pill" :class="`is-${l.status}`">{{ LINE[l.status] ?? l.status }}</span>
-      </li>
-    </ul>
-
-    <div class="panel mt-3 space-y-1 text-sm">
-      <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
-      <p v-else class="row"><span>Total</span><span>Being priced</span></p>
-      <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
-      <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
-      <p v-if="left && v.status !== 'awaiting_payment' && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
-      <button v-if="PAYABLE.has(v.status) && payAmount && !checking && (v.status !== 'awaiting_payment' || countdown)" type="button" class="btn mt-3 w-full" :disabled="paying" @click="pay">
-        {{ paying ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.status) ? `Pay ${cedis(payAmount)}` : `Pay the balance, ${cedis(payAmount)}` }}
-      </button>
-      <p v-if="payProblem" class="mt-2 font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
-    </div>
-
-    <!-- Plan it with your group (#287, D66): once booked -->
-    <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-4" />
-
-    <p v-if="v.status === 'expired'" class="mt-4 text-sm"><NuxtLink :to="`/plan/${v.theme}`" class="font-bold underline underline-offset-2">Plan it again</NuxtLink></p>
-
-    <p class="mt-6 text-[0.8125rem] text-theme-muted">
-      {{ terms ? `${terms} ` : '' }}Sold by {{ seller }}; each partner runs their part. Keep this page's link: it's how you get back to your booking.
-    </p>
   </div>
 </template>
 
 <style scoped>
-.tick { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border-radius: 999px; background: var(--ds-calm); color: var(--ds-success); }
-.panel { padding: 1rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-surface, var(--ds-surface-raised)); }
-.panel.is-tint { border-color: transparent; background: var(--ds-surface-tint); }
+.hub { max-width: 36rem; padding-top: 1.25rem; }
+.pass { display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
+.pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem; }
+.pass-stub { width: 7.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed currentColor; font-size: 0.8125rem; }
+.stub-label { display: block; font-size: 0.6875rem; }
+.next { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
+.next-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: var(--ds-surface-muted); }
+.tab { min-height: 2.75rem; border-radius: 999px; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
+.tab[aria-selected="true"] { background: var(--ds-surface-raised); font-weight: 800; box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
+.tab:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.panel { margin-top: 0.75rem; }
+.panel-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.card { padding: 1rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); background: var(--theme-surface, var(--ds-surface-raised)); }
 .row { display: flex; justify-content: space-between; gap: 0.75rem; }
 .pill { flex: none; padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.75rem; font-weight: 700; }
 .pill.is-accepted { background: var(--ds-calm); color: var(--ds-success); }
 .pill.is-held { background: var(--ds-surface-tint); color: var(--ds-warning); }
-.btn { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; border-radius: 999px; background: var(--theme-accent); color: var(--theme-accent-ink); font-size: 1rem; font-weight: 800; }
-.btn:disabled { opacity: 0.7; }
+.chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0 1rem; border-radius: 999px; font-size: 1rem; font-weight: 800; }
+.btn.is-main { background: var(--theme-accent); color: var(--theme-accent-ink); }
+.btn.is-main:disabled { opacity: 0.7; }
+.btn.is-quiet { border: 1px solid var(--ds-line-strong); background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 0.9375rem; }
+
+/* Phones and tablets: one panel at a time under the tabs */
+@media (max-width: 1023px) {
+  .panel:not(.is-active) { display: none; }
+  /* Before the script: a tapped tab's panel shows instead of the first one */
+  .hub:has(.panel:target) .panel.is-active:not(:target) { display: none; }
+  .hub .panel:target { display: block; }
+}
+/* Laptops: two columns, every panel showing, no tabs (C) */
+@media (min-width: 1024px) {
+  .hub { display: grid; max-width: 68rem; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  .tabs { display: none; }
+  .panel-h { position: static; width: auto; height: auto; overflow: visible; clip: auto; margin: 1.25rem 0 0.5rem; font-size: 1.0625rem; font-weight: 800; white-space: normal; }
+  .hub-side .panel:first-child { margin-top: 0; }
+  .hub-side .panel:first-child .panel-h { margin-top: 0; }
+}
 </style>

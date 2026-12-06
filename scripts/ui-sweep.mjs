@@ -6,25 +6,34 @@
  *   node scripts/ui-sweep.mjs <email> <password>            # laptop 1280x700
  *   VP=phone node scripts/ui-sweep.mjs <email> <password>   # phone 390x800
  *
+ * For Proof (D86, D89, the verify skill): PAGES=/a,/b sweeps only those pages
+ * (guest pages too), SHOTS=<dir> saves a screenshot of each as it first
+ * appears, and leaving out the email and password sweeps signed out.
+ *
  * Needs a running production build on localhost:3000 with the platform
  * organisation `82brands` and a host `senchi`, and Playwright with Chrome
- * (`npm i -g playwright`; set CHROME to the browser path if not /usr/bin/google-chrome).
+ * (playwright-core, installed with the project; set CHROME to the browser path if not /usr/bin/google-chrome).
  * Add new dashboard pages to the list below.
  */
-import { chromium } from 'playwright'
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright-core'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
-const pages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/access-control', '/admin/82brands/system/migration',
+const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/access-control', '/admin/82brands/system/migration',
   '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/customers', '/admin/senchi/catalogue', '/admin/senchi/files', '/admin/senchi/profile',
   '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/notifications', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/audit-log',
   '/admin/82brands/help', '/admin/82brands/help/payments-console', '/admin/senchi/help/catalogue', '/admin/82brands/whats-new', '/admin/senchi/whats-new']
+const pages = process.env.PAGES ? process.env.PAGES.split(',').map(p => p.trim()).filter(Boolean) : allPages
+const shots = process.env.SHOTS
+if (shots) mkdirSync(shots, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' })
 const vp = process.env.VP === 'phone' ? { width: 390, height: 800 } : { width: 1280, height: 700 }
 const page = await browser.newPage({ viewport: vp })
-await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: H } })
+if (email && password) await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: H } })
 const bad = []
 for (const p of pages) {
   await page.goto(H + p, { waitUntil: 'networkidle' }); await page.waitForTimeout(700)
+  if (shots) await page.screenshot({ path: `${shots}/${process.env.VP === 'phone' ? 'phone' : 'laptop'}${p.replace(/[^a-z0-9]+/gi, '-').replace(/-$/, '') || '-home'}.png` })
   for (const x of [0.25, 0.55, 0.85]) {
     await page.mouse.move(Math.round(vp.width * x), Math.round(vp.height * 0.6))
     for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 600)

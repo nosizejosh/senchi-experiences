@@ -27,7 +27,7 @@ Each person has **one login**. After signing in they see the organisations they 
 | **Platform role** | `sys-admin` or `user` | System → Users (sys-admins only) | `sys-admin`: the System area, all admin data, adding organisations, the payments console |
 | **Role in an organisation** | `owner`, `admin`, `member` | That organisation's Settings → Members | What they can change inside that organisation only |
 
-- **Owner**: everything in the organisation, including deleting it and transferring ownership.
+- **Owner**: everything in the organisation, including transferring ownership. 82Brands, hosts and partners can't be deleted (Settings → Delete organisation answers "This organisation can't be deleted"): ask 82Brands to close it instead (D88).
 - **Admin**: manage members and settings; ask to become a host.
 - **Member**: day-to-day work; no settings changes.
 
