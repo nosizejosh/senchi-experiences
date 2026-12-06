@@ -49,7 +49,7 @@ interface Option {
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null }
 type PlanStop = {
   product: string
   label: string
@@ -237,6 +237,14 @@ const quoteError = ref<string | null>(null)
 const offline = ref(false)
 const OFFLINE_NOTE = 'You\'re offline. Your plan is saved on this phone, and I\'ll price it as soon as you\'re back online.'
 let timer: ReturnType<typeof setTimeout> | undefined
+/** What the quote engine and the booking route are asked for: the same request (D39, D69) */
+function planRequest(): Record<string, unknown> {
+  const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
+  // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
+  body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product)
+  if (hasStay.value) body.nights = nights.value
+  return body
+}
 async function requote() {
   if (!bookable.value || !stops.value.length) {
     quote.value = null
@@ -245,11 +253,7 @@ async function requote() {
   pricing.value = true
   quoteError.value = null
   try {
-    const body: Record<string, unknown> = { theme: slug.value, date: date.value, guests: guests.value }
-    // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
-    body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product)
-    if (hasStay.value) body.nights = nights.value
-    quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body })
+    quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: planRequest() })
   }
   catch (e) {
     const err = e as { data?: { statusMessage?: string, data?: { unavailable?: unknown } }, statusMessage?: string }
@@ -887,6 +891,22 @@ watch(() => [thread.value.length, typing.value, exact.value], () => {
   if (!import.meta.client || !chatting.value || thread.value.length < 2) return
   nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
 })
+/*
+ * Book (#311): the sheet loads only when tapped. Guests see Book once booking opens;
+ * until then a signed-in sys-admin does too, to test on staging (D69).
+ */
+const staff = ref(false)
+onMounted(() => {
+  if (config.bookingOpen) return
+  $fetch<{ user?: { role?: string } } | null>('/api/auth/get-session').then((s) => { staff.value = s?.user?.role === 'sys-admin' }).catch(() => {})
+})
+const canBook = computed(() => (config.bookingOpen || staff.value) && !!quote.value && quote.value.bookable && stops.value.length > 0 && !pricing.value)
+const bookOpen = ref(false)
+const bookTitle = computed(() => own ? (ownName.value ?? ownTitle(own)) : t.value.name)
+const bookWhen = computed(() => `${longDate.value}${hasStay.value ? `, ${nights.value === 1 ? '1 night' : `${nights.value} nights`}` : ''} · ${guests.value === 1 ? '1 person' : `${guests.value} people`}`)
+const bookLines = computed(() => day.value.filter((i): i is StopItem => i.type === 'stop').map(i => ({ time: i.start, label: i.label, partner: infoFor(i.product).partnerName, day: hasStay.value && i.day ? dateAfter(i.day) : null })))
+/** The departure at its laid-out time, where the partner runs more than one (holds, D69) */
+const bookTimes = computed(() => Object.fromEntries(day.value.filter((i): i is StopItem => i.type === 'stop' && (lineFor(i.product)?.startTimes?.length ?? 0) > 1 && lineFor(i.product)!.startTimes!.includes(i.start)).map(i => [i.product, i.start])))
 const tailStops = computed(() => {
   const all = day.value.filter((i): i is StopItem => i.type === 'stop')
   return { shown: all.slice(-3), more: Math.max(all.length - 3, 0) }
@@ -1297,6 +1317,9 @@ useHead({ titleTemplate: null })
       </div>
     </dialog>
 
+    <!-- Book (#311): loaded on tap -->
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" @close="bookOpen = false" />
+
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
       <p class="text-2xl font-extrabold tabular-nums">{{ dragTo }}</p>
@@ -1325,7 +1348,8 @@ useHead({ titleTemplate: null })
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
             <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
-          <NuxtLink v-if="!config.bookingOpen" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
+          <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null ? 'Book' : 'Ask to book' }}</button>
+          <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
