@@ -10,7 +10,8 @@
  *   admin (#28) and this script never overwrites them.
  *
  * - seeds/stock-photos.json gives products with no photos a stock photo for
- *   testing, until its stockUntil date (#193); never replaces real ones.
+ *   testing, until its stockUntil date (#193); never replaces real ones. Its
+ *   themeHeroes do the same for occasion pages' hero photos (#113).
  *
  * - seeds/test-stays.json adds three made-up test lodges with published stays
  *   for testing the Stays door, once each, until the same date (#203), and
@@ -54,8 +55,13 @@ try {
   await client.query('BEGIN')
 
   // Platform content: the repository wins
+  const stockLive = stock && new Date().toISOString().slice(0, 10) < stock.stockUntil
   for (const t of themes) {
-    const { slug, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...content } = t
+    const { slug, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
+    // A stock hero photo for testing (#113), only where the theme names none of its own and only until
+    // stockUntil; content is rewritten from the repository on every seed, so it goes by itself after that
+    const stockHero = stockLive && !own.media?.photo ? stock.themeHeroes?.[slug] : null
+    const content = stockHero ? { ...own, media: { ...(own.media ?? {}), photo: stockHero } } : own
     await client.query(
       `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
@@ -244,7 +250,7 @@ try {
   }
 
   // Stock photos fill only products whose photos were never set (null; [] is none on purpose), and only until stockUntil (#193)
-  if (stock && new Date().toISOString().slice(0, 10) < stock.stockUntil) {
+  if (stockLive) {
     for (const [slug, photos] of Object.entries(stock.photos)) {
       const res = await client.query(
         `UPDATE product SET photos = $1 WHERE organization_id = $2 AND slug = $3 AND photos IS NULL`,

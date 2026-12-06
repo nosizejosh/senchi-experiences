@@ -6,6 +6,7 @@
  * its own page. A small motif by mood: water for escaping and work trips,
  * confetti for celebrating, nothing for events (a funeral, a homecoming); a "Coming soon" card shows its
  * label instead of the motif so the two never collide on narrow cards.
+ * Tapped, it grows into its occasion page's hero (view transition, #113).
  */
 const props = defineProps<{
   slug: string
@@ -20,12 +21,13 @@ const props = defineProps<{
 const mood = computed(() => moodOf(props.slug))
 const style = computed(() => {
   const t = safeTokens(props.tokens)
-  return { background: t.accent, color: t.accentInk }
+  // The same name as the occasion page's hero, so the card grows into the page (#113); quiet occasions just fade
+  return { 'background': t.accent, 'color': t.accentInk, 'view-transition-name': isQuiet(props.slug) ? 'none' : `oc-${props.slug}` }
 })
 </script>
 
 <template>
-  <NuxtLink :to="`/${slug}`" class="postcard" :class="{ 'is-tall': tall }" :style="style" :data-theme="slug">
+  <NuxtLink :to="`/${slug}`" class="postcard m-press" :class="{ 'is-tall': tall }" :style="style" :data-theme="slug">
     <svg v-if="(mood === 'escaping' || mood === 'work') && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
       <circle cx="52" cy="14" r="10" fill="var(--ds-sun)" />
       <path d="M0 30c9 0 9-5 18-5s9 5 18 5 9-5 18-5 9 5 18 5v14H0z" fill="currentColor" opacity=".35" />

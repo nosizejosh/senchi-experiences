@@ -37,7 +37,9 @@ export default defineNuxtConfig({
 
   // Links fetch their page's code when hovered, focused or touched, not as soon as they scroll into view (#239)
   experimental: {
-    defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } }
+    defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } },
+    // Adds the small client plugin behind app.viewTransition (#113)
+    viewTransition: true
   },
 
   hooks: {
@@ -59,6 +61,9 @@ export default defineNuxtConfig({
   serverHandlers: pwaOff ? [{ route: '/sw.js', handler: './server/sw-self-destroy.ts' }] : [],
 
   app: {
+    // Moving between pages (#113, D95): the browser's own page transition where it has one,
+    // timed by the occasion's mood in main.css; skipped when the phone asks for less motion
+    viewTransition: true,
     head: {
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },
