@@ -502,6 +502,16 @@ jobs:
           check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"organizationId\":\"$OID\"}" $H/api/auth/organization/delete; [ "$code" = 404 ]; grep -q 'ORGANIZATION_DELETION_DISABLED' /tmp/body
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from organization where slug in ('82brands', 'senchi', 'smoke-partner')"); echo "organisations left: $n"; [ "$n" = 3 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from organization where slug = 'smoke-partner'"
+          echo "== every back-office page renders for a sys-admin, and account pages signed out (#331, docs/feature-map.md 'loads')"
+          # Proves only that each page renders signed in; the feature map lists what it does as a gap until a check covers it
+          sleep 11  # session checks are rate-limited (D21): one page a second stays under it
+          par=$(curl -s -b /tmp/cj $H/api/host/senchi/partners | jq -r '.partners[0].partnershipId'); [ -n "$par" ]
+          for p in /admin/senchi /admin/senchi/inbox /admin/senchi/customers /admin/senchi/catalogue/partners/$par \
+                   /admin/82brands/settings /admin/82brands/settings/roles /admin/82brands/settings/notifications /admin/82brands/settings/audit-log /admin/82brands/profile \
+                   /admin/82brands/system /admin/82brands/system/users /admin/82brands/system/access-control /admin/82brands/system/db-stats /admin/82brands/system/migration; do
+            check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-mode="backoffice"' /tmp/body; sleep 1
+          done
+          for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
