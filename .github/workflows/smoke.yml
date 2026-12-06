@@ -548,6 +548,9 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
 
+      - name: Session check under a rate limit (#126)
+        run: node scripts/session-limit-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
