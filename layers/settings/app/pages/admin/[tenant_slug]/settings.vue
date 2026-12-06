@@ -46,6 +46,9 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
+        <template #right>
+          <HelpButton />
+        </template>
       </UDashboardNavbar>
 
       <UDashboardToolbar>

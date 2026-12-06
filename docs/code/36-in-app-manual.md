@@ -1,0 +1,62 @@
+# 36 In-app manual and What's new (#332, #333)
+
+Decisions D91 (how it's served), D92 (who reads what) and D93 (What's new). User-facing page: `manual/16-help.md`.
+
+## One source
+
+`docs/manual/*.md` is the only place the manual is written (CLAUDE.md rule 10). Each page starts with frontmatter:
+
+```markdown
+---
+title: Reporting a test, and a failure with evidence
+order: 14
+audience: [tester]
+---
+```
+
+- **title:** shown in the app; quote it when it contains a colon. **order:** position in the list (the file's number by default).
+- **audience:** any of `tester`, `host`, `partner`, `sys-admin`. Sys-admins read every page. **A page with no audience is for sys-admins only**, so a new page never reaches testers by mistake. `tests/unit/manual/manual.test.ts` fails a page without a title, order or known audience, and fails if the staff pages (payments console, platform switches, security, audit log, themes, guest site, guest app, payment terms, Test Lab admin) are open to anyone but sys-admins.
+- The page's `# heading` is dropped in the app (the title shows instead). `##` and `###` headings get GitHub's anchors, so links like `manual/09-catalogue.md#products` in the feature map work in both places.
+- Links between manual pages (`[Payment terms](11-payment-terms.md)`) become in-app links for readers who may open the target, and plain words for everyone else. Links to anything outside `docs/manual` (code docs, decisions, the Paystack guide) become plain words: the app never links into the repository. Web links open in a new tab.
+
+## How it's served (D91)
+
+| Piece | Where |
+| --- | --- |
+| Files bundled into the server at build time (Nitro server assets `manual` and `docsmap`); not in `.output/public` | `layers/manual/nuxt.config.ts` |
+| Frontmatter, Markdown to HTML (`marked`), headings, links, `canRead`, `htmlFor`, `manualFor` | `layers/manual/server/lib/manualDoc.ts` |
+| Pages rendered once per server start; who is reading | `layers/manual/server/utils/manualStore.ts` |
+| `GET /api/manual[?for=<route>]`: the pages the caller may read, with sections for search; `match` is the section for a route | `layers/manual/server/api/manual/index.get.ts` |
+| `GET /api/manual/:slug`: one page; 404 when the caller may not read it (the same as missing) | `layers/manual/server/api/manual/[slug].get.ts` |
+| The view: Nuxt UI's `UPage`, `UPageAside`, `UPageHeader`, `UPageBody`, `UPageLinks`, `UNavigationMenu`, and search in `UCommandPalette` | `layers/manual/app/components/manual/ManualView.vue` |
+| Back office `/admin/<org>/help/<page>`; Test Lab `/lab/help/<page>` (refused to non-testers by `2.lab-page.ts`) | `layers/manual/app/pages/` |
+| The "?" on each back-office page, /lab and the report screen | `layers/shared/app/components/HelpButton.vue` |
+
+No `@nuxt/content`: its query endpoint is public by default and it needs SQLite at build and run time. The pages are trusted (they come from this repository), so the HTML is rendered with `v-html`; never feed it anything a user typed.
+
+## Who reads what (D92)
+
+`manualReaders()`: signed out is 401; `user.role = 'sys-admin'` reads everything; a person with a `tester` row (any status) reads `tester` pages; a member of any host organisation reads `host` pages, of any partner organisation `partner` pages. The check fails closed (503). The reader's set is the union of everything they are, not the organisation on screen.
+
+## The "?" button
+
+`HelpButton` takes the matched route's path (`/admin/:tenant_slug()/catalogue`), turns it into the feature map's form (`routePattern()` → `/admin/[tenant_slug]/catalogue`) and opens `…/help?for=<route>`. The server finds the first feature-map row naming that route whose manual page the reader may open (`manualFor()`), and the view goes to that page and section; with no match it shows the manual's home. So a page's help section is set in one place: its row's Manual column in `docs/feature-map.md`.
+
+Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboardNavbar` (`<HelpButton lab />` under /lab). Guest pages never use it (D52).
+
+## What's new (D93)
+
+`docs/releases.md` is read the same way (server asset `docs`) by `parseReleases()` (`layers/manual/server/lib/releases.ts`) and served by `GET /api/whats-new`, filtered with the manual's readers. Pages: `/admin/<org>/whats-new` and `/lab/whats-new` (`ManualWhatsNewView`, Nuxt UI's `UChangelogVersions` and `UChangelogVersion`). No GitHub API: it works when the repository goes private (D73) and needs no token.
+
+- `## Unreleased` is what's on the test site (`develop`); `## X.Y.Z — 29 Nov 2026 — Title` a release (the date shows day-month-year).
+- A group starts with a bold label alone on a line; `<!-- for: tester, host, partner -->` (or `everyone`) on that line names its readers. **Without it, only sys-admins see the group**, so platform notes never reach hosts by mistake. The comment doesn't show on GitHub or in the release notes `release.yml` publishes.
+- `**Retest**` lists the test-plan sections to run again, one line per plan, linking its Claude Doc. Testers and sys-admins always see it, first, as "Test again".
+- A release with nothing for the reader is left out. Links into the repository become plain words, as in the manual.
+
+`tests/unit/manual/releases.test.ts` reads the real file: a host never sees Platform or Retest, a tester gets Retest with its link, every Retest line links its plan.
+
+## Checks
+
+- Unit: `tests/unit/manual/manual.test.ts` (frontmatter, staff pages, links, anchors, the "?" lookup, no Nuxt Content, /lab pages use only the link).
+- Smoke: "What's new: signed out gets nothing…" (401, nothing for a user with no role, the sys-admin sees 0.1.0 drawn on the server) and the host owner's What's new without Platform or Retest.
+- Smoke: "the manual: signed out gets nothing…" (401 signed out, nothing for a user with no role, 404 for staff pages, sys-admin reads them) and "the manual for a host owner"; `scripts/test-lab-check.mjs` checks a tester gets their pages and never a staff page, and `/lab/help` is 404 for non-testers.

@@ -137,7 +137,11 @@ const canSend = computed(() => !!form.result && fitting.value.length > 0 && !!fo
 
 <template>
   <div v-if="found" class="mx-auto max-w-xl p-4 sm:p-6 space-y-5">
-    <UButton to="/lab" variant="ghost" icon="i-lucide-arrow-left" label="My rounds" class="-ml-2" />
+    <div class="flex items-center justify-between">
+      <UButton to="/lab" variant="ghost" icon="i-lucide-arrow-left" label="My rounds" class="-ml-2" />
+      <!-- How to report, with evidence (#332) -->
+      <HelpButton lab />
+    </div>
     <div>
       <p class="text-sm text-muted">{{ found.round.name }} · Section {{ found.a.section }}</p>
       <h1 class="text-xl font-semibold text-highlighted"><span class="font-mono">{{ found.c.number }}</span> {{ found.c.title }}</h1>

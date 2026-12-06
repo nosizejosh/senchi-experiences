@@ -217,6 +217,7 @@ const pagination = ref({
 
         <template #right>
           <CustomersAddModal />
+          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>

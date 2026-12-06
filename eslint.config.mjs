@@ -4,7 +4,7 @@
 import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 import * as nuxtLayers from 'eslint-plugin-nuxt-layers'
 
-const layers = ['auth', 'booking', 'catalogue', 'customers', 'dashboard', 'files', 'inbox', 'payments', 'settings', 'shared', 'shell', 'system-maintenance', 'testlab', 'themes']
+const layers = ['auth', 'booking', 'catalogue', 'customers', 'dashboard', 'files', 'inbox', 'manual', 'payments', 'settings', 'shared', 'shell', 'system-maintenance', 'testlab', 'themes']
 const inLayers = (dir) => ['app/' + dir, ...layers.map(l => `layers/${l}/app/${dir}`)]
 
 export default createConfigForNuxt({

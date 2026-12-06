@@ -1,3 +1,9 @@
+---
+title: "Payment terms: deposits, balances and how to change them"
+order: 11
+audience: [sys-admin]
+---
+
 # Payment terms: deposits, balances and how to change them
 
 Who this is for: 82Brands staff and anyone changing what guests pay when. The rule is decision D57 in `docs/decisions.md`, confirmed by Josh on 4 December 2026.
