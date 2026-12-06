@@ -33,33 +33,6 @@ export const PAYABLE = new Set(['awaiting_payment', 'confirmed', 'balance_due'])
 /** Statuses the page keeps checking: money or a partner may still move it */
 export const WATCHED = new Set(['awaiting_payment', 'awaiting_partner'])
 
-export interface RefundTierIn { minDaysBefore: number, refundPercent: number }
-
-/**
- * The refund tiers in one line: "Cancel 14 or more days before for a full
- * refund, 7 to 13 days before for half, and no refund within 7 days."
- */
-export function termsLine(tiers: RefundTierIn[] | null | undefined): string | null {
-  const t = [...(tiers ?? [])].sort((a, b) => b.minDaysBefore - a.minDaysBefore)
-  if (!t.length) return null
-  const share = (p: number) => p >= 100 ? 'a full refund' : p === 50 ? 'half' : `${p}% back`
-  const parts: string[] = []
-  t.forEach((x, i) => {
-    const upper = i > 0 ? t[i - 1]!.minDaysBefore - 1 : null
-    if (x.refundPercent <= 0) {
-      parts.push(upper != null ? `no refund within ${upper + 1} days` : 'no refund')
-      return
-    }
-    const when = upper == null
-      ? (x.minDaysBefore > 0 ? `${x.minDaysBefore} or more days before` : 'any time before')
-      : x.minDaysBefore === upper ? `${x.minDaysBefore} days before` : `${x.minDaysBefore} to ${upper} days before`
-    parts.push(`${when} for ${share(x.refundPercent)}`)
-  })
-  const [first, ...rest] = parts
-  const lead = first!.startsWith('no refund') ? `${first!.charAt(0).toUpperCase()}${first!.slice(1)}` : `Cancel ${first}`
-  return `${lead}${rest.length ? `${rest.length > 1 ? `, ${rest.slice(0, -1).join(', ')}` : ''}, and ${rest.at(-1)}` : ''}.`
-}
-
 /** The contact check before submitting: a name and a phone or an email that the server will take */
 export function contactProblem(c: { name: string, phone: string, email: string }): string | null {
   if (!c.name.trim()) return 'Tell me your name.'
