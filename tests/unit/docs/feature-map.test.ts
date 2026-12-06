@@ -73,7 +73,7 @@ describe('feature map (#331, D90)', () => {
         const path = join('docs', file)
         if (!existsSync(join(root, path))) { bad.push(`${r.id}: ${file}`); continue }
         if (anchor) {
-          const slugs = read(path).split('\n').filter(l => /^#{1,6} /.test(l)).map(l => headingSlug(l.replace(/^#+ /, '')))
+          const slugs = read(path).split('\n').filter(l => /^#{1,6} /.test(l)).map(l => headingSlug(l.replace(/^#+ /, '').replace(/<!--[\s\S]*?-->/g, '')))
           if (!slugs.includes(anchor)) bad.push(`${r.id}: ${file}#${anchor}`)
         }
       }
