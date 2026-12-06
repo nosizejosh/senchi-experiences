@@ -11,6 +11,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `releases.md` | Everyone | What each tagged release contains (D28) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
+| `test-plans/` | 82Brands staff, Claude | Each test plan's tests as CSV for the Test Lab (D64) |
 | `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
 
 ## The manual
