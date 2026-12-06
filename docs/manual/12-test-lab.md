@@ -1,13 +1,13 @@
 # Test Lab: paid testers and test plans
 
-Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#280 to #282).
+Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#281, #282).
 
 ## How testing works
 
 1. **A pull request adds or changes tests.** It updates the plan's Claude Doc ("Senchi test plan: <area>") and its CSV in `docs/test-plans/`, and lists the plan's new and changed sections in its description.
 2. **After merging, a sys-admin loads the CSV** into System → Test Lab → Test plans (below). One CSV per plan, the same for every tester.
 3. **A round is made from a release or pull request** *(coming, #282)*: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
-4. **Testers report each test on their phone** at /lab *(coming, #280)*: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
+4. **Testers report each test on their phone** at /lab: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
 5. **A sys-admin reviews each report** *(coming, #281)*: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
 6. **Pay on the 1st** *(coming, #282)*: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
 
@@ -26,7 +26,22 @@ Sys-admins can't be testers: they review the reports.
 
 ## What a tester sees
 
-Signing in takes them to **/lab**. First it asks them to turn on two-step sign-in. Then they list the phones and laptops they test on (kind, model, operating system, browsers) and their mobile money name, number and network. Only they and 82Brands see the MoMo details.
+Signing in takes them to **/lab**. First it asks them to turn on two-step sign-in. Then three tabs:
+
+- **Rounds:** each open round with its due date, and their assignments: a section of a plan on one phone, browser and network (for example "Section A · Tecno or Infinix · Chrome · 3G or patchy"), its tests, and each test's status (waiting for review, accepted, rejected: redo it). The plan's name links to the Claude Doc with the steps.
+- **My pay:** for any month, verified time, pay for time, bonus and total, and every report reviewed that month with the reason given.
+- **My details:** the phones and laptops they test on (kind, model, operating system, browsers) and their mobile money name, number and network. Only they and 82Brands see the MoMo details. Rounds can only use a phone and browser listed here.
+
+### Reporting a test
+
+Tap a test. The page shows which phone, browser and network the test is for, and links to the steps.
+
+1. **What happened:** Pass, Fail or Blocked. A fail or a block needs the steps that went wrong, written so someone else can follow them. Notes are optional. Minutes spent starts at the expected time.
+2. **Where you tested:** the phone (only those that fit), browser and network; the town (never an exact location); download speed from a speed test such as fast.com (upload and latency optional). The build fills itself in.
+3. **Screenshots:** up to 5, of test data only. The phone shrinks them before sending. Or a link to a screen recording.
+4. **Send report.** The town and speed are remembered for the next test. If the network drops, the unfinished report stays on the phone; send it again when it's back.
+
+A report waiting for review or rejected can be changed and sent again; an accepted one can't. A report sent from a different phone, browser or network than the assignment asks for is refused. Closed rounds take no reports.
 
 ## Load a plan's tests (sys-admins)
 

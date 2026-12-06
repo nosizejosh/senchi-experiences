@@ -1,18 +1,19 @@
 # 33 Test Lab: paid remote testers
 
-Decision D64. Built in #279 (testers and plans); rounds and the report form (#280), review and GitHub issues (#281), coverage and pay (#282) follow. User guide: `manual/12-test-lab.md`.
+Decision D64. Built in #279 (testers and plans) and #280 (rounds, the report form, screenshots, the tester's pay); review and GitHub issues (#281) and rounds, coverage and pay settings (#282) follow. User guide: `manual/12-test-lab.md`.
 
 ## Where things are
 
 | Part | File |
 | --- | --- |
 | Layer | `layers/testlab` (in `nuxt.config.ts` before `auth`) |
-| Tables | `server/database/schema/testlab.ts`: `tester`, `test_plan`, `test_case` (migration 0021) |
+| Tables | `server/database/schema/testlab.ts`: `tester`, `test_plan`, `test_case` (migration 0021); `test_round`, `test_assignment`, `test_report`, `test_evidence` (0022) |
+| Matrix and pay | `layers/testlab/shared/utils/labMatrix.ts` (the five cells, which tests each needs, whether a report fits); `labPay.ts` (rates, verified-minute cap, monthly pay); unit tests in `tests/unit/testlab/lab-rules.test.ts` |
 | Guards | `requireLabAdmin()` (sys-admin), `requireTester()` (tester row; active and two-step sign-in unless told otherwise), `findTester()` |
 | Plan CSV | `layers/testlab/shared/utils/testPlanCsv.ts`, used by the route and the page's preview; each plan's file in `docs/test-plans/` |
 | Admin API | `GET/POST /api/admin/lab/testers`, `PATCH /api/admin/lab/testers/:id`, `GET/POST /api/admin/lab/plans`, `GET /api/admin/lab/plans/:id` |
-| Tester API | `GET /api/lab/me` (answers before two-step sign-in and when paused; MoMo details only with two-step sign-in), `PATCH /api/lab/me` (devices and MoMo; active and two-step sign-in) |
-| Pages | System → Test Lab (`/admin/<platform>/system/test-lab`); `/lab` for testers |
+| Tester API | `GET /api/lab/me` (answers before two-step sign-in and when paused; MoMo details only with two-step sign-in), `PATCH /api/lab/me` (devices and MoMo; active and two-step sign-in); `GET /api/lab/rounds`, `POST /api/lab/reports`, `GET /api/lab/reports/:id`, `POST /api/lab/evidence`, `GET /api/lab/evidence/:id`, `GET /api/lab/pay?month=` |
+| Pages | System → Test Lab (`/admin/<platform>/system/test-lab`); `/lab` (Rounds, My pay, My details) and `/lab/report/:assignment/:case` for testers |
 | Checks | `scripts/test-lab-check.mjs` in the smoke test; `tests/unit/testlab/plan-csv.test.ts`; RLS in `tests/unit/schema/rls-coverage.test.ts` |
 
 ## Rules
@@ -20,5 +21,9 @@ Decision D64. Built in #279 (testers and plans); rounds and the report form (#28
 - **Platform tables.** No `organization_id`; RLS on, no policy, revoked from `anon` and `authenticated`. Only server routes read them. `tester` is not in `ADMIN_READABLE_TABLES`.
 - **Who gets in.** `/lab` is refused on the server (`server/middleware/2.lab-page.ts`): signed out → sign-in, not a tester → 404, check fails → 503. `/api/lab/*` answers 404 to non-testers, 403 when paused or without two-step sign-in. Admin routes are 401 signed out, 403 for everyone but sys-admins.
 - **Adding a tester.** A new email gets an account with a random password and a verified address; the tester sets a password through "Forgot password", which proves the address. An existing account is linked. Sys-admins can't be testers (they review). A tester with no organisation lands on `/lab` from `/admin`.
+- **Assignments and cells.** An assignment is one tester, one plan section and one cell of the matrix. Phone cells take the section's `guest` tests, the laptop cell its `backoffice` tests; `sysadmin` tests are never assigned. A report must be sent from a phone, browser and network that fit the cell (400 otherwise), so coverage means what it says.
+- **Reports.** One per test per assignment. Pending or rejected reports can be changed and go back to review; accepted ones are locked. A failed or blocked test needs steps. Closed rounds take no reports.
+- **Screenshots (D65).** Shrunk on the phone, at most 700 KB and 5 per report, 60 uploads an hour; JPEG, PNG or WebP. Stored in `test_evidence`, served to their tester and sys-admins only. Each upload deletes unattached ones older than 2 days and those of reports reviewed more than 60 days ago.
+- **Pay.** Counted from accepted reports by the month they were reviewed (`monthPay()`): verified minutes × the hourly rate, plus the bonus per new issue up to its cap. Rates are in `platform_setting` `testlab.pay`, defaults in `labPay.ts`.
 - **Plans.** Tests are matched by number; a test dropped from a later load is retired, never deleted, so reports keep it. Any wrong line refuses the whole load.
 - **Personal data.** MoMo numbers are stored as `0XXXXXXXXX`, shown to the tester and sys-admins only, never logged; audit entries name fields, never values or emails.
