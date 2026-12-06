@@ -1,8 +1,7 @@
 /**
  * Reads docs/feature-map.md (#331, D90): one row per thing a person can do,
  * with its routes, manual pages, checks and test-plan sections, and the Gaps
- * list. Used by the coverage test, and by the in-app manual to find
- * the section for the page on screen (#332).
+ * list. Used by the coverage test and the in-app manual's server (#332).
  */
 
 export interface FeatureCheck {
@@ -66,16 +65,3 @@ export function parseFeatureMap(md: string) {
 }
 
 
-/**
- * A page's route as the feature map writes it, from the router's record path,
- * for the "?" button (#332): `/admin/:tenant_slug()/catalogue/products/:id()`
- * → `/admin/[tenant_slug]/catalogue/products/[id]`; `/lab/help/:slug?` →
- * `/lab/help/[[slug]]`.
- */
-export function routePattern(recordPath: string) {
-  return recordPath
-    .replace(/:(\w+)\(\.\*\)\*/g, '[...$1]')
-    .replace(/:(\w+)(?:\([^)]*\))?\?/g, '[[$1]]')
-    .replace(/:(\w+)(?:\([^)]*\))?/g, '[$1]')
-    .replace(/(.)\/$/, '$1')
-}

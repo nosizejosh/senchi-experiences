@@ -5,7 +5,8 @@
  * none the reader may open. Back office pages and the Test Lab only; guest
  * pages never use Nuxt UI (D52).
  */
-import { routePattern } from '../../shared/utils/featureMap'
+// Its own small file, so /lab and the back office don't load the feature map's parser
+import { routePattern } from '../../shared/utils/routePattern'
 
 const props = defineProps<{ lab?: boolean }>()
 const route = useRoute()
