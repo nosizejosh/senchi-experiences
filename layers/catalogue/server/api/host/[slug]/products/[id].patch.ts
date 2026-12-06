@@ -42,6 +42,8 @@ const body = z.object({
   termsOnFile: z.boolean().optional(),
   licenceOnFile: z.boolean().optional(),
   tested: z.boolean().optional(),
+  /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
+  partnerCancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(90), partnerKeepsPercent: z.number().int().min(0).max(100) })).min(1).max(6).nullable().optional(),
   status: z.enum(['draft', 'published', 'unpublished']).optional()
 })
 
@@ -55,6 +57,12 @@ export default defineEventHandler(async (event) => {
     const checked = cleanPhotos(photos)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
     Object.assign(input, { photos: checked.photos })
+  }
+  if (input.partnerCancellation) {
+    const steps = [...input.partnerCancellation].sort((a, b) => b.minDaysBefore - a.minDaysBefore)
+    if (new Set(steps.map(s => s.minDaysBefore)).size !== steps.length) throw createError({ statusCode: 400, statusMessage: 'Each step of the cancellation terms needs its own number of days' })
+    if (steps.at(-1)!.minDaysBefore !== 0) throw createError({ statusCode: 400, statusMessage: 'The cancellation terms need a step for 0 days (the last days before the trip)' })
+    input.partnerCancellation = steps
   }
   const db = getAdminDB()
 
@@ -83,7 +91,7 @@ export default defineEventHandler(async (event) => {
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
-    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status
+    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
   }).where(eq(product.id, p.id))
 
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'

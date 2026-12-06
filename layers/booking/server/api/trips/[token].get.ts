@@ -1,0 +1,65 @@
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import { booking, bookingLine, product, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { layoutDay, type LayoutStop, type StopKind } from '../../../../catalogue/shared/utils/dayLayout'
+import { TRIP_STATUSES, tripStops } from '../../../shared/utils/tripCard'
+import { checkTripToken, tripCode } from '../../utils/tripLink'
+
+/**
+ * GET /api/trips/:token — public with the trip card's own token (#287, D66).
+ * What the group needs and nothing private: the occasion, the date, the
+ * day's stops at their times (each partner's departure where the booking
+ * picked one, else the planner's layout), the meeting point of each stop,
+ * and the cover. No names, contact details, amounts, payment state or
+ * group size. A wrong code or token, a booking that isn't booked (or no
+ * longer is), and a trip more than 60 days past all answer 404.
+ */
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`trip-card:${clientIp(event)}`, 120, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  }
+  const token = String(getRouterParam(event, 'token') ?? '')
+  const notFound = () => createError({ statusCode: 404, statusMessage: 'Trip not found' })
+  const code = tripCode(token)
+  if (!code) throw notFound()
+  const db = getAdminDB()
+  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights }).from(booking).where(eq(booking.code, code)).limit(1)
+  if (!b || !checkTripToken(token, b.id) || !TRIP_STATUSES.has(b.status)) throw notFound()
+  if (Date.parse(`${b.onDate}T23:59:59Z`) + 60 * 86_400_000 < Date.now()) throw notFound()
+
+  const lines = await db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, status: bookingLine.status })
+    .from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))
+  const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
+  const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
+  const products = ids.length
+    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, photos: product.photos }).from(product).where(and(inArray(product.id, ids), eq(product.status, 'published')))
+    : []
+  const byId = new Map(products.map(p => [p.id, p]))
+  const [t] = await db.select({ name: theme.name, content: theme.content, tokens: theme.tokens }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
+
+  const layout: LayoutStop[] = kept.map(l => ({
+    product: l.slug,
+    label: l.label,
+    kind: (byId.get(l.productId ?? '')?.kind ?? null) as StopKind | null,
+    durationMinutes: byId.get(l.productId ?? '')?.durationMinutes ?? null,
+    ...(l.startTime ? { at: l.startTime.slice(0, 5) } : {}),
+    day: l.day
+  }))
+  const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+  const content = (t?.content ?? {}) as { tagline?: string, share?: { title?: string, invite?: string, cover?: string } }
+  const firstPhoto = kept.map(l => byId.get(l.productId ?? '')?.photos?.[0]).find(Boolean) ?? null
+
+  setHeader(event, 'cache-control', 'private, max-age=60')
+  return {
+    theme: b.themeSlug,
+    occasion: t?.name ?? 'Your trip',
+    tokens: t?.tokens ? safeTokens(t.tokens) : null,
+    title: content.share?.title ?? null,
+    invite: content.share?.invite ?? content.tagline ?? null,
+    cover: content.share?.cover ? { src: content.share.cover, alt: t?.name ?? '' } : firstPhoto ? { src: firstPhoto.src, alt: firstPhoto.alt } : null,
+    date: b.onDate,
+    nights: b.nights,
+    stops
+  }
+})
