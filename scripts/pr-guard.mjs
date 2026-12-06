@@ -14,6 +14,8 @@
  *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
  *   that touches a door is labelled `one-way-door` for Josh's review, and when
  *   ready it names the door and where its proof is.
+ *   Fresh review (D89, #330): a ready feature or one-way-door pull request
+ *   reports its fresh review in Proof.
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
  * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
@@ -196,12 +198,28 @@ export function checkDoors ({ body, draft, doors }) {
   return []
 }
 
+/** A ticked "Feature" box in the Type section */
+export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
+
+/** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
+export function checkFreshReview ({ body, files, draft, doors }) {
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+  const text = section(body, 'Proof')
+  if (text == null) return []
+  const review = fields(text, ['Fresh review']).labels['Fresh review']
+  if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+  }
+  return []
+}
+
 export function checkPullRequest (pr) {
   return [
     ...checkBase(pr),
     ...checkTestPlanSections(pr),
     ...checkProof(pr),
     ...checkDoors(pr),
+    ...checkFreshReview(pr),
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
   ]
 }

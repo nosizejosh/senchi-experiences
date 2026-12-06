@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkDecisions, checkDoors, doorsOpened, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -158,5 +158,28 @@ describe('one-way doors (D88, #329)', () => {
     expect(checkDoors({ body: template.replace(/(## One-way door\n\n<!--[\s\S]*?-->)/, '$1\nMoney moving: refunds. Proof: payment-check.mjs, 40 ok'), files: code, draft: false, doors })).toEqual([])
     expect(checkDoors({ body: template, files: code, draft: true, doors })).toEqual([])
     expect(checkDoors({ body: template, files: code, draft: false, doors: [] })).toEqual([])
+  })
+})
+
+describe('fresh review before ready (D89, #330)', () => {
+  const feature = filled.replace('- [ ] Feature', '- [x] Feature')
+  const reviewed = (body: string) => body.replace('- Fresh review:', '- Fresh review: 3 findings, 2 fixed, 1 answered below')
+
+  it('reads the ticked Type box', () => {
+    expect(isFeature(feature)).toBe(true)
+    expect(isFeature(filled)).toBe(false)
+  })
+
+  it('fails a ready feature or one-way-door pull request without its fresh review', () => {
+    expect(checkFreshReview({ body: feature, files: code, draft: false })).toEqual([expect.stringMatching(/"Fresh review" is missing.*feature/)])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: ['Money moving'] })).toEqual([expect.stringMatching(/one-way-door/)])
+    expect(checkFreshReview({ body: feature.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false })).toHaveLength(1)
+  })
+
+  it('passes a reported review, and skips chores, drafts and docs-only', () => {
+    expect(checkFreshReview({ body: reviewed(feature), files: code, draft: false })).toEqual([])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [] })).toEqual([])
+    expect(checkFreshReview({ body: feature, files: code, draft: true })).toEqual([])
+    expect(checkFreshReview({ body: feature, files: ['docs/x.md'], draft: false })).toEqual([])
   })
 })

@@ -32,3 +32,4 @@
 - Red first: <!-- a fix that adds a check: revert the fix, run the check, paste its failing line, restore. Or "no new check" -->
 - Screenshots: <!-- UI: phone and laptop (attach here, or "sent in chat"). Or "no UI change" -->
 - Test plan on the production build: <!-- the plan and sections you ran, with the pass count. Or "none" -->
+- Fresh review: <!-- feature or one-way-door: what the fresh review found and what you did (D89, .claude/skills/fresh-review). Or "chore" -->
