@@ -10,6 +10,22 @@ const year = new Date().getFullYear()
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 
+// Data and motion (#113): the guest's choices for this phone, on <html> from the first paint
+const prefs = useGuestPrefs()
+useHead(() => {
+  const attrs: Record<string, string> = {}
+  if (prefs.light.value) attrs['data-light'] = ''
+  if (prefs.less.value) attrs['data-less-motion'] = ''
+  return { htmlAttrs: attrs }
+})
+onMounted(() => prefs.readPhone())
+const settingsOpen = ref(false)
+const settingsWanted = ref(false)
+function openSettings() {
+  settingsWanted.value = true
+  settingsOpen.value = true
+}
+
 // The save sheet loads the first time a heart asks for it, and the toast once the page is idle
 // (or sooner if a toast comes first), not straight after every page load (#259): each was a chunk
 // fetched and drawn as the page became interactive, inside Lighthouse's window. The toast's
@@ -45,6 +61,7 @@ onNuxtReady(() => { toastWanted.value = true })
     </header>
     <!-- Save to a list (#229): one sheet for every heart -->
     <ClientOnly><LazySaveListSheet v-if="sheetWanted" /></ClientOnly>
+    <ClientOnly><LazyDataMotionSheet v-if="settingsWanted" v-model:open="settingsOpen" /></ClientOnly>
     <!-- Saved, Undo and the like (#243): the guest pages' own toast, not Nuxt UI's -->
     <ClientOnly><LazyGuestToaster v-if="toastWanted" /></ClientOnly>
 
@@ -58,11 +75,13 @@ onNuxtReady(() => { toastWanted.value = true })
           © {{ year }} 82Brands, Accra. Trips at Senchi and the Volta, run by licensed local partners.
           <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
-        <nav class="flex gap-4">
+        <nav class="flex flex-wrap gap-x-4 gap-y-2">
           <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
           <LazyInstallApp hydrate-on-idle />
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
+          <!-- Light on data, Less motion, Buzz (#113): the sheet loads when asked for -->
+          <button type="button" class="hover:text-theme-ink" aria-haspopup="dialog" @click="openSettings">Data and motion</button>
           <NuxtLink to="/admin" class="hover:text-theme-ink" rel="nofollow">Staff sign in</NuxtLink>
         </nav>
       </div>
