@@ -13,6 +13,7 @@ These notes are also the app's **What's new** (`/admin/<organisation>/whats-new`
 
 **Retest**
 - [Senchi test plan: Help and What's new](https://claude.ai/artifact/8HUhUgTsDW3aQ8kr497dCS): new 0, A, B, C, D, E
+- [Senchi test plan: booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU): new J
 
 **Help and What's new** <!-- for: everyone -->
 - **Help** in the back office and the Test Lab: the manual pages for what you do, with search and "On this page". Press **?** at the top of a page to open its section (#332).
@@ -20,6 +21,10 @@ These notes are also the app's **What's new** (`/admin/<organisation>/whats-new`
 
 **For testers** <!-- for: tester -->
 - Your own pages in Help: running a test round, reporting a failure with evidence, and your pay (#332).
+
+**Bookings**
+- Cancel a booking for a guest (System → Payments, card 6): preview the refund, then cancel. The guest's terms apply stop by stop, with each stop's own terms where it has them, and the refund comes back from the newest payment first. A full refund is there for when a partner or the weather stops the day (#323, D84).
+- Each booking keeps the cancellation terms its stops had when it was made; later changes to a product don't touch it (#323).
 
 **Platform**
 - The feature map (`docs/feature-map.md`) names every feature by ID with its route, manual section, checks and test-plan sections; a unit test keeps it whole, and its Gaps list says what no check proves yet (#331, D90).
