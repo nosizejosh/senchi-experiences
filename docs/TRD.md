@@ -308,11 +308,12 @@ Built in #279 to #282. Test Lab is platform work, not tenant work: its tables ha
 | `test_plan` | Name, Claude Doc link |
 | `test_case` | Plan, section (A, B, …), number (A1, …), title, standard minutes, access needed (guest, back office, sys-admin) |
 | `test_round` | Name, build or pull request, kind (full, regression, spot), dates |
-| `test_assignment` | Round, tester, sections |
-| `test_report` | Round, case, tester, device, model, OS, browser, network, speed, town, build, result, notes, steps, minutes, evidence ids or link, review (accepted or rejected, reason, verified minutes, reviewer), GitHub issue number |
+| `test_assignment` | Round, tester, plan, one section, one cell of the device and network matrix |
+| `test_report` | Assignment, case, tester, device, model, OS, browser, network, speed, town, build, result, notes, steps, minutes, evidence ids or link, review (pending, accepted or rejected, reason, verified minutes, reviewer), GitHub issue number and whether it opened it |
+| `test_evidence` | A screenshot: tester, report, type, bytes (D65) |
 
 - **Access:** `requireTester()` (an active `tester` row and two-step sign-in on) for `/api/lab/*` and `/lab`; `requireSysAdmin()` for `/api/admin/lab/*` and System → Test Lab. A tester reads only their own reports, assignments and pay. Signed-in testers with no organisation land on `/lab`.
-- **Evidence:** uploads go to private storage under `test-lab/<report>/`, served through a route that checks the tester or a sys-admin; recording links must be https.
+- **Evidence (D65):** screenshots shrunk on the phone (1,280 px, 700 KB at most) in `test_evidence` in Postgres, served by `GET /api/lab/evidence/:id` to the tester who sent them and sys-admins only, deleted 60 days after review; recording links must be https.
 - **GitHub:** accepting a failure calls GitHub's REST API with `NUXT_GITHUB_ISSUES_TOKEN` (fine-grained, this repository only, Issues read and write) and `NUXT_GITHUB_REPO`; labels `bug` and `tester-report`. The token never reaches the browser.
 - **Pay:** rates, caps and the bonus are configuration in System → Test Lab, stored in pesewas; the payout list is computed from accepted reports, never typed.
 - **Build stamp:** `GET /api/health` returns `version` and `commit` (#278), which the report form reads.
