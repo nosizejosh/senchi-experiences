@@ -68,6 +68,15 @@ Open `https://senchi-experiences-production.up.railway.app/api/health` in the br
 
 ---
 
+## 6. Book and pay a test day (slice 3)
+
+The full guest path with real holds (D68 to D71). Step-by-step tests: Senchi test plan: booking and payment, sections A to E.
+
+1. Card 6: occasion **A stay by the Volta**, a date a month out, guests 2, stops `senchi-f3` → **Book**. Status `awaiting_payment`, held for 15 minutes.
+2. **Pay GH₵211.20** → pay on Paystack with a test card → back on this page the status turns `confirmed` within a few seconds, with payment `SNCH-…-1` `success`.
+3. Card 5 shows the `charge.success` notice, Handled `processed`, "already applied" (the page's own check got there first) or "booking confirmed".
+4. **Pay GH₵492.80** (the balance) → `paid`.
+
 ## Record the result
 
 Note pass or fail for each step, with the references, in the pull request or chat that asked for the test. These steps run again in slice 3 against the real booking checkout, and with live keys in slice 5 (a real GH₵1 payment and refund).
