@@ -35,6 +35,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G19 | Open their booking from its signed link and pay what's due | `/booking/[code]` | — | smoke: the guest's booking page<br>scripts/payment-check.mjs<br>tests/unit/booking/payments.test.ts | Guest booking B; Booking C |
 | G20 | Share a trip card with their group | `/t/[token]` | — | smoke: the trip card<br>tests/unit/booking/trip-card.test.ts | Guest booking F |
 | G21 | Read the privacy notice | `/privacy` | — | smoke: guest pages are public and server-rendered<br>scripts/axe-check.mjs | — |
+| G23 | Read the booking terms (a draft until the lawyer's text, #107) | `/terms` | — | scripts/axe-check.mjs | — |
 | G22 | Agents and partner sites read occasions, experiences, partners, availability and the API description | `GET /api/v1/themes`<br>`GET /api/v1/themes/[slug]`<br>`GET /api/v1/experiences`<br>`GET /api/v1/experiences/[slug]`<br>`GET /api/v1/partners`<br>`GET /api/v1/partners/[slug]`<br>`GET /api/v1/availability`<br>`GET /api/v1/openapi.json` | — | smoke: public API v1<br>tests/unit/catalogue/api-v1.test.ts | Planner AA |
 
 ## Anyone with an account (A)
