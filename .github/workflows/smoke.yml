@@ -289,8 +289,14 @@ jobs:
           check $H/plan/no-such-theme/ideas; [ "$code" = 404 ]
 
           echo "== build your own: /plan?mood= opens an empty day in the mood's first bookable occasion, server-rendered (#111, D67)"
-          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating" ]
-          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating&chat=1" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day&chat=1" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=escaping&said=Kojo%27s%2030th"); echo "with said -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=escaping&chat=1&said=Kojo%27s%2030th" ]
+
+          echo "== the chat start is server-rendered: the first question and its tiles (#111)"
+          check "$H/plan/lake-day-out?chat=1"; [ "$code" = 200 ]; grep -q 'plan your lake day-out. Which day?' /tmp/body; grep -q 'This Saturday' /tmp/body; grep -q 'Show me my day' /tmp/body
+          check "$H/plan/anniversary-or-birthday?own=celebrating&chat=1&said=Kojo%27s%2030th"; [ "$code" = 200 ]; grep -q 'What are we celebrating?' /tmp/body; grep -q 'Which day?' /tmp/body
+          check $H/lake-day-out; grep -q '/plan/lake-day-out?chat=1' /tmp/body
           check "$H/plan/anniversary-or-birthday?own=celebrating"; [ "$code" = 200 ]; grep -q 'Build your own' /tmp/body; grep -q 'A celebration' /tmp/body; grep -q 'Add by kind' /tmp/body; grep -q '/plan/anniversary-or-birthday/ideas?own=celebrating' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           echo "== make it yours ends every row of occasions on the home page (#111)"
           check $H/; for m in work events escaping celebrating; do grep -q "/plan?mood=$m" /tmp/body; done; grep -q 'Make it yours' /tmp/body
