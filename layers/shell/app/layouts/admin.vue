@@ -125,10 +125,13 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   to: 'https://github.com/nuxt-ui-templates/dashboard',
   target: '_blank'
 }, {
-  label: 'Help & Support',
-  icon: 'i-lucide-info',
-  to: 'https://github.com/nuxt-ui-templates/dashboard',
-  target: '_blank'
+  // The in-app manual (#332)
+  label: 'Help',
+  icon: 'i-lucide-circle-help',
+  to: `/admin/${tenantSlug.value}/help`,
+  onSelect: () => {
+    open.value = false
+  }
 }]])
 
 const groups = computed(() => [{

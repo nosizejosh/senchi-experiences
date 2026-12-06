@@ -52,6 +52,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A9 | Change their name, photo, email and password; delete their account | `/admin/[tenant_slug]/settings` | — | loads | — |
 | A10 | Sign out | `/logout` | — | loads | — |
 | A11 | See that a page isn't theirs to open | `/403` | — | loads | — |
+| A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 
 ## Hosts (H): owners, admins and members of a host organisation
 
@@ -75,11 +76,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| T1 | Turn on two-step sign-in before the Test Lab opens | `/lab` | [12 What a tester sees](manual/12-test-lab.md#what-a-tester-sees) | scripts/test-lab-check.mjs | Test Lab B |
-| T2 | List their phones and browsers, and their mobile money details | `/lab` | [12 What a tester sees](manual/12-test-lab.md#what-a-tester-sees) | scripts/test-lab-check.mjs<br>tests/unit/testlab/lab-rules.test.ts | Test Lab C |
-| T3 | See their rounds, sections and tests | `/lab` | [12 What a tester sees](manual/12-test-lab.md#what-a-tester-sees) | scripts/test-lab-check.mjs | Test Lab G |
-| T4 | Report a test with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [12 Reporting a test](manual/12-test-lab.md#reporting-a-test) | scripts/test-lab-check.mjs | Test Lab G |
-| T5 | See their pay for a month and why each report was accepted or rejected | `/lab` | [12 What a tester sees](manual/12-test-lab.md#what-a-tester-sees) | scripts/test-lab-check.mjs | Test Lab I |
+| T1 | Turn on two-step sign-in before the Test Lab opens | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs | Test Lab B |
+| T2 | List their phones and browsers, and their mobile money details | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs<br>tests/unit/testlab/lab-rules.test.ts | Test Lab C |
+| T3 | See their rounds, sections and tests | `/lab` | [13 Your rounds](manual/13-lab-rounds.md#your-rounds) | scripts/test-lab-check.mjs | Test Lab G |
+| T4 | Report a test with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [14 Sending a report](manual/14-lab-reporting.md#sending-a-report) | scripts/test-lab-check.mjs | Test Lab G |
+| T5 | See their pay for a month and why each report was accepted or rejected | `/lab` | [15 Reading My pay](manual/15-lab-pay.md#reading-my-pay) | scripts/test-lab-check.mjs | Test Lab I |
 
 ## Sys-admins (S): 82Brands staff with the platform role
 

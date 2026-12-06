@@ -226,6 +226,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             label="Guest page"
           />
           <UButton v-if="canEdit" :loading="saving" label="Save" @click="save()" />
+          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>

@@ -220,6 +220,7 @@ const fetchData: FetchDataFn<FileWithUser> = async ({ page, limit, sort, filter 
           >
             {{ t('fileManager.upload') }}
           </UButton>
+          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
