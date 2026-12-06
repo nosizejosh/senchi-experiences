@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ghanaToday, planCancel, splitRefund } from '../../../layers/booking/shared/utils/cancel'
+import { CancelTermsMissing, ghanaToday, planCancel, splitRefund } from '../../../layers/booking/shared/utils/cancel'
 import { LAUNCH_TERMS, ownTerms } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const pay = (id: string, refundable: number, paidAt: string) => ({ id, reference: `SNCH-ABCDEF-${id}`, paidAt, refundable })
@@ -66,8 +66,25 @@ describe('cancelling at the guest\'s request (#323, D84)', () => {
     expect(p.refundPesewas).toBe(50_000)
   })
 
-  it('refunds everything before the booking is confirmed: no partner has committed yet', () => {
-    for (const status of ['awaiting_partner', 'awaiting_payment', 'quoted', 'requested']) {
+  it('while a partner is asked, the confirmed stop keeps its share and the asked one keeps nothing', () => {
+    const lines = [{ amountPesewas: 80_000, status: 'held', refundTiers: null }, { amountPesewas: 20_000, status: 'requested', refundTiers: null }]
+    const p = planCancel({ ...base, status: 'awaiting_partner', lines, today: '2027-03-10', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(p.termsApply).toBe(true)
+    expect(p.keptPesewas).toBe(40_000)
+    expect(p.refundPesewas).toBe(60_000)
+  })
+
+  it('a booking on its partners\' own terms can\'t be cancelled on terms a stop doesn\'t have', () => {
+    const lines = [{ amountPesewas: 80_000, status: 'held', refundTiers: null }]
+    expect(() => planCancel({ ...base, policy: [], usesPartnerTerms: true, lines, today: '2027-03-10', payments: [pay('1', 80_000, '2027-02-01T10:00:00Z')] })).toThrow(CancelTermsMissing)
+    // With the stop's own terms it can; and a full refund never needs them
+    const own = planCancel({ ...base, policy: [], usesPartnerTerms: true, lines: [{ ...lines[0]!, refundTiers: lunchTerms }], today: '2027-03-10', payments: [pay('1', 80_000, '2027-02-01T10:00:00Z')] })
+    expect(own.refundPesewas).toBe(40_000)
+    expect(planCancel({ ...base, why: 'full_refund', policy: [], usesPartnerTerms: true, lines, today: '2027-03-10', payments: [pay('1', 80_000, '2027-02-01T10:00:00Z')] }).refundPesewas).toBe(80_000)
+  })
+
+  it('refunds everything before anything was confirmed or paid for', () => {
+    for (const status of ['awaiting_payment', 'quoted', 'requested']) {
       const p = planCancel({ ...base, status, today: '2027-03-18', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
       expect(p.termsApply).toBe(false)
       expect(p.refundPesewas).toBe(100_000)

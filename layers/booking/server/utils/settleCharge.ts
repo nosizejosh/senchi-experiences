@@ -170,6 +170,8 @@ async function refundIfOwed(paymentId: string): Promise<{ reason: RefundReason }
   if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
   const money = bookingMoney(payments, refunds)
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
+  // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
+  if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
   if (money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
