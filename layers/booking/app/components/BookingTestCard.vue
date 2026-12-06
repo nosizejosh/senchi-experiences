@@ -1,8 +1,11 @@
 <script setup lang="ts">
 /**
- * System → Payments, card 6 (#35): book a test day through the real submit
- * route, as a guest would, and see what the server held. Sys-admins can
- * submit before booking opens (D32); everything shown comes from the server.
+ * System → Payments, card 6 (#35, #36): book a test day through the real
+ * submit route, as a guest would, see what the server held, then pay it
+ * through guest checkout. Sys-admins can submit before booking opens (D32).
+ * Everything shown comes from the server; after Paystack sends you back the
+ * card only reads the status the server set (it asks the server to check
+ * with Paystack, never decides itself).
  */
 interface BookingResult {
   code: string
@@ -16,10 +19,14 @@ interface BookingResult {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   priceChanged?: boolean
+  paidPesewas?: number
+  refundedPesewas?: number
+  payments?: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, refundedPesewas: number }>
   lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string }>
 }
 
 const toast = useToast()
+const route = useRoute()
 const { user } = useAuth()
 const cedis = (p?: number | null) => typeof p === 'number' ? `GH₵${(p / 100).toFixed(2)}` : '—'
 const errMsg = (e: unknown) => {
@@ -64,16 +71,51 @@ async function book(again = false) {
   }
 }
 
-async function refresh() {
+async function refresh(check = false) {
   if (!result.value) return
   try {
     const token = result.value.token
-    result.value = { ...(await $fetch<BookingResult>(`/api/bookings/${result.value.code}`, { query: { token } })), token }
+    result.value = { ...(await $fetch<BookingResult>(`/api/bookings/${result.value.code}`, { query: { token, ...(check ? { check: '1' } : {}) } })), token }
   }
   catch (e) {
     toast.add({ title: 'Could not load the booking', description: errMsg(e), color: 'error' })
   }
 }
+
+// ── Pay (#36): the server works out the amount; Paystack sends you back here
+const paying = ref(false)
+async function pay() {
+  if (!result.value) return
+  paying.value = true
+  try {
+    const { code, token } = result.value
+    const res = await $fetch<{ authorizationUrl: string, amountPesewas: number }>(`/api/bookings/${code}/pay`, {
+      method: 'POST',
+      body: { token, returnTo: `${route.path}?booking=${code}&token=${encodeURIComponent(token)}` }
+    })
+    window.location.href = res.authorizationUrl
+  }
+  catch (e) {
+    toast.add({ title: 'Could not start checkout', description: errMsg(e), color: 'error' })
+    paying.value = false
+  }
+}
+
+// Back from Paystack: show the booking and watch for the server to settle it (about a minute at most)
+const watching = ref(false)
+const back = { code: route.query.booking as string | undefined, token: route.query.token as string | undefined }
+onMounted(async () => {
+  if (!back.code || !back.token) return
+  result.value = { code: back.code, token: back.token } as BookingResult
+  watching.value = true
+  for (let i = 0; i < 20; i++) {
+    await refresh(true)
+    if (result.value && !result.value.payments?.some(p => p.status === 'initialized')) break
+    await new Promise(r => setTimeout(r, 3000))
+  }
+  watching.value = false
+})
+const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
 
 </script>
 
@@ -81,7 +123,7 @@ async function refresh() {
   <UCard>
     <template #header>
       <h3 class="font-semibold">6. Book a test day</h3>
-      <p class="text-sm text-muted">Books through the guest route: the server prices it and holds places for 15 minutes. Nothing is paid here.</p>
+      <p class="text-sm text-muted">Books through the guest route: the server prices it and holds places for 15 minutes. Pay opens Paystack with the amount the server works out.</p>
     </template>
     <div class="grid gap-4 sm:grid-cols-3">
       <UFormField label="Occasion" class="sm:col-span-2">
@@ -111,9 +153,11 @@ async function refresh() {
         <dt class="text-muted">Total</dt><dd>{{ cedis(result.totalPesewas) }}</dd>
         <dt class="text-muted">Pay now</dt><dd>{{ cedis(result.depositPesewas) }}</dd>
         <dt class="text-muted">Balance</dt><dd>{{ cedis(result.balancePesewas) }}<span v-if="result.balanceDueDate"> by {{ result.balanceDueDate }}</span></dd>
+        <dt class="text-muted">Paid</dt><dd>{{ cedis(result.paidPesewas ?? 0) }}<span v-if="result.refundedPesewas"> (refunded {{ cedis(result.refundedPesewas) }})</span></dd>
         <dt class="text-muted">Held until</dt><dd>{{ result.holdExpiresAt ? new Date(result.holdExpiresAt).toLocaleTimeString() : '—' }}</dd>
       </dl>
       <p v-if="result.priceChanged" class="text-warning">The price changed since it was shown.</p>
+      <p v-if="watching" class="text-muted">Waiting for the server to hear from Paystack…</p>
       <table class="w-full">
         <thead class="text-left text-muted">
           <tr><th class="py-1">Stop</th><th>Date</th><th>Time</th><th>Units</th><th>Amount</th><th>Line</th></tr>
@@ -124,14 +168,24 @@ async function refresh() {
           </tr>
         </tbody>
       </table>
-      <slot name="actions" :booking="result" />
+      <table v-if="result.payments?.length" class="w-full">
+        <thead class="text-left text-muted">
+          <tr><th class="py-1">Payment</th><th>For</th><th>Amount</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in result.payments" :key="p.reference" class="border-t border-default">
+            <td class="py-1 font-mono">{{ p.reference }}</td><td>{{ p.purpose }}</td><td>{{ cedis(p.amountPesewas) }}</td><td>{{ p.status }}<span v-if="p.refundedPesewas"> · refunded {{ cedis(p.refundedPesewas) }}</span></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <template #footer>
       <div class="flex flex-wrap gap-2">
         <UButton label="Book" icon="i-lucide-ticket" :loading="loading" @click="book()" />
         <UButton v-if="result" label="Send the same booking again" variant="soft" :loading="loading" @click="book(true)" />
-        <UButton v-if="result" label="Check status" variant="ghost" icon="i-lucide-refresh-cw" @click="refresh" />
+        <UButton v-if="canPay" :label="`Pay ${cedis(result!.paidPesewas ? (result!.totalPesewas ?? 0) - result!.paidPesewas : result!.depositPesewas)}`" color="success" icon="i-lucide-credit-card" :loading="paying" @click="pay" />
+        <UButton v-if="result" label="Check status" variant="ghost" icon="i-lucide-refresh-cw" @click="refresh(true)" />
       </div>
     </template>
   </UCard>
