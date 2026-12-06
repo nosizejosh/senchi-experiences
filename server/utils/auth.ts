@@ -3,7 +3,7 @@ import type { User as BetterAuthUser } from 'better-auth/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
-import { admin, jwt, openAPI, organization } from 'better-auth/plugins'
+import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
 import { v7 as uuidv7 } from 'uuid'
@@ -55,6 +55,14 @@ export const createBetterAuth = () => betterAuth({
   // Keep them in Postgres too; the cache is a read-through in front (D22).
   session: {
     storeSessionInDatabase: true
+  },
+  // Same for one-time values (the half-finished two-step sign-in, trusted
+  // devices, email and reset tokens): consuming one from secondaryStorage needs
+  // an atomic getAndDelete() our cache client doesn't have, so every code was
+  // refused as "Invalid two factor cookie" (#48, D61). Postgres also keeps
+  // trusted devices across redeploys.
+  verification: {
+    storeInDatabase: true
   },
   // Better-Auth 1.7 counts rate limits in secondaryStorage when one is set,
   // and that requires an atomic increment() our cache client doesn't have:
@@ -320,6 +328,14 @@ export const createBetterAuth = () => betterAuth({
       ac: defaultAc,
       roles: { 'sys-admin': adminAc, 'user': userAc },
       adminRoles: ['sys-admin']
+    }),
+    // Authenticator-app codes after the password (#48, D61). Secrets and
+    // backup codes are stored encrypted in two_factor. Applies to email and
+    // password sign-in; money routes refuse sys-admins who haven't turned it on.
+    twoFactor({
+      issuer: runtimeConfig.public.appName as string | undefined,
+      // Ten single-use backup codes, shown once when it's turned on
+      backupCodeOptions: { amount: 10 }
     }),
     organization({
       ac,

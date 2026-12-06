@@ -2,6 +2,8 @@
 
 For sys-admins, at `/admin/82brands/system/payments`. It runs Paystack with whatever key is set on the server: with a test key (`sk_test_…`) no real money moves. Guests never see this page; their checkout comes in slice 3.
 
+Checkout, refunds and payouts need **two-step sign-in** on your account (Settings → Security, D61); until then the page shows a yellow notice and those buttons are refused. Reading results and events works without it.
+
 The step-by-step test run is in [`../paystack-test-guide.md`](../paystack-test-guide.md). This page explains each card.
 
 ## 1. Pay with a test checkout

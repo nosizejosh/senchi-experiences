@@ -1,11 +1,10 @@
-import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { z } from 'zod'
-import { requireAuth } from '~~/server/utils/auth'
+import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { usePayoutService } from '../../../utils/payouts'
 
 /**
- * POST /api/payments/payouts — admin only.
+ * POST /api/payments/payouts — sys-admin with two-step sign-in only (D61).
  *
  * Pays one partner by mobile money: registers the recipient, then disburses.
  * Used to test payouts end to end in Paystack test mode now, and by the
@@ -27,10 +26,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const currentUser = await requireAuth(event)
-  if (!isSystemAdmin(currentUser.role)) {
-    throw createError({ statusCode: 403, statusMessage: 'Forbidden', message: 'Admin access required' })
-  }
+  const currentUser = await requireMoneyAdmin(event)
 
   const payouts = usePayoutService()
   if (!payouts.enabled) {

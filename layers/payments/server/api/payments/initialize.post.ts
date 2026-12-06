@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { initializeCheckout } from '../../utils/paystack'
-import { requireSysAdmin } from '../../utils/requireSysAdmin'
+import { requireMoneyAdmin } from '../../utils/requireSysAdmin'
 import { paystackError } from '../../utils/paystackError'
 
 const bodySchema = z.object({
@@ -25,7 +25,7 @@ const bodySchema = z.object({
  * on the server from the booking's quote.
  */
 export default defineEventHandler(async (event) => {
-  await requireSysAdmin(event)
+  await requireMoneyAdmin(event)
   const body = await readValidatedBody(event, bodySchema.parse)
 
   const config = useRuntimeConfig()

@@ -405,7 +405,7 @@ jobs:
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system); echo "signed-out System -> $loc"; echo "$loc" | grep -q '/signin'
 
           echo "== secrets never readable, even by a sys-admin"
-          for t in account session jwks verification; do check -b /tmp/cj "$H/api/admin/list/$t?limit=1"; [ "$code" = 404 ]; done
+          for t in account session jwks verification twoFactor two_factor; do check -b /tmp/cj "$H/api/admin/list/$t?limit=1"; [ "$code" = 404 ]; done
 
           echo "== a plain user gets 404 on System pages and 403 on admin data"
           check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
@@ -442,10 +442,26 @@ jobs:
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
           grep -q 'data-mode="backoffice"' /tmp/body  # design system back office mode (#139)
           check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || nogrep -q 'Island cruise' /tmp/body
+          echo "== Files page: sys-admins only, owners included in the refusal (#73, D60)"
+          check -b /tmp/cj $H/admin/82brands/files; [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = 'plain@example.com'"
+          check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
+          check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
+
+      - name: Cross-tenant checks through the API (#74, #265)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
+
+      - name: Two-step sign-in, and money routes need it (#48, D61, #269)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |

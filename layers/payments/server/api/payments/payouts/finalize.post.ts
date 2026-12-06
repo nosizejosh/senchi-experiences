@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { usePayoutService } from '../../../utils/payouts'
-import { requireSysAdmin } from '../../../utils/requireSysAdmin'
+import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
 
 /**
  * POST /api/payments/payouts/finalize — admin only (D25).
@@ -16,7 +16,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const user = await requireSysAdmin(event)
+  const user = await requireMoneyAdmin(event)
   const body = await readValidatedBody(event, bodySchema.parse)
   const payouts = usePayoutService()
   const result = await payouts.finalizeOtp(body.country.toUpperCase(), body.transferCode, body.otp)

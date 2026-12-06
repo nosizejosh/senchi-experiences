@@ -199,6 +199,15 @@ async function loadEvents() {
       title="Paystack test console"
       description="Uses whatever Paystack key is set on the server. With a test key (sk_test_…) no real money moves. Steps are in docs/paystack-test-guide.md."
     />
+    <UAlert
+      v-if="!(user as { twoFactorEnabled?: boolean | null } | null)?.twoFactorEnabled"
+      icon="i-lucide-shield-alert"
+      color="warning"
+      variant="subtle"
+      title="Turn on two-step sign-in first"
+      description="Checkout, refunds and payouts are refused until your account asks for an authenticator-app code at sign-in (D61). Reading payments still works."
+      :actions="[{ label: 'Settings → Security', to: `/admin/${tenantSlug}/settings/security`, color: 'warning', variant: 'solid' }]"
+    />
 
     <!-- 1. Checkout -->
     <UCard>
