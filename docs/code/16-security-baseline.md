@@ -32,7 +32,8 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
 - Which of the guards in rule 1 applies? Is it the first line?
 - Does it take an organisation from the request? Check membership of *that* organisation.
-- Could it return another tenant's rows? Add a test with two organisations.
+- Could it return another tenant's rows? Add a check to `scripts/api-cross-tenant.mjs` and list the route file in `scripts/api-cross-tenant-routes.mjs` (or in its exempt list, with the reason). A unit test fails a route under `/api/host` or `/api/org` that is in neither.
+- Does it read the active organisation from the session? Use `getActiveOrgId()` or `checkOrgRole()`, which check membership; never `session.activeOrganizationId` on its own (#265).
 - Does it log anything personal?
 - Is it a restricted page? Add it to the server middleware and a smoke check.
 - Add the case to `.github/workflows/smoke.yml` (signed-out 401, wrong-role 403/404).
@@ -44,6 +45,22 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 - **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
 - **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.
 - **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
+
+## Cross-tenant checks (#74)
+
+Two layers, both in the smoke test, both with two organisations:
+
+| Layer | Script | What it proves |
+| --- | --- | --- |
+| Database | `scripts/rls-cross-tenant.mjs` | Through RLS, members of host A, host B and partner P each see only their own rows of every tenant table (catalogue, organisation, member, invitation, host request, file, audit log), and host B's owner can't change or delete host A's organisation, members or invitations. The database refuses rows that mix organisations. |
+| API | `scripts/api-cross-tenant.mjs` | Host B's owner, signed in, tries every back-office route with Senchi Retreat's ids: 403 under Senchi's address, 404 under their own, Senchi's rows unchanged. Someone removed from an organisation is refused at once. |
+
+New tenant table: add it to the database script. New route under `/api/host` or `/api/org`: add a check to the API script and its file to `scripts/api-cross-tenant-routes.mjs`; the unit test `tests/unit/schema/api-cross-tenant-coverage.test.ts` fails until you do. Run both locally against a seeded database and the production build:
+
+```bash
+NODE_ENV=test node scripts/rls-cross-tenant.mjs
+NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
+```
 
 ## History
 
