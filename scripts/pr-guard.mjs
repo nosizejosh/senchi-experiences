@@ -11,6 +11,9 @@
  *   Rules into checks (D87, #328): the base is `develop` (only release/* and
  *   hotfix/* go into `master`); a ready pull request names its Test plan
  *   sections; decision numbers in docs/decisions.md are unique and in order.
+ *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
+ *   that touches a door is labelled `one-way-door` for Josh's review, and when
+ *   ready it names the door and where its proof is.
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
  * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
@@ -19,7 +22,7 @@
  *     [--base develop] [--head feature/1-x]
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 /** The text under `## <heading>` up to the next `## `, or null when the heading is missing */
@@ -124,11 +127,80 @@ export function checkDecisions (text) {
   return errors
 }
 
+/**
+ * D88: the doors that can't be closed again, and what opens each in a pull
+ * request: a changed file's path, or an added line in a changed file. Keep in
+ * step with docs/code/35-one-way-doors.md.
+ */
+export const DOORS = [
+  {
+    door: 'Money moving',
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout)\.ts|api\/bookings\/\[code\]\/pay)/]
+  },
+  {
+    door: 'Messages to real people',
+    paths: [/^server\/utils\/(drivers|outbox)\.ts$/],
+    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/
+  },
+  {
+    door: 'Destructive database changes',
+    paths: [],
+    lines: /^\s*(DROP\s|TRUNCATE|DELETE\s+FROM|UPDATE\s+"?\w+"?\s+SET|ALTER\s+TABLE[^;]*\s(DROP|RENAME|ALTER\s+COLUMN[^;]*TYPE)\s)/i,
+    within: /^supabase\/migrations\/.*\.sql$/
+  },
+  {
+    door: 'Deleting guest or tenant data',
+    paths: [/^server\/api\/org\/delete/],
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|organization|member|partnership|product|partnerProfile)\s*\)/,
+    within: /^(server|layers\/[^/]+\/server)\//
+  },
+  {
+    door: 'Publishing',
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/server\/(api\/v1\/|utils\/apiV1|routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
+  },
+  {
+    door: 'Auth, permissions and RLS',
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//],
+    lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
+    within: /^supabase\/migrations\/.*\.sql$/
+  },
+  {
+    door: 'Secrets and env',
+    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup)\.yml$/],
+    lines: /\bsecrets\.|permissions:|NUXT_[A-Z_]*(SECRET|KEY|TOKEN|PASSWORD)/,
+    within: /^\.github\/workflows\/|^nuxt\.config\.ts$/
+  }
+]
+
+/** Which doors a pull request opens. `added` maps a file to its added lines */
+export function doorsOpened (files, added = {}) {
+  const hit = new Set()
+  for (const d of DOORS) {
+    for (const f of files) {
+      if (d.paths.some(p => p.test(f))) hit.add(d.door)
+      else if (d.lines && (!d.within || d.within.test(f)) && (added[f] ?? []).some(l => d.lines.test(l))) hit.add(d.door)
+    }
+  }
+  return DOORS.map(d => d.door).filter(d => hit.has(d))
+}
+
+/** D88: a ready pull request that opens a door names it and where its proof is */
+export function checkDoors ({ body, draft, doors }) {
+  if (draft || !doors?.length) return []
+  const text = section(body, 'One-way door')
+  const value = text == null ? '' : stripComments(text).trim()
+  if (!value || /^none\b/i.test(value)) {
+    return [`This pull request opens a one-way door (${doors.join('; ')}). Under "## One-way door", say which and where its proof is, and wait for Josh's review (D88).`]
+  }
+  return []
+}
+
 export function checkPullRequest (pr) {
   return [
     ...checkBase(pr),
     ...checkTestPlanSections(pr),
     ...checkProof(pr),
+    ...checkDoors(pr),
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
   ]
 }
@@ -138,18 +210,33 @@ function changedFiles (baseSha, headSha) {
   return out.split('\n').filter(Boolean)
 }
 
+/** Added lines per file, from the diff */
+function addedLines (baseSha, headSha) {
+  const out = execFileSync('git', ['diff', '--unified=0', '--no-color', `${baseSha}...${headSha}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const added = {}
+  let file = null
+  for (const line of out.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
+    else if (file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
+  }
+  return added
+}
+
 function main (argv) {
   const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
   const body = arg('--body-file') ? readFileSync(arg('--body-file'), 'utf8') : (process.env.PR_BODY ?? '')
   const draft = argv.includes('--draft') || process.env.PR_DRAFT === 'true'
-  const files = arg('--files')
-    ? arg('--files').split(',').filter(Boolean)
-    : changedFiles(arg('--base-sha') ?? process.env.BASE_SHA, arg('--head-sha') ?? process.env.HEAD_SHA ?? 'HEAD')
+  const baseSha = arg('--base-sha') ?? process.env.BASE_SHA
+  const headSha = arg('--head-sha') ?? process.env.HEAD_SHA ?? 'HEAD'
+  const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
+  const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
-  const errors = checkPullRequest({ body, files, draft, base, head, decisions })
+  const errors = checkPullRequest({ body, files, draft, base, head, decisions, doors })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
+  console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
   for (const e of errors) console.log(`::error::${e}`)
   if (errors.length) process.exit(1)
   console.log('Pull request guard passed.')

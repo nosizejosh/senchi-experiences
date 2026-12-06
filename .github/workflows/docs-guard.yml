@@ -7,7 +7,8 @@ name: Docs guard
 # shows its Proof (D86). It runs when the description is edited or the pull
 # request is marked ready; one job of a few seconds, no new workflow (D68).
 # The same step checks the base branch, the Test plan sections and the
-# decision numbers (D87).
+# decision numbers (D87), and labels a pull request that opens a one-way
+# door `one-way-door` for Josh's review (D88).
 
 on:
   pull_request:
@@ -24,6 +25,11 @@ jobs:
   docs-guard:
     if: github.event.action != 'edited' || github.event.changes.body || github.event.changes.base
     runs-on: ubuntu-latest
+    # Read the code; write only a label on the pull request (D88)
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +54,9 @@ jobs:
           fi
           echo "Docs guard passed."
 
-      - name: The description proves the work (D86); base, test plan sections and decision numbers (D87)
+      - name: The description proves the work (D86); base, test plan sections and decision numbers (D87); one-way doors (D88)
+        id: guard
+        if: success() || failure()
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -57,3 +65,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
         run: node scripts/pr-guard.mjs
+
+      - name: Label a one-way door for Josh's review (D88)
+        if: (success() || failure()) && steps.guard.outputs.one_way_door == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=one-way-door' --silent
