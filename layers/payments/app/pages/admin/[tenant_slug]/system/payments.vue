@@ -312,12 +312,12 @@ async function loadEvents() {
           <h3 class="font-semibold">5. Webhook events received</h3>
           <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="eventsLoading" @click="loadEvents" />
         </div>
-        <p class="text-sm text-muted">Each event Paystack sent that passed the signature check and was processed once. Empty after a payment means the webhook URL isn't set in Paystack, or the signature failed.</p>
+        <p class="text-sm text-muted">Each event Paystack sent that passed the signature check, stored once and then handled by a background job: processed, ignored (not a booking's payment, such as card 1's tests), or failed after retries. Empty after a payment means the webhook URL isn't set in Paystack, or the signature failed.</p>
       </template>
       <div v-if="!events.length" class="text-sm text-muted">No events yet.</div>
       <table v-else class="w-full text-sm">
         <thead class="text-left text-muted">
-          <tr><th class="py-1">When</th><th>Event</th><th>Reference</th><th>Amount</th><th>Status</th><th /></tr>
+          <tr><th class="py-1">When</th><th>Event</th><th>Reference</th><th>Amount</th><th>Status</th><th>Handled</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="(e, i) in events" :key="i" class="border-t border-default">
@@ -326,6 +326,7 @@ async function loadEvents() {
             <td class="font-mono">{{ e.reference || '—' }}</td>
             <td>{{ cedis(e.amountPesewas) }}</td>
             <td>{{ e.status || '—' }}</td>
+            <td :title="e.note || ''">{{ e.state || '—' }}<span v-if="e.note" class="block text-xs text-muted">{{ e.note }}</span></td>
             <td class="text-right">
               <UButton
                 v-if="e.eventType === 'charge.success' && e.reference"
