@@ -1,15 +1,15 @@
 # Test Lab: paid testers and test plans
 
-Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#282).
+Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish.
 
 ## How testing works
 
 1. **A pull request adds or changes tests.** It updates the plan's Claude Doc ("Senchi test plan: <area>") and its CSV in `docs/test-plans/`, and lists the plan's new and changed sections in its description.
 2. **After merging, a sys-admin loads the CSV** into System → Test Lab → Test plans (below). One CSV per plan, the same for every tester.
-3. **A round is made from a release or pull request** *(coming, #282)*: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
+3. **A round is made from a release or pull request** in System → Test Lab → Rounds: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
 4. **Testers report each test on their phone** at /lab: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
 5. **A sys-admin reviews each report** in System → Test Lab → Review: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
-6. **Pay on the 1st** *(coming, #282)*: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
+6. **Pay on the 1st** from System → Test Lab → Pay: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
 
 Testers never use real guest data or real money: test accounts and Paystack test cards only, and a separate staging site once live keys are on (#284).
 
@@ -62,4 +62,23 @@ System → Test Lab → **Review** lists every report waiting, oldest first; **A
 - **Reject:** write the reason (5 letters or more): the tester sees it and can send the report again. A rejected report earns nothing.
 
 A reviewed report can't be reviewed again until the tester sends it again. The tester sees each decision under My pay.
+
+## Run a round (sys-admins)
+
+System → Test Lab → **Rounds**.
+
+1. **New round:** a name ("Release 0.2.0 full round"), the kind (full: every section; regression: the sections a pull request lists as new or changed; spot checks), what it tests (optional) and the due date. **Make the round**.
+2. **Give a tester sections:** choose the tester, then one of the phones and networks they can cover (only those matching phones and browsers they've listed are offered), the plan and its sections. **Assign**. Phone assignments get a section's guest tests; the laptop gets its back-office tests; sys-admin tests are never assigned. Repeat for each phone and network the section needs.
+3. **Each tester's load** shows their minutes in the round against their hours a month (8 by default); red when over.
+4. **Coverage** shows, for each section and each phone and network, the tests accepted out of those needed: green when all are in, amber part way, grey assigned but nothing accepted yet, red needed and nobody assigned, a dot when the section has no tests for it.
+5. **Assignments** lists who has what, with what they've sent and had accepted. Remove one with the bin until reports come in.
+6. **Close the round** when it's done; testers can no longer report on it. **Reopen** if needed.
+
+## Pay testers (sys-admins)
+
+System → Test Lab → **Pay**.
+
+- The month's list: each tester's verified time, pay for time, bonus (with the number of new issues) and total, their MoMo details, and the total for everyone. Red when a tester went over their hours; a warning when everyone together passes the monthly cap: agree it with Finance before paying.
+- **Download CSV** for paying by mobile money from 82Brands' account. Each download is recorded in the audit log.
+- **Rates:** per verified hour, bonus per new issue, the bonus limit (% of the base), hours per tester a month, the all-testers monthly cap, and how far verified time can exceed the expected time. They start at Finance's estimates (GH₵35, GH₵10, 10%, 8 hours, GH₵2,500, 1.5 times) and apply at once, including to this month's list.
 
