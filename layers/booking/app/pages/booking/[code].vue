@@ -142,6 +142,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="payProblem" class="mt-2 font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
     </div>
 
+    <!-- Plan it with your group (#287, D66): once booked -->
+    <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-4" />
+
     <p v-if="v.status === 'expired'" class="mt-4 text-sm"><NuxtLink :to="`/plan/${v.theme}`" class="font-bold underline underline-offset-2">Plan it again</NuxtLink></p>
 
     <p class="mt-6 text-[0.8125rem] text-theme-muted">
