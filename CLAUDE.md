@@ -143,6 +143,7 @@ Idempotency key: `${eventName}:${data.id}` via `processWebhookIdempotent`.
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
+| `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283); optional |
 
 Full list: `.env.example`.
 
