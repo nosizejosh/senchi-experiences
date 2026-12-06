@@ -1,6 +1,6 @@
 # 34 Bookings: submit, holds, idempotency, the guest's link
 
-Slice 3 (#35, D67). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
+Slice 3 (#35, D68). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
 
 ## Submit: `POST /api/bookings`
 
