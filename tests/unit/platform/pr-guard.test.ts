@@ -123,6 +123,7 @@ describe('one-way doors (D88, #329)', () => {
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
+    expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
@@ -139,6 +140,11 @@ describe('one-way doors (D88, #329)', () => {
     const w = '.github/workflows/smoke.yml'
     expect(doorsOpened([w], { [w]: ['  run: npm test'] })).toEqual([])
     expect(doorsOpened([w], { [w]: ['  DB: ${{ secrets.SUPABASE_DATABASE_URL }}'] })).toEqual(['Secrets and env'])
+  })
+
+  it('doesn\'t count docs or tests that only mention a sender', () => {
+    const d = 'docs/code/35-one-way-doors.md'
+    expect(doorsOpened([d], { [d]: ['Unless NUXT_MESSAGES_LIVE=true, resendInstance holds it'] })).toEqual([])
   })
 
   it('opens no door for copy, layout, docs or back-office UI', () => {

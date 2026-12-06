@@ -140,7 +140,8 @@ export const DOORS = [
   {
     door: 'Messages to real people',
     paths: [/^server\/utils\/(drivers|outbox)\.ts$/],
-    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/
+    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/,
+    within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {
     door: 'Destructive database changes',
@@ -151,12 +152,12 @@ export const DOORS = [
   {
     door: 'Deleting guest or tenant data',
     paths: [/^server\/api\/org\/delete/],
-    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|organization|member|partnership|product|partnerProfile)\s*\)/,
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/server\/(api\/v1\/|utils\/apiV1|routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
   },
   {
     door: 'Auth, permissions and RLS',
@@ -215,9 +216,13 @@ function addedLines (baseSha, headSha) {
   const out = execFileSync('git', ['diff', '--unified=0', '--no-color', `${baseSha}...${headSha}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const added = {}
   let file = null
+  let header = false
   for (const line of out.split('\n')) {
-    if (line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
-    else if (file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
+    // A file's header runs from "diff --git" to its first hunk; only lines after "@@" are content
+    if (line.startsWith('diff --git ')) { file = null; header = true }
+    else if (header && line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
+    else if (line.startsWith('@@')) header = false
+    else if (!header && file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
   }
   return added
 }
