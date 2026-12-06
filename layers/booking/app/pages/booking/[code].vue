@@ -111,7 +111,9 @@ const next = computed(() => nextUp({
 const TABS = [{ key: 'day', label: 'The day' }, { key: 'pay', label: 'Pay' }, { key: 'group', label: 'Group' }, { key: 'help', label: 'Help' }] as const
 type Tab = typeof TABS[number]['key']
 const tab = ref<Tab>('day')
-const tabEls = ref<HTMLButtonElement[]>([])
+const tabEls = ref<HTMLAnchorElement[]>([])
+/** The page's script has arrived: buttons that need it work from now (slow 3G, #52) */
+const ready = ref(false)
 function onTabKey(e: KeyboardEvent, i: number) {
   const to = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1
   if (to < 0) return
@@ -138,7 +140,24 @@ async function check() {
   catch { /* no signal: try again next round */ }
   poll = setTimeout(check, Date.now() - started < 120_000 ? 4_000 : 20_000)
 }
+/** Back online: fetch the latest at once, then keep watching if it still needs it */
+async function catchUp() {
+  try {
+    view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token, check: '1' } })
+    await refreshTrip()
+  }
+  catch { /* still no way through: the next round tries again */ }
+  clearTimeout(poll)
+  if (WATCHED.has(v.value.status)) poll = setTimeout(check, 4000)
+}
 onMounted(() => {
+  ready.value = true
+  // A tab tapped before the script arrived left its panel in the address: take it over
+  const fromHash = TABS.find(t => location.hash === `#panel-${t.key}`)
+  if (fromHash) {
+    tab.value = fromHash.key
+    history.replaceState(history.state, '', location.pathname + location.search)
+  }
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   if (WATCHED.has(v.value.status)) poll = setTimeout(check, 1500)
 })
@@ -186,6 +205,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 <template>
   <div class="hub mx-auto px-4 pb-24 pt-5 font-sans">
     <div class="hub-main">
+      <!-- No signal (#52): the page comes from the phone; say how old it may be, and catch up when the signal is back -->
+      <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
       <section class="pass" :aria-label="`Booking ${v.code}`">
         <div class="pass-main">
@@ -207,7 +228,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 id="next-h" class="mt-1 text-lg font-extrabold leading-snug" aria-live="polite">{{ next.title }}</h2>
         <p v-if="next.line" class="mt-0.5 text-sm">{{ next.line }}</p>
         <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
-        <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying" @click="pay">{{ payLabel }}</button>
+        <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
@@ -215,22 +236,23 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
       <!-- Tabs, on phones and tablets -->
       <div class="tabs mt-5" role="tablist" aria-label="Your trip">
-        <button
+        <!-- Links before the page's script arrives (slow 3G, #52): the tapped panel shows by itself (:target) -->
+        <a
           v-for="(t, i) in TABS"
           :id="`tab-${t.key}`"
           :key="t.key"
-          :ref="el => { if (el) tabEls[i] = el as HTMLButtonElement }"
-          type="button"
+          :ref="el => { if (el) tabEls[i] = el as HTMLAnchorElement }"
+          :href="`#panel-${t.key}`"
           role="tab"
           class="tab"
           :aria-selected="tab === t.key"
           :aria-controls="`panel-${t.key}`"
           :tabindex="tab === t.key ? 0 : -1"
-          @click="tab = t.key"
+          @click.prevent="tab = t.key"
           @keydown="onTabKey($event, i)"
         >
           {{ t.label }}
-        </button>
+        </a>
       </div>
 
       <section id="panel-day" role="tabpanel" aria-labelledby="tab-day" class="panel" :class="{ 'is-active': tab === 'day' }">
@@ -249,7 +271,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
           <div v-if="trip" class="mt-3 flex flex-wrap gap-2">
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
-            <button type="button" class="chip" @click="addToCalendar">Add to my calendar</button>
+            <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
           <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
         </div>
@@ -265,7 +287,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
-          <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying" @click="pay">{{ payLabel }}</button>
+          <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
           <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
             <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
@@ -327,6 +349,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 /* Phones and tablets: one panel at a time under the tabs */
 @media (max-width: 1023px) {
   .panel:not(.is-active) { display: none; }
+  /* Before the script: a tapped tab's panel shows instead of the first one */
+  .hub:has(.panel:target) .panel.is-active:not(:target) { display: none; }
+  .hub .panel:target { display: block; }
 }
 /* Laptops: two columns, every panel showing, no tabs (C) */
 @media (min-width: 1024px) {
