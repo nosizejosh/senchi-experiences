@@ -41,6 +41,10 @@ describe('suggestOccasions', () => {
     expect(suggestOccasions('celebrated', all)).toContain('anniversary-or-birthday')
     expect(suggestOccasions('update', all)).toEqual([])
   })
+  it('breaks a tie towards why the guest is coming (#305)', () => {
+    expect(suggestOccasions("A boat day for my brother's 40th", all).slice(0, 2)).toEqual(['anniversary-or-birthday', 'lake-day-out'])
+    expect(suggestOccasions('a boat trip', all)[0]).toBe('lake-day-out')
+  })
   it('says nothing for empty input', () => {
     expect(suggestOccasions('  ', all)).toEqual([])
   })
