@@ -28,5 +28,5 @@ export default defineEventHandler(async (event) => {
   const { theme, policy, quote } = await planDay(parsed.data)
   setHeader(event, 'cache-control', 'no-store')
   // The terms the money follows (#32): deposit and when the balance is due
-  return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore } : null, ...quote }
+  return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ...quote }
 })
