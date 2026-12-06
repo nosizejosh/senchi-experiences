@@ -427,7 +427,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Josh chose the three-key plan for the F4 block (Design, via the Senchi Department Inbox, 4 December). Keeping every blocking rule inside F5 keeps F2, F3 and F4 simple.
 - **Replaces:** The seed's two F4 test units (a family room and a studio), which assumed one suite.
 
-## 2026-12-06 — D64: Trips go to WhatsApp Events through the organiser, not the business
+## 2026-12-06 — D65: Trips go to WhatsApp Events through the organiser, not the business
 - **Decision:** The site doesn't try to create WhatsApp events. After booking, **Plan it with your group** shares the trip to WhatsApp, and the organiser turns it into an event there. It shares a read-only **trip card** (`/t/<token>`: date, stops with times, meeting time and place, directions, calendar; no names, contact details or amounts) with the occasion's cover photo and Growth's wording for that theme, through the phone's share sheet with the cover as a file where the browser allows, otherwise `wa.me/?text=`. Built in #287 (slice 3).
 - **Why:** Competition move 1 (Go-to-Market Strategy; Growth, via the Senchi Department Inbox, 6 December). WhatsApp's Events update of 5 November 2026 is in the app only; the Cloud API, checked 6 December 2026, sends text, media, interactive and template messages and manages groups, but has no event type or events API. Groups already plan in WhatsApp, so the site meets them there and keeps what WhatsApp can't do: the priced, booked plan and one payment.
 - **Replaces:** Nothing; extends the planner's Share this plan. Recheck at Growth's monthly competition scan; if Meta opens events to businesses, record a new decision.
