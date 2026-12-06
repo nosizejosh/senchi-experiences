@@ -1,0 +1,153 @@
+/**
+ * Hard blocks on one-way doors (D88, docs/code/35-one-way-doors.md, #329):
+ * messages to real people go through the outbox unless sending is live or the
+ * address is allowed; guest data is never hard-deleted; organisations can't be
+ * deleted through Better-Auth.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
+
+const root = join(__dirname, '../../..')
+
+const sent = vi.fn(async () => ({ data: { id: 'resend-1' }, error: null }))
+vi.mock('resend', () => ({ Resend: class { emails = { send: sent } } }))
+vi.mock('../../../server/utils/runtimeConfig', () => ({
+  runtimeConfig: { resendApiKey: 're_test', public: {} },
+  isNodeServer: () => true
+}))
+
+describe('the outbox: who may get a message (D88)', () => {
+  const policy = messagePolicy({ NUXT_MESSAGES_ALLOWLIST: 'josh@example.com, @82brands.test, 024 000 0042', NUXT_SUPER_ADMIN_EMAILS: 'Admin@Example.com' })
+
+  it('allows only listed addresses, domains, phones and super-admins when not live', () => {
+    expect(mayDeliver('josh@example.com', policy)).toBe(true)
+    expect(mayDeliver('JOSH@example.com', policy)).toBe(true)
+    expect(mayDeliver('anyone@82brands.test', policy)).toBe(true)
+    expect(mayDeliver('admin@example.com', policy)).toBe(true)
+    expect(mayDeliver('+233240000042', { live: false, allow: ['+233240000042'] })).toBe(true)
+    expect(mayDeliver('guest@gmail.com', policy)).toBe(false)
+    expect(mayDeliver('someone@not82brands.test.evil', policy)).toBe(false)
+    expect(mayDeliver('', policy)).toBe(false)
+  })
+
+  it('sends to everyone only when NUXT_MESSAGES_LIVE=true', () => {
+    const live = messagePolicy({ NUXT_MESSAGES_LIVE: 'true' })
+    expect(mayDeliver('guest@gmail.com', live)).toBe(true)
+    expect(messagePolicy({ NUXT_MESSAGES_LIVE: '1' }).live).toBe(false)
+    expect(messagePolicy({}).live).toBe(false)
+  })
+
+  it('holds the whole message if any recipient, cc or bcc is not allowed', () => {
+    expect(heldRecipients(policy, 'josh@example.com')).toEqual([])
+    expect(heldRecipients(policy, ['josh@example.com'], null, 'guest@gmail.com')).toEqual(['guest@gmail.com'])
+  })
+
+  it('reads one address only: "Name <a@b>", Ghana local phones; two in one string are never delivered', () => {
+    expect(mayDeliver('Josh Owusu <josh@example.com>', policy)).toBe(true)
+    expect(mayDeliver('guest@gmail.com,tester@82brands.test', policy)).toBe(false)
+    expect(mayDeliver('guest@gmail.com; josh@example.com', policy)).toBe(false)
+    expect(mayDeliver('+233 24 000 0042', policy)).toBe(true)
+    expect(normaliseAddress('0240000042')).toBe('+233240000042')
+    expect(normaliseAddress('a@b@c.com')).toBe('')
+  })
+
+  it('logs a subject without addresses, numbers or line breaks', () => {
+    expect(safeSubject('Verify ama@gmail.com\n[outbox] fake, call 024 123 4567')).toBe("Verify [email] [outbox] fake, call [number]")
+  })
+
+  it('records a held email as held, not sent, for the audit log', () => {
+    expect(sendStatus({ data: { id: 'outbox' }, error: null })).toBe('held')
+    expect(sendStatus({ data: { id: 're_1' }, error: null })).toBe('success')
+    expect(sendStatus({ data: null, error: { message: 'x' } })).toBe('failure')
+  })
+
+  it('logs a keyed tag, never the address', () => {
+    const line = outboxLine('email', ['guest@gmail.com'], 'Your booking')
+    expect(line).not.toContain('guest@gmail.com')
+    expect(line).toContain(recipientTag('guest@gmail.com'))
+    expect(recipientTag('Guest@Gmail.com')).toBe(recipientTag('guest@gmail.com'))
+  })
+})
+
+describe('every email passes the outbox (D88)', () => {
+  beforeEach(() => {
+    sent.mockClear()
+    delete process.env.NUXT_MESSAGES_LIVE
+    process.env.NUXT_MESSAGES_ALLOWLIST = 'josh@example.com'
+  })
+
+  it('holds an email to a guest: Resend is never called, the caller sees it as sent', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { resendInstance } = await import('../../../server/utils/drivers')
+    const r = await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Your booking', text: 'x' })
+    expect(sent).not.toHaveBeenCalled()
+    expect(r.error).toBeNull()
+    expect(log.mock.calls.flat().join(' ')).toMatch(/\[outbox\] email held/)
+    expect(log.mock.calls.flat().join(' ')).not.toContain('guest@gmail.com')
+    log.mockRestore()
+  })
+
+  it('sends to an allowed address, and to anyone when live', async () => {
+    const { resendInstance } = await import('../../../server/utils/drivers')
+    await resendInstance.emails.send({ from: 'a@b.c', to: 'josh@example.com', subject: 'x', text: 'x' })
+    expect(sent).toHaveBeenCalledTimes(1)
+    process.env.NUXT_MESSAGES_LIVE = 'true'
+    await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'x', text: 'x' })
+    expect(sent).toHaveBeenCalledTimes(2)
+  })
+})
+
+function serverFiles () {
+  const out: string[] = []
+  const walk = (dir: string) => {
+    let names: string[]
+    try { names = readdirSync(dir) } catch { return }
+    for (const n of names) {
+      const p = join(dir, n)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (/\.(ts|mjs|js)$/.test(n)) out.push(p)
+    }
+  }
+  walk(join(root, 'server'))
+  for (const l of readdirSync(join(root, 'layers'))) { walk(join(root, 'layers', l, 'server')); walk(join(root, 'layers', l, 'shared')) }
+  return out.map(f => ({ file: relative(root, f).replaceAll('\\', '/'), text: readFileSync(f, 'utf8') }))
+}
+
+// Anything that could reach a real person's inbox or phone
+const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel/i
+// Guest data: bookings, their lines, payers, payments, refunds, interest sign-ups
+// theme too: deleting one cascades to its interest sign-ups
+const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup', 'theme']
+const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup|theme)"?\\b`, 'i')
+
+export const findSenders = (files: { file: string, text: string }[]) =>
+  files.filter(f => f.file !== 'server/utils/drivers.ts' && SENDER.test(f.text)).map(f => f.file)
+export const findHardDeletes = (files: { file: string, text: string }[]) =>
+  files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
+
+describe('hard blocks in the code (D88)', () => {
+  const files = serverFiles()
+
+  it('finds the server code', () => {
+    expect(files.length).toBeGreaterThan(100)
+  })
+
+  it('only server/utils/drivers.ts talks to a message provider, and it goes through the outbox', () => {
+    expect(findSenders(files)).toEqual([])
+    expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
+    expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
+  })
+
+  it('never hard-deletes guest data: bookings, payers, payments, refunds or sign-ups', () => {
+    expect(findHardDeletes(files)).toEqual([])
+    expect(findHardDeletes([{ file: 'x.ts', text: 'await db.delete(bookingPayer).where(eq(bookingPayer.id, id))' }])).toHaveLength(1)
+    expect(findHardDeletes([{ file: 'x.ts', text: 'await db.execute(sql`DELETE FROM interest_signup WHERE id = ${id}`)' }])).toHaveLength(1)
+    expect(findHardDeletes([{ file: 'x.ts', text: 'await db.delete(testEvidence).where(x)' }])).toHaveLength(0)
+  })
+
+  it('keeps Better-Auth\'s organisation delete switched off', () => {
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/disableOrganizationDeletion: true/)
+  })
+})

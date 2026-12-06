@@ -21,6 +21,10 @@
 - New sections: <!-- e.g. AH, AI -->
 - Changed sections: <!-- e.g. C (C4, C7), F -->
 
+## One-way door
+
+<!-- D88, docs/code/35-one-way-doors.md. "none", or which door this opens (money moving, messages to real people, destructive database changes, deleting guest or tenant data, publishing, auth/permissions/RLS, secrets and env) and where its proof is. The docs guard labels door pull requests `one-way-door`; Josh reviews them. -->
+
 ## Proof
 
 <!-- Required before you mark the pull request ready (D86); the docs guard fails a ready pull request without it. Paste the result lines; don't describe them. "Tests pass" alone is not proof. A pull request that changes only docs/ and Markdown needs none. -->

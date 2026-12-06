@@ -452,6 +452,11 @@ jobs:
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!","name":"Plain","role":"user"}' $H/api/auth/admin/create-user
           [ "$code" = 200 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='plain@example.com'"
+          echo "== an email to someone not on the allowlist is held in the outbox, and the log has no address (D88, #329)"
+          held=$(grep -c '\[outbox\] email held, not sent' server.log || true)
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"plain@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
+          sleep 1; n=$(grep -c '\[outbox\] email held, not sent' server.log || true); echo "held emails: $held -> $n"; [ "$n" -gt "$held" ]; nogrep -q 'plain@example.com' server.log
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'reset_password' and status = 'held'"); [ "$n" -ge 1 ]
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
@@ -488,6 +493,15 @@ jobs:
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
           check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
+
+          echo "== 82Brands, hosts and partners can't be deleted; Better-Auth's delete is off (D88, #329)"
+          check -b /tmp/cj -X DELETE -H "origin: $H" $H/api/org/delete; [ "$code" = 409 ]
+          # A partner with nothing tied to it, owned by the admin: only the switch stops this delete
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into organization (id, name, slug, is_partner, joined_as) values (gen_random_uuid(), 'Smoke partner', 'smoke-partner', true, 'partner'); insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'smoke-partner' and u.email = 'admin@example.com'"
+          OID=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select id from organization where slug = 'smoke-partner'")
+          check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"organizationId\":\"$OID\"}" $H/api/auth/organization/delete; [ "$code" = 404 ]; grep -q 'ORGANIZATION_DELETION_DISABLED' /tmp/body
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from organization where slug in ('82brands', 'senchi', 'smoke-partner')"); echo "organisations left: $n"; [ "$n" = 3 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from organization where slug = 'smoke-partner'"
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h

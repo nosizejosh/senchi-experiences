@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkDecisions, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkDecisions, checkDoors, doorsOpened, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -113,5 +113,50 @@ describe('rules into checks (D87, #328)', () => {
     const body = filled.replace('- Plan:', '- Plan: none')
     expect(checkPullRequest({ body, files: code, draft: false, base: 'develop', head: 'feature/x', decisions })).toEqual([])
     expect(checkPullRequest({ body, files: code, draft: true, base: 'master', head: 'feature/x', decisions: d(2) + d(1) })).toHaveLength(2)
+  })
+})
+
+describe('one-way doors (D88, #329)', () => {
+  it('finds each door from the files a pull request changes', () => {
+    expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
+    expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
+    expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
+    expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
+    expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
+    expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
+    expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
+  })
+
+  it('finds doors from added lines: destructive SQL, policies, deletes, sends, secrets', () => {
+    const m = 'supabase/migrations/0042_x.sql'
+    expect(doorsOpened([m], { [m]: ['ALTER TABLE "product" ADD COLUMN "x" text;'] })).toEqual([])
+    expect(doorsOpened([m], { [m]: ['DELETE FROM interest_signup WHERE created_at < now();'] })).toEqual(['Destructive database changes'])
+    expect(doorsOpened([m], { [m]: ['CREATE POLICY "read" ON "booking" FOR SELECT USING (true);'] })).toEqual(['Auth, permissions and RLS'])
+    const r = 'layers/catalogue/server/api/host/x.delete.ts'
+    expect(doorsOpened([r], { [r]: ['  await db.delete(product).where(eq(product.id, id))'] })).toEqual(['Deleting guest or tenant data'])
+    const e = 'layers/booking/server/utils/receipt.ts'
+    expect(doorsOpened([e], { [e]: ['  await resendInstance.emails.send({ to })'] })).toEqual(['Messages to real people'])
+    const w = '.github/workflows/smoke.yml'
+    expect(doorsOpened([w], { [w]: ['  run: npm test'] })).toEqual([])
+    expect(doorsOpened([w], { [w]: ['  DB: ${{ secrets.SUPABASE_DATABASE_URL }}'] })).toEqual(['Secrets and env'])
+  })
+
+  it('doesn\'t count docs or tests that only mention a sender', () => {
+    const d = 'docs/code/35-one-way-doors.md'
+    expect(doorsOpened([d], { [d]: ['Unless NUXT_MESSAGES_LIVE=true, resendInstance holds it'] })).toEqual([])
+  })
+
+  it('opens no door for copy, layout, docs or back-office UI', () => {
+    expect(doorsOpened(['layers/themes/app/pages/[theme].vue', 'docs/manual/01-x.md', 'app/pages/admin/[tenant_slug]/index.vue', 'scripts/flow-check.mjs'])).toEqual([])
+  })
+
+  it('fails a ready door pull request that doesn\'t name its door; drafts and "none" for no door pass', () => {
+    const doors = ['Money moving']
+    expect(checkDoors({ body: template, files: code, draft: false, doors })).toEqual([expect.stringMatching(/opens a one-way door \(Money moving\)/)])
+    expect(checkDoors({ body: template.replace(/(## One-way door\n\n<!--[\s\S]*?-->)/, '$1\nnone'), files: code, draft: false, doors })).toHaveLength(1)
+    expect(checkDoors({ body: template.replace(/(## One-way door\n\n<!--[\s\S]*?-->)/, '$1\nMoney moving: refunds. Proof: payment-check.mjs, 40 ok'), files: code, draft: false, doors })).toEqual([])
+    expect(checkDoors({ body: template, files: code, draft: true, doors })).toEqual([])
+    expect(checkDoors({ body: template, files: code, draft: false, doors: [] })).toEqual([])
   })
 })

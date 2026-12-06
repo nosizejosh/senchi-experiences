@@ -27,6 +27,8 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Lint warnings could grow while errors stayed at zero (#262) | Warnings never fail a run | `npm run lint` uses `--max-warnings` at today's count; lower it as #262 lands (D87) | CI lint step |
 | Rules such as "the browser never marks anything paid", "features go into develop", "name the test plan sections" held only while remembered | A line in CLAUDE.md can be read and skipped | Each became a check; CLAUDE.md names it (D87) | `browser-never-paid.test.ts`; docs guard (base, Test plan sections) |
 | A guest's phone or email could reach the server log unnoticed | Nothing looked at the log for contact details | The smoke test greps the server log for the phones and emails of the guests its checks create (D87) | Smoke test, "No guest contact details in the server log" |
+| Any organisation owner could delete their organisation, 82Brands included (found for #329) | `DELETE /api/org/delete` and Better-Auth's organisation delete had no kind check; only bookings' `on delete restrict` stood in the way | Better-Auth's delete switched off; ours refuses 82Brands, hosts and partners (D88) | Smoke: both deletes refused, organisations still there; `one-way-doors.test.ts` |
+| Staging could email any address the code chose | Resend sent whenever a key was set | The outbox: unless `NUXT_MESSAGES_LIVE=true`, only super-admins and `NUXT_MESSAGES_ALLOWLIST` get mail (D88) | `one-way-doors.test.ts`; smoke: a reset email to a user not on the list is held |
 
 ## Railway and Supabase
 
