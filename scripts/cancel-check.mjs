@@ -67,7 +67,7 @@ async function payNow(b) {
   paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
   await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
   eventKeys.push(`charge.success:${id}`)
-  await handled(db, `charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
   return c.json
 }
 const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
@@ -80,7 +80,7 @@ async function processRefunds(code) {
   for (const x of rows) {
     await notify(H, sk, 'refund.processed', { id: Number(x.paystack_refund_id), transaction_reference: x.reference, amount: x.amount_pesewas, currency: 'GHS', status: 'processed' })
     eventKeys.push(`refund.processed:${x.paystack_refund_id}`)
-    await handled(db, `refund.processed:${x.paystack_refund_id}`)
+    await handled(db, `refund.processed:${x.paystack_refund_id}`, 80)
   }
 }
 
