@@ -119,3 +119,44 @@ export function parseStayWish(text: string): { spend?: 'light' | 'middle' | 'tre
   else if (/\b(lively|party|buzz(y|ing)?)\b/.test(t)) out.feel = 'lively'
   return out
 }
+
+/** Words that name a kind of stop, for adding by words (#111) */
+const KIND_WORDS: Record<string, string[]> = {
+  transfer: ['transfer', 'pick up', 'pickup', 'pick-up', 'driver', 'transport', 'ride'],
+  meal: ['lunch', 'dinner', 'breakfast', 'food', 'meal', 'buffet', 'chef'],
+  experience: ['boat', 'cruise', 'tour', 'hike', 'kayak', 'kayaking', 'activity'],
+  day_pass: ['day pass', 'pool', 'resort'],
+  stay_night: ['overnight', 'stay over', 'sleep over', 'lodge', 'hotel', 'room'],
+  add_on: ['cake', 'decor', 'decoration', 'decorations', 'set-up', 'setup', 'flowers', 'balloons']
+}
+const hasWord = (said: string, w: string) => new RegExp(`(^|[^a-z])${w.replace(/[-]/g, '\\-')}($|[^a-z])`).exec(said)
+
+/**
+ * Things to add to the day, from words (#111, build your own): "a boat
+ * cruise, then lunch". An option counts when a word of its name is said
+ * (two points a word) or a word for its kind ("lunch" for food, one point);
+ * each mention picks one option, the best (then the first listed), and
+ * options already in the plan are left out. Up to three, in the order
+ * they were said. Nothing when the guest says no ("skip", "no lunch").
+ */
+export function parseAddStops(text: string, options: Array<{ slug: string, name: string, kind: string | null }>, inPlan: Set<string> = new Set()): string[] {
+  const said = text.toLowerCase()
+  if (/\b(remove|skip|drop|cancel|take out|without|no)\b/.test(said)) return []
+  const found: Array<{ slug: string, score: number, pos: number, key: string, order: number }> = []
+  options.forEach((o, order) => {
+    if (inPlan.has(o.slug)) return
+    const hits = words(o.name).map(w => ({ w, m: hasWord(said, w) })).filter(x => x.m)
+    if (hits.length) {
+      found.push({ slug: o.slug, score: 2 * hits.length, pos: Math.min(...hits.map(h => h.m!.index)), key: hits.map(h => h.w).sort().join(' '), order })
+      return
+    }
+    const kw = (KIND_WORDS[o.kind ?? ''] ?? []).map(w => ({ w, m: hasWord(said, w) })).find(x => x.m)
+    if (kw) found.push({ slug: o.slug, score: 1, pos: kw.m!.index, key: kw.w, order })
+  })
+  const taken: typeof found = []
+  for (const f of [...found].sort((a, b) => b.score - a.score || a.order - b.order)) {
+    if (taken.some(t => t.slug === f.slug || t.key === f.key || f.key.split(' ').every(w => t.key.split(' ').includes(w)))) continue
+    taken.push(f)
+  }
+  return taken.sort((a, b) => a.pos - b.pos).slice(0, 3).map(t => t.slug)
+}
