@@ -54,7 +54,7 @@ If you need to know which env vars exist, read `.env.example`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
-**One-way doors (D88, `docs/code/35-one-way-doors.md`).** Money moving, messages to real people, destructive database changes, deleting guest or tenant data, publishing, auth and RLS, secrets: each has a hard block in code (email only through the outbox, `NUXT_MESSAGES_LIVE`; no hard delete of guest data; no organisation delete) and its pull request is labelled `one-way-door` by the docs guard and reviewed by Josh. Two-way doors need only green CI and the Test Lab.
+**One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
 
 ## Platform, tenants and partners (D24) — read before any schema work
 
