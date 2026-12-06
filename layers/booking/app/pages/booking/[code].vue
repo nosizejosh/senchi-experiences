@@ -35,6 +35,7 @@ const route = useRoute()
 const code = String(route.params.code ?? '').toUpperCase()
 const token = typeof route.query.token === 'string' ? route.query.token : ''
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const seller = useRuntimeConfig().public.sellerName as string
 
 const { data: view, error, refresh } = await useFetch<View>(`/api/bookings/${code}`, { query: { token }, key: `booking-${code}` })
 if (error.value || !view.value) throw createError({ statusCode: 404, statusMessage: 'Booking not found', fatal: true })
@@ -148,7 +149,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <p v-if="v.status === 'expired'" class="mt-4 text-sm"><NuxtLink :to="`/plan/${v.theme}`" class="font-bold underline underline-offset-2">Plan it again</NuxtLink></p>
 
     <p class="mt-6 text-[0.8125rem] text-theme-muted">
-      {{ terms ? `${terms} ` : '' }}Sold by 82Brands, Accra; each partner runs their part. Keep this page's link: it's how you get back to your booking.
+      {{ terms ? `${terms} ` : '' }}Sold by {{ seller }}; each partner runs their part. Keep this page's link: it's how you get back to your booking.
     </p>
   </div>
 </template>
