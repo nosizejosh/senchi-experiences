@@ -162,6 +162,13 @@
       "when": 1796547980852,
       "tag": "0022_test_lab_rounds",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796553414670,
+      "tag": "0023_bookings_holds",
+      "breakpoints": true
     }
   ]
 }
