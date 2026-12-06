@@ -25,6 +25,8 @@ interface BookingResult {
   lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null }>
   hostSlug?: string | null
   cancelReason?: string | null
+  quoteValidUntil?: string | null
+  quoteNote?: string | null
 }
 
 const toast = useToast()
@@ -102,6 +104,36 @@ async function answer(product: string, verdict: 'accept' | 'decline') {
   }
 }
 
+// ── Quote (#39): price a request, as the quote builder (#45) will
+const quoteForm = reactive({ prices: {} as Record<string, number>, validUntil: '', note: '' })
+const quoting = ref(false)
+watch(() => result.value?.code + (result.value?.status ?? ''), () => {
+  const r = result.value
+  if (!r?.lines) return
+  quoteForm.prices = Object.fromEntries(r.lines.map(l => [l.product, (l.amountPesewas ?? 0) / 100]))
+  const week = inDays(7)
+  quoteForm.validUntil = r.quoteValidUntil ?? (week < r.date ? week : r.date)
+  quoteForm.note = r.quoteNote ?? ''
+})
+async function sendQuote() {
+  if (!result.value?.hostSlug) return
+  quoting.value = true
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/quote`, {
+      method: 'POST',
+      body: { lines: Object.entries(quoteForm.prices).map(([product, cedis]) => ({ product, amountPesewas: Math.round((cedis || 0) * 100) })), validUntil: quoteForm.validUntil, note: quoteForm.note || undefined }
+    })
+    toast.add({ title: 'Quote saved', description: r.result, color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Quote not saved', description: errMsg(e), color: 'error' })
+  }
+  finally {
+    quoting.value = false
+  }
+}
+
 // ── Pay (#36): the server works out the amount; Paystack sends you back here
 const paying = ref(false)
 async function pay() {
@@ -135,7 +167,7 @@ onMounted(async () => {
   }
   watching.value = false
 })
-const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
+const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
 
 </script>
 
@@ -198,6 +230,24 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed'
           </tr>
         </tbody>
       </table>
+      <div v-if="['requested', 'quoted'].includes(result.status) && result.hostSlug" class="space-y-2 border-t border-default pt-3">
+        <p class="font-medium">
+          Quote it
+          <span v-if="result.status === 'quoted'" class="font-normal text-muted">(valid until {{ result.quoteValidUntil }}; send again to change it)</span>
+        </p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <UFormField v-for="l in result.lines" :key="l.product" :label="`${l.label} (GH₵)`">
+            <UInputNumber v-model="quoteForm.prices[l.product]" :min="0" :step="10" class="w-full" />
+          </UFormField>
+          <UFormField label="Valid until">
+            <UInput v-model="quoteForm.validUntil" type="date" class="w-full" />
+          </UFormField>
+        </div>
+        <UFormField label="Note to the guest">
+          <UTextarea v-model="quoteForm.note" :rows="2" class="w-full" />
+        </UFormField>
+        <UButton :label="result.status === 'quoted' ? 'Update the quote' : 'Send quote'" icon="i-lucide-file-signature" variant="soft" :loading="quoting" @click="sendQuote" />
+      </div>
       <table v-if="result.payments?.length" class="w-full">
         <thead class="text-left text-muted">
           <tr><th class="py-1">Payment</th><th>For</th><th>Amount</th><th>Status</th></tr>

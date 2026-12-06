@@ -111,7 +111,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
     const money = bookingMoney(payments, refunds)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
-    const takingPlaces = b.status === 'awaiting_payment' || b.status === 'expired'
+    const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
     const placesTaken = takingPlaces ? await takePlaces(tx, b.id) : true
     const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
 
@@ -124,7 +124,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       return { note: `refunding: ${outcome.reason}`, code: b.code }
     }
     if (takingPlaces) {
-      await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'held'`)
+      await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
     }
     if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
     // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window

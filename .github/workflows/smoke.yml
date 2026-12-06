@@ -523,6 +523,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
+      - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e

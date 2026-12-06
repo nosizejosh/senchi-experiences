@@ -76,9 +76,14 @@ describe('allocate (#35)', () => {
 
 describe('starting status and line status (#35)', () => {
   it('waits for payment when every stop is priced, and asks for a quote otherwise', () => {
-    expect(startingStatus({ totalPesewas: 100 }, 'instant')).toBe('awaiting_payment')
-    expect(startingStatus({ totalPesewas: null }, 'instant')).toBe('requested')
-    expect(startingStatus({ totalPesewas: 100 }, 'quote')).toBe('requested')
+    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'instant')).toBe('awaiting_payment')
+    expect(startingStatus({ totalPesewas: null, guests: 2 }, 'instant')).toBe('requested')
+    expect(startingStatus({ totalPesewas: 100, guests: 2 }, 'quote')).toBe('requested')
+  })
+
+  it('groups above 10 ask for a quote, whatever the occasion (D5, D81)', () => {
+    expect(startingStatus({ totalPesewas: 100, guests: 10 }, 'instant')).toBe('awaiting_payment')
+    expect(startingStatus({ totalPesewas: 100, guests: 11 }, 'instant')).toBe('requested')
   })
 
   it('marks lines held, requested or waiting for a price', () => {

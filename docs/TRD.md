@@ -82,8 +82,8 @@ The booking engine is the only code that decides prices, availability and bookin
 
 | State | Meaning | Moves to |
 | --- | --- | --- |
-| requested | Quote path: the guest asked; nothing held | quoted, cancelled |
-| quoted | Josh sent a quote with a valid-until date | awaiting_payment, expired |
+| requested | Quote path: the guest asked; nothing held (D81) | quoted, cancelled |
+| quoted | Josh sent a quote with a valid-until date; paid straight from here (D81) | confirmed, expired |
 | awaiting_payment | Holds placed; Paystack opened | awaiting_partner, confirmed, expired |
 | awaiting_partner | Paid; at least one on-request line not yet accepted | confirmed, refunded |
 | confirmed | Every line accepted; deposit or full payment received | balance_due, paid, cancelled |

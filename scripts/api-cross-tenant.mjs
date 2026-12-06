@@ -166,6 +166,11 @@ try {
   check(r.status === 403, `answer a stop on Senchi's booking under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
   check(r.status === 404, `answer a stop on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  const quote = { lines: [{ product: 'xt-stop', amountPesewas: 100 }], validUntil: '2031-01-01' }
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 403, `quote Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 404, `quote Senchi's booking under host B's address → 404 (got ${r.status})`)
   const line = await one(`SELECT status FROM booking_line WHERE booking_id = $1`, [made.bookingId])
   check(line.status === 'requested', `Senchi's stop is still waiting (${line.status})`)
 

@@ -95,6 +95,11 @@ export const booking = pgTable('booking', {
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   /** Why it ended early: partner_declined | partner_timeout (#38, D80) */
   cancelReason: text('cancel_reason'),
+  /** Quote path (#39, D81): the last day the quote can be paid, the guest-facing note, and who sent it */
+  quoteValidUntil: date('quote_valid_until'),
+  quoteNote: text('quote_note'),
+  quotedAt: timestamp('quoted_at', { withTimezone: true }),
+  quotedBy: uuid('quoted_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -105,6 +110,7 @@ export const booking = pgTable('booking', {
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
   check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
+  check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout')`),
   // Awaiting payment always has a total and a deadline
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
@@ -138,7 +144,7 @@ export const bookingLine = pgTable('booking_line', {
   unitLabel: text('unit_label'),
   unitPricePesewas: integer('unit_price_pesewas'),
   amountPesewas: integer('amount_pesewas'),
-  /** held (space kept) | requested (the partner confirms) | to_price (quote path) | accepted | declined | cancelled */
+  /** held (space kept) | requested (the partner confirms) | to_price (quote path) | quoted (priced by a quote, #39) | accepted | declined | cancelled */
   status: text('status').notNull(),
   /** The partner is asked to confirm this line: on request, or past the day's instant allotment (D8, #38) */
   asked: boolean('asked').notNull().default(false),
@@ -162,7 +168,7 @@ export const bookingLine = pgTable('booking_line', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('restrict'),
   index('booking_line_booking_idx').on(t.bookingId),
-  check('booking_line_status_check', sql`${t.status} in ('held', 'requested', 'to_price', 'accepted', 'declined', 'cancelled')`),
+  check('booking_line_status_check', sql`${t.status} in ('held', 'requested', 'to_price', 'quoted', 'accepted', 'declined', 'cancelled')`),
   check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
   index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
