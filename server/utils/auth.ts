@@ -343,6 +343,10 @@ export const createBetterAuth = () => betterAuth({
       // Tenants are created by 82Brands unless self sign-up is switched on (D24)
       allowUserToCreateOrganization: async user => (user as any).role === 'sys-admin' || isTenantSignupEnabled(),
       creatorRole: 'owner',
+      // Deleting an organisation cascades to its catalogue and partners: a one-way
+      // door (D88). Only POST /api/org/delete remains, and it refuses hosts,
+      // partners and 82Brands
+      disableOrganizationDeletion: true,
       // Record how organisations created through Better-Auth joined (D25).
       // POST /api/admin/organizations then sets the kind 82Brands chose.
       organizationHooks: {
