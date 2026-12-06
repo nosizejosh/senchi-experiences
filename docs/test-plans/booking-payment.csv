@@ -20,3 +20,13 @@ B,B5,Second night of a two-night hold is taken,3,sysadmin
 B,B6,Unpaid booking expires after 15 minutes,18,sysadmin
 B,B7,Room is free again after expiry,2,sysadmin
 B,B8,Nobody signed out can book before opening,2,sysadmin
+D,D1,Card 5 shows the deposit notice as processed,3,sysadmin
+D,D2,Console test charge is ignored,3,sysadmin
+D,D3,Partial refund of a booking payment,4,sysadmin
+D,D4,Refund larger than what is left is refused,2,sysadmin
+D,D5,Full refund from a notice row,3,sysadmin
+D,D6,No personal details in notices,2,sysadmin
+E,E1,Late payment with the room still free is confirmed,20,sysadmin
+E,E2,Late payment after the room went is refunded,22,sysadmin
+E,E3,Refund processed marks the booking refunded,10,sysadmin
+E,E4,Audit trail of a late-payment refund,3,sysadmin
