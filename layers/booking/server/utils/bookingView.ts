@@ -22,7 +22,7 @@ export async function bookingView(id: string) {
   return {
     code: b.code,
     status: b.status,
-    /** Why it ended early, when it did: partner_declined | partner_timeout (#38) */
+    /** Why it ended early, when it did: partner_declined | partner_timeout (#38), guest | full_refund (#323) */
     cancelReason: b.cancelReason,
     /** The host's address in the back office (/api/host/<slug>/…), for staff tools; not shown to guests */
     hostSlug: host?.slug ?? null,
@@ -58,7 +58,9 @@ export async function bookingView(id: string) {
       /** When the partner must answer by; then the booking is refunded in full (D80) */
       partnerDueAt: l.partnerDueAt,
       /** partner | timeout, on a declined stop */
-      declineReason: l.declineReason
+      declineReason: l.declineReason,
+      /** This stop's own cancellation terms, copied at submit (D75, D84); null when the booking's policy applies */
+      refundTiers: l.refundTiers ?? null
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,

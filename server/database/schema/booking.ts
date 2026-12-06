@@ -93,8 +93,10 @@ export const booking = pgTable('booking', {
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
-  /** Why it ended early: partner_declined | partner_timeout (#38, D80) */
+  /** Why it ended early: partner_declined | partner_timeout (#38, D80); guest (asked to cancel, their terms apply) | full_refund (a partner or the weather stopped the day) (#323, D84) */
   cancelReason: text('cancel_reason'),
+  /** When it was cancelled (#323, D84): money paid before this follows the cancellation's refund, money after it goes back in full */
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   /** Quote path (#39, D81): the last day the quote can be paid, the guest-facing note, and who sent it */
   quoteValidUntil: date('quote_valid_until'),
   quoteNote: text('quote_note'),
@@ -111,7 +113,7 @@ export const booking = pgTable('booking', {
   check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
-  check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout')`),
+  check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
@@ -154,6 +156,8 @@ export const bookingLine = pgTable('booking_line', {
   answeredBy: uuid('answered_by').references(() => user.id, { onDelete: 'set null' }),
   /** partner (said no) | timeout (no answer in time) */
   declineReason: text('decline_reason'),
+  /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
+  refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_line_id_org_unique').on(t.id, t.organizationId),

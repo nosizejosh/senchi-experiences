@@ -40,7 +40,18 @@ export async function sweepPaymentEvents() {
   const waiting = await db.select({ id: paymentEvent.id }).from(paymentEvent)
     .where(and(eq(paymentEvent.state, 'received'), lt(paymentEvent.receivedAt, sql`now() - interval '2 minutes'`))).limit(100)
   for (const w of waiting) await queuePaymentEvent(w.id)
-  return { queued: waiting.length, failed: failed.length }
+  // A refund reserved but never sent to Paystack (the process stopped in between, #323): tell Josh, never resend on our own,
+  // because Paystack may have taken it before the stop and a second send would refund twice
+  const unsent = (await db.execute(sql`
+    select r.id, r.amount_pesewas, p.reference, b.code from payment_refund r
+    join payment p on p.id = r.payment_id join booking b on b.id = r.booking_id
+    where r.status = 'pending' and r.paystack_refund_id is null and r.created_at < now() - interval '10 minutes'
+    order by r.created_at limit 50
+  `)).rows as Array<{ id: string, amount_pesewas: number, reference: string, code: string }>
+  for (const u of unsent) {
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_unsent:${u.id}`, bookingCode: u.code, reference: u.reference, amountPesewas: u.amount_pesewas, detail: 'A refund was recorded as owed but was never sent to Paystack (the server may have restarted). Check Paystack\'s dashboard for it before refunding by hand.' })
+  }
+  return { queued: waiting.length, failed: failed.length, unsentRefunds: unsent.length }
 }
 
 /** Verifying a payment the guest came back from (#36), in case the notice is slow */

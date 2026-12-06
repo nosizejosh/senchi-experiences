@@ -125,7 +125,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - Where they show: `GET /api/experiences/:slug` gives `ownTerms`; the product page's **Cancelling** line. `planDay()` gives each product `ownTerms`, and `POST /api/plan/quote` answers `ownTerms: [{ product, label, refundTiers }]` beside `policy.refundTiers` and `policy.cancellation`; the planner's booking note and `BookSheet` list them.
 - Entered on the product's catalogue page (`partnerCancellation` in `PATCH /api/host/:slug/products/:id`: 1 to 6 steps, distinct days, a 0-day step; stored sorted).
 - The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`).
-- Still to do, by the booking server (#323): copy each line's own terms onto the booking, show them on the booking page, and refund with `cancellationRefund()`.
+- On the booking and in refunds: see Cancelling (#323, D84).
 
 ## Asked stops and partner answers (#38, D80)
 
@@ -185,3 +185,11 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Before the script arrives** (about 4.6 s on slow 3G for the hub; its heading shows in under 1 s): tabs are links that show their panel with `:target`, and on mount the hub takes over the panel named in the address and clears it. Pay, Plan it with your group and Add to my calendar are disabled until then, so a tap is never silently lost.
 - **Checks:** `scripts/offline-check.mjs`, already in the smoke test, signs in as the sys-admin and checks Book with no signal, Try again, the hub with no signal and back, and on slow 3G (400 ms, 400 kbit/s) the hub's heading under 3 s, Pay waiting, a tab tapped early opening its panel, and the tabs after. The trip card uses the same note and caching; it needs a paid booking, so it's checked by hand (test plan section J).
 
+## Cancelling (#323, D84)
+
+- **Own terms on lines:** `submitBooking()` copies `PlannedProduct.ownTerms` into `booking_line.refund_tiers` (migration 0030, with `booking.cancelled_at`; null = the policy). `bookingView()` gives `lines[].refundTiers`.
+- **Sums:** `planCancel()` and `splitRefund()` in `layers/booking/shared/utils/cancel.ts` (pure): days before (Ghana date), whether terms apply (guest, and awaiting a partner, confirmed, balance due or paid), kept and refund from `cancellationRefund()` over the stops that stand (a `requested` stop keeps nothing), and the refund split over successful payments newest first. `CancelTermsMissing` when a policy on partners' own terms meets a stop with none. Tests: `tests/unit/booking/cancel.test.ts`.
+- **Doing it:** `previewCancel()` and `cancelBooking()` in `layers/booking/server/utils/cancelBooking.ts`. Under locks on the booking and its payments: recompute, refuse an ended booking or a refund that differs from `expectRefundPesewas` (409), cancel the standing lines, `releasePlaces()`, set `cancelled`, `cancel_reason` and `cancelled_at`, and `prepareRefund()` each share (a pending row). After the commit `sendRefund()` each; a refusal raises `refund_not_started:<payment id>` (D83). `refundPayment()` is now `prepareRefund()` + `sendRefund()`.
+- **Safety nets:** `sweepPaymentEvents()` raises a pending refund with no Paystack id after 10 minutes (`refund_unsent:<refund id>`), never resends. `refundIfOwed()` leaves alone a payment made before `cancelled_at`.
+- **Routes:** `GET /api/host/:slug/bookings/:code/cancel?why=guest|full_refund` (host members, or a sys-admin; changes nothing) and `POST` with `{ why, expectRefundPesewas }` (host owners and admins, or a sys-admin, each with two-step sign-in). Both answer the plan with each payment's reference and share, never contact details; 404 for another host's booking.
+- **Tests:** `scripts/cancel-check.mjs` (smoke step "Cancelling and own terms (#323)"): copied terms survive a product edit; the preview's sums (literal amounts) and order; signed out 401, a member 403, an owner or sys-admin without two-step sign-in 403; a stale refund 409; places back; refunds per payment; cancelled vs refunded after refund.processed; a stop waiting for its partner; a full refund; an unpaid booking. Cross-tenant: `scripts/api-cross-tenant.mjs`.
