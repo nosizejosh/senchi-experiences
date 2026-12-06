@@ -147,3 +147,11 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Expiry.** The minute hold sweep moves `quoted` bookings past `quote_valid_until` to `expired` (audited).
 - **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
 - **Tests:** `scripts/quote-check.mjs`.
+
+## The daily check with Paystack (#312, D82)
+
+- **Job:** `payments.reconcile` at 02:13 Africa/Accra (`layers/booking/server/plugins/reconcile.ts`) runs `reconcileDay(yesterday())` (`layers/booking/server/utils/reconcile.ts`).
+- **What it does:** `listTransactions(from, to)` (Paystack's transaction list, 100 a page, up to 50 pages; references, amounts and statuses only) for the day in GMT; our payments with those references or paid that day; `compareDay()` (`layers/booking/shared/utils/reconcile.ts`) sorts them: matched; `missed_notice` (paid at Paystack, open here: verified and applied with `settleCharge()`, counted as settled); `amount_mismatch`; `unknown_reference`; `paid_here_not_there`; `missing_at_paystack`; console tests counted as `other`.
+- **Kept:** `payment_reconciliation`, one row per day (`day` unique; a re-run replaces it): status ok | problems | failed, counts, `problems` (reference, kind, our and Paystack's amount and status, a note), `error`. Platform table, RLS on, no policy. Problems and failures are audited (`payment.reconciliation_problems` / `_failed`).
+- **Routes:** `GET /api/payments/reconciliations` (last 14) and `POST /api/payments/reconciliations` `{ day? }` (default yesterday, never a future day), sys-admin only. System → Payments card 7.
+- **Tests:** `tests/unit/booking/reconcile.test.ts`; `scripts/reconcile-check.mjs` (every kind on one day, the missed notice confirming its booking, a re-run, a Paystack outage, signed-out refusals).
