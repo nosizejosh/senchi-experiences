@@ -1,3 +1,9 @@
+---
+title: "The guest app: installing, updating, offline and rolling back"
+order: 10
+audience: [sys-admin]
+---
+
 # The guest app: installing, updating, offline and rolling back
 
 The guest site installs on a phone as an app (#33, #96, D50). It's the same site: there is no app store listing, nothing to download beyond the pages a guest opens, and nothing for them to pay. This page is for 82Brands staff: what guests see, how updates reach them, and what to do if a release goes wrong.

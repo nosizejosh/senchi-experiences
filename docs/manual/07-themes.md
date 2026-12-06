@@ -1,3 +1,9 @@
+---
+title: "Themes: checking a theme's look"
+order: 7
+audience: [sys-admin]
+---
+
 # 7 Themes: checking a theme's look
 
 **Who:** 82Brands staff (sys-admins).

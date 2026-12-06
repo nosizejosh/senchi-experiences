@@ -57,9 +57,17 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
 
 <template>
   <div class="mx-auto max-w-xl p-4 sm:p-6 space-y-5">
-    <div>
-      <h1 class="text-xl font-semibold text-highlighted">Test Lab</h1>
-      <p v-if="me" class="text-sm text-muted">Hello {{ me.name }}.</p>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h1 class="text-xl font-semibold text-highlighted">Test Lab</h1>
+        <p v-if="me" class="text-sm text-muted">Hello {{ me.name }}.</p>
+      </div>
+      <div class="flex items-center gap-1">
+        <!-- What changed and what to test again (#333) -->
+        <UButton to="/lab/whats-new" icon="i-lucide-sparkles" color="neutral" variant="ghost" label="What's new" />
+        <!-- How rounds, reports and pay work (#332) -->
+        <HelpButton lab />
+      </div>
     </div>
 
     <UAlert

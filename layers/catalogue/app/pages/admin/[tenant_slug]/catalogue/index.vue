@@ -194,6 +194,7 @@ onMounted(() => {
         <template #right>
           <UButton v-if="canEdit && tab === 'products'" icon="i-lucide-plus" label="Product" @click="newOpen = true" />
           <UButton v-if="isSysAdmin && tab === 'partners'" icon="i-lucide-plus" label="Partner" @click="partnerOpen = true" />
+          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
