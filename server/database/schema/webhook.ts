@@ -4,7 +4,7 @@
  * Tracks processed webhook events for idempotency.
  */
 
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { check, date, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -64,3 +64,44 @@ export interface PaymentEventData {
   /** Transfer events */
   transferCode?: string | null
 }
+
+/** One thing the daily check with Paystack found (#312); references and amounts only */
+export interface ReconciliationProblem {
+  /** unknown_reference | amount_mismatch | missed_notice | paid_here_not_there | missing_at_paystack */
+  kind: string
+  reference: string
+  /** Our amount and status, when we have a payment row */
+  ours?: { amountPesewas: number, currency: string, status: string } | null
+  /** Paystack's */
+  theirs?: { amountPesewas: number, currency: string, status: string } | null
+  note: string
+}
+
+/**
+ * The nightly check of one day's Paystack transactions against our payments
+ * (#312, TRD Payments step 6). One row a day (a re-run replaces it).
+ * Platform table: RLS on, no policy; only the server and System → Payments
+ * read it. No customer details: references, amounts and statuses.
+ */
+export const paymentReconciliation = pgTable('payment_reconciliation', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The Accra day checked (GMT) */
+  day: date('day').notNull().unique(),
+  /** ok | problems | failed */
+  status: text('status').notNull(),
+  /** schedule | admin */
+  ranBy: text('ran_by').notNull().default('schedule'),
+  transactions: integer('transactions').notNull().default(0),
+  matched: integer('matched').notNull().default(0),
+  /** Payments the check found paid at Paystack and applied (their notice never arrived) */
+  settled: integer('settled').notNull().default(0),
+  /** Transactions that aren't booking payments (console tests) */
+  other: integer('other').notNull().default(0),
+  problems: jsonb('problems').$type<ReconciliationProblem[]>().notNull().default([]),
+  error: text('error'),
+  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true })
+}, t => [
+  check('payment_reconciliation_status_check', sql`${t.status} in ('ok', 'problems', 'failed')`),
+  check('payment_reconciliation_ran_by_check', sql`${t.ranBy} in ('schedule', 'admin')`)
+])
