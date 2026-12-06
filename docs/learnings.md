@@ -113,6 +113,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 |---|---|---|---|
 | Merged pull requests left their issues open (#20, #22, #76–79) | "Closes #n" only acts on merges into the default branch, which was `master`; features merge into `develop` | Default branch set to `develop` | — |
 | The Site chat could not tag `v0.1.0`, publish the release, merge `master` into `develop` or change settings | The chat's GitHub access refuses tags, releases, merges and settings (HTTP 403) | Those steps are GitHub Actions (`release.yml`, `branch-cleanup.yml`) or Josh's one-time settings | — |
+| Every check on every pull request failed in 3 seconds with no steps, and nothing merged went live (6 Dec, Josh) | GitHub Actions minutes for the private repository (2,000 a month) were used up in six days, mostly by the smoke test running on every push and again on merge; GitHub stops starting jobs, the migration on merge doesn't run, and Railway's Wait for CI holds deploys | D68 (fewer smoke runs, drafts first), D73 (public until 1 January, then private) | `docs/code/18-git-flow.md`, "GitHub Actions minutes"; usage check on the 15th; a scheduled reminder on 1 January |
 
 ## Josh's machine (Windows)
 
@@ -180,3 +181,9 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | On slow 3G, tapping a tab or Pay on the trip hub in the first four seconds did nothing (#52) | The page's heading shows in under a second, but its script takes about 4.6 s to arrive and wake the buttons; a tap before that is lost | Tabs are links (`#panel-…`) that show their panel by themselves (`:target`) until the script takes over; Pay, Plan it with your group and Add to my calendar are disabled until it arrives | `scripts/offline-check.mjs` on slow 3G (in the smoke test) |
 | A request's booking page wasn't there with no signal (#52) | The Book sheet moved to it inside the app, so the app's worker never saw a page load to keep | The Book sheet opens the trip hub with a full page load (`window.location.assign`) | `scripts/offline-check.mjs` (the hub opens with no signal) |
 
+## The Test Lab and the in-app manual
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The guest booking plan's CSV couldn't be loaded into System → Test Lab: "test number \"0\" should start with its section, like 01" (#350) | The parser wanted a section letter or 0 followed by 1–3 digits, but the plans number section 0's set-up test as just 0, and no check read the CSVs in `docs/test-plans/` | Section 0's test may be numbered 0 | Unit test: every CSV in `docs/test-plans/` loads (`tests/unit/testlab/plan-csv.test.ts`) |
+| What's new rendered an empty panel; the page still answered 200 and showed its title (#333, found before merging) | A component in `components/manual/WhatsNewView.vue` is registered as `ManualWhatsNewView` (Nuxt adds the folder name unless the file name starts with it), so `<WhatsNewView>` stayed an unknown tag | The pages use `<ManualWhatsNewView />` | Smoke test looks for the notes' text in the page and for no leftover `<ManualWhatsNewView` / `<ManualView` tag, not just a 200 |

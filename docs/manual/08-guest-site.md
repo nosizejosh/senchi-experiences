@@ -1,3 +1,9 @@
+---
+title: The guest site
+order: 8
+audience: [sys-admin]
+---
+
 # 8 The guest site
 
 **Who:** 82Brands staff.

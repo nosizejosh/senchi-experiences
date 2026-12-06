@@ -6,7 +6,8 @@
  * theirs; a sys-admin adds testers (new or existing accounts) and loads a
  * plan's tests from CSV; a tester sees only their own row, needs two-step
  * sign-in before saving MoMo details, can't change their own status, and is
- * stopped when paused. MoMo numbers never reach the audit log.
+ * stopped when paused. MoMo numbers never reach the audit log. The manual
+ * gives a tester their pages and never a sys-admin one (#332, D92).
  *
  * Usage: node scripts/test-lab-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -160,6 +161,31 @@ try {
   check(r.status === 400, `a tester can't set their own status or agreement (got ${r.status})`)
   r = await me.call('PATCH', '/api/lab/me', { momoNumber: '12345' })
   check(r.status === 400, `a wrong MoMo number → 400 (got ${r.status})`)
+
+  console.log('== the manual and What\'s new: tester pages and notes, never sys-admin ones (#332, #333)')
+  r = await me.call('GET', '/api/manual?for=%2Flab%2Freport%2F%5BassignmentId%5D%2F%5BcaseId%5D')
+  const slugs = (r.json?.pages ?? []).map(p => p.slug)
+  check(r.status === 200 && slugs.includes('lab-reporting') && slugs.includes('lab-pay'), `the tester's manual lists their pages (got ${r.status} ${slugs.join(',')})`)
+  check(!slugs.some(s => ['payments-console', 'platform-switches', 'security', 'audit-log', 'test-lab', 'catalogue'].includes(s)), `no sys-admin or host pages listed (got ${slugs.join(',')})`)
+  check(r.json?.match?.slug === 'lab-reporting' && r.json?.match?.anchor === 'sending-a-report', `? on a report opens Sending a report (got ${JSON.stringify(r.json?.match)})`)
+  for (const s of ['payments-console', 'test-lab', 'security']) {
+    r = await me.call('GET', `/api/manual/${s}`)
+    check(r.status === 404, `tester reads ${s} → 404 (got ${r.status})`)
+  }
+  r = await me.call('GET', '/api/manual/signing-in')
+  check(r.status === 200 && !r.text.includes('platform-switches'), `signing in, without the link to a sys-admin page (got ${r.status})`)
+  r = await me.call('GET', '/lab/help/lab-reporting')
+  check(r.status === 200 && r.text.includes('Writing up a failure'), `/lab/help shows the page (got ${r.status})`)
+  r = await plain.call('GET', '/lab/help')
+  check(r.status === 404, `a non-tester gets 404 for /lab/help (got ${r.status})`)
+  r = await plain.call('GET', '/api/manual/lab-reporting')
+  check(r.status === 404, `a non-tester can't read tester pages (got ${r.status})`)
+  r = await me.call('GET', '/api/whats-new')
+  check(r.status === 200 && !!r.json?.releases?.[0]?.retest && !r.text.includes('"Platform"'), `What's new: Retest first, no platform notes (got ${r.status})`)
+  r = await me.call('GET', '/lab/whats-new')
+  check(r.status === 200 && r.text.includes('On the test site now'), `/lab/whats-new shows the notes (got ${r.status})`)
+  r = await plain.call('GET', '/lab/whats-new')
+  check(r.status === 404, `a non-tester gets 404 for /lab/whats-new (got ${r.status})`)
 
   console.log('== paused')
   r = await admin.call('PATCH', `/api/admin/lab/testers/${testerId}`, { status: 'paused', agreementSignedOn: '2026-12-06' })

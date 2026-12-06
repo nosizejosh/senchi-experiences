@@ -1,3 +1,9 @@
+---
+title: Signing in, switching organisations, your password
+order: 1
+audience: [tester, host, partner]
+---
+
 # Signing in, switching organisations, your password
 
 ## Getting an account

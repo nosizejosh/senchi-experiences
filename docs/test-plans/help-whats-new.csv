@@ -1,0 +1,37 @@
+section,number,title,minutes,access
+0,0,"Set up: host owner, partner owner, tester with a round",15,sysadmin
+A,A1,Help opens from the menu with 17 pages,2,sysadmin
+A,A2,The pages are in order,2,sysadmin
+A,A3,? on Catalogue opens Products,2,sysadmin
+A,A4,? on a product and a partner,3,sysadmin
+A,A5,? on System pages,3,sysadmin
+A,A6,? on Settings → Security and Members,2,sysadmin
+A,A7,? on Settings → Profile opens Help's home,1,sysadmin
+A,A8,Search finds 3. Refund,2,sysadmin
+A,A9,A link between pages opens inside Help,2,sysadmin
+A,A10,On this page jumps to sections,2,sysadmin
+A,A11,Phone: Search and All pages on top,3,sysadmin
+A,A12,Reload keeps the page and section,1,sysadmin
+B,B1,A host owner sees 5 pages,2,backoffice
+B,B2,? on Catalogue for a host,1,backoffice
+B,B3,A payments page address is Page not found,2,backoffice
+B,B4,Search shows nothing from staff pages,2,backoffice
+B,B5,A link to a staff page is plain words,1,backoffice
+C,C1,What's new and ? on /lab,1,backoffice
+C,C2,? on /lab opens Running a test round,1,backoffice
+C,C3,A tester sees 5 pages,1,backoffice
+C,C4,A link to a staff page is plain words,1,backoffice
+C,C5,A payments page address is Page not found,1,backoffice
+C,C6,? on the report screen opens Sending a report,2,backoffice
+C,C7,Search finds Screenshots and recordings,2,backoffice
+C,C8,What's new shows Test again first,2,backoffice
+C,C9,The plan link opens the plan,1,backoffice
+D,D1,Signed out: Help goes to sign-in,1,guest
+D,D2,Signed out: /lab Help and What's new go to sign-in,1,guest
+D,D3,A host can't open /lab Help or What's new,2,backoffice
+D,D4,A partner owner sees 4 pages,2,backoffice
+D,D5,A partner owner's What's new,2,backoffice
+E,E1,What's new for a sys-admin,3,sysadmin
+E,E2,What's new for a host owner,2,backoffice
+E,E3,? on What's new,1,sysadmin
+E,E4,Repository names are words not links,1,sysadmin

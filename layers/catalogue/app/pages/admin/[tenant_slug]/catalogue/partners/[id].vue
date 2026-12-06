@@ -89,6 +89,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
         </template>
         <template #right>
           <UButton v-if="canEdit" :loading="saving" label="Save" @click="save" />
+          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>

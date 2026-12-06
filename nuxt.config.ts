@@ -23,6 +23,7 @@ export default defineNuxtConfig({
     './layers/system-maintenance',
     './layers/files',
     './layers/testlab',
+    './layers/manual',
     './layers/auth'
   ],
 
