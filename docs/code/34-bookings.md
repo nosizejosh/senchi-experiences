@@ -54,7 +54,7 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 - Unit: `tests/unit/booking/holds.test.ts` (what each stop holds, allocation, statuses, codes).
 - Smoke: `scripts/booking-check.mjs` (#42): 50 parallel one-place submits on a 10-place departure give exactly 10 bookings; a double submit makes one; the same key with a different trip is refused; an expired hold frees its place at once; a two-night stay on a one-room flat goes to one of two parallel submits; the token guards the booking page; the sweep expires an unpaid booking. `scripts/rls-cross-tenant.mjs` covers the three tables.
 
-## Payers, payments and refunds (#104, D68)
+## Payers, payments and refunds (#104, D69)
 
 | Table | Holds |
 | --- | --- |
