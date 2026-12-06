@@ -297,6 +297,11 @@ jobs:
           check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/lake-day-out; grep -q '/plan/lake-day-out/ideas' /tmp/body
           check $H/plan/no-such-theme/ideas; [ "$code" = 404 ]
+
+          echo "== build your own: /plan?mood= opens an empty day in the mood's first bookable occasion, server-rendered (#111, D67)"
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day" ]
+          check "$H/plan/anniversary-or-birthday?own=celebrating"; [ "$code" = 200 ]; grep -q 'Build your own' /tmp/body; grep -q 'A celebration' /tmp/body; grep -q 'Add by kind' /tmp/body; grep -q '/plan/anniversary-or-birthday/ideas?own=celebrating' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/honeymoon; [ "$code" = 200 ]; grep -q "I can't plan this one yet\|I can&#39;t plan this one yet" /tmp/body
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"

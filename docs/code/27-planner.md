@@ -89,6 +89,17 @@ Unit tests: `tests/unit/catalogue/day-layout.test.ts` (including moving, nudging
 
 A saved list (#229, D51) can open the planner with `?with=a,b` and no stay: the day starts with just those things and I say "Here's your day: …". Unknown or unpublished slugs are dropped; with none left, the occasion opens as laid out.
 
+## Build your own (#111, D67)
+
+An empty day with the mood set, for guests who want none of my plans.
+
+- **Address:** `/plan?mood=<escaping|celebrating|work|events>` (`pages/plan/index.vue`) redirects (302, on the server) to `/plan/<anchor>?own=<mood>`; no mood or an unknown one is `own=day`, "Your own day". `ownAnchor()` (`shared/utils/ownDay.ts`) picks the first bookable occasion in the mood in the home page's order, else the first bookable one; none bookable is a 404.
+- **What the anchor gives:** its look, its group size limits and its policy (the deposit, D67), because the quote engine prices a day under an occasion. Not its stops: `ownDay()` is empty, so the day starts empty and **Clear my day** empties it again.
+- **The pass:** "Build your own" and `ownTitle()` (A getaway, A celebration, A team day, A family gathering, Your own day), no tagline. **Back home** goes to `/`.
+- **The empty day:** three ways in. **Keep or skip ideas** (`/plan/<anchor>/ideas?own=<mood>`; the deck and **See my day** keep `own`), **Add by kind** (`ADD_KINDS`: a sheet of published products of that kind not already in the day, each added at the end of the list unpinned, so the layout puts it where it belongs), and **Tell me** (focuses the talk bar). Under them, up to four bookable occasions in the mood ("Or start from one of my plans").
+- **Words to stops:** `parseAddStops(text, options, inPlan)` (`planChange.ts`): a word of a product's name scores 2, a word for its kind ("lunch", "boat", "cake") 1; one product per mention, best first; up to three in the order said; nothing when the guest says no. The talk bar tries it whenever the words don't change an existing stop, on any day, so "add a cake" works on my plans too.
+- **Saved on the phone** under `<anchor>:own` (plan and deck), so an own day and the occasion's own plan never overwrite each other.
+
 ## Keep or skip (#111, D40)
 
 `/plan/:theme/ideas`, reached from **Or build your own from ideas** on a bookable occasion's page and **Build your own from ideas** on the planner's boarding pass.
