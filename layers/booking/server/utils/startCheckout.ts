@@ -36,6 +36,10 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (b!.status === 'awaiting_payment') {
       if (!b!.holdExpiresAt || b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'Your places were let go because the time to pay ran out. Book again to hold them.')
     }
+    else if (b!.status === 'quoted') {
+      // A quote is paid as it stands until its last day (#39, D81)
+      if (!b!.quoteValidUntil || b!.quoteValidUntil < new Date(dbNow).toISOString().slice(0, 10)) throw new BookingError(409, `This quote ran out on ${b!.quoteValidUntil}. Ask for a new one.`)
+    }
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') {
       throw new BookingError(409, b!.status === 'requested' ? 'This booking waits for a quote before it can be paid.' : 'There is nothing to pay on this booking.')
     }
