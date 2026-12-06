@@ -19,6 +19,7 @@ export const COVERED = [
   'host/[slug]/partners/index.post.ts',
   'host/[slug]/partners/[id].get.ts',
   'host/[slug]/partners/[id].patch.ts',
+  'host/[slug]/bookings/[code]/lines/[product]/answer.post.ts',
   'org/profile.get.ts',
   'org/host-request.post.ts',
   'org/members.get.ts',

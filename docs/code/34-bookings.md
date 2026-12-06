@@ -127,3 +127,14 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`).
 - Still to do, by the booking server (#323): copy each line's own terms onto the booking, show them on the booking page, and refund with `cancellationRefund()`.
 
+## Asked stops and partner answers (#38, D80)
+
+- **Asked.** `booking_line.asked` is true for an on-request stop, or an instant stop past its product's `daily_instant_allotment` (`staysInstant()`, `layers/booking/shared/utils/partner.ts`). Submit counts the day's instant places (`soldInstant()`: live holds and converted holds on lines nobody was asked about) under the slot locks, so two submits can't both slip under the allotment. 0 = no limit; stays never use it. Asked lines are `requested` and still hold their places.
+- **The clock.** When a payment moves a booking to `awaiting_partner` (`settleCharge()`), each asked line gets `partner_due_at = partnerDeadline(now)`: 4 hours if they end by 20:00 Accra time, otherwise 10:00 next morning.
+- **Answers** (`answerLine()`, `layers/booking/server/utils/partnerAnswers.ts`), under a lock on the booking: only a `requested` line on an `awaiting_payment` or `awaiting_partner` booking (409 otherwise).
+  - accept → line `accepted`; on an `awaiting_partner` booking with no asked line left → `confirmed`, and `paid` if the whole total is in (both audited).
+  - decline / timeout → line `declined` (`decline_reason` partner | timeout), other lines `cancelled`, places given back (`releasePlaces()`: active holds let go, booked places freed, holds `released`), booking `cancelled` with `cancel_reason` partner_declined | partner_timeout; after the commit every payment with something left is refunded in full (`refundPayment(…, 'partner_declined')`). A refund that fails to start is audited `payment.refund_not_started`.
+- **Route:** `POST /api/host/:slug/bookings/:code/lines/:product/answer` `{ answer: 'accept' | 'decline' }`, host owners and admins or a sys-admin; a sys-admin's decline needs two-step sign-in (D61). Another host gets 403 (their address) or 404 (yours); `scripts/api-cross-tenant.mjs` checks both.
+- **Timeouts:** the `bookings.partner-timeouts` job runs every minute (`sweepPartnerTimeouts()`), only on `awaiting_partner` bookings.
+- **For the guest screens (#311):** the booking view now has `cancelReason`, `hostSlug` (staff tools only), and per line `asked`, `partnerDueAt` and `declineReason`.
+- **Tests:** `tests/unit/booking/partner.test.ts` (the window, the allotment); `scripts/partner-check.mjs` (asked and held, the deadline, yes, no with places back and a full refund, timeout, yes before payment, paid in full, the allotment, answering once, the two-step rule).

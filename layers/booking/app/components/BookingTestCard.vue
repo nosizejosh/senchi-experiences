@@ -22,7 +22,9 @@ interface BookingResult {
   paidPesewas?: number
   refundedPesewas?: number
   payments?: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, refundedPesewas: number }>
-  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string }>
+  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null }>
+  hostSlug?: string | null
+  cancelReason?: string | null
 }
 
 const toast = useToast()
@@ -79,6 +81,24 @@ async function refresh(check = false) {
   }
   catch (e) {
     toast.add({ title: 'Could not load the booking', description: errMsg(e), color: 'error' })
+  }
+}
+
+// ── Partner answers (#38): what the partner told Josh, recorded on an asked stop
+const answering = ref('')
+async function answer(product: string, verdict: 'accept' | 'decline') {
+  if (!result.value?.hostSlug) return
+  answering.value = product
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/lines/${product}/answer`, { method: 'POST', body: { answer: verdict } })
+    toast.add({ title: verdict === 'accept' ? 'Recorded: yes' : 'Recorded: no', description: r.result, color: verdict === 'accept' ? 'success' : 'warning' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: errMsg(e), color: 'error' })
+  }
+  finally {
+    answering.value = ''
   }
 }
 
@@ -149,7 +169,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed'
     <div v-if="result" class="mt-4 space-y-2 text-sm">
       <dl class="grid grid-cols-2 gap-1">
         <dt class="text-muted">Booking</dt><dd class="font-mono">{{ result.code }}</dd>
-        <dt class="text-muted">Status</dt><dd><UBadge :label="result.status" :color="result.status === 'awaiting_payment' ? 'warning' : result.status === 'expired' ? 'neutral' : 'success'" /></dd>
+        <dt class="text-muted">Status</dt><dd><span v-if="result.cancelReason" class="text-xs text-muted me-1">{{ result.cancelReason }}</span><UBadge :label="result.status" :color="result.status === 'awaiting_payment' ? 'warning' : result.status === 'expired' ? 'neutral' : 'success'" /></dd>
         <dt class="text-muted">Total</dt><dd>{{ cedis(result.totalPesewas) }}</dd>
         <dt class="text-muted">Pay now</dt><dd>{{ cedis(result.depositPesewas) }}</dd>
         <dt class="text-muted">Balance</dt><dd>{{ cedis(result.balancePesewas) }}<span v-if="result.balanceDueDate"> by {{ result.balanceDueDate }}</span></dd>
@@ -160,11 +180,21 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed'
       <p v-if="watching" class="text-muted">Waiting for the server to hear from Paystack…</p>
       <table class="w-full">
         <thead class="text-left text-muted">
-          <tr><th class="py-1">Stop</th><th>Date</th><th>Time</th><th>Units</th><th>Amount</th><th>Line</th></tr>
+          <tr><th class="py-1">Stop</th><th>Date</th><th>Time</th><th>Units</th><th>Amount</th><th>Line</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="l in result.lines" :key="l.product" class="border-t border-default">
-            <td class="py-1">{{ l.label }}</td><td>{{ l.date }}</td><td>{{ l.startTime || '—' }}</td><td>{{ l.unitLabel || '—' }}</td><td>{{ cedis(l.amountPesewas) }}</td><td>{{ l.status }}</td>
+            <td class="py-1">{{ l.label }}</td><td>{{ l.date }}</td><td>{{ l.startTime || '—' }}</td><td>{{ l.unitLabel || '—' }}</td><td>{{ cedis(l.amountPesewas) }}</td>
+            <td>
+              {{ l.status }}<span v-if="l.declineReason"> ({{ l.declineReason }})</span>
+              <span v-if="l.status === 'requested' && l.partnerDueAt" class="block text-xs text-muted">partner answers by {{ new Date(l.partnerDueAt).toLocaleString() }}</span>
+            </td>
+            <td class="whitespace-nowrap">
+              <template v-if="l.status === 'requested' && result.hostSlug">
+                <UButton size="xs" variant="soft" color="success" label="Partner said yes" :loading="answering === l.product" @click="answer(l.product, 'accept')" />
+                <UButton size="xs" variant="soft" color="error" label="Partner said no" class="ms-1" :loading="answering === l.product" @click="answer(l.product, 'decline')" />
+              </template>
+            </td>
           </tr>
         </tbody>
       </table>

@@ -6,6 +6,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney } from '../../shared/utils/payments'
 import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
+import { partnerDeadline } from '../../shared/utils/partner'
 import { refundPayment, type RefundReason } from './refundPayment'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -126,6 +127,11 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'held'`)
     }
     if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
+    // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window
+    if (outcome.status === 'awaiting_partner') {
+      await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date()) })
+        .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    }
     return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
   })
 
