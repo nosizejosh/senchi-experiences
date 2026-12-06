@@ -345,6 +345,9 @@ async function loadEvents() {
 
     <!-- 6. Book a test day (#35) -->
     <BookingTestCard />
+
+    <!-- 7. Daily check with Paystack (#312) -->
+    <ReconcileCard />
   </div>
   </div>
 </template>
