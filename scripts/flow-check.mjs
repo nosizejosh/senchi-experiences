@@ -8,7 +8,7 @@
  *
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
  * The browser's calendar can't be seen by a script, so each date field's
- * showPicker() is counted instead.
+ * showPicker() is counted instead, and whether the field had been drawn yet.
  */
 import { chromium } from 'playwright-core'
 
@@ -21,7 +21,16 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 await ctx.route(/images\.unsplash\.com/, r => r.abort())
 await ctx.addInitScript(() => {
   window.__pickers = []
-  HTMLInputElement.prototype.showPicker = function () { window.__pickers.push(this.id || this.getAttribute('aria-label') || this.type) }
+  window.__unpainted = []
+  // Mark each date field once a frame has drawn it: a calendar opened on a field
+  // the browser hasn't painted yet opens in the window's corner on laptops (#292)
+  const mark = () => { document.querySelectorAll('input[type=date]').forEach((el) => { el.__painted = true }); requestAnimationFrame(mark) }
+  requestAnimationFrame(mark)
+  HTMLInputElement.prototype.showPicker = function () {
+    const name = this.id || this.getAttribute('aria-label') || this.type
+    window.__pickers.push(name)
+    if (!this.__painted) window.__unpainted.push(name)
+  }
 })
 const page = await ctx.newPage()
 const errors = []
@@ -34,6 +43,7 @@ try {
   await page.getByRole('button', { name: 'Pick a date' }).click()
   await page.waitForTimeout(300)
   expect((await pickers()).includes('stay-date'), 'Stays door: tapping "Pick a date" opens the calendar on the same tap')
+  expect((await page.evaluate(() => window.__unpainted.slice())).length === 0, 'Stays door: the calendar opens only once the date field is drawn, so it sits under the field (#292)')
   await page.evaluate(() => { window.__pickers = [] })
   await page.locator('#stay-date').click()
   expect((await pickers()).includes('stay-date'), 'Stays door: tapping the date field opens the calendar again')
