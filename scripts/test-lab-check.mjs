@@ -181,9 +181,9 @@ try {
   r = await plain.call('GET', '/api/manual/lab-reporting')
   check(r.status === 404, `a non-tester can't read tester pages (got ${r.status})`)
   r = await me.call('GET', '/api/whats-new')
-  check(r.status === 200 && !!r.json?.releases?.[0]?.retest && !r.text.includes('"Platform"'), `What's new: Retest first, no platform notes (got ${r.status})`)
+  check(r.status === 200 && Array.isArray(r.json?.releases) && !r.text.includes('"Platform"') && r.json.releases.every(x => !x.intro), `What's new: no platform notes or intros for a tester (got ${r.status})`)
   r = await me.call('GET', '/lab/whats-new')
-  check(r.status === 200 && r.text.includes('On the test site now'), `/lab/whats-new shows the notes (got ${r.status})`)
+  check(r.status === 200 && r.text.includes('Changes to the app') && !r.text.includes('<ManualWhatsNewView'), `/lab/whats-new is drawn on the server (got ${r.status})`)
   r = await plain.call('GET', '/lab/whats-new')
   check(r.status === 404, `a non-tester gets 404 for /lab/whats-new (got ${r.status})`)
 
