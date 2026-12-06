@@ -6,6 +6,14 @@
  * production build, with the service worker on. Used by the smoke test;
  * runs locally against any base URL.
  *
+ * Booking screens on a weak or no signal (#52), signed in as the sys-admin
+ * (NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, as in the
+ * smoke test; skipped without them): Book with no signal books nothing and
+ * Try again books once; the trip hub opens from the phone with no signal and
+ * says so; on slow 3G the hub's heading shows within 3 s, a tab tapped before
+ * the page's script arrives still opens its panel, and Pay waits for the
+ * script instead of losing the tap.
+ *
  *   node scripts/offline-check.mjs [base-url]   (default http://localhost:3000)
  *
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
@@ -63,6 +71,8 @@ try {
   expect(back.includes(`for ${start + 2}`), `back online, priced for ${start + 2} with no tap (dock: "${back}")`)
   expect(!(await page.locator('p[role="status"]').first().isVisible().catch(() => false)) || !(await page.locator('p[role="status"]').first().innerText()).includes('offline'), 'the offline note goes away')
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
+
+  await bookingChecks()
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])
@@ -72,8 +82,92 @@ finally {
   await browser.close()
 }
 
+/** Booking screens on a weak or no signal (#52); see the header */
+async function bookingChecks() {
+  const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
+  const password = process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD
+  if (!email || !password) {
+    console.log('skip booking checks: no sys-admin sign-in in the environment')
+    return
+  }
+  const SLOW3G = { offline: false, latency: 400, downloadThroughput: 400 * 1024 / 8, uploadThroughput: 400 * 1024 / 8 }
+  const staff = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  await staff.route(/images\.unsplash\.com/, r => r.abort())
+  const signIn = await staff.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: base } })
+  expect(signIn.ok(), 'booking checks: staff signed in (booking is open to them before guests)')
+  const p = await staff.newPage()
+  p.on('pageerror', e => errors.push(e.message))
+  await p.goto(base + PLAN, { waitUntil: 'networkidle' })
+  await p.evaluate(() => navigator.serviceWorker.ready)
+  await p.reload({ waitUntil: 'networkidle' })
+  const bookBtn = p.getByRole('button', { name: /^(Book|Ask to book)$/ })
+  await bookBtn.waitFor({ timeout: 15000 })
+  await bookBtn.click()
+  const sheet = p.locator('dialog.book')
+  await sheet.waitFor()
+  await sheet.getByLabel('Your name').fill('Offline Check')
+  await sheet.getByLabel('Or email').fill('offline-check@example.com')
+  await sheet.locator('.agree input').check()
+
+  // No signal: nothing is booked, and the button offers Try again
+  let posts = 0
+  p.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/bookings')) posts++ })
+  await staff.setOffline(true)
+  await sheet.locator('button[type=submit]').click()
+  await p.waitForTimeout(300)
+  expect(await sheet.getByText('No signal, so nothing was booked or paid').count() === 1, 'Book with no signal: "No signal, so nothing was booked or paid"')
+  expect(posts === 0, 'Book with no signal sends nothing')
+  expect((await sheet.locator('button[type=submit]').innerText()).trim() === 'Try again', 'the button says Try again')
+
+  // Signal back: Try again books once and opens the trip hub (a full page load, so the phone keeps it)
+  await staff.setOffline(false)
+  await sheet.locator('button[type=submit]').click()
+  await p.waitForURL(/\/booking\/[A-Z]+-[A-Z0-9]{6}\?token=/, { timeout: 20000 }).catch(() => {})
+  expect(/\/booking\//.test(p.url()) && posts === 1, `Try again books once and opens the trip hub (${posts} submit)`)
+  const hub = p.url()
+  const code = hub.match(/\/booking\/([A-Z]+-[A-Z0-9]{6})/)?.[1] ?? ''
+
+  // The trip hub with no signal: from the phone, saying so
+  await p.waitForTimeout(1000)
+  await staff.setOffline(true)
+  await p.reload({ waitUntil: 'load' }).catch(() => {})
+  await p.locator('.offline').waitFor({ timeout: 8000 }).catch(() => {})
+  expect((await p.locator('body').innerText().catch(() => '')).includes(code) && await p.locator('.offline').count() === 1, 'the trip hub opens with no signal and says it is the last copy')
+  await staff.setOffline(false)
+  await p.waitForFunction(() => !document.querySelector('.offline'), null, { timeout: 8000 }).catch(() => {})
+  expect(await p.locator('.offline').count() === 0, 'the no-signal line goes when the signal is back')
+  await staff.close()
+
+  // Slow 3G on a phone that has never opened the site
+  const fresh = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  await fresh.route(/images\.unsplash\.com/, r => r.abort())
+  const q = await fresh.newPage()
+  q.on('pageerror', e => errors.push(e.message))
+  const cdp = await fresh.newCDPSession(q)
+  await cdp.send('Network.enable')
+  await cdp.send('Network.emulateNetworkConditions', SLOW3G)
+  const t0 = Date.now()
+  await q.goto(hub, { waitUntil: 'commit' })
+  await q.locator('h1').waitFor({ timeout: 15000 })
+  const firstSight = Date.now() - t0
+  expect(firstSight < 3000, `slow 3G: the trip hub's heading shows in ${firstSight} ms (under 3000)`)
+  const hydrated = await q.evaluate(() => !!document.querySelector('#__nuxt')?.__vue_app__)
+  if (!hydrated) {
+    expect(await q.locator('.next button').evaluateAll(bs => bs.every(b => b.disabled)), 'slow 3G: Pay waits for the page\'s script instead of losing the tap')
+    await q.getByRole('tab', { name: 'Help' }).click()
+    expect(await q.locator('#panel-help').isVisible(), 'slow 3G: a tab tapped before the script arrives opens its panel')
+  }
+  else {
+    console.log('skip the before-the-script taps: the page was ready at once')
+  }
+  await q.waitForFunction(() => !!document.querySelector('#__nuxt')?.__vue_app__, null, { timeout: 30000 })
+  await q.getByRole('tab', { name: 'Pay' }).click()
+  expect(await q.locator('#panel-pay').isVisible() && !(await q.locator('#panel-help').isVisible()), 'slow 3G: once ready, the tabs switch panels')
+  await fresh.close()
+}
+
 if (fails.length) {
   console.log(`\n${fails.length} offline check(s) failed`)
   process.exit(1)
 }
-console.log('\nThe plan survives no signal and a reload, and is priced again when the signal is back')
+console.log('\nThe plan survives no signal and a reload, and is priced again when the signal is back; the booking screens hold up with no signal and on slow 3G')

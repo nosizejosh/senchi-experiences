@@ -1,4 +1,4 @@
-# 35 In-app manual and What's new (#332, #333)
+# 36 In-app manual and What's new (#332, #333)
 
 Decisions D91 (how it's served), D92 (who reads what) and D93 (What's new). User-facing page: `manual/16-help.md`.
 
