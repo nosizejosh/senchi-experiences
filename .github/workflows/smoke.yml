@@ -232,6 +232,8 @@ jobs:
           echo "== the quote names its policy and when the balance is due (#32, D57)"
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "day-trip" and (has("balancePesewas")) and (has("balanceDueDate"))' /tmp/body
           Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "standard" and .policy.depositPercent == 30 and .policy.balanceDaysBefore == 7' /tmp/body
+          echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
+          jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
           check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr

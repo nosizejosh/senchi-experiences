@@ -49,7 +49,7 @@ interface Option {
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -1185,6 +1185,9 @@ useHead({ titleTemplate: null })
             <template v-if="quote.balancePesewas && quote.balanceDueDate">{{ formatCedis(quote.depositPesewas) }} when you book, and the other {{ formatCedis(quote.balancePesewas) }} by {{ formatDate(new Date(`${quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }}.</template>
             <template v-else>{{ formatCedis(quote.depositPesewas) }}, all when you book.</template>
           </p>
+          <!-- Cancelling (D62, #273): the occasion's terms, and any stop's own -->
+          <p v-if="quote?.policy && (quote.policy.cancellation || quote.policy.refundTiers?.length)">{{ quote.policy.cancellation ?? termsLine(quote.policy.refundTiers) }}</p>
+          <p v-for="o in quote?.ownTerms ?? []" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</p>
           <p class="text-theme-muted">Nothing to pay yet. The price you see has no booking fee on top.</p>
         </div>
       </section>

@@ -17,6 +17,8 @@ interface SheetQuote {
   balancePesewas: number | null
   balanceDueDate: string | null
   policy?: { depositPercent: number, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null
+  /** Stops with their own cancellation terms (D62, #273) */
+  ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }>
 }
 interface BookingAnswer {
   code: string
@@ -64,6 +66,7 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const due = computed(() => props.quote.balanceDueDate ? formatDate(new Date(`${props.quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
 const terms = computed(() => props.quote.policy?.cancellation ?? termsLine(props.quote.policy?.refundTiers))
 const priced = computed(() => props.quote.totalPesewas != null)
+const seller = useRuntimeConfig().public.sellerName as string
 const deposit = computed(() => props.quote.depositPesewas ?? props.quote.totalPesewas)
 const payNowLabel = computed(() => !props.quote.balancePesewas ? 'Pay now, in full' : `Pay now (${props.quote.policy?.depositPercent ?? 0}%)`)
 const button = computed(() => priced.value ? `Hold my places and pay ${cedis(deposit.value)}` : 'Send my request')
@@ -195,7 +198,10 @@ async function go(a: BookingAnswer) {
           <input v-model="agreed" type="checkbox">
           <span>I agree to the booking terms<template v-if="terms">: {{ terms }}</template></span>
         </label>
-        <p class="mt-2.5 text-[0.8125rem] text-ds-ink-muted">Sold by 82Brands, Accra; each partner runs their part.</p>
+        <ul v-if="quote.ownTerms?.length" class="mt-2 space-y-1 pl-8 text-sm">
+          <li v-for="o in quote.ownTerms" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</li>
+        </ul>
+        <p class="mt-2.5 text-[0.8125rem] text-ds-ink-muted">Sold by {{ seller }}; each partner runs their part.</p>
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
         <p v-if="state === 'offline'" class="mt-3 text-sm" role="alert">No signal, so nothing was booked or paid. <b>Try again</b> sends the same booking, so you can't book twice.</p>
         <p v-if="staff" class="mt-3 rounded-ds-m bg-ds-surface-muted p-2.5 text-[0.8125rem]">Staff test: booking isn't open to guests yet. You can book because you're signed in as a sys-admin.</p>

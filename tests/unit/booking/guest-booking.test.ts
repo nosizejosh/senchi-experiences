@@ -1,6 +1,7 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
-import { contactProblem, holdLeft, keyFor, PAYABLE, statusWords, submissionSig, termsLine } from '../../../layers/booking/shared/utils/guestBooking'
+import { contactProblem, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
+import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
 

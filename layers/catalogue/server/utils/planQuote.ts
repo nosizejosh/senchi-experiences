@@ -4,6 +4,7 @@ import { policyPreset, product, scheduleException, scheduleRule, theme } from '~
 import type { RefundTier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
+import { ownTerms } from '../../shared/utils/cancellation'
 
 /**
  * Prices an occasion's day from the database (D39, D41). Shared by the
@@ -42,6 +43,8 @@ export interface PlannedProduct {
   maxGuests: number | null
   bookingMode: string
   hasSchedule: boolean
+  /** The product's own cancellation terms as guest terms (D62, D75); null for the booking's */
+  ownTerms: RefundTier[] | null
 }
 
 export interface PolicySnapshot {
@@ -112,7 +115,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         minGuests: product.minGuests,
         maxGuests: product.maxGuests,
         minNights: product.minNights,
-        bookingMode: product.bookingMode
+        bookingMode: product.bookingMode,
+        partnerCancellation: product.partnerCancellation
       }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
   // The public pages show the oldest published product with a slug; quote the same one
@@ -173,7 +177,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       guestPricePesewas: p.guestPricePesewas,
       maxGuests: p.maxGuests,
       bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
-      hasSchedule: rules.some(r => r.productId === p.id)
+      hasSchedule: rules.some(r => r.productId === p.id),
+      ownTerms: ownTerms(p.partnerCancellation)
     })
   }
 
