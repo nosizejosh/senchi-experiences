@@ -95,7 +95,18 @@ try {
   let v = await view(b1)
   const due = Date.parse(v.lines[0].partnerDueAt)
   check(v.status === 'awaiting_partner' && /awaiting_partner/.test(ev?.note ?? ''), `paid: awaiting_partner (${ev?.note})`)
-  check(Number.isFinite(due) && due > before && due <= before + 15 * 3_600_000, `the partner has until ${v.lines[0].partnerDueAt} (D8 window)`)
+  // D8: 4 hours when they end by 20:00 Accra (UTC), else 10:00 the next morning; before the working day starts, 10:00 that morning (#364)
+  const after = Date.now()
+  const HOUR = 3_600_000
+  const dayOf = t => Math.floor(t / (24 * HOUR)) * 24 * HOUR
+  const window = (t) => {
+    const hour = (t - dayOf(t)) / HOUR
+    if (hour < 7) return [dayOf(t) + 10 * HOUR, dayOf(t) + 10 * HOUR]
+    if (t + 4 * HOUR <= dayOf(t) + 20 * HOUR) return [t + 4 * HOUR, t + 4 * HOUR]
+    return [dayOf(t) + 34 * HOUR, dayOf(t) + 34 * HOUR]
+  }
+  const ok = [before, after].some(t => { const [lo, hi] = window(t); return due >= lo - 1000 && due <= hi + (after - before) + 1000 })
+  check(Number.isFinite(due) && ok, `the partner has until ${v.lines[0].partnerDueAt} (D8 window, paid between ${new Date(before).toISOString()} and ${new Date(after).toISOString()})`)
   r = await answer(b1, ASK, 'accept')
   v = await view(b1)
   check(r.status === 200 && /confirmed/.test(r.json?.result) && v.status === 'confirmed' && v.lines[0].status === 'accepted', `a yes confirms it (${r.status} ${r.json?.result})`)

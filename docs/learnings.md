@@ -105,6 +105,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
+| The partner check failed in CI after 16:00 Accra (#364) | It allowed the partner's deadline at most 15 hours after payment, but D8 gives 10:00 the next morning when the 4 hours would end after 20:00, up to 18 hours later | The check expects D8's deadline for the moment it paid, each case of the rule | `scripts/partner-check.mjs` passes at 16:24 UTC; the old bound failed then (smoke on #356). A check that depends on the clock names the rule's cases, not a margin |
 | The catalogue page check redirected a signed-in admin to /signin in CI only | It ran just after the smoke test's burst of 100 session checks from the same IP; Better-Auth's rate limit (10 s window) refused the page's own session check, and the page middleware treats any failure as signed out | The smoke test waits out the window before page checks; the real fix is #126 | Smoke test on #125 |
 
 ## GitHub (D29)
