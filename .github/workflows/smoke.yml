@@ -8,14 +8,24 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
+# Runs on pull requests that are ready for review (not drafts) and change
+# more than docs, and on releases to master; not again when a pull request
+# merges into develop (D68). A newer push cancels the run it replaces.
 on:
   pull_request:
     branches: [master, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [master, develop]
+    branches: [master]
+
+concurrency:
+  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -287,6 +297,19 @@ jobs:
           check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/lake-day-out; grep -q '/plan/lake-day-out/ideas' /tmp/body
           check $H/plan/no-such-theme/ideas; [ "$code" = 404 ]
+
+          echo "== build your own: /plan?mood= opens an empty day in the mood's first bookable occasion, server-rendered (#111, D67)"
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating&chat=1" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day&chat=1" ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=escaping&said=Kojo%27s%2030th"); echo "with said -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=escaping&chat=1&said=Kojo%27s%2030th" ]
+
+          echo "== the chat start is server-rendered: the first question and its tiles (#111)"
+          check "$H/plan/lake-day-out?chat=1"; [ "$code" = 200 ]; grep -q 'plan your lake day-out. Which day?' /tmp/body; grep -q 'This Saturday' /tmp/body; grep -q 'Show me my day' /tmp/body
+          check "$H/plan/anniversary-or-birthday?own=celebrating&chat=1&said=Kojo%27s%2030th"; [ "$code" = 200 ]; grep -q 'What are we celebrating?' /tmp/body; grep -q 'Which day?' /tmp/body
+          check $H/lake-day-out; grep -q '/plan/lake-day-out?chat=1' /tmp/body
+          check "$H/plan/anniversary-or-birthday?own=celebrating"; [ "$code" = 200 ]; grep -q 'Build your own' /tmp/body; grep -q 'A celebration' /tmp/body; grep -q 'Add by kind' /tmp/body; grep -q '/plan/anniversary-or-birthday/ideas?own=celebrating' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
+          echo "== make it yours ends every row of occasions on the home page (#111)"
+          check $H/; for m in work events escaping celebrating; do grep -q "/plan?mood=$m" /tmp/body; done; grep -q 'Make it yours' /tmp/body
           check $H/plan/honeymoon; [ "$code" = 200 ]; grep -q "I can't plan this one yet\|I can&#39;t plan this one yet" /tmp/body
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
