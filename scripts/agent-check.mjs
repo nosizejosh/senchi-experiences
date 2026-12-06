@@ -90,7 +90,10 @@ try {
     if (res.status !== 200) throw new Error(`admin sign-in returned ${res.status}`)
     cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
   }
-  else codes.add(r.json?.code)
+  else {
+    check(r.status === 201, `booking is open: a stranger books (got ${r.status})`)
+    codes.add(r.json?.code)
+  }
 
   r = await call('POST', '/api/v1/bookings', trip())
   check(r.status === 400 && /Idempotency-Key/.test(r.text), `no Idempotency-Key → 400 (got ${r.status})`)
@@ -108,7 +111,11 @@ try {
   const hold = Date.parse(b?.holdExpiresAt)
   check(r.status === 201 && b.status === 'awaiting_payment' && b.totalPesewas === 60000 && hold > before + 14 * 60_000 && hold < Date.now() + 16 * 60_000, `201, awaiting_payment, held until ${b?.holdExpiresAt}`)
   check(b?.termsAccepted === false && /\/booking\/SNCH-[A-Z0-9]{6}\?token=/.test(b?.paymentUrl) && b?.token, `the person agrees and pays at ${b?.paymentUrl?.replace(/token=.*/, 'token=…')}`)
+  const pageToken = new URL(b.paymentUrl).searchParams.get('token')
+  check(pageToken && b.token && pageToken !== b.token, 'the agent keeps a status token, not the page\'s')
   check(!/Agent check guest|agent-check@|0240000004|\+233240000004|contact|Claude/.test(r.text), 'no contact details or attribution back')
+  const page = await call('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(new URL(b.paymentUrl).searchParams.get('token'))}`, undefined, undefined, undefined, { signedIn: false })
+  check(page.status === 200 && page.json?.termsAccepted === false && !/agentName|createdVia|Claude/.test(page.text), 'the booking page sees termsAccepted false and no attribution')
   check(JSON.stringify(b?.lines?.[0]?.ownTerms) === JSON.stringify([{ minDaysBefore: 3, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]), 'the line carries its own terms')
   const row = (await db.query(`SELECT created_via, agent_name, terms_accepted_at FROM booking WHERE code = $1`, [b?.code])).rows[0]
   check(row?.created_via === 'agent' && row?.agent_name === 'Claude' && row?.terms_accepted_at === null, `stored: via agent, by Claude, terms not agreed (${JSON.stringify(row)})`)
@@ -117,6 +124,9 @@ try {
   check(r.status === 200 && r.json?.code === b.code, `a retry with the key returns the same booking (${r.status} ${r.json?.code})`)
   r = await call('POST', '/api/v1/bookings', trip({ guests: 3 }), key, '10.80.0.3')
   check(r.status === 409 && /different details/.test(r.text), `the key with a different request → 409 (got ${r.status})`)
+  r = await call('POST', '/api/v1/bookings', trip({ agent: { name: 'Another assistant' } }), key, '10.80.0.5')
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 201 && r.json?.code !== b.code, `another agent's same key is its own booking (${r.status} ${r.json?.code})`)
 
   console.log('== status by code and token')
   r = await call('GET', `/api/v1/bookings/${b.code}?token=${encodeURIComponent(b.token)}`, undefined, undefined, undefined, { signedIn: false })
@@ -125,11 +135,17 @@ try {
   check(r.status === 404, `a wrong token → 404 (got ${r.status})`)
   r = await call('GET', `/api/v1/bookings/${b.code}`, undefined, undefined, undefined, { signedIn: false })
   check(r.status === 404, `no token → 404 (got ${r.status})`)
+  r = await call('GET', `/api/v1/bookings/${b.code}?token=${encodeURIComponent(pageToken)}`, undefined, undefined, undefined, { signedIn: false })
+  check(r.status === 404, `the page's token doesn't read the API status → 404 (got ${r.status})`)
+  r = await stranger('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)
+  check(r.status === 404, `the status token doesn't open the booking page's data → 404 (got ${r.status})`)
 
   console.log('== the person agrees to the terms, then pays')
-  r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, '10.81.0.1')
+  r = await fetch(`${H}/api/bookings/${b.code}/pay`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://agent.example', 'x-forwarded-for': '10.81.0.9' }, body: JSON.stringify({ token: pageToken, acceptTerms: true }) })
+  check(r.status === 403 && paystack.state.inits.length === 0, `the terms ticked from anywhere but the booking page → 403, Paystack not asked (got ${r.status})`)
+  r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: pageToken }, '10.81.0.1')
   check(r.status === 409 && r.json?.data?.needsTerms === true && paystack.state.inits.length === 0, `paying before agreeing → 409 needsTerms, Paystack not asked (got ${r.status})`)
-  r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: b.token, acceptTerms: true }, '10.81.0.2')
+  r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: pageToken, acceptTerms: true }, '10.81.0.2')
   check(r.status === 200 && r.json?.amountPesewas === 60000 && /checkout/.test(r.json?.authorizationUrl), `with the terms agreed: Paystack checkout for 600.00 (got ${r.status})`)
   const agreed = (await db.query(`SELECT terms_accepted_at FROM booking WHERE code = $1`, [b.code])).rows[0]?.terms_accepted_at
   const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'booking.terms_accepted' AND target_id = $1`, [b.code])).rows[0]?.n
