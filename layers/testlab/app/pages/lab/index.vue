@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * /lab: the tester's home (Test Lab, D64, #279). Before anything else a tester
- * turns on two-step sign-in; then they keep their devices and MoMo details
- * here. Rounds, the report form and pay arrive in #280. The server refuses
- * this page to non-testers (404).
+ * /lab: the tester's home (Test Lab, D64). Two-step sign-in comes first;
+ * then their rounds (#280), what they've earned (#280) and their devices and
+ * MoMo details (#279). The server refuses this page to non-testers (404).
  */
+import { cedis } from '../../../shared/utils/labPay'
+
 interface Device { kind: string, model: string, os?: string, browsers?: string[] }
 interface Me {
   name: string
@@ -16,59 +17,42 @@ interface Me {
   momoNumber?: string | null
   momoNetwork?: string | null
 }
+interface CaseRow { id: string, number: string, title: string, minutes: number, report: { id: string, result: string, status: string, reason: string | null, issueNumber: number | null } | null }
+interface Round {
+  id: string, name: string, kind: string, source: string | null, dueOn: string
+  assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, cell: string, cellLabel: string, cases: CaseRow[] }>
+}
+interface Statement {
+  month: string
+  reports: Array<{ id: string, number: string, title: string, result: string, status: string, reason: string | null, minutes: number, verifiedMinutes: number | null, newIssue: boolean, issueNumber: number | null, reviewedAt: string }>
+  pay: { verifiedMinutes: number, newIssues: number, basePesewas: number, bonusPesewas: number, totalPesewas: number } | null
+}
 
 useHead({ title: 'Test Lab' })
-const toast = useToast()
-const errText = (e: unknown, fallback: string) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? fallback
 const { data: me, error, refresh } = await useFetch<Me>('/api/lab/me')
 if (error.value?.statusCode === 404) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+const ready = computed(() => !!me.value && me.value.status === 'active' && me.value.twoFactor)
 
-const KINDS = [
-  { label: 'iPhone', value: 'iphone' },
-  { label: 'Samsung', value: 'samsung' },
-  { label: 'Tecno or Infinix', value: 'tecno-infinix' },
-  { label: 'Other Android', value: 'android-other' },
-  { label: 'Laptop', value: 'laptop' }
-]
-const BROWSERS = [
-  { label: 'Safari', value: 'safari' }, { label: 'Chrome', value: 'chrome' }, { label: 'Opera', value: 'opera' },
-  { label: 'Samsung Internet', value: 'samsung-internet' }, { label: 'Edge', value: 'edge' }, { label: 'Firefox', value: 'firefox' }
-]
-const NETWORKS = [{ label: 'MTN', value: 'mtn' }, { label: 'Telecel', value: 'telecel' }, { label: 'AirtelTigo', value: 'airteltigo' }]
+const tab = ref('rounds')
+const tabs = [{ label: 'Rounds', value: 'rounds', icon: 'i-lucide-list-checks' }, { label: 'My pay', value: 'pay', icon: 'i-lucide-wallet' }, { label: 'My details', value: 'details', icon: 'i-lucide-smartphone' }]
 
-const form = reactive({ devices: [] as Device[], momoName: '', momoNumber: '', momoNetwork: 'mtn' })
-watch(me, (m) => {
-  if (!m) return
-  form.devices = (m.devices ?? []).map(d => ({ ...d, browsers: [...(d.browsers ?? [])] }))
-  form.momoName = m.momoName ?? ''
-  form.momoNumber = m.momoNumber ?? ''
-  form.momoNetwork = m.momoNetwork ?? 'mtn'
-}, { immediate: true })
+const { data: rounds, refresh: refreshRounds } = await useFetch<Round[]>('/api/lab/rounds', { default: () => [], immediate: ready.value })
+watch(ready, (r) => { if (r) refreshRounds() })
 
-const addDevice = () => form.devices.push({ kind: 'samsung', model: '', os: '', browsers: ['chrome'] })
-const saving = ref(false)
-async function save() {
-  saving.value = true
-  try {
-    await $fetch('/api/lab/me', {
-      method: 'PATCH',
-      body: {
-        devices: form.devices.map(d => ({ kind: d.kind, model: d.model.trim(), ...(d.os?.trim() ? { os: d.os.trim() } : {}), browsers: d.browsers ?? [] })),
-        momoName: form.momoName.trim() || null,
-        momoNumber: form.momoNumber.trim() || null,
-        momoNetwork: form.momoNumber.trim() ? form.momoNetwork : null
-      }
-    })
-    toast.add({ title: 'Saved', color: 'success' })
-    await refresh()
-  }
-  catch (e) {
-    toast.add({ title: errText(e, 'Could not save'), color: 'error' })
-  }
-  finally {
-    saving.value = false
-  }
+const thisMonth = new Date().toISOString().slice(0, 7)
+const month = ref(thisMonth)
+const { data: statement } = await useFetch<Statement>('/api/lab/pay', { query: { month }, immediate: !!me.value?.twoFactor, watch: [month] })
+const prevMonth = (m: string) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7) }
+const nextMonth = (m: string) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7) }
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+const STATUS: Record<string, { label: string, color: 'neutral' | 'success' | 'error' | 'warning' }> = {
+  pending: { label: 'Waiting for review', color: 'warning' },
+  accepted: { label: 'Accepted', color: 'success' },
+  rejected: { label: 'Rejected: redo it', color: 'error' }
 }
+const done = (a: Round['assignments'][number]) => a.cases.filter(c => c.report && c.report.status !== 'rejected').length
+const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 </script>
 
 <template>
@@ -79,54 +63,90 @@ async function save() {
     </div>
 
     <UAlert
-v-if="me && me.status !== 'active'" color="neutral" variant="outline" icon="i-lucide-pause"
-      title="Your Test Lab access is paused" description="You can't take rounds or report tests just now. Ask 82Brands if you think this is a mistake." />
+      v-if="me && me.status !== 'active'" color="neutral" variant="outline" icon="i-lucide-pause"
+      title="Your Test Lab access is paused" description="You can't take rounds or report tests just now. Ask 82Brands if you think this is a mistake."
+    />
 
     <template v-else-if="me && !me.twoFactor">
       <UAlert
-color="primary" variant="soft" icon="i-lucide-shield-check" title="First, turn on two-step sign-in"
-        description="Testers sign in with a password and a code from an authenticator app (Google Authenticator, Microsoft Authenticator or similar). Set it up below, keep the backup codes somewhere safe, then press Continue." />
+        color="primary" variant="soft" icon="i-lucide-shield-check" title="First, turn on two-step sign-in"
+        description="Testers sign in with a password and a code from an authenticator app (Google Authenticator, Microsoft Authenticator or similar). Set it up below, keep the backup codes somewhere safe, then press Continue."
+      />
       <SettingsTwoFactorCard />
       <UButton label="Continue" icon="i-lucide-arrow-right" @click="refresh()" />
     </template>
 
     <template v-else-if="me">
-      <UCard>
-        <h2 class="font-semibold mb-1">Your rounds</h2>
-        <p class="text-sm text-muted">Nothing assigned yet. When a round starts, your sections and tests appear here, with the form to report each one.</p>
-        <p v-if="!me.agreementSignedOn" class="text-sm text-muted mt-2">Rounds start once 82Brands has your signed agreement.</p>
-      </UCard>
+      <UTabs v-model="tab" :items="tabs" :content="false" class="w-full" />
 
-      <UCard>
-        <template #header>
-          <h2 class="font-semibold">Phones and laptops you test on</h2>
-          <p class="text-sm text-muted">Each report starts from one of these.</p>
-        </template>
-        <div class="space-y-4">
-          <div v-for="(d, i) in form.devices" :key="i" class="grid gap-2 sm:grid-cols-2 border-b border-default pb-4">
-            <UFormField label="Kind"><USelect v-model="d.kind" :items="KINDS" class="w-full" /></UFormField>
-            <UFormField label="Model"><UInput v-model="d.model" placeholder="Galaxy A15" class="w-full" /></UFormField>
-            <UFormField label="Operating system"><UInput v-model="d.os" placeholder="Android 14" class="w-full" /></UFormField>
-            <UFormField label="Browsers"><USelect v-model="d.browsers" :items="BROWSERS" multiple class="w-full" /></UFormField>
-            <UButton variant="ghost" color="neutral" icon="i-lucide-trash-2" label="Remove" class="justify-self-start" @click="form.devices.splice(i, 1)" />
+      <div v-if="tab === 'rounds'" class="space-y-4">
+        <UCard v-if="!rounds.length">
+          <h2 class="font-semibold mb-1">No rounds for you yet</h2>
+          <p class="text-sm text-muted">When a round starts, your sections and tests appear here. Make sure your phones and browsers are listed under My details: rounds are given to the testers who have the right ones.</p>
+          <p v-if="!me.agreementSignedOn" class="text-sm text-muted mt-2">Rounds start once 82Brands has your signed agreement.</p>
+        </UCard>
+        <UCard v-for="r in rounds" :key="r.id">
+          <template #header>
+            <h2 class="font-semibold">{{ r.name }}</h2>
+            <p class="text-sm text-muted">Due {{ dueLabel(r.dueOn) }}<span v-if="r.source"> · {{ r.source }}</span></p>
+          </template>
+          <div class="space-y-5">
+            <section v-for="a in r.assignments" :key="a.id">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="font-medium">Section {{ a.section }} · {{ a.cellLabel }}</h3>
+                <span class="text-sm text-muted">{{ done(a) }} of {{ a.cases.length }} done</span>
+              </div>
+              <p class="text-sm text-muted mb-2">
+                <a v-if="a.plan.docUrl" :href="a.plan.docUrl" target="_blank" rel="noopener" class="underline">{{ a.plan.name }}</a>
+                <span v-else>{{ a.plan.name }}</span>: read each test's steps and expected result there.
+              </p>
+              <ul class="divide-y divide-default rounded-md border border-default">
+                <li v-for="c in a.cases" :key="c.id">
+                  <NuxtLink :to="`/lab/report/${a.id}/${c.id}`" class="flex items-center justify-between gap-3 p-3 hover:bg-elevated">
+                    <span><span class="font-mono font-medium">{{ c.number }}</span> {{ c.title }}<span class="block text-xs text-muted">about {{ c.minutes }} min</span></span>
+                    <UBadge v-if="c.report" :label="STATUS[c.report.status]?.label ?? c.report.status" :color="STATUS[c.report.status]?.color ?? 'neutral'" variant="subtle" class="shrink-0" />
+                    <UIcon v-else name="i-lucide-chevron-right" class="shrink-0 text-muted" />
+                  </NuxtLink>
+                </li>
+              </ul>
+            </section>
           </div>
-          <UButton v-if="form.devices.length < 6" variant="outline" icon="i-lucide-plus" label="Add a device" @click="addDevice" />
-        </div>
-      </UCard>
+        </UCard>
+      </div>
 
-      <UCard>
-        <template #header>
-          <h2 class="font-semibold">Mobile money for your pay</h2>
-          <p class="text-sm text-muted">Only you and 82Brands see this.</p>
-        </template>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <UFormField label="Name on the account" class="sm:col-span-2"><UInput v-model="form.momoName" class="w-full" autocomplete="name" /></UFormField>
-          <UFormField label="Number"><UInput v-model="form.momoNumber" placeholder="024 123 4567" inputmode="tel" class="w-full" /></UFormField>
-          <UFormField label="Network"><USelect v-model="form.momoNetwork" :items="NETWORKS" class="w-full" /></UFormField>
+      <div v-else-if="tab === 'pay'" class="space-y-4">
+        <div class="flex items-center justify-between">
+          <UButton variant="ghost" icon="i-lucide-chevron-left" aria-label="Previous month" @click="month = prevMonth(month)" />
+          <h2 class="font-semibold">{{ monthLabel(month) }}</h2>
+          <UButton variant="ghost" icon="i-lucide-chevron-right" aria-label="Next month" :disabled="month >= thisMonth" @click="month = nextMonth(month)" />
         </div>
-      </UCard>
+        <UCard>
+          <dl class="grid grid-cols-2 gap-2 text-sm">
+            <dt class="text-muted">Verified time</dt><dd class="text-right">{{ Math.floor((statement?.pay?.verifiedMinutes ?? 0) / 60) }} h {{ (statement?.pay?.verifiedMinutes ?? 0) % 60 }} min</dd>
+            <dt class="text-muted">For time</dt><dd class="text-right">{{ cedis(statement?.pay?.basePesewas ?? 0) }}</dd>
+            <dt class="text-muted">Bonus ({{ statement?.pay?.newIssues ?? 0 }} new issues)</dt><dd class="text-right">{{ cedis(statement?.pay?.bonusPesewas ?? 0) }}</dd>
+            <dt class="font-semibold">Total</dt><dd class="text-right font-semibold">{{ cedis(statement?.pay?.totalPesewas ?? 0) }}</dd>
+          </dl>
+          <p class="mt-3 text-xs text-muted">Counts reports reviewed this month. Paid by mobile money after the month ends, before tax withheld if any. Estimates until your agreement says otherwise.</p>
+        </UCard>
+        <UCard v-if="statement?.reports.length">
+          <template #header><h3 class="font-semibold">Reviewed this month</h3></template>
+          <ul class="divide-y divide-default text-sm">
+            <li v-for="r in statement.reports" :key="r.id" class="py-2">
+              <div class="flex justify-between gap-2">
+                <span><span class="font-mono">{{ r.number }}</span> {{ r.title }}</span>
+                <UBadge :label="STATUS[r.status]?.label ?? r.status" :color="STATUS[r.status]?.color ?? 'neutral'" variant="subtle" class="shrink-0" />
+              </div>
+              <p class="text-muted">
+                {{ r.minutes }} min logged<span v-if="r.status === 'accepted'">, {{ r.verifiedMinutes }} verified</span><span v-if="r.newIssue">, opened issue #{{ r.issueNumber }}</span>
+              </p>
+              <p v-if="r.reason" class="text-muted">“{{ r.reason }}”</p>
+            </li>
+          </ul>
+        </UCard>
+      </div>
 
-      <UButton label="Save" icon="i-lucide-check" :loading="saving" @click="save" />
+      <TestlabMyDetails v-else :me="me" @saved="refresh()" />
     </template>
   </div>
 </template>
