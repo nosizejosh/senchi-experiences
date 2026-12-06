@@ -32,7 +32,7 @@ audience: [tester]
 | `GET /api/manual/:slug`: one page; 404 when the caller may not read it (the same as missing) | `layers/manual/server/api/manual/[slug].get.ts` |
 | The view: Nuxt UI's `UPage`, `UPageAside`, `UPageHeader`, `UPageBody`, `UPageLinks`, `UNavigationMenu`, and search in `UCommandPalette` | `layers/manual/app/components/manual/ManualView.vue` |
 | Back office `/admin/<org>/help/<page>`; Test Lab `/lab/help/<page>` (refused to non-testers by `2.lab-page.ts`) | `layers/manual/app/pages/` |
-| The "?" on each back-office page, /lab and the report screen | `layers/shared/app/components/HelpButton.vue` |
+| The "?" on each back-office page (`HelpButton`, with `routePattern()` in its own small file); on /lab and the report screen a plain link | `layers/shared/app/components/HelpButton.vue`, `layers/shared/shared/utils/routePattern.ts` |
 
 No `@nuxt/content`: its query endpoint is public by default and it needs SQLite at build and run time. The pages are trusted (they come from this repository), so the HTML is rendered with `v-html`; never feed it anything a user typed.
 
@@ -44,7 +44,7 @@ No `@nuxt/content`: its query endpoint is public by default and it needs SQLite 
 
 `HelpButton` takes the matched route's path (`/admin/:tenant_slug()/catalogue`), turns it into the feature map's form (`routePattern()` → `/admin/[tenant_slug]/catalogue`) and opens `…/help?for=<route>`. The server finds the first feature-map row naming that route whose manual page the reader may open (`manualFor()`), and the view goes to that page and section; with no match it shows the manual's home. So a page's help section is set in one place: its row's Manual column in `docs/feature-map.md`.
 
-Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboardNavbar` (`<HelpButton lab />` under /lab). Guest pages never use it (D52).
+Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboardNavbar`. On /lab's own pages use a plain `<UButton to="/lab/help?for=<route>">` instead, so /lab loads nothing more (measured: 266.2 KB → 266.5 KB gzip of scripts, no new file); new pages under /lab may use `<HelpButton lab />`. Guest pages never use either (D52).
 
 ## What's new (D93)
 
