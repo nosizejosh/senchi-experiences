@@ -65,3 +65,11 @@ H,H3,A payment whose notice never came is applied,15,sysadmin
 H,H4,A future day is refused,1,sysadmin
 H,H5,Signed out the checks are refused,1,sysadmin
 H,H6,No personal details in the checks,2,sysadmin
+I,I1,Partner no is listed and emailed,3,sysadmin
+I,I2,The email names the booking and what to do,3,sysadmin
+I,I3,A late-payment refund is listed,2,sysadmin
+I,I4,A partner timeout is listed,2,sysadmin
+I,I5,A missed notice found by the daily check is listed,2,sysadmin
+I,I6,Mark resolved and show resolved,2,sysadmin
+I,I7,Signed out the list is refused,1,sysadmin
+I,I8,Not sent says why,2,sysadmin

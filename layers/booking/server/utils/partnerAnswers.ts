@@ -6,6 +6,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { refundPayment } from './refundPayment'
 import { BookingError } from './submitBooking'
+import { raiseAttention } from './attention'
 
 export const PARTNER_TIMEOUT_QUEUE = 'bookings.partner-timeouts'
 
@@ -90,8 +91,10 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     catch (err) {
       console.error(`[bookings] Refund after ${result.reason} on ${result.code} did not start: ${(err as Error).message}`)
       await logAuditEvent({ category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: result.code, status: 'failure', details: JSON.stringify({ reason: result.reason }) })
+      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but Paystack refused the refund: ${String((err as Error).message).slice(0, 150)}` })
     }
   }
+  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${refunded.length ? `Refund started for ${refunded.join(', ')}.` : 'Nothing had been paid.'}` })
   return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}` }
 }
 

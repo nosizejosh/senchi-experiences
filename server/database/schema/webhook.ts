@@ -105,3 +105,42 @@ export const paymentReconciliation = pgTable('payment_reconciliation', {
   check('payment_reconciliation_status_check', sql`${t.status} in ('ok', 'problems', 'failed')`),
   check('payment_reconciliation_ran_by_check', sql`${t.ranBy} in ('schedule', 'admin')`)
 ])
+
+/** What needs Josh: the kinds raised by the money code (#313, D83) */
+export const ATTENTION_KINDS = [
+  'payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed',
+  'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed',
+  'reconciliation_problem', 'reconciliation_failed'
+] as const
+
+/**
+ * Money that needs a person (#313, D83): one row per thing, with a unique
+ * key so a job that runs again doesn't raise it twice. Josh is told by
+ * email as each is raised (WhatsApp joins with #43) and resolves it in
+ * System → Payments. Booking code, reference and amount only, never guest
+ * details. Platform table: RLS on, no policy.
+ */
+export const moneyAttention = pgTable('money_attention', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  kind: text('kind').notNull(),
+  /** Stops the same thing being raised twice, e.g. notice_failed:<event id> */
+  dedupeKey: text('dedupe_key').notNull().unique(),
+  bookingCode: text('booking_code'),
+  reference: text('reference'),
+  amountPesewas: integer('amount_pesewas'),
+  /** What happened, in a sentence; no personal data */
+  detail: text('detail').notNull(),
+  /** open | resolved */
+  status: text('status').notNull().default('open'),
+  /** email | none (nothing configured to send with) */
+  notifiedVia: text('notified_via'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  notifyError: text('notify_error'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: text('resolved_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('money_attention_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`),
+  check('money_attention_status_check', sql`${t.status} in ('open', 'resolved')`),
+  check('money_attention_kind_check', sql`${t.kind} in ('payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed', 'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed', 'reconciliation_problem', 'reconciliation_failed')`)
+])

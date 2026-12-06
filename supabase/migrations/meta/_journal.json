@@ -204,6 +204,13 @@
       "when": 1796562583944,
       "tag": "0028_payment_reconciliation",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796563077677,
+      "tag": "0029_money_attention",
+      "breakpoints": true
     }
   ]
 }

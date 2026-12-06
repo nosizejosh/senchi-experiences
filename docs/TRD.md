@@ -130,7 +130,7 @@ Booking messages go out on WhatsApp as approved utility templates, with an email
 | review_request | Day after the trip | Guest |
 | theme_open | An interest-list theme opens | Guest who opted in |
 | access_code | "Find my booking" one-time code | Guest |
-| needs_attention | Overdue partner answer, payment mismatch, late payment clash | Josh |
+| needs_attention | Overdue partner answer, payment mismatch, late payment clash (emailed and listed in System → Payments until this template exists, D83) | Josh |
 
 **Cost.** Meta now charges per delivered message. From 1 October 2026 it also charges for utility and service messages sent inside the 24-hour customer-service window, which were free before; conversations that start from a click-to-WhatsApp ad keep their [72-hour free window](https://sleekflow.io/en-us/blog/whatsapp-business-price). Ghana's per-message rates must be checked on [Meta's rate card](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before go-live; at the plan's volumes this stays a few dollars a month.
 

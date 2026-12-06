@@ -348,6 +348,9 @@ async function loadEvents() {
 
     <!-- 7. Daily check with Paystack (#312) -->
     <ReconcileCard />
+
+    <!-- 8. Needs attention (#313) -->
+    <AttentionCard />
   </div>
   </div>
 </template>
