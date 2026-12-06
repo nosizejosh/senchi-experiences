@@ -27,3 +27,12 @@ D,D4,A changed plan is a new booking,4,sysadmin
 D,D5,A filled-up stop,6,sysadmin
 E,E1,No Book button for guests yet,2,guest
 E,E2,The sheet never loads for guests,2,guest
+F,F1,The Plan it with your group button only once booked,3,sysadmin
+F,F2,Share with the cover to WhatsApp,5,sysadmin
+F,F3,Turn it into a WhatsApp event,3,sysadmin
+F,F4,No share sheet: WhatsApp with the text,3,sysadmin
+F,F5,The trip card shows nothing private,3,guest
+F,F6,Directions and calendar,3,guest
+F,F7,Anyone with the link can open it,2,guest
+F,F8,The card can't open the booking,2,guest
+F,F9,Plan your own,1,guest
