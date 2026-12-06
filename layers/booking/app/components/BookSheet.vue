@@ -104,6 +104,11 @@ async function submit() {
   // The same submission keeps its key, here and after a reload; anything changed gets a new one
   sheetKey = keyFor(sheetKey ?? readKey(), submissionSig(trip), () => crypto.randomUUID())
   writeKey(sheetKey)
+  // No signal (#52): say so at once rather than wait for the request to fail
+  if (!navigator.onLine) {
+    state.value = 'offline'
+    return
+  }
   state.value = 'sending'
   try {
     const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, idempotencyKey: sheetKey.key } })
@@ -132,9 +137,13 @@ async function submit() {
   }
 }
 
-/** Awaiting payment: straight to Paystack. A request, or anything else: the booking page says what's next */
+/**
+ * Awaiting payment: straight to Paystack. A request, or anything else: the booking page says what's next.
+ * A full page load, not an in-app move, so the app's worker keeps the trip hub for no signal (#52).
+ */
+const openHub = (a: BookingAnswer) => window.location.assign(bookingLink(a))
 async function go(a: BookingAnswer) {
-  if (a.status !== 'awaiting_payment') return navigateTo(bookingLink(a))
+  if (a.status !== 'awaiting_payment') return openHub(a)
   state.value = 'paying'
   try {
     const pay = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${a.code}/pay`, { method: 'POST', body: { token: a.token } })
@@ -142,7 +151,7 @@ async function go(a: BookingAnswer) {
   }
   catch {
     // The booking page shows the hold and its own Pay button
-    await navigateTo(bookingLink(a))
+    openHub(a)
   }
 }
 </script>

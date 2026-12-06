@@ -1,0 +1,73 @@
+---
+name: verify
+description: Run the production build locally, sign in as each role, walk the changed flow and take phone and laptop screenshots for the pull request's Proof. Use before marking a feature or one-way-door pull request ready (D89). Skip for chores and docs-only pull requests.
+---
+
+# Verify a change on the production build (D86, D89)
+
+Proof comes from the real server, not from reading the code. This skill reuses what the smoke test already does; it adds no scripts of its own. Run only what covers the change (CLAUDE.md, Working efficiently).
+
+## 1. A database like CI's
+
+The session has Postgres 16. Once per session:
+
+```bash
+service postgresql start
+su postgres -c "psql -qc \"alter user postgres password 'postgres'\""; su postgres -c "createdb senchi" || true
+for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "create role $r" 2>/dev/null; done
+```
+
+Put the `env:` block of the `smoke` job in `.github/workflows/smoke.yml` in a file as `export` lines and source it in each shell (it has test values only; never use or print a real `.env`). Then:
+
+```bash
+npm run db:migrate && node scripts/seed-catalogue.mjs
+npm run build
+NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
+for i in $(seq 1 30); do curl -sf localhost:3000/api/health && break; sleep 2; done
+```
+
+A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
+
+## 2. Run the checks for the area
+
+Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126).
+
+| Area | Run |
+| --- | --- |
+| Bookings, holds | `NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000` |
+| Payments, refunds | `NODE_ENV=test node scripts/payment-check.mjs http://localhost:3000` |
+| Two-step sign-in, money routes | `NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000` |
+| Test Lab | `NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000` |
+| Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
+| Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner) |
+| Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
+| One smoke line | Copy it from `smoke.yml` with its `check` and `nogrep` helpers |
+
+Paste each script's last line ("All booking checks passed", counts) into Proof.
+
+## 3. Sign in as each role and walk the changed flow
+
+| Role | How |
+| --- | --- |
+| Guest | Signed out |
+| Sys-admin | `admin@example.com` with the smoke test's `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` |
+| Host owner or member | Create a user as the smoke test does (`/api/auth/admin/create-user`, then `email_verified`), and add a `member` row for `senchi` with the role |
+| Partner | The same, with a member row for a partner organisation (e.g. `dodi-world`) |
+| Tester | `test-lab-check.mjs` creates one; or System → Test Lab → Add a tester |
+
+Walk the pages the change touches, and take the screenshots with the existing sweep at both sizes:
+
+```bash
+PAGES=/plan/lake-day-out,/booking/... SHOTS=/tmp/verify node scripts/ui-sweep.mjs                 # signed out, laptop
+VP=phone PAGES=/admin/senchi/catalogue SHOTS=/tmp/verify node scripts/ui-sweep.mjs <email> <password>
+```
+
+`ui-sweep.mjs` also fails a page whose content can't be scrolled to. Look at each screenshot with the Read tool before you call it done. For a step a sweep can't do (fill a form, press Book), use the built-in browser or Playwright inline in the shell, and screenshot the result.
+
+## 4. Proof
+
+- **Commands run:** each command and its result line.
+- **Screenshots:** this session can't attach images to GitHub, so send them to Josh in the chat (SendUserFile) and write "phone and laptop, sent in chat" with the pages named.
+- **Test plan on the production build:** when there is a plan, the sections you walked and the pass count.
+
+Stop the server when done (`pkill -f .output/server/index.mjs`).

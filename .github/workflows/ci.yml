@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Lint (#85; errors fail, warnings are shown)
+      - name: Lint (#85; errors fail, and warnings may not rise above the ceiling in package.json, #262, D87)
         run: npm run lint
 
       - name: Build
