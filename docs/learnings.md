@@ -29,6 +29,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | A guest's phone or email could reach the server log unnoticed | Nothing looked at the log for contact details | The smoke test greps the server log for the phones and emails of the guests its checks create (D87) | Smoke test, "No guest contact details in the server log" |
 | Any organisation owner could delete their organisation, 82Brands included (found for #329) | `DELETE /api/org/delete` and Better-Auth's organisation delete had no kind check; only bookings' `on delete restrict` stood in the way | Better-Auth's delete switched off; ours refuses 82Brands, hosts and partners (D88) | Smoke: both deletes refused, organisations still there; `one-way-doors.test.ts` |
 | Staging could email any address the code chose | Resend sent whenever a key was set | The outbox: unless `NUXT_MESSAGES_LIVE=true`, only super-admins and `NUXT_MESSAGES_ALLOWLIST` get mail (D88) | `one-way-doors.test.ts`; smoke: a reset email to a user not on the list is held |
+| The agent that built a change was the only one to judge it (#330) | It knows what it meant and reads that into the code | A fresh review with only the diff, the issue, CLAUDE.md and the decisions; a verify run on the production build (D89) | Docs guard: a ready feature or one-way-door pull request needs Proof's "Fresh review" line |
 
 ## Railway and Supabase
 
