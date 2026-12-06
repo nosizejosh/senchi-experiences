@@ -140,11 +140,13 @@ catch (err) {
 finally {
   const ids = [...codes]
   if (ids.length) {
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  await db.query(`DELETE FROM money_attention WHERE dedupe_key LIKE ANY($1)`, [[`reconcile:${DAY}:%`, `reconcile_failed:${DOWN_DAY}`]])
   await db.query(`DELETE FROM payment_reconciliation WHERE day = ANY($1)`, [[DAY, DOWN_DAY]])
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
