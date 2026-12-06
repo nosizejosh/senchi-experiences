@@ -20,7 +20,7 @@ Where to see it:
 - **Its own members:** Settings → Organizations → **On the platform** card.
 - **82Brands:** System → Organisations (all organisations).
 
-## Adding a host or partner (82Brands)
+## Adding a host or partner (82Brands) <!-- for: sys-admin -->
 
 System → Organisations → **Add a host or partner**:
 
@@ -44,7 +44,7 @@ For a partner's **owner or admin**, in Settings → Organizations:
 
 Members without owner or admin roles see "Only this organisation's owner or an admin can ask".
 
-## Deciding requests (82Brands)
+## Deciding requests (82Brands) <!-- for: sys-admin -->
 
 System → Organisations:
 

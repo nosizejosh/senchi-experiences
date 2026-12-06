@@ -19,7 +19,7 @@ import { headingSlug, parseFeatureMap } from '../../../shared/shared/utils/featu
 export const AUDIENCES = ['tester', 'host', 'partner', 'sys-admin'] as const
 export type Audience = typeof AUDIENCES[number]
 
-export interface ManualHeading { id: string, text: string, level: number, description: string }
+export interface ManualHeading { id: string, text: string, level: number, description: string, audience?: Audience[] | null }
 export interface ManualPage {
   slug: string
   file: string
@@ -29,7 +29,9 @@ export interface ManualPage {
   /** First paragraph, plain text: shown on the help home and searched */
   description: string
   headings: ManualHeading[]
-  /** HTML with manual links as `href="manual:<slug>#<anchor>"`, resolved per reader by `htmlFor()` */
+  /** Parts of the page; a part with an audience is only for those readers (and sys-admins) */
+  sections: Array<{ audience: Audience[] | null, html: string }>
+  /** The whole page, for sys-admins. Manual links are `href="manual:<slug>#<anchor>"`, resolved per reader by `htmlFor()` */
   html: string
 }
 
@@ -57,11 +59,48 @@ export function parseFrontmatter(md: string) {
   return { data, body: md.slice(m[0].length) }
 }
 
+/** Raw HTML in a page is shown as text, never run (pages are ours, but nothing enforces what they hold) */
+export const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** `<!-- for: host, partner -->` (or `everyone`) → its readers; anything else → null */
+export function readersTag(line: string): Audience[] | null {
+  const m = line.match(/<!--\s*for:\s*([^>]*?)\s*-->/)
+  if (!m) return null
+  const list = m[1]!.split(',').map(s => s.trim())
+  return list.includes('everyone') ? [...AUDIENCES] : list.filter((a): a is Audience => (AUDIENCES as readonly string[]).includes(a))
+}
+
+/**
+ * Splits a page at its headings: a `##` or `###` heading carrying
+ * `<!-- for: … -->` starts a section only those readers (and sys-admins) see,
+ * running to the next heading at its level or above (D92). Other comments
+ * are dropped.
+ */
+function splitByReaders(body: string) {
+  const chunks: Array<{ audience: Audience[] | null, md: string }> = [{ audience: null, md: '' }]
+  let tagged: { level: number } | null = null
+  let fence = false
+  for (const line of body.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence
+    const h = fence ? null : line.match(/^(#{1,6})\s/)
+    if (h) {
+      const level = h[1]!.length
+      const tag = readersTag(line)
+      if (tag || (tagged && level <= tagged.level)) {
+        tagged = tag ? { level } : null
+        chunks.push({ audience: tag, md: '' })
+      }
+    }
+    chunks[chunks.length - 1]!.md += `${fence ? line : line.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+$/, '')}\n`
+  }
+  return chunks.filter(c => c.md.trim())
+}
+
 /** Renders one page. `files` are every manual file name, so links between pages can be recognised */
 export function renderManualPage(file: string, md: string, files: string[]): ManualPage {
   const { data, body } = parseFrontmatter(md)
   const known = new Set(files.map(f => f.replace(/^.*\//, '')))
-  const headings: ManualHeading[] = []
+  let headings: ManualHeading[] = []
   let h1 = ''
   const marked = new Marked({
     gfm: true,
@@ -71,7 +110,8 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
         const text = plain(inner)
         if (depth === 1) { h1 ||= text; return '' }
         const id = headingSlug(text)
-        headings.push({ id, text, level: depth, description: '' })
+        // Sections and search list ## and ### only
+        if (depth <= 3) headings.push({ id, text, level: depth, description: '' })
         return `<h${depth} id="${id}">${inner}</h${depth}>\n`
       },
       link({ href, tokens }) {
@@ -81,17 +121,25 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
         if (m && known.has(m[1]!)) return `<a href="manual:${manualSlug(m[1]!)}${m[2] ? `#${m[2]}` : ''}">${inner}</a>`
         // Anything else (code docs, decisions, files outside the manual) isn't in the app: keep the words
         return `<span>${inner}</span>`
+      },
+      html({ text }) {
+        return escapeHtml(text)
       }
     }
   })
-  const html = marked.parse(body, { async: false }) as string
-  // Each section's first paragraph is its description, for search
-  const sections = html.split(/<h[23] id="/)
-  sections.slice(1).forEach((s, i) => {
-    const p = s.match(/<p>([\s\S]*?)<\/p>/)
-    headings[i]!.description = p ? plain(p[1]!).slice(0, 200) : ''
+  const allHeadings: ManualHeading[] = []
+  const sections = splitByReaders(body).map(({ audience, md }) => {
+    headings = []
+    const html = marked.parse(md, { async: false }) as string
+    // Each section's first paragraph is its description, for search
+    html.split(/<h[23] id="/).slice(1).forEach((s, i) => {
+      const p = s.match(/<p>([\s\S]*?)<\/p>/)
+      headings[i]!.description = p ? plain(p[1]!).slice(0, 200) : ''
+    })
+    allHeadings.push(...headings.map(h => ({ ...h, audience })))
+    return { audience, html }
   })
-  const first = sections[0]!.match(/<p>([\s\S]*?)<\/p>/)
+  const first = (sections.find(s => !s.audience)?.html ?? '').split(/<h[23] id="/)[0]!.match(/<p>([\s\S]*?)<\/p>/)
   const number = file.match(/(?:^|\/)(\d+)-/)
   return {
     slug: manualSlug(file),
@@ -100,8 +148,9 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
     order: data.order ?? (number ? Number(number[1]) : 999),
     audience: data.audience,
     description: first ? plain(first[1]!).slice(0, 240) : '',
-    headings,
-    html
+    headings: allHeadings,
+    sections,
+    html: sections.map(s => s.html).join('')
   }
 }
 
@@ -110,14 +159,23 @@ export function canRead(page: Pick<ManualPage, 'audience'>, readers: Set<Audienc
   return readers.has('sys-admin') || page.audience.some(a => readers.has(a))
 }
 
+const sees = (audience: Audience[] | null | undefined, readers: Set<Audience>) => !audience || readers.has('sys-admin') || audience.some(a => readers.has(a))
+
+/** The sections a reader sees in search and "On this page" */
+export function headingsFor(page: ManualPage, readers: Set<Audience>) {
+  return page.headings.filter(h => sees(h.audience, readers))
+}
+
 /**
- * A page's HTML for one reader: links to pages they may read point at the
- * sibling route (`./<slug>`), links to pages they may not become plain words,
- * so a tester's page never names where a sys-admin page lives.
+ * A page's HTML for one reader: only the parts for them; links to pages
+ * they may read point at the sibling route (`./<slug>`), links to pages they
+ * may not become plain words, so a tester's page never names where a
+ * sys-admin page lives.
  */
-export function htmlFor(page: ManualPage, readable: Set<string>) {
-  return page.html.replace(/<a href="manual:([\w-]+)(#[\w-]+)?">([\s\S]*?)<\/a>/g, (_, slug: string, hash: string | undefined, inner: string) =>
-    readable.has(slug) ? `<a href="./${slug}${hash ?? ''}">${inner}</a>` : `<span>${inner}</span>`)
+export function htmlFor(page: ManualPage, readable: Set<string>, readers: Set<Audience>) {
+  return page.sections.filter(s => sees(s.audience, readers)).map(s => s.html).join('')
+    .replace(/<a href="manual:([\w-]+)(#[\w-]+)?">([\s\S]*?)<\/a>/g, (_, slug: string, hash: string | undefined, inner: string) =>
+      readable.has(slug) ? `<a href="./${slug}${hash ?? ''}">${inner}</a>` : `<span>${inner}</span>`)
 }
 
 /**

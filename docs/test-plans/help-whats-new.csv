@@ -17,6 +17,7 @@ B,B2,? on Catalogue for a host,1,backoffice
 B,B3,A payments page address is Page not found,2,backoffice
 B,B4,Search shows nothing from staff pages,2,backoffice
 B,B5,A link to a staff page is plain words,1,backoffice
+B,B6,Staff sections are left out of shared pages,2,backoffice
 C,C1,What's new and ? on /lab,1,backoffice
 C,C2,? on /lab opens Running a test round,1,backoffice
 C,C3,A tester sees 5 pages,1,backoffice

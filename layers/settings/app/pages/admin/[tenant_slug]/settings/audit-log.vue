@@ -74,7 +74,6 @@ function getStatusColor(status: string) {
             :loading="pending"
             @click="refresh"
           />
-          <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
