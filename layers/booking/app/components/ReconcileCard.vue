@@ -45,7 +45,8 @@ async function run() {
       <UButton label="Check this day now" icon="i-lucide-scan-search" :loading="running" @click="run" />
     </div>
     <p v-if="!runs?.length" class="mt-4 text-sm text-muted">No checks yet.</p>
-    <table v-else class="mt-4 w-full text-sm">
+    <div v-else class="mt-4 overflow-x-auto">
+    <table class="w-full min-w-[34rem] text-sm">
       <thead class="text-left text-muted">
         <tr><th class="py-1">Day</th><th>Result</th><th>At Paystack</th><th>Matched</th><th>Applied</th><th>Not bookings</th></tr>
       </thead>
@@ -67,5 +68,6 @@ async function run() {
         </template>
       </tbody>
     </table>
+    </div>
   </UCard>
 </template>

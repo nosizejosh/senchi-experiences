@@ -56,7 +56,9 @@ export async function reconcileDay(day: string, ranBy: 'schedule' | 'admin' = 's
     return { day, status: r.findings.length ? 'problems' : 'ok', transactions: theirs.length, matched: r.matched, settled, other: r.other, problems: r.findings }
   }
   catch (err) {
-    const error = String((err as Error).message).slice(0, 300)
+    // Paystack's own message when it answered; a plain sentence when it couldn't be reached
+    const e = err as { data?: { message?: string }, message?: string }
+    const error = (e.data?.message ? `Paystack said: ${e.data.message}` : /fetch failed|no response|ECONNREFUSED|ETIMEDOUT/i.test(String(e.message)) ? 'Paystack couldn\'t be reached' : String(e.message)).slice(0, 300)
     await save({ status: 'failed', error })
     await logAuditEvent({ category: 'payment', action: 'payment.reconciliation_failed', targetType: 'reconciliation', targetId: day, status: 'failure', details: JSON.stringify({ error }) })
     return { day, status: 'failed', error, transactions: 0, matched: 0, settled: 0, other: 0, problems: [] }

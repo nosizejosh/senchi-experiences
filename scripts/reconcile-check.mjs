@@ -129,7 +129,7 @@ try {
   paystack.close()
   paystackClosed = true
   r = await admin('POST', '/api/payments/reconciliations', { day: DOWN_DAY })
-  check(r.status === 200 && r.json?.status === 'failed' && !!r.json?.error, `failed, with the reason (${r.json?.error})`)
+  check(r.status === 200 && r.json?.status === 'failed' && r.json?.error === 'Paystack couldn\'t be reached', `failed, with the reason (${r.json?.error})`)
   const down = (await db.query(`SELECT status FROM payment_reconciliation WHERE day = $1`, [DOWN_DAY])).rows[0]
   check(down?.status === 'failed', 'the failed run is kept')
 }
