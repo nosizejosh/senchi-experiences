@@ -103,6 +103,16 @@ const blockers = computed(() => publishBlockers({
 }))
 const lines = (s: string) => s.split('\n').map(l => l.trim()).filter(Boolean)
 
+// Own cancellation terms (D62, #273): the partner's Schedule A row, what the partner keeps by days before.
+// Off = the booking's terms (the occasion's policy). Guests get back what the partner doesn't keep (D75).
+const own = reactive({ on: false, steps: [] as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> })
+watch(data, () => {
+  const t = data.value?.product.partnerCancellation as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> | null | undefined
+  own.on = !!t?.length
+  own.steps = t?.length ? t.map(x => ({ ...x })) : [{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }]
+}, { immediate: true })
+const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
+
 async function save(extra: Record<string, unknown> = {}) {
   saving.value = true
   try {
@@ -115,6 +125,7 @@ async function save(extra: Record<string, unknown> = {}) {
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
+        partnerCancellation: own.on ? own.steps : null,
         ...extra
       }
     })
@@ -316,8 +327,28 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Max guests"><UInputNumber v-model="f.maxGuests" :min="1" class="w-full" /></UFormField>
                 <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Any arrival day"><UInputNumber v-model="f.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
-                <UFormField label="Instant per day" hint="Then on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
+                <UFormField label="Instant per day" hint="0 = no limit; past it, on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
               </div>
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Own cancellation terms</h2>
+              <p class="text-sm text-muted">Only where the partner's Schedule A row gives this product shorter terms than the occasion's (D62). Guests get back what the partner doesn't keep.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-3">
+              <USwitch v-model="own.on" label="This product has its own cancellation terms" />
+              <template v-if="own.on">
+                <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+                  <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (%)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
+                </div>
+                <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>
+                <p class="text-sm"><span class="text-muted">Guests see:</span> {{ ownPreview }}</p>
+                <p class="text-sm text-muted">Include a step for 0 days. Save to keep the change.</p>
+              </template>
             </fieldset>
           </UCard>
 

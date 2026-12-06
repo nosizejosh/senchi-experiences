@@ -1,0 +1,136 @@
+import { and, eq, sql } from 'drizzle-orm'
+import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
+import type { BookingStatus } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { bookingMoney, paymentNet } from '../../shared/utils/payments'
+import { refundPayment } from './refundPayment'
+import { BookingError } from './submitBooking'
+import { raiseAttention } from './attention'
+
+export const PARTNER_TIMEOUT_QUEUE = 'bookings.partner-timeouts'
+
+type Answer = 'accept' | 'decline' | 'timeout'
+
+/**
+ * Records a partner's answer on one asked line (#38, D80). Partners reply to
+ * Josh until partner logins exist (#64), so a host owner or admin, or a
+ * sys-admin, records it; the timeout job records `timeout`.
+ *
+ * - **Accept:** the line is accepted. When no asked line is left on a paid
+ *   booking waiting for its partners, it is confirmed, and on to paid when
+ *   the whole total is in.
+ * - **Decline or timeout:** the whole booking is cancelled: its places go
+ *   back, its other lines are cancelled, and every payment is refunded in
+ *   full (`partner_declined`). Refund.processed then makes it `refunded`.
+ *   A guest isn't left with half a day they didn't choose.
+ *
+ * Answers only an asked line still waiting (409 otherwise), under a lock on
+ * the booking so an answer and the timeout can't both land.
+ */
+export async function answerLine(code: string, product: string, answer: Answer, by?: { userId: string, organizationId?: string }) {
+  const db = getAdminDB()
+  const result = await db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: booking.id, organizationId: booking.organizationId }).from(booking).where(eq(booking.code, code)).limit(1)
+    if (!found || (by?.organizationId && found.organizationId !== by.organizationId)) throw new BookingError(404, 'Booking not found')
+    await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
+    const lines = await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
+    const line = lines.find(l => l.productSlug === product)
+    if (!line) throw new BookingError(404, 'That stop is not on this booking')
+    if (line.status !== 'requested') throw new BookingError(409, `This stop was already answered (${line.status}).`)
+    if (!['awaiting_payment', 'awaiting_partner'].includes(b!.status)) throw new BookingError(409, `The booking is ${b!.status}; there is nothing to answer.`)
+    // A timeout only fires once the clock has really run out (the job may race an answer)
+    if (answer === 'timeout' && (!line.partnerDueAt || line.partnerDueAt.getTime() > Date.now())) return { kind: 'none' as const, code: b!.code }
+
+    const now = new Date()
+    const answeredBy = answer === 'timeout' ? null : by?.userId ?? null
+    if (answer === 'accept') {
+      await tx.update(bookingLine).set({ status: 'accepted', answeredAt: now, answeredBy }).where(eq(bookingLine.id, line.id))
+      const waiting = lines.some(l => l.id !== line.id && l.status === 'requested')
+      if (b!.status !== 'awaiting_partner' || waiting) return { kind: 'accepted' as const, code: b!.code, steps: [] as BookingStatus[], from: b!.status }
+      const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
+      const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
+      const full = b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas >= b!.totalPesewas
+      const steps: BookingStatus[] = full ? ['confirmed', 'paid'] : ['confirmed']
+      await tx.update(booking).set({ status: steps.at(-1)! }).where(eq(booking.id, b!.id))
+      return { kind: 'accepted' as const, code: b!.code, steps, from: b!.status }
+    }
+
+    // Declined or no answer in time: the booking ends and every place goes back
+    await tx.update(bookingLine).set({ status: 'declined', answeredAt: now, answeredBy, declineReason: answer === 'timeout' ? 'timeout' : 'partner' }).where(eq(bookingLine.id, line.id))
+    await tx.update(bookingLine).set({ status: 'cancelled' })
+      .where(and(eq(bookingLine.bookingId, b!.id), sql`${bookingLine.id} <> ${line.id}`, sql`${bookingLine.status} not in ('declined', 'cancelled')`))
+    await releasePlaces(tx, b!.id)
+    const reason = answer === 'timeout' ? 'partner_timeout' : 'partner_declined'
+    await tx.update(booking).set({ status: 'cancelled', cancelReason: reason, holdExpiresAt: null }).where(eq(booking.id, b!.id))
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
+    const toRefund = payments.filter(p => paymentNet(p, refunds).refundable > 0).map(p => p.id)
+    return { kind: 'ended' as const, code: b!.code, from: b!.status, reason, toRefund }
+  })
+
+  if (result.kind === 'none') return { result: 'not yet due' }
+  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product }) })
+  if (result.kind === 'accepted') {
+    let from = result.from
+    for (const to of result.steps) {
+      await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ from, why: 'every partner said yes' }) })
+      from = to
+    }
+    return { result: result.steps.length ? `booking ${result.steps.at(-1)}` : 'line accepted' }
+  }
+  await logAuditEvent({ userId: by?.userId, category: 'booking', action: 'booking.cancelled', targetType: 'booking', targetId: result.code, details: JSON.stringify({ from: result.from, reason: result.reason }) })
+  // After the commit, as for late payments: Paystack is called outside the lock; a failure is retried by the reconciliation (#312) or by hand
+  const refunded: string[] = []
+  for (const id of result.toRefund) {
+    try {
+      const r = await refundPayment(id, { reason: 'partner_declined' })
+      refunded.push(r.reference)
+    }
+    catch (err) {
+      console.error(`[bookings] Refund after ${result.reason} on ${result.code} did not start: ${(err as Error).message}`)
+      await logAuditEvent({ category: 'payment', action: 'payment.refund_not_started', targetType: 'booking', targetId: result.code, status: 'failure', details: JSON.stringify({ reason: result.reason }) })
+      await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${id}`, bookingCode: result.code, detail: `The booking was cancelled (${result.reason}) but Paystack refused the refund: ${String((err as Error).message).slice(0, 150)}` })
+    }
+  }
+  await raiseAttention({ kind: result.reason, key: `${result.reason}:${result.code}`, bookingCode: result.code, detail: `${result.reason === 'partner_timeout' ? 'The partner didn\'t answer by the deadline' : 'The partner said no'}, so the booking was cancelled and its places given back. ${refunded.length ? `Refund started for ${refunded.join(', ')}.` : 'Nothing had been paid.'}` })
+  return { result: `booking cancelled (${result.reason})${refunded.length ? `; refund started for ${refunded.join(', ')}` : ''}` }
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/** Gives a booking's places back: live holds let go, booked places freed, slots locked in id order */
+async function releasePlaces(tx: Tx, bookingId: string) {
+  const holds = (await tx.execute(sql`
+    select id, slot_id, quantity, status from hold where booking_id = ${bookingId}::uuid and status in ('active', 'converted')
+  `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string }>
+  if (!holds.length) return
+  const ids = [...new Set(holds.map(h => h.slot_id))].sort()
+  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  for (const h of holds) {
+    if (h.status === 'converted') await tx.execute(sql`update slot set booked = greatest(0, booked - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
+    else await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
+    await tx.execute(sql`update hold set status = 'released', updated_at = now() where id = ${h.id}::uuid`)
+  }
+}
+
+/** Lines whose partner didn't answer in time, on bookings waiting for their partners */
+export async function sweepPartnerTimeouts() {
+  const rows = (await getAdminDB().execute(sql`
+    select b.code, l.product_slug from booking_line l join booking b on b.id = l.booking_id
+    where l.status = 'requested' and l.partner_due_at <= now() and b.status = 'awaiting_partner'
+    order by l.partner_due_at limit 50
+  `)).rows as Array<{ code: string, product_slug: string }>
+  const done: string[] = []
+  for (const r of rows) {
+    try {
+      const out = await answerLine(r.code, r.product_slug, 'timeout')
+      done.push(`${r.code}: ${out.result}`)
+    }
+    catch (err) {
+      if (!(err instanceof BookingError)) throw err
+    }
+  }
+  return done
+}
