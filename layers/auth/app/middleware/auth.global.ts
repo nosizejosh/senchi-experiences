@@ -137,6 +137,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
       }
     }
 
+    // Files: sys-admins only until a tenant-scoped files API exists (#73, D60)
+    if (to.path.split('/')[3] === 'files' && (auth.user.value as { role?: string } | null)?.role !== 'sys-admin') {
+      return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
+    }
+
     // Keep the active organisation in step with the URL (D27), so
     // organisation-scoped API calls act on the organisation on screen
     if (import.meta.client) {
