@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 
-// The in-app manual (#332, D91): docs/manual/*.md and the feature map are
+// The in-app manual (#332, D91): docs/manual/*.md, the feature map and the
+// release notes are
 // bundled into the server at build time (Nitro server assets) and served only
 // through /api/manual, which filters by who is asking (D92). No Nuxt Content,
 // so no public query endpoint and no SQLite.
@@ -11,7 +12,8 @@ export default defineNuxtConfig({
   nitro: {
     serverAssets: [
       { baseName: 'manual', dir: `${docs}/manual`, pattern: '*.md' },
-      { baseName: 'docsmap', dir: docs, pattern: 'feature-map.md' }
+      // The feature map (the "?" button, D90) and the release notes (What's new, #333, D93)
+      { baseName: 'docs', dir: docs, pattern: '{feature-map,releases}.md' }
     ]
   }
 })
