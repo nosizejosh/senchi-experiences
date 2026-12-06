@@ -7,6 +7,8 @@
  */
 export interface SavedPlan {
   theme: string
+  /** An own day's name, from the chat start (#111): "Kojo's 30th" */
+  name?: string
   date: string
   guests: number
   /** The guest's own day in order, with any time they chose; absent = the occasion's own stops */
