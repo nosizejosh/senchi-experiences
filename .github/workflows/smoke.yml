@@ -447,6 +447,11 @@ jobs:
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
 
+      - name: Cross-tenant checks through the API (#74, #265)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
