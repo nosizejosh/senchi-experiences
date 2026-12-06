@@ -35,6 +35,10 @@ describe('guest pages without Nuxt UI', () => {
     expect(read('app/app.vue')).toMatch(/LazyBackofficeShell v-else/)
   })
 
+  it('main.css writes only the theme variables guest utilities use (#259)', () => {
+    expect(read('app/assets/css/main.css')).not.toMatch(/@import\s+["']tailwindcss["'][^;]*theme\(static\)/)
+  })
+
   it('guest files use no Nuxt UI colour utilities and no Nuxt UI toast', () => {
     const semantic = /(?<![\w(-])(?:hover:|focus-visible:|focus:)?(?:bg|text|ring|border|outline|divide)-(?:primary|secondary|muted|dimmed|toned|highlighted|elevated|accented|inverted|default)(?:\/\d+)?(?![\w-])/
     const offenders: string[] = []
