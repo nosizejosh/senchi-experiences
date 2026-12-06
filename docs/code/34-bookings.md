@@ -125,7 +125,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - Where they show: `GET /api/experiences/:slug` gives `ownTerms`; the product page's **Cancelling** line. `planDay()` gives each product `ownTerms`, and `POST /api/plan/quote` answers `ownTerms: [{ product, label, refundTiers }]` beside `policy.refundTiers` and `policy.cancellation`; the planner's booking note and `BookSheet` list them.
 - Entered on the product's catalogue page (`partnerCancellation` in `PATCH /api/host/:slug/products/:id`: 1 to 6 steps, distinct days, a 0-day step; stored sorted).
 - The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`).
-- Still to do, by the booking server (#323): copy each line's own terms onto the booking, show them on the booking page, and refund with `cancellationRefund()`.
+- On the booking and in refunds: see Cancelling (#323, D84).
 
 ## Asked stops and partner answers (#38, D80)
 
@@ -164,3 +164,11 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **List:** `GET /api/payments/attention?status=open|all` and `POST /api/payments/attention/:id/resolve`, sys-admin only; System → Payments card 8.
 - `money_attention` is a platform table: RLS on, no policy.
 - **Tests:** `tests/unit/booking/attention.test.ts` (the message); `scripts/attention-check.mjs` (each kind raised by the real flow, once; not sent without email; the list, resolving, signed-out refusals, no guest details).
+
+## Cancelling (#323, D84)
+
+- **Own terms on lines:** `submitBooking()` copies `PlannedProduct.ownTerms` into `booking_line.refund_tiers` (migration 0030; null = the policy). `bookingView()` gives `lines[].refundTiers`.
+- **Sums:** `planCancel()` and `splitRefund()` in `layers/booking/shared/utils/cancel.ts` (pure): days before (Ghana date), whether terms apply (guest and confirmed, balance due or paid), kept and refund from `cancellationRefund()` over the standing lines, and the refund split over successful payments newest first. Tests: `tests/unit/booking/cancel.test.ts`.
+- **Doing it:** `previewCancel()` and `cancelBooking()` in `layers/booking/server/utils/cancelBooking.ts`. Under locks on the booking and its payments: recompute, refuse an ended booking or a refund that differs from `expectRefundPesewas` (409), cancel the standing lines, `releasePlaces()`, set `cancelled` with `cancel_reason`. After the commit each share goes through `refundPayment(id, { amountPesewas, reason: 'cancelled' })`; a refusal raises `refund_not_started:<payment id>` (D83).
+- **Routes:** `GET /api/host/:slug/bookings/:code/cancel?why=guest|full_refund` (host members, or a sys-admin; changes nothing) and `POST` with `{ why, expectRefundPesewas }` (host owners and admins, or a sys-admin with two-step sign-in). Both answer the plan with each payment's reference and share, never contact details; 404 for another host's booking.
+- **Tests:** `scripts/cancel-check.mjs` (smoke step "Cancelling and own terms (#323)"): copied terms survive a product edit, the preview's sums and order, 2FA and stale-refund refusals, places back, refunds per payment, cancelled vs refunded after refund.processed, a full refund, an unpaid booking. Cross-tenant: `scripts/api-cross-tenant.mjs`.
