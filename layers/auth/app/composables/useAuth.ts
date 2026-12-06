@@ -1,6 +1,6 @@
 import type { ClientOptions, InferSessionFromClient } from 'better-auth/client'
 import type { RouteLocationRaw } from 'vue-router'
-import { adminClient, inferAdditionalFields, organizationClient } from 'better-auth/client/plugins'
+import { adminClient, inferAdditionalFields, organizationClient, twoFactorClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/vue'
 
 export function useAuth() {
@@ -17,7 +17,10 @@ export function useAuth() {
     plugins: [
       inferAdditionalFields({ user: {} }),
       adminClient(),
-      organizationClient()
+      organizationClient(),
+      // Authenticator-app codes (#48, D61); the sign-in page sends people to
+      // /signin/two-factor itself when the server asks for a code
+      twoFactorClient()
     ]
   })
 
@@ -30,7 +33,7 @@ export function useAuth() {
     sessionFetching.value = true
     const { data } = await client.getSession()
     session.value = data?.session || null
-    const defaults = { image: null, role: null, banReason: null, banned: null, banExpires: null }
+    const defaults = { image: null, role: null, banReason: null, banned: null, banExpires: null, twoFactorEnabled: false }
     user.value = data?.user ? Object.assign({}, defaults, data.user) : null
     sessionFetching.value = false
     return data

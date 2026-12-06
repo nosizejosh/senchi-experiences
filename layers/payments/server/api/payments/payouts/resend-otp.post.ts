@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { usePayoutService } from '../../../utils/payouts'
-import { requireSysAdmin } from '../../../utils/requireSysAdmin'
+import { requireMoneyAdmin } from '../../../utils/requireSysAdmin'
 
 /** POST /api/payments/payouts/resend-otp — admin only (D25). Paystack texts a new code. */
 const bodySchema = z.object({
@@ -9,7 +9,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  await requireSysAdmin(event)
+  await requireMoneyAdmin(event)
   const body = await readValidatedBody(event, bodySchema.parse)
   const result = await usePayoutService().resendOtp(body.country.toUpperCase(), body.transferCode)
   if (!result.success) {

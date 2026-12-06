@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Cross-tenant check for the catalogue tables (issues #22 and #74).
+ * Cross-tenant check for every tenant-owned table (issues #22 and #74).
  *
  * Builds two hosts (A, B) and one partner (P, supplying A only) inside one
  * transaction, then reads every catalogue table as each member through the
@@ -114,6 +114,23 @@ try {
       [id(), org, pid]
     )
   }
+  // Organisation tables (#74): an invitation from A, P's request to become a
+  // host, a file and an audit row of A's owner
+  const invitee = id()
+  await client.query(`INSERT INTO "user" (id, name, email) VALUES ($1, 'RLS invitee', $2)`, [invitee, `rls-${invitee}@example.invalid`])
+  const invA = id()
+  await client.query(
+    `INSERT INTO invitation (id, organization_id, email, inviter_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
+    [invA, A, `rls-${invitee}@example.invalid`, uA]
+  )
+  await client.query(`INSERT INTO org_kind_request (id, organization_id, requested_kind, requested_by) VALUES ($1, $2, 'host', $3)`, [id(), P, uP])
+  await client.query(
+    `INSERT INTO file (id, original_name, file_name, mime_type, file_type, size, path, storage_provider, uploaded_by)
+     VALUES ($1, 'a.pdf', 'a.pdf', 'application/pdf', 'document', 1, 'rls/a.pdf', 'local', $2)`,
+    [id(), uA]
+  )
+  await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -130,7 +147,13 @@ try {
     ['product_save_day', 2, 1, 1, 0],
     ['partner_profile', 1, 0, 1, 0],
     ['partnership', 1, 0, 1, 0],
-    ['interest_signup', 0, 0, 0, 0]
+    ['interest_signup', 0, 0, 0, 0],
+    ['organization', 1, 1, 1, 0],
+    ['member', 1, 1, 1, 0],
+    ['invitation', 1, 0, 0, 0],
+    ['org_kind_request', 0, 0, 1, 0],
+    ['file', 1, 0, 0, 0],
+    ['audit_log', 1, 0, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
@@ -159,6 +182,34 @@ try {
   await client.query('ROLLBACK TO SAVEPOINT u')
   check(changed === 0, `product: a tenant connection changes no rows (changed ${changed})`)
   await client.query('ROLLBACK TO SAVEPOINT w')
+
+  // Another tenant's owner cannot change or delete A's organisation rows (#74)
+  const asB = async (sql, params) => {
+    await client.query('SAVEPOINT xb')
+    try {
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uB])
+      await client.query('SET LOCAL ROLE authenticated')
+      return (await client.query(sql, params)).rowCount
+    } catch {
+      return 0
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT xb')
+    }
+  }
+  check(await asB(`UPDATE organization SET name = 'x' WHERE id = $1`, [A]) === 0, 'organization: host B\'s owner cannot rename host A')
+  check(await asB(`DELETE FROM organization WHERE id = $1`, [A]) === 0, 'organization: host B\'s owner cannot delete host A')
+  check(await asB(`UPDATE member SET role = 'member' WHERE organization_id = $1`, [A]) === 0, 'member: host B\'s owner cannot change host A\'s members')
+  check(await asB(`DELETE FROM member WHERE organization_id = $1`, [A]) === 0, 'member: host B\'s owner cannot remove host A\'s members')
+  check(await asB(`UPDATE invitation SET status = 'accepted' WHERE id = $1`, [invA]) === 0, 'invitation: host B\'s owner cannot accept host A\'s invitation')
+  check(await asB(`DELETE FROM invitation WHERE id = $1`, [invA]) === 0, 'invitation: host B\'s owner cannot cancel host A\'s invitation')
+  check(await asB(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`, [id(), A, uB]) === 0, 'member: host B\'s owner cannot add themselves to host A')
+  // The RLS client also sets the email claim; the invitee sees their own invitation by it
+  await client.query('SAVEPOINT inv')
+  await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${invitee}@example.invalid`])
+  check(await visible('invitation', invitee) === 1, 'invitation: the invited person sees their own invitation')
+  await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${uB}@example.invalid`])
+  check(await visible('invitation', uB) === 0, 'invitation: someone else\'s email sees none of it')
+  await client.query('ROLLBACK TO SAVEPOINT inv')
 
   // The database refuses rows that mix organisations
   check(await refused(

@@ -8,6 +8,7 @@
  *    organisation and only for sys-admins. Enforced here, on the server, so a
  *    non-admin never receives the page at all (404); a sys-admin on another
  *    organisation's address is sent to the platform's System page.
+ *    Files (/admin/<org>/files) is for sys-admins only, the same way (#73).
  * 2. The session's active organisation follows the organisation in the URL,
  *    so organisation-scoped APIs always act on the organisation on screen.
  *
@@ -55,6 +56,12 @@ export default defineEventHandler(async (event) => {
     // Signed out: page middleware sends them to sign-in; never render System
     if (isSystemPage) return sendRedirect(event, `/signin?redirect=${encodeURIComponent(path)}`, 302)
     return
+  }
+
+  // Files (/admin/<org>/files) lists every upload through the sys-admin list
+  // route, so it is a sys-admin page until a tenant-scoped files API exists (#73, D60)
+  if (parts[2] === 'files' && !isSystemAdmin(session.user.role)) {
+    throw createError({ statusCode: 404, statusMessage: 'Page not found' })
   }
 
   const db = getAdminDB()

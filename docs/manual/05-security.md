@@ -11,7 +11,7 @@
 - **Every test run** (the "smoke" check on each pull request) tries the attacks above against the real build, so they can't come back unnoticed.
 - **Payments:** the server confirms every payment with Paystack; payouts need an OTP from the owner's phone; keys live only in Railway.
 
-Still to come, tracked in GitHub Issues: authenticator-app codes for admins (#48), a content security policy (#51) and removing the starter's demo pages (#49).
+Two-step sign-in with an authenticator app is in Settings → Security; sys-admins need it on before money moves (D61, see [Signing in](01-signing-in.md)). Still to come, tracked in GitHub Issues: a content security policy (#51) and removing the starter's demo pages (#49).
 
 ## If you suspect a problem
 

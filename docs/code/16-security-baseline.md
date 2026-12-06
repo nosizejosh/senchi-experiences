@@ -12,7 +12,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
    A route with none of these must be public by design and say so in a comment (e.g. `GET /api/platform/signup`).
 2. **No generic data access to secrets.** `/api/admin/list/[table]` and `/api/admin/count/[table]/[column]` serve only `ADMIN_READABLE_TABLES` (`server/utils/adminTables.ts`) to sys-admins. Never add `account`, `session`, `jwks`, `verification` or webhook payloads.
-3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/admin/<slug>/system/**` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
+3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/admin/<slug>/system/**` and `/admin/<slug>/files` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
 4. **Organisation scope comes from membership, never from the request body.** The active organisation follows the URL (`1.org-context.ts`); APIs check membership of the organisation they touch.
 5. **Fail closed.** If an access check can't run (network, database), refuse; `auth.global.ts` aborts with 503 rather than rendering.
 6. **No debug or test endpoints in production.** (`/api/test-rls` was removed.) The Better-Auth API reference (`openAPI`) runs only when `NODE_ENV=development`, decided at run time.
@@ -20,7 +20,8 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 8. **Account existence is not disclosed** while sign-up is closed: `/api/org/check-email` answers 404.
 9. **Security headers** on every response (`server/middleware/0.security-headers.ts`): HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP. CSP is #51.
 10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
-11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
+11. **Two-step sign-in before money moves (D61).** Routes that move money use `requireMoneyAdmin()` (`layers/payments/server/utils/requireSysAdmin.ts`): a sys-admin with an authenticator app turned on. The secret and backup codes live encrypted in `two_factor` (RLS on, no policy, not in `ADMIN_READABLE_TABLES`). `scripts/two-factor-check.mjs` checks it in the smoke test.
+12. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
 
 ## Cookies (D59)
 
@@ -32,18 +33,34 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
 - Which of the guards in rule 1 applies? Is it the first line?
 - Does it take an organisation from the request? Check membership of *that* organisation.
-- Could it return another tenant's rows? Add a test with two organisations.
+- Could it return another tenant's rows? Add a check to `scripts/api-cross-tenant.mjs` and list the route file in `scripts/api-cross-tenant-routes.mjs` (or in its exempt list, with the reason). A unit test fails a route under `/api/host` or `/api/org` that is in neither.
+- Does it read the active organisation from the session? Use `getActiveOrgId()` or `checkOrgRole()`, which check membership; never `session.activeOrganizationId` on its own (#265).
 - Does it log anything personal?
 - Is it a restricted page? Add it to the server middleware and a smoke check.
 - Add the case to `.github/workflows/smoke.yml` (signed-out 401, wrong-role 403/404).
 
 ## Known gaps (GitHub Issues)
 
-- **Second factor for admins:** #48.
 - **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
 - **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
-- **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.
+- **Files page:** sys-admins only (D60, #73): the server and in-app navigation refuse it to everyone else. A tenant-scoped files API is #267.
 - **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
+
+## Cross-tenant checks (#74)
+
+Two layers, both in the smoke test, both with two organisations:
+
+| Layer | Script | What it proves |
+| --- | --- | --- |
+| Database | `scripts/rls-cross-tenant.mjs` | Through RLS, members of host A, host B and partner P each see only their own rows of every tenant table (catalogue, organisation, member, invitation, host request, file, audit log), and host B's owner can't change or delete host A's organisation, members or invitations. The database refuses rows that mix organisations. |
+| API | `scripts/api-cross-tenant.mjs` | Host B's owner, signed in, tries every back-office route with Senchi Retreat's ids: 403 under Senchi's address, 404 under their own, Senchi's rows unchanged. Someone removed from an organisation is refused at once. |
+
+New tenant table: add it to the database script. New route under `/api/host` or `/api/org`: add a check to the API script and its file to `scripts/api-cross-tenant-routes.mjs`; the unit test `tests/unit/schema/api-cross-tenant-coverage.test.ts` fails until you do. Run both locally against a seeded database and the production build:
+
+```bash
+NODE_ENV=test node scripts/rls-cross-tenant.mjs
+NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
+```
 
 ## History
 

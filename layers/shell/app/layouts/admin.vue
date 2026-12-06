@@ -88,6 +88,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
+    // Password and two-step sign-in (#48)
+    label: t('settings.security'),
+    icon: 'i-lucide-lock',
+    to: `/admin/${tenantSlug.value}/settings/security`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     label: t('settings.roles'),
     icon: 'i-lucide-shield-check',
     to: `/admin/${tenantSlug.value}/settings/roles`,

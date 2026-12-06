@@ -72,6 +72,8 @@ async function onSubmit(event: FormSubmitEvent<PasswordSchema>): Promise<void> {
 </script>
 
 <template>
+  <SettingsTwoFactorCard />
+
   <UPageCard
     title="Password"
     description="Confirm your current password before setting a new one."

@@ -201,6 +201,22 @@ Sessions are stored in two places:
 1. **Primary:** PostgreSQL (via Drizzle)
 2. **Secondary:** Redis (for fast lookups)
 
+One-time values (password-reset tokens, the half-finished two-step sign-in, trusted devices) are kept in Postgres's `verification` table (`verification.storeInDatabase: true`). Without it Better-Auth keeps them only in `secondaryStorage` and uses them up with `getAndDelete()`, which our cache client lacks (#269).
+
+### Two-step sign-in (#48, D61)
+
+Better-Auth's `twoFactor` plugin, TOTP only, issuer = the app name, ten backup codes.
+
+| Step | Call | Notes |
+| --- | --- | --- |
+| Turn on | `client.twoFactor.enable({ password })` | Returns `totpURI` and `backupCodes`; nothing changes until a code is confirmed |
+| Confirm | `client.twoFactor.verifyTotp({ code })` | Sets `user.two_factor_enabled` |
+| Sign in | `signIn.email()` returns `{ twoFactorRedirect: true }` and no session | The sign-in page sends the person to `/signin/two-factor` |
+| Finish sign-in | `verifyTotp({ code, trustDevice })` or `verifyBackupCode({ code, trustDevice })` | Uses the short-lived `better-auth.two_factor` cookie |
+| Backup codes, turn off | `generateBackupCodes({ password })`, `disable({ password })` | |
+
+Screens: `layers/auth/app/pages/signin/two-factor.vue`, `layers/settings/app/components/settings/TwoFactorCard.vue` (QR drawn with `uqr`, no network). Money routes call `requireMoneyAdmin()`, which reads `two_factor_enabled` from the database rather than the session. Google sign-in doesn't ask for a code.
+
 ---
 
 ## Authorization & Middleware

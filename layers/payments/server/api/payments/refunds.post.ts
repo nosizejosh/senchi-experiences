@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { createRefund, verifyTransaction } from '../../utils/paystack'
-import { requireSysAdmin } from '../../utils/requireSysAdmin'
+import { requireMoneyAdmin } from '../../utils/requireSysAdmin'
 import { paystackError } from '../../utils/paystackError'
 
 /**
@@ -17,7 +17,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const user = await requireSysAdmin(event)
+  const user = await requireMoneyAdmin(event)
   const body = await readValidatedBody(event, bodySchema.parse)
 
   const secretKey = (useRuntimeConfig() as any).paystackSecretKey as string | undefined
