@@ -109,7 +109,10 @@ describe('OpenAPI description', () => {
     const refs = new Set<string>()
     const walk = (v: unknown) => {
       if (Array.isArray(v)) v.forEach(walk)
-      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) k === '$ref' ? refs.add(x as string) : walk(x)
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
+        if (k === '$ref') refs.add(x as string)
+        else walk(x)
+      }
     }
     walk(spec)
     for (const r of refs) {
