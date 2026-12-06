@@ -102,6 +102,15 @@ A saved list (#229, D51) can open the planner with `?with=a,b` and no stay: the 
 - **See my day:** `planLink()` opens the planner with `?with=` the kept stops in deck order (a kept stay as `stay=`, with `nights`), `date` and `guests`, the same address the Stays door and saved lists use. The planner lays them out and says "Here's your day: …".
 - **Saved on the phone:** decisions go in the planner's IndexedDB store under `deck:<occasion>` (`usePlanStore().loadDeck`, `saveDeck`); a card no longer in the deck is dropped on load.
 
+## Take the plan with you (#96)
+
+Under the day, **Share this plan** and **Add to my calendar**; occasion pages have **Share** by the breadcrumb.
+
+- **Share** (`ShareButton.vue`, themes layer): the phone's own share sheet (`navigator.share`, so WhatsApp and the rest) with a title, one line and the link. Without a share sheet (most laptops) it copies the link and says "Link copied. Paste it in WhatsApp or anywhere."; if copying isn't allowed it opens WhatsApp with the link.
+- **The plan's link** (`planShareUrl()`, `tripShare.ts`): the planner's own address, `/plan/<occasion>?stay=&with=a,b@1&date=&guests=&nights=`, the one the Stays door, saved lists and keep-or-skip use. It names stops by slug and carries no prices or times; whoever opens it gets the same stops, date and group, priced fresh by the quote engine, and shapes their own copy. A stay I picked is sent as the stay. An occasion page shares its own address without anything added to it.
+- **Calendar** (`calendarEvents()`, `buildIcs()`): a `.ics` file, `<occasion>-<date>.ics`, made in the browser from the day's layout. One event per stop at its time (an hour when it has no end), the pick-up as 15 minutes, each drive for its minutes, and a stay from check-in to 11:00 on the day you leave. Times are written in UTC (Ghana's time all year). Each event has the meeting point as its location when the product has one, the plan's link, and "Times are my suggestions until you book and each partner confirms theirs." Event ids are `<occasion>-<date>-<n>@senchi`, so adding the same plan again replaces events in calendars that follow ids. Text is escaped and lines folded at 75 bytes without splitting a character.
+- **Directions** (`mapsLink()`, `maps.ts`): a Google Maps search for the meeting point with ", Ghana" added, which opens the maps app on a phone. On product pages and in the planner's stop sheet. `GET /api/experiences` now carries `meetingPoint`.
+
 ## No signal (#31, #255)
 
 - The plan saves to IndexedDB on every change, online or not, and the service worker serves the planner page from the phone when there's no signal (`pwa-options.ts`, `senchi-pages`). A plan changed offline survives a reload.

@@ -46,6 +46,8 @@ interface Option {
   photo?: { src: string, alt: string, credit?: string } | null
   /** Every photo, for the stop sheet's gallery (#228) */
   photos?: Array<{ src: string, alt: string, credit?: string }>
+  /** Where to meet, for directions and the calendar (#96) */
+  meetingPoint?: string | null
 }
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 type PlanStop = {
@@ -681,6 +683,31 @@ function applyChange(text: string) {
 }
 const speech = useSpeech(text => applyChange(text))
 
+/* Take the plan with you (#96): a link that opens the same plan, and the day in the calendar */
+const shareText = computed(() => `My plan for a ${lc(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
+const shareUrl = () => planShareUrl(location.origin, slug.value, layoutStops.value.map(s => ({ product: s.product, day: hasStay.value ? s.day : undefined, kind: kindOf(s) })), { date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined })
+function onShared(how: 'sheet' | 'copied' | 'whatsapp') {
+  if (how === 'sheet') reply.value = 'Sent. Whoever opens it gets this plan to shape for themselves, with prices fresh from me.'
+}
+function addToCalendar() {
+  const places = Object.fromEntries((options.value ?? []).map(o => [o.slug, o.meetingPoint ?? null]))
+  const events = calendarEvents(day.value, date.value, { nights: hasStay.value ? nights.value : undefined, places })
+  const ics = buildIcs(events, {
+    name: `${t.value.name}, ${niceDate.value}`,
+    uid: `${slug.value}-${date.value}`,
+    url: shareUrl(),
+    note: "Planned on Senchi Experiences. Times are my suggestions until you book and each partner confirms theirs."
+  })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
+  a.download = `${slug.value}-${date.value}.ics`
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  reply.value = `Your ${hasStay.value ? 'trip' : 'day'} is in a calendar file: open it to add ${events.length === 1 ? 'it' : `all ${events.length} parts`} to your calendar. If the plan changes, add it again.`
+}
+
 useSeoMeta({ title: () => `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
 useHead({ titleTemplate: null })
 </script>
@@ -862,6 +889,14 @@ useHead({ titleTemplate: null })
           </div>
         </div>
         <p class="ml-[5.25rem] mt-3 text-[0.8125rem] text-theme-muted">Times are my suggestion; each partner confirms theirs.</p>
+        <!-- Take the plan with you (#96): send it to someone, or put it in the calendar -->
+        <div v-if="stops.length" class="ml-[5.25rem] mt-4 flex flex-wrap gap-2">
+          <ShareButton label="Share this plan" :title="`${t.name}, ${niceDate}`" :text="shareText" :url="shareUrl" @shared="onShared" />
+          <button type="button" class="cal-btn" @click="addToCalendar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            <span>Add to my calendar</span>
+          </button>
+        </div>
         <div v-if="stops.length" class="next ml-[5.25rem]">
           <p class="font-bold">What happens when you book</p>
           <p>You pay by mobile money or card, and each partner confirms their part. I send the plan and every contact on WhatsApp.</p>
@@ -891,6 +926,11 @@ useHead({ titleTemplate: null })
           <p v-if="optionFor(pickedStop.product)?.included?.length"><span class="font-bold">Included:</span> {{ optionFor(pickedStop.product)!.included!.join(', ') }}</p>
           <p v-if="optionFor(pickedStop.product)?.excluded?.length" class="text-theme-muted"><span class="font-bold">Not included:</span> {{ optionFor(pickedStop.product)!.excluded!.join(', ') }}</p>
         </div>
+        <!-- Where to meet, with directions (#96) -->
+        <p v-if="optionFor(pickedStop.product)?.meetingPoint" class="mt-2 text-sm">
+          <span class="font-bold">Meeting point:</span> {{ optionFor(pickedStop.product)!.meetingPoint }}.
+          <a :href="mapsLink(optionFor(pickedStop.product)!.meetingPoint!)" target="_blank" rel="noopener" class="font-semibold text-theme-accent underline">Directions<span class="sr-only"> (opens maps)</span></a>
+        </p>
         <!-- Which day of the trip (#201): any stop but the transfer and the stay -->
         <div v-if="hasStay && !fixed(kindOf(pickedStop))" class="mt-4">
           <p class="text-sm font-bold">Which day</p>
@@ -1072,6 +1112,8 @@ useHead({ titleTemplate: null })
 .card.is-locked { border-color: var(--ds-danger); background: #fdf6f6; }
 .card.is-locked .card-tap { z-index: 0; }
 .thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
+.cal-btn { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem; border: 1px solid var(--theme-border); border-radius: 999px; background: var(--theme-bg); color: var(--theme-ink); font-size: 0.875rem; font-weight: 700; }
+.cal-btn:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .night-offer { margin-top: 1rem; padding: 1rem; border-radius: var(--ds-radius-xl); background: var(--ds-lagoon-deep); color: #fff; }
 .night-btn { min-height: 44px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 999px; font-size: 0.9375rem; font-weight: 700; color: #fff; }
 .night-btn.is-main { border-color: transparent; background: #fff; color: var(--ds-ink); }
