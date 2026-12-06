@@ -51,9 +51,12 @@ const reply = computed(() => {
   if (m === 'work') return 'Sounds like a work trip. Here\'s where I\'d start:'
   return m === 'celebrating' ? 'Sounds like a celebration. Here\'s where I\'d start:' : 'Sounds like a proper break. Here\'s where I\'d start:'
 })
+/** What was asked, for the chat start to take up (#111) */
+const askedText = ref('')
 function ask() {
   if (!said.value.trim()) return
   asked.value = true
+  askedText.value = said.value.trim().slice(0, 120)
 }
 const speech = useSpeech((text) => {
   said.value = text
@@ -106,20 +109,20 @@ defineExpose({ reset })
           </li>
           <!-- Build your own (#111): an empty day in the first answer's mood -->
           <li class="tell-item">
-            <MakeItYours :mood="ownMood" />
+            <MakeItYours :mood="ownMood" :said="askedText" />
           </li>
         </ul>
         <template v-else>
           <ul class="mt-3 grid grid-cols-2 gap-3">
             <li>
-              <NuxtLink to="/plan?mood=celebrating" class="own-pick bg-ds-surface-tint">
+              <NuxtLink :to="`/plan?mood=celebrating&said=${encodeURIComponent(askedText)}`" class="own-pick bg-ds-surface-tint">
                 <svg width="44" height="32" viewBox="0 0 54 40" aria-hidden="true"><circle cx="10" cy="10" r="5" fill="var(--ds-hibiscus)" /><rect x="24" y="2" width="8" height="8" rx="2" fill="var(--ds-mango)" transform="rotate(20 28 6)" /><circle cx="44" cy="18" r="6" fill="var(--ds-sun)" /></svg>
                 <span class="mt-auto text-lg font-extrabold">A celebration</span>
                 <span class="text-sm text-ds-ink-muted">Build it with me</span>
               </NuxtLink>
             </li>
             <li>
-              <NuxtLink to="/plan?mood=escaping" class="own-pick bg-ds-calm">
+              <NuxtLink :to="`/plan?mood=escaping&said=${encodeURIComponent(askedText)}`" class="own-pick bg-ds-calm">
                 <svg width="44" height="32" viewBox="0 0 54 40" aria-hidden="true"><circle cx="38" cy="14" r="10" fill="var(--ds-sun)" /><path d="M0 28c9 0 9-5 18-5s9 5 18 5 9-5 18-5v17H0z" fill="var(--ds-lagoon)" /></svg>
                 <span class="mt-auto text-lg font-extrabold">A getaway</span>
                 <span class="text-sm text-ds-ink-muted">Build it with me</span>
@@ -127,7 +130,7 @@ defineExpose({ reset })
             </li>
           </ul>
           <p class="mt-3 text-sm text-ds-ink-muted">
-            Either opens an empty day for you to fill.<template v-if="askHref"> Or <a :href="askHref" target="_blank" rel="noopener" class="font-semibold text-ds-ink underline underline-offset-2">ask a person on WhatsApp</a>.</template>
+            Either way I'll plan it with you, starting from what you told me.<template v-if="askHref"> Or <a :href="askHref" target="_blank" rel="noopener" class="font-semibold text-ds-ink underline underline-offset-2">ask a person on WhatsApp</a>.</template>
           </p>
         </template>
       </template>

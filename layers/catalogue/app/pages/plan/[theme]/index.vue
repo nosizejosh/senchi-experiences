@@ -79,6 +79,9 @@ if (error.value || !theme.value) throw createError({ statusCode: 404, statusMess
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
+/* The chat start and an own day's name (#111): see "The chat start" below */
+const chatting = ref(route.query.chat === '1' && bookable.value)
+const ownName = ref<string | null>(null)
 const { data: options } = useFetch<Option[]>('/api/experiences', { server: false, lazy: true, default: () => [] })
 
 /* The plan: when, how many, and which stops */
@@ -204,7 +207,10 @@ onMounted(async () => {
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
   const p = (await fromStaysDoor()) ? null : await store.load(storeKey.value)
-  if (p && p.date >= todayIso()) {
+  // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
+  if (chatting.value && p && (own ? !!p.stops?.length : true)) endChat(false)
+  if (p && p.date >= todayIso() && !chatting.value) {
+    if (typeof p.name === 'string') ownName.value = dayName(p.name)
     date.value = p.date
     setGuests(p.guests)
     const kept = Array.isArray(p.stops) ? p.stops.filter((s): s is PlanStop => !!s && typeof s === 'object' && typeof s.product === 'string' && typeof s.label === 'string') : []
@@ -268,9 +274,9 @@ watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s
   clearTimeout(timer)
   timer = setTimeout(requote, 250)
 })
-watch([date, guests, stops, nights, wishes, spend, feel, ready], () => {
+watch([date, guests, stops, nights, wishes, spend, feel, ready, ownName], () => {
   if (!ready.value) return
-  store.save({ theme: storeKey.value, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
+  store.save({ theme: storeKey.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
 }, { deep: true })
 
 /* What each stop is */
@@ -715,7 +721,178 @@ function applyChange(text: string) {
   else if (!stopChange && !adds.length) reply.value = own && !stops.value.length ? 'Tell me what you\'d like in the day, like "a boat cruise, then lunch", or add by kind.' : 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
   said.value = ''
 }
-const speech = useSpeech(text => applyChange(text))
+/*
+ * The chat start (#111, chosen 6 Dec): ?chat=1 (from Make it yours, Tell me and
+ * "Plan your day") opens the planner as a conversation under the pass: what for
+ * (own days), which day, how many, what the day should have. Tiles or words; each
+ * answer lands on the pass and the quote engine prices it. "That's it", the last
+ * answer or "Show me my day" opens the sky.
+ */
+const steps = chatSteps({ own: !!own, min: minGuests.value, max: maxGuests.value })
+const step = ref<ChatStep | null>(chatting.value ? steps[0]! : null)
+const answered = ref<ChatStep[]>([])
+const thread = ref<Array<{ from: 'me' | 'buddy', text: string }>>([])
+const typing = ref(false)
+const exact = ref<{ value: number, min: number, max: number } | null>(null)
+const addedInChat = ref(false)
+const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
+const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
+  if (step.value === 'what') return whatTiles(own ?? 'day')
+  if (step.value === 'when') return whenTiles(todayIso()).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
+  if (step.value === 'feel') return feelNow.value
+  return []
+})
+const feelNow = computed(() => feelTiles({ options: options.value ?? [], inPlan: inPlan.value, prefer: t.value.bundle.map(b => b.product), surprise: !!own && !stops.value.length && t.value.bundle.length > 0 }))
+function meSay(text: string) {
+  thread.value = [...thread.value, { from: 'me', text }]
+}
+function buddySay(text: string) {
+  thread.value = [...thread.value, { from: 'buddy', text }]
+}
+/** On to the next question nobody has answered yet, after a moment of typing */
+function nextQuestion(done: ChatStep) {
+  if (!answered.value.includes(done)) answered.value = [...answered.value, done]
+  const rest = steps.filter(x => !answered.value.includes(x) || (x === 'feel' && done === 'feel'))
+  const to = rest[0]
+  if (!to) return endChat(true)
+  typing.value = true
+  setTimeout(() => {
+    step.value = to
+    buddySay(ask(to))
+    typing.value = false
+  }, import.meta.client && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 450)
+}
+async function endChat(spoken: boolean) {
+  chatting.value = false
+  step.value = null
+  exact.value = null
+  if (spoken) reply.value = stops.value.length ? 'Here\'s your day. Shape it however you like: tap a stop, drag it, or tell me.' : 'Your day is empty. Fill it any way you like.'
+  if (import.meta.client && route.query.chat) await navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
+}
+function addStops(slugs: string[]) {
+  const picks = slugs.map(a => (options.value ?? []).find(o => o.slug === a)).filter((o): o is Option => !!o)
+  if (!picks.length) return ''
+  stops.value = [...stops.value, ...picks.map(o => ({ product: o.slug, label: o.name }))]
+  addedInChat.value = true
+  const names = picks.map(o => lc(o.name))
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!
+}
+/** "Pick a date" opens the pass's own calendar; the date chosen there answers "which day?" */
+const pickingDate = ref(false)
+watch(date, () => {
+  if (!pickingDate.value || step.value !== 'when') return
+  pickingDate.value = false
+  meSay(niceDate.value)
+  nextQuestion('when')
+})
+function pickTile(i: number) {
+  const s = step.value
+  if (!s) return
+  if (s === 'what') {
+    const tile = whatTiles(own ?? 'day')[i]!
+    if (!tile.name) {
+      buddySay('Tell me in a few words, below.')
+      talkInput.value?.focus()
+      return
+    }
+    ownName.value = tile.name
+    meSay(tile.label)
+    return nextQuestion('what')
+  }
+  if (s === 'when') {
+    const tile = whenTiles(todayIso())[i]!
+    if (!tile.date) {
+      pickingDate.value = true
+      return openPicker()
+    }
+    date.value = tile.date
+    meSay(`${tile.label}, ${niceDate.value}`)
+    return nextQuestion('when')
+  }
+  if (s === 'who') {
+    const tile = groupTiles(minGuests.value, maxGuests.value)[i]!
+    meSay(tile.label)
+    setGuests(tile.from)
+    if (tile.from === tile.to) return nextQuestion('who')
+    exact.value = { value: tile.from, min: tile.from, max: tile.to }
+    buddySay('Exactly how many?')
+    return
+  }
+  const tile = feelNow.value[i]!
+  meSay(tile.done ? 'That\'s it' : tile.surprise ? 'Surprise me' : tile.sub ?? tile.label)
+  if (tile.done) return endChat(true)
+  if (tile.surprise) {
+    stops.value = t.value.bundle.map(b => ({ product: b.product, label: b.label, ...(b.kind === 'stay_night' ? { auto: true } : {}) }))
+    addedInChat.value = true
+    buddySay(`Here's my plan for it: ${t.value.bundle.map(b => lc(b.label)).join(', ')}.`)
+  }
+  else if (tile.product) {
+    buddySay(`Done: ${addStops([tile.product])}.`)
+  }
+  nextQuestion('feel')
+}
+function exactStep(d: number) {
+  if (exact.value) exact.value = { ...exact.value, value: Math.min(Math.max(exact.value.value + d, exact.value.min), exact.value.max) }
+}
+function exactDone(n: number) {
+  setGuests(n)
+  exact.value = null
+  meSay(`${guests.value} of us`)
+  nextQuestion('who')
+}
+/** The guest's own words, typed or said: a name, a day, a group, things to add */
+function chatText(text: string) {
+  const s = step.value
+  said.value = ''
+  if (!s || !text.trim()) return
+  meSay(text.trim())
+  exact.value = null
+  const change = parsePlanChange(text, todayIso())
+  const got: ChatStep[] = []
+  if (change.date && change.date > todayIso()) {
+    date.value = change.date
+    got.push('when')
+  }
+  if (change.guests) {
+    setGuests(change.guests)
+    got.push('who')
+  }
+  const added = addStops(parseAddStops(text, options.value ?? [], inPlan.value))
+  if (s === 'what') {
+    ownName.value = dayName(text.replace(/\b(on|this|next)\s+\w+day\b.*$/i, '').replace(/,?\s*\b(for\s+)?\d+\s+(of us|people)\b.*$/i, '')) ?? ownName.value
+    got.push('what')
+  }
+  if (added) buddySay(`Done: ${added}.`)
+  for (const g of got.filter(x => x !== s)) if (!answered.value.includes(g)) answered.value = [...answered.value, g]
+  if (got.includes(s) || (s === 'feel' && added)) return nextQuestion(s)
+  if (s === 'when') buddySay('Which day? Try "Saturday", "next Sunday" or "13 March", or tap one.')
+  else if (s === 'who') buddySay('How many? Try "6 of us", or tap one.')
+  else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
+}
+// Arriving from Tell me with the guest's own words (#111): they answer "what for"
+if (chatting.value) {
+  buddySay(ask(step.value!))
+  const fromTellMe = typeof route.query.said === 'string' ? route.query.said.slice(0, 120) : ''
+  if (fromTellMe && step.value === 'what') {
+    meSay(fromTellMe)
+    ownName.value = dayName(fromTellMe)
+    answered.value = ['what']
+    step.value = steps.find(x => x !== 'what') ?? null
+    if (step.value) buddySay(ask(step.value))
+  }
+}
+// Each new line comes into view above the talk bar
+watch(() => [thread.value.length, typing.value, exact.value], () => {
+  if (!import.meta.client || !chatting.value || thread.value.length < 2) return
+  nextTick(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
+})
+const tailStops = computed(() => {
+  const all = day.value.filter((i): i is StopItem => i.type === 'stop')
+  return { shown: all.slice(-3), more: Math.max(all.length - 3, 0) }
+})
+const talk = (text: string) => chatting.value ? chatText(text) : applyChange(text)
+const speech = useSpeech(text => talk(text))
 
 /* Take the plan with you (#96): a link that opens the same plan, and the day in the calendar */
 const shareText = computed(() => `My plan for a ${lc(t.value.name)} on ${niceDate.value}: ${stops.value.filter(s => !s.auto).map(s => lc(s.label)).slice(0, 4).join(', ') || 'have a look'}.`)
@@ -751,7 +928,8 @@ useHead({ titleTemplate: null })
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
       <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
-      <span v-if="saved" class="text-theme-muted">Saved on this phone</span>
+      <button v-if="chatting" type="button" class="font-semibold underline underline-offset-2" @click="endChat(true)">Show me my day</button>
+      <span v-else-if="saved" class="text-theme-muted">Saved on this phone</span>
     </div>
 
     <template v-if="!bookable">
@@ -766,14 +944,16 @@ useHead({ titleTemplate: null })
 
     <template v-else>
       <!-- Boarding pass: what, when, how many -->
+      <!-- In the chat the pass stays in view, so every answer is seen landing (#111) -->
+      <div :class="{ 'chat-top': chatting }">
       <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? 'Build your own' : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
-          <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? ownTitle(own) : t.name }}</h1>
+          <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? (ownName ? ownTitle(own) : 'Build your own') : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
+          <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? (ownName ?? ownTitle(own)) : t.name }}</h1>
           <p v-if="t.content.tagline && !shaped && !own" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
-          <button v-if="shaped && (stops.length || !own)" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">{{ own ? 'Clear my day' : 'Start over' }}</button>
+          <button v-if="shaped && (stops.length || !own) && !chatting" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">{{ own ? 'Clear my day' : 'Start over' }}</button>
           <!-- Keep or skip (#111): build your own from the ideas (an empty own day offers it below) -->
-          <NuxtLink v-if="!own || stops.length" :to="ideasLink" class="mt-2 block text-sm font-semibold underline underline-offset-2">{{ own ? 'Add from ideas' : 'Build your own from ideas' }}</NuxtLink>
+          <NuxtLink v-if="(!own || stops.length) && !chatting" :to="ideasLink" class="mt-2 block text-sm font-semibold underline underline-offset-2">{{ own ? 'Add from ideas' : 'Build your own from ideas' }}</NuxtLink>
         </div>
         <div class="pass-stub">
           <label class="stub-field">
@@ -800,6 +980,17 @@ useHead({ titleTemplate: null })
         </div>
       </section>
 
+      <!-- The chat start (#111): the day so far on the pass's tail (the last three), then the conversation -->
+      <ol v-if="chatting" class="pass-tail" aria-label="Your day so far">
+        <li v-for="item in tailStops.shown" :key="item.product" class="slot"><b class="w-12 shrink-0 tabular-nums">{{ item.start }}</b>{{ item.label }}</li>
+        <li v-if="tailStops.more" class="slot is-more">and {{ tailStops.more }} more</li>
+        <li v-if="!stops.length" class="slot is-empty">Nothing yet: your answers fill it</li>
+      </ol>
+      </div>
+      <template v-if="chatting">
+        <PlanChat :thread="thread" :tiles="chatTiles" :question="thread.at(-1)?.text ?? ''" :typing="typing" :exact="exact" @pick="pickTile" @step="exactStep" @exact="exactDone" />
+      </template>
+      <template v-else>
       <!-- What matters for the stay (#207): taps, not a form -->
       <div class="matters mt-3" role="group" aria-label="What matters for where you sleep">
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Spend">
@@ -977,6 +1168,7 @@ useHead({ titleTemplate: null })
           <p class="text-theme-muted">Nothing to pay yet. The price you see has no booking fee on top.</p>
         </div>
       </section>
+      </template>
     </template>
 
     <!-- One stop, or free time: move, swap, remove, add -->
@@ -1117,7 +1309,7 @@ useHead({ titleTemplate: null })
     <!-- The meter and the talk bar -->
     <div v-if="bookable" class="dock">
       <div class="mx-auto max-w-2xl px-4">
-        <p v-if="reply" class="mb-2 flex items-center justify-between gap-3 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
+        <p v-if="reply && !chatting" class="mb-2 flex items-center justify-between gap-3 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
           <span>{{ reply }}</span>
           <button v-if="history.length" type="button" class="shrink-0 font-semibold underline underline-offset-2" @click="undo">Undo</button>
         </p>
@@ -1135,9 +1327,9 @@ useHead({ titleTemplate: null })
           </div>
           <NuxtLink v-if="!config.bookingOpen" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>
         </div>
-        <form class="talk mt-3" @submit.prevent="said.trim() && applyChange(said)">
+        <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
+          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
           <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Change the plan" @listen="speech.toggle()" />
         </form>
       </div>
@@ -1236,6 +1428,12 @@ useHead({ titleTemplate: null })
 .own-empty { margin-top: 0.5rem; padding: 1.125rem 1rem; border: 2px dashed var(--theme-border); border-radius: var(--ds-radius-xl); background: var(--theme-bg); }
 .way { display: flex; align-items: center; gap: 0.875rem; padding: 0.875rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--theme-ink); }
 .way.is-stack { flex-direction: column; align-items: flex-start; }
+.chat-top { position: sticky; top: 3.5rem; z-index: 5; padding-bottom: 0.5rem; background: var(--theme-bg); }
+@media (min-width: 768px) { .chat-top { top: 4.5rem; } }
+.slot.is-more { background: transparent; }
+.pass-tail { display: flex; flex-direction: column; gap: 0.375rem; margin: -0.75rem 0 0; padding: 1.25rem 0.75rem 0.75rem; border-radius: 0 0 var(--ds-radius-xl) var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
+.slot { display: flex; align-items: center; gap: 0.5rem; min-height: 2.125rem; padding: 0 0.625rem; border-radius: 0.75rem; background: rgb(0 0 0 / 0.16); font-size: 0.8125rem; }
+.slot.is-empty { border: 1px dashed rgb(255 255 255 / 0.55); background: transparent; }
 .way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 

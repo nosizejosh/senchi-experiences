@@ -16,7 +16,9 @@ const props = withDefaults(defineProps<{
   title?: string
   /** The line under it */
   line?: string
-}>(), { mood: null, tall: false, title: 'Make it yours', line: 'Start from an empty day and I\'ll build the day with you.' })
+  /** The guest's own words from Tell me: they answer "what for" in the chat (#111) */
+  said?: string
+}>(), { mood: null, tall: false, said: '', title: 'Make it yours', line: 'Start from an empty day and I\'ll build the day with you.' })
 
 const MARK: Record<Mood, { ink: string, ground: string }> = {
   celebrating: { ink: 'var(--ds-hibiscus-deep)', ground: 'var(--ds-surface-tint)' },
@@ -25,7 +27,12 @@ const MARK: Record<Mood, { ink: string, ground: string }> = {
   events: { ink: 'var(--ds-ink)', ground: 'var(--ds-surface-muted)' }
 }
 const mark = computed(() => MARK[props.mood ?? 'escaping'])
-const to = computed(() => props.mood ? `/plan?mood=${props.mood}` : '/plan')
+const to = computed(() => {
+  const q = new URLSearchParams()
+  if (props.mood) q.set('mood', props.mood)
+  if (props.said?.trim()) q.set('said', props.said.trim().slice(0, 120))
+  return `/plan${q.size ? `?${q}` : ''}`
+})
 </script>
 
 <template>
