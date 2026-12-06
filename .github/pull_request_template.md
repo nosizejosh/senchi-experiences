@@ -21,15 +21,10 @@
 - New sections: <!-- e.g. AH, AI -->
 - Changed sections: <!-- e.g. C (C4, C7), F -->
 
-## Checklist
+## Proof
 
-- [ ] `npm run build` passes locally
-- [ ] `npm run test:run` passes (119 baseline)
-- [ ] No `.env` values or secrets committed
-- [ ] No browser-side payment state changes (`The browser never marks anything paid`)
-- [ ] New env vars added to `.env.example`
-- [ ] Paystack amounts are in **pesewas** (integer, GHS × 100)
-
-## Testing notes
-
-<!-- How was this tested? What edge cases were checked? -->
+<!-- Required before you mark the pull request ready (D86); the docs guard fails a ready pull request without it. Paste the result lines; don't describe them. "Tests pass" alone is not proof. A pull request that changes only docs/ and Markdown needs none. -->
+- Commands run, with their result lines: <!-- e.g. `npm run lint`: 0 errors, 178 warnings · `npm run test:run`: 640 passed · `node scripts/booking-check.mjs`: 31 ok, 0 FAIL -->
+- Red first: <!-- a fix that adds a check: revert the fix, run the check, paste its failing line, restore. Or "no new check" -->
+- Screenshots: <!-- UI: phone and laptop (attach here, or "sent in chat"). Or "no UI change" -->
+- Test plan on the production build: <!-- the plan and sections you ran, with the pass count. Or "none" -->
