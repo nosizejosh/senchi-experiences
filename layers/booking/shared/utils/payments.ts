@@ -1,0 +1,91 @@
+/**
+ * Money on a booking, per payment (#104, D31 groundwork). Pure and
+ * unit-tested (tests/unit/booking/payments.test.ts). A booking holds several
+ * payments, each naming its payer and its own Paystack reference; totals
+ * and refunds are worked out per payment, then summed. Phase 0 still has one
+ * payer (the organiser), so `nextCharge` asks for the deposit, then the
+ * balance; with payer shares (Phase 1) each payer is asked for their share.
+ */
+
+export interface PaymentRow {
+  id: string
+  payerId: string
+  amountPesewas: number
+  status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
+}
+
+export interface RefundRow {
+  paymentId: string
+  amountPesewas: number
+  status: 'pending' | 'processed' | 'failed' | string
+}
+
+/**
+ * Paystack reference for a payer's attempt: `<code>-<attempt>` for the
+ * organiser (payer 1, as in the TRD), `<code>-P<n>-<attempt>` for others (D31).
+ */
+export function paymentReference(code: string, payerNumber: number, attempt: number): string {
+  if (!Number.isInteger(attempt) || attempt < 1) throw new Error('attempt must be a whole number from 1')
+  if (!Number.isInteger(payerNumber) || payerNumber < 1) throw new Error('payer must be a whole number from 1')
+  return payerNumber === 1 ? `${code}-${attempt}` : `${code}-P${payerNumber}-${attempt}`
+}
+
+/** The booking code, payer and attempt in a reference; null for anything else (a console test, `TEST-…`) */
+export function parseReference(ref: string): { code: string, payer: number, attempt: number } | null {
+  const m = /^([A-Z]{2,6}-[A-HJ-NP-Z2-9]{6})(?:-P(\d{1,3}))?-(\d{1,4})$/.exec(ref)
+  if (!m) return null
+  const payer = m[2] ? Number(m[2]) : 1
+  if (payer < 1 || (m[2] && payer === 1)) return null
+  return { code: m[1]!, payer, attempt: Number(m[3]) }
+}
+
+/** What a payment still has after its refunds: processed ones are gone, pending ones are spoken for */
+export function paymentNet(p: PaymentRow, refunds: RefundRow[]) {
+  const mine = refunds.filter(r => r.paymentId === p.id)
+  const refunded = mine.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0)
+  const pending = mine.filter(r => r.status === 'pending').reduce((n, r) => n + r.amountPesewas, 0)
+  const paid = p.status === 'success' ? p.amountPesewas : 0
+  return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - refunded - pending) }
+}
+
+/** The booking's money: what came in, what went back, what's kept */
+export function bookingMoney(payments: PaymentRow[], refunds: RefundRow[]) {
+  const per = payments.map(p => paymentNet(p, refunds))
+  const paid = per.reduce((n, x) => n + x.paid, 0)
+  const refunded = per.reduce((n, x) => n + x.refunded, 0)
+  const pending = per.reduce((n, x) => n + x.pending, 0)
+  return { paidPesewas: paid, refundedPesewas: refunded, refundPendingPesewas: pending, netPesewas: paid - refunded }
+}
+
+export interface PayerShare {
+  id: string
+  number: number
+  sharePesewas: number | null
+}
+
+/**
+ * What to charge next, and why. One payer with no share: the deposit first
+ * (or the whole total when the deposit is the total), then the balance. A
+ * payer with a share: what's left of their share. Nothing when it's paid.
+ * Refunds don't reopen a charge: a refunded booking isn't paid again.
+ */
+export function nextCharge(
+  b: { totalPesewas: number | null, depositPesewas: number | null },
+  payer: PayerShare,
+  payments: PaymentRow[]
+): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
+  if (b.totalPesewas == null || b.depositPesewas == null) return null
+  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
+  if (payer.sharePesewas != null) {
+    const left = payer.sharePesewas - paidBy(p => p.payerId === payer.id)
+    return left > 0 ? { amountPesewas: left, purpose: 'share' } : null
+  }
+  const paid = paidBy(() => true)
+  if (paid >= b.totalPesewas) return null
+  if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
+  return { amountPesewas: b.totalPesewas - paid, purpose: 'balance' }
+}
+
+/** The next attempt number for a payer: one more than any so far */
+export const nextAttempt = (payerId: string, payments: Array<{ payerId: string, attempt: number }>) =>
+  1 + payments.filter(p => p.payerId === payerId).reduce((n, p) => Math.max(n, p.attempt), 0)
