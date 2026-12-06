@@ -78,7 +78,7 @@ If you need to know which env vars exist, read `.env.example`.
 nuxt.config.ts extends: [
   layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
   layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin, pricing (docs/code/23, D35)
-  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D68)
+  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
@@ -131,7 +131,7 @@ server/services/payouts/         types, index (routing, master switch), adapters
 **Currency:** `GHS`. **Channels:** `['mobile_money', 'card']`.
 
 Webhook dual-signature: `Paystack-Signature` (new, 300 s window) → `X-Paystack-Signature` (legacy fallback).
-Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D70). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
+Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
 
 ## Runtime config keys
 

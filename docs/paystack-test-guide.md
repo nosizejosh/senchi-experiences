@@ -70,7 +70,7 @@ Open `https://senchi-experiences-production.up.railway.app/api/health` in the br
 
 ## 6. Book and pay a test day (slice 3)
 
-The full guest path with real holds (D68 to D71). Step-by-step tests: Senchi test plan: booking and payment, sections A to E.
+The full guest path with real holds (D69 to D72). Step-by-step tests: Senchi test plan: booking and payment, sections A to E.
 
 1. Card 6: occasion **A stay by the Volta**, a date a month out, guests 2, stops `senchi-f3` → **Book**. Status `awaiting_payment`, held for 15 minutes.
 2. **Pay GH₵211.20** → pay on Paystack with a test card → back on this page the status turns `confirmed` within a few seconds, with payment `SNCH-…-1` `success`.

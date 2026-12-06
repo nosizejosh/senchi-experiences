@@ -20,7 +20,7 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 - **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
-A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D69). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
+A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
 ## 4. Pay a partner (mobile money)
 
@@ -36,7 +36,7 @@ Keep Paystack's transfer approval switched on: in live mode it means every payou
 
 ## 5. Webhook events received
 
-The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D70). Each row shows reference, amount, Paystack's status and **Handled**:
+The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
 
 - **processed**, with what happened underneath, e.g. "booking confirmed", "booking paid", "refunding: late_payment";
 - **ignored**: not a booking's payment (card 1's `TEST-…` charges, or a refund made outside the site);
@@ -50,10 +50,10 @@ Never the customer's details. Click refresh after each step.
 
 ## 6. Book a test day
 
-Books through the same route guests will use (`POST /api/bookings`, D68), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
+Books through the same route guests will use (`POST /api/bookings`, D69), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
 
 **Book** shows the booking code, its status, the total, what is paid now, the balance and its date, the time the places are held until (15 minutes), and each stop with its date, time and line status (`held`, `requested` or `to_price`). **Send the same booking again** repeats the exact request with the same key: you get the same booking, not a second one. **Check status** reads it again; after 15 minutes unpaid it shows `expired` (within about a minute).
 
 If a stop is full or closed you get a red notice saying which. An occasion that books by quote (Team day-out) gives `requested` with nothing held.
 
-**Pay GH₵…** (D71) appears while the booking has something to pay. The amount is worked out by the server: the deposit first (or the whole total for a day trip or a trip within a week), then the balance. It opens Paystack's checkout; with a test key pay with a test card or the MTN test number. Paystack sends you back here and the card shows **Waiting for the server to hear from Paystack…** for a few seconds, then the new status (`confirmed`, or `paid` once everything is in), the amount paid, and a list of payments with their references (`SNCH-…-1`, `SNCH-…-2`). Tapping Pay twice within 30 minutes opens the same checkout, not a second one. After the 15 minutes run out unpaid, Pay is refused: book again.
+**Pay GH₵…** (D72) appears while the booking has something to pay. The amount is worked out by the server: the deposit first (or the whole total for a day trip or a trip within a week), then the balance. It opens Paystack's checkout; with a test key pay with a test card or the MTN test number. Paystack sends you back here and the card shows **Waiting for the server to hear from Paystack…** for a few seconds, then the new status (`confirmed`, or `paid` once everything is in), the amount paid, and a list of payments with their references (`SNCH-…-1`, `SNCH-…-2`). Tapping Pay twice within 30 minutes opens the same checkout, not a second one. After the 15 minutes run out unpaid, Pay is refused: book again.

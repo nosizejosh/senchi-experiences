@@ -16,7 +16,7 @@ export const CHECKOUT_REUSE_MINUTES = 30
  * a confirmed one pays its balance. A second tap within 30 minutes reuses the
  * open checkout instead of starting another, so a guest can't be charged
  * twice by tapping twice. Each new attempt is a `payment` row with its own
- * reference (`<code>-<attempt>`, or `-P<n>-` for other payers, D69) made
+ * reference (`<code>-<attempt>`, or `-P<n>-` for other payers, D70) made
  * before Paystack is asked.
  */
 export async function startCheckout(code: string, opts: { payer: number, callbackUrl: string }) {
