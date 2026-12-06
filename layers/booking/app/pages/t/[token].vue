@@ -27,10 +27,7 @@ const meet = computed(() => meetPoint(trip.value.stops))
 const days = computed(() => [...new Set(trip.value.stops.map(s => s.date))])
 
 function addToCalendar() {
-  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-  const clock = (m: number) => `${String(Math.floor(Math.min(m, 1439) / 60)).padStart(2, '0')}:${String(Math.min(m, 1439) % 60).padStart(2, '0')}`
-  const events = trip.value.stops.map(s => ({ date: s.date, start: s.time, end: clock(toMin(s.time) + (s.transfer ? 15 : 60)), title: s.label, location: s.place }))
-  const ics = buildIcs(events, { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${trip.value.theme}-${trip.value.date}.ics`
