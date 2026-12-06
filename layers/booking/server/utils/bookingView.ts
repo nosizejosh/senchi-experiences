@@ -26,6 +26,9 @@ export async function bookingView(id: string) {
     cancelReason: b.cancelReason,
     /** The host's address in the back office (/api/host/<slug>/…), for staff tools; not shown to guests */
     hostSlug: host?.slug ?? null,
+    /** Quote path (#39): the last day this quote can be paid, and the host's note to the guest */
+    quoteValidUntil: b.quoteValidUntil,
+    quoteNote: b.quoteNote,
     theme: b.themeSlug,
     date: b.onDate,
     nights: b.nights,
