@@ -93,6 +93,8 @@ export const booking = pgTable('booking', {
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  /** Why it ended early: partner_declined | partner_timeout (#38, D80) */
+  cancelReason: text('cancel_reason'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -103,6 +105,7 @@ export const booking = pgTable('booking', {
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
   check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
+  check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout')`),
   // Awaiting payment always has a total and a deadline
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
@@ -137,6 +140,14 @@ export const bookingLine = pgTable('booking_line', {
   amountPesewas: integer('amount_pesewas'),
   /** held (space kept) | requested (the partner confirms) | to_price (quote path) | accepted | declined | cancelled */
   status: text('status').notNull(),
+  /** The partner is asked to confirm this line: on request, or past the day's instant allotment (D8, #38) */
+  asked: boolean('asked').notNull().default(false),
+  /** When the partner must answer by (D8's window, from payment); then it times out and the booking is refunded (D80) */
+  partnerDueAt: timestamp('partner_due_at', { withTimezone: true }),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  answeredBy: uuid('answered_by').references(() => user.id, { onDelete: 'set null' }),
+  /** partner (said no) | timeout (no answer in time) */
+  declineReason: text('decline_reason'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_line_id_org_unique').on(t.id, t.organizationId),
@@ -152,6 +163,8 @@ export const bookingLine = pgTable('booking_line', {
   }).onDelete('restrict'),
   index('booking_line_booking_idx').on(t.bookingId),
   check('booking_line_status_check', sql`${t.status} in ('held', 'requested', 'to_price', 'accepted', 'declined', 'cancelled')`),
+  check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
+  index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`)
 ])
