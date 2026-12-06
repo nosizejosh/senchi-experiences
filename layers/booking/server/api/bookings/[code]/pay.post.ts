@@ -44,11 +44,15 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [b] = await db.select({ id: booking.id, onDate: booking.onDate, termsAcceptedAt: booking.termsAcceptedAt }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkBookingToken(b.id, parsed.data.token)) throw notFound()
-  // A booking an agent made: the person agrees to the terms here, before their first payment (D85)
-  if (!b.termsAcceptedAt) {
+  // A booking an agent made: the person agrees to the terms here, on this site's page, before their first payment (D85).
+  // A browser can't fake its Origin, so a tick sent from anywhere else (an agent's server, another site) is refused
+  const agreeing = !b.termsAcceptedAt
+  if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
-    const set = await db.update(booking).set({ termsAcceptedAt: new Date() }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
-    if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'payment page' }) })
+    const site = geoSite(event).origin
+    if (getHeader(event, 'origin') !== site || getHeader(event, 'sec-fetch-site') === 'cross-site') {
+      throw createError({ statusCode: 403, statusMessage: 'The booking terms are agreed on the booking page.', data: { needsTerms: true } })
+    }
   }
 
   const returnTo = parsed.data.returnTo && isSafeReturn(parsed.data.returnTo)
@@ -57,7 +61,13 @@ export default defineEventHandler(async (event) => {
   const base = String(useRuntimeConfig().public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   try {
     setHeader(event, 'cache-control', 'no-store')
-    return await startCheckout(code, { payer: parsed.data.payer, callbackUrl: `${base}${returnTo}` })
+    const checkout = await startCheckout(code, { payer: parsed.data.payer, callbackUrl: `${base}${returnTo}` })
+    // Recorded once the checkout opened, so an ended booking never shows terms agreed
+    if (agreeing) {
+      const set = await db.update(booking).set({ termsAcceptedAt: new Date() }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
+      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: checkout.reference }) })
+    }
+    return checkout
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })

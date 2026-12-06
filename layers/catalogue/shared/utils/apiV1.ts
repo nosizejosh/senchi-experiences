@@ -231,8 +231,7 @@ const iso = (d: Date | string | null) => d == null ? null : new Date(d).toISOStr
  * A booking as its agent may see it (#119): amounts, terms, status and where
  * the human pays. Never the contact, payer or payment details.
  */
-export function v1Booking(b: BookingIn, token: string, origin: string) {
-  const page = toUrl(origin, `/booking/${b.code}?token=${encodeURIComponent(token)}`)
+export function v1Booking(b: BookingIn, tokens: { page?: string, status: string }, origin: string, extra: { priceChanged?: boolean } = {}) {
   return {
     code: b.code,
     status: b.status,
@@ -257,10 +256,12 @@ export function v1Booking(b: BookingIn, token: string, origin: string) {
       units: l.units, unitLabel: l.unitLabel, amountPesewas: l.amountPesewas, status: l.status,
       ownTerms: l.refundTiers ? l.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })) : null
     })),
-    // The human opens this, agrees to the terms and pays on Paystack's page
-    paymentUrl: page,
-    statusUrl: toUrl(origin, `/api/v1/bookings/${b.code}?token=${encodeURIComponent(token)}`),
-    token
+    // The person opens this, agrees to the terms and pays on Paystack's page. Given once, when the booking is made
+    paymentUrl: tokens.page ? toUrl(origin, `/booking/${b.code}?token=${encodeURIComponent(tokens.page)}`) : null,
+    // The agent keeps these: they read the status and nothing else
+    statusUrl: toUrl(origin, `/api/v1/bookings/${b.code}?token=${encodeURIComponent(tokens.status)}`),
+    token: tokens.status,
+    ...(extra.priceChanged != null ? { priceChanged: extra.priceChanged } : {})
   }
 }
 
@@ -343,14 +344,15 @@ export function openApiSpec(origin: string) {
         post: {
           operationId: 'createBooking',
           summary: 'Book a day for a person and get the link they pay with',
-          description: 'Prices the day again on the server and, when it can be paid now, holds its places for 15 minutes (`holdExpiresAt`). Send `paymentUrl` to the person: they agree to the terms and pay there; an unpaid hold lets go after 15 minutes. A day that needs a quote is sent to the host (`status: requested`) and the same link shows the quote when it comes. Send the same Idempotency-Key to retry safely: the same request answers 200 with the same booking; the same key with a different request is 409. Keep `token`: it is the only way to read the booking back.',
+          description: 'Prices the day again on the server and, when it can be paid now, holds its places for 15 minutes (`holdExpiresAt`). Send `paymentUrl` to the person: they agree to the terms and pay there; an unpaid hold lets go after 15 minutes. A day that needs a quote is sent to the host (`status: requested`) and the same link shows the quote when it comes. Send the same Idempotency-Key to retry safely (keys are yours: another agent\'s key never meets yours): the same request answers 200 with the same booking; the same key with a different request is 409. `paymentUrl` comes only in this answer. Keep `token`: it reads the booking back and nothing else. The person must tick the terms on the payment page before paying; until they do, `termsAccepted` is false.',
           parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, description: 'One per booking you make, 8 to 100 letters, digits, - _ : or .', schema: { type: 'string', pattern: '^[A-Za-z0-9_:.-]{8,100}$' } }],
           requestBody: { required: true, content: { 'application/json': { schema: ref('BookingRequest') } } },
           responses: {
             200: json(ref('Booking'), 'The booking this key already made'),
             201: json(ref('Booking'), 'Booked: send paymentUrl to the person'),
-            400: { $ref: '#/components/responses/BadRequest' },
+            400: json(ref('Error'), 'No Idempotency-Key header, no agent name, no way to reach the person, or the day isn\'t understood'),
             403: json(ref('Error'), 'Booking isn\'t open yet'),
+            404: notFound,
             409: json(ref('Error'), 'Part of the day can\'t be booked (closed, full, just filled up), or the key was used with a different request'),
             429: tooMany
           }
@@ -493,12 +495,12 @@ export function openApiSpec(origin: string) {
             paidPesewas: int, refundedPesewas: int,
             policy: { type: ['object', 'null'], properties: { name: str, depositPercent: int, refundTiers: { type: 'array', items: ref('RefundTier') }, summary: strN } },
             lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, startTime: strN, units: intN, unitLabel: strN, amountPesewas: ref('Money'), status: str, ownTerms: { type: ['array', 'null'], items: ref('RefundTier') } }, required: ['product', 'label', 'date', 'status'] } },
-            paymentUrl: { type: 'string', description: 'Send this to the person: they agree to the terms and pay there' },
+            paymentUrl: { type: ['string', 'null'], description: 'Given once, when the booking is made (null on GET): send it to the person, who agrees to the terms and pays there. It is theirs; don\'t open it or agree for them' },
             statusUrl: str,
-            token: { type: 'string', description: 'Keep it: GET /bookings/{code} needs it' },
+            token: { type: 'string', description: 'Keep it: GET /bookings/{code} needs it. It reads the status only' },
             priceChanged: { type: 'boolean', description: 'On create: the total differs from expectedTotalPesewas' }
           },
-          required: ['code', 'status', 'date', 'guests', 'currency', 'lines', 'paymentUrl', 'statusUrl', 'token']
+          required: ['code', 'status', 'date', 'guests', 'currency', 'lines', 'statusUrl', 'token']
         },
         Error: { type: 'object', properties: { statusCode: int, statusMessage: str }, required: ['statusCode', 'statusMessage'] }
       },

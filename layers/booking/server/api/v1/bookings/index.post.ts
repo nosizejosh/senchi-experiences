@@ -7,16 +7,16 @@ import { PLAN_REQUEST_HELP } from '../../../../../catalogue/server/utils/planQuo
 import { v1Booking } from '../../../../../catalogue/shared/utils/apiV1'
 import { BookingError, submitBody, submitBooking } from '../../../utils/submitBooking'
 import { bookingView } from '../../../utils/bookingView'
-import { bookingToken } from '../../../utils/bookingLink'
+import { bookingStatusToken, bookingToken } from '../../../utils/bookingLink'
 
 const body = submitBody.omit({ idempotencyKey: true, acceptTerms: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })
 
-/** An agent's own key, made into the uuid the booking table keys on; namespaced so it never meets a guest's */
-export function agentKey(key: string) {
-  const h = createHash('sha256').update(`senchi-agent-key:${key}`).digest('hex')
+/** An agent's own key, made into the uuid the booking table keys on; namespaced by the agent, so two agents' keys never meet, nor a guest's */
+export function agentKey(agent: string, key: string) {
+  const h = createHash('sha256').update(`senchi-agent-key:${agent.trim().toLowerCase()}:${key}`).digest('hex')
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
@@ -53,11 +53,11 @@ export default defineEventHandler(async (event) => {
   }
   const { agent, ...rest } = parsed.data
   try {
-    const r = await submitBooking({ ...rest, idempotencyKey: agentKey(key) }, { via: 'agent', agent: agent.name })
+    const r = await submitBooking({ ...rest, idempotencyKey: agentKey(agent.name, key) }, { via: 'agent', agent: agent.name })
     const view = (await bookingView(r.bookingId))!
     setHeader(event, 'cache-control', 'no-store')
     setResponseStatus(event, r.created ? 201 : 200)
-    return { ...v1Booking(view, bookingToken(r.bookingId, view.date), geoSite(event).origin), priceChanged: r.priceChanged }
+    return v1Booking(view, { page: bookingToken(r.bookingId, view.date), status: bookingStatusToken(r.bookingId, view.date) }, geoSite(event).origin, { priceChanged: r.priceChanged })
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

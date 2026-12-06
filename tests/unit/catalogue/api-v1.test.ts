@@ -154,14 +154,21 @@ describe('the agent path (#119, D85)', () => {
   }
 
   it('a booking carries its amounts, terms and the page the person pays on, never contacts, payments or attribution', () => {
-    const b = v1Booking(view as never, 'tok.abc', origin)
+    const b = v1Booking(view as never, { page: 'page.abc', status: 'status.xyz' }, origin, { priceChanged: false })
     expectNoPrivate(b)
-    expect(b.paymentUrl).toBe('https://example.test/booking/SNCH-7KQ2MD?token=tok.abc')
-    expect(b.statusUrl).toBe('https://example.test/api/v1/bookings/SNCH-7KQ2MD?token=tok.abc')
+    expect(b.paymentUrl).toBe('https://example.test/booking/SNCH-7KQ2MD?token=page.abc')
+    expect(b.statusUrl).toBe('https://example.test/api/v1/bookings/SNCH-7KQ2MD?token=status.xyz')
+    expect(b.token).toBe('status.xyz')
+    expect(b.priceChanged).toBe(false)
+    // Read back later, the agent gets the status only: no page link, no page token
+    const later = v1Booking(view as never, { status: 'status.xyz' }, origin)
+    expect(later.paymentUrl).toBeNull()
+    expect(JSON.stringify(later)).not.toContain('page.abc')
+    expect('priceChanged' in later).toBe(false)
     expect(b.holdExpiresAt).toBe('2027-02-01T10:15:00.000Z')
     expect(b.termsAccepted).toBe(false)
     expect(b.lines[0]).toEqual({ product: 'dodi-island-cruise', label: 'Dodi Island cruise', day: 0, date: '2027-03-10', startTime: '10:00', units: 2, unitLabel: 'guest', amountPesewas: 82200, status: 'held', ownTerms: null })
-    expect(v1Booking({ ...view, status: 'confirmed' } as never, 't', origin).holdExpiresAt).toBeNull()
+    expect(v1Booking({ ...view, status: 'confirmed' } as never, { status: 't' }, origin).holdExpiresAt).toBeNull()
   })
 
   it('a quote carries each stop\'s own terms and whether the host prices it', () => {

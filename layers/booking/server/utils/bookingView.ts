@@ -31,9 +31,6 @@ export async function bookingView(id: string) {
     quoteNote: b.quoteNote,
     /** False for a booking an agent made until the person agrees to the terms on the booking page; send acceptTerms with pay then (#119, D85) */
     termsAccepted: b.termsAcceptedAt != null,
-    /** guest | admin | agent, and the assistant's own name for an agent's booking */
-    createdVia: b.createdVia,
-    agentName: b.agentName,
     theme: b.themeSlug,
     date: b.onDate,
     nights: b.nights,
