@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { ownTerms } from '../../../shared/utils/cancellation'
 
 /**
  * GET /api/experiences/:slug — public (#26). One published product: what it
@@ -45,7 +46,8 @@ export default defineEventHandler(async (event) => {
       needsLicence: product.needsLicence,
       licenceOnFile: product.licenceOnFile,
       licenceExpiresOn: partnerProfile.licenceExpiresOn,
-      insuranceExpiresOn: partnerProfile.insuranceExpiresOn
+      insuranceExpiresOn: partnerProfile.insuranceExpiresOn,
+      partnerCancellation: product.partnerCancellation
     })
     .from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -55,7 +57,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn, partnerCancellation, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next 90 days
   const today = new Date().toISOString().slice(0, 10)
@@ -74,6 +76,8 @@ export default defineEventHandler(async (event) => {
     // Who runs this (#194): only facts on file, worked out here
     trust: trustFacts({ testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn }, today),
     draft: status !== 'published',
+    // Its own cancellation terms, as guest terms (D62, D75); null when the booking's terms apply
+    ownTerms: ownTerms(partnerCancellation),
     schedule: {
       rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(r.minNights && r.minNights > 1 ? { minNights: r.minNights } : {}), ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
       closedDates: exceptions.filter(x => x.closed).map(x => x.onDate),

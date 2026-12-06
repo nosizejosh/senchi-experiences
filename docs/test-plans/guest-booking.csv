@@ -1,0 +1,47 @@
+section,number,title,minutes,access
+0,0,Set up: signed in as sys-admin; plan for 6 on Anniversary or birthday,5,sysadmin
+A,A1,Book shows for staff before booking opens,2,sysadmin
+A,A2,The sheet shows the day and what's paid when,4,sysadmin
+A,A3,A day paid in full,3,sysadmin
+A,A4,The terms and the seller,2,sysadmin
+A,A5,Missing or wrong contact details,4,sysadmin
+A,A6,Agreeing to the terms,2,sysadmin
+A,A7,Staff note while booking is closed,1,sysadmin
+A,A8,Closing the sheet,1,sysadmin
+B,B1,Hold and pay opens Paystack for the right amount,4,sysadmin
+B,B2,Back from Paystack: checking then booked,5,sysadmin
+B,B3,What the booking page shows (no contact details),3,sysadmin
+B,B4,Pay the balance,5,sysadmin
+B,B5,Paying in full,5,sysadmin
+B,B6,Abandoning checkout and paying from the page,5,sysadmin
+C,C1,The hold countdown,2,sysadmin
+C,C2,Places let go after 15 minutes,18,sysadmin
+C,C3,A request waiting for a price,4,sysadmin
+C,C4,The link is the key,3,sysadmin
+C,C5,The occasion's look,2,sysadmin
+C,C6,Terms and seller at the foot,1,sysadmin
+D,D1,Two quick taps make one booking,4,sysadmin
+D,D2,Booking the same plan again returns the same booking,5,sysadmin
+D,D3,No signal then Try again,5,sysadmin
+D,D4,A changed plan is a new booking,4,sysadmin
+D,D5,A filled-up stop,6,sysadmin
+E,E1,No Book button for guests yet,2,guest
+E,E2,The sheet never loads for guests,2,guest
+F,F1,The Plan it with your group button only once booked,3,sysadmin
+F,F2,Share with the cover to WhatsApp,5,sysadmin
+F,F3,Turn it into a WhatsApp event,3,sysadmin
+F,F4,No share sheet: WhatsApp with the text,3,sysadmin
+F,F5,The trip card shows nothing private,3,guest
+F,F6,Directions and calendar,3,guest
+F,F7,Anyone with the link can open it,2,guest
+F,F8,The card can't open the booking,2,guest
+F,F9,Plan your own,1,guest
+G,G1,Enter a product's own cancellation terms,4,sysadmin
+G,G2,A missing 0-day step is refused,2,sysadmin
+G,G3,The same days twice are refused,2,sysadmin
+G,G4,The product page shows its own terms and the seller,2,guest
+G,G5,A product without own terms,2,guest
+G,G6,The planner's note lists own terms,3,guest
+G,G7,The Book sheet lists own terms and the seller,2,sysadmin
+G,G8,Switching own terms off,3,sysadmin
+G,G9,The booking page names the seller,1,sysadmin
