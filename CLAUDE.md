@@ -54,6 +54,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
+**One-way doors (D88, `docs/code/35-one-way-doors.md`).** Money moving, messages to real people, destructive database changes, deleting guest or tenant data, publishing, auth and RLS, secrets: each has a hard block in code (email only through the outbox, `NUXT_MESSAGES_LIVE`; no hard delete of guest data; no organisation delete) and its pull request is labelled `one-way-door` by the docs guard and reviewed by Josh. Two-way doors need only green CI and the Test Lab.
+
 ## Platform, tenants and partners (D24) — read before any schema work
 
 - One app owned by 82Brands (the seller of record): engine, back office, and guest site/PWA.
@@ -140,6 +142,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
+| `NUXT_MESSAGES_LIVE`, `NUXT_MESSAGES_ALLOWLIST` | Email to anyone only when live; otherwise super-admins and the allowlist, the rest held in the outbox (D88) |
 | `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
