@@ -1,3 +1,9 @@
+---
+title: Roles and who sees what
+order: 0
+audience: [host, partner]
+---
+
 # Roles and who sees what
 
 The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address: guests use the short addresses (`/`, `/romantic-weekend`), and the back office is under `/admin/<organisation>` (D30). Businesses take part as **organisations**, and people belong to organisations.

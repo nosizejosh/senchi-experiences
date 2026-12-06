@@ -1,3 +1,9 @@
+---
+title: Platform switches
+order: 4
+audience: [sys-admin]
+---
+
 # Platform switches
 
 **Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:

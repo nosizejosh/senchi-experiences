@@ -1,3 +1,9 @@
+---
+title: Payments console (System → Payments)
+order: 3
+audience: [sys-admin]
+---
+
 # Payments console (System → Payments)
 
 For sys-admins, at `/admin/82brands/system/payments`. It runs Paystack with whatever key is set on the server: with a test key (`sk_test_…`) no real money moves. Guests never see this page; their checkout comes in slice 3.
