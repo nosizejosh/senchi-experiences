@@ -37,6 +37,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G21 | Read the privacy notice | `/privacy` | — | smoke: guest pages are public and server-rendered<br>scripts/axe-check.mjs | — |
 | G23 | Read the booking terms (a draft until the lawyer's text, #107) | `/terms` | — | scripts/axe-check.mjs | — |
 | G22 | Agents and partner sites read occasions, experiences, partners, availability and the API description | `GET /api/v1/themes`<br>`GET /api/v1/themes/[slug]`<br>`GET /api/v1/experiences`<br>`GET /api/v1/experiences/[slug]`<br>`GET /api/v1/partners`<br>`GET /api/v1/partners/[slug]`<br>`GET /api/v1/availability`<br>`GET /api/v1/openapi.json` | — | smoke: public API v1<br>tests/unit/catalogue/api-v1.test.ts | Planner AA |
+| G24 | Agents book for a person: price a day, book it with a 15-minute hold, hand the person the payment link, read the status | `POST /api/v1/quotes`<br>`POST /api/v1/bookings`<br>`GET /api/v1/bookings/[code]` | — | scripts/agent-check.mjs<br>tests/unit/catalogue/api-v1.test.ts | Booking K |
 
 ## Anyone with an account (A)
 
