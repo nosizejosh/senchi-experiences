@@ -69,7 +69,13 @@ export const createBetterAuth = () => betterAuth({
   // every /api/auth call failed with 500 (D21). One Railway instance, so
   // in-memory counters are correct.
   rateLimit: {
-    storage: 'memory'
+    storage: 'memory',
+    // The session check runs on every back-office page, from every person
+    // behind one office address: 300 per 10 s per address instead of 100
+    // (#126, D94). Sign-in keeps Better-Auth's 3 per 10 s.
+    customRules: {
+      '/get-session': { window: 10, max: 300 }
+    }
   },
   emailAndPassword: {
     enabled: true,

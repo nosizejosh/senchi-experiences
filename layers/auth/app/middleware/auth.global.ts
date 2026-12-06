@@ -48,11 +48,17 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Loaded only here, past the guest pages' early return, so the Better-Auth
   // client stays out of the guest site's first download (#239)
   const auth = (await import('../composables/useAuth')).useAuth()
-  const { loggedIn, fetchSession, organization } = auth
+  const { loggedIn, fetchSession, organization, sessionError } = auth
   const redirectOptions = useRuntimeConfig().public.auth
   const { only, redirectUserTo, redirectGuestTo, publicPages } = defu(to.meta?.auth, redirectOptions)
 
   await fetchSession()
+  // No answer from the session check (#126, D94): try once more after a
+  // second, then say "try again" rather than treat the person as signed out
+  if (sessionError.value) {
+    await new Promise(r => setTimeout(r, 1000))
+    await fetchSession()
+  }
 
   const localePath = useLocalePath()
   
@@ -87,6 +93,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Allow public routes without auth
     if (isPublicRoute(to.path, localePath, publicPages)) {
       return
+    }
+    // Unknown, not signed out: a busy moment (429) or the server not answering
+    if (sessionError.value) {
+      return abortNavigation(createError({
+        statusCode: sessionError.value === 'rate_limited' ? 429 : 503,
+        statusMessage: sessionError.value === 'rate_limited' ? 'Too many requests just now. Wait a few seconds and try again.' : 'Could not check your sign-in. Please try again.'
+      }))
     }
     // Redirect to signin with return URL
     return navigateTo(localePath(`${redirectGuestTo}?redirect=${to.fullPath}`))
