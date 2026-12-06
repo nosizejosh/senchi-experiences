@@ -18,10 +18,17 @@ export async function checkOrgPermission(
   event: H3Event,
   permissions: Record<string, string[]>
 ): Promise<void> {
-  const result = await (useServerAuth().api as any).hasPermission({
-    headers: event.headers,
-    body: { permissions }
-  })
+  let result: { success?: boolean } | undefined
+  try {
+    result = await (useServerAuth().api as any).hasPermission({
+      headers: event.headers,
+      body: { permissions }
+    })
+  } catch {
+    // Better-Auth throws (e.g. no active organisation) instead of answering no;
+    // refuse cleanly rather than leave an unhandled error (#74)
+    result = undefined
+  }
   if (!result?.success) {
     throw createError({ statusCode: 403, statusMessage: 'Insufficient permissions' })
   }
@@ -29,7 +36,8 @@ export async function checkOrgPermission(
 
 /**
  * Get the active organization ID for the current user
- * Falls back to user's first organization if not set in session
+ * Falls back to user's first organization if not set in session.
+ * Refuses (403) an active organization the user no longer belongs to.
  */
 export async function getActiveOrgId(event: H3Event): Promise<string> {
   const session = await getAuthSession(event)
@@ -62,8 +70,22 @@ export async function getActiveOrgId(event: H3Event): Promise<string> {
     }
     
     activeOrgId = userMembership[0].organizationId
+  } else {
+    // The session keeps an organisation active after its member is removed,
+    // so check membership every time (#265, #74)
+    const [stillMember] = await db
+      .select({ id: member.id })
+      .from(member)
+      .where(and(eq(member.organizationId, activeOrgId), eq(member.userId, session.user.id)))
+      .limit(1)
+    if (!stillMember) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Not a member of this organization'
+      })
+    }
   }
-  
+
   return activeOrgId
 }
 
