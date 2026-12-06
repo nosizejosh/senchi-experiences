@@ -8,7 +8,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
 npm run lint         # ESLint (errors fail CI; don't add warnings, #262)
-npm run test:run     # unit tests (485 tests across 44 files)
+npm run test:run     # unit tests (560 tests across 52 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -78,6 +78,7 @@ If you need to know which env vars exist, read `.env.example`.
 nuxt.config.ts extends: [
   layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
   layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin, pricing (docs/code/23, D35)
+  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
@@ -92,7 +93,7 @@ nuxt.config.ts extends: [
 
 Colours, type, spacing and radius come from the design system (D36): `layers/themes/design/tokens.json` → `node scripts/design-css.mjs` → `--ds-*` variables and `ds` utilities. Mode is `data-mode` on `<html>` (`guest`, `backoffice`, `partner`); `data-theme` stays the occasion (docs/code/25). Guests see the platform brand; host branding is a paid add-on for later (D38, #142).
 
-New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`themes` exists since #25). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
+New domain layers (Steps 6+): `messaging`, `seo` (`themes`, `catalogue` and `booking` exist). Re-skin guest pages with `useThemeSkin()` or `<ThemeScope>`; never hard-code a theme colour. Guest pages use `definePageMeta({ layout: 'guest', auth: false })` and only public APIs; they never show net rates, drafts (except a sys-admin `?preview=1`) or placeholder partners (docs/code/22).
 
 ## Product direction (D31, D33, D34, D36, D37, D40) — read before any guest-facing or API work
 

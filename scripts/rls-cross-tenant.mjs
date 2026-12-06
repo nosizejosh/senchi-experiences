@@ -95,6 +95,7 @@ try {
   await product(prodAOwn, A, A, null, 'a-own')
   await product(prodAP, A, P, partnershipAP, 'a-from-p')
   await product(prodB, B, B, null, 'b-own')
+  const slotOf = {}
   for (const [pid, org] of [[prodAOwn, A], [prodAP, A], [prodB, B]]) {
     await client.query(
       `INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
@@ -105,9 +106,10 @@ try {
       `INSERT INTO schedule_exception (id, organization_id, product_id, on_date) VALUES ($1, $2, $3, current_date)`,
       [id(), org, pid]
     )
+    slotOf[pid] = id()
     await client.query(
       `INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES ($1, $2, $3, current_date, '09:00', 10)`,
-      [id(), org, pid]
+      [slotOf[pid], org, pid]
     )
     await client.query(
       `INSERT INTO product_save_day (id, organization_id, product_id, on_date, saves) VALUES ($1, $2, $3, current_date, 1)`,
@@ -131,6 +133,29 @@ try {
   )
   await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
 
+  // Bookings (#35): A's booking has its own stop and one P supplies; B has its own
+  const bookingA = id()
+  const bookingB = id()
+  for (const [bid, org, code] of [[bookingA, A, 'RLSA-AAAAAA'], [bookingB, B, 'RLSB-BBBBBB']]) {
+    await client.query(
+      `INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at)
+       VALUES ($1, $2, $3, $4, 'x', 'rls', 'requested', current_date, 2, 'RLS guest', '+233200000000', now())`,
+      [bid, org, code, id()]
+    )
+  }
+  for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
+    const lineId = id()
+    await client.query(
+      `INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status)
+       VALUES ($1, $2, $3, $4, $5, 'x', 'x', 'instant', $6, current_date, 'held')`,
+      [lineId, org, bid, pid, supplier, n]
+    )
+    await client.query(
+      `INSERT INTO hold (id, organization_id, booking_id, booking_line_id, slot_id, quantity, expires_at) VALUES ($1, $2, $3, $4, $5, 2, now() + interval '15 minutes')`,
+      [id(), org, bid, lineId, slotOf[pid]]
+    )
+  }
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -153,7 +178,11 @@ try {
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
     ['file', 1, 0, 0, 0],
-    ['audit_log', 1, 0, 0, 0]
+    ['audit_log', 1, 0, 0, 0],
+    // The partner sees the line it supplies, never the booking (guest contact) or its holds
+    ['booking', 1, 1, 0, 0],
+    ['booking_line', 2, 1, 1, 0],
+    ['hold', 2, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
@@ -224,6 +253,15 @@ try {
     `INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis)
      VALUES ($1, $2, $3, 'p-no-deal', 'meal', 'x', 'per_person')`, [id(), A, P]
   ), 'a partner\'s product without a partnership is refused')
+  check(await refused(
+    `INSERT INTO booking_line (id, organization_id, booking_id, product_slug, label, booking_mode, sort_order, on_date, status)
+     VALUES ($1, $2, $3, 'x', 'x', 'instant', 9, current_date, 'held')`, [id(), B, bookingA]
+  ), 'a line on host A\'s booking filed under host B is refused')
+  check(await refused(
+    `INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status)
+     VALUES ($1, $2, $3, $4, 'x', 'x', 'instant', 9, current_date, 'held')`, [id(), B, bookingB, prodAOwn]
+  ), 'host B\'s booking cannot sell host A\'s product')
+  check(await refused(`DELETE FROM slot WHERE id = $1`, [slotOf[prodAOwn]]), 'a slot with a hold cannot be deleted')
   check(await refused(`UPDATE product SET status = 'published' WHERE id = $1`, [prodAOwn]),
     'publishing without a written rate, terms, test and price is refused')
 } finally {

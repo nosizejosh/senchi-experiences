@@ -1,0 +1,55 @@
+# 34 Bookings: submit, holds, idempotency, the guest's link
+
+Slice 3 (#35, D69). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
+
+## Submit: `POST /api/bookings`
+
+Body: the quote request (`theme`, `date`, `guests`, `nights?`, `stops?`, as `POST /api/plan/quote`) plus:
+
+| Field | Meaning |
+| --- | --- |
+| `idempotencyKey` | A UUID the phone makes once per submission and resends on every retry |
+| `contact` | `{ name, phone?, email? }`; a phone or an email. Ghana numbers are stored as `+233…` |
+| `acceptTerms` | Must be `true` |
+| `times` | `{ "<product slug>": "HH:MM" }`: the departure picked, where a stop runs more than once a day |
+| `expectedTotalPesewas` | The total the guest was shown; the answer says `priceChanged` if the server's differs |
+
+Nothing in the body sets an amount. `submitBooking()` (`layers/booking/server/utils/submitBooking.ts`):
+
+1. If the key already has a booking: same request (sha256 of the trip and contact) → that booking, 200; different → 409.
+2. Prices the day with `planDay()` (`layers/catalogue/server/utils/planQuote.ts`), the same function the quote route uses. A closed, full or too-short stop → 409 with the lines.
+3. Works out the host (every published stop must come from one host) and the starting status: `awaiting_payment`, or `requested` when the occasion books by quote or a stop has no price yet (`startingStatus()`).
+4. In one transaction: inserts the booking (`ON CONFLICT (idempotency_key) DO NOTHING`, so a double tap waits for the first and returns it), its lines, and for `awaiting_payment` the holds:
+   - `holdNeeds()` says what each line holds: people, groups or cars on one departure, or rooms on each night of a stay (at its check-in time when the rule has one). A stop with no schedule holds nothing.
+   - Missing slots (past the 120 days the nightly job makes, or before it ran) are made from the same rules.
+   - Every candidate slot is locked with `SELECT … FOR UPDATE` in id order, then free space is read: `capacity − booked − sum(active holds with expires_at > now())`. `allocate()` places each need, taking the earliest departure with room when none was picked; if any stop doesn't fit the whole transaction rolls back and the answer is 409 `{ data: { full: [slugs] } }`.
+   - Holds expire 15 minutes after the transaction's own `now()` (`HOLD_MINUTES`); the booking's `hold_expires_at` is the same time.
+5. Writes an audit row `booking.submitted` with the code, status and total (never the contact).
+
+Answers 201 (new) or 200 (retry) with the booking view and `token`.
+
+**Who may submit.** Until `NUXT_PUBLIC_BOOKING_OPEN=true` only a signed-in sys-admin (System → Payments, card 6); everyone else gets 403 "Booking opens in …". Rate limit: 20 a minute per address.
+
+## Reading a booking: `GET /api/bookings/:code?token=…`
+
+The token is `<expiry>.<HMAC>` from `bookingToken()` (`bookingLink.ts`), keyed by a value derived from `NUXT_BETTER_AUTH_SECRET`, valid until 60 days after the trip. A bad code and a bad token both answer 404. The view (`bookingView()`) has status, amounts, terms and lines, and no contact details, net rates or partner contacts. The page polls this after checkout; it never changes anything.
+
+## Holds and the sweep
+
+- `hold.status`: `active` → `converted` (paid, #37), `released` (cancelled) or `expired`.
+- `slot.held` counts holds still marked `active`; it exists so `syncSlots` never deletes a slot someone holds. Correctness doesn't depend on it.
+- The `bookings.holds` pg-boss job runs every minute (`holdSweep.ts`): marks run-out holds `expired`, gives the count back to `slot.held`, and moves `awaiting_payment` bookings past their deadline to `expired` (audited).
+- `syncSlots` closes, rather than deletes, any slot a hold names (the foreign key is `ON DELETE RESTRICT`).
+
+## Statuses
+
+The TRD's states. At submit a booking is `awaiting_payment` or `requested`; lines are `held` (instant, space kept), `requested` (the partner confirms) or `to_price` (quote path).
+
+## Data protection
+
+Contact details are on `booking` only. RLS: the host's members read bookings, lines and holds; the supplying partner reads its own lines, which carry no contact. Only the server writes. Nothing personal is logged.
+
+## Tests
+
+- Unit: `tests/unit/booking/holds.test.ts` (what each stop holds, allocation, statuses, codes).
+- Smoke: `scripts/booking-check.mjs` (#42): 50 parallel one-place submits on a 10-place departure give exactly 10 bookings; a double submit makes one; the same key with a different trip is refused; an expired hold frees its place at once; a two-night stay on a one-room flat goes to one of two parallel submits; the token guards the booking page; the sweep expires an unpaid booking. `scripts/rls-cross-tenant.mjs` covers the three tables.

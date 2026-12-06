@@ -1,0 +1,41 @@
+import { sql } from 'drizzle-orm'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+
+export const HOLD_SWEEP_QUEUE = 'bookings.holds'
+
+/**
+ * Tidies up after holds run out (#35). Correctness never waits on this: a
+ * hold stops counting the moment `expires_at` passes, because free space is
+ * worked out from unexpired holds. This marks those holds expired, gives
+ * the slot's `held` count back, and moves bookings still awaiting payment
+ * past their deadline to `expired`. A payment that arrives later is handled
+ * as a late payment (TRD).
+ */
+export async function sweepExpiredHolds() {
+  const db = getAdminDB()
+  const result = await db.transaction(async (tx) => {
+    const expired = (await tx.execute(sql`
+      with gone as (
+        update hold set status = 'expired', updated_at = now()
+        where status = 'active' and expires_at <= now()
+        returning slot_id, quantity
+      ), per_slot as (
+        select slot_id, sum(quantity)::int as q from gone group by slot_id
+      )
+      update slot s set held = greatest(0, s.held - p.q), updated_at = now()
+      from per_slot p where s.id = p.slot_id
+      returning s.id
+    `)).rows.length
+    const bookings = (await tx.execute(sql`
+      update booking set status = 'expired', updated_at = now()
+      where status = 'awaiting_payment' and hold_expires_at <= now()
+      returning code
+    `)).rows as Array<{ code: string }>
+    return { slots: expired, codes: bookings.map(b => b.code) }
+  })
+  for (const code of result.codes) {
+    await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'awaiting_payment', reason: 'holds ran out before payment' }) })
+  }
+  return { slots: result.slots, bookings: result.codes.length }
+}

@@ -341,6 +341,9 @@ async function loadEvents() {
         </tbody>
       </table>
     </UCard>
+
+    <!-- 6. Book a test day (#35) -->
+    <BookingTestCard />
   </div>
   </div>
 </template>

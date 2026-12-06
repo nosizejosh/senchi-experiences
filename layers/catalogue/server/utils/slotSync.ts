@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lt } from 'drizzle-orm'
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
@@ -30,7 +30,13 @@ export async function syncSlots(productIds?: string[]) {
           .onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
       }
       for (const u of c.update) await tx.update(slot).set({ capacity: u.capacity, closed: u.closed }).where(eq(slot.id, u.id))
-      if (c.remove.length) await tx.delete(slot).where(inArray(slot.id, c.remove))
+      // A slot any hold names (even an expired one) is closed, not deleted: holds keep their history (#35)
+      const deleted = c.remove.length
+        ? await tx.delete(slot).where(and(inArray(slot.id, c.remove), sql`not exists (select 1 from hold h where h.slot_id = ${slot.id})`)).returning({ id: slot.id })
+        : []
+      const kept = c.remove.filter(id => !deleted.some(d => d.id === id))
+      c.remove = deleted.map(d => d.id)
+      c.close.push(...kept)
       if (c.close.length) await tx.update(slot).set({ closed: true }).where(inArray(slot.id, c.close))
       count.products += 1
       count.inserted += c.insert.length

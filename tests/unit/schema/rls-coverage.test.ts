@@ -75,6 +75,15 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['booking', 'booking_line', 'hold'])('booking table %s has RLS on and only a read policy for members (#35)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(true)
+    const policies = sqlText.match(new RegExp(`CREATE POLICY "[^"]+" ON "${name}"[^;]*`, 'g')) ?? []
+    for (const p of policies) expect(p).toMatch(/FOR SELECT TO authenticated/)
+    expect(sqlText).not.toMatch(new RegExp(`GRANT [^;]*ON "${name}" TO [^;]*anon`))
+  })
+
   it('guest contact details are never readable by anon or tenants', () => {
     expect(sqlText).not.toMatch(/GRANT [^;]*ON "interest_signup" TO (anon|authenticated)/)
   })

@@ -40,3 +40,11 @@ The last 25 events Paystack sent that passed the signature check and were proces
 
 - **Empty after a payment:** the webhook URL in Paystack isn't set (Settings → API Keys & Webhooks → `https://<site>/api/payments/webhooks/paystack`), or signatures fail (Railway logs show `401` on that path).
 - **Repeats:** Paystack retries; each event is processed once.
+
+## 6. Book a test day
+
+Books through the same route guests will use (`POST /api/bookings`, D69), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
+
+**Book** shows the booking code, its status, the total, what is paid now, the balance and its date, the time the places are held until (15 minutes), and each stop with its date, time and line status (`held`, `requested` or `to_price`). **Send the same booking again** repeats the exact request with the same key: you get the same booking, not a second one. **Check status** reads it again; after 15 minutes unpaid it shows `expired` (within about a minute).
+
+If a stop is full or closed you get a red notice saying which. An occasion that books by quote (Team day-out) gives `requested` with nothing held.

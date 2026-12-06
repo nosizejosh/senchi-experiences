@@ -1,0 +1,22 @@
+section,number,title,minutes,access
+A,A1,F3 one night: totals deposit balance and hold,4,sysadmin
+A,A2,F3 two nights,2,sysadmin
+A,A3,Three guests in a flat for two is refused,2,sysadmin
+A,A4,F1 for six,2,sysadmin
+A,A5,On-request family room is requested and held,2,sysadmin
+A,A6,Riverside room with no schedule is requested,2,sysadmin
+A,A7,Team day-out becomes a request with nothing held,3,sysadmin
+A,A8,Weekend cabin needs two nights from Friday,3,sysadmin
+A,A9,Hilltop chalet closed on a Wednesday,2,sysadmin
+A,A10,Past date refused,1,sysadmin
+A,A11,Graduation stay paid in full,2,sysadmin
+A,A12,Inside the 7-day window the whole total is due,2,sysadmin
+A,A13,Audit log row without personal details,3,sysadmin
+B,B1,Book F2 for W4,2,sysadmin
+B,B2,Booking the same room again is refused,2,sysadmin
+B,B3,Sending the same booking again returns it,2,sysadmin
+B,B4,Same key with different details is refused,2,sysadmin
+B,B5,Second night of a two-night hold is taken,3,sysadmin
+B,B6,Unpaid booking expires after 15 minutes,18,sysadmin
+B,B7,Room is free again after expiry,2,sysadmin
+B,B8,Nobody signed out can book before opening,2,sysadmin
