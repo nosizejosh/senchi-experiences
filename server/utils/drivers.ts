@@ -199,12 +199,18 @@ export const cacheClient = {
  * no address) and reported as sent, so flows carry on as they would.
  */
 let _resend: Resend | undefined
+let warnedHeld = false
 export const resendInstance = {
   emails: {
     send: async (...args: Parameters<Resend['emails']['send']>): ReturnType<Resend['emails']['send']> => {
       const [msg] = args as unknown as [{ to?: string | string[], cc?: string | string[], bcc?: string | string[], subject?: string }]
       const held = heldRecipients(messagePolicy(), msg?.to, msg?.cc, msg?.bcc)
       if (held.length) {
+        // Live email forgotten at go-live would look like this on every message (D88)
+        if (!warnedHeld && runtimeConfig.resendApiKey && process.env.NODE_ENV === 'production') {
+          warnedHeld = true
+          console.warn('[outbox] Email is configured but NUXT_MESSAGES_LIVE is off: only the super-admins and NUXT_MESSAGES_ALLOWLIST get mail. Set it to true where real guests are served.')
+        }
         console.log(outboxLine('email', held, msg?.subject))
         return { data: { id: 'outbox' }, error: null } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
       }

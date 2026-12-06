@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { heldRecipients, mayDeliver, messagePolicy, outboxLine, recipientTag } from '../../../server/utils/outbox'
+import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
 
 const root = join(__dirname, '../../..')
 
@@ -42,6 +42,25 @@ describe('the outbox: who may get a message (D88)', () => {
   it('holds the whole message if any recipient, cc or bcc is not allowed', () => {
     expect(heldRecipients(policy, 'josh@example.com')).toEqual([])
     expect(heldRecipients(policy, ['josh@example.com'], null, 'guest@gmail.com')).toEqual(['guest@gmail.com'])
+  })
+
+  it('reads one address only: "Name <a@b>", Ghana local phones; two in one string are never delivered', () => {
+    expect(mayDeliver('Josh Owusu <josh@example.com>', policy)).toBe(true)
+    expect(mayDeliver('guest@gmail.com,tester@82brands.test', policy)).toBe(false)
+    expect(mayDeliver('guest@gmail.com; josh@example.com', policy)).toBe(false)
+    expect(mayDeliver('+233 24 000 0042', policy)).toBe(true)
+    expect(normaliseAddress('0240000042')).toBe('+233240000042')
+    expect(normaliseAddress('a@b@c.com')).toBe('')
+  })
+
+  it('logs a subject without addresses, numbers or line breaks', () => {
+    expect(safeSubject('Verify ama@gmail.com\n[outbox] fake, call 024 123 4567')).toBe("Verify [email] [outbox] fake, call [number]")
+  })
+
+  it('records a held email as held, not sent, for the audit log', () => {
+    expect(sendStatus({ data: { id: 'outbox' }, error: null })).toBe('held')
+    expect(sendStatus({ data: { id: 're_1' }, error: null })).toBe('success')
+    expect(sendStatus({ data: null, error: { message: 'x' } })).toBe('failure')
   })
 
   it('logs a keyed tag, never the address', () => {
@@ -99,8 +118,9 @@ function serverFiles () {
 // Anything that could reach a real person's inbox or phone
 const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel/i
 // Guest data: bookings, their lines, payers, payments, refunds, interest sign-ups
-const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup']
-const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup)"?\\b`, 'i')
+// theme too: deleting one cascades to its interest sign-ups
+const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup', 'theme']
+const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup|theme)"?\\b`, 'i')
 
 export const findSenders = (files: { file: string, text: string }[]) =>
   files.filter(f => f.file !== 'server/utils/drivers.ts' && SENDER.test(f.text)).map(f => f.file)

@@ -11,6 +11,7 @@ import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
+import { sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
@@ -87,7 +88,7 @@ export const createBetterAuth = () => betterAuth({
         action: 'reset_password',
         targetType: 'email',
         targetId: user.email,
-        status: response.error ? 'failure' : 'success',
+        status: sendStatus(response),
         details: response.error?.message
       })
       if (response.error) {
@@ -117,7 +118,7 @@ export const createBetterAuth = () => betterAuth({
         action: 'verification',
         targetType: 'email',
         targetId: user.email,
-        status: response.error ? 'failure' : 'success',
+        status: sendStatus(response),
         details: response.error?.message
       })
       if (response.error) {

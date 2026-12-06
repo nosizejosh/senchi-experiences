@@ -21,16 +21,32 @@ export function messagePolicy (env: Record<string, string | undefined> = process
   const list = [env.NUXT_MESSAGES_ALLOWLIST, env.NUXT_SUPER_ADMIN_EMAILS].filter(Boolean).join(',')
   return {
     live: env.NUXT_MESSAGES_LIVE === 'true',
-    allow: list.split(',').map(a => normaliseAddress(a)).filter(Boolean)
+    allow: list.split(',').map(normaliseEntry).filter(Boolean)
   }
 }
 
-/** Lower-case emails; phone numbers as digits with a leading + */
+/**
+ * One address as stored or compared: an email lower-cased, taken from inside
+ * "Name <a@b.c>" if written that way; a phone as +<digits>, with Ghana's local
+ * 0XXXXXXXXX read as +233XXXXXXXXX. Anything else (two addresses in one string,
+ * no address) is '' and never delivered to.
+ */
 export function normaliseAddress (a: string) {
-  const s = a.trim().toLowerCase()
-  if (s.includes('@')) return s
+  let s = String(a ?? '').trim().toLowerCase()
+  const angled = s.match(/<([^<>]*)>\s*$/)
+  if (angled) s = angled[1].trim()
+  if (/[,;]/.test(s)) return ''
+  if (s.includes('@')) return !/\s/.test(s) && s.split('@').length === 2 && !s.startsWith('@') ? s : ''
+  if (/[^\d+()\-.\s]/.test(s)) return ''
   const digits = s.replace(/[^\d+]/g, '')
-  return digits ? (digits.startsWith('+') ? digits : `+${digits}`) : ''
+  if (/^0\d{9}$/.test(digits)) return `+233${digits.slice(1)}`
+  return /^\+?\d{8,15}$/.test(digits) ? (digits.startsWith('+') ? digits : `+${digits}`) : ''
+}
+
+/** An allowlist entry: an address as above, or a whole domain as `@domain` */
+const normaliseEntry = (e: string) => {
+  const s = e.trim().toLowerCase()
+  return /^@[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : normaliseAddress(s)
 }
 
 export function mayDeliver (address: string, policy: MessagePolicy) {
@@ -54,7 +70,16 @@ export function recipientTag (address: string, key = process.env.NUXT_BETTER_AUT
   return createHmac('sha256', key).update(normaliseAddress(address)).digest('hex').slice(0, 10)
 }
 
+/** A subject safe to log: one line, no email addresses, no long digit runs (phones, codes) */
+export function safeSubject (subject: string) {
+  return subject.replace(/[\r\n\t]+/g, ' ').replace(/\S+@\S+/g, '[email]').replace(/\+?\d[\d -]{5,}\d/g, '[number]').replace(/"/g, "'").slice(0, 80)
+}
+
 export function outboxLine (channel: 'email' | 'whatsapp' | 'sms', recipients: string[], subject?: string) {
   const tags = recipients.map(r => recipientTag(r)).join(',')
-  return `[outbox] ${channel} held, not sent (NUXT_MESSAGES_LIVE is off and ${recipients.length === 1 ? 'the recipient is' : 'recipients are'} not on NUXT_MESSAGES_ALLOWLIST): to=${tags}${subject ? ` subject="${subject.slice(0, 120)}"` : ''}`
+  return `[outbox] ${channel} held, not sent (NUXT_MESSAGES_LIVE is off and ${recipients.length === 1 ? 'the recipient is' : 'recipients are'} not on NUXT_MESSAGES_ALLOWLIST): to=${tags}${subject ? ` subject="${safeSubject(subject)}"` : ''}`
 }
+
+/** What happened to a message, for the audit log: a held message is not a sent one */
+export const sendStatus = (r: { data?: unknown, error?: unknown }) =>
+  r.error ? 'failure' : (r.data as { id?: string } | null)?.id === 'outbox' ? 'held' : 'success'
