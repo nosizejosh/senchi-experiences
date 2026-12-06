@@ -172,3 +172,10 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Doing it:** `previewCancel()` and `cancelBooking()` in `layers/booking/server/utils/cancelBooking.ts`. Under locks on the booking and its payments: recompute, refuse an ended booking or a refund that differs from `expectRefundPesewas` (409), cancel the standing lines, `releasePlaces()`, set `cancelled` with `cancel_reason`. After the commit each share goes through `refundPayment(id, { amountPesewas, reason: 'cancelled' })`; a refusal raises `refund_not_started:<payment id>` (D83).
 - **Routes:** `GET /api/host/:slug/bookings/:code/cancel?why=guest|full_refund` (host members, or a sys-admin; changes nothing) and `POST` with `{ why, expectRefundPesewas }` (host owners and admins, or a sys-admin with two-step sign-in). Both answer the plan with each payment's reference and share, never contact details; 404 for another host's booking.
 - **Tests:** `scripts/cancel-check.mjs` (smoke step "Cancelling and own terms (#323)"): copied terms survive a product edit, the preview's sums and order, 2FA and stale-refund refusals, places back, refunds per payment, cancelled vs refunded after refund.processed, a full refund, an unpaid booking. Cross-tenant: `scripts/api-cross-tenant.mjs`.
+
+## Agent bookings (#119, D85)
+
+- Through `/api/v1` (see `docs/code/31-public-api.md`): `POST /quotes`, `POST /bookings` with `Idempotency-Key`, `GET /bookings/{code}?token=`.
+- `submitBooking(body, { via: 'agent', agent })`: `terms_accepted_at` null and `agent_name` set (migration 0031; `booking_terms_check` allows null only for `created_via = 'agent'`).
+- **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`); the first such call sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, `createdVia` and `agentName`, so the booking page can show the tick for agent bookings (the guest screens' part).
+- **Tests:** `scripts/agent-check.mjs`; mappers in `tests/unit/catalogue/api-v1.test.ts`.

@@ -1,6 +1,6 @@
-# 31 Public API v1: occasions, experiences, partners and availability (#118, D55)
+# 31 Public API v1: occasions, experiences, partners, availability, and agent bookings (#118, #119, D55, D85)
 
-A read-only API under `/api/v1` that AI agents, partners' sites and anyone else can use without a key, described by an OpenAPI 3.1 document at `/api/v1/openapi.json` (linked from `/llms.txt`). It carries what the guest pages already show and nothing more: published records, guest prices from the pricing engine, the policy wording. No net rates, markups, drafts, placeholder partners, contacts or guest data. It books and holds nothing; responses carry the page to send a person to (`url`, `planUrl`).
+An API under `/api/v1` that AI agents, partners' sites and anyone else can use without a key, described by an OpenAPI 3.1 document at `/api/v1/openapi.json` (linked from `/llms.txt`). It carries what the guest pages already show and nothing more: published records, guest prices from the pricing engine, the policy wording. No net rates, markups, drafts, placeholder partners, contacts or guest data. Reads are GET only. The one way in is the agent path (#119, D85): a quote, a booking that holds for 15 minutes, and the page where the person agrees to the terms and pays.
 
 ## Endpoints
 
@@ -14,18 +14,22 @@ A read-only API under `/api/v1` that AI agents, partners' sites and anyone else 
 | `GET /api/v1/partners` | Partners with at least one published product: slug, name, type, page | 5 min |
 | `GET /api/v1/partners/{slug}` | One partner and its published products | 5 min |
 | `GET /api/v1/availability?product=&date=[&days=&guests=&nights=]` | For one published product, day by day for 1 to 14 days from `date`: `open`, `on_request`, `closed`, `full` or `too_short` (a stay needing more nights from that day, with `minNights`), start times, and the group's price | never (`no-store`) |
+| `POST /api/v1/quotes` | A day priced like the planner: lines with their own terms, totals, deposit, balance date, the policy, `needsQuote` (the host prices it) | never |
+| `POST /api/v1/bookings` (header `Idempotency-Key`) | Books for a person: the quote request plus `contact` and `agent: { name }`. 201 with the booking, `paymentUrl` (the booking page with its token), `statusUrl` and `token`; 200 for a retry with the same key; 409 for a changed request, a closed or full day; 403 until booking opens (a signed-in sys-admin may) | never |
+| `GET /api/v1/bookings/{code}?token=` | That booking: status, amounts paid, stops with their own terms, the policy, `termsAccepted`, `holdExpiresAt`. Wrong code or token: 404 | never |
 
-Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying what to send. Any method but GET (and the CORS preflight OPTIONS) is 405.
+Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying what to send. Any other method than the one a path takes (and the CORS preflight OPTIONS) is 405.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `layers/catalogue/shared/utils/apiV1.ts` | Every response shape, as mappers that copy named fields only (`v1ThemeSummary`, `v1ThemeDetail`, `v1Experience`, `v1ExperienceDetail`, `v1Partner`, `v1AvailabilityDay`), `V1_PATHS`, and `openApiSpec(origin)`. A column added to a table never reaches the API until it's added here and to the spec |
-| `layers/catalogue/server/middleware/api-v1.ts` | For paths under `/api/v1` only: CORS (`Access-Control-Allow-Origin: *`, no credentials), `X-API-Version`, OPTIONS → 204, non-GET → 405, and 120 requests a minute per address (`allowRequest('api-v1:<ip>', …)`, its own window, so the site isn't affected) → 429 with `Retry-After: 60` |
+| `layers/catalogue/server/middleware/api-v1.ts` | For paths under `/api/v1` only: CORS (`Access-Control-Allow-Origin: *`, no credentials, `Idempotency-Key` allowed), `X-API-Version`, OPTIONS → 204, any method but POST on `/quotes` and `/bookings` and GET elsewhere → 405, and 120 requests a minute per address (`allowRequest('api-v1:<ip>', …)`, its own window, so the site isn't affected) → 429 with `Retry-After: 60` |
 | `layers/catalogue/server/api/v1/themes/*`, `partners/*`, `experiences/index.get.ts` | Lists read `loadGeoRecords()` (the same published records as the sitemap and llms.txt, cached 10 minutes) |
 | `layers/catalogue/server/api/v1/themes/[slug].get.ts`, `experiences/[slug].get.ts` | Call the site's own public endpoints (`/api/themes/:slug`, `/api/experiences/:slug`) in-process without cookies, so a sys-admin preview can never come through, and map the result. A response flagged `draft` is 404 as a second guard |
 | `layers/catalogue/server/api/v1/availability.get.ts` | Loads the oldest published product with the slug (the one the pages show), its schedule rules and exceptions over the range, and runs `quoteDay()` once per day with that product as the only stop. Same date rules as the quote engine: Ghana time (UTC), from today to 18 months ahead |
+| `layers/booking/server/api/v1/quotes.post.ts`, `bookings/index.post.ts`, `bookings/[code].get.ts` | The agent path (#119, D85): `planDay()` and `submitBooking(…, { via: 'agent', agent })`, mapped by `v1Quote()` and `v1Booking()`. `agentKey()` turns the header into the booking's uuid key under an agent-only namespace. The person's consent is taken by `POST /api/bookings/:code/pay` (`acceptTerms`, once) |
 | `tests/unit/catalogue/api-v1.test.ts` | Mappers drop private fields even when the input carries them; every `V1_PATHS` entry has a route file; every `$ref` in the spec resolves; each operation documents 429 |
 
 ## Rules for changing it
@@ -37,4 +41,4 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 
 ## Not yet
 
-Quotes for a whole plan, holds and payment links for agents (D34's quote → hold → link) come with checkout in slice 3; this API only reads.
+An MCP server (#120) and agent-payment protocols (#121). The agent path's smoke check is `scripts/agent-check.mjs` ("Agent booking path through the public API (#119)").
