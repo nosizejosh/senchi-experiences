@@ -101,7 +101,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /** Gives a booking's places back: live holds let go, booked places freed, slots locked in id order */
-async function releasePlaces(tx: Tx, bookingId: string) {
+export async function releasePlaces(tx: Tx, bookingId: string) {
   const holds = (await tx.execute(sql`
     select id, slot_id, quantity, status from hold where booking_id = ${bookingId}::uuid and status in ('active', 'converted')
   `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string }>

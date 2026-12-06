@@ -2,7 +2,7 @@
 /**
  * System → Payments, card 6 (#35, #36): book a test day through the real
  * submit route, as a guest would, see what the server held, then pay it
- * through guest checkout. Sys-admins can submit before booking opens (D32).
+ * through guest checkout, and cancel it for the guest (#323). Sys-admins can submit before booking opens (D32).
  * Everything shown comes from the server; after Paystack sends you back the
  * card only reads the status the server set (it asks the server to check
  * with Paystack, never decides itself).
@@ -22,7 +22,7 @@ interface BookingResult {
   paidPesewas?: number
   refundedPesewas?: number
   payments?: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, refundedPesewas: number }>
-  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null }>
+  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
   hostSlug?: string | null
   cancelReason?: string | null
   quoteValidUntil?: string | null
@@ -103,6 +103,44 @@ async function answer(product: string, verdict: 'accept' | 'decline') {
     answering.value = ''
   }
 }
+
+// ── Cancel (#323): the guest asked, or a partner or the weather stopped the day; preview first, then confirm
+interface CancelPreview { daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }>, cancellable: boolean }
+const cancelWhy = ref<'guest' | 'full_refund'>('guest')
+const cancelPreview = ref<CancelPreview | null>(null)
+const cancelling = ref(false)
+const canCancel = computed(() => !!result.value?.hostSlug && ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(result.value.status))
+async function previewCancel() {
+  if (!result.value?.hostSlug) return
+  cancelling.value = true
+  try {
+    cancelPreview.value = await $fetch<CancelPreview>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { query: { why: cancelWhy.value } })
+  }
+  catch (e) {
+    toast.add({ title: 'No preview', description: errMsg(e), color: 'error' })
+  }
+  finally {
+    cancelling.value = false
+  }
+}
+async function confirmCancel() {
+  if (!result.value?.hostSlug || !cancelPreview.value) return
+  cancelling.value = true
+  try {
+    const r = await $fetch<{ refundPesewas: number, refundsStarted: string[], refundsNotStarted: string[] }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { method: 'POST', body: { why: cancelWhy.value, expectRefundPesewas: cancelPreview.value.refundPesewas } })
+    toast.add({ title: 'Cancelled', description: r.refundPesewas ? `Refund of ${cedis(r.refundPesewas)} started${r.refundsNotStarted.length ? `; not started for ${r.refundsNotStarted.join(', ')}` : ''}` : 'Nothing to refund', color: r.refundsNotStarted.length ? 'warning' : 'success' })
+    cancelPreview.value = null
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not cancelled', description: errMsg(e), color: 'error' })
+    cancelPreview.value = null
+  }
+  finally {
+    cancelling.value = false
+  }
+}
+watch(cancelWhy, () => { cancelPreview.value = null })
 
 // ── Quote (#39): price a request, as the quote builder (#45) will
 const quoteForm = reactive({ prices: {} as Record<string, number>, validUntil: '', note: '' })
@@ -219,6 +257,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
             <td class="py-1">{{ l.label }}</td><td>{{ l.date }}</td><td>{{ l.startTime || '—' }}</td><td>{{ l.unitLabel || '—' }}</td><td>{{ cedis(l.amountPesewas) }}</td>
             <td>
               {{ l.status }}<span v-if="l.declineReason"> ({{ l.declineReason }})</span>
+              <span v-if="l.refundTiers" class="block text-xs text-muted">own terms: {{ l.refundTiers.map(t => `${t.minDaysBefore}+ days ${t.refundPercent}%`).join(', ') }}</span>
               <span v-if="l.status === 'requested' && l.partnerDueAt" class="block text-xs text-muted">partner answers by {{ new Date(l.partnerDueAt).toLocaleString() }}</span>
             </td>
             <td class="whitespace-nowrap">
@@ -247,6 +286,17 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
           <UTextarea v-model="quoteForm.note" :rows="2" class="w-full" />
         </UFormField>
         <UButton :label="result.status === 'quoted' ? 'Update the quote' : 'Send quote'" icon="i-lucide-file-signature" variant="soft" :loading="quoting" @click="sendQuote" />
+      </div>
+      <div v-if="canCancel" class="space-y-2 border-t border-default pt-3">
+        <p class="font-medium">Cancel it</p>
+        <URadioGroup v-model="cancelWhy" orientation="horizontal" :items="[{ label: 'The guest asked (their terms apply)', value: 'guest' }, { label: 'Full refund (partner or weather)', value: 'full_refund' }]" />
+        <div v-if="cancelPreview" class="rounded-md bg-elevated p-2">
+          <p>{{ cancelPreview.daysBefore }} days before. {{ cancelPreview.termsApply ? `Keeps ${cedis(cancelPreview.keptPesewas)} by the terms.` : cancelPreview.refundPesewas ? 'Everything paid goes back.' : 'Nothing has been paid.' }} Refund <strong>{{ cedis(cancelPreview.refundPesewas) }}</strong><span v-if="cancelPreview.perPayment.length">: {{ cancelPreview.perPayment.map(p => `${cedis(p.amountPesewas)} from ${p.reference}`).join(', ') }}</span>.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <UButton label="Preview the refund" variant="soft" icon="i-lucide-calculator" :loading="cancelling && !cancelPreview" @click="previewCancel" />
+          <UButton v-if="cancelPreview" :label="cancelPreview.refundPesewas ? `Cancel and refund ${cedis(cancelPreview.refundPesewas)}` : 'Cancel, nothing to refund'" color="error" icon="i-lucide-ban" :loading="cancelling" @click="confirmCancel" />
+        </div>
       </div>
       <table v-if="result.payments?.length" class="w-full">
         <thead class="text-left text-muted">

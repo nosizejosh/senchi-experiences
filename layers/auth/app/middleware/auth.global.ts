@@ -48,7 +48,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Loaded only here, past the guest pages' early return, so the Better-Auth
   // client stays out of the guest site's first download (#239)
   const auth = (await import('../composables/useAuth')).useAuth()
-  const { loggedIn, fetchSession, organization } = auth
+  const { loggedIn, fetchSession, organization, sessionError } = auth
   const redirectOptions = useRuntimeConfig().public.auth
   const { only, redirectUserTo, redirectGuestTo, publicPages } = defu(to.meta?.auth, redirectOptions)
 
@@ -67,6 +67,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
       // Ignore errors
     }
     return null
+  }
+
+  // No answer from the session check (#126, D94): unknown, not signed out.
+  // On a page that needs sign-in, ask once more a second later, then say
+  // "try again" instead of sending the person to sign in. Fatal, so in-app
+  // navigation shows the page too
+  if (sessionError.value && !loggedIn.value && only !== 'guest' && !isPublicRoute(to.path, localePath, publicPages)) {
+    await new Promise(r => setTimeout(r, 1000))
+    await fetchSession()
+    if (sessionError.value && !loggedIn.value) {
+      return abortNavigation(createError({
+        fatal: true,
+        statusCode: sessionError.value === 'rate_limited' ? 429 : 503,
+        statusMessage: sessionError.value === 'rate_limited' ? 'Too many requests just now. Wait a few seconds and try again.' : 'Could not check your sign-in. Please try again.'
+      }))
+    }
   }
 
   // Handle guest-only pages (signin, signup, etc.)

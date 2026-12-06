@@ -235,7 +235,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 10 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -486,8 +486,6 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/whats-new; [ "$code" = 200 ]; grep -q 'Slice 0 foundation' /tmp/body; nogrep -q '<ManualWhatsNewView' /tmp/body  # the notes are drawn on the server, not left as an unknown tag
 
           echo "== catalogue admin: hosts only, members of the host only, publishing refused without checks (#28)"
-          # Let the burst's rate-limit window (10 s) pass, or page checks see a signed-out session (#126)
-          sleep 11
           check $H/api/host/senchi/products; [ "$code" = 401 ]
           check -b /tmp/cjp $H/api/host/senchi/products; [ "$code" = 403 ]
           check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/00000000-0000-4000-8000-000000000000; [ "$code" = 403 ]
@@ -594,6 +592,19 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/attention-check.mjs http://localhost:3000
+
+      - name: Cancelling and own terms (#323)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
+
+      - name: Agent booking path through the public API (#119)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
+
+      - name: Session check under a rate limit (#126)
+        run: node scripts/session-limit-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |

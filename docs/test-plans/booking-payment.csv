@@ -73,3 +73,30 @@ I,I5,A missed notice found by the daily check is listed,2,sysadmin
 I,I6,Mark resolved and show resolved,2,sysadmin
 I,I7,Signed out the list is refused,1,sysadmin
 I,I8,Not sent says why,2,sysadmin
+J,J1,Give the studio its own cancellation terms,3,sysadmin
+J,J2,Book F3 and the studio: own terms on the studio line,3,sysadmin
+J,J3,Editing the product later leaves the booking's terms,2,sysadmin
+J,J4,Pay deposit then balance,4,sysadmin
+J,J5,Preview a guest cancellation: kept by each line's terms and split newest first,2,sysadmin
+J,J6,Preview a full refund,1,sysadmin
+J,J7,Cancel and refund,2,sysadmin
+J,J8,After the refunds process it stays cancelled,3,sysadmin
+J,J9,The cancelled room books again,1,sysadmin
+J,J10,Inside 7 to 13 days a deposit smaller than what's kept refunds nothing,4,sysadmin
+J,J11,Before the partner says yes everything goes back,4,sysadmin
+J,J12,An unpaid booking cancels and lets its hold go,2,sysadmin
+J,J13,Audit log row with no contact details,2,sysadmin
+J,J14,Signed out the cancel preview is refused,1,sysadmin
+J,J15,Clear the studio's own terms,1,sysadmin
+K,K1,An assistant's quote,2,sysadmin
+K,K2,A team day-out quote needs the host,1,sysadmin
+K,K3,An assistant books: held and no contact back,3,sysadmin
+K,K4,Retry returns the same booking and a changed request is refused,2,sysadmin
+K,K5,Missing key or agent name,2,sysadmin
+K,K6,Status by its link and a wrong token,2,sysadmin
+K,K7,Paying before agreeing to the terms is refused,2,sysadmin
+K,K8,Agree then pay and the status says paid,4,sysadmin
+K,K9,Audit log rows with no contact details,2,sysadmin
+K,K10,Signed out booking is refused until booking opens,1,sysadmin
+K,K11,The OpenAPI description shows the booking path,1,sysadmin
+K,K12,The assistant's token doesn't open the booking page's data,1,sysadmin

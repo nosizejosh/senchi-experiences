@@ -7,10 +7,10 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { openApiSpec, v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1Partner, v1ThemeDetail, v1ThemeSummary, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
+import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
 
 const origin = 'https://example.test/'
-const PRIVATE = ['netRatePesewas', 'markupPercent', 'markup', 'draft', 'id', 'organizationId', 'supplierOrganizationId', 'contactPhone', 'contactEmail', 'email', 'phone', 'estimateNote', 'showPlaces', 'needsLicence', 'licenceOnFile', 'policyPresetSlug', 'testedOn']
+const PRIVATE = ['contactName', 'agentName', 'createdVia', 'hostSlug', 'payments', 'reference', 'netRatePesewas', 'markupPercent', 'markup', 'draft', 'id', 'organizationId', 'supplierOrganizationId', 'contactPhone', 'contactEmail', 'email', 'phone', 'estimateNote', 'showPlaces', 'needsLicence', 'licenceOnFile', 'policyPresetSlug', 'testedOn']
 
 /** Every key anywhere in a value */
 function keysOf(v: unknown, out = new Set<string>()): Set<string> {
@@ -122,18 +122,66 @@ describe('OpenAPI description', () => {
   })
 
   it('every operation has a unique id and says what 429 means', () => {
-    const ops = Object.values(spec.paths).map(p => (p as { get: { operationId: string, responses: Record<string, unknown> } }).get)
+    const ops = Object.values(spec.paths).flatMap(p => Object.values(p as Record<string, { operationId: string, responses: Record<string, unknown> }>))
     expect(new Set(ops.map(o => o.operationId)).size).toBe(ops.length)
     for (const o of ops) expect(o.responses[429]).toBeDefined()
   })
 
   it('every path has a route file', () => {
     const root = resolve(__dirname, '../../../layers/catalogue/server/api/v1')
+    // The agent path (#119) lives with the bookings
+    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1')]
     for (const p of V1_PATHS) {
-      const file = p.replace('{slug}', '[slug]')
-      const options = [`${root}${file}.get.ts`, `${root}${file}/index.get.ts`]
-      expect(options.some(f => existsSync(f)), `${p} has no route`).toBe(true)
+      const file = p.replace('{slug}', '[slug]').replace('{code}', '[code]')
+      for (const method of Object.keys((spec.paths as Record<string, object>)[p]!)) {
+        const options = roots.flatMap(r => [`${r}${file}.${method}.ts`, `${r}${file}/index.${method}.ts`])
+        expect(options.some(f => existsSync(f)), `${method} ${p} has no route`).toBe(true)
+      }
     }
     expect(existsSync(`${root}/openapi.json.get.ts`)).toBe(true)
+  })
+})
+
+describe('the agent path (#119, D85)', () => {
+  const view = {
+    code: 'SNCH-7KQ2MD', status: 'awaiting_payment', cancelReason: null, theme: 'lake-day-out', date: '2027-03-10', nights: null, guests: 2,
+    totalPesewas: 82200, depositPesewas: 82200, balancePesewas: 0, balanceDueDate: null, holdExpiresAt: new Date('2027-02-01T10:15:00Z'), quoteValidUntil: null,
+    termsAccepted: false, paidPesewas: 0, refundedPesewas: 0, createdVia: 'agent', agentName: 'Claude', hostSlug: 'senchi',
+    contactName: 'Ama', contactPhone: '+233240000000', contactEmail: 'ama@example.test',
+    policy: { name: 'Day trip', depositPercent: 100, refundTiers: [{ minDaysBefore: 14, refundPercent: 100 }], summary: null, slug: 'day-trip' },
+    lines: [{ product: 'dodi-island-cruise', label: 'Dodi Island cruise', day: 0, date: '2027-03-10', startTime: '10:00', units: 2, unitLabel: 'guest', amountPesewas: 82200, status: 'held', refundTiers: null, partnerDueAt: null, asked: false }],
+    payments: [{ reference: 'SNCH-7KQ2MD-1', amountPesewas: 82200, status: 'initialized' }]
+  }
+
+  it('a booking carries its amounts, terms and the page the person pays on, never contacts, payments or attribution', () => {
+    const b = v1Booking(view as never, { page: 'page.abc', status: 'status.xyz' }, origin, { priceChanged: false })
+    expectNoPrivate(b)
+    expect(b.paymentUrl).toBe('https://example.test/booking/SNCH-7KQ2MD?token=page.abc')
+    expect(b.statusUrl).toBe('https://example.test/api/v1/bookings/SNCH-7KQ2MD?token=status.xyz')
+    expect(b.token).toBe('status.xyz')
+    expect(b.priceChanged).toBe(false)
+    // Read back later, the agent gets the status only: no page link, no page token
+    const later = v1Booking(view as never, { status: 'status.xyz' }, origin)
+    expect(later.paymentUrl).toBeNull()
+    expect(JSON.stringify(later)).not.toContain('page.abc')
+    expect('priceChanged' in later).toBe(false)
+    expect(b.holdExpiresAt).toBe('2027-02-01T10:15:00.000Z')
+    expect(b.termsAccepted).toBe(false)
+    expect(b.lines[0]).toEqual({ product: 'dodi-island-cruise', label: 'Dodi Island cruise', day: 0, date: '2027-03-10', startTime: '10:00', units: 2, unitLabel: 'guest', amountPesewas: 82200, status: 'held', ownTerms: null })
+    expect(v1Booking({ ...view, status: 'confirmed' } as never, { status: 't' }, origin).holdExpiresAt).toBeNull()
+  })
+
+  it('a quote carries each stop\'s own terms and whether the host prices it', () => {
+    const q = v1Quote({
+      theme: 'lake-day-out',
+      quote: { date: '2027-03-10', guests: 2, nights: 0, lines: [{ product: 'dodi-island-cruise', label: 'Dodi Island cruise', day: 0, date: '2027-03-10', availability: 'open', startTimes: ['10:00'], units: 2, unitLabel: 'guest', unitPricePesewas: 41100, amountPesewas: 82200, note: null, minNights: null, netRatePesewas: 30000 } as never], totalPesewas: 82200, depositPesewas: 82200, balancePesewas: 0, balanceDueDate: null, bookable: true, markupPercent: 20 } as never,
+      policy: { name: 'Day trip', depositPercent: 100, refundTiers: [{ minDaysBefore: 14, refundPercent: 100 }], wording: { cancellation: 'Cancel 14 or more days before for a full refund.' }, slug: 'day-trip', usesPartnerTerms: false } as never,
+      ownTerms: [{ product: 'dodi-island-cruise', refundTiers: [{ minDaysBefore: 3, refundPercent: 50 }] }],
+      needsQuote: false
+    }, origin)
+    expectNoPrivate(q)
+    expect(q.lines[0]!.ownTerms).toEqual([{ minDaysBefore: 3, refundPercent: 50 }])
+    expect(q.policy?.cancellation).toBe('Cancel 14 or more days before for a full refund.')
+    expect(q.planUrl).toBe('https://example.test/plan/lake-day-out')
   })
 })
