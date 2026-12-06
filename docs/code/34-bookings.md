@@ -164,3 +164,17 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **List:** `GET /api/payments/attention?status=open|all` and `POST /api/payments/attention/:id/resolve`, sys-admin only; System → Payments card 8.
 - `money_attention` is a platform table: RLS on, no policy.
 - **Tests:** `tests/unit/booking/attention.test.ts` (the message); `scripts/attention-check.mjs` (each kind raised by the real flow, once; not sent without email; the list, resolving, signed-out refusals, no guest details).
+
+## Trip hub (#114)
+
+The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub, at the same signed link; chosen on the canvas ("Chosen 6 Dec: the trip hub"): B on phones, C on laptops.
+
+- **The pass:** the status in words and the code, the occasion (or Growth's title once booked), the countdown (`countdownWords()`: In 12 days, Tomorrow, Today), when, who, and what's left to pay (else the total).
+- **Next up** (`nextUp()` in `guestBooking.ts`, unit-tested): checking a payment; held (pay to keep your places, with the hold's time) or let go; a quote (pay by its last day, with the host's note); a request (your host is pricing it); waiting for a partner (the 4-hour window); booked with money left (pay the rest by its date); all paid (meet at the trip card's meeting point, or the pick-up); the day itself; after the trip (plan another); cancelled, refunded or let go (plan it again). Its button is Pay, Directions or Plan.
+- **Panels:** The day, Pay, Group, Help. On phones and tablets (under 1024 px) they're ARIA tabs (arrow keys, Home, End), one showing; on laptops the tabs hide and the page is two columns (the pass, Next up and The day; Pay, Group and Help).
+  - **The day:** once booked, the trip card's data (`GET /api/bookings/:code/trip` then `GET /api/trips/:token`, fetched with the page) for each stop's time, meeting point and the meet time; before that, the booking's own lines. Each stop shows its line status. Directions and Add to my calendar (`tripEvents()` in `tripCard.ts`, shared with the trip card).
+  - **Pay:** total, paid, refunded, left with its date, Pay (when Next up isn't already asking), and each successful payment with its purpose, reference, amount and date. Receipts as files are #41.
+  - **Group:** the group size and Plan it with your group (#287) once booked. Names and shares are Phase 1 (D31).
+  - **Help:** Ask a person on WhatsApp with the booking's address without its token, a line that updates come on WhatsApp once switched on (#43; no thread is shown until then), the terms with a link to `/terms`, and the seller.
+- Polling, Pay and the hold countdown work as before; a status change also reloads the trip card's data.
+

@@ -51,3 +51,14 @@ H,H3,The seller as booking agent,1,guest
 H,H4,The terms match what the site does,5,guest
 H,H5,The privacy notice,3,guest
 H,H6,Links between privacy and terms,1,guest
+I,I1,The pass and Next up on a held booking,3,sysadmin
+I,I2,Next up after paying the deposit,4,sysadmin
+I,I3,The four tabs and the keyboard,3,sysadmin
+I,I4,The day tab: times and where to meet,2,sysadmin
+I,I5,The Pay tab: payments listed,2,sysadmin
+I,I6,The Group tab before and after booking,2,sysadmin
+I,I7,The Help tab: WhatsApp and terms,2,sysadmin
+I,I8,A request and a quote,4,sysadmin
+I,I9,Paid in full: Next up says where to meet,4,sysadmin
+I,I10,The laptop layout,2,sysadmin
+I,I11,Let go and plan again,18,sysadmin

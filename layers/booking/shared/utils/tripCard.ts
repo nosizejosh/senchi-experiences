@@ -9,14 +9,14 @@ import type { LayoutItem } from '../../../catalogue/shared/utils/dayLayout'
 /** Booked, so the group can plan around it: not held, a request, or let go */
 export const TRIP_STATUSES = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'])
 
-export interface TripStop { time: string, label: string, date: string, day: number, place: string | null, transfer: boolean }
+export interface TripStop { product: string, time: string, label: string, date: string, day: number, place: string | null, transfer: boolean }
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The stops of the laid-out day, each with its date and meeting point */
 export function tripStops(items: LayoutItem[], firstDate: string, places: Record<string, string | null>): TripStop[] {
   return items.flatMap(i => i.type === 'stop'
-    ? [{ time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, place: places[i.product] ?? null, transfer: i.kind === 'transfer' }]
+    ? [{ product: i.product, time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, place: places[i.product] ?? null, transfer: i.kind === 'transfer' }]
     : [])
 }
 
@@ -58,3 +58,11 @@ export function shareText(o: { title: string, invite: string | null, dateWords: 
 
 /** The card's link as shared, counted by campaign (#275) */
 export const sharedLink = (origin: string, path: string) => `${origin}${path}?utm_source=whatsapp&utm_campaign=group-plan`
+
+const clockAdd = (t: string, m: number) => {
+  const total = Math.min(Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + m, 23 * 60 + 59)
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** Calendar events for the trip's stops: an hour each, 15 minutes for a pick-up, at the meeting point */
+export const tripEvents = (stops: TripStop[]) => stops.map(s => ({ date: s.date, start: s.time, end: clockAdd(s.time, s.transfer ? 15 : 60), title: s.label, location: s.place }))
