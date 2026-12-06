@@ -101,8 +101,8 @@ try {
   won.forEach(x => codes.add(x.json.code))
   check(won.length === 10 && full.length === 40, `10 booked, 40 refused (got ${won.length} and ${full.length}; others ${results.filter(x => x.status !== 201 && x.status !== 409).map(x => x.status).join(',') || 'none'})`)
   check(full.every(x => /filled up/.test(x.text) && x.json?.data?.full?.includes(SLUG)), 'each refusal says the stop filled up')
-  const s = (await db.query(`SELECT s.capacity, s.held, (SELECT coalesce(sum(quantity), 0) FROM hold h WHERE h.slot_id = s.id AND h.status = 'active')::int AS active FROM slot s WHERE product_id = $1`, [productId])).rows
-  check(s.length === 1 && s[0].held === 10 && s[0].active === 10 && s[0].capacity === 10, `one slot, 10 held, never more (got ${JSON.stringify(s)})`)
+  const s = (await db.query(`SELECT s.capacity, s.held, (SELECT coalesce(sum(quantity), 0) FROM hold h WHERE h.slot_id = s.id AND h.status = 'active')::int AS active FROM slot s WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows
+  check(s.length === 1 && s[0].held === 10 && s[0].active === 10 && s[0].capacity === 10, `one departure, 10 held, never more (got ${JSON.stringify(s)})`)
   const first = won[0]?.json
   check(first?.status === 'awaiting_payment' && first.totalPesewas === 41100 && first.lines?.[0]?.startTime === '10:00' && !!first.holdExpiresAt && !!first.token, 'a won booking awaits payment, priced by the server, with its departure, deadline and token')
   const mins = (Date.parse(first.holdExpiresAt) - Date.now()) / 60_000
@@ -169,7 +169,7 @@ try {
   check(expired, 'the booking whose hold ran out is expired')
   const swept = (await db.query(`SELECT status FROM hold WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [first.code])).rows
   check(swept.length === 1 && swept[0].status === 'expired', 'its hold is marked expired')
-  const heldNow = (await db.query(`SELECT held FROM slot WHERE product_id = $1`, [productId])).rows[0].held
+  const heldNow = (await db.query(`SELECT held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows[0].held
   check(heldNow === 10, `the slot's held count went back down to the live holds (got ${heldNow})`)
 }
 catch (err) {

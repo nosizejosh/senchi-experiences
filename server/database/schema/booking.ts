@@ -18,6 +18,8 @@
  */
 
 import {
+  bigint,
+  boolean,
   check,
   date,
   foreignKey,
@@ -190,4 +192,123 @@ export const hold = pgTable('hold', {
   index('hold_expiry_idx').on(t.expiresAt).where(sql`${t.status} = 'active'`),
   check('hold_quantity_check', sql`${t.quantity} > 0`),
   check('hold_status_check', sql`${t.status} in ('active', 'converted', 'released', 'expired')`)
+])
+
+/**
+ * Who pays (#104, D31 groundwork). Phase 0 has one: number 1, the organiser,
+ * whose contact is the booking's (so nothing is copied here). Split payment
+ * (#98, Phase 1) adds payers 2, 3… with their own contact and share.
+ */
+export const bookingPayer = pgTable('booking_payer', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** 1 is the organiser; references for others carry P<n> */
+  number: smallint('number').notNull(),
+  isOrganiser: boolean('is_organiser').notNull().default(false),
+  /** Null for the organiser (the booking holds their contact). Never logged */
+  name: text('name'),
+  phone: text('phone'),
+  email: text('email'),
+  /** What this payer owes; null = whatever the booking still needs (one payer) */
+  sharePesewas: integer('share_pesewas'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('booking_payer_id_org_unique').on(t.id, t.organizationId),
+  unique('booking_payer_number_unique').on(t.bookingId, t.number),
+  foreignKey({
+    name: 'booking_payer_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('booking_payer_number_check', sql`${t.number} between 1 and 200`),
+  check('booking_payer_organiser_check', sql`${t.isOrganiser} = (${t.number} = 1)`),
+  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`)
+])
+
+/**
+ * One Paystack charge attempt (#104): a booking has several, each naming its
+ * payer and its own reference, `<code>-<attempt>` for the organiser and
+ * `<code>-P<n>-<attempt>` for other payers (D31). Only the server moves
+ * `status` on, after verifying with Paystack (#37).
+ */
+export const payment = pgTable('payment', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  payerId: uuid('payer_id').notNull(),
+  /** deposit | balance | full | share */
+  purpose: text('purpose').notNull(),
+  attempt: smallint('attempt').notNull(),
+  reference: text('reference').notNull().unique(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  currency: text('currency').notNull().default('GHS'),
+  /** initialized | success | failed | abandoned | mismatch (Paystack disagreed with our amount or currency) */
+  status: text('status').notNull().default('initialized'),
+  /** Paystack's checkout page for this attempt, reused if the guest taps Pay again */
+  authorizationUrl: text('authorization_url'),
+  paystackTransactionId: bigint('paystack_transaction_id', { mode: 'number' }),
+  channel: text('channel'),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('payment_id_org_unique').on(t.id, t.organizationId),
+  unique('payment_payer_attempt_unique').on(t.payerId, t.attempt),
+  foreignKey({
+    name: 'payment_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_payer_same_org_fk',
+    columns: [t.payerId, t.organizationId],
+    foreignColumns: [bookingPayer.id, bookingPayer.organizationId]
+  }).onDelete('restrict'),
+  index('payment_booking_idx').on(t.bookingId),
+  check('payment_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_attempt_check', sql`${t.attempt} >= 1`),
+  check('payment_purpose_check', sql`${t.purpose} in ('deposit', 'balance', 'full', 'share')`),
+  check('payment_status_check', sql`${t.status} in ('initialized', 'success', 'failed', 'abandoned', 'mismatch')`)
+])
+
+/**
+ * A refund of one payment (#104): full or partial, as many as the payment
+ * allows. `pending` until Paystack's refund.processed or refund.failed (#37).
+ */
+export const paymentRefund = pgTable('payment_refund', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** admin | late_payment | partner_declined | cancelled */
+  reason: text('reason').notNull(),
+  /** pending | processed | failed */
+  status: text('status').notNull().default('pending'),
+  paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
+  requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'payment_refund_payment_same_org_fk',
+    columns: [t.paymentId, t.organizationId],
+    foreignColumns: [payment.id, payment.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_refund_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  index('payment_refund_payment_idx').on(t.paymentId),
+  check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
+  check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled')`)
 ])
