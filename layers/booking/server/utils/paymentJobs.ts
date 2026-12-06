@@ -1,8 +1,9 @@
 import { and, eq, lt, sql } from 'drizzle-orm'
-import { paymentEvent } from '~~/server/database/schema'
+import { payment, paymentEvent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
-import { processPaymentEvent } from './settleCharge'
+import { verifyTransaction } from '../../../payments/server/utils/paystack'
+import { processPaymentEvent, settleCharge } from './settleCharge'
 
 /** One job per stored Paystack notice (#37) */
 export const PAYMENT_EVENT_QUEUE = 'payments.event'
@@ -36,4 +37,43 @@ export async function sweepPaymentEvents() {
     .where(and(eq(paymentEvent.state, 'received'), lt(paymentEvent.receivedAt, sql`now() - interval '2 minutes'`))).limit(100)
   for (const w of waiting) await queuePaymentEvent(w.id)
   return { queued: waiting.length, failed: failed.length }
+}
+
+/** Verifying a payment the guest came back from (#36), in case the notice is slow */
+export const PAYMENT_VERIFY_QUEUE = 'payments.verify'
+const lastVerify = new Map<string, number>()
+
+/** At most once every 20 seconds per reference; never throws */
+export async function queueVerify(reference: string) {
+  const now = Date.now()
+  if (now - (lastVerify.get(reference) ?? 0) < 20_000) return
+  lastVerify.set(reference, now)
+  if (lastVerify.size > 5_000) for (const [k, t] of lastVerify) if (now - t > 60_000) lastVerify.delete(k)
+  try {
+    const boss = await usePgBoss()
+    await boss.send(PAYMENT_VERIFY_QUEUE, { reference }, { retryLimit: 2, retryDelay: 10 })
+  }
+  catch {
+    await verifyPayment(reference).catch(() => {})
+  }
+}
+
+/**
+ * Asks Paystack about one of our payments and applies it if it succeeded,
+ * the same way a notice is applied (`settleCharge`). A failed charge marks
+ * the attempt failed; "abandoned" or "pending" (the guest is still on
+ * Paystack's page, or a mobile-money prompt is open) changes nothing.
+ */
+export async function verifyPayment(reference: string): Promise<string> {
+  const db = getAdminDB()
+  const [p] = await db.select({ status: payment.status }).from(payment).where(eq(payment.reference, reference)).limit(1)
+  if (!p || p.status !== 'initialized') return 'nothing to check'
+  const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
+  const v = await verifyTransaction(reference, secretKey)
+  if (v.status === 'success') return settleCharge(reference, v)
+  if (v.status === 'failed') {
+    await db.update(payment).set({ status: 'failed' }).where(and(eq(payment.reference, reference), eq(payment.status, 'initialized')))
+    return 'failed'
+  }
+  return v.status
 }

@@ -65,3 +65,20 @@ describe('what to charge next (#104)', () => {
     expect(nextAttempt('p1', [{ payerId: 'p1', attempt: 1 }, { payerId: 'p2', attempt: 4 }, { payerId: 'p1', attempt: 2 }])).toBe(3)
   })
 })
+
+describe('checkout details (#36)', () => {
+  it('sends the receipt to the payer, or to the contact address tagged with the code', async () => {
+    const { receiptEmail } = await import('../../../layers/booking/shared/utils/payments')
+    expect(receiptEmail('guest@example.com', 'hello@site.test', 'SNCH-7KQ2MD')).toBe('guest@example.com')
+    expect(receiptEmail(null, 'hello@site.test', 'SNCH-7KQ2MD')).toBe('hello+snch-7kq2md@site.test')
+    expect(receiptEmail(null, 'hello+old@site.test', 'SNCH-7KQ2MD')).toBe('hello+snch-7kq2md@site.test')
+    expect(receiptEmail(null, '', 'SNCH-7KQ2MD')).toBeNull()
+  })
+
+  it('comes back only to a path on this site', async () => {
+    const { isSafeReturn } = await import('../../../layers/booking/shared/utils/payments')
+    expect(isSafeReturn('/booking/SNCH-7KQ2MD?token=a.b-c_d')).toBe(true)
+    expect(isSafeReturn('/admin/82brands/system/payments?booking=SNCH-7KQ2MD&token=x')).toBe(true)
+    for (const bad of ['//evil.example.com', 'https://evil.example.com', '/\\evil.example.com', 'javascript:alert(1)', '/a b']) expect(isSafeReturn(bad)).toBe(false)
+  })
+})

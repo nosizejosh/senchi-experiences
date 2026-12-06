@@ -89,3 +89,18 @@ export function nextCharge(
 /** The next attempt number for a payer: one more than any so far */
 export const nextAttempt = (payerId: string, payments: Array<{ payerId: string, attempt: number }>) =>
   1 + payments.filter(p => p.payerId === payerId).reduce((n, p) => Math.max(n, p.attempt), 0)
+
+/**
+ * Who Paystack sends the receipt to (#36): the payer's email, or, when they
+ * gave only a phone number, the site's contact address plus-tagged with the
+ * booking code (TRD Payments step 1: "a generated placeholder"); Paystack
+ * needs an email. Null when there is neither.
+ */
+export function receiptEmail(payerEmail: string | null, contactEmail: string | undefined, code: string): string | null {
+  if (payerEmail) return payerEmail
+  const m = /^([^@+\s]+)(?:\+[^@\s]*)?@([^@\s]+)$/.exec(contactEmail ?? '')
+  return m ? `${m[1]}+${code.toLowerCase()}@${m[2]}` : null
+}
+
+/** A path on this site to come back to after paying; anything else is refused (no open redirects) */
+export const isSafeReturn = (p: string) => /^\/(?!\/)[\w\-./?=&%~+]{0,300}$/.test(p) && !p.includes('\\')

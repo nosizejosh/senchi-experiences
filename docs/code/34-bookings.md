@@ -84,3 +84,18 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 Locks: submit locks slots; settling locks the booking, then the payment, then slots; the hold sweep updates holds, slots, then bookings. A rare clash between the sweep and a payment on the same booking is a Postgres deadlock that aborts one: the job retries and the sweep runs again next minute.
 
 **Tests.** `tests/unit/booking/settle.test.ts` (the outcomes, what a notice keeps). `scripts/payment-check.mjs` runs a stand-in Paystack on port 4010 (`NUXT_PAYSTACK_API_BASE`, used only with a test key and a localhost address, `paystackBase()`) and checks: the deposit confirms and books the places; a repeat is stored and applied once; the balance makes it paid; a second payment goes back; a late payment confirms when its places are free and is refunded when they're gone, then `refund.processed` makes it refunded; paying in full goes on to paid; a wrong amount applies nothing; bad signatures are refused; no customer details are stored.
+
+## Guest checkout (#36, D72)
+
+`POST /api/bookings/:code/pay` with `{ token, payer?, returnTo? }` (`startCheckout()`, `layers/booking/server/utils/startCheckout.ts`):
+
+1. Token and code checked (404 for either). Rate limit 20 a minute per address.
+2. In one transaction, with the booking row locked: `awaiting_payment` must be inside `hold_expires_at` (409 "Your places were let go…"); `confirmed` and `balance_due` pay the balance; `requested` waits for a quote (409); anything else has nothing to pay (409).
+3. `nextCharge()` gives the amount and purpose for the payer (1 = the organiser). An open attempt (`initialized`, same amount and purpose, under 30 minutes old, with a checkout link) is returned as it is (`reused: true`).
+4. Otherwise a `payment` row is written (`nextAttempt()`, `paymentReference()`), Paystack's initialise is called with that amount, the reference, mobile money and card, the receipt email (`receiptEmail()`) and `callback_url` = site address + `returnTo` (a path only, `isSafeReturn()`; default `/booking/<code>?token=…`), and the checkout link is saved. If Paystack refuses, the transaction rolls back and the answer is 502 with Paystack's message.
+
+Answer: `{ reference, authorizationUrl, amountPesewas, purpose, reused }`.
+
+**Coming back.** The page polls `GET /api/bookings/:code?token=…&check=1`. With `check=1` the server queues `payments.verify` for the latest open payment (at most every 20 s a reference, `queueVerify()`): Paystack's verify, then `settleCharge()` on success, `failed` on a failed charge, nothing for `abandoned` or `pending` (the guest may still be paying). The notice (#37) does the same if it arrives first; whichever is second finds the payment already applied.
+
+**Tests.** `tests/unit/booking/payments.test.ts` (receipt email, return paths). `scripts/payment-check.mjs`: a wrong token is 404; the deposit is charged whatever the request says; an outside return address is ignored; a phone-only guest's receipt goes to the tagged contact address; a second tap and two taps at once reopen one checkout; the server's own check confirms the booking before any notice, and the late notice changes nothing; then the balance is charged as attempt 2; a run-out hold, a paid booking and a request waiting for a quote are refused.

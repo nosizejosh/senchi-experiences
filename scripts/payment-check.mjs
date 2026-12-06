@@ -15,7 +15,10 @@
  *   paid; a second payment for a paid booking goes back;
  * - Paystack disagreeing with our amount applies nothing;
  * - bad signatures are refused; other events and console tests are not
- *   booking payments; no customer details are stored.
+ *   booking payments; no customer details are stored;
+ * - guest checkout (#36) takes the amount from the booking, reopens the same
+ *   checkout on a second tap, checks with Paystack when the guest is back,
+ *   and refuses a hold that ran out or a booking with nothing to pay.
  *
  * Usage: node scripts/payment-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS
@@ -289,6 +292,51 @@ try {
   check(ev?.state === 'ignored', `ignored (${ev?.state} / ${ev?.note})`)
   r = await admin('GET', '/api/payments/events')
   check(r.status === 200 && r.json.some(e => e.state === 'processed') && r.json.some(e => e.state === 'ignored'), 'System → Payments lists the notices with how each was handled')
+
+  console.log('== guest checkout: the amount comes from the booking (#36)')
+  const g = person() // signed out: the token is the key
+  const c1 = await book(2, inDays(32))
+  r = await g('POST', `/api/bookings/${c1.code}/pay`, { token: 'x'.repeat(40) })
+  check(r.status === 404, `a wrong token: 404 (got ${r.status})`)
+  const before36 = inits.length
+  r = await g('POST', `/api/bookings/${c1.code}/pay`, { token: c1.token, amountPesewas: 100, returnTo: '//evil.example.com/x' })
+  const init = inits.at(-1)
+  check(r.status === 200 && r.json?.amountPesewas === c1.depositPesewas && r.json?.reference === `${c1.code}-1` && r.json?.purpose === 'deposit' && r.json?.reused === false, `the deposit, GH₵${(c1.depositPesewas / 100).toFixed(2)}, with reference ${c1.code}-1 (got ${r.status} ${r.json?.amountPesewas} ${r.json?.reference})`)
+  check(inits.length === before36 + 1 && init.amount === c1.depositPesewas && init.currency === 'GHS' && init.channels.join() === 'mobile_money,card', 'Paystack was asked for that amount in cedis, mobile money and card')
+  check(init.callback_url === `${H}/booking/${c1.code}?token=${encodeURIComponent(c1.token)}`, `an outside return address is ignored (back to ${init.callback_url})`)
+  check(init.email === 'ci+' + c1.code.toLowerCase() + '@example.com' || /\+snch-/.test(init.email), `a guest with only a phone gets the contact address tagged with the code (${init.email})`)
+  r = await g('POST', `/api/bookings/${c1.code}/pay`, { token: c1.token })
+  check(r.json?.reused === true && r.json?.reference === `${c1.code}-1` && inits.length === before36 + 1, 'a second tap reopens the same checkout')
+  const [t1, t2] = await Promise.all([g('POST', `/api/bookings/${c1.code}/pay`, { token: c1.token }), g('POST', `/api/bookings/${c1.code}/pay`, { token: c1.token })])
+  check(t1.json?.reference === `${c1.code}-1` && t2.json?.reference === `${c1.code}-1`, 'two taps at once: still one checkout')
+
+  console.log('== back from Paystack: the page asks the server to check (#36)')
+  charges.set(`${c1.code}-1`, { amount: c1.depositPesewas, status: 'success', id: nextId++ })
+  let st = null
+  for (let i = 0; i < 20 && st !== 'confirmed'; i++) {
+    r = await g('GET', `/api/bookings/${c1.code}?token=${encodeURIComponent(c1.token)}&check=1`)
+    st = r.json?.status
+    if (st !== 'confirmed') await sleep(1000)
+  }
+  check(st === 'confirmed' && r.json?.paidPesewas === c1.depositPesewas, `confirmed by the server's own check, before any notice (got ${st})`)
+  r = await g('POST', `/api/bookings/${c1.code}/pay`, { token: c1.token })
+  check(r.status === 200 && r.json?.amountPesewas === c1.balancePesewas && r.json?.purpose === 'balance' && r.json?.reference === `${c1.code}-2`, `then the balance, GH₵${(c1.balancePesewas / 100).toFixed(2)}, as ${c1.code}-2 (got ${r.json?.amountPesewas} ${r.json?.reference})`)
+  const late = await notify('charge.success', { id: charges.get(`${c1.code}-1`).id, reference: `${c1.code}-1`, amount: c1.depositPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${charges.get(`${c1.code}-1`).id}`)
+  ev = await handled(`charge.success:${charges.get(`${c1.code}-1`).id}`)
+  check(late.status === 200 && /already applied/.test(ev?.note ?? ''), `the notice arriving afterwards changes nothing (${ev?.note})`)
+
+  console.log('== nothing to pay, or too late (#36)')
+  const c2 = await book(1, inDays(33))
+  await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [c2.code])
+  r = await g('POST', `/api/bookings/${c2.code}/pay`, { token: c2.token })
+  check(r.status === 409 && /ran out/.test(r.text), `the hold ran out: 409 (got ${r.status})`)
+  r = await g('POST', `/api/bookings/${b1.code}/pay`, { token: b1.token })
+  check(r.status === 409 && /nothing to pay/i.test(r.text), `a paid booking: nothing to pay (got ${r.status})`)
+  const q = await admin('POST', '/api/bookings', { theme: 'team-day-out', date: inDays(40), guests: 25, idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.21.0.1')
+  codes.add(q.json?.code)
+  r = await g('POST', `/api/bookings/${q.json?.code}/pay`, { token: q.json?.token })
+  check(r.status === 409 && /quote/.test(r.text), `a request waiting for a quote can't be paid (got ${r.status})`)
 }
 catch (err) {
   console.error(err)
