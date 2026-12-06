@@ -59,3 +59,9 @@ G,G8,A group of 10 books straight away,2,sysadmin
 G,G9,Quote inside the balance window is due in full,3,sysadmin
 G,G10,An expired quote can't be paid,5,sysadmin
 G,G11,Audit trail of a quote,3,sysadmin
+H,H1,Last night's check is listed,2,sysadmin
+H,H2,Check a past day by hand,4,sysadmin
+H,H3,A payment whose notice never came is applied,15,sysadmin
+H,H4,A future day is refused,1,sysadmin
+H,H5,Signed out the checks are refused,1,sysadmin
+H,H6,No personal details in the checks,2,sysadmin
