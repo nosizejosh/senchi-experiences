@@ -405,3 +405,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** #86. The toast covered the bottom right of every back-office page, including System → Audit log paging. Its Opt out button did nothing, and it asked about cookies the site doesn't set.
 - **Replaces:** The starter's cookie-consent toast in `layers/shell/app/layouts/admin.vue`.
 - **When this changes:** before the site adds any analytics, advertising or other non-essential cookie or tracker, add a consent bar that blocks it until the visitor agrees. The bar must be small, must not cover content, and must have a working "No". Record it as a new decision. The privacy page is #63.
+
+## 2026-12-06 — D60: The Files page is for sys-admins until a host needs files
+- **Decision:** `/admin/<organisation>/files` is served only to sys-admins, refused (Page not found) to everyone else by the server and in in-app navigation, and stays out of the menu. It keeps its platform-wide list of uploads through the sys-admin list route. A tenant-scoped files API is built when partner documents or uploaded photos need storage (#267).
+- **Why:** #73. The page read `/api/admin/list/file`, which is sys-admin only since D27, so owners got an error page. No Phase 0 screen needs tenant files: product photos are links (#193) and partner agreements are signed outside the app. Building an organisation-scoped file store now would mean a migration, a storage choice and new routes for no current user.
+- **Replaces:** The starter's Files page, open to any signed-in member.

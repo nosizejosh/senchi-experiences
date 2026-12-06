@@ -12,7 +12,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
    A route with none of these must be public by design and say so in a comment (e.g. `GET /api/platform/signup`).
 2. **No generic data access to secrets.** `/api/admin/list/[table]` and `/api/admin/count/[table]/[column]` serve only `ADMIN_READABLE_TABLES` (`server/utils/adminTables.ts`) to sys-admins. Never add `account`, `session`, `jwks`, `verification` or webhook payloads.
-3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/admin/<slug>/system/**` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
+3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/admin/<slug>/system/**` and `/admin/<slug>/files` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
 4. **Organisation scope comes from membership, never from the request body.** The active organisation follows the URL (`1.org-context.ts`); APIs check membership of the organisation they touch.
 5. **Fail closed.** If an access check can't run (network, database), refuse; `auth.global.ts` aborts with 503 rather than rendering.
 6. **No debug or test endpoints in production.** (`/api/test-rls` was removed.) The Better-Auth API reference (`openAPI`) runs only when `NODE_ENV=development`, decided at run time.
@@ -42,7 +42,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 - **Second factor for admins:** #48.
 - **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
 - **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
-- **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.
+- **Files page:** sys-admins only (D60, #73): the server and in-app navigation refuse it to everyone else. A tenant-scoped files API is #267.
 - **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
 
 ## History
