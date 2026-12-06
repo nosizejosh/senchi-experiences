@@ -5,6 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { listTransactions, verifyTransaction } from '../../../payments/server/utils/paystack'
 import { compareDay } from '../../shared/utils/reconcile'
 import { settleCharge } from './settleCharge'
+import { raiseAttention } from './attention'
 
 export const RECONCILE_QUEUE = 'payments.reconcile'
 
@@ -52,6 +53,9 @@ export async function reconcileDay(day: string, ranBy: 'schedule' | 'admin' = 's
     await save({ status: r.findings.length ? 'problems' : 'ok', transactions: theirs.length, matched: r.matched, settled, other: r.other, problems: r.findings })
     if (r.findings.length) {
       await logAuditEvent({ category: 'payment', action: 'payment.reconciliation_problems', targetType: 'reconciliation', targetId: day, status: 'failure', details: JSON.stringify({ problems: r.findings.map(f => `${f.kind} ${f.reference}`) }) })
+      for (const f of r.findings) {
+        await raiseAttention({ kind: 'reconciliation_problem', key: `reconcile:${day}:${f.kind}:${f.reference}`, reference: f.reference, bookingCode: f.reference.replace(/(?:-P\d+)?-\d+$/, ''), amountPesewas: f.theirs?.amountPesewas ?? f.ours?.amountPesewas ?? null, detail: `${day}, ${f.kind}: ${f.note}.` })
+      }
     }
     return { day, status: r.findings.length ? 'problems' : 'ok', transactions: theirs.length, matched: r.matched, settled, other: r.other, problems: r.findings }
   }
@@ -61,6 +65,7 @@ export async function reconcileDay(day: string, ranBy: 'schedule' | 'admin' = 's
     const error = (e.data?.message ? `Paystack said: ${e.data.message}` : /fetch failed|no response|ECONNREFUSED|ETIMEDOUT/i.test(String(e.message)) ? 'Paystack couldn\'t be reached' : String(e.message)).slice(0, 300)
     await save({ status: 'failed', error })
     await logAuditEvent({ category: 'payment', action: 'payment.reconciliation_failed', targetType: 'reconciliation', targetId: day, status: 'failure', details: JSON.stringify({ error }) })
+    await raiseAttention({ kind: 'reconciliation_failed', key: `reconcile_failed:${day}`, detail: `${day}: ${error}` })
     return { day, status: 'failed', error, transactions: 0, matched: 0, settled: 0, other: 0, problems: [] }
   }
 }

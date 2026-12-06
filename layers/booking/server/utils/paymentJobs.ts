@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { verifyTransaction } from '../../../payments/server/utils/paystack'
 import { processPaymentEvent, settleCharge } from './settleCharge'
+import { raiseAttention } from './attention'
 
 /** One job per stored Paystack notice (#37) */
 export const PAYMENT_EVENT_QUEUE = 'payments.event'
@@ -32,7 +33,10 @@ export async function sweepPaymentEvents() {
   const db = getAdminDB()
   const failed = await db.update(paymentEvent).set({ state: 'failed', note: sql`coalesce(${paymentEvent.note}, 'gave up after retries')` })
     .where(and(eq(paymentEvent.state, 'received'), sql`${paymentEvent.attempts} > ${PAYMENT_EVENT_RETRIES}`)).returning({ id: paymentEvent.id, reference: paymentEvent.reference })
-  for (const f of failed) console.error(`[payments] Gave up on a Paystack notice for ${f.reference ?? 'no reference'}; see System → Payments`)
+  for (const f of failed) {
+    console.error(`[payments] Gave up on a Paystack notice for ${f.reference ?? 'no reference'}; see System → Payments`)
+    await raiseAttention({ kind: 'notice_failed', key: `notice_failed:${f.id}`, reference: f.reference, detail: 'A Paystack notice failed every retry for about an hour and was set aside. Card 5 shows the reason.' })
+  }
   const waiting = await db.select({ id: paymentEvent.id }).from(paymentEvent)
     .where(and(eq(paymentEvent.state, 'received'), lt(paymentEvent.receivedAt, sql`now() - interval '2 minutes'`))).limit(100)
   for (const w of waiting) await queuePaymentEvent(w.id)
