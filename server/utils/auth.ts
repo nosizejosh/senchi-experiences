@@ -71,11 +71,14 @@ export const createBetterAuth = () => betterAuth({
   // in-memory counters are correct.
   rateLimit: {
     storage: 'memory',
-    // The session check runs on every back-office page, from every person
-    // behind one office address: 300 per 10 s per address instead of 100
-    // (#126, D94). Sign-in keeps Better-Auth's 3 per 10 s.
+    // The session check and the organisation list run on every back-office
+    // page, from everyone behind one office address. Better-Auth's memory
+    // counter only resets after 10 quiet seconds, so any cap is reached by
+    // steady use: these two reads aren't limited at all (#126, D94). Sign-in,
+    // sign-up and password routes keep their limits.
     customRules: {
-      '/get-session': { window: 10, max: 300 }
+      '/get-session': false,
+      '/organization/list': false
     }
   },
   emailAndPassword: {

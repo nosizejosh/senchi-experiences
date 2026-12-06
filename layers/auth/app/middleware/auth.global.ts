@@ -53,12 +53,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { only, redirectUserTo, redirectGuestTo, publicPages } = defu(to.meta?.auth, redirectOptions)
 
   await fetchSession()
-  // No answer from the session check (#126, D94): try once more after a
-  // second, then say "try again" rather than treat the person as signed out
-  if (sessionError.value) {
-    await new Promise(r => setTimeout(r, 1000))
-    await fetchSession()
-  }
 
   const localePath = useLocalePath()
   
@@ -73,6 +67,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
       // Ignore errors
     }
     return null
+  }
+
+  // No answer from the session check (#126, D94): unknown, not signed out.
+  // On a page that needs sign-in, ask once more a second later, then say
+  // "try again" instead of sending the person to sign in. Fatal, so in-app
+  // navigation shows the page too
+  if (sessionError.value && !loggedIn.value && only !== 'guest' && !isPublicRoute(to.path, localePath, publicPages)) {
+    await new Promise(r => setTimeout(r, 1000))
+    await fetchSession()
+    if (sessionError.value && !loggedIn.value) {
+      return abortNavigation(createError({
+        fatal: true,
+        statusCode: sessionError.value === 'rate_limited' ? 429 : 503,
+        statusMessage: sessionError.value === 'rate_limited' ? 'Too many requests just now. Wait a few seconds and try again.' : 'Could not check your sign-in. Please try again.'
+      }))
+    }
   }
 
   // Handle guest-only pages (signin, signup, etc.)
@@ -93,13 +103,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Allow public routes without auth
     if (isPublicRoute(to.path, localePath, publicPages)) {
       return
-    }
-    // Unknown, not signed out: a busy moment (429) or the server not answering
-    if (sessionError.value) {
-      return abortNavigation(createError({
-        statusCode: sessionError.value === 'rate_limited' ? 429 : 503,
-        statusMessage: sessionError.value === 'rate_limited' ? 'Too many requests just now. Wait a few seconds and try again.' : 'Could not check your sign-in. Please try again.'
-      }))
     }
     // Redirect to signin with return URL
     return navigateTo(localePath(`${redirectGuestTo}?redirect=${to.fullPath}`))
