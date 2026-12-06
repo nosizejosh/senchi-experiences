@@ -48,3 +48,14 @@ F,F7,Yes before paying confirms on payment,5,sysadmin
 F,F8,Day paid in full goes to paid on yes,5,sysadmin
 F,F9,Audit trail of a declined booking,3,sysadmin
 F,F10,Instant per day hint on the product form,1,sysadmin
+G,G1,Team day-out books as a request,3,sysadmin
+G,G2,A quote of zero is refused,2,sysadmin
+G,G3,Send a quote with a 50% deposit,4,sysadmin
+G,G4,Update the quote,2,sysadmin
+G,G5,Valid-until date limits,3,sysadmin
+G,G6,Pay the deposit then the balance,8,sysadmin
+G,G7,A group above 10 asks for a quote,4,sysadmin
+G,G8,A group of 10 books straight away,2,sysadmin
+G,G9,Quote inside the balance window is due in full,3,sysadmin
+G,G10,An expired quote can't be paid,5,sysadmin
+G,G11,Audit trail of a quote,3,sysadmin

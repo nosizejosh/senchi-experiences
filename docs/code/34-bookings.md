@@ -111,3 +111,12 @@ Answer: `{ reference, authorizationUrl, amountPesewas, purpose, reused }`.
 - **Timeouts:** the `bookings.partner-timeouts` job runs every minute (`sweepPartnerTimeouts()`), only on `awaiting_partner` bookings.
 - **For the guest screens (#311):** the booking view now has `cancelReason`, `hostSlug` (staff tools only), and per line `asked`, `partnerDueAt` and `declineReason`.
 - **Tests:** `tests/unit/booking/partner.test.ts` (the window, the allotment); `scripts/partner-check.mjs` (asked and held, the deadline, yes, no with places back and a full refund, timeout, yes before payment, paid in full, the allotment, answering once, the two-step rule).
+
+## Quotes (#39, D81)
+
+- **Requested.** `startingStatus()` gives `requested` when the occasion books by quote, a stop has no price, or `guests > QUOTE_ABOVE_GUESTS` (10). No holds, no deadline.
+- **Quote** (`sendQuote()`, `layers/booking/server/utils/sendQuote.ts`; `POST /api/host/:slug/bookings/:code/quote`, host owners and admins or a sys-admin): `{ lines: [{ product, amountPesewas }], validUntil, note? }`. Every stop on the booking priced, and only those (400 with `data.missing` / `data.extra`); total above 0; `validUntil` from today to the trip's day. Under a lock on the booking: lines get their amounts and `quoted`; the booking gets the total, `splitPayment()`'s deposit, balance and due date from its policy snapshot, `quote_valid_until`, `quote_note`, `quoted_at/by`, and status `quoted`. Allowed on `requested` and `quoted` (409 otherwise). Audited `booking.quoted` / `booking.requoted`.
+- **Paying.** Checkout (#36) accepts `quoted` until `quote_valid_until` (409 "This quote ran out on …" after). The notice job treats `quoted` like `awaiting_payment` (no holds to take): quoted lines become `accepted`, the booking `confirmed`, then `paid`.
+- **Expiry.** The minute hold sweep moves `quoted` bookings past `quote_valid_until` to `expired` (audited).
+- **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
+- **Tests:** `scripts/quote-check.mjs`.
