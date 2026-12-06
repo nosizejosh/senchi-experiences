@@ -21,7 +21,8 @@ import { eq, and } from 'drizzle-orm'
 import { getAuthSession } from './auth'
 import { useDB } from './db'
 import { member } from '../database/schema'
-import { ac, statement, isRoleAtLeast, getHighestRole, type RoleName } from './permissions'
+import type { statement, RoleName } from './permissions'
+import { isRoleAtLeast, getHighestRole, owner, admin, member as memberRole, viewer } from './permissions'
 
 export type Resource = keyof typeof statement
 export type PermissionCheck = Partial<Record<Resource, string[]>>
@@ -327,8 +328,6 @@ export async function getUserRole(event: H3Event): Promise<{ role: string; orgId
  * This is a synchronous check based on our role definitions
  */
 function checkRoleHasPermission(role: RoleName, resource: Resource, action: string): boolean {
-  // Import the role definitions
-  const { owner, admin, member: memberRole, viewer } = require('./permissions')
   
   const roleMap: Record<RoleName, any> = {
     owner,

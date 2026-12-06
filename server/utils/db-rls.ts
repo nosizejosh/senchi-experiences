@@ -13,7 +13,7 @@
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { H3Event } from 'h3'
 import { sql } from 'drizzle-orm'
-import * as schema from '../database/schema'
+import type * as schema from '../database/schema'
 import { getAuthSession } from './auth'
 import { useDB } from './db'
 

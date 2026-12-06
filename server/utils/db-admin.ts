@@ -19,7 +19,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import * as schema from '../database/schema'
 import { getPgPool } from './drivers'
-import { runtimeConfig, isNodeServer } from './runtimeConfig'
+import { isNodeServer } from './runtimeConfig'
 
 /**
  * Creates an admin database connection that bypasses RLS.

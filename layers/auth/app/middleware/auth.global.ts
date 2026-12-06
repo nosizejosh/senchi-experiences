@@ -107,7 +107,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Fails closed (D27): if membership can't be checked, don't render the page.
   const tenantSlug = to.params.tenant_slug as string | undefined
   if (tenantSlug) {
-    let orgs: Array<{ id: string, slug: string }> | null = null
+    let orgs: Array<{ id: string, slug: string }> | null
     try {
       const res = await organization.list()
       orgs = (res.data as any) ?? null

@@ -46,7 +46,7 @@ const saving = ref(false)
 async function onSubmit(event: FormSubmitEvent<OrgSchema>) {
   saving.value = true
   try {
-    const response = await $fetch('/api/org/update', {
+    await $fetch('/api/org/update', {
       method: 'PATCH',
       body: event.data
     })

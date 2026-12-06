@@ -7,6 +7,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ```bash
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
+npm run lint         # ESLint (errors fail CI; don't add warnings, #262)
 npm run test:run     # unit tests (485 tests across 44 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
@@ -18,7 +19,7 @@ npm run db:migrate   # apply drizzle migrations
 2. If the code needs to differ from a decision or doc, add a dated entry to `docs/decisions.md` in the same pull request (decision, why, what it replaces). Never change course silently.
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
 4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop`; releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges on GitHub. This session cannot merge, tag, publish releases or change repository settings (GitHub refuses them); those are Josh's clicks or GitHub Actions. Releases: open `release/X.Y.Z` → `master` with the version bump and a `docs/releases.md` section; `release.yml` tags, publishes and back-merges (D29).
-5. CI runs four checks on every pull request: build and unit tests, the docs guard, the migration guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
+5. CI runs four checks on every pull request: lint, build and unit tests, the docs guard, the migration guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart). When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
 6. Migrations apply to Supabase automatically when `develop` changes (`migrate.yml`, D29); never ask Josh to run them. Migrations must keep the old code working (add, don't rename); the migration guard fails drops, renames, retypes and truncates. After `db:generate`, run all migrations on an empty database before opening the pull request.
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
 8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.

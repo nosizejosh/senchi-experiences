@@ -79,7 +79,9 @@ onMounted(async () => {
   try {
     reduce.value = matchMedia('(prefers-reduced-motion: reduce)').matches
   }
-  catch {}
+  catch {
+    // no matchMedia: keep the motion on
+  }
 })
 watch(state, (s) => { if (ready.value) store.saveDeck(slug.value, s) }, { deep: true })
 
