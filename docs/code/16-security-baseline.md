@@ -20,7 +20,8 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 8. **Account existence is not disclosed** while sign-up is closed: `/api/org/check-email` answers 404.
 9. **Security headers** on every response (`server/middleware/0.security-headers.ts`): HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP. CSP is #51.
 10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
-11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
+11. **Two-step sign-in before money moves (D61).** Routes that move money use `requireMoneyAdmin()` (`layers/payments/server/utils/requireSysAdmin.ts`): a sys-admin with an authenticator app turned on. The secret and backup codes live encrypted in `two_factor` (RLS on, no policy, not in `ADMIN_READABLE_TABLES`). `scripts/two-factor-check.mjs` checks it in the smoke test.
+12. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
 
 ## Cookies (D59)
 
@@ -39,7 +40,6 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
 ## Known gaps (GitHub Issues)
 
-- **Second factor for admins:** #48.
 - **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
 - **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
 - **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.

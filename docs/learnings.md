@@ -45,7 +45,8 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Every redeploy signed everyone out | With `secondaryStorage` set, sessions are kept only there, and the cache is in-memory without Redis | `session.storeSessionInDatabase: true` (D22) | Smoke test: still signed in after a restart |
 | Sign-in 500 once sessions were stored: missing `session.impersonatedBy` | The admin plugin's column was never needed while sessions lived only in memory | Migration 0008 (D22) | Smoke test |
 | System → Users and Roles pages: 403 | The admin plugin trusts only role `admin`; ours is `sys-admin` (D17). Listing `sys-admin` in `adminRoles` alone crashes: the role must also be defined in `roles` | `admin({ ac: defaultAc, roles: { 'sys-admin': adminAc, admin: adminAc, user: userAc }, adminRoles: ['sys-admin', 'admin'] })` (D22) | Smoke test: admin API 200 |
-| Rule of thumb | Setting `secondaryStorage` changes where Better-Auth keeps sessions *and* rate limits | When touching auth options, check `node_modules/better-auth/dist/db/internal-adapter.mjs` and the rate-limiter for what reads `secondaryStorage` | — |
+| Every correct two-step code was refused: "Invalid two factor cookie". Password reset links most likely failed the same way (#269, found building #48) | With `secondaryStorage` set, Better-Auth keeps one-time values only there and uses them up with `getAndDelete()`; our cache client has none | `verification.storeInDatabase: true` (D61) | `scripts/two-factor-check.mjs` in the smoke test (codes, backup codes, trusted device) |
+| Rule of thumb | Setting `secondaryStorage` changes where Better-Auth keeps sessions, rate limits *and* one-time values | When touching auth options, check `node_modules/better-auth/dist/db/internal-adapter.mjs` and the rate-limiter for what reads `secondaryStorage` | — |
 
 ## Payments
 

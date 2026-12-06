@@ -7,7 +7,7 @@ Run this on the Railway deployment (`https://senchi-experiences-production.up.ra
 **Before you start**
 - Railway variable `NUXT_PAYSTACK_SECRET_KEY` is your **test** secret key (`sk_test_…`). With a test key, no real money moves.
 - `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty until Paystack shows one; the legacy signature is used meanwhile (PR #6).
-- You are signed in as the sys-admin.
+- You are signed in as the sys-admin, with **two-step sign-in turned on** (Settings → Security; D61). Without it, checkout, refunds and payouts are refused.
 
 ---
 
