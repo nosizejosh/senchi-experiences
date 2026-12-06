@@ -7,7 +7,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 | Step | Who | How |
 | --- | --- | --- |
 | Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
-| Checks | GitHub Actions | Build and unit tests, docs guard, migration guard, smoke test |
+| Checks | GitHub Actions | Build and unit tests, docs guard, migration guard, smoke test (ready pull requests only, D68) |
 | Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
 | Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches migrations or the schema |
 | Deploy to staging | Railway | Deploys `develop` once all checks pass ("Wait for CI") |
@@ -50,6 +50,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 - **Merge with "Create a merge commit". Never squash or rebase-merge.** The micro commits are the history, and merge commits mark where each feature landed.
 - **The description** says "Closes #n" (D26) and lists what changed and how it was verified. A migration needs no manual step: it applies when the pull request merges (D29). It must only add; the migration guard fails anything that drops, renames, retypes or truncates unless Josh adds the label `destructive-migration-approved`.
 - **CI must be green:** build and unit tests, docs guard, migration guard, smoke test.
+- **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. The smoke test (about 10 minutes) runs only on ready pull requests that change more than `docs/` and Markdown, and on releases to `master`, not again on the merge into `develop`. A newer push cancels the run it replaces. Josh merges only once the smoke test on the ready pull request has passed.
 
 ## Releasing
 
