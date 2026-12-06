@@ -53,8 +53,9 @@ function person() {
   async function call(method, path, body, retry = true) {
     const headers = { origin: H }
     if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
-    if (body !== undefined) headers['content-type'] = 'application/json'
-    const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+    const form = body instanceof FormData
+    if (body !== undefined && !form) headers['content-type'] = 'application/json'
+    const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body), redirect: 'manual' })
     if (res.status === 429 && retry) {
       await sleep(11_000)
       return call(method, path, body, false)
@@ -179,10 +180,69 @@ try {
   const plan = r.json?.find(p => p.name === planName)
   check(plan?.tests === 2, `retired tests aren't counted (got ${plan?.tests})`)
 
+  console.log('== rounds and reports (#280)')
+  r = await admin.call('PATCH', `/api/admin/lab/testers/${testerId}`, { status: 'active' })
+  const planId = plan.id
+  const due = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
+  const roundId = (await db.query(`INSERT INTO test_round (id, name, kind, due_on, status) VALUES (gen_random_uuid(), $1, 'full', $2, 'open') RETURNING id`, [`Smoke round ${suffix}`, due])).rows[0].id
+  const assignmentId = (await db.query(`INSERT INTO test_assignment (id, round_id, tester_id, plan_id, section, cell) VALUES (gen_random_uuid(), $1, $2, $3, 'A', 'tecno-chrome-slow') RETURNING id`, [roundId, testerId, planId])).rows[0].id
+  r = await me.call('GET', '/api/lab/rounds')
+  const mine = r.json?.find(x => x.id === roundId)
+  check(r.status === 200 && mine?.assignments?.[0]?.cases?.length === 2, `the tester sees the round with section A's 2 tests (got ${r.status} ${JSON.stringify(mine?.assignments?.[0]?.cases?.map(c => c.number))})`)
+  const caseA1 = mine?.assignments[0].cases.find(c => c.number === 'A1')?.id
+  r = await plain.call('GET', '/api/lab/rounds')
+  check(r.status === 404, `a non-tester gets no rounds (got ${r.status})`)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const shot = (bytes, type) => { const f = new FormData(); f.append('file', new Blob([bytes], { type }), 'shot.png'); return f }
+  r = await me.call('POST', '/api/lab/evidence', shot(png, 'image/png'))
+  check(r.status === 201 && !!r.json?.id, `a screenshot uploads (got ${r.status} ${r.text.slice(0, 100)})`)
+  const shotId = r.json?.id
+  r = await me.call('POST', '/api/lab/evidence', shot(Buffer.from('<svg/>'), 'image/svg+xml'))
+  check(r.status === 415, `an SVG is refused (got ${r.status})`)
+  r = await me.call('POST', '/api/lab/evidence', shot(Buffer.alloc(800 * 1024, 1), 'image/png'))
+  check(r.status === 413, `800 KB is refused (got ${r.status})`)
+  r = await me.call('GET', `/api/lab/evidence/${shotId}`)
+  check(r.status === 200, `the tester sees their screenshot (got ${r.status})`)
+  r = await plain.call('GET', `/api/lab/evidence/${shotId}`)
+  check(r.status === 404, `someone else gets 404 for it (got ${r.status})`)
+  r = await anon.call('GET', `/api/lab/evidence/${shotId}`)
+  check(r.status === 401, `signed out gets 401 for it (got ${r.status})`)
+  r = await admin.call('GET', `/api/lab/evidence/${shotId}`)
+  check(r.status === 200, `a sys-admin sees it (got ${r.status})`)
+  const report = { assignmentId, caseId: caseA1, result: 'fail', deviceKind: 'tecno-infinix', deviceModel: 'Spark 20', os: 'Android 13', browser: 'chrome', network: 'patchy', downMbps: 1.4, town: 'Kasoa', build: '0.1.0 abcdef1', steps: '1. Opened the planner 2. Tapped keep 3. Nothing happened', minutes: 7, evidence: [shotId] }
+  r = await me.call('POST', '/api/lab/reports', { ...report, network: 'wifi' })
+  check(r.status === 400 && /This assignment is for/.test(r.text), `the wrong network is refused (got ${r.status})`)
+  r = await me.call('POST', '/api/lab/reports', { ...report, steps: '' })
+  check(r.status === 400, `a fail needs steps (got ${r.status})`)
+  r = await plain.call('POST', '/api/lab/reports', report)
+  check(r.status === 404, `a non-tester can't report (got ${r.status})`)
+  r = await me.call('POST', '/api/lab/reports', report)
+  check(r.status === 201 && !!r.json?.id, `a fail with a screenshot is sent (got ${r.status} ${r.text.slice(0, 120)})`)
+  const reportId = r.json?.id
+  const attached = (await db.query('SELECT report_id FROM test_evidence WHERE id = $1', [shotId])).rows[0]?.report_id
+  check(attached === reportId, 'the screenshot is attached to the report')
+  r = await me.call('POST', '/api/lab/reports', { ...report, minutes: 9, evidence: [] })
+  check(r.status === 200, `changing a pending report keeps one report (got ${r.status})`)
+  const left = (await db.query('SELECT count(*)::int AS n FROM test_evidence WHERE id = $1', [shotId])).rows[0].n
+  check(left === 0, 'a screenshot dropped from the report is deleted')
+  r = await me.call('GET', `/api/lab/reports/${reportId}`)
+  check(r.status === 200 && r.json?.minutes === 9 && r.json?.reviewStatus === 'pending', `the tester reads their report (got ${r.status})`)
+  r = await plain.call('GET', `/api/lab/reports/${reportId}`)
+  check(r.status === 404, `someone else can't (got ${r.status})`)
+  r = await me.call('GET', '/lab/report/' + assignmentId + '/' + caseA1)
+  check(r.status === 200, `the report page opens (got ${r.status})`)
+  r = await me.call('GET', '/api/lab/pay')
+  check(r.status === 200 && r.json?.pay === null, `pay is empty before any review (got ${r.status})`)
+  await db.query(`UPDATE test_round SET status = 'closed' WHERE id = $1`, [roundId])
+  r = await me.call('POST', '/api/lab/reports', report)
+  check(r.status === 409, `a closed round takes no reports (got ${r.status})`)
+  await db.query(`UPDATE test_round SET status = 'open' WHERE id = $1`, [roundId])
+
   console.log('== nothing personal in the audit log')
   const leaked = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE details LIKE '%241234567%' OR details LIKE '%@example.com%'`)).rows[0].n
   check(leaked === 0, `no MoMo numbers or emails in audit details (found ${leaked})`)
 } finally {
+  await db.query('DELETE FROM test_round WHERE name = $1', [`Smoke round ${suffix}`]).catch(() => {})
   await db.query('DELETE FROM test_plan WHERE name = $1', [planName]).catch(() => {})
   for (const email of [newEmail, testerEmail, plainEmail]) {
     await db.query('DELETE FROM session WHERE user_id IN (SELECT id FROM "user" WHERE email = $1)', [email]).catch(() => {})
