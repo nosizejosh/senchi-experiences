@@ -45,3 +45,28 @@ G,G6,The planner's note lists own terms,3,guest
 G,G7,The Book sheet lists own terms and the seller,2,sysadmin
 G,G8,Switching own terms off,3,sysadmin
 G,G9,The booking page names the seller,1,sysadmin
+H,H1,Privacy and Terms in the footer,1,guest
+H,H2,The terms page and its sections,3,guest
+H,H3,The seller as booking agent,1,guest
+H,H4,The terms match what the site does,5,guest
+H,H5,The privacy notice,3,guest
+H,H6,Links between privacy and terms,1,guest
+I,I1,The pass and Next up on a held booking,3,sysadmin
+I,I2,Next up after paying the deposit,4,sysadmin
+I,I3,The four tabs and the keyboard,3,sysadmin
+I,I4,The day tab: times and where to meet,2,sysadmin
+I,I5,The Pay tab: payments listed,2,sysadmin
+I,I6,The Group tab before and after booking,2,sysadmin
+I,I7,The Help tab: WhatsApp and terms,2,sysadmin
+I,I8,A request and a quote,4,sysadmin
+I,I9,Paid in full: Next up says where to meet,4,sysadmin
+I,I10,The laptop layout,2,sysadmin
+I,I11,Let go and plan again,18,sysadmin
+J,J1,Book with no signal books nothing,4,sysadmin
+J,J2,Try again books once,3,sysadmin
+J,J3,The trip hub with no signal,3,sysadmin
+J,J4,The trip card with no signal,3,guest
+J,J5,Pay with no signal,2,sysadmin
+J,J6,The trip hub on slow 3G,5,sysadmin
+J,J7,A tab tapped before the page is ready,3,sysadmin
+J,J8,The Book sheet on slow 3G,4,sysadmin
