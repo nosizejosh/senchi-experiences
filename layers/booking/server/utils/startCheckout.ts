@@ -1,0 +1,74 @@
+import { and, desc, eq, sql } from 'drizzle-orm'
+import { booking, bookingPayer, payment } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { initializeCheckout } from '../../../payments/server/utils/paystack'
+import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { BookingError } from './submitBooking'
+
+/** A checkout link stays good for reuse this long, so a second tap opens the same one */
+export const CHECKOUT_REUSE_MINUTES = 30
+
+/**
+ * Guest checkout (#36, TRD Payments step 1): the amount is worked out from
+ * the booking (`nextCharge()`), never taken from the request. Under a lock
+ * on the booking: a booking awaiting payment must still be inside its hold;
+ * a confirmed one pays its balance. A second tap within 30 minutes reuses the
+ * open checkout instead of starting another, so a guest can't be charged
+ * twice by tapping twice. Each new attempt is a `payment` row with its own
+ * reference (`<code>-<attempt>`, or `-P<n>-` for other payers, D69) made
+ * before Paystack is asked.
+ */
+export async function startCheckout(code: string, opts: { payer: number, callbackUrl: string }) {
+  const db = getAdminDB()
+  const config = useRuntimeConfig()
+  const secretKey = String(config.paystackSecretKey || '')
+  if (!secretKey) throw new BookingError(503, 'Paystack is not configured')
+
+  return db.transaction(async (tx) => {
+    const [found] = await tx.select({ id: booking.id }).from(booking).where(eq(booking.code, code)).limit(1)
+    if (!found) throw new BookingError(404, 'Booking not found')
+    await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
+    const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
+    const dbNow = new Date(now).getTime()
+
+    if (b!.status === 'awaiting_payment') {
+      if (!b!.holdExpiresAt || b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'Your places were let go because the time to pay ran out. Book again to hold them.')
+    }
+    else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') {
+      throw new BookingError(409, b!.status === 'requested' ? 'This booking waits for a quote before it can be paid.' : 'There is nothing to pay on this booking.')
+    }
+
+    const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, opts.payer))).limit(1)
+    if (!payer) throw new BookingError(404, 'Payer not found')
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
+    const charge = nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+    if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
+
+    const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl
+      && p.amountPesewas === charge.amountPesewas && p.purpose === charge.purpose
+      && dbNow - p.createdAt.getTime() < CHECKOUT_REUSE_MINUTES * 60_000)
+    if (open) return { reference: open.reference, authorizationUrl: open.authorizationUrl!, amountPesewas: open.amountPesewas, purpose: open.purpose, reused: true }
+
+    const attempt = nextAttempt(payer.id, payments)
+    const reference = paymentReference(b!.code, payer.number, attempt)
+    const [row] = await tx.insert(payment).values({
+      organizationId: b!.organizationId,
+      bookingId: b!.id,
+      payerId: payer.id,
+      purpose: charge.purpose,
+      attempt,
+      reference,
+      amountPesewas: charge.amountPesewas
+    }).returning({ id: payment.id })
+
+    // Inside the lock, so two taps at once can't open two checkouts. If Paystack refuses, nothing is kept
+    const email = receiptEmail(payer.isOrganiser ? b!.contactEmail : payer.email, String(config.public.appContactEmail || process.env.NUXT_APP_CONTACT_EMAIL || ''), b!.code)
+    if (!email) throw new BookingError(503, 'Checkout needs NUXT_APP_CONTACT_EMAIL for guests who gave no email')
+    const res = await initializeCheckout({ amountPesewas: charge.amountPesewas, email, reference, bookingCode: b!.code, callbackUrl: opts.callbackUrl }, secretKey)
+    await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
+    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose }) })
+    return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }
+  })
+}

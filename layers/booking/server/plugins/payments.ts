@@ -1,5 +1,5 @@
 import type { PgBoss } from 'pg-boss'
-import { PAYMENT_EVENT_QUEUE, PAYMENT_EVENT_SWEEP, sweepPaymentEvents } from '../utils/paymentJobs'
+import { PAYMENT_EVENT_QUEUE, PAYMENT_EVENT_SWEEP, PAYMENT_VERIFY_QUEUE, sweepPaymentEvents, verifyPayment } from '../utils/paymentJobs'
 import { processPaymentEvent } from '../utils/settleCharge'
 
 /**
@@ -11,12 +11,15 @@ import { processPaymentEvent } from '../utils/settleCharge'
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
     try {
-      for (const q of [PAYMENT_EVENT_QUEUE, PAYMENT_EVENT_SWEEP]) if (!(await boss.getQueue(q))) await boss.createQueue(q)
+      for (const q of [PAYMENT_EVENT_QUEUE, PAYMENT_EVENT_SWEEP, PAYMENT_VERIFY_QUEUE]) if (!(await boss.getQueue(q))) await boss.createQueue(q)
       await boss.work<{ id: string }>(PAYMENT_EVENT_QUEUE, async (jobs) => {
         for (const job of jobs) {
           const note = await processPaymentEvent(job.data.id)
           console.log(`[payments] notice ${job.data.id}: ${note}`)
         }
+      })
+      await boss.work<{ reference: string }>(PAYMENT_VERIFY_QUEUE, async (jobs) => {
+        for (const job of jobs) console.log(`[payments] checked ${job.data.reference}: ${await verifyPayment(job.data.reference)}`)
       })
       await boss.work(PAYMENT_EVENT_SWEEP, async () => {
         const c = await sweepPaymentEvents()
