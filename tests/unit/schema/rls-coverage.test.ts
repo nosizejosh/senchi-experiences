@@ -75,7 +75,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['booking', 'booking_line', 'hold'])('booking table %s has RLS on and only a read policy for members (#35)', (name) => {
+  it.each(['booking', 'booking_line', 'hold', 'booking_payer', 'payment', 'payment_refund'])('booking table %s has RLS on and only a read policy for members (#35, #104)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(true)

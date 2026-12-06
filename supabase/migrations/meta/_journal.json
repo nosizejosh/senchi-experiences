@@ -169,6 +169,13 @@
       "when": 1796553414670,
       "tag": "0023_bookings_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796554303068,
+      "tag": "0024_booking_payers_payments",
+      "breakpoints": true
     }
   ]
 }
