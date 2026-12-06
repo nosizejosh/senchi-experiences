@@ -98,6 +98,8 @@ export const booking = pgTable('booking', {
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   /** Why it ended early: partner_declined | partner_timeout (#38, D80); guest (asked to cancel, their terms apply) | full_refund (a partner or the weather stopped the day) (#323, D84) */
   cancelReason: text('cancel_reason'),
+  /** When it was cancelled (#323, D84): money paid before this follows the cancellation's refund, money after it goes back in full */
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   /** Quote path (#39, D81): the last day the quote can be paid, the guest-facing note, and who sent it */
   quoteValidUntil: date('quote_valid_until'),
   quoteNote: text('quote_note'),

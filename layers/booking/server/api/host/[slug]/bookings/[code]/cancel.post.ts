@@ -1,8 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { user as userTable } from '~~/server/database/schema'
+import { booking, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isBookingCode } from '../../../../../../shared/utils/holds'
 import { cancelBooking } from '../../../../../utils/cancelBooking'
@@ -17,7 +16,7 @@ const body = z.object({
 
 /**
  * POST /api/host/:slug/bookings/:code/cancel — the host's owners and
- * admins, or a sys-admin with two-step sign-in (D61) (#323, D84). Cancels
+ * admins, or a sys-admin, each with two-step sign-in (D61) (#323, D84). Cancels
  * the booking, gives its places back and refunds what the preview showed,
  * per payment. The booking must belong to the host in the address (404
  * otherwise); 409 when it has already ended or the refund changed.
@@ -28,10 +27,12 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!isBookingCode(code)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Say why (guest or full_refund) and the refund you were shown.' })
-  if (isSystemAdmin(access.user.role)) {
-    const [row] = await getAdminDB().select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, access.user.id)).limit(1)
-    if (!row?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required', message: 'Turn on two-step sign-in in Settings → Security before a cancellation refunds a guest' })
-  }
+  // Another host's booking is 404 before anything else is said about it
+  const [b] = await getAdminDB().select({ id: booking.id }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id))).limit(1)
+  if (!b) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
+  // It refunds: everyone who cancels needs two-step sign-in, as on every money route (D61, D84)
+  const [row] = await getAdminDB().select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, access.user.id)).limit(1)
+  if (!row?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required', message: 'Turn on two-step sign-in in Settings → Security before a cancellation refunds a guest' })
   try {
     const r = await cancelBooking(code, { ...parsed.data, userId: access.user.id, organizationId: access.org.id })
     return { ...r, perPayment: r.perPayment.map(({ reference, amountPesewas }) => ({ reference, amountPesewas })) }

@@ -6,6 +6,7 @@
  *
  * - a stop with its own terms has them copied onto its line at submit; the
  *   booking view shows them; editing the product later changes nothing;
+ * - signed out, a member, and anyone without two-step sign-in are refused;
  * - the preview says what cancelling keeps and refunds, line by line by
  *   each line's terms, newest payment first; a cancel that names another
  *   refund changes nothing (409); a sys-admin needs two-step sign-in;
@@ -43,10 +44,12 @@ const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const OWN = `test-cancel-own-${suffix}`
 const PLAIN = `test-cancel-plain-${suffix}`
+const ASK = `test-cancel-ask-${suffix}`
 const codes = new Set()
 const eventKeys = []
 const productIds = []
 let twoFactorUser = null
+const userIds = []
 let ip = 0
 // The partner keeps half from 3 days before and everything after: guests get half back, then nothing
 const PARTNER_TERMS = [{ minDaysBefore: 3, partnerKeepsPercent: 50 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }]
@@ -73,7 +76,6 @@ async function payNow(b) {
 const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
 const preview = (b, why = 'guest') => admin('GET', `/api/host/senchi/bookings/${b.code}/cancel?why=${why}`)
 const cancel = (b, why, expectRefundPesewas) => admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why, expectRefundPesewas })
-const pct = (tiers, days) => [...tiers].sort((a, b) => b.minDaysBefore - a.minDaysBefore).find(t => days >= t.minDaysBefore)?.refundPercent ?? 0
 const slotUse = async (productId, date) => (await db.query(`SELECT booked, held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, date])).rows[0]
 async function processRefunds(code) {
   const rows = (await db.query(`SELECT r.paystack_refund_id, r.amount_pesewas, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending'`, [code])).rows
@@ -87,11 +89,11 @@ async function processRefunds(code) {
 try {
   const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
   if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
-  for (const [slug, terms] of [[OWN, PARTNER_TERMS], [PLAIN, null]]) {
+  for (const [slug, terms, mode] of [[OWN, PARTNER_TERMS, 'instant'], [PLAIN, null, 'instant'], [ASK, null, 'on_request']]) {
     const id = (await db.query(`
       INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, partner_cancellation, status, rate_in_writing, terms_on_file, tested_on)
-      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', 25000, 'instant', $4, 'published', true, true, current_date) RETURNING id`,
-    [host, slug, terms ? 'Cancel check own terms' : 'Cancel check plain', terms ? JSON.stringify(terms) : null])).rows[0].id
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', 25000, $5, $4, 'published', true, true, current_date) RETURNING id`,
+    [host, slug, `Cancel check ${slug.split('-')[2]}`, terms ? JSON.stringify(terms) : null, mode])).rows[0].id
     productIds.push(id)
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
       VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [host, id])
@@ -117,16 +119,44 @@ try {
   await payNow(b1)
   v = await view(b1)
   check(v.status === 'paid' && v.payments.filter(p => p.status === 'success').length === 2, `deposit and balance paid: paid (${v.status}, ${v.payments.length} payments)`)
-  const policyTiers = v.policy?.refundTiers ?? []
-  const keptOwn = Math.ceil(own.amountPesewas * (100 - pct(OWN_TIERS, 10)) / 100)
-  const keptPlain = Math.ceil(plain.amountPesewas * (100 - pct(policyTiers, 10)) / 100)
-  const expectRefund = Math.max(0, v.paidPesewas - keptOwn - keptPlain)
+  // Each stop is 2 × 250.00 = 500.00. At 10 days the studio-like stop keeps half by its own terms (3+ days: half back),
+  // and the plain one half by the occasion's (7 to 13 days: half back): 250.00 + 250.00 kept, 500.00 back
+  const keptOwn = 25_000
+  const keptPlain = 25_000
+  const expectRefund = 50_000
+  check(own.amountPesewas === 50_000 && plain.amountPesewas === 50_000 && v.paidPesewas === 100_000, `two stops of 500.00, 1000.00 paid (${own.amountPesewas}, ${plain.amountPesewas}, ${v.paidPesewas})`)
   r = await preview(b1)
   check(r.status === 200 && r.json.daysBefore === 10 && r.json.termsApply === true, `10 days before, terms apply (got ${r.status} ${r.json?.daysBefore})`)
   check(r.json?.keptPesewas === keptOwn + keptPlain && r.json?.refundPesewas === expectRefund, `kept ${r.json?.keptPesewas} = ${keptOwn} (own terms) + ${keptPlain} (policy); refund ${r.json?.refundPesewas} = ${expectRefund}`)
   const balanceRef = v.payments.findLast(p => p.status === 'success').reference
   check(r.json?.perPayment?.[0]?.reference === balanceRef && r.json.perPayment.reduce((n, p) => n + p.amountPesewas, 0) === expectRefund, `taken from the balance first (${JSON.stringify(r.json?.perPayment)})`)
   check(!JSON.stringify(r.json).includes('024') && !JSON.stringify(r.json).includes('Cancel check guest'), 'the preview carries no contact details')
+
+  console.log('== who may cancel: signed out 401, a member 403, an owner without two-step sign-in 403')
+  const anon = person(H)
+  r = await anon('GET', `/api/host/senchi/bookings/${b1.code}/cancel`)
+  check(r.status === 401, `preview signed out → 401 (got ${r.status})`)
+  r = await anon('POST', `/api/host/senchi/bookings/${b1.code}/cancel`, { why: 'guest', expectRefundPesewas: expectRefund })
+  check(r.status === 401, `cancel signed out → 401 (got ${r.status})`)
+  const staff = {}
+  for (const role of ['member', 'owner']) {
+    const email = `cancel-${role}-${suffix}@example.com`
+    const password = `Cc-${suffix}-Passw0rd!`
+    r = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Cancel check ${role}`, role: 'user' })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const id = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])).rows[0].id
+    userIds.push(id)
+    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), host, id, role])
+    staff[role] = { id, call: person(H) }
+    r = await staff[role].call('POST', '/api/auth/sign-in/email', { email, password }, `10.62.0.${role === 'member' ? 1 : 2}`)
+    if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
+  }
+  r = await staff.member.call('GET', `/api/host/senchi/bookings/${b1.code}/cancel`)
+  check(r.status === 200 && r.json?.refundPesewas === expectRefund, `a member may preview (got ${r.status})`)
+  r = await staff.member.call('POST', `/api/host/senchi/bookings/${b1.code}/cancel`, { why: 'guest', expectRefundPesewas: expectRefund })
+  check(r.status === 403, `a member can't cancel → 403 (got ${r.status})`)
+  r = await staff.owner.call('POST', `/api/host/senchi/bookings/${b1.code}/cancel`, { why: 'guest', expectRefundPesewas: expectRefund })
+  check(r.status === 403 && /Two-step/.test(r.text), `a host owner without two-step sign-in can't cancel: it refunds (got ${r.status})`)
 
   console.log('== cancelling: checks first, then places back and each share refunded')
   r = await cancel(b1, 'guest', expectRefund)
@@ -161,6 +191,14 @@ try {
   v = await view(b2)
   check(r.status === 200 && v.status === 'refunded' && v.cancelReason === 'full_refund', `refunded (${v.status} ${v.cancelReason})`)
 
+  console.log('== paid and waiting for a partner: the confirmed stop keeps its share, the asked one keeps nothing')
+  const b4 = await book([PLAIN, ASK], { date: inDays(10), guests: 1 })
+  await payNow(b4)
+  v = await view(b4)
+  r = await preview(b4)
+  // Deposit 30% of 500.00 = 150.00 paid. The plain stop (250.00) keeps half at 10 days = 125.00; the asked one (250.00) keeps nothing
+  check(v.status === 'awaiting_partner' && v.paidPesewas === 15_000 && r.json?.termsApply === true && r.json?.keptPesewas === 12_500 && r.json?.refundPesewas === 2_500, `awaiting_partner: keeps 125.00, refunds 25.00 (${v.status}, paid ${v.paidPesewas}, kept ${r.json?.keptPesewas}, refund ${r.json?.refundPesewas})`)
+
   console.log('== an unpaid booking is cancelled with nothing to refund')
   const b3 = await book([PLAIN], { date: inDays(12) })
   const heldBefore = await slotUse(productIds[1], inDays(12))
@@ -184,6 +222,11 @@ finally {
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
+  for (const id of userIds) {
+    await db.query(`DELETE FROM member WHERE user_id = $1`, [id])
+    await db.query(`DELETE FROM session WHERE user_id = $1`, [id]).catch(() => {})
+    await db.query(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {}) // audit rows may keep a reference
+  }
   for (const id of productIds) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
     await db.query(`DELETE FROM product WHERE id = $1`, [id])

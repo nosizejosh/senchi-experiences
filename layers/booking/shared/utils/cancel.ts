@@ -10,8 +10,14 @@ export type CancelWhy = 'guest' | 'full_refund'
 /** Statuses a booking can still be cancelled from */
 export const CANCELLABLE = new Set(['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'])
 
-/** Terms apply once the booking is confirmed; before that no partner has committed, so everything goes back */
-const TERMS_APPLY = new Set(['confirmed', 'balance_due', 'paid'])
+/**
+ * Terms apply once the money is in: a confirmed booking, or one paid and
+ * waiting for a partner. Before that nothing was taken. A stop whose partner
+ * hasn't said yes (still `requested`) keeps nothing: no partner has committed
+ * to it.
+ */
+const TERMS_APPLY = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid'])
+const UNCOMMITTED = new Set(['requested', 'to_price', 'declined', 'cancelled'])
 
 export interface CancelLine { amountPesewas: number | null, status: string, refundTiers: RefundTier[] | null }
 export interface CancelPayment { id: string, reference: string, paidAt: Date | string | null, refundable: number }
@@ -27,6 +33,11 @@ export interface CancelPlan {
   perPayment: Array<{ id: string, reference: string, amountPesewas: number }>
 }
 
+/** The booking runs on its partners' own terms and a stop has none on file: staff must set them before a guest cancellation */
+export class CancelTermsMissing extends Error {
+  constructor() { super('This booking runs on each partner\'s own terms, and a stop has none on file. Add them to the product, or cancel with a full refund.') }
+}
+
 /** Today's date in Ghana (GMT, no daylight saving) */
 export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
 
@@ -34,19 +45,25 @@ export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
  * What cancelling refunds and from which payments. A guest's cancellation
  * on a confirmed booking keeps, line by line, what each line's own terms
  * (or the booking's policy) keep, and refunds what was paid above that
- * (`cancellationRefund()`, D75). Before confirmation, or for a full refund,
- * everything still refundable goes back. Lines already declined or
- * cancelled keep nothing.
+ * (`cancellationRefund()`, D75). Before anything was paid, or for a full
+ * refund, everything still refundable goes back. Stops a partner hasn't
+ * confirmed, and ones already declined or cancelled, keep nothing.
  */
-export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, lines: CancelLine[], payments: CancelPayment[] }): CancelPlan {
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[] }): CancelPlan {
   const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
   const days = daysBetween(o.tripDate, o.today)
   const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
+  const standing = o.lines.filter(l => !UNCOMMITTED.has(l.status))
+  // A policy that runs on each partner's own terms has no scale of its own: a stop without its own terms can't be priced (D84)
+  if (termsApply && !o.policy?.length && o.usesPartnerTerms && standing.some(l => l.amountPesewas && !l.refundTiers?.length)) {
+    throw new CancelTermsMissing()
+  }
   const { keptPesewas, refundPesewas } = termsApply
     ? cancellationRefund({
         daysBefore: days,
         paidPesewas: paid,
-        lines: o.lines.filter(l => l.status !== 'declined' && l.status !== 'cancelled').map(l => ({ amountPesewas: l.amountPesewas, terms: l.refundTiers })),
+        lines: standing.map(l => ({ amountPesewas: l.amountPesewas, terms: l.refundTiers })),
+        // No snapshot at all: the launch terms, the default every occasion is sold under (D9)
         policy: o.policy?.length ? o.policy : LAUNCH_TERMS
       })
     : { keptPesewas: 0, refundPesewas: paid }
