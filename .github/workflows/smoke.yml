@@ -442,6 +442,12 @@ jobs:
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
           grep -q 'data-mode="backoffice"' /tmp/body  # design system back office mode (#139)
           check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || nogrep -q 'Island cruise' /tmp/body
+          echo "== Files page: sys-admins only, owners included in the refusal (#73, D60)"
+          check -b /tmp/cj $H/admin/82brands/files; [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = 'plain@example.com'"
+          check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
+          check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
