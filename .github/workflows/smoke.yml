@@ -292,6 +292,8 @@ jobs:
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating" ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day" ]
           check "$H/plan/anniversary-or-birthday?own=celebrating"; [ "$code" = 200 ]; grep -q 'Build your own' /tmp/body; grep -q 'A celebration' /tmp/body; grep -q 'Add by kind' /tmp/body; grep -q '/plan/anniversary-or-birthday/ideas?own=celebrating' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
+          echo "== make it yours ends every row of occasions on the home page (#111)"
+          check $H/; for m in work events escaping celebrating; do grep -q "/plan?mood=$m" /tmp/body; done; grep -q 'Make it yours' /tmp/body
           check $H/plan/honeymoon; [ "$code" = 200 ]; grep -q "I can't plan this one yet\|I can&#39;t plan this one yet" /tmp/body
           check $H/plan/no-such-occasion; [ "$code" = 404 ]
           echo "== the 404 page is ours, and Tell me opens in place on occasion pages (#181, #183)"
