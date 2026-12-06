@@ -74,3 +74,9 @@ Every night at 02:13 the site lists the day before's Paystack transactions and c
 - **missed_notice**: applied by the check; worth knowing because it means a notice went missing.
 
 Pick a day and tap **Check this day now** to run it again (it replaces that day's result). **failed** means Paystack couldn't be reached; the reason is shown. The check never refunds or moves money.
+
+## 8. Needs attention
+
+Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
+
+Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. WhatsApp alerts come with the WhatsApp messages (#43).
