@@ -149,7 +149,9 @@ export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'adm
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
-            asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested'
+            asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
+            // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
+            refundTiers: p?.ownTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 

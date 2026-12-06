@@ -211,6 +211,13 @@
       "when": 1796563077677,
       "tag": "0029_money_attention",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796567939833,
+      "tag": "0030_own_terms_on_lines",
+      "breakpoints": true
     }
   ]
 }
