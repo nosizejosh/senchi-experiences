@@ -11,6 +11,7 @@ Each Senchi test plan is a Claude Doc ("Senchi test plan: <area>") that Josh rea
 | File | Plan |
 | --- | --- |
 | `test-lab.csv` | [Senchi test plan: Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB) |
+| `guest-booking.csv` | [Senchi test plan: guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d) |
 | `booking-payment.csv` | [Senchi test plan: booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU) |
 
 The planner and two-step sign-in plans get their files when their first round is assigned (#282).
