@@ -143,18 +143,6 @@ try {
       [bid, org, code, id()]
     )
   }
-  // Payers, payments and refunds (#104)
-  for (const [bid, org, code] of [[bookingA, A, 'RLSA-AAAAAA'], [bookingB, B, 'RLSB-BBBBBB']]) {
-    const payer = id()
-    const pay = id()
-    await client.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser) VALUES ($1, $2, $3, 1, true)`, [payer, org, bid])
-    await client.query(
-      `INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id)
-       VALUES ($1, $2, $3, $4, 'full', 1, $5, 1000, 'success', 1)`,
-      [pay, org, bid, payer, `${code}-1`]
-    )
-    await client.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason) VALUES ($1, $2, $3, $4, 100, 'admin')`, [id(), org, bid, pay])
-  }
   for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
     const lineId = id()
     await client.query(
@@ -194,10 +182,7 @@ try {
     // The partner sees the line it supplies, never the booking (guest contact) or its holds
     ['booking', 1, 1, 0, 0],
     ['booking_line', 2, 1, 1, 0],
-    ['hold', 2, 1, 0, 0],
-    ['booking_payer', 1, 1, 0, 0],
-    ['payment', 1, 1, 0, 0],
-    ['payment_refund', 1, 1, 0, 0]
+    ['hold', 2, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

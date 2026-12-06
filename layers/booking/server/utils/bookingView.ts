@@ -1,6 +1,5 @@
 import { asc, eq } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
-import { bookingMoney, paymentNet } from '../../shared/utils/payments'
+import { booking, bookingLine } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 /**
@@ -12,12 +11,7 @@ export async function bookingView(id: string) {
   const db = getAdminDB()
   const [b] = await db.select().from(booking).where(eq(booking.id, id)).limit(1)
   if (!b) return null
-  const [lines, payments, refunds] = await Promise.all([
-    db.select().from(bookingLine).where(eq(bookingLine.bookingId, id)).orderBy(asc(bookingLine.sortOrder)),
-    db.select().from(payment).where(eq(payment.bookingId, id)).orderBy(asc(payment.createdAt)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, id))
-  ])
-  const money = bookingMoney(payments, refunds)
+  const lines = await db.select().from(bookingLine).where(eq(bookingLine.bookingId, id)).orderBy(asc(bookingLine.sortOrder))
   return {
     code: b.code,
     status: b.status,
@@ -45,17 +39,6 @@ export async function bookingView(id: string) {
       amountPesewas: l.amountPesewas,
       bookingMode: l.bookingMode,
       status: l.status
-    })),
-    /** Paid, refunded and kept, summed over the booking's payments (#104) */
-    ...money,
-    /** Each charge attempt with its own reference; no payer contact */
-    payments: payments.map(p => ({
-      reference: p.reference,
-      purpose: p.purpose,
-      amountPesewas: p.amountPesewas,
-      status: p.status,
-      paidAt: p.paidAt,
-      refundedPesewas: paymentNet(p, refunds).refunded
     })),
     createdAt: b.createdAt
   }

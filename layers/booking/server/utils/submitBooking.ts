@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/server/database/schema'
+import { booking, bookingLine, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -124,8 +124,6 @@ export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'adm
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
-        // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
-        await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true })
 
         const lines = await tx.insert(bookingLine).values(quote.lines.map((l, i) => {
           const p = plan.products.get(l.product)
