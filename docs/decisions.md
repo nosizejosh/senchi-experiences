@@ -488,3 +488,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D9 says guest terms are never more generous than what the partner's terms let us recover; refunding exactly what the partner doesn't keep holds that line by line, and keeping per line lets one stop with short terms sit in a day under the 14 and 7 days. Copying the terms onto the booking and applying them in refunds is the booking server's (#323).
 - **Replaces:** Nothing; makes D62 exact.
 
+
+## 2026-12-06 — D76: Referral codes stay in Phase 1
+- **Decision:** Josh, 6 Dec: Phase 0 has no referral codes. They stay with gift vouchers and affiliate codes in #62 (Phase 1), as the PRD's phasing already says. Phase 0 growth is the launch code and source and campaign on every booking (#275, items 1 and 2).
+- **Why:** Growth asked for referral codes in Phase 0 (#275, from the Department Inbox, 28 Nov). Keeping Phase 0 to one discount keeps the margin Finance modelled and the work before 28 Feb smaller.
+- **Replaces:** Nothing; answers #275's open question.
