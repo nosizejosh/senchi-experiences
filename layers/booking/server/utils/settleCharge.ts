@@ -6,7 +6,9 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney } from '../../shared/utils/payments'
 import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
+import { partnerDeadline } from '../../shared/utils/partner'
 import { refundPayment, type RefundReason } from './refundPayment'
+import { raiseAttention } from './attention'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -53,6 +55,7 @@ async function processOnce(eventId: string): Promise<string> {
       if (verified.amount !== e.amountPesewas || verified.currency !== e.currency) {
         note = 'the notice disagrees with Paystack; not applied'
         await logAuditEvent({ category: 'payment', action: 'payment.notice_mismatch', targetType: 'payment', targetId: e.reference, status: 'failure', details: JSON.stringify({ notice: e.amountPesewas, verified: verified.amount }) })
+        await raiseAttention({ kind: 'notice_mismatch', key: `notice_mismatch:${e.id}`, reference: e.reference, amountPesewas: verified.amount, detail: `Paystack's notice said ${e.amountPesewas} pesewas ${e.currency}; Paystack's own record says ${verified.amount} ${verified.currency}. Nothing was changed.` })
       }
       else {
         const r = await settleCharge(e.reference, verified)
@@ -110,7 +113,7 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
     const money = bookingMoney(payments, refunds)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
-    const takingPlaces = b.status === 'awaiting_payment' || b.status === 'expired'
+    const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
     const placesTaken = takingPlaces ? await takePlaces(tx, b.id) : true
     const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
 
@@ -123,14 +126,20 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       return { note: `refunding: ${outcome.reason}`, code: b.code }
     }
     if (takingPlaces) {
-      await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'held'`)
+      await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
     }
     if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
+    // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window
+    if (outcome.status === 'awaiting_partner') {
+      await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date()) })
+        .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    }
     return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
   })
 
   if ('audit' in result && result.audit) {
     await logAuditEvent({ category: 'payment', action: result.audit.action, targetType: 'booking', targetId: result.audit.code, status: 'failure', details: JSON.stringify({ reference, verified: verified.amount }) })
+    await raiseAttention({ kind: 'payment_mismatch', key: `mismatch:${reference}`, bookingCode: result.audit.code, reference, amountPesewas: verified.amount, detail: `Paystack took ${verified.amount} pesewas ${verified.currency}, which isn't what this payment was for. The payment is marked mismatch and the booking wasn't changed.` })
   }
   if ('steps' in result && result.steps) {
     let from = result.from
@@ -166,6 +175,8 @@ async function refundIfOwed(paymentId: string): Promise<{ reason: RefundReason }
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
   await refundPayment(pay.id, { reason })
   await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
+  const why = reason === 'late_payment' ? 'It was paid after its 15 minutes ran out and its places had gone' : reason === 'overpaid' ? 'It was a second payment for a booking already paid' : 'It arrived for a booking that had ended'
+  await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: `${why}, so it was refunded in full (${reason}).` })
   return { reason }
 }
 
@@ -227,6 +238,7 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
     return { code: b!.code, from: b!.status, to: next }
   })
   await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId, amountPesewas: r.amountPesewas }) })
+  if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${paystackRefundId}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${paystackRefundId} failed. The guest hasn't got this money back yet.` })
   if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
   return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
 }

@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, organization, payment, paymentRefund } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
@@ -12,6 +12,7 @@ export async function bookingView(id: string) {
   const db = getAdminDB()
   const [b] = await db.select().from(booking).where(eq(booking.id, id)).limit(1)
   if (!b) return null
+  const [host] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, b.organizationId)).limit(1)
   const [lines, payments, refunds] = await Promise.all([
     db.select().from(bookingLine).where(eq(bookingLine.bookingId, id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, id)).orderBy(asc(payment.createdAt)),
@@ -21,6 +22,13 @@ export async function bookingView(id: string) {
   return {
     code: b.code,
     status: b.status,
+    /** Why it ended early, when it did: partner_declined | partner_timeout (#38) */
+    cancelReason: b.cancelReason,
+    /** The host's address in the back office (/api/host/<slug>/…), for staff tools; not shown to guests */
+    hostSlug: host?.slug ?? null,
+    /** Quote path (#39): the last day this quote can be paid, and the host's note to the guest */
+    quoteValidUntil: b.quoteValidUntil,
+    quoteNote: b.quoteNote,
     theme: b.themeSlug,
     date: b.onDate,
     nights: b.nights,
@@ -44,7 +52,13 @@ export async function bookingView(id: string) {
       unitPricePesewas: l.unitPricePesewas,
       amountPesewas: l.amountPesewas,
       bookingMode: l.bookingMode,
-      status: l.status
+      status: l.status,
+      /** The partner is asked to confirm this stop (#38) */
+      asked: l.asked,
+      /** When the partner must answer by; then the booking is refunded in full (D80) */
+      partnerDueAt: l.partnerDueAt,
+      /** partner | timeout, on a declined stop */
+      declineReason: l.declineReason
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,

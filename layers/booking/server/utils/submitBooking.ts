@@ -8,6 +8,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
+import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
 
@@ -147,9 +148,10 @@ export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'adm
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
-            status: lineStatus(l, stop?.bookingMode ?? 'on_request')
+            status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
+            asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested'
           }
-        })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder })
+        })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
         if (needs.length) {
           const locked = await lockSlots(tx, plan, needs, productIds)
@@ -170,6 +172,16 @@ export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'adm
           // The departure each line got
           for (const h of fit.holds) {
             if (h.startTime) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
+          }
+          // Past the partner's daily instant allotment, the line is asked instead (D8, D80). Counted under the slot locks above
+          for (const need of needs) {
+            const line = lines.find(l => l.sortOrder === need.line)
+            const p = plan.products.get(need.product)
+            if (!line || line.status !== 'held' || !p) continue
+            const sold = p.dailyInstantAllotment > 0 && p.priceBasis !== 'night' ? await soldInstant(tx, p.id, need.dates[0]!, b.id) : 0
+            if (!staysInstant({ allotment: p.dailyInstantAllotment, soldInstantToday: sold, quantity: need.quantity, priceBasis: p.priceBasis })) {
+              await tx.update(bookingLine).set({ status: 'requested', asked: true }).where(eq(bookingLine.id, line.id))
+            }
           }
         }
         return b.id
@@ -198,6 +210,18 @@ async function findByKey(key: string) {
 function replay(row: { id: string, requestHash: string }, hash: string): SubmitResult {
   if (row.requestHash !== hash) throw new BookingError(409, 'That booking was already sent with different details. Start a new booking to change it.')
   return { bookingId: row.id, created: false, priceChanged: false }
+}
+
+/** Places already sold without asking for a product on a date: live holds and booked places on lines nobody asked (D8) */
+async function soldInstant(tx: Tx, productId: string, onDate: string, exceptBooking: string): Promise<number> {
+  const [{ n }] = (await tx.execute(sql`
+    select coalesce(sum(h.quantity), 0)::int as n
+    from hold h join booking_line l on l.id = h.booking_line_id
+    where l.product_id = ${productId}::uuid and l.on_date = ${onDate}::date and l.asked = false
+      and h.booking_id <> ${exceptBooking}::uuid
+      and ((h.status = 'active' and h.expires_at > now()) or h.status = 'converted')
+  `)).rows as Array<{ n: number }>
+  return Number(n)
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]

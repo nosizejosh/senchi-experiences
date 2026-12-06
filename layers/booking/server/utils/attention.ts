@@ -1,0 +1,87 @@
+import { eq } from 'drizzle-orm'
+import { moneyAttention } from '~~/server/database/schema'
+import type { ATTENTION_KINDS } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { resendInstance } from '~~/server/utils/drivers'
+import { usePgBoss } from '~~/server/plugins/pgboss'
+import { attentionMessage } from '../../shared/utils/attention'
+
+export const ATTENTION_QUEUE = 'money.attention'
+export type AttentionKind = typeof ATTENTION_KINDS[number]
+
+export interface Attention {
+  kind: AttentionKind
+  /** Unique per thing, so raising it again does nothing */
+  key: string
+  bookingCode?: string | null
+  reference?: string | null
+  amountPesewas?: number | null
+  /** One sentence, no personal data */
+  detail: string
+}
+
+/**
+ * Raises money that needs Josh (#313, D83): stores it once (by `key`) and
+ * queues the message to him. Never throws: the money step that raised it
+ * has already happened, and a missed alert must not undo or retry it.
+ */
+export async function raiseAttention(a: Attention): Promise<void> {
+  try {
+    const [row] = await getAdminDB().insert(moneyAttention).values({
+      kind: a.kind,
+      dedupeKey: a.key,
+      bookingCode: a.bookingCode ?? null,
+      reference: a.reference ?? null,
+      amountPesewas: a.amountPesewas ?? null,
+      detail: a.detail.slice(0, 500)
+    }).onConflictDoNothing({ target: moneyAttention.dedupeKey }).returning({ id: moneyAttention.id })
+    if (!row) return
+    try {
+      const boss = await usePgBoss()
+      await boss.send(ATTENTION_QUEUE, { id: row.id }, { retryLimit: 5, retryDelay: 60, retryBackoff: true })
+    }
+    catch {
+      await notifyAttention(row.id).catch(() => {})
+    }
+  }
+  catch (err) {
+    console.error(`[attention] Could not raise ${a.kind} (${a.key}): ${(err as Error).message}`)
+  }
+}
+
+/** Who is told: NUXT_ATTENTION_EMAILS, or the super admins */
+export function attentionRecipients(): string[] {
+  const list = process.env.NUXT_ATTENTION_EMAILS || process.env.NUXT_SUPER_ADMIN_EMAILS || ''
+  return list.split(',').map(s => s.trim()).filter(s => /^[^@\s]+@[^@\s]+$/.test(s))
+}
+
+/**
+ * Sends one raised item to Josh by email (WhatsApp's needs_attention
+ * template joins with #43). Without email configured it records why and
+ * stops; a refused send throws so the job tries again.
+ */
+export async function notifyAttention(id: string): Promise<string> {
+  const db = getAdminDB()
+  const [a] = await db.select().from(moneyAttention).where(eq(moneyAttention.id, id)).limit(1)
+  if (!a || a.notifiedAt) return 'nothing to send'
+  const to = attentionRecipients()
+  const config = useRuntimeConfig()
+  const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
+  const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
+  if (!to.length || !from) {
+    await db.update(moneyAttention).set({ notifiedVia: 'none', notifiedAt: new Date(), notifyError: 'No address to send from or to' }).where(eq(moneyAttention.id, id))
+    return 'not sent: no address'
+  }
+  const msg = attentionMessage(a, `${base}/admin/82brands/system/payments`)
+  const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text })
+  if (res.error) {
+    if ((res.error as { name?: string }).name === 'missing_api_key') {
+      await db.update(moneyAttention).set({ notifiedVia: 'none', notifiedAt: new Date(), notifyError: res.error.message }).where(eq(moneyAttention.id, id))
+      return 'not sent: email is not configured'
+    }
+    await db.update(moneyAttention).set({ notifyError: String(res.error.message).slice(0, 300) }).where(eq(moneyAttention.id, id))
+    throw new Error(`Email refused: ${res.error.message}`)
+  }
+  await db.update(moneyAttention).set({ notifiedVia: 'email', notifiedAt: new Date(), notifyError: null }).where(eq(moneyAttention.id, id))
+  return 'emailed'
+}
