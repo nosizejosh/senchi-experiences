@@ -42,6 +42,8 @@ export interface PlannedProduct {
   maxGuests: number | null
   bookingMode: string
   hasSchedule: boolean
+  /** Places a day sellable without asking the partner; 0 = no daily limit (D8, D80) */
+  dailyInstantAllotment: number
 }
 
 export interface PolicySnapshot {
@@ -112,7 +114,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         minGuests: product.minGuests,
         maxGuests: product.maxGuests,
         minNights: product.minNights,
-        bookingMode: product.bookingMode
+        bookingMode: product.bookingMode,
+        dailyInstantAllotment: product.dailyInstantAllotment
       }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
   // The public pages show the oldest published product with a slug; quote the same one
@@ -173,7 +176,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       guestPricePesewas: p.guestPricePesewas,
       maxGuests: p.maxGuests,
       bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
-      hasSchedule: rules.some(r => r.productId === p.id)
+      hasSchedule: rules.some(r => r.productId === p.id),
+      dailyInstantAllotment: p.dailyInstantAllotment
     })
   }
 
