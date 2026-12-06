@@ -1,3 +1,9 @@
+---
+title: "Catalogue: partners, products, prices and publishing"
+order: 9
+audience: [host]
+---
+
 # 9 Catalogue: partners, products, prices and publishing
 
 **Who:** owners and admins of a host organisation (Senchi Retreat). Members can view.

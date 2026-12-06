@@ -1,0 +1,61 @@
+import type { H3Event } from 'h3'
+import { and, eq, or } from 'drizzle-orm'
+import { member, organization, tester } from '~~/server/database/schema'
+import { requireAuth } from '~~/server/utils/auth'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
+
+let cache: { pages: ManualPage[], featureMap: string } | null = null
+
+/** Every manual page, rendered once per server start (the files are part of the build) */
+export async function loadManual() {
+  if (cache && !import.meta.dev) return cache
+  const store = useStorage('assets:manual')
+  const files = (await store.getKeys()).filter(k => k.endsWith('.md')).sort()
+  const pages: ManualPage[] = []
+  for (const file of files) {
+    const md = String(await store.getItem(file) ?? '')
+    pages.push(renderManualPage(file, md, files))
+  }
+  pages.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
+  const featureMap = String(await useStorage('assets:docsmap').getItem('feature-map.md') ?? '')
+  cache = { pages, featureMap }
+  return cache
+}
+
+/**
+ * Who is reading (D92): signed out is 401; a sys-admin reads everything; a
+ * tester (any status) reads tester pages; a member of a host or partner
+ * organisation reads host or partner pages. Fails closed when the check
+ * can't run (D27).
+ */
+export async function manualReaders(event: H3Event): Promise<Set<Audience>> {
+  const user = await requireAuth(event)
+  if (isSystemAdmin((user as { role?: string }).role)) return new Set(['sys-admin'])
+  const readers = new Set<Audience>()
+  try {
+    const db = getAdminDB()
+    const [t] = await db.select({ id: tester.id }).from(tester).where(eq(tester.userId, user.id)).limit(1)
+    if (t) readers.add('tester')
+    const orgs = await db.select({ isHost: organization.isHost, isPartner: organization.isPartner })
+      .from(member).innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(and(eq(member.userId, user.id), or(eq(organization.isHost, true), eq(organization.isPartner, true))))
+    for (const o of orgs) {
+      if (o.isHost) readers.add('host')
+      if (o.isPartner) readers.add('partner')
+    }
+  }
+  catch {
+    throw createError({ statusCode: 503, statusMessage: 'Could not check your access. Please try again.' })
+  }
+  return readers
+}
+
+/** The pages this reader may open, in order */
+export async function readableManual(event: H3Event) {
+  const readers = await manualReaders(event)
+  const { pages, featureMap } = await loadManual()
+  const readable = pages.filter(p => canRead(p, readers))
+  return { readers, pages: readable, slugs: new Set(readable.map(p => p.slug)), featureMap }
+}

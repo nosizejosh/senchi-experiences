@@ -30,6 +30,13 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 11. [The guest app: installing, updates, offline and rolling back](manual/10-guest-app.md)
 12. [Payment terms: deposits, balances and how to change them](manual/11-payment-terms.md)
 13. [Test Lab: paid testers and test plans](manual/12-test-lab.md)
+14. [Running a test round](manual/13-lab-rounds.md) (testers)
+15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
+16. [Your pay](manual/15-lab-pay.md) (testers)
+17. [Using Help](manual/16-help.md)
+
+The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
+
 11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
@@ -55,5 +62,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [33 Test Lab: paid remote testers, plans, access and personal data](code/33-test-lab.md)
 - [34 Bookings: submit, holds, idempotency, the guest's link](code/34-bookings.md)
 - [35 One-way doors: what can't be undone, its hard block, its check, and Josh's review](code/35-one-way-doors.md)
+- [36 In-app manual: Help from docs/manual, audiences, the ? button](code/36-in-app-manual.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

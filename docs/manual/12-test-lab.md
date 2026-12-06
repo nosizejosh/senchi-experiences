@@ -1,3 +1,9 @@
+---
+title: "Test Lab: paid testers and test plans"
+order: 12
+audience: [sys-admin]
+---
+
 # Test Lab: paid testers and test plans
 
 Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish.
@@ -25,6 +31,8 @@ Testers never use real guest data or real money: test accounts and Paystack test
 Sys-admins can't be testers: they review the reports.
 
 ## What a tester sees
+
+Testers read this in their own pages in Help: [Running a test round](13-lab-rounds.md), [Reporting a test](14-lab-reporting.md) and [Your pay](15-lab-pay.md).
 
 Signing in takes them to **/lab**. First it asks them to turn on two-step sign-in. Then three tabs:
 

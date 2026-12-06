@@ -30,6 +30,9 @@ const links = computed<NavigationMenuItem[][]>(() => [group.value.pages.map(p =>
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
+        <template #right>
+          <HelpButton />
+        </template>
       </UDashboardNavbar>
 
       <UDashboardToolbar>

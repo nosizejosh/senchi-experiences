@@ -69,6 +69,7 @@ const isMobile = breakpoints.smaller('lg')
           :content="false"
           size="xs"
         />
+        <HelpButton />
       </template>
     </UDashboardNavbar>
     <InboxList v-model="selectedMail" :mails="filteredMails" />

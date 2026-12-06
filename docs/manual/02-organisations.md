@@ -1,3 +1,9 @@
+---
+title: "Organisations: hosts, partners, join history, becoming a host"
+order: 2
+audience: [host, partner]
+---
+
 # Organisations: hosts, partners, join history, becoming a host
 
 ## Join history (D25)
