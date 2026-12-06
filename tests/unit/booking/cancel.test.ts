@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { ghanaToday, planCancel, splitRefund } from '../../../layers/booking/shared/utils/cancel'
+import { LAUNCH_TERMS, ownTerms } from '../../../layers/catalogue/shared/utils/cancellation'
+
+const pay = (id: string, refundable: number, paidAt: string) => ({ id, reference: `SNCH-ABCDEF-${id}`, paidAt, refundable })
+// A lunch whose partner keeps 50% at 3+ days and everything under 3: the guest gets half back, then nothing
+const lunchTerms = ownTerms([{ minDaysBefore: 3, partnerKeepsPercent: 50 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }])
+const day = [
+  { amountPesewas: 80_000, status: 'held', refundTiers: null },
+  { amountPesewas: 20_000, status: 'accepted', refundTiers: lunchTerms }
+]
+const base = { why: 'guest' as const, status: 'paid', tripDate: '2027-03-20', policy: LAUNCH_TERMS, lines: day }
+
+describe('cancelling at the guest\'s request (#323, D84)', () => {
+  it('refunds everything at 14 days or more, except a stop whose own terms keep half', () => {
+    const p = planCancel({ ...base, today: '2027-03-01', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(p.daysBefore).toBe(19)
+    expect(p.termsApply).toBe(true)
+    expect(p.keptPesewas).toBe(10_000)
+    expect(p.refundPesewas).toBe(90_000)
+    expect(p.perPayment).toEqual([{ id: '1', reference: 'SNCH-ABCDEF-1', amountPesewas: 90_000 }])
+  })
+
+  it('keeps half the day and all the lunch at 7 to 13 days', () => {
+    const p = planCancel({ ...base, today: '2027-03-10', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(p.daysBefore).toBe(10)
+    expect(p.keptPesewas).toBe(40_000 + 10_000)
+    expect(p.refundPesewas).toBe(50_000)
+  })
+
+  it('within 7 days keeps the day; a stop with longer own terms still gives its share back', () => {
+    const p = planCancel({ ...base, today: '2027-03-15', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(p.refundPesewas).toBe(10_000)
+    const q = planCancel({ ...base, today: '2027-03-18', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(q.refundPesewas).toBe(0)
+    expect(q.perPayment).toEqual([])
+  })
+
+  it('takes the refund from the newest payment first, so only one is refunded in part', () => {
+    const p = planCancel({ ...base, today: '2027-03-10', payments: [pay('dep', 50_000, '2027-02-01T10:00:00Z'), pay('bal', 50_000, '2027-03-06T10:00:00Z')] })
+    expect(p.perPayment.map(x => [x.id, x.amountPesewas])).toEqual([['bal', 50_000]])
+    const q = planCancel({ ...base, today: '2027-03-01', payments: [pay('dep', 50_000, '2027-02-01T10:00:00Z'), pay('bal', 50_000, '2027-02-20T10:00:00Z')] })
+    expect(q.perPayment.map(x => [x.id, x.amountPesewas])).toEqual([['bal', 50_000], ['dep', 40_000]])
+  })
+
+  it('refunds nothing from a deposit smaller than what is kept, and asks for nothing more', () => {
+    const p = planCancel({ ...base, today: '2027-03-10', payments: [pay('dep', 30_000, '2027-02-01T10:00:00Z')] })
+    expect(p.keptPesewas).toBe(30_000)
+    expect(p.refundPesewas).toBe(0)
+  })
+
+  it('counts what was already refunded: only what a payment still has can go back', () => {
+    const p = planCancel({ ...base, today: '2027-03-01', payments: [pay('1', 60_000, '2027-02-01T10:00:00Z')] })
+    expect(p.refundPesewas).toBe(50_000)
+  })
+
+  it('leaves declined and cancelled stops out of what is kept', () => {
+    const lines = [day[0]!, { ...day[1]!, status: 'cancelled' }]
+    const p = planCancel({ ...base, lines, today: '2027-03-01', payments: [pay('1', 80_000, '2027-02-01T10:00:00Z')] })
+    expect(p.keptPesewas).toBe(0)
+    expect(p.refundPesewas).toBe(80_000)
+  })
+
+  it('uses the launch terms when the booking has no policy snapshot', () => {
+    const p = planCancel({ ...base, policy: null, today: '2027-03-10', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+    expect(p.refundPesewas).toBe(50_000)
+  })
+
+  it('refunds everything before the booking is confirmed: no partner has committed yet', () => {
+    for (const status of ['awaiting_partner', 'awaiting_payment', 'quoted', 'requested']) {
+      const p = planCancel({ ...base, status, today: '2027-03-18', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] })
+      expect(p.termsApply).toBe(false)
+      expect(p.refundPesewas).toBe(100_000)
+    }
+  })
+
+  it('refunds everything for a full refund (a partner or the weather stopped the day)', () => {
+    const p = planCancel({ ...base, why: 'full_refund', today: '2027-03-19', payments: [pay('dep', 50_000, '2027-02-01T10:00:00Z'), pay('bal', 50_000, '2027-03-06T10:00:00Z')] })
+    expect(p.termsApply).toBe(false)
+    expect(p.keptPesewas).toBe(0)
+    expect(p.refundPesewas).toBe(100_000)
+    expect(p.perPayment).toHaveLength(2)
+  })
+
+  it('refunds nothing on or after the trip day under the terms', () => {
+    expect(planCancel({ ...base, today: '2027-03-21', payments: [pay('1', 100_000, '2027-02-01T10:00:00Z')] }).refundPesewas).toBe(0)
+  })
+})
+
+describe('splitting a refund over payments', () => {
+  it('never takes more than a payment still has', () => {
+    expect(splitRefund(70_000, [pay('a', 30_000, '2027-01-01T00:00:00Z'), pay('b', 30_000, '2027-01-02T00:00:00Z')]).map(x => x.amountPesewas)).toEqual([30_000, 30_000])
+  })
+  it('skips payments with nothing left', () => {
+    expect(splitRefund(10_000, [pay('a', 0, '2027-01-03T00:00:00Z'), pay('b', 30_000, '2027-01-02T00:00:00Z')]).map(x => x.id)).toEqual(['b'])
+  })
+  it('gives the date in Ghana', () => {
+    expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
+  })
+})

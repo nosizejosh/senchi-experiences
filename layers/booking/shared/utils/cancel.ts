@@ -1,0 +1,68 @@
+/**
+ * Cancelling a booking at the guest's request (#323, D84). Pure, so the
+ * preview staff see and the cancellation itself use the same sums.
+ */
+import { cancellationRefund, daysBefore as daysBetween, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
+
+/** guest: they asked, their terms apply. full_refund: a partner or the weather stopped the day (PRD: a full refund) */
+export type CancelWhy = 'guest' | 'full_refund'
+
+/** Statuses a booking can still be cancelled from */
+export const CANCELLABLE = new Set(['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'])
+
+/** Terms apply once the booking is confirmed; before that no partner has committed, so everything goes back */
+const TERMS_APPLY = new Set(['confirmed', 'balance_due', 'paid'])
+
+export interface CancelLine { amountPesewas: number | null, status: string, refundTiers: RefundTier[] | null }
+export interface CancelPayment { id: string, reference: string, paidAt: Date | string | null, refundable: number }
+
+export interface CancelPlan {
+  /** Whole days from today to the trip's first day */
+  daysBefore: number
+  /** Whether the cancellation terms were applied (false: everything paid goes back) */
+  termsApply: boolean
+  keptPesewas: number
+  refundPesewas: number
+  /** The refund split over the payments, newest first, each up to what it still has */
+  perPayment: Array<{ id: string, reference: string, amountPesewas: number }>
+}
+
+/** Today's date in Ghana (GMT, no daylight saving) */
+export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
+
+/**
+ * What cancelling refunds and from which payments. A guest's cancellation
+ * on a confirmed booking keeps, line by line, what each line's own terms
+ * (or the booking's policy) keep, and refunds what was paid above that
+ * (`cancellationRefund()`, D75). Before confirmation, or for a full refund,
+ * everything still refundable goes back. Lines already declined or
+ * cancelled keep nothing.
+ */
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, lines: CancelLine[], payments: CancelPayment[] }): CancelPlan {
+  const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
+  const days = daysBetween(o.tripDate, o.today)
+  const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
+  const { keptPesewas, refundPesewas } = termsApply
+    ? cancellationRefund({
+        daysBefore: days,
+        paidPesewas: paid,
+        lines: o.lines.filter(l => l.status !== 'declined' && l.status !== 'cancelled').map(l => ({ amountPesewas: l.amountPesewas, terms: l.refundTiers })),
+        policy: o.policy?.length ? o.policy : LAUNCH_TERMS
+      })
+    : { keptPesewas: 0, refundPesewas: paid }
+  return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
+}
+
+/** Spreads a refund over payments, newest first, each up to what it still has, so at most one is refunded in part */
+export function splitRefund(amount: number, payments: CancelPayment[]): CancelPlan['perPayment'] {
+  const time = (p: CancelPayment) => p.paidAt ? new Date(p.paidAt).getTime() : 0
+  const out: CancelPlan['perPayment'] = []
+  let left = amount
+  for (const p of [...payments].sort((a, b) => time(b) - time(a))) {
+    if (left <= 0) break
+    const take = Math.min(left, Math.max(0, p.refundable))
+    if (take > 0) out.push({ id: p.id, reference: p.reference, amountPesewas: take })
+    left -= take
+  }
+  return out
+}
