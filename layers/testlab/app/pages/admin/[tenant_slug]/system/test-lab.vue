@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * System → Test Lab (D64, #279): add paid testers, keep their status and
- * agreement date, and load each test plan's tests from CSV. Rounds, review,
- * coverage and pay follow in #280 to #282. Sys-admins only (server
+ * agreement date, load each test plan's tests from CSV, and review reports
+ * (#281). Rounds, coverage and pay follow in #282. Sys-admins only (server
  * middleware refuses everyone else, D27).
  */
 import { parsePlanCsv } from '../../../../../shared/utils/testPlanCsv'
@@ -17,8 +17,13 @@ interface Plan { id: string, name: string, docUrl: string | null, tests: number,
 useHead({ title: 'Test Lab' })
 const toast = useToast()
 const errText = (e: unknown, fallback: string) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? fallback
-const tab = ref('testers')
-const tabs = [{ label: 'Testers', value: 'testers', icon: 'i-lucide-users' }, { label: 'Test plans', value: 'plans', icon: 'i-lucide-list-checks' }]
+const route = useRoute()
+const tab = ref((route.query.tab as string | undefined) ?? 'testers')
+const tabs = [
+  { label: 'Testers', value: 'testers', icon: 'i-lucide-users' },
+  { label: 'Test plans', value: 'plans', icon: 'i-lucide-list-checks' },
+  { label: 'Review', value: 'review', icon: 'i-lucide-inbox' }
+]
 const { data: testers, refresh: refreshTesters } = await useFetch<Tester[]>('/api/admin/lab/testers', { default: () => [] })
 const { data: plans, refresh: refreshPlans } = await useFetch<Plan[]>('/api/admin/lab/plans', { default: () => [] })
 
@@ -112,7 +117,7 @@ async function loadPlan() {
       <h1 class="text-xl font-semibold text-highlighted">Test Lab</h1>
       <p class="text-sm text-muted max-w-3xl">
         Paid remote testers run the Senchi test plans on their own phones and networks (D64). Add testers here and load each plan's tests.
-        Rounds, the review queue, coverage and the payout list come next.
+        Testers' reports wait under Review. Rounds, coverage and the payout list come next.
       </p>
     </div>
 
@@ -178,7 +183,7 @@ v-if="lastAdded" class="mt-4" color="success" variant="soft" icon="i-lucide-chec
       </UCard>
     </div>
 
-    <div v-else class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+    <div v-else-if="tab === 'plans'" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
       <UCard>
         <template #header>
           <h2 class="font-semibold">Load a plan's tests</h2>
@@ -214,5 +219,7 @@ v-if="loadResult" color="success" variant="soft" icon="i-lucide-check"
         </ul>
       </UCard>
     </div>
+
+    <TestlabReviewPanel v-else-if="tab === 'review'" />
   </div>
 </template>

@@ -222,6 +222,7 @@ try {
   const attached = (await db.query('SELECT report_id FROM test_evidence WHERE id = $1', [shotId])).rows[0]?.report_id
   check(attached === reportId, 'the screenshot is attached to the report')
   r = await me.call('POST', '/api/lab/reports', { ...report, minutes: 9, evidence: [] })
+  report.evidence = []
   check(r.status === 200, `changing a pending report keeps one report (got ${r.status})`)
   const left = (await db.query('SELECT count(*)::int AS n FROM test_evidence WHERE id = $1', [shotId])).rows[0].n
   check(left === 0, 'a screenshot dropped from the report is deleted')
@@ -237,6 +238,39 @@ try {
   r = await me.call('POST', '/api/lab/reports', report)
   check(r.status === 409, `a closed round takes no reports (got ${r.status})`)
   await db.query(`UPDATE test_round SET status = 'open' WHERE id = $1`, [roundId])
+
+  console.log('== review (#281)')
+  r = await me.call('GET', '/api/admin/lab/reports')
+  check(r.status === 403, `a tester can't see the review queue (got ${r.status})`)
+  r = await anon.call('GET', '/api/admin/lab/reports')
+  check(r.status === 401, `signed out can't (got ${r.status})`)
+  r = await admin.call('GET', '/api/admin/lab/reports?status=pending')
+  const queued = r.json?.find(x => x.id === reportId)
+  check(r.status === 200 && queued?.maxVerified === 8 && queued?.testerName === 'Smoke Tester', `the queue shows the report, verified minutes capped at 8 (got ${r.status} ${queued?.maxVerified})`)
+  r = await me.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'accept' })
+  check(r.status === 403, `a tester can't review (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'reject', reason: 'no' })
+  check(r.status === 400, `a reject needs a reason of 5 letters or more (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'reject', reason: 'Which step? Add the screen you saw.' })
+  check(r.status === 200, `reject with a reason (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'accept' })
+  check(r.status === 409, `a reviewed report can't be reviewed again (got ${r.status})`)
+  r = await me.call('GET', `/api/lab/reports/${reportId}`)
+  check(r.json?.reviewStatus === 'rejected' && /Which step/.test(r.json?.reviewReason ?? ''), 'the tester sees the rejection and why')
+  r = await me.call('POST', '/api/lab/reports', report)
+  check(r.status === 200, `the tester sends it again (got ${r.status})`)
+  if (!process.env.NUXT_GITHUB_ISSUES_TOKEN) {
+    r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'accept', issue: 'new' })
+    check(r.status === 503 && /#283/.test(r.text), `without a GitHub token a new issue is refused and nothing saved (got ${r.status})`)
+  }
+  r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'accept', issue: 'duplicate' })
+  check(r.status === 400, `a repeat needs the open issue's number (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/reports/${reportId}/review`, { decision: 'accept', verifiedMinutes: 60, issue: 'duplicate', duplicateOf: 292 })
+  check(r.status === 200 && r.json?.verifiedMinutes === 7 && r.json?.issueNumber === 292, `accepted as a repeat of #292, verified minutes held to what was logged (got ${r.status} ${r.text.slice(0, 120)})`)
+  r = await me.call('POST', '/api/lab/reports', report)
+  check(r.status === 409, `an accepted report is locked (got ${r.status})`)
+  r = await me.call('GET', '/api/lab/pay')
+  check(r.json?.pay?.verifiedMinutes === 7 && r.json?.pay?.basePesewas === 408 && r.json?.pay?.bonusPesewas === 0, `the tester's pay: 7 minutes, GH₵4.08, no bonus for a repeat (got ${JSON.stringify(r.json?.pay)})`)
 
   console.log('== nothing personal in the audit log')
   const leaked = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE details LIKE '%241234567%' OR details LIKE '%@example.com%'`)).rows[0].n

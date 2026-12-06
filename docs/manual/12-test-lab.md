@@ -1,6 +1,6 @@
 # Test Lab: paid testers and test plans
 
-Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#281, #282).
+Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#282).
 
 ## How testing works
 
@@ -8,7 +8,7 @@ Paid remote testers run the Senchi test plans on their own phones and networks (
 2. **After merging, a sys-admin loads the CSV** into System → Test Lab → Test plans (below). One CSV per plan, the same for every tester.
 3. **A round is made from a release or pull request** *(coming, #282)*: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
 4. **Testers report each test on their phone** at /lab: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
-5. **A sys-admin reviews each report** *(coming, #281)*: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
+5. **A sys-admin reviews each report** in System → Test Lab → Review: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
 6. **Pay on the 1st** *(coming, #282)*: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
 
 Testers never use real guest data or real money: test accounts and Paystack test cards only, and a separate staging site once live keys are on (#284).
@@ -52,3 +52,14 @@ System → Test Lab → **Test plans**.
 3. The line under the box says how many tests and minutes it found, or what is wrong with which line. **Load tests**.
 
 To update a plan, press **Load again** beside it and paste the whole list again: tests are matched by number, changed ones updated, ones no longer listed retired. Keep section letters and test numbers stable once published, and add new tests at the end of a section.
+
+## Review reports (sys-admins)
+
+System → Test Lab → **Review** lists every report waiting, oldest first; **Accepted** and **Rejected** show the rest. Each shows the test (with a link to the plan), the round, the tester, the phone, browser and network asked for and used, speed, town, build, minutes, steps, notes, screenshots (tap to open full size) and any recording.
+
+- **Accept:** set **Verified minutes**. It starts at the most the report can earn: the minutes logged, but never more than 1.5 times the test's expected time. Lower it if the work was slower than it should have been.
+- For a **fail** or **blocked** test, choose under **GitHub**: **Open a new issue** (labelled `bug` and `tester-report`, linked to the report; earns the tester the quality bonus), **Repeat of an open issue** (type its number; no bonus), or **No issue**. A new issue needs the GitHub token (#283); until it's set, choose a repeat or no issue.
+- **Reject:** write the reason (5 letters or more): the tester sees it and can send the report again. A rejected report earns nothing.
+
+A reviewed report can't be reviewed again until the tester sends it again. The tester sees each decision under My pay.
+
