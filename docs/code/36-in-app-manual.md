@@ -16,6 +16,8 @@ audience: [tester]
 
 - **title:** shown in the app; quote it when it contains a colon. **order:** position in the list (the file's number by default).
 - **audience:** any of `tester`, `host`, `partner`, `sys-admin`. Sys-admins read every page. **A page with no audience is for sys-admins only**, so a new page never reaches testers by mistake. `tests/unit/manual/manual.test.ts` fails a page without a title, order or known audience, and fails if the staff pages (payments console, platform switches, security, audit log, themes, guest site, guest app, payment terms, Test Lab admin) are open to anyone but sys-admins.
+- **A section for some readers only:** put `<!-- for: sys-admin -->` (or any audiences) at the end of a `##` or `###` heading line. That section, to the next heading at its level or above, is shown only to those readers and sys-admins, and its headings stay out of their search and "On this page". Use it for staff steps inside a page hosts or partners read, such as "Adding a host or partner (82Brands)". GitHub hides the comment, and the anchor ignores it.
+- Raw HTML in a page is shown as text, never run, and other HTML comments are dropped.
 - The page's `# heading` is dropped in the app (the title shows instead). `##` and `###` headings get GitHub's anchors, so links like `manual/09-catalogue.md#products` in the feature map work in both places.
 - Links between manual pages (`[Payment terms](11-payment-terms.md)`) become in-app links for readers who may open the target, and plain words for everyone else. Links to anything outside `docs/manual` (code docs, decisions, the Paystack guide) become plain words: the app never links into the repository. Web links open in a new tab.
 
