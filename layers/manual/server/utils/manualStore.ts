@@ -22,7 +22,8 @@ export async function loadManual() {
   pages.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
   const docs = useStorage('assets:docs')
   const featureMap = String(await docs.getItem('feature-map.md') ?? '')
-  const releases = parseReleases(String(await docs.getItem('releases.md') ?? ''))
+  // What's on the test site first, then the releases (D93)
+  const releases = [...parseReleases(String(await docs.getItem('unreleased.md') ?? '')), ...parseReleases(String(await docs.getItem('releases.md') ?? ''))]
   cache = { pages, featureMap, releases }
   return cache
 }

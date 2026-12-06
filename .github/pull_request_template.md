@@ -20,6 +20,7 @@
 - Plan: <!-- e.g. Senchi test plan: the planner (link) -->
 - New sections: <!-- e.g. AH, AI -->
 - Changed sections: <!-- e.g. C (C4, C7), F -->
+- What's new: <!-- the group you added to in docs/unreleased.md, with Retest sections testers can run (D93); or "no person-facing change" -->
 
 ## One-way door
 

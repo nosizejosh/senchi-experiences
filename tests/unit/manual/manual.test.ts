@@ -7,8 +7,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AUDIENCES, canRead, htmlFor, manualFor, parseFrontmatter, renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
-import { routePattern } from '../../../layers/shared/shared/utils/featureMap'
+import { AUDIENCES, canRead, headingsFor, htmlFor, manualFor, parseFrontmatter, renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
+import { routePattern } from '../../../layers/shared/shared/utils/routePattern'
 
 const root = join(__dirname, '../../..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -57,12 +57,40 @@ describe('manual pages (#332, D92)', () => {
   it('links to pages a reader can\'t open become plain words', () => {
     const signingIn = pages.find(p => p.slug === 'signing-in')!
     expect(signingIn.html).toContain('href="manual:platform-switches"')
-    const forTester = htmlFor(signingIn, readable(['tester']))
+    const forTester = htmlFor(signingIn, readable(['tester']), new Set(['tester']))
     expect(forTester).not.toContain('platform-switches')
     expect(forTester).toContain('<span>Platform switches</span>')
-    expect(htmlFor(signingIn, readable(['sys-admin']))).toContain('href="./platform-switches"')
+    expect(htmlFor(signingIn, readable(['sys-admin']), new Set(['sys-admin']))).toContain('href="./platform-switches"')
     // Files outside the manual (code docs, decisions) never become links
     expect(pages.find(p => p.slug === 'payments-console')!.html).not.toContain('paystack-test-guide.md"')
+  })
+
+  it('staff sections inside shared pages reach only sys-admins (D92)', () => {
+    for (const who of ['tester', 'host', 'partner'] as Audience[]) {
+      const readers = new Set<Audience>([who])
+      for (const p of pages.filter(p => canRead(p, readers))) {
+        const html = htmlFor(p, readable([who]), readers)
+        const where = `${who} reading ${p.slug}`
+        expect(html, where).not.toMatch(/NUXT_|\(82Brands\)<\/h|System maintenance \(keeping/)
+        expect(headingsFor(p, readers).map(h => h.text).join('|'), where).not.toMatch(/\(82Brands\)|The System area/)
+      }
+    }
+    const orgs = pages.find(p => p.slug === 'organisations')!
+    expect(htmlFor(orgs, readable(['sys-admin']), new Set(['sys-admin']))).toContain('id="adding-a-host-or-partner-82brands"')
+    expect(htmlFor(orgs, readable(['host']), new Set(['host']))).toContain('id="becoming-a-host-partner--full-tenant"')
+    // A tagged section ends at the next heading at its level: the guests' paragraph after The System area stays for everyone
+    expect(htmlFor(pages.find(p => p.slug === 'roles-and-access')!, readable(['host']), new Set(['host']))).toContain('Guests who book never have accounts')
+  })
+
+  it('raw HTML in a page is shown as text, never run', () => {
+    const p = renderManualPage('98-x.md', '---\naudience: [host]\n---\n\nHi <img src=x onerror=alert(1)>\n\n<script>alert(2)</script>\n', ['98-x.md'])
+    expect(p.html).not.toMatch(/<img|<script/)
+    expect(p.html).toContain('&lt;img')
+  })
+
+  it('search lists ## and ### only, with each its own first line', () => {
+    const p = renderManualPage('97-x.md', '# T\n\n## One\n\nFirst.\n\n#### Deep\n\nDeep line.\n\n### Two\n\nSecond.\n', ['97-x.md'])
+    expect(p.headings.map(h => [h.text, h.description])).toEqual([['One', 'First.'], ['Two', 'Second.']])
   })
 
   it('headings carry the anchors the feature map uses', () => {
@@ -97,16 +125,21 @@ describe('weight and dependencies (#332, D91)', () => {
     expect({ ...pkg.dependencies, ...pkg.devDependencies }['@nuxt/content']).toBeUndefined()
   })
 
-  it('/lab\'s own pages use only the "?" link, not the manual', () => {
+  it('/lab\'s own pages use only a plain "?" link, not the manual', () => {
     for (const f of ['layers/testlab/app/pages/lab/index.vue', 'layers/testlab/app/pages/lab/report/[assignmentId]/[caseId].vue']) {
       const s = read(f)
-      expect(s).toContain('<HelpButton lab />')
-      expect(s).not.toMatch(/ManualView|\/api\/manual|marked/)
+      // A plain link (the "?"), not HelpButton or the manual: /lab loads nothing more (#332)
+      expect(s).toMatch(/<UButton to="\/lab\/help\?for=\/lab[^"]*"/)
+      expect(s).not.toMatch(/HelpButton|ManualView|\/api\/manual|marked/)
     }
   })
 
-  it('the help button stays out of guest files', () => {
-    const guest = ['app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
-    for (const f of guest) expect(read(f)).not.toContain('HelpButton')
+  it('Help stays out of guest pages: no guest-layout page uses the button or the manual', () => {
+    const walk = (d: string): string[] => readdirSync(join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(`${d}/${e.name}`)) : e.name.endsWith('.vue') ? [`${d}/${e.name}`] : [])
+    const guestPages = ['app', ...readdirSync(join(root, 'layers')).map(l => `layers/${l}/app`)]
+      .flatMap(d => { try { return walk(d) } catch { return [] } })
+      .filter(f => /layout:\s*'guest'/.test(read(f)))
+    expect(guestPages.length).toBeGreaterThan(10)
+    for (const f of [...guestPages, 'app/error.vue']) expect(read(f), f).not.toMatch(/HelpButton|ManualView|\/api\/manual/)
   })
 })

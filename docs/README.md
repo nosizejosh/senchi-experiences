@@ -9,7 +9,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
 | `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
-| `releases.md` | Everyone | What each tagged release contains (D28), and Unreleased: what's on the test site. Also the app's What's new (D93) |
+| `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 | `test-plans/` | 82Brands staff, Claude | Each test plan's tests as CSV for the Test Lab (D64) |
@@ -34,10 +34,10 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
 16. [Your pay](manual/15-lab-pay.md) (testers)
 17. [Using Help and What's new](manual/16-help.md)
+18. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
-11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
 

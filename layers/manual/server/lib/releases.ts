@@ -1,8 +1,9 @@
 /**
- * What's new (#333, D93) from docs/releases.md, read at build time:
+ * What's new (#333, D93) from docs/unreleased.md and docs/releases.md, read
+ * at build time (the two files, one after the other):
  *
- *   ## Unreleased                         ← on the test site (develop), not yet released
- *   ## 0.2.0 — 20 Dec 2026 — Slices 1 to 3
+ *   ## Unreleased                         ← docs/unreleased.md: on the test site (develop), not yet released
+ *   ## 0.2.0 — 20 Dec 2026 — Slices 1 to 3  ← docs/releases.md
  *
  *   One line about the release.
  *
@@ -17,7 +18,7 @@
  * (D92). Pure functions; the server decides who is asking.
  */
 import { Marked } from 'marked'
-import { AUDIENCES, type Audience } from './manualDoc'
+import { AUDIENCES, escapeHtml, type Audience } from './manualDoc'
 
 export interface ReleaseGroup { label: string, audience: Audience[], html: string }
 export interface Release {
@@ -46,6 +47,10 @@ const marked = new Marked({
       const inner = this.parser.parseInline(tokens)
       // Web links open in a new tab; links into the repository stay words (D91)
       return /^https?:\/\//.test(href) ? `<a href="${href}" target="_blank" rel="noopener">${inner}</a>` : `<span>${inner}</span>`
+    },
+    // Lines are often copied from issues: raw HTML is shown as text, never run
+    html({ text }) {
+      return escapeHtml(text)
     }
   }
 })
@@ -94,11 +99,15 @@ export function parseReleases(md: string): Release[] {
   return out
 }
 
-/** The releases this reader may see, with only their groups; a release with none is left out */
+/**
+ * The releases this reader may see, with only their groups; a release with
+ * none is left out. A release's intro paragraph has no readers of its own,
+ * so it is for sys-admins only, like an untagged group.
+ */
 export function releasesFor(releases: Release[], who: Set<Audience>) {
   const can = (g: ReleaseGroup) => who.has('sys-admin') || g.audience.some(a => who.has(a))
   return releases
     .map(r => ({ ...r, retest: r.retest && can(r.retest) ? r.retest : null, groups: r.groups.filter(can) }))
     .filter(r => r.groups.length || r.retest)
-    .map(({ retest, groups, ...r }) => ({ ...r, retest: retest && { label: retest.label, html: retest.html }, groups: groups.map(g => ({ label: g.label, html: g.html })) }))
+    .map(({ retest, groups, intro, ...r }) => ({ ...r, intro: who.has('sys-admin') ? intro : '', retest: retest && { label: retest.label, html: retest.html }, groups: groups.map(g => ({ label: g.label, html: g.html })) }))
 }
