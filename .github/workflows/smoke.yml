@@ -468,6 +468,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000
 
+      - name: Bookings, holds and idempotency (#35, #42)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
