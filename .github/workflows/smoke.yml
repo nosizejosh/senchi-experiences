@@ -486,8 +486,6 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/whats-new; [ "$code" = 200 ]; grep -q 'Slice 0 foundation' /tmp/body; nogrep -q '<ManualWhatsNewView' /tmp/body  # the notes are drawn on the server, not left as an unknown tag
 
           echo "== catalogue admin: hosts only, members of the host only, publishing refused without checks (#28)"
-          # Let the burst's rate-limit window (10 s) pass, or page checks see a signed-out session (#126)
-          sleep 11
           check $H/api/host/senchi/products; [ "$code" = 401 ]
           check -b /tmp/cjp $H/api/host/senchi/products; [ "$code" = 403 ]
           check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"published"}' $H/api/host/senchi/products/00000000-0000-4000-8000-000000000000; [ "$code" = 403 ]
@@ -604,6 +602,9 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
+
+      - name: Session check under a rate limit (#126)
+        run: node scripts/session-limit-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |

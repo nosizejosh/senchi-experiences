@@ -27,11 +27,24 @@ export function useAuth() {
   const session = useState<InferSessionFromClient<ClientOptions> | null>('auth:session', () => null)
   const user = useState<User | null>('auth:user', () => null)
   const sessionFetching = import.meta.server ? ref(false) : useState('auth:sessionFetching', () => false)
+  /**
+   * Why the last session check got no answer (#126, D94): `rate_limited` (429)
+   * or `unavailable` (any other failure). Then nobody knows whether the person
+   * is signed in, so what was known stays as it was and the page middleware
+   * asks them to try again instead of sending them to sign in.
+   */
+  const sessionError = useState<'rate_limited' | 'unavailable' | null>('auth:sessionError', () => null)
 
   const fetchSession = async () => {
     if (sessionFetching.value) return
     sessionFetching.value = true
-    const { data } = await client.getSession()
+    const { data, error } = await client.getSession().catch((e: unknown) => ({ data: null, error: { status: 0, message: String(e) } }))
+    if (error) {
+      sessionError.value = error.status === 429 ? 'rate_limited' : 'unavailable'
+      sessionFetching.value = false
+      return null
+    }
+    sessionError.value = null
     session.value = data?.session || null
     const defaults = { image: null, role: null, banReason: null, banned: null, banExpires: null, twoFactorEnabled: false }
     user.value = data?.user ? Object.assign({}, defaults, data.user) : null
@@ -50,6 +63,7 @@ export function useAuth() {
     session,
     user,
     loggedIn: computed(() => !!session.value),
+    sessionError,
     signIn: client.signIn,
     signUp: client.signUp,
     forgetPassword: (client as any).forgetPassword,

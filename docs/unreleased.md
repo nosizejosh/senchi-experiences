@@ -37,6 +37,7 @@ How to write it:
 
 **Everyone with an account** <!-- for: tester, host, partner -->
 - Two-step sign-in with an authenticator app (Settings → Security; at /lab for testers).
+- A busy moment no longer signs you out: if the site can't check your sign-in, the page says try again instead of sending you to sign in, and an office sharing one connection is never refused the check (#126, D94).
 - **Help**: the manual pages for what you do, with search; press **?** at the top of a page for its section (#332). **What's new**: these notes (#333).
 
 **Platform**
