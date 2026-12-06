@@ -80,12 +80,8 @@ onMounted(async () => {
     if (typeof plan.nights === 'number') nights.value = Math.min(Math.max(plan.nights, 1), 14)
   }
   ready.value = true
-  try {
-    reduce.value = matchMedia('(prefers-reduced-motion: reduce)').matches
-  }
-  catch {
-    // no matchMedia: keep the motion on
-  }
+  // The phone's Less motion, or the guest's own in Data and motion (#113)
+  reduce.value = lessMotionNow()
 })
 watch(state, (s) => { if (ready.value) store.saveDeck(key.value, s) }, { deep: true })
 
@@ -150,8 +146,11 @@ function onUp() {
   if (far) fly(dx.value > 0)
   else dx.value = 0
 }
+const buzz = useBuzz()
 function fly(keep: boolean) {
   if (!top.value || flying.value) return
+  // A tiny buzz for each decision where the phone allows it (#113)
+  buzz('keep')
   if (reduce.value) {
     dx.value = 0
     decideTop(keep)
