@@ -15,6 +15,7 @@ The public site: home, theme pages, product and partner pages, the interest sign
 | `/experiences/<product>` | `layers/catalogue/app/pages/experiences/[slug].vue` | `GET /api/experiences/:slug` | Published products only. Guest price once the pricing engine sets it (slice 2); Product/Offer JSON-LD only with a price. "When it runs" from the schedule (`whenItRuns`), closed dates, and places only if the partner shows them (#179). The meeting point has a **Directions** link (`mapsLink()`, #96) |
 | `/partners/<partner>` | `layers/catalogue/app/pages/partners/[slug].vue` | `GET /api/partners/:slug` | Shown once the partner has a published product, so placeholders never appear |
 | `/privacy` | `app/pages/privacy.vue` | none | **Draft** until #107 |
+| `/terms` | `app/pages/terms.vue` | none | Booking terms, DRAFT until #107: the seller (config) as booking agent of licensed partners (D6, D7), prices, holds and paying, partner confirmation, late payments, cancelling (D75), weather, the booking link, safety, complaints. `noindex` |
 | `/admin` | `app/pages/admin/index.vue` | none | Sends members on to their first organisation; otherwise says they have no organisation yet |
 
 Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sign-in check runs, and the `guest` layout (`layers/themes/app/layouts/guest.vue`) draws the header and footer in the page's theme. Sign-in now lands on `/admin` (`redirectUserTo`), not `/`.
