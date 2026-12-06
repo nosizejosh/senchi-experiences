@@ -36,3 +36,12 @@ F,F6,Directions and calendar,3,guest
 F,F7,Anyone with the link can open it,2,guest
 F,F8,The card can't open the booking,2,guest
 F,F9,Plan your own,1,guest
+G,G1,Enter a product's own cancellation terms,4,sysadmin
+G,G2,A missing 0-day step is refused,2,sysadmin
+G,G3,The same days twice are refused,2,sysadmin
+G,G4,The product page shows its own terms and the seller,2,guest
+G,G5,A product without own terms,2,guest
+G,G6,The planner's note lists own terms,3,guest
+G,G7,The Book sheet lists own terms and the seller,2,sysadmin
+G,G8,Switching own terms off,3,sysadmin
+G,G9,The booking page names the seller,1,sysadmin

@@ -119,3 +119,11 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Button:** `PlanWithGroup.vue` on the booking page once booked. On tap it asks for the card's link and data, writes `shareText()` (title, date, first stops with times, where to meet, the link with `utm_source=whatsapp&utm_campaign=group-plan`), fetches the cover, and calls `navigator.share({ files, text })` where `canShare` allows a file; otherwise it opens `wa.me/?text=`. Under it: "In WhatsApp, tap + then Event to turn it into an invite."
 - **Checks:** `tests/unit/booking/trip-card.test.ts`; smoke checks the link is refused before booking and without the right token, and the card is 404 with a wrong signature.
 
+## Cancellation terms and the seller (#273, D62, D75)
+
+- `layers/catalogue/shared/utils/cancellation.ts`: `ownTerms()` (a partner's steps as guest tiers), `refundPercent()`, `daysBefore()`, `cancellationRefund()` (kept per line by its terms, refund = paid − kept), `termsLine()` (moved here from `guestBooking.ts`), `LAUNCH_TERMS` (D9). Tests: `tests/unit/catalogue/cancellation.test.ts`.
+- Where they show: `GET /api/experiences/:slug` gives `ownTerms`; the product page's **Cancelling** line. `planDay()` gives each product `ownTerms`, and `POST /api/plan/quote` answers `ownTerms: [{ product, label, refundTiers }]` beside `policy.refundTiers` and `policy.cancellation`; the planner's booking note and `BookSheet` list them.
+- Entered on the product's catalogue page (`partnerCancellation` in `PATCH /api/host/:slug/products/:id`: 1 to 6 steps, distinct days, a 0-day step; stored sorted).
+- The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`).
+- Still to do, by the booking server (#323): copy each line's own terms onto the booking, show them on the booking page, and refund with `cancellationRefund()`.
+
