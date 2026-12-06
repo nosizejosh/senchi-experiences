@@ -5,6 +5,9 @@
  * place it appears (#183): the home page, an occasion page, the 404, and
  * later the stays flow and the search-or-speak box (#109). It answers where
  * it is; it never sends the guest somewhere else to ask.
+ * Build your own (#111): when something fits, Make it yours ends the row in
+ * the first answer's mood; when nothing fits, I offer to build it, asking
+ * celebration or getaway.
  */
 interface ThemeTile {
   slug: string
@@ -36,9 +39,13 @@ const suggestions = computed(() => {
     .map(slug => list.find(t => t.slug === slug))
     .filter((t): t is ThemeTile => !!t)
 })
+const ownMood = computed(() => suggestions.value[0] ? moodOf(suggestions.value[0].slug) : null)
+const config = useRuntimeConfig().public
+const route = useRoute()
+const askHref = computed(() => whatsappLink(config.supportWhatsapp as string | undefined, import.meta.client ? `${window.location.origin}${route.path}` : undefined))
 const reply = computed(() => {
   const first = suggestions.value[0]
-  if (!first) return 'I\'m not sure yet. Tell me who\'s coming and what for, or pick an occasion.'
+  if (!first) return 'I don\'t have a ready plan for that yet, but I\'d love to build one with you. Is it more a celebration or a getaway?'
   const m = moodOf(first.slug)
   if (m === 'events') return 'I can help with that. Here\'s where I\'d start:'
   if (m === 'work') return 'Sounds like a work trip. Here\'s where I\'d start:'
@@ -97,7 +104,32 @@ defineExpose({ reset })
           <li v-for="t in suggestions" :key="t.slug" class="tell-item">
             <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
           </li>
+          <!-- Build your own (#111): an empty day in the first answer's mood -->
+          <li class="tell-item">
+            <MakeItYours :mood="ownMood" />
+          </li>
         </ul>
+        <template v-else>
+          <ul class="mt-3 grid grid-cols-2 gap-3">
+            <li>
+              <NuxtLink to="/plan?mood=celebrating" class="own-pick bg-ds-surface-tint">
+                <svg width="44" height="32" viewBox="0 0 54 40" aria-hidden="true"><circle cx="10" cy="10" r="5" fill="var(--ds-hibiscus)" /><rect x="24" y="2" width="8" height="8" rx="2" fill="var(--ds-mango)" transform="rotate(20 28 6)" /><circle cx="44" cy="18" r="6" fill="var(--ds-sun)" /></svg>
+                <span class="mt-auto text-lg font-extrabold">A celebration</span>
+                <span class="text-sm text-ds-ink-muted">Build it with me</span>
+              </NuxtLink>
+            </li>
+            <li>
+              <NuxtLink to="/plan?mood=escaping" class="own-pick bg-ds-calm">
+                <svg width="44" height="32" viewBox="0 0 54 40" aria-hidden="true"><circle cx="38" cy="14" r="10" fill="var(--ds-sun)" /><path d="M0 28c9 0 9-5 18-5s9 5 18 5 9-5 18-5v17H0z" fill="var(--ds-lagoon)" /></svg>
+                <span class="mt-auto text-lg font-extrabold">A getaway</span>
+                <span class="text-sm text-ds-ink-muted">Build it with me</span>
+              </NuxtLink>
+            </li>
+          </ul>
+          <p class="mt-3 text-sm text-ds-ink-muted">
+            Either opens an empty day for you to fill.<template v-if="askHref"> Or <a :href="askHref" target="_blank" rel="noopener" class="font-semibold text-ds-ink underline underline-offset-2">ask a person on WhatsApp</a>.</template>
+          </p>
+        </template>
       </template>
     </div>
   </div>
@@ -112,8 +144,10 @@ defineExpose({ reset })
 .tell-rail { display: flex; gap: 12px; margin: 0 -1rem; padding: 0 1rem 4px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; scrollbar-width: none; }
 .tell-rail::-webkit-scrollbar { display: none; }
 .tell-item { flex: 0 0 78%; scroll-snap-align: start; }
+.own-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 7.75rem; padding: 0.875rem; border-radius: var(--ds-radius-xl); color: var(--ds-ink); text-decoration: none; }
+.own-pick:hover { box-shadow: 0 0 0 2px var(--ds-ink); }
 @media (min-width: 640px) {
-  .tell-rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
+  .tell-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
   .tell-item { flex: none; }
 }
 </style>
