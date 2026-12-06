@@ -206,7 +206,7 @@ Running costs come to about GH₵440 to 630 a month from go-live and under GH₵
 | Staging | Always-on copy of main for Josh's walk-throughs | Paystack test keys |
 | Production | Railway service in the EU, Supabase London | Paystack live keys from slice 5 |
 
-The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on. Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
+The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on (`/api/health`, which also names the running `version` and `commit` so testers can record the build they tested, #278). Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
 
 ### Railway deploy checklist
 
@@ -298,6 +298,26 @@ NUXT_APP_STORAGE=local
 | Resend, Sentry, PostHog | 0 | 0 | Free tiers at Phase 0 volume |
 | **Total from go-live** | **about 35 to 50** | **about 440 to 630** | Plus Paystack's 1.95% per payment, built into prices |
 
+## Test Lab: paid remote testers (D64)
+
+Built in #279 to #282. Test Lab is platform work, not tenant work: its tables have no `organization_id`, RLS is on with no policy (like `two_factor`), and only server routes read them.
+
+| Table | Holds |
+| --- | --- |
+| `tester` | User, status (invited, active, paused, ended), devices they own, MoMo name, number and network, agreement date |
+| `test_plan` | Name, Claude Doc link |
+| `test_case` | Plan, section (A, B, …), number (A1, …), title, standard minutes, access needed (guest, back office, sys-admin) |
+| `test_round` | Name, build or pull request, kind (full, regression, spot), dates |
+| `test_assignment` | Round, tester, plan, one section, one cell of the device and network matrix |
+| `test_report` | Assignment, case, tester, device, model, OS, browser, network, speed, town, build, result, notes, steps, minutes, evidence ids or link, review (pending, accepted or rejected, reason, verified minutes, reviewer), GitHub issue number and whether it opened it |
+| `test_evidence` | A screenshot: tester, report, type, bytes (D65) |
+
+- **Access:** `requireTester()` (an active `tester` row and two-step sign-in on) for `/api/lab/*` and `/lab`; `requireSysAdmin()` for `/api/admin/lab/*` and System → Test Lab. A tester reads only their own reports, assignments and pay. Signed-in testers with no organisation land on `/lab`.
+- **Evidence (D65):** screenshots shrunk on the phone (1,280 px, 700 KB at most) in `test_evidence` in Postgres, served by `GET /api/lab/evidence/:id` to the tester who sent them and sys-admins only, deleted 60 days after review; recording links must be https.
+- **GitHub:** accepting a failure calls GitHub's REST API with `NUXT_GITHUB_ISSUES_TOKEN` (fine-grained, this repository only, Issues read and write) and `NUXT_GITHUB_REPO`; labels `bug` and `tester-report`. The token never reaches the browser. Without the token, reports are accepted with no issue or linked to an open one by number.
+- **Pay:** rates, caps and the bonus are configuration in System → Test Lab, stored in pesewas; the payout list is computed from accepted reports, never typed.
+- **Build stamp:** `GET /api/health` returns `version` and `commit` (#278), which the report form reads.
+
 ## Testing and the docs guard
 
 Every pull request must pass the checks below before Josh can merge it. The money paths get the heaviest tests because a bug there costs real cedis.
@@ -312,7 +332,7 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/admin/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
-A pull-request template asks: "Decision logged in `docs/decisions.md`?" and "Which PRD or TRD section does this change?". `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.
+A pull-request template asks: "Decision logged in `docs/decisions.md`?", "Which PRD or TRD section does this change?" and which test plan sections are new or changed (for Test Lab rounds, D64). `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.
 
 ## Sources
 

@@ -400,3 +400,18 @@ Goal: a guest can keep anything they like with one tap, come back to it later, a
 **Size:** S–M, about a week, no outside cost. Depends on nothing new; account sync waits for guest sign-in (slice 3).
 
 **Josh's choices (D51):** named lists from the start, a heart, and anonymous save counts now. In practice: the first heart makes "My saves" and later hearts go to the list used last; **Change list** in the toast after a save moves or copies it into any list or a new one. Hosts see **Saves (30 days)** in the catalogue; partners see theirs when the partner back office comes.
+
+## Test Lab: paid remote testers (D64)
+
+A small paid team of remote testers runs the Senchi test plans on their own phones and networks, before launch (a full round per release) and after (a regression round per release and spot checks). Built in #279 to #282; the technical design is in the TRD.
+
+| Who | What they can do |
+| --- | --- |
+| Tester | See their round and assigned sections; report each test on the phone (result, notes, device, network and speed, town, build, screenshots or a recording link, minutes); see their verified hours and pay |
+| Sys-admin (Site chat or Josh) | Invite testers; load a plan's tests; create a round from a release and assign sections; review each report; turn an accepted failure into a GitHub issue; see the coverage grid against the device and network matrix; take the monthly payout list |
+
+**Rules:** testers never see real guest data or pay with real money; a report counts towards pay only when accepted; every pull request names its plan's new and changed sections so rounds can be assigned.
+
+**Measures:** every section covered on each target cell before a release goes live; accepted failures per round; days from report to issue.
+
+**Cost:** rates and caps from Finance, about GH₵22,000 from February 2027 to three months after opening, from 82Brands profit (estimates).

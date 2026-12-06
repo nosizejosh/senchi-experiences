@@ -25,6 +25,8 @@ Each person has **one login**. After signing in they see the organisations they 
 - **Admin**: manage members and settings; ask to become a host.
 - **Member**: day-to-day work; no settings changes.
 
+**Tester** (D64): a paid remote tester added in System → Test Lab. Not a role in any organisation and never a sys-admin. A tester sees only their own Test Lab page (`/lab`) and the guest site, plus a test host organisation if a section needs the back office ([Test Lab](12-test-lab.md)).
+
 A person's role in one organisation gives nothing in another. Josh, for example, is `sys-admin` on the platform, owner of 82Brands and owner of Senchi Retreat.
 
 ## What each person sees

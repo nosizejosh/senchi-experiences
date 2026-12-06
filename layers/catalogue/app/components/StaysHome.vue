@@ -52,12 +52,12 @@ const nights = ref(1)
 const guests = ref(2)
 const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
-/* Pick a date opens the calendar on the same tap, not a field to tap again (#257) */
+/* Pick a date opens the calendar on the same tap, not a field to tap again (#257), under the field (#292) */
 const dateInput = ref<HTMLInputElement | null>(null)
 function choose(c: WhenChoice | 'pick') {
   if (c === 'pick') picked.value = arrival.value
   when.value = c
-  if (c === 'pick') nextTick(() => openDatePicker(dateInput.value))
+  if (c === 'pick') nextTick(() => openDatePickerWhenShown(() => dateInput.value))
 }
 const validArrival = computed(() => arrival.value >= tomorrow && arrival.value <= latest)
 

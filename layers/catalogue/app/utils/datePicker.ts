@@ -14,3 +14,15 @@ export function openDatePicker(el: EventTarget | HTMLInputElement | null | undef
     el.focus()
   }
 }
+
+/**
+ * Open the calendar for a field that has only just appeared (Pick a date,
+ * #292). Chrome places its calendar from where the field was last painted;
+ * called in the same frame the field was added, that is nowhere, and the
+ * calendar opens in the window's top-left corner on laptops. Waiting two
+ * frames lets the field be painted first; the tap still counts (browsers
+ * allow a few seconds).
+ */
+export function openDatePickerWhenShown(getEl: () => HTMLInputElement | null | undefined) {
+  requestAnimationFrame(() => requestAnimationFrame(() => openDatePicker(getEl())))
+}

@@ -11,6 +11,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `releases.md` | Everyone | What each tagged release contains (D28) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
+| `test-plans/` | 82Brands staff, Claude | Each test plan's tests as CSV for the Test Lab (D64) |
 | `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
 
 ## The manual
@@ -27,6 +28,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 10. [Catalogue: partners, products, prices and publishing](manual/09-catalogue.md)
 11. [The guest app: installing, updates, offline and rolling back](manual/10-guest-app.md)
 12. [Payment terms: deposits, balances and how to change them](manual/11-payment-terms.md)
+13. [Test Lab: paid testers and test plans](manual/12-test-lab.md)
 11. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 ## Code reference added for this project
@@ -49,5 +51,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [30 Quality gates: axe, Lighthouse and compression in the smoke test](code/30-quality-gates.md)
 - [31 Public API v1: occasions, experiences, partners and availability](code/31-public-api.md)
 - [32 Text and languages: vue-i18n in the back office only, adding text, bringing languages back](code/32-i18n.md)
+- [33 Test Lab: paid remote testers, plans, access and personal data](code/33-test-lab.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

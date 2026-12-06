@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
  * /admin: the auth middleware sends members on to their first organisation
- * (D30). This page shows only for a signed-in person with no organisation.
+ * (D30). This page shows only for a signed-in person with no organisation;
+ * a tester is sent on to the Test Lab (D64).
  */
 useHead({ title: 'Back office' })
+const { data: tester } = await useFetch('/api/lab/me', { default: () => null, onResponseError: () => {} })
+if (tester.value) await navigateTo('/lab')
 </script>
 
 <template>

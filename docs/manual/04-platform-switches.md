@@ -12,6 +12,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | --- | --- | --- |
 | `NUXT_TENANT_SIGNUP_ENABLED` | `false` | `true` lets any business sign up and create its own host organisation, and approves partner → host requests at once. `false`: invitation only. |
 | `NUXT_PAYOUTS_ENABLED` | `false` | `true` lets sys-admins send partner payouts. Leave `false` except while paying or testing. |
+| `NUXT_GITHUB_ISSUES_TOKEN` | not set | The Test Lab opens a GitHub issue when a tester's failure is accepted (D64, #283 for how to make the token). Not set: reports can still be accepted, with no issue or linked by number. |
 | `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | unset | Both set: "Continue with Google" appears on sign-in. Invitations still apply. |
 | `NUXT_PAYSTACK_SECRET_KEY` | test key | `sk_test_…` until go-live, then `sk_live_…` (slice 5). |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | unset | Set once Paystack shows a webhook signing secret; until then the older signature is checked. |

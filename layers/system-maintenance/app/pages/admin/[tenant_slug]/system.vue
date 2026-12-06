@@ -45,6 +45,10 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   icon: 'i-lucide-sparkles',
   to: `/admin/${tenantSlug}/system/suggestions`
 }, {
+  label: 'Test Lab',
+  icon: 'i-lucide-flask-conical',
+  to: `/admin/${tenantSlug}/system/test-lab`
+}, {
   label: t('system.accessControl'),
   icon: 'i-lucide-shield-check',
   to: `/admin/${tenantSlug}/system/access-control`

@@ -55,7 +55,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 
 Version numbers: `0.MINOR.PATCH` until go-live (`1.0.0` at public launch). A release that adds features bumps MINOR; a hotfix bumps PATCH.
 
-1. The Site chat branches `release/0.N.0` from `develop`, bumps `version` in `package.json` and `package-lock.json`, adds the release's section to `docs/releases.md` (heading `## 0.N.0 — date — title`), and opens the pull request into `master`.
+1. The Site chat branches `release/0.N.0` from `develop`, bumps `version` in `package.json` and `package-lock.json`, adds the release's section to `docs/releases.md` (heading `## 0.N.0 — date — title`), and opens the pull request into `master`. In the same step it updates [Senchi What We Can Sell Today](https://claude.ai/artifact/1iMiGcNbQUtcxbnUC8vx2q), the one page Senchi Scouts pitch from (what we sell, terms, what the site doesn't do yet), adds a row to its "Changes by release" table, and posts what changed to Growth's section of the Senchi Department Inbox (#289).
 2. Josh merges it.
 3. `release.yml` tags `v0.N.0`, publishes the GitHub release with that section as notes, and merges `master` back into `develop`. If the back-merge conflicts it opens a pull request "Back-merge master into develop" instead.
 

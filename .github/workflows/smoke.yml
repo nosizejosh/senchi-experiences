@@ -103,7 +103,7 @@ jobs:
           nogrep() { if grep "$@" > /dev/null; then echo "unexpected match: grep $*"; return 1; fi; }
 
           echo "== health"
-          check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body
+          check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body; grep -q '"version":"[0-9]' /tmp/body; grep -q '"commit":"' /tmp/body
 
           echo "== session check, signed out"
           check $H/api/auth/get-session; [ "$code" = 200 ]
@@ -462,6 +462,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000
+
+      - name: Test Lab access, testers and plans (#279, D64)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |
