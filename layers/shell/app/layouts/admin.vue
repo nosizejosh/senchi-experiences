@@ -104,42 +104,21 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     }
   }]
 },
-  ...(canViewSystem.value ? [{
-    label: t('system.title'),
-    to: `/admin/${tenantSlug.value}/system`,
-    icon: 'i-lucide-server',
-    type: 'trigger' as const,
-    children: [{
-      label: t('system.auditLog'),
-      to: `/admin/${tenantSlug.value}/system`,
-      exact: true,
-      onSelect: () => { open.value = false }
-    }, {
-      label: t('system.dbStats'),
-      to: `/admin/${tenantSlug.value}/system/db-stats`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: t('system.users'),
-      to: `/admin/${tenantSlug.value}/system/users`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Organisations',
-      to: `/admin/${tenantSlug.value}/system/organizations`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Payments',
-      to: `/admin/${tenantSlug.value}/system/payments`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Themes',
-      to: `/admin/${tenantSlug.value}/system/themes`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Suggestions',
-      to: `/admin/${tenantSlug.value}/system/suggestions`,
-      onSelect: () => { open.value = false }
-    }]
-  }] : [])
+  // System maintenance and System configuration (#296), from the list the System tab bar also reads
+  ...(canViewSystem.value
+    ? SYSTEM_GROUPS.map(g => ({
+        label: g.label,
+        to: systemPageTo(tenantSlug.value, g.pages[0]!),
+        icon: g.icon,
+        type: 'trigger' as const,
+        children: g.pages.map(p => ({
+          label: p.label,
+          to: systemPageTo(tenantSlug.value, p),
+          exact: p.path === '',
+          onSelect: () => { open.value = false }
+        }))
+      }))
+    : [])
 ], [{
   label: 'Feedback',
   icon: 'i-lucide-message-circle',

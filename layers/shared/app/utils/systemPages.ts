@@ -1,0 +1,42 @@
+/**
+ * Every System page, in two groups (#296): the one list the System tab bar
+ * (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both
+ * read, so a new page can't be left out of either. Addresses stay
+ * `/admin/<platform>/system/<path>`; the server's System guard (D27) is
+ * unchanged. Add a new System page here.
+ */
+export interface SystemPage { label: string, icon: string, /** after /system/; '' is the audit log */ path: string }
+export interface SystemGroup { key: 'maintenance' | 'configuration', label: string, icon: string, pages: SystemPage[] }
+
+export const SYSTEM_GROUPS: SystemGroup[] = [
+  {
+    key: 'maintenance',
+    label: 'System maintenance',
+    icon: 'i-lucide-server',
+    pages: [
+      { label: 'Audit log', icon: 'i-lucide-scroll-text', path: '' },
+      { label: 'Database stats', icon: 'i-lucide-database', path: 'db-stats' },
+      { label: 'Users', icon: 'i-lucide-users', path: 'users' },
+      { label: 'Access control', icon: 'i-lucide-shield-check', path: 'access-control' },
+      { label: 'Migration', icon: 'i-lucide-database-backup', path: 'migration' }
+    ]
+  },
+  {
+    key: 'configuration',
+    label: 'System configuration',
+    icon: 'i-lucide-sliders-horizontal',
+    pages: [
+      { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
+      { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
+      { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
+      { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
+      { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }
+    ]
+  }
+]
+
+export const systemPageTo = (slug: string, p: SystemPage) => `/admin/${slug}/system${p.path ? `/${p.path}` : ''}`
+
+/** The group a System address belongs to, from the part after /system/ (an unknown page counts as maintenance) */
+export const systemGroupFor = (sub: string | undefined) =>
+  SYSTEM_GROUPS.find(g => g.pages.some(p => p.path && p.path === sub)) ?? SYSTEM_GROUPS[0]!
