@@ -1,6 +1,6 @@
 # 34 Bookings: submit, holds, idempotency, the guest's link
 
-Slice 3 (#35, D68). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
+Slice 3 (#35, D69). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
 
 ## Submit: `POST /api/bookings`
 
@@ -54,7 +54,7 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 - Unit: `tests/unit/booking/holds.test.ts` (what each stop holds, allocation, statuses, codes).
 - Smoke: `scripts/booking-check.mjs` (#42): 50 parallel one-place submits on a 10-place departure give exactly 10 bookings; a double submit makes one; the same key with a different trip is refused; an expired hold frees its place at once; a two-night stay on a one-room flat goes to one of two parallel submits; the token guards the booking page; the sweep expires an unpaid booking. `scripts/rls-cross-tenant.mjs` covers the three tables.
 
-## Payers, payments and refunds (#104, D69)
+## Payers, payments and refunds (#104, D70)
 
 | Table | Holds |
 | --- | --- |
@@ -68,7 +68,7 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 - **Refunds** (`refundPayment()`, `layers/booking/server/utils/refundPayment.ts`): locks the payment row, checks the amount against what's left of that payment, writes the refund `pending`, then asks Paystack (a full refund without an amount, a partial one with it). If Paystack refuses, the row is marked `failed`. Paystack's refund events settle it (#37).
 - RLS: the host's members read all three; the partner sees none. `scripts/rls-cross-tenant.mjs` checks them.
 
-## Paystack notices and settling a payment (#37, D70)
+## Paystack notices and settling a payment (#37, D71)
 
 1. `POST /api/payments/webhooks/paystack` checks the signature, keeps the notice's ids, references, amounts and statuses (`noticeData()` in `layers/booking/shared/utils/settle.ts`) in `payment_event` (unique `event_key` = event name and Paystack's data id), answers 200 and queues the `payments.event` job (`paymentJobs.ts`). A repeat is stored once and answered `{ received: true, duplicate: true }`.
 2. The job (`processPaymentEvent()` in `settleCharge.ts`) marks the notice `processed`, `ignored` (not a booking's payment, such as a console `TEST-…` charge or a refund we didn't ask for) or, after 8 retries with backoff, `failed` (the five-minute `payments.event-sweep` marks it and queues notices that never reached the queue). The last error is kept in `note`.
