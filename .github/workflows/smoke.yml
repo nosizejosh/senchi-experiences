@@ -8,14 +8,24 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
+# Runs on pull requests that are ready for review (not drafts) and change
+# more than docs, and on releases to master; not again when a pull request
+# merges into develop (D68). A newer push cancels the run it replaces.
 on:
   pull_request:
     branches: [master, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [master, develop]
+    branches: [master]
+
+concurrency:
+  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
