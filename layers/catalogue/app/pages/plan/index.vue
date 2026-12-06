@@ -1,0 +1,20 @@
+<script setup lang="ts">
+/**
+ * Build your own (#111): `/plan?mood=<mood>` opens an empty day with the mood
+ * set, in the planner of the mood's first bookable occasion (`?own=<mood>`).
+ * No mood (or an unknown one) is "your own day". A redirect on the server,
+ * so it costs the guest no extra page. docs/code/27-planner.md
+ */
+definePageMeta({ layout: 'guest', auth: false })
+
+const route = useRoute()
+const own = isOwnMood(route.query.mood) ? route.query.mood : 'day'
+const { data: themes } = await useFetch<Array<{ slug: string, status: string }>>('/api/themes', { default: () => [], key: 'themes-list' })
+const anchor = ownAnchor(own, themes.value)
+if (!anchor) throw createError({ statusCode: 404, statusMessage: 'Nothing can be planned yet', fatal: true })
+await navigateTo(ownLink(anchor, own), { redirectCode: 302, replace: true })
+</script>
+
+<template>
+  <div />
+</template>

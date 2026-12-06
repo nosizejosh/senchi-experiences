@@ -26,6 +26,10 @@ interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
+/** Build your own (#111): ideas for an own day, kept apart from the occasion's own deck and plan */
+const ownMood = readOwn(route.query.own)
+const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
+const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 
 const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
@@ -68,7 +72,7 @@ const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), 
 const store = usePlanStore()
 const ready = ref(false)
 onMounted(async () => {
-  const [saved, plan] = await Promise.all([store.loadDeck(slug.value), store.load(slug.value)])
+  const [saved, plan] = await Promise.all([store.loadDeck(key.value), store.load(key.value)])
   state.value = cleanDeckState(saved as Partial<DeckState> | null, cards.value)
   if (plan && plan.date > new Date().toISOString().slice(0, 10)) {
     date.value = plan.date
@@ -83,7 +87,7 @@ onMounted(async () => {
     // no matchMedia: keep the motion on
   }
 })
-watch(state, (s) => { if (ready.value) store.saveDeck(slug.value, s) }, { deep: true })
+watch(state, (s) => { if (ready.value) store.saveDeck(key.value, s) }, { deep: true })
 
 /* Deciding, with undo and words for screen readers */
 const said = ref('')
@@ -204,16 +208,19 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
   }, 250)
 })
 const toConfirm = computed(() => quote.value ? quote.value.lines.filter(l => l.amountPesewas == null).length : 0)
-const toPlan = computed(() => planLink(slug.value, cards.value, state.value, { date: date.value, guests: guests.value, nights: keptStay.value ? nights.value : undefined }))
+const toPlan = computed(() => {
+  const link = planLink(slug.value, cards.value, state.value, { date: date.value, guests: guests.value, nights: keptStay.value ? nights.value : undefined })
+  return ownMood ? `${link}&own=${ownMood}` : link
+})
 
-useSeoMeta({ title: () => `Build your own ${midSentence(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for a ${midSentence(t.value.name)} at Senchi and the Volta, then see your day.` })
+useSeoMeta({ title: () => `Build your own ${midSentence(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for a ${midSentence(t.value.name)} at Senchi and the Volta, then see your day.` })
 useHead({ titleTemplate: null })
 </script>
 
 <template>
   <div v-if="theme" class="mx-auto max-w-xl px-4 pb-48 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
-      <NuxtLink :to="`/plan/${t.slug}`" class="font-semibold hover:underline">Back to my plan</NuxtLink>
+      <NuxtLink :to="myPlan" class="font-semibold hover:underline">Back to my plan</NuxtLink>
       <span class="who">
         For
         <button type="button" class="step" :disabled="guests <= minGuests" :aria-label="`One fewer: ${guests - 1}`" @click="setGuests(guests - 1)">−</button>
@@ -229,7 +236,7 @@ useHead({ titleTemplate: null })
     </template>
 
     <template v-else>
-      <p class="mt-4 text-sm font-bold text-theme-accent">{{ t.name }}</p>
+      <p class="mt-4 text-sm font-bold text-theme-accent">{{ ownMood ? ownTitle(ownMood) : t.name }}</p>
       <h1 class="font-heading text-2xl font-extrabold leading-tight tracking-[-0.02em] sm:text-3xl">Keep what you love</h1>
       <p class="mt-1 text-sm text-theme-muted">
         <template v-if="listView">Tap Keep on what you love, or <button type="button" class="font-semibold text-theme-ink underline underline-offset-2" @click="listView = false">go back to the cards</button>.</template>
@@ -370,7 +377,7 @@ useHead({ titleTemplate: null })
           </template>
           <template v-else>
             <p class="font-bold">Keep an idea to start your day</p>
-            <NuxtLink :to="`/plan/${t.slug}`" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
+            <NuxtLink v-if="!ownMood" :to="`/plan/${t.slug}`" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
           </template>
         </div>
         <NuxtLink v-if="keptCards.length" :to="toPlan" class="btn is-main shrink-0">See my day</NuxtLink>

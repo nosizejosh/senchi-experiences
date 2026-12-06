@@ -67,6 +67,10 @@ interface StayOptionOut { key: string, sleeps: number, why: string[], totalPesew
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
+/** Build your own (#111): an empty day with the mood set, planned under this occasion; kept apart from its own plan on the phone */
+const own = readOwn(route.query.own)
+const storeKey = computed(() => own ? `${slug.value}:own` : slug.value)
+const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}` : ''}`)
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
@@ -120,7 +124,7 @@ const feel = ref<Feel | null>(null)
 const wishes = ref<Array<{ at: string, text: string }>>([])
 
 // The occasion's own stay is my pick until the guest picks one: I swap it for the stay that fits best (#207)
-const ownDay = (): PlanStop[] => t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
+const ownDay = (): PlanStop[] => own ? [] : t.value.bundle.map(s => ({ product: s.product, label: s.label, ...(s.kind === 'stay_night' ? { auto: true } : {}) }))
 const stops = ref<PlanStop[]>(ownDay())
 /** Shaped by the guest: a stay I picked doesn't count */
 const core = (list: PlanStop[]) => JSON.stringify(list.filter(s => !s.auto).map(s => ({ product: s.product, label: s.label, at: s.at, day: s.day, guests: s.guests })))
@@ -139,7 +143,7 @@ function undo() {
   reply.value = 'Put back as it was.'
 }
 function startOver() {
-  shape(ownDay(), `Back to the ${lc(t.value.name)} as I first laid it out.`)
+  shape(ownDay(), own ? 'Cleared. Your day is empty again.' : `Back to the ${lc(t.value.name)} as I first laid it out.`)
 }
 
 /* Saved on the phone */
@@ -178,7 +182,7 @@ async function fromStaysDoor(): Promise<boolean> {
   reply.value = stay
     ? `Here's your trip: ${lc(next.find(x => x.product === stay)!.label)}${plus ? `, plus ${plus}` : ''}. Shape it however you like.`
     : `Here's your day: ${plus}. Shape it however you like.`
-  await navigateTo({ path: route.path }, { replace: true })
+  await navigateTo({ path: route.path, query: own ? { own } : {} }, { replace: true })
   return true
 }
 
@@ -199,7 +203,7 @@ onMounted(async () => {
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
-  const p = (await fromStaysDoor()) ? null : await store.load(slug.value)
+  const p = (await fromStaysDoor()) ? null : await store.load(storeKey.value)
   if (p && p.date >= todayIso()) {
     date.value = p.date
     setGuests(p.guests)
@@ -266,7 +270,7 @@ watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s
 })
 watch([date, guests, stops, nights, wishes, spend, feel, ready], () => {
   if (!ready.value) return
-  store.save({ theme: slug.value, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
+  store.save({ theme: storeKey.value, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
 }, { deep: true })
 
 /* What each stop is */
@@ -328,7 +332,7 @@ const optionPrice = (o: Option) => o.guestPricePesewas != null ? `${formatCedis(
 
 /* The sheet: one stop, or a free gap */
 const sheet = ref<HTMLDialogElement | null>(null)
-const picked = ref<{ type: 'stop', item: StopItem } | { type: 'gap', item: GapItem } | null>(null)
+const picked = ref<{ type: 'stop', item: StopItem } | { type: 'gap', item: GapItem } | { type: 'kind', item: string } | null>(null)
 function openStop(item: StopItem, focus?: 'time') {
   dismissHint()
   picked.value = { type: 'stop', item }
@@ -349,6 +353,28 @@ function openGap(item: GapItem) {
 function closeSheet() {
   sheet.value?.close()
 }
+
+/* Build your own (#111): add by kind, tell me, or start from one of my plans in the mood */
+const addKinds = ADD_KINDS
+function openKind(key: string) {
+  picked.value = { type: 'kind', item: key }
+  sheet.value?.showModal()
+}
+const pickedKind = computed(() => picked.value?.type === 'kind' ? ADD_KINDS.find(g => g.key === picked.value!.item) ?? null : null)
+const ofKind = computed(() => {
+  const g = pickedKind.value
+  if (!g) return []
+  return (options.value ?? []).filter(o => !inPlan.value.has(o.slug) && !!o.kind && g.kinds.includes(o.kind)).slice(0, 8)
+})
+/** A new stop joins the end of the day unpinned; the layout puts transfers first, stays and dinner last */
+function addOption(o: Option) {
+  shape([...stops.value, { product: o.slug, label: o.name }], `Added ${lc(o.name)} to your day.`)
+  closeSheet()
+}
+const talkInput = ref<HTMLInputElement | null>(null)
+const focusTalk = () => talkInput.value?.focus()
+const { data: moodThemes } = useFetch<Array<{ slug: string, name: string, status: string }>>('/api/themes', { server: false, lazy: true, default: () => [], key: 'themes-list-own', immediate: !!own })
+const readyPlans = computed(() => own ? moodThemes.value.filter(x => x.status === 'bookable' && (own === 'day' || moodOf(x.slug) === own)).slice(0, 4) : [])
 const pickedStop = computed(() => picked.value?.type === 'stop' ? day.value.find((i): i is StopItem => i.type === 'stop' && i.product === (picked.value!.item as StopItem).product) ?? null : null)
 const pickedGap = computed(() => picked.value?.type === 'gap' ? picked.value.item : null)
 const inPlan = computed(() => new Set(stops.value.map(s => s.product)))
@@ -624,7 +650,8 @@ const lateHome = computed(() => {
   const end = day.value.find(i => i.type === 'end')
   return !!(end && end.type === 'end' && end.note)
 })
-const nightOffer = computed(() => hasStay.value || nightDeclined.value ? null : suggestions.value[0] ?? null)
+// Nothing to stay over after on an empty day (#111)
+const nightOffer = computed(() => !stops.value.length || hasStay.value || nightDeclined.value ? null : suggestions.value[0] ?? null)
 const nightDeclined = ref(false)
 function stayTheNight() {
   const o = nightOffer.value
@@ -655,6 +682,13 @@ function applyChange(text: string) {
     const label = labelOf(stopChange.move)
     shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, { nights: nights.value })), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
+  // Build your own (#111): "a boat cruise, then lunch" adds them
+  const adds = stopChange ? [] : parseAddStops(text, options.value ?? [], inPlan.value)
+  if (adds.length) {
+    const picks = adds.map(a => options.value!.find(o => o.slug === a)!)
+    const names = picks.map(o => lc(o.name))
+    shape([...stops.value, ...picks.map(o => ({ product: o.slug, label: o.name }))], `Added ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`)
+  }
   const change = parsePlanChange(text, todayIso())
   // "Quiet, on a budget" changes where you sleep (#207)
   const sleepWish = parseStayWish(text)
@@ -677,8 +711,8 @@ function applyChange(text: string) {
       parts.push(longDate.value)
     }
   }
-  if (parts.length) reply.value = `${stopChange ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
-  else if (!stopChange) reply.value = 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
+  if (parts.length) reply.value = `${stopChange || adds.length ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
+  else if (!stopChange && !adds.length) reply.value = own && !stops.value.length ? 'Tell me what you\'d like in the day, like "a boat cruise, then lunch", or add by kind.' : 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
   said.value = ''
 }
 const speech = useSpeech(text => applyChange(text))
@@ -708,14 +742,15 @@ function addToCalendar() {
   reply.value = `Your ${hasStay.value ? 'trip' : 'day'} is in a calendar file: open it to add ${events.length === 1 ? 'it' : `all ${events.length} parts`} to your calendar. If the plan changes, add it again.`
 }
 
-useSeoMeta({ title: () => `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
+useSeoMeta({ title: () => own ? `${ownTitle(own)}, your way · ${appName}` : `Plan your ${lc(t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Plan a ${lc(t.value.name)} at Senchi and the Volta, priced in cedis as you shape it.` })
 useHead({ titleTemplate: null })
 </script>
 
 <template>
   <div v-if="theme" class="mx-auto max-w-2xl px-4 pb-64 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
-      <NuxtLink :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
+      <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
+      <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
       <span v-if="saved" class="text-theme-muted">Saved on this phone</span>
     </div>
 
@@ -733,12 +768,12 @@ useHead({ titleTemplate: null })
       <!-- Boarding pass: what, when, how many -->
       <section class="pass mt-4" :aria-label="hasStay ? 'Your trip' : 'Your day'">
         <div class="pass-main">
-          <p class="text-[0.8125rem] font-semibold opacity-85">{{ shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
-          <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ t.name }}</h1>
-          <p v-if="t.content.tagline && !shaped" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
-          <button v-if="shaped" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">Start over</button>
-          <!-- Keep or skip (#111): build your own from the ideas -->
-          <NuxtLink :to="`/plan/${t.slug}/ideas`" class="mt-2 block text-sm font-semibold underline underline-offset-2">Build your own from ideas</NuxtLink>
+          <p class="text-[0.8125rem] font-semibold opacity-85">{{ own ? 'Build your own' : shaped ? 'Your version of' : hasStay ? 'Your trip' : 'Your day out' }}</p>
+          <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight sm:text-3xl">{{ own ? ownTitle(own) : t.name }}</h1>
+          <p v-if="t.content.tagline && !shaped && !own" class="mt-2 text-sm opacity-90">{{ t.content.tagline }}</p>
+          <button v-if="shaped && (stops.length || !own)" type="button" class="mt-2 text-sm font-semibold underline underline-offset-2" @click="startOver">{{ own ? 'Clear my day' : 'Start over' }}</button>
+          <!-- Keep or skip (#111): build your own from the ideas (an empty own day offers it below) -->
+          <NuxtLink v-if="!own || stops.length" :to="ideasLink" class="mt-2 block text-sm font-semibold underline underline-offset-2">{{ own ? 'Add from ideas' : 'Build your own from ideas' }}</NuxtLink>
         </div>
         <div class="pass-stub">
           <label class="stub-field">
@@ -781,7 +816,7 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
-      <p class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
+      <p v-if="stops.length" class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
       <!-- The day against the sky -->
       <section class="sky-wrap mt-3" :aria-label="`Your ${hasStay ? 'trip' : 'day'}, from ${longDate}`">
@@ -868,7 +903,41 @@ useHead({ titleTemplate: null })
             </li>
           </ul>
         </div>
-        <p v-if="!stops.length" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
+        <p v-if="!stops.length && !own" class="ml-[5.25rem] text-sm">Your day is empty. <button type="button" class="font-semibold underline" @click="startOver">Start over</button> with my plan.</p>
+        <!-- Build your own (#111): three ways to fill an empty day -->
+        <div v-if="!stops.length && own" class="own-empty ml-[5.25rem]">
+          <h2 class="font-heading text-xl font-extrabold tracking-[-0.01em]">Your day is empty. Let's fill it.</h2>
+          <p class="mt-1 text-sm text-theme-muted">Mix any of these; I'll put everything at a sensible time.</p>
+          <ul class="mt-4 space-y-2.5">
+            <li>
+              <NuxtLink :to="ideasLink" class="way">
+                <span class="way-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="12" height="16" rx="3" transform="rotate(-8 10 11)" /><rect x="8" y="5" width="12" height="16" rx="3" /></svg></span>
+                <span><span class="block font-bold">Keep or skip ideas</span><span class="block text-sm text-theme-muted">Ideas for {{ midSentence(ownTitle(own)) }}, one card at a time</span></span>
+              </NuxtLink>
+            </li>
+            <li class="way is-stack">
+              <span class="flex items-center gap-3.5">
+                <span class="way-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+                <span><span class="block font-bold">Add by kind</span><span class="block text-sm text-theme-muted">Who runs it, how long and the price</span></span>
+              </span>
+              <span class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Add by kind">
+                <button v-for="g in addKinds" :key="g.key" type="button" class="chip" @click="openKind(g.key)">{{ g.label }}</button>
+              </span>
+            </li>
+            <li>
+              <button type="button" class="way w-full text-left" @click="focusTalk">
+                <span class="way-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5" /></svg></span>
+                <span><span class="block font-bold">Tell me</span><span class="block text-sm text-theme-muted">"A boat cruise, then a long lunch"</span></span>
+              </button>
+            </li>
+          </ul>
+          <template v-if="readyPlans.length">
+            <h2 class="mt-7 text-base font-bold">Or start from one of my plans</h2>
+            <ul class="mt-2 flex flex-wrap gap-2">
+              <li v-for="p in readyPlans" :key="p.slug"><NuxtLink :to="`/plan/${p.slug}`" class="chip">{{ p.name }}</NuxtLink></li>
+            </ul>
+          </template>
+        </div>
         <div v-if="nightOffer" class="night-offer ml-[5.25rem]" role="region" aria-labelledby="night-h">
           <div class="flex items-center gap-2">
             <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><path d="M19 4a10 10 0 1 0 5 17A9 9 0 0 1 19 4z" fill="var(--ds-sun)" /></svg>
@@ -988,6 +1057,27 @@ useHead({ titleTemplate: null })
         </template>
         <button type="button" class="mt-5 text-sm font-semibold text-ds-danger underline underline-offset-2" @click="remove(pickedStop.product)">Remove from my day</button>
       </div>
+      <!-- Build your own (#111): published things of one kind -->
+      <div v-else-if="pickedKind" class="sheet-body">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm text-theme-muted">Add to your day</p>
+            <h2 id="sheet-h" class="font-heading text-xl font-extrabold">{{ pickedKind.label }}</h2>
+          </div>
+          <button type="button" class="done" @click="closeSheet">Done</button>
+        </div>
+        <ul v-if="ofKind.length" class="mt-4 space-y-2">
+          <li v-for="o in ofKind" :key="o.slug" class="option">
+            <div v-if="o.photo" class="thumb"><ProductPhoto :photo="o.photo" sizes="3.5rem" decorative /></div>
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold">{{ o.name }}</p>
+              <p class="text-[0.8125rem] text-theme-muted">{{ o.partnerName }}, {{ optionPrice(o) }}<template v-if="hours(o.durationMinutes)">, {{ hours(o.durationMinutes) }}</template></p>
+            </div>
+            <button type="button" class="chip" @click="addOption(o)">Add</button>
+          </li>
+        </ul>
+        <p v-else class="mt-3 text-sm">Nothing of this kind is open for booking yet. Tell me what you'd like in the talk box and I'll pass it to your host when you book.</p>
+      </div>
       <div v-else-if="pickedGap" class="sheet-body">
         <div class="flex items-start justify-between gap-3">
           <div>
@@ -1047,7 +1137,7 @@ useHead({ titleTemplate: null })
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && applyChange(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
+          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
           <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Change the plan" @listen="speech.toggle()" />
         </form>
       </div>
@@ -1142,6 +1232,11 @@ useHead({ titleTemplate: null })
 .done { flex: none; padding: 0.375rem 0.875rem; border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.875rem; font-weight: 700; }
 .chip { flex: none; padding: 0.5rem 0.875rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-raised); font-size: 0.875rem; font-weight: 700; }
 .chip.is-main { border-color: transparent; background: var(--theme-accent); color: var(--theme-accent-ink); }
+/* Build your own (#111): the empty day's three ways in */
+.own-empty { margin-top: 0.5rem; padding: 1.125rem 1rem; border: 2px dashed var(--theme-border); border-radius: var(--ds-radius-xl); background: var(--theme-bg); }
+.way { display: flex; align-items: center; gap: 0.875rem; padding: 0.875rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--theme-ink); }
+.way.is-stack { flex-direction: column; align-items: flex-start; }
+.way-icon { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--ds-radius-m); background: var(--theme-tint, var(--ds-surface-tint)); color: var(--theme-accent); }
 .option { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.875rem; border: 1px solid var(--theme-border); border-radius: var(--ds-radius-l); }
 
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1rem; border-radius: 24px 24px 0 0; background: var(--theme-bg); box-shadow: 0 -4px 16px rgb(34 34 34 / 0.08); }
