@@ -68,3 +68,22 @@ If a release ever needs re-running (say a step failed): GitHub → Actions → R
 ## Deploys
 
 Railway deploys the branch set in the service's settings, after the checks pass ("Wait for CI"). Until go-live, the single Railway environment is staging and follows `develop` (D28), and `migrate.yml` migrates its database. At go-live a production environment follows `master`, with its own database and its own migration job.
+
+## GitHub Actions minutes
+
+The repository is private on GitHub Free: **2,000 Actions minutes a month**, reset on the 1st. Public repositories use standard runners free.
+
+**What happened (6 December 2026).** The minutes ran out six days into the month: about 1,810 minutes, of which the smoke test took about 1,480 (154 runs of about 10 minutes, on every push to a pull request and again on every merge). GitHub then stopped starting jobs ("the job was not started because … your spending limit needs to be increased"), so pull requests showed every check failed with no steps. Two things stop with them: the database migration on merge (`migrate.yml`) and Railway's deploys, which wait for the checks (D29). The code was fine; nothing ran.
+
+**Interim (D73).** The repository is public until 1 January 2027, so checks run free. Fork pull requests need approval before their workflows run (Settings → Actions → General). No secrets are in the repository; keys stay in Railway and GitHub secrets.
+
+**For good (D68).** A newer push cancels the run it replaces; the smoke test runs only on pull requests marked ready (not drafts) that change more than docs, and on releases; not again on the merge into `develop`. Chats open pull requests as drafts and mark them ready when done. That is about one smoke run per pull request.
+
+**Back to private on 1 January 2027** (a scheduled reminder sends these steps):
+1. Actions tab: wait until nothing is running.
+2. Settings → General → Danger Zone → **Change visibility** → **Make private**.
+3. Settings → Actions → General: leave "Run workflows from fork pull requests" unticked.
+4. github.com/settings/billing/usage: Actions close to 0 of 2,000 for January.
+
+**Watch it monthly.** On the 15th, check the usage page: more than 1,000 minutes by then means the month will run out; tell the Site chat. If minutes run out again mid-month: chats run lint, unit tests, the build and the smoke scripts locally and list the results in the pull request; don't merge pull requests that add migrations (they wouldn't reach the database); re-run the checks once minutes are back. Paying for extra minutes (about US$0.008 a minute on Linux) or a self-hosted runner are the other ways out.
+

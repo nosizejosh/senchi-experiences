@@ -113,6 +113,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a 
 |---|---|---|---|
 | Merged pull requests left their issues open (#20, #22, #76–79) | "Closes #n" only acts on merges into the default branch, which was `master`; features merge into `develop` | Default branch set to `develop` | — |
 | The Site chat could not tag `v0.1.0`, publish the release, merge `master` into `develop` or change settings | The chat's GitHub access refuses tags, releases, merges and settings (HTTP 403) | Those steps are GitHub Actions (`release.yml`, `branch-cleanup.yml`) or Josh's one-time settings | — |
+| Every check on every pull request failed in 3 seconds with no steps, and nothing merged went live (6 Dec, Josh) | GitHub Actions minutes for the private repository (2,000 a month) were used up in six days, mostly by the smoke test running on every push and again on merge; GitHub stops starting jobs, the migration on merge doesn't run, and Railway's Wait for CI holds deploys | D68 (fewer smoke runs, drafts first), D73 (public until 1 January, then private) | `docs/code/18-git-flow.md`, "GitHub Actions minutes"; usage check on the 15th; a scheduled reminder on 1 January |
 
 ## Josh's machine (Windows)
 
