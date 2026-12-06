@@ -1,10 +1,16 @@
 name: CI
 
+# A newer push cancels the run it replaces; docs-only pull requests skip it (D68)
 on:
   push:
     branches: [master, develop]
   pull_request:
     branches: [master, develop]
+    paths-ignore: ['docs/**', '**/*.md']
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:

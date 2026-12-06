@@ -11,6 +11,12 @@ on:
     branches: [master, develop]
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
+
+# A newer push cancels the run it replaces (D68)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   migration-guard:
     runs-on: ubuntu-latest
