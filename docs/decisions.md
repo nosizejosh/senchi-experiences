@@ -488,3 +488,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D9 says guest terms are never more generous than what the partner's terms let us recover; refunding exactly what the partner doesn't keep holds that line by line, and keeping per line lets one stop with short terms sit in a day under the 14 and 7 days. Copying the terms onto the booking and applying them in refunds is the booking server's (#323).
 - **Replaces:** Nothing; makes D62 exact.
 
+
+## 2026-12-06 — D90: The feature map names every feature, where it lives and what proves it
+- **Decision:** `docs/feature-map.md` has one row per thing a guest, account holder, host, partner, tester or sys-admin can do, with a stable ID (G3, S7…), its routes, its manual section, the checks that prove it (a smoke step, a script the smoke test runs, a unit test) and its test-plan sections. Agents, testers, issues and pull requests name features by these IDs. `tests/unit/docs/feature-map.test.ts` fails when a page or `/api/v1` route has no row, or a row names a route, manual section, script, unit test or smoke step that doesn't exist. A row proved only by "the page renders" (a new smoke step that opens every such back-office page) or by nothing is listed under Gaps with an issue (#337, #338, #339, and #49 for the starter's pages). A pull request that adds or changes something a person can do updates its row.
+- **Why:** #331. Testers, agents and Josh were naming the same thing differently, and nothing showed which features no check covers. The map also feeds the in-app manual (#332) and the verify skill (#330).
+- **Replaces:** Nothing.
