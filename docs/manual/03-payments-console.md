@@ -43,7 +43,7 @@ The last 25 events Paystack sent that passed the signature check and were proces
 
 ## 6. Book a test day
 
-Books through the same route guests will use (`POST /api/bookings`, D68), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
+Books through the same route guests will use (`POST /api/bookings`, D69), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
 
 **Book** shows the booking code, its status, the total, what is paid now, the balance and its date, the time the places are held until (15 minutes), and each stop with its date, time and line status (`held`, `requested` or `to_price`). **Send the same booking again** repeats the exact request with the same key: you get the same booking, not a second one. **Check status** reads it again; after 15 minutes unpaid it shows `expired` (within about a minute).
 

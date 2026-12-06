@@ -78,7 +78,7 @@ If you need to know which env vars exist, read `.env.example`.
 nuxt.config.ts extends: [
   layers/themes,         # theme look tokens, re-skinning, theme pages, interest sign-up (docs/code/21, 22)
   layers/catalogue,      # public product and partner pages (docs/code/22); catalogue admin, pricing (docs/code/23, D35)
-  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D68)
+  layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
