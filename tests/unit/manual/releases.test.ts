@@ -1,7 +1,7 @@
 /**
- * What's new (#333, D93): docs/releases.md read the way the app reads it.
- * Groups without a reader are for sys-admins only; testers get Retest first;
- * hosts never see platform notes.
+ * What's new (#333, D93): docs/unreleased.md and docs/releases.md read the
+ * way the app reads them. Behaviour is tested on a fixture, so it holds
+ * after any release; the real files are checked only for shape.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,74 +9,109 @@ import { describe, expect, it } from 'vitest'
 import { parseReleases, releaseDate, releasesFor } from '../../../layers/manual/server/lib/releases'
 import type { Audience } from '../../../layers/manual/server/lib/manualDoc'
 
-const md = readFileSync(join(__dirname, '../../../docs/releases.md'), 'utf8')
-const releases = parseReleases(md)
-const forWho = (...who: Audience[]) => releasesFor(releases, new Set(who))
+const read = (f: string) => readFileSync(join(__dirname, '../../../docs', f), 'utf8')
 
-describe('docs/releases.md as What\'s new (#333, D93)', () => {
-  it('reads every section, newest first, with Unreleased on top', () => {
-    expect(releases[0]!.unreleased).toBe(true)
-    const v010 = releases.find(r => r.version === '0.1.0')!
-    expect(v010).toMatchObject({ date: '2026-11-29', name: 'Slice 0 foundation', unreleased: false })
-    expect(v010.groups.map(g => g.label)).toEqual(['Platform', 'Payments', 'Security (D27)', 'Back office', 'Ways of working'])
-    expect(v010.intro).toContain('The first tagged release')
+const fixture = parseReleases(`# Unreleased
+
+Rules for writing, never shown.
+
+## Unreleased
+
+**Retest**
+- [Senchi test plan: guest booking](https://claude.ai/artifact/abc): E, F
+
+**Help** <!-- for: everyone -->
+- Help in the app <img src=x onerror=alert(1)>
+
+**For testers** <!-- for: tester -->
+- Your pages
+
+**For hosts** <!-- for: host -->
+- See [the guide](../paystack-test-guide.md)
+
+**Platform**
+- Reconciliation
+
+## 0.1.0 — 29 Nov 2026 — Slice 0 foundation
+
+A paragraph about payouts.
+
+**Platform**
+- Nuxt 4
+`)
+const forWho = (...who: Audience[]) => releasesFor(fixture, new Set(who))
+
+describe('What\'s new from the release notes (#333, D93)', () => {
+  it('reads Unreleased, then each release with its date and name', () => {
+    expect(fixture.map(r => [r.version, r.unreleased, r.date, r.name])).toEqual([['Unreleased', true, null, ''], ['0.1.0', false, '2026-11-29', 'Slice 0 foundation']])
+    expect(fixture[0]!.groups.map(g => [g.label, g.audience.join()])).toEqual([['Help', 'tester,host,partner,sys-admin'], ['For testers', 'tester'], ['For hosts', 'host'], ['Platform', 'sys-admin']])
   })
 
-  it('every released section has a date', () => {
-    for (const r of releases.filter(r => !r.unreleased)) expect(r.date, r.version).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-  })
-
-  it('a group without readers is for sys-admins only', () => {
-    expect(releases.flatMap(r => r.groups).filter(g => g.label === 'Payments').every(g => g.audience.join() === 'sys-admin')).toBe(true)
-  })
-
-  it('a sys-admin sees everything', () => {
+  it('a sys-admin sees everything, intros included', () => {
     const all = forWho('sys-admin')
-    expect(all.length).toBe(releases.length)
-    expect(all[0]!.groups.map(g => g.label)).toContain('Platform')
+    expect(all.map(r => r.groups.length)).toEqual([4, 1])
+    expect(all[1]!.intro).toContain('payouts')
   })
 
-  it('a host sees the notes meant for them, never platform notes or Retest', () => {
+  it('a host sees their groups only: no Retest, no platform notes, no intros', () => {
     const host = forWho('host')
-    expect(host.every(r => r.retest === null)).toBe(true)
-    const labels = host.flatMap(r => r.groups.map(g => g.label))
-    expect(labels).toContain('Help and What\'s new')
-    expect(labels).not.toContain('Platform')
-    expect(labels).not.toContain('Payments')
-    expect(labels).not.toContain('For testers')
-    // 0.1.0 has nothing for hosts, so it isn't listed at all
-    expect(host.find(r => r.version === '0.1.0')).toBeUndefined()
+    expect(host.map(r => r.version)).toEqual(['Unreleased'])
+    expect(host[0]!.groups.map(g => g.label)).toEqual(['Help', 'For hosts'])
+    expect(host[0]!.retest).toBeNull()
+    expect(host[0]!.intro).toBe('')
   })
 
-  it('a tester sees Retest, with each plan linked', () => {
+  it('a tester sees Retest first, linked to the plan', () => {
     const [top] = forWho('tester')
-    expect(top!.unreleased).toBe(true)
-    expect(top!.retest?.html).toMatch(/<a href="https:\/\/claude\.ai\/artifact\/[\w-]+" target="_blank" rel="noopener">Senchi test plan: Help and What&#39;s new<\/a>/)
-    // Unreleased grows with every pull request: check the groups a tester must and mustn't see, not the whole list
-    const labels = top!.groups.map(g => g.label)
-    expect(labels).toEqual(expect.arrayContaining(['Help and What\'s new', 'For testers']))
-    expect(labels).not.toContain('Platform')
+    expect(top!.groups.map(g => g.label)).toEqual(['Help', 'For testers'])
+    expect(top!.retest?.html).toBe('<ul>\n<li><a href="https://claude.ai/artifact/abc" target="_blank" rel="noopener">Senchi test plan: guest booking</a>: E, F</li>\n</ul>')
   })
 
-  it('every Retest line links its plan', () => {
-    for (const r of releases.filter(r => r.retest)) {
-      const lines = r.retest!.html.match(/<li>[\s\S]*?<\/li>/g) ?? []
-      expect(lines.length, r.version).toBeGreaterThan(0)
-      for (const l of lines) expect(l, r.version).toMatch(/<a href="https:\/\//)
-    }
+  it('someone with no role sees nothing', () => {
+    expect(releasesFor(fixture, new Set())).toEqual([])
   })
 
-  it('reader comments never reach the page; repository links become words', () => {
-    const parsed = parseReleases('## 9.9.9 — 1 Jan 2027 — Test\n\n**Hosts** <!-- for: host -->\n- See [the guide](../paystack-test-guide.md) <!-- note -->\n\n**Everyone** <!-- for: everyone -->\n- [Site](https://example.com)\n')
-    expect(parsed[0]!.groups[0]).toMatchObject({ label: 'Hosts', audience: ['host'] })
-    expect(parsed[0]!.groups[0]!.html).toBe('<ul>\n<li>See <span>the guide</span></li>\n</ul>')
-    expect(parsed[0]!.groups[1]!.audience).toEqual(['tester', 'host', 'partner', 'sys-admin'])
-    expect(parsed[0]!.groups[1]!.html).toContain('target="_blank"')
+  it('raw HTML is text, comments never show, repository links are words', () => {
+    const html = fixture[0]!.groups.map(g => g.html).join('')
+    expect(html).not.toMatch(/<img|<!--/)
+    expect(html).toContain('&lt;img')
+    expect(html).toContain('<span>the guide</span>')
   })
 
   it('reads dates as written in the headings', () => {
     expect(releaseDate('29 Nov 2026')).toBe('2026-11-29')
     expect(releaseDate('3 January 2027')).toBe('2027-01-03')
     expect(releaseDate('soon')).toBeNull()
+  })
+})
+
+describe('the real files keep their shape (D93)', () => {
+  const unreleased = parseReleases(read('unreleased.md'))
+  const released = parseReleases(read('releases.md'))
+
+  it('unreleased.md has one section, Unreleased; releases.md has none', () => {
+    expect(unreleased.map(r => r.version)).toEqual(['Unreleased'])
+    expect(released.some(r => r.unreleased)).toBe(false)
+  })
+
+  it('every release has a version and a date', () => {
+    for (const r of released) {
+      expect(r.version, r.version).toMatch(/^\d+\.\d+\.\d+$/)
+      expect(r.date, r.version).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    }
+  })
+
+  it('every reader comment names known readers', () => {
+    for (const f of ['unreleased.md', 'releases.md']) {
+      for (const m of read(f).matchAll(/^\*\*.+\*\*\s*<!--\s*for:\s*([^>]*?)\s*-->\s*$/gm)) {
+        for (const a of m[1]!.split(',').map(s => s.trim())) expect(['everyone', 'tester', 'host', 'partner', 'sys-admin'], `${f}: ${a}`).toContain(a)
+      }
+    }
+  })
+
+  it('every Retest line links its plan', () => {
+    for (const r of [...unreleased, ...released].filter(r => r.retest)) {
+      for (const l of r.retest!.html.match(/<li>[\s\S]*?<\/li>/g) ?? []) expect(l, r.version).toMatch(/^<li><a href="https:\/\//)
+    }
   })
 })

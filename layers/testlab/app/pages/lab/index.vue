@@ -65,8 +65,8 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
       <div class="flex items-center gap-1">
         <!-- What changed and what to test again (#333) -->
         <UButton to="/lab/whats-new" icon="i-lucide-sparkles" color="neutral" variant="ghost" label="What's new" />
-        <!-- How rounds, reports and pay work (#332) -->
-        <HelpButton lab />
+        <!-- How rounds, reports and pay work (#332): a plain link, not the shared button, so /lab loads nothing more -->
+        <UButton to="/lab/help?for=/lab" icon="i-lucide-circle-help" color="neutral" variant="ghost" aria-label="Help for this page" title="Help for this page" />
       </div>
     </div>
 
