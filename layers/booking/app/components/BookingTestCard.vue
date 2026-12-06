@@ -22,7 +22,11 @@ interface BookingResult {
   paidPesewas?: number
   refundedPesewas?: number
   payments?: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, refundedPesewas: number }>
-  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string }>
+  lines: Array<{ product: string, label: string, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, asked?: boolean, partnerDueAt?: string | null, declineReason?: string | null }>
+  hostSlug?: string | null
+  cancelReason?: string | null
+  quoteValidUntil?: string | null
+  quoteNote?: string | null
 }
 
 const toast = useToast()
@@ -82,6 +86,54 @@ async function refresh(check = false) {
   }
 }
 
+// ── Partner answers (#38): what the partner told Josh, recorded on an asked stop
+const answering = ref('')
+async function answer(product: string, verdict: 'accept' | 'decline') {
+  if (!result.value?.hostSlug) return
+  answering.value = product
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/lines/${product}/answer`, { method: 'POST', body: { answer: verdict } })
+    toast.add({ title: verdict === 'accept' ? 'Recorded: yes' : 'Recorded: no', description: r.result, color: verdict === 'accept' ? 'success' : 'warning' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: errMsg(e), color: 'error' })
+  }
+  finally {
+    answering.value = ''
+  }
+}
+
+// ── Quote (#39): price a request, as the quote builder (#45) will
+const quoteForm = reactive({ prices: {} as Record<string, number>, validUntil: '', note: '' })
+const quoting = ref(false)
+watch(() => result.value?.code + (result.value?.status ?? ''), () => {
+  const r = result.value
+  if (!r?.lines) return
+  quoteForm.prices = Object.fromEntries(r.lines.map(l => [l.product, (l.amountPesewas ?? 0) / 100]))
+  const week = inDays(7)
+  quoteForm.validUntil = r.quoteValidUntil ?? (week < r.date ? week : r.date)
+  quoteForm.note = r.quoteNote ?? ''
+})
+async function sendQuote() {
+  if (!result.value?.hostSlug) return
+  quoting.value = true
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/quote`, {
+      method: 'POST',
+      body: { lines: Object.entries(quoteForm.prices).map(([product, cedis]) => ({ product, amountPesewas: Math.round((cedis || 0) * 100) })), validUntil: quoteForm.validUntil, note: quoteForm.note || undefined }
+    })
+    toast.add({ title: 'Quote saved', description: r.result, color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Quote not saved', description: errMsg(e), color: 'error' })
+  }
+  finally {
+    quoting.value = false
+  }
+}
+
 // ── Pay (#36): the server works out the amount; Paystack sends you back here
 const paying = ref(false)
 async function pay() {
@@ -115,7 +167,7 @@ onMounted(async () => {
   }
   watching.value = false
 })
-const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
+const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', 'confirmed', 'balance_due'].includes(result.value.status) && (result.value.paidPesewas ?? 0) < (result.value.totalPesewas ?? 0))
 
 </script>
 
@@ -149,7 +201,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed'
     <div v-if="result" class="mt-4 space-y-2 text-sm">
       <dl class="grid grid-cols-2 gap-1">
         <dt class="text-muted">Booking</dt><dd class="font-mono">{{ result.code }}</dd>
-        <dt class="text-muted">Status</dt><dd><UBadge :label="result.status" :color="result.status === 'awaiting_payment' ? 'warning' : result.status === 'expired' ? 'neutral' : 'success'" /></dd>
+        <dt class="text-muted">Status</dt><dd><span v-if="result.cancelReason" class="text-xs text-muted me-1">{{ result.cancelReason }}</span><UBadge :label="result.status" :color="result.status === 'awaiting_payment' ? 'warning' : result.status === 'expired' ? 'neutral' : 'success'" /></dd>
         <dt class="text-muted">Total</dt><dd>{{ cedis(result.totalPesewas) }}</dd>
         <dt class="text-muted">Pay now</dt><dd>{{ cedis(result.depositPesewas) }}</dd>
         <dt class="text-muted">Balance</dt><dd>{{ cedis(result.balancePesewas) }}<span v-if="result.balanceDueDate"> by {{ result.balanceDueDate }}</span></dd>
@@ -160,14 +212,42 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'confirmed'
       <p v-if="watching" class="text-muted">Waiting for the server to hear from Paystack…</p>
       <table class="w-full">
         <thead class="text-left text-muted">
-          <tr><th class="py-1">Stop</th><th>Date</th><th>Time</th><th>Units</th><th>Amount</th><th>Line</th></tr>
+          <tr><th class="py-1">Stop</th><th>Date</th><th>Time</th><th>Units</th><th>Amount</th><th>Line</th><th /></tr>
         </thead>
         <tbody>
           <tr v-for="l in result.lines" :key="l.product" class="border-t border-default">
-            <td class="py-1">{{ l.label }}</td><td>{{ l.date }}</td><td>{{ l.startTime || '—' }}</td><td>{{ l.unitLabel || '—' }}</td><td>{{ cedis(l.amountPesewas) }}</td><td>{{ l.status }}</td>
+            <td class="py-1">{{ l.label }}</td><td>{{ l.date }}</td><td>{{ l.startTime || '—' }}</td><td>{{ l.unitLabel || '—' }}</td><td>{{ cedis(l.amountPesewas) }}</td>
+            <td>
+              {{ l.status }}<span v-if="l.declineReason"> ({{ l.declineReason }})</span>
+              <span v-if="l.status === 'requested' && l.partnerDueAt" class="block text-xs text-muted">partner answers by {{ new Date(l.partnerDueAt).toLocaleString() }}</span>
+            </td>
+            <td class="whitespace-nowrap">
+              <template v-if="l.status === 'requested' && result.hostSlug">
+                <UButton size="xs" variant="soft" color="success" label="Partner said yes" :loading="answering === l.product" @click="answer(l.product, 'accept')" />
+                <UButton size="xs" variant="soft" color="error" label="Partner said no" class="ms-1" :loading="answering === l.product" @click="answer(l.product, 'decline')" />
+              </template>
+            </td>
           </tr>
         </tbody>
       </table>
+      <div v-if="['requested', 'quoted'].includes(result.status) && result.hostSlug" class="space-y-2 border-t border-default pt-3">
+        <p class="font-medium">
+          Quote it
+          <span v-if="result.status === 'quoted'" class="font-normal text-muted">(valid until {{ result.quoteValidUntil }}; send again to change it)</span>
+        </p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <UFormField v-for="l in result.lines" :key="l.product" :label="`${l.label} (GH₵)`">
+            <UInputNumber v-model="quoteForm.prices[l.product]" :min="0" :step="10" class="w-full" />
+          </UFormField>
+          <UFormField label="Valid until">
+            <UInput v-model="quoteForm.validUntil" type="date" class="w-full" />
+          </UFormField>
+        </div>
+        <UFormField label="Note to the guest">
+          <UTextarea v-model="quoteForm.note" :rows="2" class="w-full" />
+        </UFormField>
+        <UButton :label="result.status === 'quoted' ? 'Update the quote' : 'Send quote'" icon="i-lucide-file-signature" variant="soft" :loading="quoting" @click="sendQuote" />
+      </div>
       <table v-if="result.payments?.length" class="w-full">
         <thead class="text-left text-muted">
           <tr><th class="py-1">Payment</th><th>For</th><th>Amount</th><th>Status</th></tr>

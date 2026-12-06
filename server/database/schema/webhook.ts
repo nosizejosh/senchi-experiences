@@ -4,7 +4,7 @@
  * Tracks processed webhook events for idempotency.
  */
 
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { check, date, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -64,3 +64,83 @@ export interface PaymentEventData {
   /** Transfer events */
   transferCode?: string | null
 }
+
+/** One thing the daily check with Paystack found (#312); references and amounts only */
+export interface ReconciliationProblem {
+  /** unknown_reference | amount_mismatch | missed_notice | paid_here_not_there | missing_at_paystack */
+  kind: string
+  reference: string
+  /** Our amount and status, when we have a payment row */
+  ours?: { amountPesewas: number, currency: string, status: string } | null
+  /** Paystack's */
+  theirs?: { amountPesewas: number, currency: string, status: string } | null
+  note: string
+}
+
+/**
+ * The nightly check of one day's Paystack transactions against our payments
+ * (#312, TRD Payments step 6). One row a day (a re-run replaces it).
+ * Platform table: RLS on, no policy; only the server and System → Payments
+ * read it. No customer details: references, amounts and statuses.
+ */
+export const paymentReconciliation = pgTable('payment_reconciliation', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The Accra day checked (GMT) */
+  day: date('day').notNull().unique(),
+  /** ok | problems | failed */
+  status: text('status').notNull(),
+  /** schedule | admin */
+  ranBy: text('ran_by').notNull().default('schedule'),
+  transactions: integer('transactions').notNull().default(0),
+  matched: integer('matched').notNull().default(0),
+  /** Payments the check found paid at Paystack and applied (their notice never arrived) */
+  settled: integer('settled').notNull().default(0),
+  /** Transactions that aren't booking payments (console tests) */
+  other: integer('other').notNull().default(0),
+  problems: jsonb('problems').$type<ReconciliationProblem[]>().notNull().default([]),
+  error: text('error'),
+  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true })
+}, t => [
+  check('payment_reconciliation_status_check', sql`${t.status} in ('ok', 'problems', 'failed')`),
+  check('payment_reconciliation_ran_by_check', sql`${t.ranBy} in ('schedule', 'admin')`)
+])
+
+/** What needs Josh: the kinds raised by the money code (#313, D83) */
+export const ATTENTION_KINDS = [
+  'payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed',
+  'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed',
+  'reconciliation_problem', 'reconciliation_failed'
+] as const
+
+/**
+ * Money that needs a person (#313, D83): one row per thing, with a unique
+ * key so a job that runs again doesn't raise it twice. Josh is told by
+ * email as each is raised (WhatsApp joins with #43) and resolves it in
+ * System → Payments. Booking code, reference and amount only, never guest
+ * details. Platform table: RLS on, no policy.
+ */
+export const moneyAttention = pgTable('money_attention', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  kind: text('kind').notNull(),
+  /** Stops the same thing being raised twice, e.g. notice_failed:<event id> */
+  dedupeKey: text('dedupe_key').notNull().unique(),
+  bookingCode: text('booking_code'),
+  reference: text('reference'),
+  amountPesewas: integer('amount_pesewas'),
+  /** What happened, in a sentence; no personal data */
+  detail: text('detail').notNull(),
+  /** open | resolved */
+  status: text('status').notNull().default('open'),
+  /** email | none (nothing configured to send with) */
+  notifiedVia: text('notified_via'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  notifyError: text('notify_error'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: text('resolved_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('money_attention_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`),
+  check('money_attention_status_check', sql`${t.status} in ('open', 'resolved')`),
+  check('money_attention_kind_check', sql`${t.kind} in ('payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed', 'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed', 'reconciliation_problem', 'reconciliation_failed')`)
+])

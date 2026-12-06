@@ -57,3 +57,26 @@ Books through the same route guests will use (`POST /api/bookings`, D69), so you
 If a stop is full or closed you get a red notice saying which. An occasion that books by quote (Team day-out) gives `requested` with nothing held.
 
 **Pay GH₵…** (D72) appears while the booking has something to pay. The amount is worked out by the server: the deposit first (or the whole total for a day trip or a trip within a week), then the balance. It opens Paystack's checkout; with a test key pay with a test card or the MTN test number. Paystack sends you back here and the card shows **Waiting for the server to hear from Paystack…** for a few seconds, then the new status (`confirmed`, or `paid` once everything is in), the amount paid, and a list of payments with their references (`SNCH-…-1`, `SNCH-…-2`). Tapping Pay twice within 30 minutes opens the same checkout, not a second one. After the 15 minutes run out unpaid, Pay is refused: book again.
+
+
+**Partner answers** (D80). A stop the partner must confirm shows `requested` in the Line column. Once paid, the booking is `awaiting_partner` and the line says when the partner must answer by. **Partner said yes** records a yes: when no stop is left waiting, the booking is `confirmed` (or `paid` if everything is in). **Partner said no** cancels the whole booking, gives its places back and refunds every payment in full; you need two-step sign-in for it. With no answer by the time shown, the site does the same on its own within a minute.
+
+**Quotes** (D81). A Team day-out, a group above 10, or a day with a stop that has no price yet books as `requested`. Card 6 then shows **Quote it**: a price in cedis for each stop, the last day the quote can be paid, and a note the guest will read. **Send quote** makes it `quoted` with the total, what's due now (50% for a Team day-out, or all of it within 7 days of the trip) and the balance date; **Pay** then charges that. Change any price and **Update the quote** until it's paid. After its last day it can't be paid and turns `expired` within a minute.
+
+## 7. Daily check with Paystack
+
+Every night at 02:13 the site lists the day before's Paystack transactions and checks each against the booking it belongs to (D82). The card shows the last 14 days: the result (**ok**, **problems** or **failed**), how many transactions Paystack had, how many matched, how many it **applied** (paid at Paystack, but the notice never reached the site: the booking is confirmed as if the notice had come), and how many were console tests. Under a day with problems, each one is listed with its reference, what kind it is, and both amounts:
+
+- **amount_mismatch**: Paystack and the booking disagree on the amount or currency;
+- **unknown_reference**: a booking reference paid at Paystack that the site has no payment for;
+- **paid_here_not_there**: marked paid on the site, but Paystack says reversed or failed;
+- **missing_at_paystack**: marked paid that day on the site, but not in Paystack's list;
+- **missed_notice**: applied by the check; worth knowing because it means a notice went missing.
+
+Pick a day and tap **Check this day now** to run it again (it replaces that day's result). **failed** means Paystack couldn't be reached; the reason is shown. The check never refunds or moves money.
+
+## 8. Needs attention
+
+Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
+
+Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. WhatsApp alerts come with the WhatsApp messages (#43).

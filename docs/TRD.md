@@ -72,7 +72,7 @@ The booking engine is the only code that decides prices, availability and bookin
 
 **Pricing.** `quote(itinerary)` returns lines, total, deposit, balance due date, policy and fees, all in pesewas. Each product's guest price is net cost plus markup, grossed up for Paystack's 1.95% and rounded up to the nearest cedi; a commission partner's own price is used as it is, rounded up (D35, `guestPricePesewas()`). The browser's price is never trusted: on submit the server reprices, and if the total changed it shows the new total before payment.
 
-**Availability and holds.** Slots are generated nightly 120 days ahead from schedule rules and exceptions. A stay is checked on every night it covers and needs at least its minimum nights for the arrival day (the product's, or the rule's for that weekday when larger, D47); the quote calls a shorter stay `too_short`. Which stay fits a trip is ranked by `suggestStays()` with points kept in the `stay_suggest.weights` platform setting (D46, D48). A slot's free space is capacity minus booked minus unexpired holds. Instant sales stop at the partner's daily allotment from Schedule A of the partner agreement; beyond it the same slot sells on request. A product's guest policy is refused at save time if it is more generous than its partner's cancellation terms. Placing a hold runs in one database transaction that locks the slot row (`SELECT … FOR UPDATE`), checks space, and inserts the hold with `expires_at`. An expired hold stops counting the moment it expires, so correctness never waits on a job; a sweep job only tidies up. Built in #35 (D69, `docs/code/34-bookings.md`).
+**Availability and holds.** Slots are generated nightly 120 days ahead from schedule rules and exceptions. A stay is checked on every night it covers and needs at least its minimum nights for the arrival day (the product's, or the rule's for that weekday when larger, D47); the quote calls a shorter stay `too_short`. Which stay fits a trip is ranked by `suggestStays()` with points kept in the `stay_suggest.weights` platform setting (D46, D48). A slot's free space is capacity minus booked minus unexpired holds. Instant sales stop at the partner's daily allotment from Schedule A of the partner agreement; beyond it the same slot sells on request. A product's guest policy is refused at save time if it is more generous than its partner's cancellation terms. Placing a hold runs in one database transaction that locks the slot row (`SELECT … FOR UPDATE`), checks space, and inserts the hold with `expires_at`. An expired hold stops counting the moment it expires, so correctness never waits on a job; a sweep job only tidies up. Partner answers, deadlines and the allotment: D80. Built in #35 (D69, `docs/code/34-bookings.md`).
 
 **Idempotency.** The phone creates a UUID for each submission and resends the same one on retry. `bookings.idempotency_key` is unique, so a retry returns the existing booking. Paystack references are `<booking code>-<attempt>`; a payment is applied once per reference, and webhook deliveries are stored with a unique key of event name plus Paystack transaction ID, so repeats are ignored.
 
@@ -82,8 +82,8 @@ The booking engine is the only code that decides prices, availability and bookin
 
 | State | Meaning | Moves to |
 | --- | --- | --- |
-| requested | Quote path: the guest asked; nothing held | quoted, cancelled |
-| quoted | Josh sent a quote with a valid-until date | awaiting_payment, expired |
+| requested | Quote path: the guest asked; nothing held (D81) | quoted, cancelled |
+| quoted | Josh sent a quote with a valid-until date; paid straight from here (D81) | confirmed, expired |
 | awaiting_payment | Holds placed; Paystack opened | awaiting_partner, confirmed, expired |
 | awaiting_partner | Paid; at least one on-request line not yet accepted | confirmed, refunded |
 | confirmed | Every line accepted; deposit or full payment received | balance_due, paid, cancelled |
@@ -103,7 +103,7 @@ Guests pay through Paystack's hosted checkout in Ghana cedis, by mobile money or
 3. **Webhook.** One endpoint handles `charge.success`, `refund.processed`, `refund.failed`, and the payout events `transfer.success`, `transfer.failed` and `transfer.reversed`. It verifies the new `Paystack-Signature` header (HMAC-SHA512 over the timestamp and the raw body, keyed with the `whsec_` signing secret, rejecting timestamps more than 300 seconds off) and falls back to the [deprecated `X-Paystack-Signature`](https://paystack.com/docs/v2/developer-tools/integration/webhooks) (keyed with the secret key) whenever no signing secret is configured, even if both headers arrive. Paystack only offers the signing secret once it appears in the dashboard; until then `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty. Once a signing secret is set, a failed new signature is rejected and never retried against the legacy one. It stores the event, answers 200 quickly, and hands processing to a job. Paystack retries for up to 72 hours, so repeats are expected and ignored.
 4. **Verify.** The job calls Paystack's verify endpoint, checks amount, currency and reference against the payment row, then moves the booking on.
 5. **Refunds.** Admin cancellations, partner declines and late-payment clashes call Paystack's refund endpoint for the amount the policy snapshot allows. The booking shows refunded only after `refund.processed`.
-6. **Reconciliation.** A nightly job lists the day's Paystack transactions and flags any that don't match a payment row.
+6. **Reconciliation.** A nightly job lists the day's Paystack transactions and flags any that don't match a payment row; one whose notice never came is applied (D82).
 
 **Fees.** Paystack charges [1.95% on Ghana transactions](https://paystack.com/gh/pricing) and settles the next working day; it is built into guest prices. Transfers to mobile money cost GH₵1 each.
 
@@ -130,7 +130,7 @@ Booking messages go out on WhatsApp as approved utility templates, with an email
 | review_request | Day after the trip | Guest |
 | theme_open | An interest-list theme opens | Guest who opted in |
 | access_code | "Find my booking" one-time code | Guest |
-| needs_attention | Overdue partner answer, payment mismatch, late payment clash | Josh |
+| needs_attention | Overdue partner answer, payment mismatch, late payment clash (emailed and listed in System → Payments until this template exists, D83) | Josh |
 
 **Cost.** Meta now charges per delivered message. From 1 October 2026 it also charges for utility and service messages sent inside the 24-hour customer-service window, which were free before; conversations that start from a click-to-WhatsApp ad keep their [72-hour free window](https://sleekflow.io/en-us/blog/whatsapp-business-price). Ghana's per-message rates must be checked on [Meta's rate card](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before go-live; at the plan's volumes this stays a few dollars a month.
 

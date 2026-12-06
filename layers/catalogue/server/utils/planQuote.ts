@@ -43,6 +43,8 @@ export interface PlannedProduct {
   maxGuests: number | null
   bookingMode: string
   hasSchedule: boolean
+  /** Places a day sellable without asking the partner; 0 = no daily limit (D8, D80) */
+  dailyInstantAllotment: number
   /** The product's own cancellation terms as guest terms (D62, D75); null for the booking's */
   ownTerms: RefundTier[] | null
 }
@@ -116,6 +118,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         maxGuests: product.maxGuests,
         minNights: product.minNights,
         bookingMode: product.bookingMode,
+        dailyInstantAllotment: product.dailyInstantAllotment,
         partnerCancellation: product.partnerCancellation
       }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
@@ -178,6 +181,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       maxGuests: p.maxGuests,
       bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
       hasSchedule: rules.some(r => r.productId === p.id),
+      dailyInstantAllotment: p.dailyInstantAllotment,
       ownTerms: ownTerms(p.partnerCancellation)
     })
   }

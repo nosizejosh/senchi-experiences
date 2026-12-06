@@ -54,3 +54,10 @@ describe('what a notice keeps (#37, D23)', () => {
     expect(n.data.transactionId).toBe(42)
   })
 })
+
+describe('paying a quote (#39)', () => {
+  it('confirms on the deposit and goes on to paid when the whole quote is in', () => {
+    expect(outcomeOfCharge('quoted', base)).toEqual({ kind: 'advance', status: 'confirmed', steps: ['confirmed'] })
+    expect(outcomeOfCharge('quoted', { ...base, paidPesewas: 100000 })).toEqual({ kind: 'advance', status: 'paid', steps: ['confirmed', 'paid'] })
+  })
+})
