@@ -224,6 +224,10 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
                 <OccasionPostcard :slug="t.slug" :name="t.name" :tagline="t.tagline" :status="t.status" :tokens="t.tokens" />
                 <SaveHeart kind="occasion" :slug="t.slug" :name="t.name" class="absolute right-1 top-1" />
               </li>
+              <!-- Make it yours (#111): an empty day in this row's mood -->
+              <li class="rail-item">
+                <MakeItYours :mood="g.mood" />
+              </li>
             </ul>
           </div>
         </Transition>
