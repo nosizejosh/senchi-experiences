@@ -85,6 +85,7 @@ nuxt.config.ts extends: [
   layers/settings,       # user/org settings
   layers/system-maintenance,
   layers/files,          # S3/R2 file manager
+  layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
   layers/auth            # Better-Auth (must be last)
 ]
 ```

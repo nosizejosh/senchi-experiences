@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+/**
+ * Test Lab access, end to end against a running server (#279, D64).
+ *
+ * Signed-out callers, ordinary users and testers are each refused what isn't
+ * theirs; a sys-admin adds testers (new or existing accounts) and loads a
+ * plan's tests from CSV; a tester sees only their own row, needs two-step
+ * sign-in before saving MoMo details, can't change their own status, and is
+ * stopped when paused. MoMo numbers never reach the audit log.
+ *
+ * Usage: node scripts/test-lab-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
+ * NUXT_SUPER_ADMIN_INITIAL_PASSWORD (as in smoke.yml). Removes what it made.
+ * Refuses to run when NODE_ENV=production.
+ */
+import { createHmac, randomUUID } from 'node:crypto'
+import pg from 'pg'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const failures = []
+const check = (ok, label) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
+  if (!ok) failures.push(label)
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+/** RFC 6238 code (SHA-1, 30 s, 6 digits) from a base32 secret */
+function totp(base32, at = Date.now()) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = ''
+  for (const ch of base32.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0')
+  const key = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)))
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)))
+  const h = createHmac('sha1', key).update(counter).digest()
+  const o = h[h.length - 1] & 0xf
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0')
+}
+
+/** A person with a cookie jar; waits out a rate limit (D21) once */
+function person() {
+  const jar = new Map()
+  async function call(method, path, body, retry = true) {
+    const headers = { origin: H }
+    if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+    if (res.status === 429 && retry) {
+      await sleep(11_000)
+      return call(method, path, body, false)
+    }
+    for (const c of res.headers.getSetCookie?.() ?? []) {
+      const [pair] = c.split(';')
+      const i = pair.indexOf('=')
+      const v = pair.slice(i + 1)
+      if (v) jar.set(pair.slice(0, i), v)
+      else jar.delete(pair.slice(0, i))
+    }
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch { /* empty */ }
+    return { status: res.status, text, json }
+  }
+  return { call }
+}
+
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const suffix = randomUUID().slice(0, 8)
+const adminEmail = adminEmails.split(',')[0].trim()
+const newEmail = `tl-new-${suffix}@example.com`
+const testerEmail = `tl-tester-${suffix}@example.com`
+const plainEmail = `tl-plain-${suffix}@example.com`
+const password = `Tl-${suffix}-Passw0rd!`
+const planName = `Senchi test plan: smoke ${suffix}`
+
+try {
+  console.log('== signed out')
+  const anon = person()
+  let r = await anon.call('GET', '/api/admin/lab/testers')
+  check(r.status === 401, `admin testers → 401 (got ${r.status})`)
+  r = await anon.call('GET', '/api/lab/me')
+  check(r.status === 401, `lab/me → 401 (got ${r.status})`)
+  r = await anon.call('GET', '/lab')
+  check(r.status === 302, `/lab sends to sign-in (got ${r.status})`)
+
+  const admin = person()
+  r = await admin.call('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+
+  console.log('== adding testers')
+  r = await admin.call('POST', '/api/admin/lab/testers', { name: 'New Tester', email: newEmail })
+  check(r.status === 201 && r.json?.existingAccount === false, `a new email gets an account and a tester row (got ${r.status} ${r.text.slice(0, 120)})`)
+  const created = (await db.query('SELECT email_verified FROM "user" WHERE email = $1', [newEmail])).rows[0]
+  check(created?.email_verified === true, 'the new account is ready for "Forgot password"')
+  r = await admin.call('POST', '/api/admin/lab/testers', { name: 'New Tester', email: newEmail.toUpperCase() })
+  check(r.status === 409, `the same email twice → 409 (got ${r.status})`)
+  r = await admin.call('POST', '/api/admin/lab/testers', { name: 'Admin', email: adminEmail })
+  check(r.status === 409, `a sys-admin can't be a tester (got ${r.status})`)
+  for (const [email, name] of [[testerEmail, 'Smoke Tester'], [plainEmail, 'Plain User']]) {
+    r = await admin.call('POST', '/api/auth/admin/create-user', { email, password, name })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    await db.query('UPDATE "user" SET email_verified = true WHERE email = $1', [email])
+  }
+  r = await admin.call('POST', '/api/admin/lab/testers', { name: 'Smoke Tester', email: testerEmail })
+  check(r.status === 201 && r.json?.existingAccount === true, `an existing account is linked (got ${r.status})`)
+  const testerId = r.json?.id
+  r = await admin.call('GET', '/api/admin/lab/testers')
+  check(r.status === 200 && r.json?.some(t => t.id === testerId), `the admin lists testers (got ${r.status})`)
+  r = await admin.call('GET', '/api/admin/list/tester?limit=1')
+  check(r.status === 404, `tester rows aren't in the generic admin list (got ${r.status})`)
+
+  console.log('== an ordinary user')
+  const plain = person()
+  r = await plain.call('POST', '/api/auth/sign-in/email', { email: plainEmail, password })
+  if (r.status !== 200) throw new Error(`plain sign-in returned ${r.status}`)
+  r = await plain.call('GET', '/api/lab/me')
+  check(r.status === 404, `lab/me → 404 (got ${r.status})`)
+  r = await plain.call('GET', '/lab')
+  check(r.status === 404, `/lab → 404 (got ${r.status})`)
+  r = await plain.call('GET', '/api/admin/lab/testers')
+  check(r.status === 403, `admin testers → 403 (got ${r.status})`)
+
+  console.log('== the tester, before two-step sign-in')
+  const me = person()
+  r = await me.call('POST', '/api/auth/sign-in/email', { email: testerEmail, password })
+  if (r.status !== 200) throw new Error(`tester sign-in returned ${r.status}`)
+  r = await me.call('GET', '/api/lab/me')
+  check(r.status === 200 && r.json?.twoFactor === false && !('momoNumber' in (r.json ?? {})), `lab/me answers, without MoMo details (got ${r.status})`)
+  r = await me.call('GET', '/lab')
+  check(r.status === 200, `/lab opens (got ${r.status})`)
+  r = await me.call('PATCH', '/api/lab/me', { momoNumber: '0241234567' })
+  check(r.status === 403 && /two-step/i.test(r.text), `saving needs two-step sign-in (got ${r.status})`)
+  for (const [method, path] of [['GET', '/api/admin/lab/testers'], ['GET', '/api/admin/lab/plans'], ['POST', '/api/admin/lab/plans'], ['PATCH', `/api/admin/lab/testers/${testerId}`]]) {
+    r = await me.call(method, path, method === 'GET' ? undefined : { status: 'active' })
+    check(r.status === 403, `tester ${method} ${path} → 403 (got ${r.status})`)
+  }
+
+  console.log('== the tester, with two-step sign-in')
+  r = await me.call('POST', '/api/auth/two-factor/enable', { password })
+  const secret = new URL(r.json.totpURI).searchParams.get('secret')
+  r = await me.call('POST', '/api/auth/two-factor/verify-totp', { code: totp(secret) })
+  check(r.status === 200, `two-step sign-in turned on (got ${r.status})`)
+  r = await me.call('PATCH', '/api/lab/me', { momoName: 'Smoke Tester', momoNumber: '+233 24 123 4567', momoNetwork: 'mtn', devices: [{ kind: 'tecno-infinix', model: 'Spark 20', os: 'Android 13', browsers: ['chrome', 'opera'] }] })
+  check(r.status === 200, `devices and MoMo saved (got ${r.status} ${r.text.slice(0, 120)})`)
+  r = await me.call('GET', '/api/lab/me')
+  check(r.json?.momoNumber === '0241234567' && r.json?.devices?.[0]?.model === 'Spark 20', 'the number is stored as 0XXXXXXXXX')
+  r = await me.call('PATCH', '/api/lab/me', { status: 'active', agreementSignedOn: '2026-12-06' })
+  check(r.status === 400, `a tester can't set their own status or agreement (got ${r.status})`)
+  r = await me.call('PATCH', '/api/lab/me', { momoNumber: '12345' })
+  check(r.status === 400, `a wrong MoMo number → 400 (got ${r.status})`)
+
+  console.log('== paused')
+  r = await admin.call('PATCH', `/api/admin/lab/testers/${testerId}`, { status: 'paused', agreementSignedOn: '2026-12-06' })
+  check(r.status === 200, `the admin pauses the tester (got ${r.status})`)
+  r = await me.call('PATCH', '/api/lab/me', { momoName: 'Smoke' })
+  check(r.status === 403, `a paused tester can't save (got ${r.status})`)
+  r = await me.call('GET', '/api/lab/me')
+  check(r.status === 200 && r.json?.status === 'paused', `lab/me says paused (got ${r.status})`)
+
+  console.log('== plans')
+  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, docUrl: 'https://claude.ai/artifact/example', csv: 'section,number,title,minutes,access\nA,A1,Open the planner\nA,A2,"Keep, then skip",8\nB,B1,Edit a product,10,backoffice' })
+  check(r.status === 200 && r.json?.added === 3, `a plan loads (got ${r.status} ${r.text.slice(0, 120)})`)
+  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, csv: 'A,A1,Open the planner\nA,B9,Wrong' })
+  check(r.status === 400 && /start with its section/.test(r.text), `a wrong line → 400 and nothing saved (got ${r.status})`)
+  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, csv: 'A,A1,Open the planner again\nA,A2,"Keep, then skip",8' })
+  check(r.json?.updated === 1 && r.json?.unchanged === 1 && r.json?.retired === 1, `loading again updates and retires (got ${r.text.slice(0, 120)})`)
+  r = await admin.call('GET', '/api/admin/lab/plans')
+  const plan = r.json?.find(p => p.name === planName)
+  check(plan?.tests === 2, `retired tests aren't counted (got ${plan?.tests})`)
+
+  console.log('== nothing personal in the audit log')
+  const leaked = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE details LIKE '%241234567%' OR details LIKE '%@example.com%'`)).rows[0].n
+  check(leaked === 0, `no MoMo numbers or emails in audit details (found ${leaked})`)
+} finally {
+  await db.query('DELETE FROM test_plan WHERE name = $1', [planName]).catch(() => {})
+  for (const email of [newEmail, testerEmail, plainEmail]) {
+    await db.query('DELETE FROM session WHERE user_id IN (SELECT id FROM "user" WHERE email = $1)', [email]).catch(() => {})
+    await db.query('DELETE FROM "user" WHERE email = $1', [email]).catch(() => {})
+  }
+  await db.end()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} Test Lab check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll Test Lab checks passed')

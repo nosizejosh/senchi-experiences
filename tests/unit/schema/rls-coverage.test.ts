@@ -69,6 +69,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy('two_factor')).toBe(false)
   })
 
+  it.each(['tester', 'test_plan', 'test_case'])('Test Lab table %s has RLS on and no policy (server only, D64)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it('guest contact details are never readable by anon or tenants', () => {
     expect(sqlText).not.toMatch(/GRANT [^;]*ON "interest_signup" TO (anon|authenticated)/)
   })

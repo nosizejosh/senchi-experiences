@@ -21,6 +21,7 @@ export default defineNuxtConfig({
     './layers/settings',
     './layers/system-maintenance',
     './layers/files',
+    './layers/testlab',
     './layers/auth'
   ],
 
