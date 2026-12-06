@@ -99,3 +99,4 @@ K,K8,Agree then pay and the status says paid,4,sysadmin
 K,K9,Audit log rows with no contact details,2,sysadmin
 K,K10,Signed out booking is refused until booking opens,1,sysadmin
 K,K11,The OpenAPI description shows the booking path,1,sysadmin
+K,K12,The assistant's token doesn't open the booking page's data,1,sysadmin

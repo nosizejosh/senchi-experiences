@@ -196,7 +196,8 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 
 ## Agent bookings (#119, D85)
 
-- Through `/api/v1` (see `docs/code/31-public-api.md`): `POST /quotes`, `POST /bookings` with `Idempotency-Key`, `GET /bookings/{code}?token=`.
+- Through `/api/v1` (see `docs/code/31-public-api.md`): `POST /quotes`, `POST /bookings` with `Idempotency-Key` (`agentKey(agent, key)`), `GET /bookings/{code}?token=` with the status token.
 - `submitBooking(body, { via: 'agent', agent })`: `terms_accepted_at` null and `agent_name` set (migration 0031; `booking_terms_check` allows null only for `created_via = 'agent'`).
-- **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`); the first such call sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, `createdVia` and `agentName`, so the booking page can show the tick for agent bookings (the guest screens' part).
+- **Tokens:** `bookingToken()` opens the booking page and pays; `bookingStatusToken()` (`layers/booking/server/utils/bookingLink.ts`) only reads `GET /api/v1/bookings/{code}`. The agent gets the page link once, in the create answer, and the status token to keep.
+- **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`) and the request's Origin is this site (403 otherwise); after `startCheckout()` succeeds it sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, so the booking page can show the tick for agent bookings (the guest screens' part, #358).
 - **Tests:** `scripts/agent-check.mjs`; mappers in `tests/unit/catalogue/api-v1.test.ts`.
