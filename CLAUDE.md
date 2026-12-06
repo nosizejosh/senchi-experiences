@@ -29,6 +29,13 @@ npm run db:migrate   # apply drizzle migrations
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
 
+## Working efficiently (Josh, 6 Dec 2026)
+
+- One small batch of issues per chat; start a new chat when a batch is done or replies slow down. Status lives in GitHub issues and pull requests, so a new chat needs no hand-over beyond the next issue numbers.
+- CI is the full check. Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
+- Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
+- Model: Sonnet is enough for routine chores (lint, merges, small fixes); use Opus for design, hard bugs and new features. Josh switches models; Claude can't, but says when a task would suit the other one.
+
 ## Critical rules — read first
 
 **Guest pages stay fast and accessible: hard bars, never lowered (D52, D53).**
