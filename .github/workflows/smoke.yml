@@ -232,6 +232,8 @@ jobs:
           echo "== the quote names its policy and when the balance is due (#32, D57)"
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "day-trip" and (has("balancePesewas")) and (has("balanceDueDate"))' /tmp/body
           Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "standard" and .policy.depositPercent == 30 and .policy.balanceDaysBefore == 7' /tmp/body
+          echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
+          jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
           check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
@@ -304,6 +306,19 @@ jobs:
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=celebrating"); echo "/plan?mood=celebrating -> $loc"; [ "$loc" = "$H/plan/anniversary-or-birthday?own=celebrating&chat=1" ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day&chat=1" ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=escaping&said=Kojo%27s%2030th"); echo "with said -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=escaping&chat=1&said=Kojo%27s%2030th" ]
+
+          echo "== the guest's booking page: the signed link shows it, words not codes; a wrong link is 404 (#311)"
+          d=$(date -u -d '+40 days' +%F)
+          check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"theme\":\"lake-day-out\",\"date\":\"$d\",\"guests\":2,\"idempotencyKey\":\"$(cat /proc/sys/kernel/random/uuid)\",\"contact\":{\"name\":\"Smoke\",\"email\":\"smoke@example.com\"},\"acceptTerms\":true}" $H/api/bookings; [ "$code" = 201 ]
+          bc=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).code'); bt=$(node -p 'encodeURIComponent(JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).token)')
+          check "$H/booking/$bc?token=$bt"; [ "$code" = 200 ]; grep -q "Booking $bc" /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'smoke@example.com' /tmp/body
+          check "$H/booking/$bc?token=nope"; [ "$code" = 404 ]
+          echo "== the trip card: only for a booked trip, only with its own link (#287, D74)"
+          check "$H/api/bookings/$bc/trip?token=$bt"; [ "$code" = 409 ]
+          check "$H/api/bookings/$bc/trip?token=nope"; [ "$code" = 404 ]
+          check "$H/api/trips/$bc.AAAAAAAAAAAAAAAAAAAAAA"; [ "$code" = 404 ]
+          check "$H/t/$bc.AAAAAAAAAAAAAAAAAAAAAA"; [ "$code" = 404 ]
+          check "$H/plan/lake-day-out"; nogrep -q 'Who&#39;s booking' /tmp/body
 
           echo "== the chat start is server-rendered: the first question and its tiles (#111)"
           check "$H/plan/lake-day-out?chat=1"; [ "$code" = 200 ]; grep -q 'plan your lake day-out. Which day?' /tmp/body; grep -q 'This Saturday' /tmp/body; grep -q 'Show me my day' /tmp/body

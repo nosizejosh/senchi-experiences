@@ -41,6 +41,8 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 **New product.** Tap **+ Product**, choose who supplies it (a partner, or ourselves for our own stays), name it, then fill in the rest on its page.
 
+**Own cancellation terms (#273, D62, D75).** Only where a partner's Schedule A row gives one product shorter terms than the occasion's. On the product's page, switch on **This product has its own cancellation terms** and enter the partner's steps: *days before, at least* and *partner keeps (%)*, with a step for 0 days. **Guests see** shows the words guests will read (guests get back what the partner doesn't keep). Save. Switch it off to go back to the occasion's terms.
+
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:

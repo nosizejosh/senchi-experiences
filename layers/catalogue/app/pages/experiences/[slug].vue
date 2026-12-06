@@ -11,6 +11,8 @@
 definePageMeta({ layout: 'guest', auth: false, alias: ['/stays/:slug'] })
 
 interface Experience {
+  /** The product's own cancellation terms (D62, D75) */
+  ownTerms: Array<{ minDaysBefore: number, refundPercent: number }> | null
   slug: string
   kind: string
   name: string
@@ -50,6 +52,7 @@ if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw cre
 
 useThemeSkin(null)
 const e = computed(() => x.value!)
+const seller = useRuntimeConfig().public.sellerName as string
 const price = computed(() => formatCedis(e.value.guestPricePesewas))
 const hours = computed(() => {
   const m = e.value.durationMinutes
@@ -127,6 +130,8 @@ useHead(() => ({
         <dd class="font-semibold">{{ hours }}</dd>
       </div>
     </dl>
+    <!-- Cancelling (D62, #273): the product's own terms where the partner set them, else the launch terms -->
+    <p class="mt-3 text-sm"><b>Cancelling:</b> {{ termsLine(e.ownTerms ?? LAUNCH_TERMS) }}<template v-if="!e.ownTerms"> Your occasion's terms may differ; the Book screen shows yours.</template> Sold by {{ seller }}; {{ e.partnerName }} runs it.</p>
 
     <!-- What's included, who runs it and when: plain reading, drawn on the server and never hydrated (#248) -->
     <LazyExperienceDetails hydrate-never :experience="e" />
