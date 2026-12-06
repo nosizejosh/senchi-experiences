@@ -421,6 +421,8 @@ Protects all routes, redirecting unauthenticated users to `/signin`. Supports:
 - **`auth: { only: 'guest' }`** — Only allow unauthenticated users (signin/signup pages)
 - **`publicPages`** — List of paths exempt from auth (configured in `runtimeConfig`)
 
+**When the session check gets no answer (#126, D94):** `useAuth().fetchSession()` keeps what it knew and sets `sessionError` (`rate_limited` for a 429, `unavailable` for anything else) instead of clearing the session. The middleware tries once more a second later; if there's still no answer on a page that needs sign-in, it aborts with 429 or 503 (the error page's **Try again**), never a redirect to `/signin`. Better-Auth allows `/get-session` 300 checks per 10 s per address (`customRules` in `server/utils/auth.ts`); sign-in keeps 3 per 10 s. Smoke check: `scripts/session-limit-check.mjs`.
+
 **Dynamic route prefix matching:**
 
 The `isPublicRoute` helper supports both exact and prefix matching so dynamic routes like `/accept-invitation/[uuid]` are correctly exempted when `/accept-invitation` is in `publicPages`:
