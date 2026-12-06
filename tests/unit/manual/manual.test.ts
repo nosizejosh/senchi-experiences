@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AUDIENCES, canRead, headingsFor, htmlFor, manualFor, parseFrontmatter, renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
-import { routePattern } from '../../../layers/shared/shared/utils/featureMap'
+import { routePattern } from '../../../layers/shared/shared/utils/routePattern'
 
 const root = join(__dirname, '../../..')
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -125,11 +125,12 @@ describe('weight and dependencies (#332, D91)', () => {
     expect({ ...pkg.dependencies, ...pkg.devDependencies }['@nuxt/content']).toBeUndefined()
   })
 
-  it('/lab\'s own pages use only the "?" link, not the manual', () => {
+  it('/lab\'s own pages use only a plain "?" link, not the manual', () => {
     for (const f of ['layers/testlab/app/pages/lab/index.vue', 'layers/testlab/app/pages/lab/report/[assignmentId]/[caseId].vue']) {
       const s = read(f)
-      expect(s).toContain('<HelpButton lab />')
-      expect(s).not.toMatch(/ManualView|\/api\/manual|marked/)
+      // A plain link (the "?"), not HelpButton or the manual: /lab loads nothing more (#332)
+      expect(s).toMatch(/<UButton to="\/lab\/help\?for=\/lab[^"]*"/)
+      expect(s).not.toMatch(/HelpButton|ManualView|\/api\/manual|marked/)
     }
   })
 
