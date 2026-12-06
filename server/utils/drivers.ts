@@ -3,6 +3,7 @@ import Redis from 'ioredis'
 import pg from 'pg'
 import { Resend } from 'resend'
 import { logAuditEvent } from './auditLogger'
+import { heldRecipients, messagePolicy, outboxLine } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 /**
@@ -192,11 +193,21 @@ export const cacheClient = {
  * so the server starts without email configured (email receipts arrive in
  * slice 3). Without a key, send() returns an error result instead of throwing,
  * which every caller already handles via `response.error`.
+ *
+ * The only way the server sends email (D88): unless NUXT_MESSAGES_LIVE=true,
+ * a message to anyone not on the allowlist is held in the outbox (a log line,
+ * no address) and reported as sent, so flows carry on as they would.
  */
 let _resend: Resend | undefined
 export const resendInstance = {
   emails: {
     send: async (...args: Parameters<Resend['emails']['send']>): ReturnType<Resend['emails']['send']> => {
+      const [msg] = args as unknown as [{ to?: string | string[], cc?: string | string[], bcc?: string | string[], subject?: string }]
+      const held = heldRecipients(messagePolicy(), msg?.to, msg?.cc, msg?.bcc)
+      if (held.length) {
+        console.log(outboxLine('email', held, msg?.subject))
+        return { data: { id: 'outbox' }, error: null } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
+      }
       if (!runtimeConfig.resendApiKey) {
         console.warn('[email] NUXT_RESEND_API_KEY not set: email not sent')
         return { data: null, error: { name: 'missing_api_key', message: 'Email is not configured (NUXT_RESEND_API_KEY not set)' } } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
