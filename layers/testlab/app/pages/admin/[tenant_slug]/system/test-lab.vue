@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * System → Test Lab (D64, #279): add paid testers, keep their status and
- * agreement date, load each test plan's tests from CSV, and review reports
- * (#281). Rounds, coverage and pay follow in #282. Sys-admins only (server
+ * agreement date, load each test plan's tests from CSV, make rounds and
+ * watch coverage (#282), review reports (#281) and take the payout list (#282). Sys-admins only (server
  * middleware refuses everyone else, D27).
  */
 import { parsePlanCsv } from '../../../../../shared/utils/testPlanCsv'
@@ -22,7 +22,9 @@ const tab = ref((route.query.tab as string | undefined) ?? 'testers')
 const tabs = [
   { label: 'Testers', value: 'testers', icon: 'i-lucide-users' },
   { label: 'Test plans', value: 'plans', icon: 'i-lucide-list-checks' },
-  { label: 'Review', value: 'review', icon: 'i-lucide-inbox' }
+  { label: 'Rounds', value: 'rounds', icon: 'i-lucide-calendar-check' },
+  { label: 'Review', value: 'review', icon: 'i-lucide-inbox' },
+  { label: 'Pay', value: 'pay', icon: 'i-lucide-wallet' }
 ]
 const { data: testers, refresh: refreshTesters } = await useFetch<Tester[]>('/api/admin/lab/testers', { default: () => [] })
 const { data: plans, refresh: refreshPlans } = await useFetch<Plan[]>('/api/admin/lab/plans', { default: () => [] })
@@ -117,7 +119,7 @@ async function loadPlan() {
       <h1 class="text-xl font-semibold text-highlighted">Test Lab</h1>
       <p class="text-sm text-muted max-w-3xl">
         Paid remote testers run the Senchi test plans on their own phones and networks (D64). Add testers here and load each plan's tests.
-        Testers' reports wait under Review. Rounds, coverage and the payout list come next.
+        Make rounds and give testers sections, review their reports, and take the monthly payout list.
       </p>
     </div>
 
@@ -220,6 +222,8 @@ v-if="loadResult" color="success" variant="soft" icon="i-lucide-check"
       </UCard>
     </div>
 
+    <TestlabRoundsPanel v-else-if="tab === 'rounds'" />
     <TestlabReviewPanel v-else-if="tab === 'review'" />
+    <TestlabPayPanel v-else-if="tab === 'pay'" />
   </div>
 </template>
