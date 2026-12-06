@@ -305,6 +305,14 @@ jobs:
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan"); echo "/plan -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=day&chat=1" ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$H/plan?mood=escaping&said=Kojo%27s%2030th"); echo "with said -> $loc"; [ "$loc" = "$H/plan/lake-day-out?own=escaping&chat=1&said=Kojo%27s%2030th" ]
 
+          echo "== the guest's booking page: the signed link shows it, words not codes; a wrong link is 404 (#311)"
+          d=$(date -u -d '+40 days' +%F)
+          check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"theme\":\"lake-day-out\",\"date\":\"$d\",\"guests\":2,\"idempotencyKey\":\"$(cat /proc/sys/kernel/random/uuid)\",\"contact\":{\"name\":\"Smoke\",\"email\":\"smoke@example.com\"},\"acceptTerms\":true}" $H/api/bookings; [ "$code" = 201 ]
+          bc=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).code'); bt=$(node -p 'encodeURIComponent(JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).token)')
+          check "$H/booking/$bc?token=$bt"; [ "$code" = 200 ]; grep -q "Booking $bc" /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'smoke@example.com' /tmp/body
+          check "$H/booking/$bc?token=nope"; [ "$code" = 404 ]
+          check "$H/plan/lake-day-out"; nogrep -q 'Who&#39;s booking' /tmp/body
+
           echo "== the chat start is server-rendered: the first question and its tiles (#111)"
           check "$H/plan/lake-day-out?chat=1"; [ "$code" = 200 ]; grep -q 'plan your lake day-out. Which day?' /tmp/body; grep -q 'This Saturday' /tmp/body; grep -q 'Show me my day' /tmp/body
           check "$H/plan/anniversary-or-birthday?own=celebrating&chat=1&said=Kojo%27s%2030th"; [ "$code" = 200 ]; grep -q 'What are we celebrating?' /tmp/body; grep -q 'Which day?' /tmp/body
