@@ -38,3 +38,13 @@ E,E1,Late payment with the room still free is confirmed,20,sysadmin
 E,E2,Late payment after the room went is refunded,22,sysadmin
 E,E3,Refund processed marks the booking refunded,10,sysadmin
 E,E4,Audit trail of a late-payment refund,3,sysadmin
+F,F1,On-request family room is asked and held,3,sysadmin
+F,F2,Paying starts the partner's deadline,5,sysadmin
+F,F3,Partner yes confirms the booking,2,sysadmin
+F,F4,Partner no cancels and refunds in full,8,sysadmin
+F,F5,Decline needs two-step sign-in,3,sysadmin
+F,F6,No answer by the deadline cancels and refunds,10,sysadmin
+F,F7,Yes before paying confirms on payment,5,sysadmin
+F,F8,Day paid in full goes to paid on yes,5,sysadmin
+F,F9,Audit trail of a declined booking,3,sysadmin
+F,F10,Instant per day hint on the product form,1,sysadmin
