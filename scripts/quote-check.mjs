@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+/**
+ * The quote path end to end (#39, D5, D81), against a running server, its
+ * database and a stand-in Paystack (scripts/lib).
+ *
+ * - a team day-out is a request; the host quotes every stop; the deposit is
+ *   the Team quote policy's 50% with the balance 7 days before; a quote can
+ *   be sent again; bad quotes are refused;
+ * - paying the deposit confirms it, the balance makes it paid;
+ * - a group above 10 on any occasion asks for a quote, with nothing held;
+ * - a quote not paid by its last day expires (the minute job), and can't be
+ *   paid after it ran out; inside the balance window a quote is paid in full;
+ * - only a request or a quote can be quoted.
+ *
+ * Usage: node scripts/quote-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. The first super admin must own the senchi organisation
+ * (the seeds make it so). Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const SLUG = `test-quote-check-${randomUUID().slice(0, 6)}`
+const codes = new Set()
+const eventKeys = []
+let productId = null
+let ip = 0
+
+async function book(body) {
+  const r = await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), contact: { name: 'Quote check guest', email: 'quote-check@example.com' }, acceptTerms: true, ...body }, `10.70.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  return r
+}
+const quote = (b, body) => admin('POST', `/api/host/senchi/bookings/${b.code}/quote`, body)
+const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
+async function payNow(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.71.0.${++ip}`)
+  if (c.status !== 200) return { checkout: c }
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  return { checkout: c, event: await handled(db, `charge.success:${id}`) }
+}
+
+try {
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  productId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Quote check outing', 'per_person', 15000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, SLUG])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{09:00}', 40, current_date)`, [host, productId])
+
+  console.log('== a team day-out is a request, then a quote')
+  const date = inDays(40)
+  r = await book({ theme: 'team-day-out', date, guests: 25 })
+  const t = r.json
+  check(r.status === 201 && t.status === 'requested' && t.totalPesewas === null, `requested, no total (got ${r.status} ${t?.status})`)
+  const stops = t.lines.map(l => l.product)
+  check(stops.join() === 'group-transfer-accra-return,resort-day-pass-lunch,dodi-island-cruise', `its three stops (${stops.join(', ')})`)
+  const prices = [300000, 450000, 600000]
+  const validUntil = inDays(7)
+  r = await quote(t, { lines: stops.slice(0, 2).map((p, i) => ({ product: p, amountPesewas: prices[i] })), validUntil })
+  check(r.status === 400 && r.json?.data?.missing?.[0] === 'dodi-island-cruise', `a stop left unpriced is refused (got ${r.status})`)
+  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] })), validUntil: inDays(-1) })
+  check(r.status === 400 && /before today/.test(r.text), `a quote that ran out already is refused (got ${r.status})`)
+  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] })), validUntil: inDays(41) })
+  check(r.status === 400 && /day of the trip/.test(r.text), `valid after the trip is refused (got ${r.status})`)
+  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] })), validUntil, note: 'Bus from Accra Mall 07:00; lunch at the resort.' })
+  let v = await view(t)
+  check(r.status === 200 && r.json?.result === 'quote sent' && v.status === 'quoted', `quoted (${r.json?.result})`)
+  check(v.totalPesewas === 1_350_000 && v.depositPesewas === 675_000 && v.balancePesewas === 675_000 && v.balanceDueDate === inDays(33), `GH₵13,500.00: 50% now (6,750.00), the rest by ${v.balanceDueDate}`)
+  check(v.quoteValidUntil === validUntil && v.quoteNote?.startsWith('Bus from') && v.lines.every(l => l.status === 'quoted'), 'its last day, its note, every stop quoted')
+  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] + (i === 2 ? 50000 : 0) })), validUntil })
+  v = await view(t)
+  check(r.json?.result === 'quote updated' && v.totalPesewas === 1_400_000 && v.depositPesewas === 700_000, `sent again: GH₵14,000.00, deposit 7,000.00 (${r.json?.result})`)
+
+  console.log('== paying the quote')
+  let p = await payNow(t)
+  check(p.checkout.json?.amountPesewas === 700_000 && p.checkout.json?.purpose === 'deposit', `checkout asks for the deposit, 7,000.00 (${p.checkout.json?.amountPesewas})`)
+  v = await view(t)
+  check(v.status === 'confirmed' && v.lines.every(l => l.status === 'accepted'), `the deposit confirms it, every stop accepted (${p.event?.note})`)
+  p = await payNow(t)
+  check(p.checkout.json?.amountPesewas === 700_000 && p.checkout.json?.purpose === 'balance' && (await view(t)).status === 'paid', 'the balance makes it paid')
+  r = await quote(t, { lines: stops.map(p => ({ product: p, amountPesewas: 1 })), validUntil })
+  check(r.status === 409 && /Only a request/.test(r.text), `a paid booking can't be quoted again (got ${r.status})`)
+
+  console.log('== groups above 10 ask for a quote, with nothing held (D5)')
+  r = await book({ theme: 'anniversary-or-birthday', date: inDays(42), guests: 11, stops: [SLUG] })
+  const g = r.json
+  const holds = (await db.query(`SELECT count(*)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = $1`, [g.code])).rows[0].n
+  check(r.status === 201 && g.status === 'requested' && g.totalPesewas === 165_000 && holds === 0, `11 guests: requested, the engine's GH₵1,650.00 shown, nothing held (got ${g?.status}, ${holds} holds)`)
+  r = await book({ theme: 'anniversary-or-birthday', date: inDays(42), guests: 10, stops: [SLUG] })
+  check(r.json?.status === 'awaiting_payment', `10 guests: books straight away (${r.json?.status})`)
+  r = await admin('POST', `/api/bookings/${g.code}/pay`, { token: g.token }, `10.72.0.${++ip}`)
+  check(r.status === 409 && /quote/.test(r.text), `a request can't be paid before it's quoted (got ${r.status})`)
+
+  console.log('== inside the balance window a quote is paid in full')
+  r = await book({ theme: 'team-day-out', date: inDays(5), guests: 15 })
+  const w = r.json
+  r = await quote(w, { lines: w.lines.map(l => ({ product: l.product, amountPesewas: 100000 })), validUntil: inDays(2) })
+  v = await view(w)
+  check(v.depositPesewas === 300_000 && v.balancePesewas === 0 && v.balanceDueDate === null, `GH₵3,000.00 due now in full (deposit ${v.depositPesewas})`)
+
+  console.log('== a quote not paid by its last day expires (up to 75 s)')
+  await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [w.code])
+  r = await admin('POST', `/api/bookings/${w.code}/pay`, { token: w.token }, `10.72.0.${++ip}`)
+  check(r.status === 409 && /ran out/.test(r.text), `after its last day it can't be paid (got ${r.status})`)
+  for (let i = 0; i < 25 && (await view(w)).status !== 'expired'; i++) await sleep(3000)
+  check((await view(w)).status === 'expired', 'and the sweep marks it expired')
+  const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 ORDER BY created_at`, [t.code])).rows.map(x => x.action)
+  check(audit.join() === 'booking.submitted,booking.quoted,booking.requoted,payment.checkout_started,booking.confirmed,payment.checkout_started,booking.paid', `audited (${audit.join(' → ')})`)
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  const ids = [...codes]
+  if (ids.length) {
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (productId) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} quote check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll quote checks passed')

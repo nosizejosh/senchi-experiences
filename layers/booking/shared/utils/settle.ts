@@ -12,8 +12,8 @@ export type ChargeOutcome =
   | { kind: 'refund', reason: 'late_payment' | 'overpaid' | 'cancelled' }
 
 /**
- * - Awaiting payment, or expired (a late payment whose places were taken
- *   again): to `awaiting_partner` if a line still needs the partner's yes,
+ * - Awaiting payment, a quote being paid (#39), or expired (a late payment
+ *   whose places were taken again): to `awaiting_partner` if a line still needs the partner's yes,
  *   otherwise `confirmed`, and on to `paid` when the whole total is in.
  * - Confirmed or balance due: to `paid` once the whole total is in.
  * - Awaiting the partner: stays there; the money is kept.
@@ -29,6 +29,7 @@ export function outcomeOfCharge(
   const full = o.totalPesewas != null && o.paidPesewas >= o.totalPesewas
   switch (current) {
     case 'awaiting_payment':
+    case 'quoted':
     case 'expired': {
       if (!o.placesTaken) return { kind: 'refund', reason: 'late_payment' }
       if (o.anyRequested) return { kind: 'advance', status: 'awaiting_partner', steps: ['awaiting_partner'] }
