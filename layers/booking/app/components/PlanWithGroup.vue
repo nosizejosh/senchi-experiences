@@ -12,6 +12,9 @@ import type { TripStop } from '../../shared/utils/tripCard'
 const props = defineProps<{ code: string, token: string }>()
 
 const busy = ref(false)
+/** Works once the page's script has arrived (slow 3G, #52) */
+const ready = ref(false)
+onMounted(() => { ready.value = true })
 const note = ref<string | null>(null)
 interface Trip { title: string | null, occasion: string, invite: string | null, cover: { src: string } | null, date: string, stops: TripStop[] }
 
@@ -56,7 +59,7 @@ async function coverFile(src: string): Promise<File | null> {
 
 <template>
   <div>
-    <button type="button" class="group-btn" :disabled="busy" @click="share">
+    <button type="button" class="group-btn" :disabled="busy || !ready" @click="share">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 20l1.3-4A8 8 0 1 1 8 19z" /></svg>
       {{ busy ? 'Opening…' : 'Plan it with your group' }}
     </button>

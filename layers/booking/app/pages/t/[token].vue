@@ -25,12 +25,12 @@ const title = computed(() => tripTitle(trip.value))
 const longDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const meet = computed(() => meetPoint(trip.value.stops))
 const days = computed(() => [...new Set(trip.value.stops.map(s => s.date))])
+/** Add to my calendar works once the page's script has arrived (slow 3G, #52) */
+const ready = ref(false)
+onMounted(() => { ready.value = true })
 
 function addToCalendar() {
-  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-  const clock = (m: number) => `${String(Math.floor(Math.min(m, 1439) / 60)).padStart(2, '0')}:${String(Math.min(m, 1439) % 60).padStart(2, '0')}`
-  const events = trip.value.stops.map(s => ({ date: s.date, start: s.time, end: clock(toMin(s.time) + (s.transfer ? 15 : 60)), title: s.label, location: s.place }))
-  const ics = buildIcs(events, { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${trip.value.theme}-${trip.value.date}.ics`
@@ -62,6 +62,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </div>
     </div>
     <div class="mx-auto max-w-xl px-4">
+      <!-- No signal (#52): the card comes from the phone -->
+      <OfflineNote text="No signal. This is the trip card as it was when you last opened it." class="mt-4" />
       <p v-if="trip.invite" class="mt-4 text-base">{{ trip.invite }}</p>
       <div v-if="meet" class="meet mt-4">
         <p class="font-extrabold">{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet at ${meet.time}` }}</p>
@@ -69,7 +71,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-else-if="meet.pickup" class="mt-0.5 text-sm">Your driver collects you in Accra; the organiser has the place.</p>
         <div class="mt-3 flex flex-wrap gap-2">
           <a v-if="meet.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
-          <button type="button" class="chip" @click="addToCalendar">Add to my calendar</button>
+          <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
         </div>
       </div>
       <h2 class="mt-6 text-lg font-extrabold">The day</h2>

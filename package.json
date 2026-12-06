@@ -18,7 +18,7 @@
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run",
     "postinstall": "nuxt prepare",
-    "lint": "eslint ."
+    "lint": "eslint . --max-warnings 178"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.0",

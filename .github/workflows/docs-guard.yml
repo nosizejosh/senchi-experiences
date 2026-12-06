@@ -3,20 +3,33 @@ name: Docs guard
 # Fails a pull request that changes the database schema, seeds, pricing,
 # policies or payment code without also changing a file in docs/.
 # Rule from site-build-start.md: approved decisions live only in docs/.
+# Also runs scripts/pr-guard.mjs on the description: a ready pull request
+# shows its Proof (D86). It runs when the description is edited or the pull
+# request is marked ready; one job of a few seconds, no new workflow (D68).
+# The same step checks the base branch, the Test plan sections and the
+# decision numbers (D87), and labels a pull request that opens a one-way
+# door `one-way-door` for Josh's review (D88).
 
 on:
   pull_request:
     branches: [master, develop]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
-
-# A newer push cancels the run it replaces (D68)
+# A newer push cancels the run it replaces (D68). A title-only edit gets a
+# group of its own and is skipped, so it never cancels a real run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && !github.event.changes.body && !github.event.changes.base) && '-title' || '' }}
   cancel-in-progress: true
 
 jobs:
   docs-guard:
+    if: github.event.action != 'edited' || github.event.changes.body || github.event.changes.base
     runs-on: ubuntu-latest
+    # Read the code; write only a label on the pull request (D88)
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,3 +53,22 @@ jobs:
             exit 1
           fi
           echo "Docs guard passed."
+
+      - name: The description proves the work (D86); base, test plan sections and decision numbers (D87); one-way doors (D88)
+        id: guard
+        if: success() || failure()
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: node scripts/pr-guard.mjs
+
+      - name: Label a one-way door for Josh's review (D88)
+        if: (success() || failure()) && steps.guard.outputs.one_way_door == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=one-way-door' --silent
