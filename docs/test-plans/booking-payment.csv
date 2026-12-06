@@ -20,6 +20,14 @@ B,B5,Second night of a two-night hold is taken,3,sysadmin
 B,B6,Unpaid booking expires after 15 minutes,18,sysadmin
 B,B7,Room is free again after expiry,2,sysadmin
 B,B8,Nobody signed out can book before opening,2,sysadmin
+C,C1,Pay the deposit and come back confirmed,6,sysadmin
+C,C2,Pay the balance and the booking is paid,4,sysadmin
+C,C3,A second tap reopens the same checkout,4,sysadmin
+C,C4,Day-trip policy pays in full and goes to paid,4,sysadmin
+C,C5,Paying after the hold ran out is refused,18,sysadmin
+C,C6,Mobile money test payment confirms,5,sysadmin
+C,C7,No Pay button on a request,1,sysadmin
+C,C8,Audit trail of a paid booking,3,sysadmin
 D,D1,Card 5 shows the deposit notice as processed,3,sysadmin
 D,D2,Console test charge is ignored,3,sysadmin
 D,D3,Partial refund of a booking payment,4,sysadmin
