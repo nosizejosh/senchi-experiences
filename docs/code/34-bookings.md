@@ -1,6 +1,6 @@
 # 34 Bookings: submit, holds, idempotency, the guest's link
 
-Slice 3 (#35, D68). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
+Slice 3 (#35, D69). The booking layer is `layers/booking`. It owns the `booking`, `booking_line` and `hold` tables (`server/database/schema/booking.ts`) and the routes under `/api/bookings`.
 
 ## Submit: `POST /api/bookings`
 
@@ -54,7 +54,7 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 - Unit: `tests/unit/booking/holds.test.ts` (what each stop holds, allocation, statuses, codes).
 - Smoke: `scripts/booking-check.mjs` (#42): 50 parallel one-place submits on a 10-place departure give exactly 10 bookings; a double submit makes one; the same key with a different trip is refused; an expired hold frees its place at once; a two-night stay on a one-room flat goes to one of two parallel submits; the token guards the booking page; the sweep expires an unpaid booking. `scripts/rls-cross-tenant.mjs` covers the three tables.
 
-## Payers, payments and refunds (#104, D69)
+## Payers, payments and refunds (#104, D70)
 
 | Table | Holds |
 | --- | --- |

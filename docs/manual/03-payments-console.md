@@ -20,7 +20,7 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 - **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
-A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D69). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
+A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
 ## 4. Pay a partner (mobile money)
 
@@ -43,7 +43,7 @@ The last 25 events Paystack sent that passed the signature check and were proces
 
 ## 6. Book a test day
 
-Books through the same route guests will use (`POST /api/bookings`, D68), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
+Books through the same route guests will use (`POST /api/bookings`, D69), so you can try holds before booking opens. Choose an occasion, a date, guests and (for a stay) nights. **Stops** is optional: leave it empty for the occasion's own day, or type product slugs such as `senchi-f2`. **Departure** picks a time where a stop runs more than once a day.
 
 **Book** shows the booking code, its status, the total, what is paid now, the balance and its date, the time the places are held until (15 minutes), and each stop with its date, time and line status (`held`, `requested` or `to_price`). **Send the same booking again** repeats the exact request with the same key: you get the same booking, not a second one. **Check status** reads it again; after 15 minutes unpaid it shows `expired` (within about a minute).
 
