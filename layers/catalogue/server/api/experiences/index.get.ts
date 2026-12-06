@@ -1,0 +1,30 @@
+/**
+ * GET /api/experiences — public (#112). Published experiences for the home
+ * page and the planner's swap and add sheets (#111): name, kind, partner,
+ * guest price, duration, group limits, how it books, what's included (#191) and where to meet (#96). The same published-only
+ * records as the sitemap (loadGeoRecords): no drafts, no placeholder
+ * partners, no net rates, nothing about guests (D27, docs/code/22).
+ */
+export default defineEventHandler(async () => {
+  const { experiences } = await loadGeoRecords()
+  return experiences.map(e => ({
+    slug: e.slug,
+    name: e.name,
+    kind: e.kind ?? null,
+    partnerName: e.partnerName,
+    guestPricePesewas: e.guestPricePesewas,
+    priceBasis: e.priceBasis,
+    durationMinutes: e.durationMinutes,
+    minGuests: e.minGuests,
+    maxGuests: e.maxGuests,
+    bookingMode: e.bookingMode,
+    included: e.included,
+    excluded: e.excluded,
+    // Where to meet, for directions and the calendar (#96)
+    meetingPoint: e.meetingPoint ?? null,
+    // The cover only: the list feeds cards and the planner (#193)
+    photo: e.photos[0] ?? null,
+    // Every photo, for the planner's stop sheet (#228)
+    photos: e.photos
+  }))
+})

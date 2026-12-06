@@ -1,0 +1,87 @@
+import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { ownTerms } from '../../../shared/utils/cancellation'
+
+/**
+ * GET /api/experiences/:slug — public (#26). One published product: what it
+ * is, who runs it, what's included and its guest price (set by the pricing
+ * engine; never the partner's net rate). A sys-admin can preview a draft
+ * with ?preview=1. Net rates, partnership terms and estimate notes are
+ * never returned (D8, D24). Also when it runs (#179): the schedule's days and
+ * start times, and closed dates in the next 90 days; places per departure
+ * only when the partner switched `showPlaces` on. And who runs it (#194):
+ * the month the host tried it, the licence and insurance on file (trustFacts).
+ */
+export default defineEventHandler(async (event) => {
+  const slug = getRouterParam(event, 'slug') ?? ''
+  if (!PUBLIC_SLUG.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  const preview = await canPreviewDrafts(event)
+
+  const [row] = await getAdminDB()
+    .select({
+      slug: product.slug,
+      kind: product.kind,
+      name: product.name,
+      description: product.description,
+      priceBasis: product.priceBasis,
+      guestPricePesewas: product.guestPricePesewas,
+      included: product.included,
+      excluded: product.excluded,
+      photos: product.photos,
+      meetingPoint: product.meetingPoint,
+      durationMinutes: product.durationMinutes,
+      minGuests: product.minGuests,
+      maxGuests: product.maxGuests,
+      minNights: product.minNights,
+      noticeHours: product.noticeHours,
+      bookingMode: product.bookingMode,
+      showPlaces: product.showPlaces,
+      id: product.id,
+      status: product.status,
+      partnerName: organization.name,
+      partnerSlug: organization.slug,
+      partnerType: partnerProfile.partnerType,
+      testedOn: product.testedOn,
+      needsLicence: product.needsLicence,
+      licenceOnFile: product.licenceOnFile,
+      licenceExpiresOn: partnerProfile.licenceExpiresOn,
+      insuranceExpiresOn: partnerProfile.insuranceExpiresOn,
+      partnerCancellation: product.partnerCancellation
+    })
+    .from(product)
+    .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
+    .leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId))
+    .where(preview ? eq(product.slug, slug) : and(eq(product.slug, slug), eq(product.status, 'published')))
+    .orderBy(asc(product.createdAt))
+    .limit(1)
+
+  if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  const { status, id, showPlaces, testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn, partnerCancellation, ...rest } = row
+
+  // When it runs (#179): rules still in force, and closures and changes in the next 90 days
+  const today = new Date().toISOString().slice(0, 10)
+  const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  const db = getAdminDB()
+  const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
+    .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
+    .orderBy(asc(scheduleRule.validFrom))
+  const exceptions = await db.select({ onDate: scheduleException.onDate, closed: scheduleException.closed, capacity: scheduleException.capacity })
+    .from(scheduleException).where(and(eq(scheduleException.productId, id), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
+    .orderBy(asc(scheduleException.onDate))
+
+  return {
+    ...rest,
+    photos: rest.photos ?? [],
+    // Who runs this (#194): only facts on file, worked out here
+    trust: trustFacts({ testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn }, today),
+    draft: status !== 'published',
+    // Its own cancellation terms, as guest terms (D62, D75); null when the booking's terms apply
+    ownTerms: ownTerms(partnerCancellation),
+    schedule: {
+      rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(r.minNights && r.minNights > 1 ? { minNights: r.minNights } : {}), ...(showPlaces ? { places: r.capacityPerSlot } : {}) })),
+      closedDates: exceptions.filter(x => x.closed).map(x => x.onDate),
+      ...(showPlaces ? { changedDates: exceptions.filter(x => !x.closed && x.capacity != null).map(x => ({ date: x.onDate, places: x.capacity })) } : {})
+    }
+  }
+})

@@ -6,11 +6,14 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | --- | --- | --- |
 | `manual/` | People using the app (82Brands staff, host owners and staff, later partners) and AI agents acting for them | How each screen and flow works, step by step |
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
+| `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
 | `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
-| `releases.md` | Everyone | What each tagged release contains (D28) |
+| `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
+| `test-plans/` | 82Brands staff, Claude | Each test plan's tests as CSV for the Test Lab (D64) |
+| `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
 
 ## The manual
 
@@ -21,6 +24,20 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 5. [Platform switches (Railway variables that change behaviour)](manual/04-platform-switches.md)
 6. [Security: what protects the app and what to do in an incident](manual/05-security.md)
 7. [Audit log: who did what, and how to find it](manual/06-audit-log.md)
+8. [Themes: checking a theme's look](manual/07-themes.md)
+9. [The guest site: pages, sign-ups, previews](manual/08-guest-site.md)
+10. [Catalogue: partners, products, prices and publishing](manual/09-catalogue.md)
+11. [The guest app: installing, updates, offline and rolling back](manual/10-guest-app.md)
+12. [Payment terms: deposits, balances and how to change them](manual/11-payment-terms.md)
+13. [Test Lab: paid testers and test plans](manual/12-test-lab.md)
+14. [Running a test round](manual/13-lab-rounds.md) (testers)
+15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
+16. [Your pay](manual/15-lab-pay.md) (testers)
+17. [Using Help and What's new](manual/16-help.md)
+18. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+
+The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
+
 
 ## Code reference added for this project
 
@@ -28,5 +45,24 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [16 Security baseline](code/16-security-baseline.md)
 - [17 Payments and payouts](code/17-payments-and-payouts.md)
 - [18 Git flow: branches, commits, pull requests, releases](code/18-git-flow.md)
+- [19 Themes seed: fields, rules, writing guidance](code/19-themes-seed.md)
+- [20 Catalogue schema and seeds: tables, owners, RLS, database rules, launch partners, presets](code/20-catalogue-schema.md)
+- [21 Theme skins: tokens, CSS variables, fonts, the themes API](code/21-theme-skins.md)
+- [22 Guest pages: routes, interest sign-up, drafts, booking switch](code/22-guest-pages.md)
+- [23 Catalogue admin: pages, host API, pricing and publishing rules](code/23-catalogue-admin.md)
+- [24 GEO and search: sitemap, robots.txt, llms.txt, JSON-LD](code/24-geo-and-search.md)
+- [25 Design system in code: tokens, modes and Nuxt UI](code/25-design-system.md)
+- [26 Quote engine: pricing a day for a group](code/26-quote-engine.md)
+- [27 Planner: the day against the sky](code/27-planner.md)
+- [28 The installable guest app: manifest, service worker, updates, kill switch](code/28-guest-app.md)
+- [29 Saved lists: hearts, named lists, sharing and save counts](code/29-saved-lists.md)
+- [30 Quality gates: axe, Lighthouse and compression in the smoke test](code/30-quality-gates.md)
+- [31 Public API v1: occasions, experiences, partners and availability](code/31-public-api.md)
+- [32 Text and languages: vue-i18n in the back office only, adding text, bringing languages back](code/32-i18n.md)
+- [33 Test Lab: paid remote testers, plans, access and personal data](code/33-test-lab.md)
+- [34 Bookings: submit, holds, idempotency, the guest's link](code/34-bookings.md)
+- [35 One-way doors: what can't be undone, its hard block, its check, and Josh's review](code/35-one-way-doors.md)
+- [36 In-app manual and What's new: Help from docs/manual, audiences, the ? button, release notes](code/36-in-app-manual.md)
+- [37 Motion and media: motion moods, the postcard-to-page transition, hero photos and clips, Data and motion](code/37-motion-and-media.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

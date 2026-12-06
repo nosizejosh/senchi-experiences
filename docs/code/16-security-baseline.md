@@ -12,32 +12,55 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 
    A route with none of these must be public by design and say so in a comment (e.g. `GET /api/platform/signup`).
 2. **No generic data access to secrets.** `/api/admin/list/[table]` and `/api/admin/count/[table]/[column]` serve only `ADMIN_READABLE_TABLES` (`server/utils/adminTables.ts`) to sys-admins. Never add `account`, `session`, `jwks`, `verification` or webhook payloads.
-3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/<slug>/system/**` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment.
+3. **Pages are not protection.** Data must be protected by the API. Restricted pages must also be refused on the server: `server/middleware/1.org-context.ts` returns 404 for `/admin/<slug>/system/**` and `/admin/<slug>/files` to non-sys-admins and redirects sys-admins to the platform organisation's address. New restricted areas get the same treatment. The Test Lab's `/lab` and `/lab/report/…` are refused to anyone who isn't a tester (`layers/testlab/server/middleware/2.lab-page.ts`, D64). The in-app manual is served only through `/api/manual`, filtered by who is asking; a page someone may not read is 404 (D92, `36-in-app-manual.md`).
 4. **Organisation scope comes from membership, never from the request body.** The active organisation follows the URL (`1.org-context.ts`); APIs check membership of the organisation they touch.
-5. **Fail closed.** If an access check can't run (network, database), refuse; `auth.global.ts` aborts with 503 rather than rendering.
+5. **Fail closed.** If an access check can't run (network, database), refuse; `auth.global.ts` aborts with 503 rather than rendering. A session check that gets no answer (429 or an error) is neither signed in nor signed out: the page aborts with 429 or 503 and offers Try again (#126, D94). The session check and organisation list aren't rate limited; sign-in and password routes are.
 6. **No debug or test endpoints in production.** (`/api/test-rls` was removed.) The Better-Auth API reference (`openAPI`) runs only when `NODE_ENV=development`, decided at run time.
 7. **No personal data in logs.** The access log prints paths without query strings; audit entries hold references and amounts, never emails, phone numbers, OTPs or card details.
 8. **Account existence is not disclosed** while sign-up is closed: `/api/org/check-email` answers 404.
 9. **Security headers** on every response (`server/middleware/0.security-headers.ts`): HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP. CSP is #51.
 10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
-11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
+11. **Two-step sign-in before money moves (D61).** Routes that move money use `requireMoneyAdmin()` (`layers/payments/server/utils/requireSysAdmin.ts`): a sys-admin with an authenticator app turned on. The secret and backup codes live encrypted in `two_factor` (RLS on, no policy, not in `ADMIN_READABLE_TABLES`). `scripts/two-factor-check.mjs` checks it in the smoke test. Host routes that refund (a partner's no, and cancelling for a guest, D80, D84) are for the host's owners and admins as well, and need the same two-step sign-in of everyone who calls them (`scripts/partner-check.mjs`, `scripts/cancel-check.mjs`).
+12. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
+
+## Cookies (D59)
+
+- The site sets only essential cookies, all for signed-in staff: Better-Auth's `better-auth.session_token` and `better-auth.dont_remember`, and `dashboard-sidebar-default` (the sidebar width the user set). Guest pages set none until the guest flips a switch in Data and motion: then `senchi_prefs` remembers those choices for a year (D95; essential, a setting the guest chose). A guest's plan and saves live in IndexedDB and local storage on the phone.
+- Essential cookies need no consent, so there is no cookie notice.
+- Adding any analytics, advertising or other non-essential cookie or tracker needs a new decision and a consent bar first. The bar must be small, must not cover content, must have a working "No", and must load nothing until the visitor agrees.
 
 ## Checklist for a new route or page
 
 - Which of the guards in rule 1 applies? Is it the first line?
 - Does it take an organisation from the request? Check membership of *that* organisation.
-- Could it return another tenant's rows? Add a test with two organisations.
+- Could it return another tenant's rows? Add a check to `scripts/api-cross-tenant.mjs` and list the route file in `scripts/api-cross-tenant-routes.mjs` (or in its exempt list, with the reason). A unit test fails a route under `/api/host` or `/api/org` that is in neither.
+- Does it read the active organisation from the session? Use `getActiveOrgId()` or `checkOrgRole()`, which check membership; never `session.activeOrganizationId` on its own (#265).
 - Does it log anything personal?
 - Is it a restricted page? Add it to the server middleware and a smoke check.
 - Add the case to `.github/workflows/smoke.yml` (signed-out 401, wrong-role 403/404).
 
 ## Known gaps (GitHub Issues)
 
-- **Second factor for admins:** #48.
 - **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
 - **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
-- **Files page:** reads `/api/admin/list/file`, so tenants now get 403. A tenant-scoped files API is tracked separately.
-- **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth; slice 1 adds cross-tenant tests for every tenant table.
+- **Files page:** sys-admins only (D60, #73): the server and in-app navigation refuse it to everyone else. A tenant-scoped files API is #267.
+- **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
+
+## Cross-tenant checks (#74)
+
+Two layers, both in the smoke test, both with two organisations:
+
+| Layer | Script | What it proves |
+| --- | --- | --- |
+| Database | `scripts/rls-cross-tenant.mjs` | Through RLS, members of host A, host B and partner P each see only their own rows of every tenant table (catalogue, organisation, member, invitation, host request, file, audit log), and host B's owner can't change or delete host A's organisation, members or invitations. The database refuses rows that mix organisations. |
+| API | `scripts/api-cross-tenant.mjs` | Host B's owner, signed in, tries every back-office route with Senchi Retreat's ids: 403 under Senchi's address, 404 under their own, Senchi's rows unchanged. Someone removed from an organisation is refused at once. |
+
+New tenant table: add it to the database script. New route under `/api/host` or `/api/org`: add a check to the API script and its file to `scripts/api-cross-tenant-routes.mjs`; the unit test `tests/unit/schema/api-cross-tenant-coverage.test.ts` fails until you do. Run both locally against a seeded database and the production build:
+
+```bash
+NODE_ENV=test node scripts/rls-cross-tenant.mjs
+NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
+```
 
 ## History
 
@@ -46,3 +69,23 @@ On 29 Nov 2026 the audit found:
 - System pages were refused only in the browser.
 
 Fixed in D27; see `learnings.md`.
+
+## Public routes (no sign-in)
+
+Only these answer without a session, and they return platform content or published catalogue data only:
+- `GET /api/themes` and `GET /api/themes/:slug`;
+- `GET /api/themes/:slug`: the theme's wording and look, each bundle stop's kind (stay, meal, transfer and so on, drafts included, as structural as its label, #164), and the partner name, guest price and duration only when its product is published (no rates, markups or draft details);
+- `POST /api/plan/quote`: prices an occasion's day from published products, schedules and the policy in the database; the request gives only occasion, date, guests, nights and optionally the guest's own stops as slugs, each the occasion's own or published (D41); no rates, markups, contacts or guest data; rate-limited to 60 a minute per address; holds nothing (`docs/code/26-quote-engine.md`);
+- `GET /api/experiences`: published products only, with name, kind, partner, guest price, duration, group limits, booking mode and meeting point (#96), and no rates or markups;
+- `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`; an experience also carries its schedule (days, start times, closed dates in the next 90 days), places per departure only when the product's `show_places` is on (#179), and who runs it (#194): the month it was tried, and licence and insurance validity from the partner's dates, with no file ids or contacts;
+- `GET /api/stays/suggest`: published stays that sleep the group on every night, ranked for an occasion, spend and feel, with units at one place put together; each option priced by the quote engine for its share (#207); same rate limit; no rates, markups, contacts or guest data; holds nothing;
+- `GET /api/stays`: published stays priced for a date, nights and group by the quote engine, and the published experiences, meals and day passes open that first day (#196); rate-limited to 60 a minute per address; no rates, markups, contacts or guest data; holds nothing;
+- `POST /api/interest`: rate-limited, consent required, nothing echoed;
+- `POST /api/saves`: a heart on a published product adds one to that product's count for the day (D51); the body is only a product slug and saved or not; nothing about the guest is stored or logged; 60 a minute per address (beyond that it answers 204 and counts nothing); unknown or unpublished products are ignored;
+- `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
+- `GET /api/v1/…` (the public API, D55, `docs/code/31-public-api.md`): themes, published experiences, partners and availability, each response built from a named list of fields; drafts are 404 (no preview, no cookies); availability prices one published product through the quote engine from the database, with only product, date, days, guests and nights from the query; CORS open with no credentials; GET only except the agent path; 120 a minute per address; reads hold nothing;
+- `POST /api/v1/quotes`, `POST /api/v1/bookings`, `GET /api/v1/bookings/{code}` (the agent path, D85): quotes priced from the database like the planner; bookings through `submitBooking()` with an `Idempotency-Key` scoped to the agent's name, the same open-booking gate as guests (a signed-in sys-admin until booking opens) and 10 a minute per address; the answer never carries the contact, payments or references; the agent gets a status-only token (`bookingStatusToken()`, which the booking page and pay route refuse) and the page link once, for the person; the person's terms are agreed only by `POST /api/bookings/:code/pay` from this site's own page (Origin checked) and recorded once the checkout opens;
+- `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
+- `/saved` (the guest's lists, kept in their browser's localStorage, never on the server) and the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
+
+A new public route must be listed here, return no tenant-private or guest data, and get a smoke check.

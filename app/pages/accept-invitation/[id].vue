@@ -87,7 +87,7 @@ async function doAccept() {
     submitting.value = false
     return
   }
-  router.push(`/${invitation.value.organization.slug}`)
+  router.push(`/admin/${invitation.value.organization.slug}`)
 }
 
 async function doDecline() {
@@ -127,7 +127,7 @@ async function doDecline() {
         <!-- Invitation summary -->
         <div class="text-center">
           <div v-if="invitation.organization.logo" class="mb-3">
-            <img :src="invitation.organization.logo" :alt="invitation.organization.name" class="w-14 h-14 rounded-xl mx-auto object-cover" />
+            <img :src="invitation.organization.logo" :alt="invitation.organization.name" class="w-14 h-14 rounded-xl mx-auto object-cover" >
           </div>
           <p class="text-sm text-gray-500 dark:text-gray-400">You've been invited to join</p>
           <h3 class="text-xl font-bold mt-0.5">{{ invitation.organization.name }}</h3>

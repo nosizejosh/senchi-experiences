@@ -1,0 +1,105 @@
+import { z } from 'zod'
+import { and, eq } from 'drizzle-orm'
+import { partnership, product } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+
+/**
+ * PATCH /api/host/:slug/products/:id — edit a product (#28). The guest
+ * price is always recomputed here from the rate and markup
+ * (guestPricePesewas, shared/utils/pricing.ts); the request can't set it.
+ * Ticking "tested" records today's date and who ticked it. Publishing is
+ * refused with reasons until every check passes; the database enforces the
+ * same rule.
+ */
+const money = z.number().int().min(0).max(100_000_000).nullable()
+const lines = z.array(z.string().trim().min(1).max(160)).max(20)
+const body = z.object({
+  name: z.string().trim().min(3).max(100).optional(),
+  description: z.string().trim().max(1200).nullable().optional(),
+  kind: z.enum(['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on']).optional(),
+  priceBasis: z.enum(['per_person', 'group', 'car', 'night']).optional(),
+  bookingMode: z.enum(['instant', 'on_request', 'quote']).optional(),
+  showPlaces: z.boolean().optional(),
+  netRatePesewas: money.optional(),
+  publicPricePesewas: money.optional(),
+  markupPercent: z.number().int().min(0).max(300).optional(),
+  rateIsEstimate: z.boolean().optional(),
+  included: lines.optional(),
+  excluded: lines.optional(),
+  /** Photos by link (#193); checked by cleanPhotos below */
+  photos: z.array(z.unknown()).max(20).optional(),
+  meetingPoint: z.string().trim().max(200).nullable().optional(),
+  durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
+  minGuests: z.number().int().min(1).max(500).optional(),
+  maxGuests: z.number().int().min(1).max(500).nullable().optional(),
+  /** Stays: the fewest nights, whatever the arrival day (#215) */
+  minNights: z.number().int().min(1).max(30).optional(),
+  noticeHours: z.number().int().min(0).max(24 * 60).optional(),
+  dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
+  needsLicence: z.boolean().optional(),
+  rateInWriting: z.boolean().optional(),
+  termsOnFile: z.boolean().optional(),
+  licenceOnFile: z.boolean().optional(),
+  tested: z.boolean().optional(),
+  /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
+  partnerCancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(90), partnerKeepsPercent: z.number().int().min(0).max(100) })).min(1).max(6).nullable().optional(),
+  status: z.enum(['draft', 'published', 'unpublished']).optional()
+})
+
+export default defineEventHandler(async (event) => {
+  const { org, user } = await requireHostAccess(event, { write: true })
+  const id = routeId(event)
+  const parsed = body.safeParse(await readBody(event))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
+  const { tested, photos, ...input } = parsed.data
+  if (photos) {
+    const checked = cleanPhotos(photos)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    Object.assign(input, { photos: checked.photos })
+  }
+  if (input.partnerCancellation) {
+    const steps = [...input.partnerCancellation].sort((a, b) => b.minDaysBefore - a.minDaysBefore)
+    if (new Set(steps.map(s => s.minDaysBefore)).size !== steps.length) throw createError({ statusCode: 400, statusMessage: 'Each step of the cancellation terms needs its own number of days' })
+    if (steps.at(-1)!.minDaysBefore !== 0) throw createError({ statusCode: 400, statusMessage: 'The cancellation terms need a step for 0 days (the last days before the trip)' })
+    input.partnerCancellation = steps
+  }
+  const db = getAdminDB()
+
+  const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
+  if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  const [deal] = p.partnershipId
+    ? await db.select({ rateBasis: partnership.rateBasis, status: partnership.status }).from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
+    : []
+
+  const next = { ...p, ...input }
+  if (tested === true && !p.testedOn) Object.assign(next, { testedOn: new Date().toISOString().slice(0, 10), testedBy: user.id })
+  if (tested === false) Object.assign(next, { testedOn: null, testedBy: null })
+  if (next.maxGuests != null && next.maxGuests < next.minGuests) throw createError({ statusCode: 400, statusMessage: 'Maximum guests is below the minimum' })
+
+  next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent })
+
+  if (next.status === 'published') {
+    const blockers = publishBlockers({ ...next, partnershipStatus: deal?.status ?? null })
+    if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
+  }
+
+  await db.update(product).set({
+    name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
+    netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
+    guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+    noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
+    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
+    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
+  }).where(eq(product.id, p.id))
+
+  const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
+  await logAuditEvent({
+    userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas })
+  })
+  // Guests see the change on their next page load (#177)
+  await clearPublicCaches()
+  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status }
+})

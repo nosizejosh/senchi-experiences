@@ -1,6 +1,12 @@
+---
+title: Audit log (System → Audit log)
+order: 6
+audience: [sys-admin]
+---
+
 # Audit log (System → Audit log)
 
-For sys-admins, at `/82brands/system`. Every recorded action on the platform: sign-ins and account changes, organisation changes (created, kind changed, host requested), payments, refunds and payout approvals, emails.
+For sys-admins, at `/admin/82brands/system`. Every recorded action on the platform: sign-ins and account changes, organisation changes (created, kind changed, host requested), payments, refunds and payout approvals, emails.
 
 ## Reading it
 

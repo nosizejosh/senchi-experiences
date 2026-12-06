@@ -45,7 +45,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (to.meta?.auth === false) {
     return
   }
-  const { loggedIn, fetchSession, organization } = useAuth()
+  // Loaded only here, past the guest pages' early return, so the Better-Auth
+  // client stays out of the guest site's first download (#239)
+  const auth = (await import('../composables/useAuth')).useAuth()
+  const { loggedIn, fetchSession, organization, sessionError } = auth
   const redirectOptions = useRuntimeConfig().public.auth
   const { only, redirectUserTo, redirectGuestTo, publicPages } = defu(to.meta?.auth, redirectOptions)
 
@@ -66,13 +69,29 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return null
   }
 
+  // No answer from the session check (#126, D94): unknown, not signed out.
+  // On a page that needs sign-in, ask once more a second later, then say
+  // "try again" instead of sending the person to sign in. Fatal, so in-app
+  // navigation shows the page too
+  if (sessionError.value && !loggedIn.value && only !== 'guest' && !isPublicRoute(to.path, localePath, publicPages)) {
+    await new Promise(r => setTimeout(r, 1000))
+    await fetchSession()
+    if (sessionError.value && !loggedIn.value) {
+      return abortNavigation(createError({
+        fatal: true,
+        statusCode: sessionError.value === 'rate_limited' ? 429 : 503,
+        statusMessage: sessionError.value === 'rate_limited' ? 'Too many requests just now. Wait a few seconds and try again.' : 'Could not check your sign-in. Please try again.'
+      }))
+    }
+  }
+
   // Handle guest-only pages (signin, signup, etc.)
   if (only === 'guest') {
     if (loggedIn.value) {
       // Redirect to user's organization instead of '/'
       const orgSlug = await getUserOrgSlug()
       if (orgSlug) {
-        return navigateTo(localePath(`/${orgSlug}`))
+        return navigateTo(localePath(`/admin/${orgSlug}`))
       }
       return navigateTo(localePath(redirectUserTo))
     }
@@ -91,11 +110,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // User is logged in - handle route validation
   
-  // Redirect from '/' to user's organization
-  if (to.path === localePath('/') || to.path === '/') {
+  // /admin on its own goes to the user's first organisation (D30). The home
+  // page `/` is the public guest site, for staff too.
+  if (to.path === localePath('/admin') || to.path === '/admin') {
     const orgSlug = await getUserOrgSlug()
     if (orgSlug) {
-      return navigateTo(localePath(`/${orgSlug}`))
+      return navigateTo(localePath(`/admin/${orgSlug}`))
     }
   }
 
@@ -103,7 +123,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Fails closed (D27): if membership can't be checked, don't render the page.
   const tenantSlug = to.params.tenant_slug as string | undefined
   if (tenantSlug) {
-    let orgs: Array<{ id: string, slug: string }> | null = null
+    let orgs: Array<{ id: string, slug: string }> | null
     try {
       const res = await organization.list()
       orgs = (res.data as any) ?? null
@@ -116,26 +136,32 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const current = orgs.find(org => org.slug === tenantSlug)
     if (!current) {
       const userOrgSlug = orgs[0]?.slug
-      return navigateTo(localePath(userOrgSlug ? `/${userOrgSlug}` : '/'))
+      return navigateTo(localePath(userOrgSlug ? `/admin/${userOrgSlug}` : '/'))
     }
 
     // System pages: platform organisation and sys-admins only (D27). The server
     // enforces this on full page loads; this covers in-app navigation.
-    if (to.path.split('/')[2] === 'system') {
-      const { user } = useAuth()
+    // /admin/<org>/system (D30)
+    if (to.path.split('/')[3] === 'system') {
+      const { user } = auth
       if ((user.value as any)?.role !== 'sys-admin') {
         return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
       }
       const info = await $fetch<{ platformSlug: string | null }>('/api/platform/signup').catch(() => null)
       if (info?.platformSlug && info.platformSlug !== tenantSlug) {
-        return navigateTo(to.fullPath.replace(`/${tenantSlug}/`, `/${info.platformSlug}/`))
+        return navigateTo(to.fullPath.replace(`/admin/${tenantSlug}/`, `/admin/${info.platformSlug}/`))
       }
+    }
+
+    // Files: sys-admins only until a tenant-scoped files API exists (#73, D60)
+    if (to.path.split('/')[3] === 'files' && (auth.user.value as { role?: string } | null)?.role !== 'sys-admin') {
+      return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
     }
 
     // Keep the active organisation in step with the URL (D27), so
     // organisation-scoped API calls act on the organisation on screen
     if (import.meta.client) {
-      const { session } = useAuth()
+      const { session } = auth
       const activeId = (session.value as any)?.session?.activeOrganizationId ?? (session.value as any)?.activeOrganizationId
       if (activeId !== current.id) {
         await organization.setActive({ organizationId: current.id }).catch(() => {})

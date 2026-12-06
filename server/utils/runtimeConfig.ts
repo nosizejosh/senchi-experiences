@@ -65,9 +65,17 @@ export const generateRuntimeConfig = () => ({
     appRepo: process.env.NUXT_APP_REPO,
     appNotifyEmail: process.env.NUXT_APP_NOTIFY_EMAIL,
     appContactEmail: process.env.NUXT_APP_CONTACT_EMAIL,
+    /** Guests can plan and pay (slice 3). Until then every theme page takes sign-ups (#26) */
+    bookingOpen: process.env.NUXT_PUBLIC_BOOKING_OPEN === 'true',
+    /** When booking opens, in guests' words */
+    bookingOpensText: process.env.NUXT_PUBLIC_BOOKING_OPENS_TEXT || 'February 2027',
+    /** Support WhatsApp number, digits with country code (PRD: site configuration). Josh's number is a placeholder until the business line exists (#189) */
+    supportWhatsapp: process.env.NUXT_PUBLIC_SUPPORT_WHATSAPP || '233242706972',
+    /** Who sells site bookings, named on the Book sheet, booking pages and receipts (D6, D62) */
+    sellerName: process.env.NUXT_PUBLIC_SELLER_NAME || '82Brands, Accra',
     
     auth: {
-      redirectUserTo: '/',
+      redirectUserTo: '/admin',
       redirectGuestTo: '/signin',
       subscriptionRequiredRedirect: '/upgrade',
       publicPages: ['/signin', '/signup', '/pricing', '/upgrade', '/forgot-password', '/reset-password', '/accept-invitation', '/']

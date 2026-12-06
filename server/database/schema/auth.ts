@@ -1,5 +1,7 @@
 import {
   boolean,
+  index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -20,7 +22,9 @@ export const user = pgTable('user', {
   role: text('role'),
   banned: boolean('banned').default(false),
   banReason: text('ban_reason'),
-  banExpires: timestamp('ban_expires')
+  banExpires: timestamp('ban_expires'),
+  // Better-Auth twoFactor plugin (#48, D61): set once an authenticator app is confirmed
+  twoFactorEnabled: boolean('two_factor_enabled').default(false)
 })
 
 export const account = pgTable('account', {
@@ -66,3 +70,23 @@ export const jwks = pgTable('jwks', {
   alg: text('alg'),
   crv: text('crv')
 })
+
+/**
+ * Authenticator-app secrets and backup codes (Better-Auth twoFactor plugin,
+ * #48, D61). Both are stored encrypted by Better-Auth. Never readable through
+ * any API or RLS policy; only the auth server touches it.
+ */
+export const twoFactor = pgTable('two_factor', {
+  id: uuid('id').primaryKey(),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  verified: boolean('verified').default(true),
+  failedVerificationCount: integer('failed_verification_count').default(0),
+  lockedUntil: timestamp('locked_until')
+}, t => [
+  index('two_factor_user_id_idx').on(t.userId),
+  index('two_factor_secret_idx').on(t.secret)
+])

@@ -3,8 +3,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const route = useRoute()
-const toast = useToast()
-const { user, loggedIn } = useAuth()
+const { user } = useAuth()
 
 const open = ref(false)
 
@@ -18,18 +17,30 @@ const { profile: orgProfile } = useOrgProfile()
 usePageTitle()
 const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
 const isHostOrg = computed(() => !!orgProfile.value?.isHost)
+// Design system mode (D36): partner colours for a partner-only organisation,
+// back office for hosts and the platform (an organisation that is both is a host)
+const dsMode = computed(() => orgProfile.value?.isPartner && !orgProfile.value?.isHost && !orgProfile.value?.isPlatform ? 'partner' : 'backoffice')
+useHead(() => ({ htmlAttrs: { 'data-mode': dsMode.value } }))
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.home'),
   icon: 'i-lucide-house',
-  to: `/${tenantSlug.value}`,
+  to: `/admin/${tenantSlug.value}`,
+  exact: true,
   onSelect: () => {
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
+  label: 'Catalogue',
+  icon: 'i-lucide-package',
+  to: `/admin/${tenantSlug.value}/catalogue`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: t('nav.inbox'),
   icon: 'i-lucide-inbox',
-  to: `/${tenantSlug.value}/inbox`,
+  to: `/admin/${tenantSlug.value}/inbox`,
   badge: '4',
   onSelect: () => {
     open.value = false
@@ -37,20 +48,20 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
 }, {
   label: t('nav.customers'),
   icon: 'i-lucide-users',
-  to: `/${tenantSlug.value}/customers`,
+  to: `/admin/${tenantSlug.value}/customers`,
   onSelect: () => {
     open.value = false
   }
 }] : []), {
   label: t('nav.settings'),
-  to: `/${tenantSlug.value}/settings`,
+  to: `/admin/${tenantSlug.value}/settings`,
   icon: 'i-lucide-settings',
   defaultOpen: true,
   type: 'trigger',
   children: [{
     label: t('settings.profile'),
     icon: 'i-lucide-user',
-    to: `/${tenantSlug.value}/settings`,
+    to: `/admin/${tenantSlug.value}/settings`,
     exact: true,
     onSelect: () => {
       open.value = false
@@ -58,71 +69,77 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   }, {
     label: t('settings.members'),
     icon: 'i-lucide-users',
-    to: `/${tenantSlug.value}/settings/members`,
+    to: `/admin/${tenantSlug.value}/settings/members`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.organizations'),
     icon: 'i-lucide-building-2',
-    to: `/${tenantSlug.value}/settings/organizations`,
+    to: `/admin/${tenantSlug.value}/settings/organizations`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.notifications'),
     icon: 'i-lucide-bell',
-    to: `/${tenantSlug.value}/settings/notifications`,
+    to: `/admin/${tenantSlug.value}/settings/notifications`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    // Password and two-step sign-in (#48)
+    label: t('settings.security'),
+    icon: 'i-lucide-lock',
+    to: `/admin/${tenantSlug.value}/settings/security`,
     onSelect: () => {
       open.value = false
     }
   }, {
     label: t('settings.roles'),
     icon: 'i-lucide-shield-check',
-    to: `/${tenantSlug.value}/settings/roles`,
+    to: `/admin/${tenantSlug.value}/settings/roles`,
     onSelect: () => {
       open.value = false
     }
   }]
 },
-  ...(canViewSystem.value ? [{
-    label: t('system.title'),
-    to: `/${tenantSlug.value}/system`,
-    icon: 'i-lucide-server',
-    type: 'trigger' as const,
-    children: [{
-      label: t('system.auditLog'),
-      to: `/${tenantSlug.value}/system`,
-      exact: true,
-      onSelect: () => { open.value = false }
-    }, {
-      label: t('system.dbStats'),
-      to: `/${tenantSlug.value}/system/db-stats`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: t('system.users'),
-      to: `/${tenantSlug.value}/system/users`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Organisations',
-      to: `/${tenantSlug.value}/system/organizations`,
-      onSelect: () => { open.value = false }
-    }, {
-      label: 'Payments',
-      to: `/${tenantSlug.value}/system/payments`,
-      onSelect: () => { open.value = false }
-    }]
-  }] : [])
+  // System maintenance and System configuration (#296), from the list the System tab bar also reads
+  ...(canViewSystem.value
+    ? SYSTEM_GROUPS.map(g => ({
+        label: g.label,
+        to: systemPageTo(tenantSlug.value, g.pages[0]!),
+        icon: g.icon,
+        type: 'trigger' as const,
+        children: g.pages.map(p => ({
+          label: p.label,
+          to: systemPageTo(tenantSlug.value, p),
+          exact: p.path === '',
+          onSelect: () => { open.value = false }
+        }))
+      }))
+    : [])
 ], [{
   label: 'Feedback',
   icon: 'i-lucide-message-circle',
   to: 'https://github.com/nuxt-ui-templates/dashboard',
   target: '_blank'
 }, {
-  label: 'Help & Support',
-  icon: 'i-lucide-info',
-  to: 'https://github.com/nuxt-ui-templates/dashboard',
-  target: '_blank'
+  // Release notes (#333)
+  label: 'What\'s new',
+  icon: 'i-lucide-sparkles',
+  to: `/admin/${tenantSlug.value}/whats-new`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  // The in-app manual (#332)
+  label: 'Help',
+  icon: 'i-lucide-circle-help',
+  to: `/admin/${tenantSlug.value}/help`,
+  onSelect: () => {
+    open.value = false
+  }
 }]])
 
 const groups = computed(() => [{
@@ -141,30 +158,6 @@ const groups = computed(() => [{
   }]
 }])
 
-onMounted(async () => {
-  const cookie = useCookie('cookie-consent')
-  if (cookie.value === 'accepted') {
-    return
-  }
-
-  toast.add({
-    title: 'We use first-party cookies to enhance your experience on our website.',
-    duration: 0,
-    close: false,
-    actions: [{
-      label: 'Accept',
-      color: 'neutral',
-      variant: 'outline',
-      onClick: () => {
-        cookie.value = 'accepted'
-      }
-    }, {
-      label: 'Opt out',
-      color: 'neutral',
-      variant: 'ghost'
-    }]
-  })
-})
 </script>
 
 <template>

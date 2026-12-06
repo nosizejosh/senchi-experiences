@@ -1,0 +1,1 @@
+ALTER TABLE "product" ADD COLUMN "show_places" boolean DEFAULT false NOT NULL;

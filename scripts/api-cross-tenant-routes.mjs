@@ -1,0 +1,53 @@
+/**
+ * The back-office route files scripts/api-cross-tenant.mjs checks with
+ * another tenant's ids, and the ones it need not check (#74). The unit test
+ * tests/unit/schema/api-cross-tenant-coverage.test.ts fails any route under
+ * /api/host or /api/org that is in neither list.
+ */
+
+/** Route files this script tries with another tenant's ids (see the unit test) */
+export const COVERED = [
+  'host/[slug]/products/index.get.ts',
+  'host/[slug]/products/index.post.ts',
+  'host/[slug]/products/[id].get.ts',
+  'host/[slug]/products/[id].patch.ts',
+  'host/[slug]/products/[id]/rules/index.post.ts',
+  'host/[slug]/products/[id]/rules/[ruleId].delete.ts',
+  'host/[slug]/products/[id]/exceptions/index.post.ts',
+  'host/[slug]/products/[id]/exceptions/[exId].delete.ts',
+  'host/[slug]/partners/index.get.ts',
+  'host/[slug]/partners/index.post.ts',
+  'host/[slug]/partners/[id].get.ts',
+  'host/[slug]/partners/[id].patch.ts',
+  'host/[slug]/bookings/[code]/lines/[product]/answer.post.ts',
+  'host/[slug]/bookings/[code]/quote.post.ts',
+  'host/[slug]/bookings/[code]/cancel.get.ts',
+  'host/[slug]/bookings/[code]/cancel.post.ts',
+  'org/profile.get.ts',
+  'org/host-request.post.ts',
+  'org/members.get.ts',
+  'org/current.get.ts',
+  'org/invitations.get.ts',
+  'org/members/[memberId].patch.ts',
+  'org/members/[memberId].delete.ts',
+  'org/invitations/[id].delete.ts',
+  'org/invitations/[id]/accept.post.ts'
+]
+
+/**
+ * Routes that need no cross-tenant check, and why. Each acts only on the
+ * signed-in person's own active organisation after checking their role
+ * (checkOrgRole or Better-Auth's hasPermission), or on nothing tenant-owned.
+ */
+
+export const EXEMPT = {
+  'org/check-slug.get.ts': 'answers whether an address is free; no tenant data',
+  'org/check-email.get.ts': 'off (404) unless self sign-up is open (D27); no tenant data',
+  'org/roles.get.ts': 'lists role names; no tenant data',
+  'org/update.patch.ts': 'own active organisation, owner role checked (checkOrgRole)',
+  'org/delete.delete.ts': 'own active organisation, owner role checked (checkOrgRole)',
+  'org/transfer.post.ts': 'own active organisation, owner role checked (checkOrgRole)',
+  'org/invite.post.ts': 'own active organisation, hasPermission checked',
+  'org/invitations/[id].get.ts': 'public by design: shows an invitation to whoever holds its id',
+  'org/invitations/[id]/decline.post.ts': 'only the invited email may decline'
+}

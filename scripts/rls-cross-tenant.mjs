@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+/**
+ * Cross-tenant check for every tenant-owned table (issues #22 and #74).
+ *
+ * Builds two hosts (A, B) and one partner (P, supplying A only) inside one
+ * transaction, then reads every catalogue table as each member through the
+ * `authenticated` role, the way the RLS client does. Also proves the
+ * database refuses rows that mix organisations. Everything is rolled back,
+ * so it leaves no data behind.
+ *
+ * Usage: NUXT_DATABASE_URL=postgres://… node scripts/rls-cross-tenant.mjs
+ * Runs in CI (smoke.yml) against a throwaway database. Refuses to run when
+ * NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const url = process.env.NUXT_DATABASE_URL
+if (!url) {
+  console.error('NUXT_DATABASE_URL is not set')
+  process.exit(2)
+}
+
+const client = new pg.Client({ connectionString: url })
+const failures = []
+const check = (ok, label) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
+  if (!ok) failures.push(label)
+}
+
+const id = () => randomUUID()
+const A = id(), B = id(), P = id()
+const uA = id(), uB = id(), uP = id(), uNone = id()
+const partnershipAP = id()
+const prodAOwn = id(), prodAP = id(), prodB = id()
+
+/** Count rows of `table` visible to `userId` through RLS (null = signed out) */
+async function visible(table, userId) {
+  await client.query('SAVEPOINT look')
+  try {
+    if (userId) {
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [userId])
+      await client.query('SET LOCAL ROLE authenticated')
+    } else {
+      await client.query(`SELECT set_config('request.jwt.claim.sub', '', true)`)
+      await client.query('SET LOCAL ROLE anon')
+    }
+    const { rows } = await client.query(`SELECT count(*)::int AS n FROM "${table}"`)
+    return rows[0].n
+  } catch (e) {
+    return `error: ${e.message}`
+  } finally {
+    await client.query('ROLLBACK TO SAVEPOINT look')
+  }
+}
+
+/** True if the statement is refused by the database */
+async function refused(sql, params) {
+  await client.query('SAVEPOINT bad')
+  try {
+    await client.query(sql, params)
+    return false
+  } catch {
+    return true
+  } finally {
+    await client.query('ROLLBACK TO SAVEPOINT bad')
+  }
+}
+
+await client.connect()
+await client.query('BEGIN')
+try {
+  // Fixture
+  for (const [org, name, host, partner] of [[A, 'Host A', true, false], [B, 'Host B', true, false], [P, 'Partner P', false, true]]) {
+    await client.query(
+      `INSERT INTO organization (id, name, slug, is_host, is_partner) VALUES ($1, $2, $3, $4, $5)`,
+      [org, name, `rls-${org.slice(0, 8)}`, host, partner]
+    )
+  }
+  for (const [u, org] of [[uA, A], [uB, B], [uP, P], [uNone, null]]) {
+    await client.query(`INSERT INTO "user" (id, name, email) VALUES ($1, 'RLS check', $2)`, [u, `rls-${u}@example.invalid`])
+    if (org) await client.query(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`, [id(), org, u])
+  }
+  await client.query(`INSERT INTO partnership (id, host_organization_id, partner_organization_id) VALUES ($1, $2, $3)`, [partnershipAP, A, P])
+  await client.query(`INSERT INTO partner_profile (id, organization_id, partner_type) VALUES ($1, $2, 'cruise')`, [id(), P])
+  const product = (pid, org, supplier, partnership, slug) => client.query(
+    `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis)
+     VALUES ($1, $2, $3, $4, $5, 'experience', $5, 'per_person')`,
+    [pid, org, supplier, partnership, slug]
+  )
+  await product(prodAOwn, A, A, null, 'a-own')
+  await product(prodAP, A, P, partnershipAP, 'a-from-p')
+  await product(prodB, B, B, null, 'b-own')
+  const slotOf = {}
+  for (const [pid, org] of [[prodAOwn, A], [prodAP, A], [prodB, B]]) {
+    await client.query(
+      `INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+       VALUES ($1, $2, $3, '{6}', '{09:00}', 10, current_date)`,
+      [id(), org, pid]
+    )
+    await client.query(
+      `INSERT INTO schedule_exception (id, organization_id, product_id, on_date) VALUES ($1, $2, $3, current_date)`,
+      [id(), org, pid]
+    )
+    slotOf[pid] = id()
+    await client.query(
+      `INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity) VALUES ($1, $2, $3, current_date, '09:00', 10)`,
+      [slotOf[pid], org, pid]
+    )
+    await client.query(
+      `INSERT INTO product_save_day (id, organization_id, product_id, on_date, saves) VALUES ($1, $2, $3, current_date, 1)`,
+      [id(), org, pid]
+    )
+  }
+  // Organisation tables (#74): an invitation from A, P's request to become a
+  // host, a file and an audit row of A's owner
+  const invitee = id()
+  await client.query(`INSERT INTO "user" (id, name, email) VALUES ($1, 'RLS invitee', $2)`, [invitee, `rls-${invitee}@example.invalid`])
+  const invA = id()
+  await client.query(
+    `INSERT INTO invitation (id, organization_id, email, inviter_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
+    [invA, A, `rls-${invitee}@example.invalid`, uA]
+  )
+  await client.query(`INSERT INTO org_kind_request (id, organization_id, requested_kind, requested_by) VALUES ($1, $2, 'host', $3)`, [id(), P, uP])
+  await client.query(
+    `INSERT INTO file (id, original_name, file_name, mime_type, file_type, size, path, storage_provider, uploaded_by)
+     VALUES ($1, 'a.pdf', 'a.pdf', 'application/pdf', 'document', 1, 'rls/a.pdf', 'local', $2)`,
+    [id(), uA]
+  )
+  await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
+
+  // Bookings (#35): A's booking has its own stop and one P supplies; B has its own
+  const bookingA = id()
+  const bookingB = id()
+  for (const [bid, org, code] of [[bookingA, A, 'RLSA-AAAAAA'], [bookingB, B, 'RLSB-BBBBBB']]) {
+    await client.query(
+      `INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at)
+       VALUES ($1, $2, $3, $4, 'x', 'rls', 'requested', current_date, 2, 'RLS guest', '+233200000000', now())`,
+      [bid, org, code, id()]
+    )
+  }
+  // Payers, payments and refunds (#104)
+  for (const [bid, org, code] of [[bookingA, A, 'RLSA-AAAAAA'], [bookingB, B, 'RLSB-BBBBBB']]) {
+    const payer = id()
+    const pay = id()
+    await client.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser) VALUES ($1, $2, $3, 1, true)`, [payer, org, bid])
+    await client.query(
+      `INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id)
+       VALUES ($1, $2, $3, $4, 'full', 1, $5, 1000, 'success', 1)`,
+      [pay, org, bid, payer, `${code}-1`]
+    )
+    await client.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason) VALUES ($1, $2, $3, $4, 100, 'admin')`, [id(), org, bid, pay])
+  }
+  for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
+    const lineId = id()
+    await client.query(
+      `INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status)
+       VALUES ($1, $2, $3, $4, $5, 'x', 'x', 'instant', $6, current_date, 'held')`,
+      [lineId, org, bid, pid, supplier, n]
+    )
+    await client.query(
+      `INSERT INTO hold (id, organization_id, booking_id, booking_line_id, slot_id, quantity, expires_at) VALUES ($1, $2, $3, $4, $5, 2, now() + interval '15 minutes')`,
+      [id(), org, bid, lineId, slotOf[pid]]
+    )
+  }
+
+  const themeId = id()
+  await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
+  await client.query(
+    `INSERT INTO interest_signup (id, theme_id, phone, consent_at) VALUES ($1, $2, '+233200000000', now())`,
+    [id(), themeId]
+  )
+
+  // Who sees what: [table, A's member, B's member, P's member, no organisation]
+  const expected = [
+    ['product', 2, 1, 1, 0],
+    ['schedule_rule', 2, 1, 1, 0],
+    ['schedule_exception', 2, 1, 1, 0],
+    ['slot', 2, 1, 1, 0],
+    ['product_save_day', 2, 1, 1, 0],
+    ['partner_profile', 1, 0, 1, 0],
+    ['partnership', 1, 0, 1, 0],
+    ['interest_signup', 0, 0, 0, 0],
+    ['organization', 1, 1, 1, 0],
+    ['member', 1, 1, 1, 0],
+    ['invitation', 1, 0, 0, 0],
+    ['org_kind_request', 0, 0, 1, 0],
+    ['file', 1, 0, 0, 0],
+    ['audit_log', 1, 0, 0, 0],
+    // The partner sees the line it supplies, never the booking (guest contact) or its holds
+    ['booking', 1, 1, 0, 0],
+    ['booking_line', 2, 1, 1, 0],
+    ['hold', 2, 1, 0, 0],
+    ['booking_payer', 1, 1, 0, 0],
+    ['payment', 1, 1, 0, 0],
+    ['payment_refund', 1, 1, 0, 0]
+  ]
+  for (const [table, ...counts] of expected) {
+    const users = [uA, uB, uP, uNone]
+    const names = ['host A', 'host B', 'partner P', 'no organisation']
+    for (let i = 0; i < users.length; i++) {
+      const n = await visible(table, users[i])
+      check(n === counts[i], `${table}: ${names[i]} sees ${counts[i]} (got ${n})`)
+    }
+  }
+  check(await visible('interest_signup', null) === 0, 'interest_signup: signed out sees nothing')
+  check(await visible('product', null) === 0 || String(await visible('product', null)).startsWith('error'), 'product: signed out sees nothing')
+  check((await visible('theme', null)) >= 1, 'theme: signed out can read themes')
+
+  // Tenants cannot write through RLS (the server writes after its own checks)
+  await client.query('SAVEPOINT w')
+  await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uA])
+  await client.query('SET LOCAL ROLE authenticated')
+  // No write policy: an update is either refused or changes no rows
+  let changed = 0
+  await client.query('SAVEPOINT u')
+  try {
+    changed = (await client.query(`UPDATE product SET name = 'x' WHERE id = $1`, [prodAOwn])).rowCount
+  } catch {
+    changed = 0
+  }
+  await client.query('ROLLBACK TO SAVEPOINT u')
+  check(changed === 0, `product: a tenant connection changes no rows (changed ${changed})`)
+  await client.query('ROLLBACK TO SAVEPOINT w')
+
+  // Another tenant's owner cannot change or delete A's organisation rows (#74)
+  const asB = async (sql, params) => {
+    await client.query('SAVEPOINT xb')
+    try {
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uB])
+      await client.query('SET LOCAL ROLE authenticated')
+      return (await client.query(sql, params)).rowCount
+    } catch {
+      return 0
+    } finally {
+      await client.query('ROLLBACK TO SAVEPOINT xb')
+    }
+  }
+  check(await asB(`UPDATE organization SET name = 'x' WHERE id = $1`, [A]) === 0, 'organization: host B\'s owner cannot rename host A')
+  check(await asB(`DELETE FROM organization WHERE id = $1`, [A]) === 0, 'organization: host B\'s owner cannot delete host A')
+  check(await asB(`UPDATE member SET role = 'member' WHERE organization_id = $1`, [A]) === 0, 'member: host B\'s owner cannot change host A\'s members')
+  check(await asB(`DELETE FROM member WHERE organization_id = $1`, [A]) === 0, 'member: host B\'s owner cannot remove host A\'s members')
+  check(await asB(`UPDATE invitation SET status = 'accepted' WHERE id = $1`, [invA]) === 0, 'invitation: host B\'s owner cannot accept host A\'s invitation')
+  check(await asB(`DELETE FROM invitation WHERE id = $1`, [invA]) === 0, 'invitation: host B\'s owner cannot cancel host A\'s invitation')
+  check(await asB(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`, [id(), A, uB]) === 0, 'member: host B\'s owner cannot add themselves to host A')
+  // The RLS client also sets the email claim; the invitee sees their own invitation by it
+  await client.query('SAVEPOINT inv')
+  await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${invitee}@example.invalid`])
+  check(await visible('invitation', invitee) === 1, 'invitation: the invited person sees their own invitation')
+  await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${uB}@example.invalid`])
+  check(await visible('invitation', uB) === 0, 'invitation: someone else\'s email sees none of it')
+  await client.query('ROLLBACK TO SAVEPOINT inv')
+
+  // The database refuses rows that mix organisations
+  check(await refused(
+    `INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+     VALUES ($1, $2, $3, '{1}', '{}', 5, current_date)`, [id(), B, prodAOwn]
+  ), 'schedule_rule for host A\'s product filed under host B is refused')
+  check(await refused(
+    `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis)
+     VALUES ($1, $2, $3, $4, 'b-from-p', 'meal', 'x', 'per_person')`, [id(), B, P, partnershipAP]
+  ), 'host B cannot list P\'s product under host A\'s partnership')
+  check(await refused(
+    `INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis)
+     VALUES ($1, $2, $3, 'p-no-deal', 'meal', 'x', 'per_person')`, [id(), A, P]
+  ), 'a partner\'s product without a partnership is refused')
+  check(await refused(
+    `INSERT INTO booking_line (id, organization_id, booking_id, product_slug, label, booking_mode, sort_order, on_date, status)
+     VALUES ($1, $2, $3, 'x', 'x', 'instant', 9, current_date, 'held')`, [id(), B, bookingA]
+  ), 'a line on host A\'s booking filed under host B is refused')
+  check(await refused(
+    `INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status)
+     VALUES ($1, $2, $3, $4, 'x', 'x', 'instant', 9, current_date, 'held')`, [id(), B, bookingB, prodAOwn]
+  ), 'host B\'s booking cannot sell host A\'s product')
+  check(await refused(`DELETE FROM slot WHERE id = $1`, [slotOf[prodAOwn]]), 'a slot with a hold cannot be deleted')
+  check(await refused(`UPDATE product SET status = 'published' WHERE id = $1`, [prodAOwn]),
+    'publishing without a written rate, terms, test and price is refused')
+} finally {
+  await client.query('ROLLBACK')
+  await client.end()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} cross-tenant check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll cross-tenant checks passed')

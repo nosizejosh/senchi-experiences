@@ -1,13 +1,32 @@
 import {
   boolean,
   date,
+  integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core'
 import { user } from './auth'
+import { file } from './file'
+
+/** One step of a partner's cancellation scale (D9) */
+export interface CancellationTier {
+  /** Applies when the guest cancels at least this many days before */
+  minDaysBefore: number
+  /** Share of the net rate the partner keeps */
+  partnerKeepsPercent: number
+}
+
+/** The launch agreement's scale (D9): nothing at 14+ days, 50% at 7 to 13, 100% under 7 */
+export const D9_SCALE: CancellationTier[] = [
+  { minDaysBefore: 14, partnerKeepsPercent: 0 },
+  { minDaysBefore: 7, partnerKeepsPercent: 50 },
+  { minDaysBefore: 0, partnerKeepsPercent: 100 }
+]
 
 /**
  * Organization table
@@ -117,10 +136,34 @@ export const partnership = pgTable('partnership', {
   /** active, paused or ended */
   status: text('status').notNull().default('active'),
   signedOn: date('signed_on'),
+  // Agreement terms (D8, D9): the one-page partner agreement and its
+  // Schedule A. Product rows carry the per-item rates.
+  /** net_rate (we pay the partner a net rate) | commission (partner sets the public price; we keep a %) */
+  rateBasis: text('rate_basis').notNull().default('net_rate'),
+  /** Commission % when rate_basis = commission */
+  commissionPercent: integer('commission_percent'),
+  /** Rates fixed until this date (31 July 2027 in the launch agreement) */
+  ratesFixedUntil: date('rates_fixed_until'),
+  /** Hours the partner has to accept an on-request ask (D8: 4, 7am to 8pm) */
+  confirmationWindowHours: integer('confirmation_window_hours').notNull().default(4),
+  /**
+   * What the partner keeps when a guest cancels (D9), longest notice first:
+   * [{ minDaysBefore, partnerKeepsPercent }]. Guest terms may never refund
+   * more than this lets us recover.
+   */
+  cancellationScale: jsonb('cancellation_scale').$type<CancellationTier[]>().notNull().default(D9_SCALE),
+  /** Days the partner may keep guest details (D8: 30) */
+  guestDataDays: integer('guest_data_days').notNull().default(30),
+  /** The signed agreement (file table) */
+  agreementFileId: uuid('agreement_file_id').references(() => file.id, { onDelete: 'set null' }),
+  /** The agreement's rates are estimates until Build and Operations has written ones */
+  ratesAreEstimates: boolean('rates_are_estimates').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  uniqueIndex('partnership_host_partner_idx').on(t.hostOrganizationId, t.partnerOrganizationId)
+  uniqueIndex('partnership_host_partner_idx').on(t.hostOrganizationId, t.partnerOrganizationId),
+  // Lets a product prove its partnership links its host and its supplier
+  unique('partnership_id_host_partner_unique').on(t.id, t.hostOrganizationId, t.partnerOrganizationId)
 ])
 
 /**

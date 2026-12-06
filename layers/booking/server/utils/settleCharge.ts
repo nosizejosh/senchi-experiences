@@ -1,0 +1,246 @@
+import { eq, sql } from 'drizzle-orm'
+import { booking, bookingLine, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
+import type { BookingStatus } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
+import { bookingMoney } from '../../shared/utils/payments'
+import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
+import { partnerDeadline } from '../../shared/utils/partner'
+import { refundPayment, type RefundReason } from './refundPayment'
+import { raiseAttention } from './attention'
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+const secret = () => {
+  const k = String(useRuntimeConfig().paystackSecretKey || '')
+  if (!k) throw new Error('Paystack is not configured')
+  return k
+}
+
+/**
+ * Processes one stored Paystack notice (#37, TRD Payments steps 3 and 4).
+ * Runs in the `payments.event` job; safe to run twice (a processed notice is
+ * skipped, and each step checks the state it moves from). Throws to make
+ * pg-boss retry, e.g. when Paystack can't be reached.
+ */
+export async function processPaymentEvent(eventId: string): Promise<string> {
+  try {
+    return await processOnce(eventId)
+  }
+  catch (err) {
+    // Kept for System → Payments: our own messages carry references and amounts, never personal data
+    await getAdminDB().update(paymentEvent).set({ note: `retrying: ${String((err as Error).message).slice(0, 200)}` }).where(eq(paymentEvent.id, eventId)).catch(() => {})
+    throw err
+  }
+}
+
+async function processOnce(eventId: string): Promise<string> {
+  const db = getAdminDB()
+  const [e] = await db.select().from(paymentEvent).where(eq(paymentEvent.id, eventId)).limit(1)
+  if (!e) return 'gone'
+  if (e.state !== 'received') return e.state
+  await db.update(paymentEvent).set({ attempts: sql`${paymentEvent.attempts} + 1` }).where(eq(paymentEvent.id, e.id))
+
+  let state: 'processed' | 'ignored' = 'processed'
+  let note: string
+  if (e.eventType === 'charge.success') {
+    if (!e.reference) {
+      state = 'ignored'
+      note = 'no reference'
+    }
+    else {
+      const verified = await verifyTransaction(e.reference, secret())
+      if (verified.status !== 'success') throw new Error(`Paystack says ${e.reference} is ${verified.status}`)
+      if (verified.amount !== e.amountPesewas || verified.currency !== e.currency) {
+        note = 'the notice disagrees with Paystack; not applied'
+        await logAuditEvent({ category: 'payment', action: 'payment.notice_mismatch', targetType: 'payment', targetId: e.reference, status: 'failure', details: JSON.stringify({ notice: e.amountPesewas, verified: verified.amount }) })
+        await raiseAttention({ kind: 'notice_mismatch', key: `notice_mismatch:${e.id}`, reference: e.reference, amountPesewas: verified.amount, detail: `Paystack's notice said ${e.amountPesewas} pesewas ${e.currency}; Paystack's own record says ${verified.amount} ${verified.currency}. Nothing was changed.` })
+      }
+      else {
+        const r = await settleCharge(e.reference, verified)
+        if (r === 'not ours') state = 'ignored'
+        note = r
+      }
+    }
+  }
+  else if (e.eventType === 'refund.processed' || e.eventType === 'refund.failed') {
+    note = await settleRefund(Number(e.data.id), e.eventType === 'refund.processed' ? 'processed' : 'failed')
+    if (note === 'not ours') state = 'ignored'
+  }
+  else {
+    // Partner payouts: recorded on the payout list in slice 4 (D12)
+    console.log(`[payments] ${e.eventType}: reference=${e.reference} amount=${e.amountPesewas} ${e.currency}`)
+    note = 'payout notice kept for the payout list'
+  }
+  await db.update(paymentEvent).set({ state, note, processedAt: new Date() }).where(eq(paymentEvent.id, e.id))
+  return note
+}
+
+/**
+ * Applies a charge Paystack confirmed (step 4): checks it against our payment
+ * row, marks the payment paid, and moves the booking on. Holds become
+ * bookings; a late payment takes its places again if they're still free,
+ * otherwise it's refunded in full. Money a booking can't take (a second
+ * payment, or a cancelled booking) is refunded too. Returns what happened.
+ */
+export async function settleCharge(reference: string, verified: VerifyTransactionResult): Promise<string> {
+  const db = getAdminDB()
+  const [p] = await db.select({ id: payment.id }).from(payment).where(eq(payment.reference, reference)).limit(1)
+  if (!p) return 'not ours'
+
+  const result = await db.transaction(async (tx) => {
+    // Booking first, then payment: the same order everywhere that locks both
+    const [{ booking_id: bookingId }] = (await tx.execute(sql`select booking_id from payment where id = ${p.id}::uuid`)).rows as Array<{ booking_id: string }>
+    await tx.execute(sql`select id from booking where id = ${bookingId}::uuid for update`)
+    await tx.execute(sql`select id from payment where id = ${p.id}::uuid for update`)
+    const [pay] = await tx.select().from(payment).where(eq(payment.id, p.id)).limit(1)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
+    if (!pay || !b) return { note: 'not ours' }
+    if (pay.status === 'success') return { note: 'already applied' }
+    if (verified.amount !== pay.amountPesewas || verified.currency !== pay.currency) {
+      await tx.update(payment).set({ status: 'mismatch', paystackTransactionId: verified.transactionId }).where(eq(payment.id, pay.id))
+      return { note: 'amount or currency differs from the payment; not applied', audit: { action: 'payment.mismatch', code: b.code } }
+    }
+    await tx.update(payment).set({
+      status: 'success',
+      paystackTransactionId: verified.transactionId,
+      channel: verified.channel || null,
+      paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date()
+    }).where(eq(payment.id, pay.id))
+
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+    const money = bookingMoney(payments, refunds)
+    const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
+    const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
+    const placesTaken = takingPlaces ? await takePlaces(tx, b.id) : true
+    const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
+
+    if (outcome.kind === 'refund') {
+      // Its places are gone, so the booking has ended even if the sweep hasn't reached it yet
+      if (outcome.reason === 'late_payment' && b.status !== 'expired') {
+        await tx.update(booking).set({ status: 'expired' }).where(eq(booking.id, b.id))
+        return { note: 'refunding: late_payment', code: b.code, steps: ['expired'] as BookingStatus[], from: b.status as BookingStatus, late: true }
+      }
+      return { note: `refunding: ${outcome.reason}`, code: b.code }
+    }
+    if (takingPlaces) {
+      await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
+    }
+    if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
+    // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window
+    if (outcome.status === 'awaiting_partner') {
+      await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date()) })
+        .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    }
+    return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }
+  })
+
+  if ('audit' in result && result.audit) {
+    await logAuditEvent({ category: 'payment', action: result.audit.action, targetType: 'booking', targetId: result.audit.code, status: 'failure', details: JSON.stringify({ reference, verified: verified.amount }) })
+    await raiseAttention({ kind: 'payment_mismatch', key: `mismatch:${reference}`, bookingCode: result.audit.code, reference, amountPesewas: verified.amount, detail: `Paystack took ${verified.amount} pesewas ${verified.currency}, which isn't what this payment was for. The payment is marked mismatch and the booking wasn't changed.` })
+  }
+  if ('steps' in result && result.steps) {
+    let from = result.from
+    for (const to of result.steps) {
+      await logAuditEvent({ category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ from, reference, late: result.late || undefined }) })
+      from = to
+    }
+  }
+  // Outside the transaction: Paystack is called, and the payment is already committed as paid.
+  // Also runs on a retry ('already applied'), so a refund that failed to start is started again
+  const back = await refundIfOwed(p.id)
+  return back ? `${result.note}; refund of ${back.reason} started` : result.note
+}
+
+/**
+ * Gives a payment back in full when its booking can't keep it: a booking
+ * that ended (expired, cancelled, refunded) keeps nothing, any other keeps
+ * its total. Only a payment with no refund yet, and only when the extra
+ * money covers all of it.
+ */
+async function refundIfOwed(paymentId: string): Promise<{ reason: RefundReason } | null> {
+  const db = getAdminDB()
+  const [pay] = await db.select().from(payment).where(eq(payment.id, paymentId)).limit(1)
+  if (!pay || pay.status !== 'success') return null
+  const [b] = await db.select().from(booking).where(eq(booking.id, pay.bookingId)).limit(1)
+  const payments = await db.select().from(payment).where(eq(payment.bookingId, pay.bookingId))
+  const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
+  if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
+  const money = bookingMoney(payments, refunds)
+  const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
+  // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
+  if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
+  const keep = ended ? 0 : (b!.totalPesewas ?? 0)
+  if (money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
+  const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
+  await refundPayment(pay.id, { reason })
+  await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
+  const why = reason === 'late_payment' ? 'It was paid after its 15 minutes ran out and its places had gone' : reason === 'overpaid' ? 'It was a second payment for a booking already paid' : 'It arrived for a booking that had ended'
+  await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: `${why}, so it was refunded in full (${reason}).` })
+  return { reason }
+}
+
+/**
+ * Turns a booking's holds into booked places, under row locks in slot id
+ * order. A hold still live is already counted; a run-out one (a late
+ * payment) needs the space to be free again, not counting this booking's
+ * own holds. All or nothing: if any slot can't take it, nothing changes
+ * except that the holds are let go, and the answer is false.
+ */
+async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
+  const holds = (await tx.execute(sql`
+    select id, slot_id, quantity, status, (status = 'active' and expires_at > now()) as live
+    from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
+  `)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, live: boolean }>
+  if (!holds.length) return true
+  const slotIds = [...new Set(holds.map(h => h.slot_id))].sort()
+  await tx.execute(sql`select id from slot where id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  const slots = (await tx.execute(sql`
+    select s.id, s.capacity, s.booked, s.closed,
+      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and h.booking_id <> ${bookingId}::uuid), 0)::int as others
+    from slot s where s.id in (${sql.join(slotIds.map(i => sql`${i}::uuid`), sql`, `)})
+  `)).rows as Array<{ id: string, capacity: number, booked: number, closed: boolean, others: number }>
+  const fits = slots.every((s) => {
+    const mine = holds.filter(h => h.slot_id === s.id)
+    const need = mine.reduce((n, h) => n + h.quantity, 0)
+    // A live hold was counted before the slot closed; only a late one needs an open slot
+    const late = mine.some(h => !h.live)
+    return (!late || !s.closed) && s.capacity - s.booked - s.others >= need
+  })
+  for (const h of holds) {
+    const wasActive = h.status === 'active'
+    if (fits) {
+      await tx.execute(sql`update slot set booked = booked + ${h.quantity}, held = greatest(0, held - ${wasActive ? h.quantity : 0}), updated_at = now() where id = ${h.slot_id}::uuid`)
+      await tx.execute(sql`update hold set status = 'converted', updated_at = now() where id = ${h.id}::uuid`)
+    }
+    else {
+      if (wasActive) await tx.execute(sql`update slot set held = greatest(0, held - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
+      await tx.execute(sql`update hold set status = 'released', updated_at = now() where id = ${h.id}::uuid`)
+    }
+  }
+  return fits
+}
+
+/** Records Paystack's answer on a refund we asked for, and marks an ended booking refunded once nothing is kept */
+export async function settleRefund(paystackRefundId: number, status: 'processed' | 'failed'): Promise<string> {
+  if (!Number.isFinite(paystackRefundId)) return 'not ours'
+  const db = getAdminDB()
+  const [r] = await db.select().from(paymentRefund).where(eq(paymentRefund.paystackRefundId, paystackRefundId)).limit(1)
+  if (!r) return 'not ours'
+  const out = await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
+    await tx.update(paymentRefund).set({ status }).where(eq(paymentRefund.id, r.id))
+    const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
+    const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds))
+    if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
+    return { code: b!.code, from: b!.status, to: next }
+  })
+  await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId, amountPesewas: r.amountPesewas }) })
+  if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${paystackRefundId}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${paystackRefundId} failed. The guest hasn't got this money back yet.` })
+  if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
+  return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
+}

@@ -1,13 +1,19 @@
+---
+title: Roles and who sees what
+order: 0
+audience: [host, partner]
+---
+
 # Roles and who sees what
 
-The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address. Businesses take part as **organisations**, and people belong to organisations.
+The app belongs to **82Brands**. Everything (the booking engine, this back office and the public booking site) is one app at one address: guests use the short addresses (`/`, `/romantic-weekend`), and the back office is under `/admin/<organisation>` (D30). Businesses take part as **organisations**, and people belong to organisations.
 
 ## Organisations
 
 | Kind | Example | What it does |
 | --- | --- | --- |
-| **Platform** | 82Brands (`/82brands`) | Runs the platform. Home of System. Exactly one. |
-| **Host** (a full tenant) | Senchi Retreat (`/senchi`) | Lists its own stays and packages, takes bookings, is paid out by 82Brands. |
+| **Platform** | 82Brands (`/admin/82brands`) | Runs the platform. Home of System. Exactly one. |
+| **Host** (a full tenant) | Senchi Retreat (`/admin/senchi`) | Lists its own stays and packages, takes bookings, is paid out by 82Brands. |
 | **Partner** | Dodi World, Afrikiko | Supplies experiences, meals or transfers to one or more hosts. |
 
 One business can be both a host and a partner. A partner can become a host later without moving any data (see [Organisations](02-organisations.md)).
@@ -21,9 +27,11 @@ Each person has **one login**. After signing in they see the organisations they 
 | **Platform role** | `sys-admin` or `user` | System → Users (sys-admins only) | `sys-admin`: the System area, all admin data, adding organisations, the payments console |
 | **Role in an organisation** | `owner`, `admin`, `member` | That organisation's Settings → Members | What they can change inside that organisation only |
 
-- **Owner**: everything in the organisation, including deleting it and transferring ownership.
+- **Owner**: everything in the organisation, including transferring ownership. 82Brands, hosts and partners can't be deleted (Settings → Delete organisation answers "This organisation can't be deleted"): ask 82Brands to close it instead (D88).
 - **Admin**: manage members and settings; ask to become a host.
 - **Member**: day-to-day work; no settings changes.
+
+**Tester** (D64): a paid remote tester added in System → Test Lab. Not a role in any organisation and never a sys-admin. A tester sees only their own Test Lab page (`/lab`) and the guest site, plus a test host organisation if a section needs the back office ([Test Lab](12-test-lab.md)).
 
 A person's role in one organisation gives nothing in another. Josh, for example, is `sys-admin` on the platform, owner of 82Brands and owner of Senchi Retreat.
 
@@ -33,10 +41,23 @@ The menu follows the organisation in the address bar:
 
 | You are in | Menu |
 | --- | --- |
-| 82Brands, as a sys-admin | Home, **System**, Settings |
+| 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration** |
 | A host (e.g. Senchi Retreat) | Home, Inbox, Customers, Settings (catalogue, bookings and payouts arrive in slices 1 to 4) |
 | A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
 
-**System exists only under the platform's address** (`/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
+### The System area <!-- for: sys-admin -->
+
+**System is in two groups** (#296), each a sidebar group with its own tab bar:
+
+| Group | Pages |
+| --- | --- |
+| System maintenance (keeping the platform healthy) | Audit log, Database stats, Users, Access control, Migration |
+| System configuration (how the platform behaves) | Organisations, Payments, Themes, Suggestions, Test Lab |
+
+**System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
+
+**Files** (`/admin/<organisation>/files`, not in the menu) is for sys-admins only for now: anyone else gets "Page not found" (D60). Hosts and partners will get their own files when partner documents need storing (#267).
+
+## Guests
 
 Guests who book never have accounts: they use signed links and one-time codes.

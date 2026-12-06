@@ -14,15 +14,23 @@
 - [ ] Decision logged in `docs/decisions.md`? (Required when this changes schema, seeds, pricing, policies or payments, or differs from the PRD or TRD.)
 - Which PRD or TRD section does this change? <!-- e.g. PRD › Data model; TRD › Payments; none -->
 
-## Checklist
+## Test plan sections
 
-- [ ] `npm run build` passes locally
-- [ ] `npm run test:run` passes (119 baseline)
-- [ ] No `.env` values or secrets committed
-- [ ] No browser-side payment state changes (`The browser never marks anything paid`)
-- [ ] New env vars added to `.env.example`
-- [ ] Paystack amounts are in **pesewas** (integer, GHS × 100)
+<!-- For Test Lab rounds (D64). Name the plan and list its sections this PR adds or changes, or "none". -->
+- Plan: <!-- e.g. Senchi test plan: the planner (link) -->
+- New sections: <!-- e.g. AH, AI -->
+- Changed sections: <!-- e.g. C (C4, C7), F -->
+- What's new: <!-- the group you added to in docs/unreleased.md, with Retest sections testers can run (D93); or "no person-facing change" -->
 
-## Testing notes
+## One-way door
 
-<!-- How was this tested? What edge cases were checked? -->
+<!-- D88, docs/code/35-one-way-doors.md. "none", or which door this opens (money moving, messages to real people, destructive database changes, deleting guest or tenant data, publishing, auth/permissions/RLS, secrets and env) and where its proof is. The docs guard labels door pull requests `one-way-door`; Josh reviews them. -->
+
+## Proof
+
+<!-- Required before you mark the pull request ready (D86); the docs guard fails a ready pull request without it. Paste the result lines; don't describe them. "Tests pass" alone is not proof. A pull request that changes only docs/ and Markdown needs none. -->
+- Commands run, with their result lines: <!-- e.g. `npm run lint`: 0 errors, 178 warnings · `npm run test:run`: 640 passed · `node scripts/booking-check.mjs`: 31 ok, 0 FAIL -->
+- Red first: <!-- a fix that adds a check: revert the fix, run the check, paste its failing line, restore. Or "no new check" -->
+- Screenshots: <!-- UI: phone and laptop (attach here, or "sent in chat"). Or "no UI change" -->
+- Test plan on the production build: <!-- the plan and sections you ran, with the pass count. Or "none" -->
+- Fresh review: <!-- feature or one-way-door: what the fresh review found and what you did (D89, .claude/skills/fresh-review). Or "chore" -->

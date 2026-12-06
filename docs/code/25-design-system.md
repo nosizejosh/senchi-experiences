@@ -1,0 +1,50 @@
+# 25 Design system in code: tokens, modes and Nuxt UI
+
+The Senchi Experiences design system (D36, https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5) is where colours, type, spacing, radius, the voice and the components are designed. This page is how the code uses it (#139).
+
+## Where the values live
+
+| File | What |
+| --- | --- |
+| `layers/themes/design/tokens.json` | A copy of the design system's `tokens.json`: colours for the three modes, type, spacing, radius, shadows, sizes. The design system artifact is the source; update this copy when the system changes. |
+| `scripts/design-css.mjs` | Turns the tokens into CSS: `node scripts/design-css.mjs`. |
+| `app/assets/css/design-system.css` | Generated. Every token as a `--ds-<name>` variable, per mode. Don't edit it by hand: `tests/unit/themes/design-system.test.ts` fails when it is out of date. |
+| `app/assets/css/main.css` | The stylesheet on every page (guest pages load only this, #243): Tailwind for the guest layers, imports the tokens, maps Nuxt UI's variables to them and draws the focus ring. No Nuxt UI. |
+| `app/assets/css/theme-tokens.css` | The Tailwind theme both sheets share: utilities such as `bg-ds-primary`, `text-ds-ink-muted`, `rounded-ds-l`, `shadow-ds-float`, the theme-skin utilities and the back office's font. |
+| `app/assets/css/backoffice.css` | Nuxt UI and utilities from every layer, loaded by `app/components/BackofficeShell.vue` on back-office and sign-in pages only. |
+| `layers/themes/shared/utils/themeSkin.ts` | `DEFAULT_THEME_TOKENS` is the guest mode (surface, surface-muted, ink, primary, on-primary, Plus Jakarta Sans, radius-m). The test keeps it equal to the tokens. |
+
+## Modes
+
+The mode is `data-mode` on `<html>`. The design system's own preview calls it `data-theme`, but here `data-theme` already names the occasion (docs/code/21).
+
+| Mode | Set by | Used on |
+| --- | --- | --- |
+| `guest` | `useThemeSkin()` on every guest page; also the `:root` default | Home, occasion, experience and partner pages, sign-in |
+| `backoffice` | the admin layout, for hosts and the platform | `/admin/<org>` |
+| `partner` | the admin layout, for a partner-only organisation | `/admin/<partner>` |
+
+An organisation that is both host and partner is shown in back office mode.
+
+## How Nuxt UI follows
+
+- **Light mode:** `--ui-primary` is the mode's `primary` (ember for guests, deeper ember in the back office, deep lagoon for partners). In `backoffice` and `partner` modes, Nuxt UI's surfaces, text and borders come from the tokens too.
+- **Guest pages:** these set all their `--ui-*` variables inline from the theme (`useThemeSkin`). That inline style wins, so an occasion's accent still re-skins buttons on its page.
+- **Dark mode:** keeps Nuxt UI's own palette until the design system has a dark theme (#143).
+- **Fonts:** the app font is Plus Jakarta Sans (400–800, self-hosted by @nuxt/fonts). Theme heading fonts fall back to a serif or a sans depending on the font, so nothing flashes from sans to serif while fonts load.
+
+## Rules for new guest screens
+
+- Use `--ds-*` (or the `ds` utilities) and the theme variables. Never hard-code a colour.
+- Sun, mango, lagoon and hibiscus are fills only, too pale for text on white. The test checks this.
+- Main buttons are `primary`, or the occasion's accent on an occasion page. Quiet buttons are ink on a raised surface.
+- The guide speaks as "I" (the design system's Voice section).
+- Nothing smaller than the label style, 13 px; sentences at 16 px (#190). In guest mode `main.css` sets Tailwind's `--text-xs` to 13 px, so `text-xs` is safe there; the back office keeps 12 px for dense tables. Write scoped CSS sizes as `0.8125rem` or more.
+- Hosts don't re-brand guest pages until the paid host brand add-on is built (D38, #142).
+
+## Changing a token
+
+1. Change it in the design system (a design change, reviewed there).
+2. Copy its `tokens.json` to `layers/themes/design/tokens.json`.
+3. Run `node scripts/design-css.mjs`, then `npm run test:run`. The contrast checks run for every mode.
+4. If a guest-mode colour changed, update `DEFAULT_THEME_TOKENS` to match (the test says which).

@@ -1,0 +1,60 @@
+/**
+ * Lighthouse gate (#115, D52), run by the smoke test against the production
+ * build: a mobile profile (Lighthouse's default: a mid-range phone on a slow
+ * 4G connection) on the home page, both doors, the planner, a stay and an
+ * experience, Saved and every occasion page.
+ *
+ * Fails a pull request when, on the median of three runs, performance is
+ * under 90, accessibility under 95, or SEO under 100 on a page search
+ * engines should index (D52, D53: these bars are hard and never lowered to
+ * get a pull request through; fix the page instead).
+ */
+const { readFileSync } = require('node:fs')
+const base = process.env.LHCI_BASE || 'http://localhost:3000'
+const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')).themes.map(t => `/${t.slug}`)
+const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
+const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', ...extra, ...themes]
+// Not meant for search engines (noindex): no SEO score asked of them
+const noindex = '.*/(plan/[^?]+|saved)(\\?.*)?$'
+
+module.exports = {
+  ci: {
+    collect: {
+      url: pages.map(p => base + p),
+      numberOfRuns: 3,
+      settings: {
+        chromeFlags: '--headless=new --no-sandbox',
+        onlyCategories: ['performance', 'accessibility', 'seo', 'best-practices'],
+        // Photos come from Unsplash; the gate measures our own code
+        blockedUrlPatterns: ['images.unsplash.com']
+      }
+    },
+    assert: {
+      assertMatrix: [
+        {
+          matchingUrlPattern: '.*',
+          assertions: {
+            'categories:accessibility': ['error', { minScore: 0.95, aggregationMethod: 'median' }],
+            'categories:performance': ['error', { minScore: 0.9, aggregationMethod: 'median' }],
+            'categories:best-practices': ['warn', { minScore: 0.9 }]
+          }
+        },
+        {
+          matchingUrlPattern: `^(?!${noindex}).*$`,
+          assertions: { 'categories:seo': ['error', { minScore: 1, aggregationMethod: 'median' }] }
+        },
+        {
+          matchingUrlPattern: '.*',
+          assertions: {
+            'performance-budget-warning': 'off',
+            'resource-summary:script:size': ['warn', { maxNumericValue: 204800, aggregationMethod: 'median' }],
+            'largest-contentful-paint': ['warn', { maxNumericValue: 2500, aggregationMethod: 'median' }],
+            'total-blocking-time': ['warn', { maxNumericValue: 300, aggregationMethod: 'median' }],
+            'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }]
+          }
+        }
+      ]
+    },
+    upload: { target: 'filesystem', outputDir: '.lighthouseci/reports' }
+  }
+}

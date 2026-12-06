@@ -1,0 +1,12 @@
+/* The back office's stylesheet (#243): Nuxt UI and utilities from every
+   layer. Loaded only by BackofficeShell (back-office and sign-in pages), on
+   top of main.css, which already brings Tailwind's base styles, the design
+   system and the theme skins. Guest pages never download it. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme) theme(static);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@nuxt/ui";
+@import "./theme-tokens.css";
+
+@source "../../../layers/";
+@source "../../../app/";

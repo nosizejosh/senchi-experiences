@@ -1,0 +1,63 @@
+import { and, eq, ne, or } from 'drizzle-orm'
+import { z } from 'zod'
+import { interestSignup, theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+
+/**
+ * POST /api/interest — public (#26, D2). A guest asks to hear when a theme
+ * opens (interest-list themes, and every theme until booking opens).
+ * Needs a WhatsApp number or an email and the ticked consent box; offers are
+ * a separate, unticked choice (PRD). Contact details are never logged or
+ * echoed back, and a repeat sign-up looks the same as a new one.
+ */
+const body = z.object({
+  theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  name: z.string().trim().max(80).optional().default(''),
+  phone: z.string().trim().max(30).optional().default(''),
+  email: z.string().trim().toLowerCase().max(254).optional().default(''),
+  consent: z.literal(true),
+  offers: z.boolean().optional().default(false),
+  /** Honeypot: people never fill it in */
+  website: z.string().max(0).optional().default('')
+})
+
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`interest:${clientIp(event)}`, 5, 10 * 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many sign-ups from here. Please try again in a few minutes.' })
+  }
+
+  const parsed = body.safeParse(await readBody(event).catch(() => null))
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, statusMessage: 'Please give a WhatsApp number or email and tick the box to agree.' })
+  }
+  const input = parsed.data
+  const phone = normalisePhone(input.phone)
+  const email = input.email && isEmail(input.email) ? input.email : null
+  if (input.phone && !phone) throw createError({ statusCode: 400, statusMessage: 'That WhatsApp number does not look right.' })
+  if (input.email && !email) throw createError({ statusCode: 400, statusMessage: 'That email address does not look right.' })
+  if (!phone && !email) throw createError({ statusCode: 400, statusMessage: 'Please give a WhatsApp number or an email.' })
+
+  const db = getAdminDB()
+  const [t] = await db.select({ id: theme.id }).from(theme)
+    .where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
+  if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+
+  const contactMatch = [phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined]
+    .filter(Boolean) as ReturnType<typeof eq>[]
+  const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
+    .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
+
+  if (!existing && !input.website) {
+    await db.insert(interestSignup).values({
+      themeId: t.id,
+      name: input.name || null,
+      phone,
+      email,
+      consentAt: new Date(),
+      consentOffers: input.offers,
+      source: 'theme-page'
+    })
+  }
+  return { ok: true }
+})

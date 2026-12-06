@@ -1,0 +1,166 @@
+<script setup lang="ts">
+/**
+ * One product's public page, /experiences/<slug> (#26, TRD routes).
+ * Published products only; a sys-admin can preview a draft with ?preview=1.
+ * Answer-first summary, who runs it, what's included, and the guest price
+ * once the pricing engine has set it (never a partner's net rate).
+ * Stays also answer at /stays/<slug> (#227): the same page, wider, with the
+ * booking box beside it (StayBooking) so a guest can book the stay alone.
+ * Photos open as a grid on laptops and a swipe strip on phones (#228).
+ */
+definePageMeta({ layout: 'guest', auth: false, alias: ['/stays/:slug'] })
+
+interface Experience {
+  /** The product's own cancellation terms (D62, D75) */
+  ownTerms: Array<{ minDaysBefore: number, refundPercent: number }> | null
+  slug: string
+  kind: string
+  name: string
+  description: string | null
+  priceBasis: string
+  guestPricePesewas: number | null
+  included: string[]
+  excluded: string[]
+  photos: Array<{ src: string, alt: string, credit?: string }>
+  meetingPoint: string | null
+  durationMinutes: number | null
+  minGuests: number
+  maxGuests: number | null
+  noticeHours: number
+  bookingMode: string
+  partnerName: string
+  partnerSlug: string
+  partnerType: string | null
+  trust: { triedIn: string | null, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null }
+  draft: boolean
+  /** Stays: the fewest nights whatever the arrival day (#215) */
+  minNights?: number
+  schedule: {
+    rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number, minNights?: number }>
+    closedDates: string[]
+    changedDates?: Array<{ date: string, places: number }>
+  }
+}
+
+const route = useRoute()
+const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const query = computed(() => (route.query.preview === '1' ? { preview: '1' } : {}))
+const { data: x, error } = await useFetch<Experience>(() => `/api/experiences/${route.params.slug}`, { query })
+if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+// /stays/<slug> is for stays only; an experience lives at /experiences/<slug>
+if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
+
+useThemeSkin(null)
+const e = computed(() => x.value!)
+const seller = useRuntimeConfig().public.sellerName as string
+const price = computed(() => formatCedis(e.value.guestPricePesewas))
+const hours = computed(() => {
+  const m = e.value.durationMinutes
+  if (!m) return null
+  return m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
+})
+const about = useApproxPrice()
+const photos = computed(() => e.value.photos ?? [])
+const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
+const isStay = computed(() => e.value.kind === 'stay_night')
+const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
+
+useSeoMeta({
+  title: () => `${e.value.name} with ${e.value.partnerName} · ${appName}`,
+  description: () => e.value.description || `${e.value.name}, run by ${e.value.partnerName} at Senchi and the Volta.`,
+  robots: () => (e.value.draft ? 'noindex, nofollow' : 'index, follow')
+})
+// Never for a draft; the offer only once the pricing engine has set a guest price (#117)
+const site = useGeoSite()
+useHead(() => ({
+  titleTemplate: null,
+  // One address per product for search engines, the one the sitemap and JSON-LD use
+  link: [{ rel: 'canonical', href: experienceUrl(site, e.value.slug) }],
+  script: e.value.draft ? [] : ldScript(experienceLd(site, e.value))
+}))
+</script>
+
+<template>
+  <article v-if="x" class="mx-auto px-4 pt-6" :class="isStay ? 'max-w-6xl' : 'max-w-4xl'">
+    <p v-if="e.draft" class="mb-4 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink">
+      <strong>Draft preview.</strong> Only sys-admins see this page until the product is published.
+    </p>
+
+    <!-- Save it (#229): the heart, above the photos as on the cards -->
+    <div v-if="!e.draft" class="-mr-3 mb-1 flex justify-end">
+      <SaveHeart :slug="e.slug" :name="e.name" variant="plain" />
+    </div>
+
+    <!-- Photos (#193, #228): a grid on laptops, a swipe strip on phones, full screen on tap -->
+    <div v-if="photos.length" class="mb-6">
+      <PhotoGallery :photos="photos" :label="e.name" variant="listing" />
+      <p v-if="credits" class="mt-1.5 text-[0.8125rem] text-theme-muted">Photos: {{ credits }}</p>
+    </div>
+
+    <div :class="isStay ? 'stay-cols' : ''">
+    <div class="min-w-0">
+    <p class="text-sm text-theme-muted">
+      Run by <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
+    </p>
+    <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">
+      {{ e.name }}
+    </h1>
+    <p v-if="e.description" class="mt-3 text-lg">
+      {{ e.description }}
+    </p>
+
+    <dl class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+      <div class="rounded-theme bg-theme-surface p-3">
+        <dt class="text-theme-muted">Price</dt>
+        <dd class="font-semibold">
+          {{ price ? `${price} ${priceBasisLabel(e.priceBasis)}` : 'Being confirmed' }}
+          <span v-if="about(e.guestPricePesewas)" class="block text-[0.8125rem] font-normal text-theme-muted">{{ about(e.guestPricePesewas) }}</span>
+        </dd>
+      </div>
+      <div class="rounded-theme bg-theme-surface p-3">
+        <dt class="text-theme-muted">Booking</dt>
+        <dd class="font-semibold">{{ bookingModeLabel(e.bookingMode) }}</dd>
+      </div>
+      <div class="rounded-theme bg-theme-surface p-3">
+        <dt class="text-theme-muted">Guests</dt>
+        <dd class="font-semibold">{{ guests }}</dd>
+      </div>
+      <div v-if="hours" class="rounded-theme bg-theme-surface p-3">
+        <dt class="text-theme-muted">Takes</dt>
+        <dd class="font-semibold">{{ hours }}</dd>
+      </div>
+    </dl>
+    <!-- Cancelling (D62, #273): the product's own terms where the partner set them, else the launch terms -->
+    <p class="mt-3 text-sm"><b>Cancelling:</b> {{ termsLine(e.ownTerms ?? LAUNCH_TERMS) }}<template v-if="!e.ownTerms"> Your occasion's terms may differ; the Book screen shows yours.</template> Sold by {{ seller }}; {{ e.partnerName }} runs it.</p>
+
+    <!-- What's included, who runs it and when: plain reading, drawn on the server and never hydrated (#248) -->
+    <LazyExperienceDetails hydrate-never :experience="e" />
+
+    <p v-if="e.meetingPoint" class="mt-6 text-sm">
+      <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}.
+      <a :href="mapsLink(e.meetingPoint)" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Directions<span class="sr-only"> (opens maps)</span></a>
+    </p>
+    <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
+      Book at least {{ e.noticeHours }} hours ahead.
+    </p>
+    </div>
+
+    <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->
+    <aside v-if="isStay && !e.draft" class="stay-book mt-8 lg:mt-0" aria-label="Book this stay">
+      <ClientOnly>
+        <StayBooking :slug="e.slug" :name="e.name" />
+        <template #fallback>
+          <p class="text-sm text-ds-ink-muted">Checking those nights…</p>
+        </template>
+      </ClientOnly>
+    </aside>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+@media (min-width: 1024px) {
+  .stay-cols { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 3rem; align-items: start; }
+  .stay-book { position: sticky; top: 5rem; }
+}
+</style>

@@ -1,0 +1,266 @@
+import { randomBytes } from 'node:crypto'
+import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/server/database/schema'
+import type { BookingStatus } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
+import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import { slotsFor } from '../../../catalogue/shared/utils/slots'
+import { staysInstant } from '../../shared/utils/partner'
+import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { requestHash } from './bookingLink'
+
+/** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
+export function normalisePhone(raw: string): string | null {
+  const s = raw.replace(/[\s().-]/g, '')
+  if (/^0\d{9}$/.test(s)) return `+233${s.slice(1)}`
+  if (/^233\d{9}$/.test(s)) return `+${s}`
+  if (/^\+\d{8,15}$/.test(s)) return s
+  return null
+}
+
+export const submitBody = planRequest.extend({
+  /** The phone makes one per submission and resends it on retry (TRD Idempotency) */
+  idempotencyKey: z.uuid(),
+  contact: z.object({
+    name: z.string().trim().min(1).max(80),
+    phone: z.string().trim().max(24).optional(),
+    email: z.email().max(254).optional()
+  }).refine(c => !!c.phone || !!c.email, 'a phone number or an email'),
+  /** The guest agreed to the booking terms shown with the price */
+  acceptTerms: z.literal(true),
+  /** Departure picked per stop, 'HH:MM', where a stop runs more than once a day */
+  times: z.record(z.string().regex(/^[a-z0-9-]{2,80}$/), z.string().regex(/^\d{2}:\d{2}$/)).optional(),
+  /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
+  expectedTotalPesewas: z.number().int().nonnegative().optional()
+})
+export type SubmitBody = z.infer<typeof submitBody>
+
+export class BookingError extends Error {
+  constructor(public statusCode: number, message: string, public data?: Record<string, unknown>) {
+    super(message)
+  }
+}
+
+class KeyTaken extends Error {}
+
+export interface SubmitResult {
+  bookingId: string
+  /** False when the idempotency key already had a booking (a retry) */
+  created: boolean
+  priceChanged: boolean
+}
+
+/**
+ * Booking submit (#35): reprice on the server, then in one transaction create
+ * the booking and its lines and, for a booking awaiting payment, lock the
+ * slots it needs (`SELECT … FOR UPDATE`, in id order so two submits never
+ * deadlock), check free space and place 15-minute holds. A retry with the
+ * same idempotency key returns the same booking; the same key with a
+ * different trip is refused.
+ */
+export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string }): Promise<SubmitResult> {
+  const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
+  if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
+
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, ...trip } = body as SubmitBody
+  const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
+
+  const db = getAdminDB()
+  const existing = await findByKey(idempotencyKey)
+  if (existing) return replay(existing, hash)
+
+  const plan = await planDay(trip)
+  const { quote } = plan
+  if (!quote.bookable) {
+    throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
+      lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
+    })
+  }
+  const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
+  if (hosts.size === 0) {
+    // A day of stops nobody has published yet can still be asked for (quote path): the host listing them takes it
+    const listed = await db.selectDistinct({ org: product.organizationId }).from(product).where(inArray(product.slug, quote.lines.map(l => l.product)))
+    for (const r of listed) hosts.add(r.org)
+  }
+  if (hosts.size === 0) throw new BookingError(409, 'Nothing on this day can be booked yet.')
+  if (hosts.size > 1) throw new BookingError(409, 'These stops are sold by different hosts and can\'t be booked together yet.')
+  const hostId = [...hosts][0]!
+
+  const status: BookingStatus = startingStatus(quote, plan.theme.bookingMode)
+  const scheduled = new Set([...plan.products.values()].filter(p => p.hasSchedule).map(p => p.slug))
+  const needs = status === 'awaiting_payment' ? holdNeeds(quote, plan.stops, scheduled, body.times) : []
+  const productIds = new Map([...plan.products.values()].map(p => [p.slug, p.id]))
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const id = await db.transaction(async (tx) => {
+        const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${HOLD_MINUTES}) as until`)).rows as Array<{ until: Date | string }>
+        const holdUntil = new Date(until)
+        const [b] = await tx.insert(booking).values({
+          organizationId: hostId,
+          code: bookingCode(randomBytes(6)),
+          idempotencyKey,
+          requestHash: hash,
+          themeId: plan.theme.id,
+          themeSlug: plan.theme.slug,
+          status,
+          onDate: quote.date,
+          nights: trip.nights ?? null,
+          guests: quote.guests,
+          totalPesewas: quote.totalPesewas,
+          depositPesewas: quote.depositPesewas,
+          balancePesewas: quote.balancePesewas,
+          balanceDueDate: quote.balanceDueDate,
+          policy: plan.policy,
+          holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
+          contactName: body.contact.name,
+          contactPhone: phone,
+          contactEmail: body.contact.email?.toLowerCase() ?? null,
+          // An agent's human agrees to the terms on the booking page before paying (D85)
+          termsAcceptedAt: who.via === 'agent' ? null : new Date(),
+          createdVia: who.via,
+          agentName: who.via === 'agent' ? who.agent ?? null : null,
+          createdBy: who.userId ?? null
+        }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
+        // Another request with this key got there first (a double tap): it wins
+        if (!b) throw new KeyTaken()
+        // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
+        await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true })
+
+        const lines = await tx.insert(bookingLine).values(quote.lines.map((l, i) => {
+          const p = plan.products.get(l.product)
+          const stop = plan.stops.find(s => s.product === l.product)
+          return {
+            organizationId: hostId,
+            bookingId: b.id,
+            productId: p?.id ?? null,
+            supplierOrganizationId: p?.supplierOrganizationId ?? null,
+            productSlug: l.product,
+            label: l.label,
+            priceBasis: stop?.priceBasis ?? null,
+            bookingMode: (stop?.bookingMode ?? 'on_request') as 'instant' | 'on_request' | 'quote',
+            sortOrder: i,
+            day: l.day,
+            onDate: l.date,
+            startTime: '',
+            units: l.units,
+            unitLabel: l.unitLabel || null,
+            unitPricePesewas: l.unitPricePesewas,
+            amountPesewas: l.amountPesewas,
+            status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
+            asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
+            // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
+            refundTiers: p?.ownTerms ?? null
+          }
+        })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
+
+        if (needs.length) {
+          const locked = await lockSlots(tx, plan, needs, productIds)
+          const fit = allocate(needs, productIds, locked)
+          if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
+          const lineId = new Map(lines.map(l => [l.sortOrder, l.id]))
+          await tx.insert(hold).values(fit.holds.map(h => ({
+            organizationId: hostId,
+            bookingId: b.id,
+            bookingLineId: lineId.get(h.line)!,
+            slotId: h.slotId,
+            quantity: h.quantity,
+            expiresAt: holdUntil
+          })))
+          for (const h of fit.holds) {
+            await tx.update(slot).set({ held: sql`${slot.held} + ${h.quantity}` }).where(eq(slot.id, h.slotId))
+          }
+          // The departure each line got
+          for (const h of fit.holds) {
+            if (h.startTime) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
+          }
+          // Past the partner's daily instant allotment, the line is asked instead (D8, D80). Counted under the slot locks above
+          for (const need of needs) {
+            const line = lines.find(l => l.sortOrder === need.line)
+            const p = plan.products.get(need.product)
+            if (!line || line.status !== 'held' || !p) continue
+            const sold = p.dailyInstantAllotment > 0 && p.priceBasis !== 'night' ? await soldInstant(tx, p.id, need.dates[0]!, b.id) : 0
+            if (!staysInstant({ allotment: p.dailyInstantAllotment, soldInstantToday: sold, quantity: need.quantity, priceBasis: p.priceBasis })) {
+              await tx.update(bookingLine).set({ status: 'requested', asked: true }).where(eq(bookingLine.id, line.id))
+            }
+          }
+        }
+        return b.id
+      })
+      const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
+      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via }) })
+      return { bookingId: id, created: true, priceChanged: expectedTotalPesewas != null && expectedTotalPesewas !== quote.totalPesewas }
+    }
+    catch (err) {
+      if (err instanceof KeyTaken) {
+        const row = await findByKey(idempotencyKey)
+        if (row) return replay(row, hash)
+      }
+      // A code already in use: draw another (about 1 in a billion per booking)
+      if (attempt < 3 && (err as { code?: string, constraint?: string }).code === '23505' && String((err as { constraint?: string }).constraint).includes('code')) continue
+      throw err
+    }
+  }
+}
+
+async function findByKey(key: string) {
+  const [row] = await getAdminDB().select({ id: booking.id, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
+  return row
+}
+
+function replay(row: { id: string, requestHash: string }, hash: string): SubmitResult {
+  if (row.requestHash !== hash) throw new BookingError(409, 'That booking was already sent with different details. Start a new booking to change it.')
+  return { bookingId: row.id, created: false, priceChanged: false }
+}
+
+/** Places already sold without asking for a product on a date: live holds and booked places on lines nobody asked (D8) */
+async function soldInstant(tx: Tx, productId: string, onDate: string, exceptBooking: string): Promise<number> {
+  const [{ n }] = (await tx.execute(sql`
+    select coalesce(sum(h.quantity), 0)::int as n
+    from hold h join booking_line l on l.id = h.booking_line_id
+    where l.product_id = ${productId}::uuid and l.on_date = ${onDate}::date and l.asked = false
+      and h.booking_id <> ${exceptBooking}::uuid
+      and ((h.status = 'active' and h.expires_at > now()) or h.status = 'converted')
+  `)).rows as Array<{ n: number }>
+  return Number(n)
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/**
+ * Makes sure each slot the needs touch exists (slots are made 120 days ahead
+ * nightly; a later date or a missed run makes them here from the same rules),
+ * then locks every candidate row in id order and reads its live held count.
+ */
+async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<LockedSlot[]> {
+  for (const need of needs) {
+    const stop = plan.stops.find(s => s.product === need.product)!
+    const productId = productIds.get(need.product)!
+    const orgId = plan.products.get(need.product)!.organizationId
+    for (const d of need.dates) {
+      const made = slotsFor(stop.rules, stop.exceptions, d, 1)
+      if (made.length) {
+        await tx.insert(slot).values(made.map(m => ({ organizationId: orgId, productId, ...m })))
+          .onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
+      }
+    }
+  }
+  const pids = [...new Set(needs.map(n => productIds.get(n.product)!))]
+  const dates = [...new Set(needs.flatMap(n => n.dates))]
+  const candidates = await tx.select({ id: slot.id }).from(slot)
+    .where(sql`${inArray(slot.productId, pids)} and ${inArray(slot.onDate, dates)}`)
+    .orderBy(asc(slot.id))
+  if (!candidates.length) return []
+  const ids = candidates.map(c => c.id)
+  // Lock in id order: every submit takes locks in the same order, so none waits on another in a circle
+  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  const rows = (await tx.execute(sql`
+    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
+      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
+    from slot s where s.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
+  `)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
+  return rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+}

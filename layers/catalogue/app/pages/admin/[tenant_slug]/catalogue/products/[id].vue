@@ -1,0 +1,455 @@
+<script setup lang="ts">
+/**
+ * Edit one product (#28): details, the partner's rate and our markup (the
+ * guest price is shown live and saved by the server), what's included,
+ * logistics, the publishing checks and the schedule. Publishing is refused
+ * with reasons until every check passes (D2, D7).
+ */
+const route = useRoute()
+const slug = computed(() => route.params.tenant_slug as string)
+const id = computed(() => route.params.id as string)
+const toast = useToast()
+
+interface Rule { id: string, daysOfWeek: number[], startTimes: string[], capacityPerSlot: number, validFrom: string, validTo: string | null, minNights: number | null }
+interface Exception { id: string, onDate: string, closed: boolean, capacity: number | null, note: string | null }
+interface Detail {
+  canEdit: boolean
+  product: Record<string, any>
+  supplier: { name: string, slug: string }
+  partnership: { id: string, rateBasis: string, commissionPercent: number | null, status: string } | null
+  rateBasis: string
+  margin: number | null
+  blockers: string[]
+  rules: Rule[]
+  exceptions: Exception[]
+}
+
+const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
+useHead({ title: computed(() => data.value ? `${data.value.product.name} · Catalogue` : 'Product') })
+
+// Form state in cedis for money; converted to pesewas on save
+const f = reactive({
+  name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
+  netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
+  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null,
+  minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
+  needsLicence: false, rateInWriting: false, termsOnFile: false, licenceOnFile: false
+})
+function load() {
+  const p = data.value?.product
+  if (!p) return
+  Object.assign(f, {
+    name: p.name, description: p.description ?? '', kind: p.kind, priceBasis: p.priceBasis, bookingMode: p.bookingMode,
+    netRate: p.netRatePesewas == null ? null : p.netRatePesewas / 100,
+    publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
+    markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
+    included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
+    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
+    noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
+    needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile, licenceOnFile: p.licenceOnFile
+  })
+}
+watch(data, load, { immediate: true })
+
+// Photos by link (#193): the first is the cover. Kept with the rest of the form on Save.
+const photos = ref<Array<{ src: string, alt: string, credit?: string }>>([])
+watch(data, () => { photos.value = [...(data.value?.product.photos ?? [])] }, { immediate: true })
+const newPhoto = reactive({ src: '', alt: '', credit: '' })
+const photoError = ref('')
+function addPhoto() {
+  const checked = cleanPhotos([...photos.value, { ...newPhoto }])
+  if ('error' in checked) { photoError.value = checked.error; return }
+  photos.value = checked.photos
+  Object.assign(newPhoto, { src: '', alt: '', credit: '' })
+  photoError.value = ''
+}
+function makeCover(i: number) {
+  const [p] = photos.value.splice(i, 1)
+  if (p) photos.value.unshift(p)
+}
+const removePhoto = (i: number) => { photos.value.splice(i, 1) }
+// Sent only when changed: untouched photos stay as they are (null lets the stock seed fill them, D42)
+const photosChanged = computed(() => {
+  const saved = (data.value?.product.photos ?? []) as Array<{ src: string, alt: string, credit?: string }>
+  return photos.value.length !== saved.length || photos.value.some((p, i) => p.src !== saved[i]?.src || p.alt !== saved[i]?.alt || p.credit !== saved[i]?.credit)
+})
+
+const canEdit = computed(() => !!data.value?.canEdit)
+const commission = computed(() => data.value?.rateBasis === 'commission')
+const toPesewas = (cedis: number | null) => (cedis == null || Number.isNaN(cedis) ? null : Math.round(cedis * 100))
+const previewInput = computed(() => ({
+  rateBasis: data.value?.rateBasis ?? 'net_rate',
+  netRatePesewas: toPesewas(f.netRate),
+  publicPricePesewas: toPesewas(f.publicPrice),
+  markupPercent: f.markupPercent ?? 0,
+  commissionPercent: data.value?.partnership?.commissionPercent ?? 0
+}))
+const previewPrice = computed(() => guestPricePesewas(previewInput.value))
+const previewMargin = computed(() => marginPesewas(previewInput.value))
+const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
+const tested = computed(() => data.value?.product.testedOn as string | null)
+
+const saving = ref(false)
+// Live from the form; the server checks again when publishing
+const blockers = computed(() => publishBlockers({
+  rateInWriting: f.rateInWriting,
+  termsOnFile: f.termsOnFile,
+  testedOn: tested.value,
+  guestPricePesewas: previewPrice.value,
+  needsLicence: f.needsLicence,
+  licenceOnFile: f.licenceOnFile,
+  rateIsEstimate: f.rateIsEstimate,
+  partnershipStatus: data.value?.partnership?.status ?? null
+}))
+const lines = (s: string) => s.split('\n').map(l => l.trim()).filter(Boolean)
+
+// Own cancellation terms (D62, #273): the partner's Schedule A row, what the partner keeps by days before.
+// Off = the booking's terms (the occasion's policy). Guests get back what the partner doesn't keep (D75).
+const own = reactive({ on: false, steps: [] as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> })
+watch(data, () => {
+  const t = data.value?.product.partnerCancellation as Array<{ minDaysBefore: number, partnerKeepsPercent: number }> | null | undefined
+  own.on = !!t?.length
+  own.steps = t?.length ? t.map(x => ({ ...x })) : [{ minDaysBefore: 3, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }]
+}, { immediate: true })
+const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
+
+async function save(extra: Record<string, unknown> = {}) {
+  saving.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}`, {
+      method: 'PATCH',
+      body: {
+        name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
+        netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
+        rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
+        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
+        minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
+        needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
+        partnerCancellation: own.on ? own.steps : null,
+        ...extra
+      }
+    })
+    await refresh()
+    toast.add({ title: extra.status === 'published' ? 'Published' : extra.status === 'unpublished' ? 'Unpublished' : 'Saved', color: 'success' })
+  } catch (e: any) {
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
+  } finally {
+    saving.value = false
+  }
+}
+
+// Schedule
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const today = new Date().toISOString().slice(0, 10)
+const rule = reactive({ days: [6, 0] as number[], times: '10:00', capacity: 20, minNights: null as number | null, validFrom: today, validTo: '' })
+const exception = reactive({ onDate: today, closed: true, capacity: null as number | null, note: '' })
+function toggleDay(d: number) {
+  rule.days = rule.days.includes(d) ? rule.days.filter(x => x !== d) : [...rule.days, d]
+}
+const ruleClash = computed(() => rule.days.length && data.value
+  ? ruleClashMessage(data.value.rules, { daysOfWeek: [...rule.days].sort(), startTimes: rule.times.split(/[,\s]+/).filter(Boolean).sort(), capacityPerSlot: rule.capacity, validFrom: rule.validFrom, validTo: rule.validTo || null })
+  : null)
+async function addRule() {
+  if (ruleClash.value) {
+    toast.add({ title: ruleClash.value, color: 'error' })
+    return
+  }
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/rules`, {
+      method: 'POST',
+      body: {
+        daysOfWeek: rule.days,
+        startTimes: rule.times.split(/[,\s]+/).filter(Boolean),
+        capacityPerSlot: rule.capacity,
+        ...(f.kind === 'stay_night' && rule.minNights ? { minNights: rule.minNights } : {}),
+        validFrom: rule.validFrom,
+        validTo: rule.validTo || null
+      }
+    })
+    await refresh()
+  } catch (e: any) {
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not add the rule', color: 'error' })
+  }
+}
+async function setShowPlaces(on: boolean) {
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}`, { method: 'PATCH', body: { showPlaces: on } })
+    await refresh()
+  }
+  catch (e: any) {
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not save that', color: 'error' })
+  }
+}
+async function removeRule(ruleId: string) {
+  await $fetch(`/api/host/${slug.value}/products/${id.value}/rules/${ruleId}`, { method: 'DELETE' })
+  await refresh()
+}
+async function addException() {
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions`, {
+      method: 'POST',
+      body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
+    })
+    await refresh()
+  } catch (e: any) {
+    toast.add({ title: e?.data?.statusMessage ?? 'Could not save the date', color: 'error' })
+  }
+}
+async function removeException(exId: string) {
+  await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions/${exId}`, { method: 'DELETE' })
+  await refresh()
+}
+
+const KIND_ITEMS = [
+  { label: 'Experience', value: 'experience' }, { label: 'Meal', value: 'meal' }, { label: 'Day pass', value: 'day_pass' },
+  { label: 'Night\'s stay', value: 'stay_night' }, { label: 'Transfer', value: 'transfer' }, { label: 'Add-on', value: 'add_on' }
+]
+const BASIS_ITEMS = [{ label: 'Per person', value: 'per_person' }, { label: 'Per group', value: 'group' }, { label: 'Per car', value: 'car' }, { label: 'Per night', value: 'night' }]
+const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request', value: 'on_request' }, { label: 'By quote', value: 'quote' }]
+</script>
+
+<template>
+  <UDashboardPanel id="catalogue-product">
+    <template #header>
+      <UDashboardNavbar :title="data?.product.name ?? 'Product'">
+        <template #leading>
+          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" :to="`/admin/${slug}/catalogue`" aria-label="Back to catalogue" />
+        </template>
+        <template #right>
+          <UButton
+            v-if="data"
+            :to="`/experiences/${data.product.slug}${status === 'published' ? '' : '?preview=1'}`"
+            target="_blank"
+            icon="i-lucide-external-link"
+            color="neutral"
+            variant="outline"
+            label="Guest page"
+          />
+          <UButton v-if="canEdit" :loading="saving" label="Save" @click="save()" />
+          <HelpButton />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <UAlert v-if="error" color="error" variant="subtle" title="Could not load the product" :description="error.statusMessage || error.message" />
+
+      <div v-else-if="data" class="grid gap-6 lg:grid-cols-[1fr_20rem] max-w-6xl">
+        <div class="space-y-6 min-w-0">
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Details</h2>
+              <p class="text-sm text-muted">Supplied by {{ data.supplier.name }}</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <UFormField label="Name"><UInput v-model="f.name" class="w-full" /></UFormField>
+              <UFormField label="What guests get" hint="A sentence or two, answer first">
+                <UTextarea v-model="f.description" :rows="3" autoresize class="w-full" />
+              </UFormField>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="Kind"><USelect v-model="f.kind" :items="KIND_ITEMS" class="w-full" /></UFormField>
+                <UFormField label="Priced"><USelect v-model="f.priceBasis" :items="BASIS_ITEMS" class="w-full" /></UFormField>
+                <UFormField label="Booking"><USelect v-model="f.bookingMode" :items="MODE_ITEMS" class="w-full" /></UFormField>
+              </div>
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Price</h2>
+              <p class="text-sm text-muted">
+                {{ commission ? 'This partner sets the public price; we keep a commission.' : 'Enter the partner\'s net rate. The guest price adds our markup and Paystack\'s 1.95%, rounded up to the cedi.' }}
+              </p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <div class="grid gap-3 sm:grid-cols-3">
+                <UFormField v-if="!commission" label="Partner's net rate (GH₵)">
+                  <UInputNumber v-model="f.netRate" :min="0" :step="1" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" />
+                </UFormField>
+                <UFormField v-else label="Partner's public price (GH₵)">
+                  <UInputNumber v-model="f.publicPrice" :min="0" :step="1" class="w-full" />
+                </UFormField>
+                <UFormField v-if="!commission" label="Markup (%)">
+                  <UInputNumber v-model="f.markupPercent" :min="0" :max="300" class="w-full" />
+                </UFormField>
+                <div class="rounded-md bg-elevated p-3">
+                  <p class="text-xs text-muted">Guest price</p>
+                  <p class="text-lg font-semibold text-highlighted">{{ formatCedis(previewPrice) ?? '—' }} <span class="text-sm font-normal text-muted">{{ priceBasisLabel(f.priceBasis) }}</span></p>
+                  <p v-if="previewMargin != null" class="text-xs text-muted">We keep {{ formatCedis(previewMargin) }} after fees</p>
+                </div>
+              </div>
+              <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Photos</h2>
+              <p class="text-sm text-muted">Paste a photo's https link and say what it shows. The first is the cover on cards, the planner and the product page. Stock photos are fine for testing; real ones replace them before go-live (#50).</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <ul v-if="photos.length" class="space-y-2" aria-label="Photos">
+                <li v-for="(p, i) in photos" :key="p.src" class="flex items-center gap-3 rounded-md border border-default p-2">
+                  <img :src="photoSrc(p.src, 160)" alt="" class="size-16 shrink-0 rounded object-cover bg-elevated" loading="lazy">
+                  <div class="min-w-0 flex-1 text-sm">
+                    <p class="font-medium text-highlighted">{{ i === 0 ? 'Cover: ' : '' }}{{ p.alt }}</p>
+                    <p v-if="p.credit" class="text-muted">{{ p.credit }}</p>
+                    <p class="truncate text-xs text-muted">{{ p.src }}</p>
+                  </div>
+                  <UButton v-if="i > 0" size="xs" color="neutral" variant="outline" :aria-label="`Make ${p.alt} the cover`" @click="makeCover(i)">Make cover</UButton>
+                  <UButton size="xs" color="error" variant="ghost" :aria-label="`Remove ${p.alt}`" @click="removePhoto(i)">Remove</UButton>
+                </li>
+              </ul>
+              <p v-else class="text-sm text-muted">No photos yet. Guests see a drawing of the lake instead.</p>
+              <div v-if="photos.length < MAX_PHOTOS" class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="Photo link"><UInput v-model="newPhoto.src" placeholder="https://…" class="w-full" /></UFormField>
+                <UFormField label="What it shows"><UInput v-model="newPhoto.alt" placeholder="A boat on the Volta at sunset" class="w-full" /></UFormField>
+                <UFormField label="Credit" hint="Optional"><UInput v-model="newPhoto.credit" placeholder="Name on Unsplash" class="w-full" /></UFormField>
+              </div>
+              <div v-if="photos.length < MAX_PHOTOS" class="flex flex-wrap items-center gap-3">
+                <UButton color="neutral" variant="outline" icon="i-lucide-image-plus" :disabled="!newPhoto.src.trim()" @click="addPhoto">Add photo</UButton>
+                <p v-if="photoError" class="text-sm text-error" role="alert">{{ photoError }}</p>
+                <p v-else-if="photosChanged" class="text-sm text-muted">Save to keep the photo changes.</p>
+              </div>
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header><h2 class="font-semibold">Included and logistics</h2></template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Included" hint="One per line"><UTextarea v-model="f.included" :rows="4" class="w-full" /></UFormField>
+                <UFormField label="Not included" hint="One per line"><UTextarea v-model="f.excluded" :rows="4" class="w-full" /></UFormField>
+              </div>
+              <UFormField label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
+              <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
+                <UFormField label="Minutes"><UInputNumber v-model="f.durationMinutes" :min="5" class="w-full" /></UFormField>
+                <UFormField label="Min guests"><UInputNumber v-model="f.minGuests" :min="1" class="w-full" /></UFormField>
+                <UFormField label="Max guests"><UInputNumber v-model="f.maxGuests" :min="1" class="w-full" /></UFormField>
+                <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Any arrival day"><UInputNumber v-model="f.minNights" :min="1" :max="30" class="w-full" /></UFormField>
+                <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
+                <UFormField label="Instant per day" hint="0 = no limit; past it, on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
+              </div>
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Own cancellation terms</h2>
+              <p class="text-sm text-muted">Only where the partner's Schedule A row gives this product shorter terms than the occasion's (D62). Guests get back what the partner doesn't keep.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-3">
+              <USwitch v-model="own.on" label="This product has its own cancellation terms" />
+              <template v-if="own.on">
+                <div v-for="(st, i) in own.steps" :key="i" class="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+                  <UFormField :label="i === 0 ? 'Days before, at least' : undefined"><UInputNumber v-model="st.minDaysBefore" :min="0" :max="90" class="w-full" /></UFormField>
+                  <UFormField :label="i === 0 ? 'Partner keeps (%)' : undefined"><UInputNumber v-model="st.partnerKeepsPercent" :min="0" :max="100" class="w-full" /></UFormField>
+                  <UButton icon="i-lucide-trash-2" color="neutral" variant="ghost" aria-label="Remove step" :disabled="own.steps.length < 2" @click="own.steps.splice(i, 1)" />
+                </div>
+                <UButton v-if="own.steps.length < 6" size="sm" variant="outline" icon="i-lucide-plus" @click="own.steps.push({ minDaysBefore: 1, partnerKeepsPercent: 50 })">Add a step</UButton>
+                <p class="text-sm"><span class="text-muted">Guests see:</span> {{ ownPreview }}</p>
+                <p class="text-sm text-muted">Include a step for 0 days. Save to keep the change.</p>
+              </template>
+            </fieldset>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold">Schedule</h2>
+              <p class="text-sm text-muted">When it runs, in Ghana time. One rule per set of days that share the same start times and places, e.g. Sat and Sun at 10:00 and 14:00. Different times on another day? Add a rule for that day.</p>
+            </template>
+            <ul class="divide-y divide-default mb-4">
+              <li v-for="r in data.rules" :key="r.id" class="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>
+                  {{ describeRule(r) }}
+                  <span class="text-muted">· from {{ r.validFrom }}{{ r.validTo ? ` to ${r.validTo}` : '' }}</span>
+                </span>
+                <UButton v-if="canEdit" icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" aria-label="Remove rule" @click="removeRule(r.id)" />
+              </li>
+              <li v-if="!data.rules.length" class="py-2 text-sm text-muted">No rules yet.</li>
+            </ul>
+            <div v-if="canEdit" class="space-y-3 rounded-md border border-default p-3">
+              <div class="flex flex-wrap gap-1">
+                <UButton
+                  v-for="(d, i) in DAYS"
+                  :key="d"
+                  size="sm"
+                  :variant="rule.days.includes(i) ? 'solid' : 'outline'"
+                  :color="rule.days.includes(i) ? 'primary' : 'neutral'"
+                  :label="d"
+                  @click="toggleDay(i)"
+                />
+              </div>
+              <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'">
+                <UFormField label="Start times" hint="e.g. 10:00, 14:00"><UInput v-model="rule.times" class="w-full" /></UFormField>
+                <UFormField label="Places"><UInputNumber v-model="rule.capacity" :min="1" class="w-full" /></UFormField>
+                <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Arriving these days; optional"><UInputNumber v-model="rule.minNights" :min="1" :max="30" class="w-full" /></UFormField>
+                <UFormField label="From"><UInput v-model="rule.validFrom" type="date" class="w-full" /></UFormField>
+                <UFormField label="Until" hint="Optional"><UInput v-model="rule.validTo" type="date" class="w-full" /></UFormField>
+              </div>
+              <p v-if="ruleClash" class="text-sm text-error" role="status">{{ ruleClash }}</p>
+              <UButton size="sm" icon="i-lucide-plus" label="Add rule" :disabled="!rule.days.length || !!ruleClash" @click="addRule" />
+            </div>
+
+            <USwitch
+              class="mt-4"
+              :model-value="!!data.product.showPlaces"
+              :disabled="!canEdit"
+              label="Show guests how many places each departure has"
+              description="Off by default. Guests always see the days and start times."
+              @update:model-value="setShowPlaces"
+            />
+
+            <h3 class="font-medium mt-6 mb-2">Closed dates and changes</h3>
+            <ul class="divide-y divide-default mb-4">
+              <li v-for="x in data.exceptions" :key="x.id" class="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>{{ x.onDate }} · {{ x.closed ? 'Closed' : `${x.capacity} places` }}<span v-if="x.note" class="text-muted"> · {{ x.note }}</span></span>
+                <UButton v-if="canEdit" icon="i-lucide-trash-2" color="neutral" variant="ghost" size="sm" aria-label="Remove date" @click="removeException(x.id)" />
+              </li>
+              <li v-if="!data.exceptions.length" class="py-2 text-sm text-muted">None.</li>
+            </ul>
+            <div v-if="canEdit" class="grid gap-3 grid-cols-2 sm:grid-cols-4 items-end rounded-md border border-default p-3">
+              <UFormField label="Date"><UInput v-model="exception.onDate" type="date" class="w-full" /></UFormField>
+              <UFormField label="Closed"><USwitch v-model="exception.closed" /></UFormField>
+              <UFormField v-if="!exception.closed" label="Places"><UInputNumber v-model="exception.capacity" :min="0" class="w-full" /></UFormField>
+              <UFormField label="Note"><UInput v-model="exception.note" class="w-full" placeholder="Public holiday" /></UFormField>
+              <UButton size="sm" icon="i-lucide-plus" label="Save date" class="col-span-2 sm:col-span-1 w-fit" @click="addException" />
+            </div>
+          </UCard>
+        </div>
+
+        <aside class="space-y-4">
+          <UCard>
+            <template #header>
+              <div class="flex items-center justify-between">
+                <h2 class="font-semibold">Publishing</h2>
+                <UBadge :color="status === 'published' ? 'success' : status === 'draft' ? 'neutral' : 'warning'" variant="subtle">
+                  {{ status === 'published' ? 'Published' : status === 'draft' ? 'Draft' : 'Unpublished' }}
+                </UBadge>
+              </div>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-3">
+              <UCheckbox v-model="f.rateInWriting" label="Partner's rate is in writing" />
+              <UCheckbox v-model="f.termsOnFile" label="Partner's terms are on file" />
+              <UCheckbox v-model="f.needsLicence" label="Water or tour product (needs a licence)" />
+              <UCheckbox v-if="f.needsLicence" v-model="f.licenceOnFile" label="Operator's licence and insurance on file" />
+              <div class="flex items-center justify-between gap-2 text-sm">
+                <span>{{ tested ? `Tested in person on ${tested}` : 'Not tested in person yet' }}</span>
+                <UButton v-if="canEdit" size="xs" :color="tested ? 'neutral' : 'primary'" variant="outline" :label="tested ? 'Clear' : 'Mark tested today'" @click="save({ tested: !tested })" />
+              </div>
+            </fieldset>
+            <USeparator class="my-4" />
+            <ul v-if="blockers.length && status !== 'published'" class="space-y-1 text-sm text-muted mb-3">
+              <li v-for="b in blockers" :key="b" class="flex gap-2"><UIcon name="i-lucide-circle-dashed" class="size-4 mt-0.5 shrink-0" />{{ b }}</li>
+            </ul>
+            <p v-else-if="status !== 'published'" class="text-sm text-success mb-3">Every check passes.</p>
+            <div v-if="canEdit" class="flex gap-2">
+              <UButton v-if="status !== 'published'" block :loading="saving" :disabled="blockers.length > 0" label="Save and publish" @click="save({ status: 'published' })" />
+              <UButton v-else block color="warning" variant="outline" :loading="saving" label="Unpublish" @click="save({ status: 'unpublished' })" />
+            </div>
+          </UCard>
+        </aside>
+      </div>
+    </template>
+  </UDashboardPanel>
+</template>

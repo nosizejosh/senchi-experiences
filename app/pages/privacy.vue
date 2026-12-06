@@ -1,0 +1,41 @@
+<script setup lang="ts">
+/**
+ * Privacy notice (#26, PRD compliance). DRAFT until reviewed against the
+ * Data Protection Act, 2012 (Act 843) and 82Brands' registration with the
+ * Data Protection Commission (#107); must be final before go-live.
+ * Names the seller (configuration, D6) as the booking agent of licensed
+ * partners (D7) and covers bookings, the booking link and trip card, and
+ * what stays on the guest's phone (#54).
+ */
+definePageMeta({ layout: 'guest', auth: false })
+useThemeSkin(null)
+const seller = useRuntimeConfig().public.sellerName as string
+useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
+</script>
+
+<template>
+  <article class="mx-auto max-w-3xl px-4 pt-8 space-y-5 text-base leading-relaxed">
+    <!-- Not UAlert's subtle warning: its amber text on cream fails AA contrast (#115) -->
+    <p class="rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink"><strong>Draft.</strong> This notice is being reviewed before the site opens for bookings.</p>
+    <h1 class="font-heading text-3xl">Privacy notice</h1>
+    <p>This site is run by {{ seller }}, which books trips as the booking agent of licensed local partners (see the <NuxtLink to="/terms" class="font-semibold underline underline-offset-2">booking terms</NuxtLink>). {{ seller }} decides what is kept about you and why, and this notice explains it.</p>
+
+    <h2 class="font-heading text-xl">"Tell me when" sign-ups</h2>
+    <p>When you join a list, we keep your name (if you give it), your WhatsApp number or email, which occasion you chose, and when you agreed. We use them only to tell you when that occasion opens, and to send offers if you ticked that box. We do not sell or share them.</p>
+
+    <h2 class="font-heading text-xl">Telling us what you have in mind</h2>
+    <p>What you type in the "Tell me" box on the home page stays in your browser: we use it only to suggest occasions on the page and do not store it. If you tap the mic, your browser turns your speech into text using its own speech service (in Chrome, Google's; in Safari, Apple's), under that company's privacy terms. We receive only the text, and only on your screen.</p>
+
+    <h2 class="font-heading text-xl">Planning on your phone</h2>
+    <p>Your plans, your saved lists, the answers you give while planning, and the link to your last booking are kept in your browser on your phone, not on our server. What you type or say in the planner stays there too; only the date, the size of your group and the stops you chose are sent to us, to price the day. Clearing your browser's data for this site removes them.</p>
+
+    <h2 class="font-heading text-xl">Bookings</h2>
+    <p>When you book, we keep what we need to arrange your trip: your name, a phone number or email, the size of your group, the dates and stops, and any wishes you left for your host. Senchi Retreat, the host, sees them to look after you. We share only what each partner needs: your name, how many are coming and a contact number (the driver also gets your pick-up point), and partners must delete it within 30 days of your trip. Payments go through Paystack, which handles your card or mobile money; we never see or keep your card number or mobile-money PIN. We keep the record of what you paid and when, as the law on accounts requires.</p>
+
+    <h2 class="font-heading text-xl">Your booking's link and the trip card</h2>
+    <p>Your booking page opens from a private link, with no account. It shows your booking and what's paid, but never your name or contact details, and search engines don't list it. If you use <strong>Plan it with your group</strong>, the trip card you share shows the occasion, the date, the day's stops and where to meet, and no names, numbers, prices or payments.</p>
+
+    <h2 class="font-heading text-xl">Your choices</h2>
+    <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>
+  </article>
+</template>

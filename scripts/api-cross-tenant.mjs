@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+/**
+ * Cross-tenant check through the API (#74), against a running server.
+ *
+ * Makes a second host (xt-host-b) with its own owner, signs in as that owner
+ * and tries every back-office route that takes an id with Senchi Retreat's
+ * ids: products, schedule rules and exceptions, partners, members,
+ * invitations, profile, host requests and the active organisation. Each must
+ * be refused and leave Senchi's rows unchanged. Then checks that someone
+ * removed from an organisation stops reading it at once (#265).
+ *
+ * Usage: node scripts/api-cross-tenant.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
+ * NUXT_SUPER_ADMIN_INITIAL_PASSWORD (as in smoke.yml) and the catalogue seed.
+ * Removes everything it made. Refuses to run when NODE_ENV=production.
+ *
+ * Add a check here for every new back-office route and list its file in
+ * scripts/api-cross-tenant-routes.mjs; a unit test fails a route under
+ * /api/host or /api/org that is in neither of its lists.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const db = new pg.Client({ connectionString: url })
+const q = async (sql, params) => (await db.query(sql, params)).rows
+const one = async (sql, params) => (await q(sql, params))[0]
+const failures = []
+const check = (ok, label) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
+  if (!ok) failures.push(label)
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+/** A tiny cookie jar per person */
+function person() {
+  const jar = new Map()
+  async function call(method, path, body) {
+    const headers = { origin: H }
+    if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+    for (const c of res.headers.getSetCookie?.() ?? []) {
+      const [pair] = c.split(';')
+      const i = pair.indexOf('=')
+      jar.set(pair.slice(0, i), pair.slice(i + 1))
+    }
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch { /* pages and empty bodies */ }
+    return { status: res.status, text, json }
+  }
+  return { call }
+}
+
+async function signIn(who, email, password) {
+  // Sign-in is rate limited (D21); wait out the window once if refused
+  for (let i = 0; i < 3; i++) {
+    const r = await who.call('POST', '/api/auth/sign-in/email', { email, password })
+    if (r.status === 200) return
+    if (r.status !== 429) throw new Error(`sign-in for ${email} returned ${r.status}`)
+    await sleep(11_000)
+  }
+  throw new Error(`sign-in for ${email} kept returning 429`)
+}
+
+const suffix = randomUUID().slice(0, 8)
+const ownerEmail = `xt-b-${suffix}@example.com`
+const leaverEmail = `xt-leaver-${suffix}@example.com`
+const password = `Xt-${suffix}-Passw0rd!`
+const made = { userIds: [], orgId: null, ruleId: null, exceptionId: null, invitationId: null }
+
+await db.connect()
+try {
+  const admin = person()
+  await signIn(admin, adminEmails.split(',')[0].trim(), adminPassword)
+  for (const email of [ownerEmail, leaverEmail]) {
+    const r = await admin.call('POST', '/api/auth/admin/create-user', { email, password, name: 'Cross-tenant check', role: 'user' })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const u = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
+    made.userIds.push(u.id)
+  }
+  const [ownerId, leaverId] = made.userIds
+
+  // Host B, its owner and one product with a rule
+  const senchi = await one(`SELECT id FROM organization WHERE slug = 'senchi'`)
+  if (!senchi) throw new Error('Senchi Retreat is missing: run scripts/seed-catalogue.mjs first')
+  made.orgId = randomUUID()
+  await q(`INSERT INTO organization (id, name, slug, is_host) VALUES ($1, 'Cross-tenant host B', $2, true)`, [made.orgId, `xt-host-b-${suffix}`])
+  const bSlug = `xt-host-b-${suffix}`
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'owner', now())`, [randomUUID(), made.orgId, ownerId])
+  const bProduct = randomUUID()
+  await q(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis)
+           VALUES ($1, $2, $2, $3, 'experience', 'Host B outing', 'per_person')`, [bProduct, made.orgId, `xt-b-${suffix}`])
+
+  // Senchi's rows to aim at
+  const sProduct = await one(`SELECT id, name FROM product WHERE organization_id = $1 ORDER BY slug LIMIT 1`, [senchi.id])
+  const sDeal = await one(`SELECT id FROM partnership WHERE host_organization_id = $1 LIMIT 1`, [senchi.id])
+  made.ruleId = randomUUID()
+  await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from, valid_to)
+           VALUES ($1, $2, $3, '{0}', '{}', 3, '2031-01-01', '2031-01-31')`, [made.ruleId, senchi.id, sProduct.id])
+  made.exceptionId = randomUUID()
+  await q(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES ($1, $2, $3, '2031-01-05', true)`, [made.exceptionId, senchi.id, sProduct.id])
+  // A Senchi booking with a stop waiting for its partner (#38)
+  made.bookingId = randomUUID()
+  made.bookingCode = `XT-${suffix.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, 'A').padEnd(6, 'A').slice(0, 6)}`
+  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at)
+           VALUES ($1, $2, $3, $4, 'x', 'xt', 'awaiting_partner', '2031-01-06', 2, 'XT guest', '+233200000000', now())`, [made.bookingId, senchi.id, made.bookingCode, randomUUID()])
+  await q(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status, asked)
+           VALUES ($1, $2, $3, $4, 'xt-stop', 'XT stop', 'on_request', 0, '2031-01-06', 'requested', true)`, [randomUUID(), senchi.id, made.bookingId, sProduct.id])
+  made.invitationId = randomUUID()
+  const admin0 = await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])
+  await q(`INSERT INTO invitation (id, organization_id, email, inviter_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
+    [made.invitationId, senchi.id, `xt-invitee-${suffix}@example.com`, admin0.id])
+  const sMember = randomUUID()
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'member', now())`, [sMember, senchi.id, leaverId])
+
+  const b = person()
+  await signIn(b, ownerEmail, password)
+  // As the back office does when the owner opens /admin/<their slug>
+  const active = await b.call('POST', '/api/auth/organization/set-active', { organizationId: made.orgId })
+  if (active.status !== 200) throw new Error(`set-active for host B returned ${active.status}`)
+  const refused = r => r.status >= 400 && r.status < 500
+  let r
+
+  console.log(`== host B's owner and Senchi Retreat's catalogue`)
+  for (const path of ['/api/host/senchi/products', `/api/host/senchi/products/${sProduct.id}`, '/api/host/senchi/partners', `/api/host/senchi/partners/${sDeal.id}`]) {
+    r = await b.call('GET', path); check(r.status === 403, `GET ${path} → 403 (got ${r.status})`)
+  }
+  r = await b.call('PATCH', `/api/host/senchi/products/${sProduct.id}`, { name: 'Taken over' }); check(r.status === 403, `PATCH Senchi's product under Senchi's address → 403 (got ${r.status})`)
+
+  const base = `/api/host/${bSlug}`
+  r = await b.call('GET', `${base}/products/${sProduct.id}`); check(r.status === 404, `GET Senchi's product under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PATCH', `${base}/products/${sProduct.id}`, { name: 'Taken over' }); check(r.status === 404, `PATCH Senchi's product under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/products/${sProduct.id}/rules`, { daysOfWeek: [1], startTimes: ['09:00'], capacityPerSlot: 5, validFrom: '2031-02-01', validTo: '2031-02-28' })
+  check(r.status === 404, `POST a rule on Senchi's product → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/products/${sProduct.id}/rules/${made.ruleId}`); check(r.status === 404, `DELETE Senchi's rule → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/products/${bProduct}/rules/${made.ruleId}`); check(r.status === 404, `DELETE Senchi's rule through host B's own product → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/products/${sProduct.id}/exceptions`, { onDate: '2031-01-06', closed: true, capacity: null, note: null })
+  check(r.status === 404, `POST an exception on Senchi's product → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/products/${sProduct.id}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/products/${bProduct}/exceptions/${made.exceptionId}`); check(r.status === 404, `DELETE Senchi's exception through host B's own product → 404 (got ${r.status})`)
+  r = await b.call('GET', `${base}/partners/${sDeal.id}`); check(r.status === 404, `GET Senchi's partner under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PATCH', `${base}/partners/${sDeal.id}`, { name: 'Taken over' }); check(r.status === 404, `PATCH Senchi's partner under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/products`, { partnershipId: sDeal.id, name: 'Borrowed partner', slug: `xt-borrow-${suffix}`, kind: 'meal', priceBasis: 'per_person' })
+  check(r.status === 404, `POST a product under Senchi's partnership → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/partners`, { name: 'Senchi Retreat', slug: 'senchi', partnerType: 'other' })
+  check(r.status === 403, `POST a new partner as a host owner → 403, only 82Brands adds partners (got ${r.status})`)
+  r = await b.call('GET', `${base}/products`)
+  check(r.status === 200 && r.json?.products?.length === 1 && r.json.products[0].id === bProduct, `host B's product list holds only its own product (got ${r.status}, ${r.json?.products?.length})`)
+  r = await b.call('GET', `${base}/partners`)
+  check(r.status === 200 && !r.text.includes(sDeal.id), `host B's partner list holds none of Senchi's partners (got ${r.status})`)
+
+  console.log(`== host B's owner and Senchi Retreat's bookings (#38)`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
+  check(r.status === 403, `answer a stop on Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
+  check(r.status === 404, `answer a stop on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  const quote = { lines: [{ product: 'xt-stop', amountPesewas: 100 }], validUntil: '2031-01-01' }
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 403, `quote Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 404, `quote Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/host/senchi/bookings/${made.bookingCode}/cancel`)
+  check(r.status === 403, `preview cancelling Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/bookings/${made.bookingCode}/cancel`)
+  check(r.status === 404, `preview cancelling Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/cancel`, { why: 'full_refund', expectRefundPesewas: 0 })
+  check(r.status === 403, `cancel Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/cancel`, { why: 'full_refund', expectRefundPesewas: 0 })
+  check(r.status === 404, `cancel Senchi's booking under host B's address → 404 (got ${r.status})`)
+  const line = await one(`SELECT status FROM booking_line WHERE booking_id = $1`, [made.bookingId])
+  check(line.status === 'requested', `Senchi's stop is still waiting (${line.status})`)
+
+  const after = await one(`SELECT name FROM product WHERE id = $1`, [sProduct.id])
+  check(after.name === sProduct.name, `Senchi's product name unchanged (${after.name})`)
+  check(!!(await one(`SELECT 1 AS x FROM schedule_rule WHERE id = $1`, [made.ruleId])), `Senchi's rule still there`)
+  check(!!(await one(`SELECT 1 AS x FROM schedule_exception WHERE id = $1`, [made.exceptionId])), `Senchi's exception still there`)
+  check((await one(`SELECT count(*)::int AS n FROM schedule_rule WHERE product_id = $1 AND valid_from = '2031-02-01'`, [sProduct.id])).n === 0, `no rule added to Senchi's product`)
+
+  console.log(`== host B's owner and Senchi Retreat's organisation`)
+  r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/org/host-request', { slug: 'senchi' }); check(r.status === 403, `POST a host request for Senchi → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/auth/organization/set-active', { organizationId: senchi.id }); check(refused(r), `make Senchi the active organisation → refused (got ${r.status})`)
+  // A refused switch leaves no organisation active; switch back as the back office would
+  r = await b.call('POST', '/api/auth/organization/set-active', { organizationId: made.orgId }); check(r.status === 200, `host B active again (got ${r.status})`)
+  r = await b.call('GET', '/api/org/members'); check(r.status === 200 && !r.text.includes(leaverEmail), `member list shows none of Senchi's members (got ${r.status})`)
+  r = await b.call('GET', '/api/org/current'); check(r.status === 200 && r.json?.data?.id === made.orgId, `current organisation is host B (got ${r.status})`)
+  r = await b.call('PATCH', `/api/org/members/${sMember}`, { role: 'admin' }); check(refused(r), `PATCH a Senchi member's role → refused (got ${r.status})`)
+  r = await b.call('DELETE', `/api/org/members/${sMember}`); check(refused(r), `DELETE a Senchi member → refused (got ${r.status})`)
+  check((await one(`SELECT role FROM member WHERE id = $1`, [sMember]))?.role === 'member', `Senchi's member unchanged`)
+  r = await b.call('DELETE', `/api/org/invitations/${made.invitationId}`); check(refused(r), `DELETE Senchi's invitation → refused (got ${r.status})`)
+  r = await b.call('POST', `/api/org/invitations/${made.invitationId}/accept`); check(refused(r), `accept an invitation to someone else → refused (got ${r.status})`)
+  check((await one(`SELECT status FROM invitation WHERE id = $1`, [made.invitationId]))?.status === 'pending', `Senchi's invitation unchanged`)
+  for (const page of ['/admin/senchi', '/admin/senchi/catalogue']) {
+    r = await b.call('GET', page); check(r.status !== 200, `${page} not served to host B's owner (got ${r.status})`)
+  }
+
+  console.log('== removed from an organisation, refused at once (#265)')
+  const leaver = person()
+  await signIn(leaver, leaverEmail, password)
+  r = await leaver.call('POST', '/api/auth/organization/set-active', { organizationId: senchi.id }); check(r.status === 200, `a member makes Senchi active (got ${r.status})`)
+  r = await leaver.call('GET', '/api/org/current'); check(r.status === 200 && r.json?.data?.id === senchi.id, `a member reads Senchi as current (got ${r.status})`)
+  await q(`DELETE FROM member WHERE id = $1`, [sMember])
+  r = await leaver.call('GET', '/api/org/members'); check(r.status === 403, `after removal, GET /api/org/members → 403 (got ${r.status})`)
+  r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
+  r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
+} finally {
+  if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
+  if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
+  if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
+  if (made.invitationId) await q(`DELETE FROM invitation WHERE id = $1`, [made.invitationId])
+  for (const uid of made.userIds) {
+    await q(`DELETE FROM member WHERE user_id = $1`, [uid])
+    await q(`DELETE FROM session WHERE user_id = $1`, [uid])
+    await q(`DELETE FROM account WHERE user_id = $1`, [uid])
+  }
+  if (made.orgId) await q(`DELETE FROM organization WHERE id = $1`, [made.orgId])
+  for (const uid of made.userIds) {
+    await q(`DELETE FROM "user" WHERE id = $1`, [uid]).catch(() => {}) // audit rows may keep a reference
+  }
+  await db.end()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} API cross-tenant check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll API cross-tenant checks passed')

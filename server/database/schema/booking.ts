@@ -1,0 +1,341 @@
+/**
+ * @fileoverview Booking schema (slice 3, #35)
+ *
+ * A booking belongs to the host that sells it (D24): organization_id is the
+ * host, each line names the organisation that supplies it. Holds keep slot
+ * space for 15 minutes while the guest pays. Free space on a slot is
+ * capacity − booked − the quantity of its active, unexpired holds, worked
+ * out inside the transaction that locks the slot (TRD Availability), so an
+ * expired hold stops counting the moment it expires; the sweep job only
+ * tidies up. `slot.held` counts holds still marked active, so the slot sync
+ * never deletes a slot someone holds.
+ *
+ * Guest contact details live only on `booking`; never log them, and audit
+ * rows carry the booking code, not the contact (D27). RLS on with read
+ * policies for the host's members; only the server writes.
+ *
+ * All money is integer pesewas. See docs/code/34-bookings.md.
+ */
+
+import {
+  bigint,
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid
+} from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
+import { user } from './auth'
+import { organization } from './organization'
+import { product, slot, theme } from './catalogue'
+import type { RefundTier } from './catalogue'
+
+/** TRD booking states */
+export const BOOKING_STATUSES = [
+  'requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed',
+  'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired'
+] as const
+export type BookingStatus = typeof BOOKING_STATUSES[number]
+
+/** The policy as it was when the booking was made (T7): later edits never change it */
+export interface BookingPolicySnapshot {
+  slug: string
+  name: string
+  depositPercent: number
+  balanceDaysBefore: number | null
+  refundTiers: RefundTier[]
+  usesPartnerTerms: boolean
+  wording: Record<string, string>
+}
+
+export const booking = pgTable('booking', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host that sells it (D24) */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** e.g. SNCH-7KQ2MD; seeds the Paystack reference <code>-<attempt> */
+  code: text('code').notNull().unique(),
+  /** The phone's UUID for this submission: a retry returns the same booking (TRD Idempotency) */
+  idempotencyKey: uuid('idempotency_key').notNull().unique(),
+  /** sha256 of the request, so a reused key with a different trip is refused */
+  requestHash: text('request_hash').notNull(),
+  themeId: uuid('theme_id').references(() => theme.id, { onDelete: 'set null' }),
+  themeSlug: text('theme_slug').notNull(),
+  status: text('status').$type<BookingStatus>().notNull(),
+  onDate: date('on_date').notNull(),
+  nights: smallint('nights'),
+  guests: smallint('guests').notNull(),
+  currency: text('currency').notNull().default('GHS'),
+  /** Null while a stop still needs a price (the quote path) */
+  totalPesewas: integer('total_pesewas'),
+  depositPesewas: integer('deposit_pesewas'),
+  balancePesewas: integer('balance_pesewas'),
+  balanceDueDate: date('balance_due_date'),
+  policy: jsonb('policy').$type<BookingPolicySnapshot>(),
+  /** When the holds run out if nothing is paid */
+  holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
+  /** The organiser: who the booking's messages go to. Never logged */
+  contactName: text('contact_name').notNull(),
+  contactPhone: text('contact_phone'),
+  contactEmail: text('contact_email'),
+  /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
+  createdVia: text('created_via').notNull().default('guest'),
+  /** Which assistant brought an agent's booking, as it named itself (#119, D85) */
+  agentName: text('agent_name'),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  /** Why it ended early: partner_declined | partner_timeout (#38, D80); guest (asked to cancel, their terms apply) | full_refund (a partner or the weather stopped the day) (#323, D84) */
+  cancelReason: text('cancel_reason'),
+  /** When it was cancelled (#323, D84): money paid before this follows the cancellation's refund, money after it goes back in full */
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  /** Quote path (#39, D81): the last day the quote can be paid, the guest-facing note, and who sent it */
+  quoteValidUntil: date('quote_valid_until'),
+  quoteNote: text('quote_note'),
+  quotedAt: timestamp('quoted_at', { withTimezone: true }),
+  quotedBy: uuid('quoted_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('booking_id_org_unique').on(t.id, t.organizationId),
+  index('booking_status_hold_idx').on(t.status, t.holdExpiresAt),
+  check('booking_status_check', sql`${t.status} in ('requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired')`),
+  check('booking_money_check', sql`coalesce(${t.totalPesewas}, 0) >= 0 and coalesce(${t.depositPesewas}, 0) >= 0 and coalesce(${t.balancePesewas}, 0) >= 0`),
+  check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
+  check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
+  check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
+  check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
+  check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
+  check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
+  // Awaiting payment always has a total and a deadline
+  check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
+])
+
+/**
+ * One stop of a booking, priced and copied at submit (T7). Names the
+ * organisation that supplies it (D24). A line without a product is a stop
+ * the occasion has but nobody sells yet (quote path, "to confirm").
+ */
+export const bookingLine = pgTable('booking_line', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  productId: uuid('product_id'),
+  supplierOrganizationId: uuid('supplier_organization_id').references(() => organization.id, { onDelete: 'restrict' }),
+  productSlug: text('product_slug').notNull(),
+  label: text('label').notNull(),
+  priceBasis: text('price_basis'),
+  /** instant | on_request | quote: how this line confirms */
+  bookingMode: text('booking_mode').notNull(),
+  sortOrder: smallint('sort_order').notNull(),
+  /** Day of the trip (0 = arrival) and its date */
+  day: smallint('day').notNull().default(0),
+  onDate: date('on_date').notNull(),
+  /** 'HH:MM' of the departure held, '' for all day or none */
+  startTime: text('start_time').notNull().default(''),
+  units: integer('units'),
+  unitLabel: text('unit_label'),
+  unitPricePesewas: integer('unit_price_pesewas'),
+  amountPesewas: integer('amount_pesewas'),
+  /** held (space kept) | requested (the partner confirms) | to_price (quote path) | quoted (priced by a quote, #39) | accepted | declined | cancelled */
+  status: text('status').notNull(),
+  /** The partner is asked to confirm this line: on request, or past the day's instant allotment (D8, #38) */
+  asked: boolean('asked').notNull().default(false),
+  /** When the partner must answer by (D8's window, from payment); then it times out and the booking is refunded (D80) */
+  partnerDueAt: timestamp('partner_due_at', { withTimezone: true }),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  answeredBy: uuid('answered_by').references(() => user.id, { onDelete: 'set null' }),
+  /** partner (said no) | timeout (no answer in time) */
+  declineReason: text('decline_reason'),
+  /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
+  refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('booking_line_id_org_unique').on(t.id, t.organizationId),
+  foreignKey({
+    name: 'booking_line_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'booking_line_product_same_org_fk',
+    columns: [t.productId, t.organizationId],
+    foreignColumns: [product.id, product.organizationId]
+  }).onDelete('restrict'),
+  index('booking_line_booking_idx').on(t.bookingId),
+  check('booking_line_status_check', sql`${t.status} in ('held', 'requested', 'to_price', 'quoted', 'accepted', 'declined', 'cancelled')`),
+  check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
+  index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
+  check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
+  check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`)
+])
+
+/**
+ * Space kept on one slot for one booking line (TRD Availability): one row
+ * per slot, so a stay holds each of its nights. Counts against the slot
+ * while `status = 'active'` and `expires_at` is in the future.
+ */
+export const hold = pgTable('hold', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  /** A slot with holds is never deleted (restrict); the sync closes it instead */
+  slotId: uuid('slot_id').notNull().references(() => slot.id, { onDelete: 'restrict' }),
+  quantity: integer('quantity').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** active | converted (became a booking) | released | expired */
+  status: text('status').notNull().default('active'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'hold_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'hold_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('cascade'),
+  index('hold_slot_active_idx').on(t.slotId).where(sql`${t.status} = 'active'`),
+  index('hold_booking_idx').on(t.bookingId),
+  index('hold_expiry_idx').on(t.expiresAt).where(sql`${t.status} = 'active'`),
+  check('hold_quantity_check', sql`${t.quantity} > 0`),
+  check('hold_status_check', sql`${t.status} in ('active', 'converted', 'released', 'expired')`)
+])
+
+/**
+ * Who pays (#104, D31 groundwork). Phase 0 has one: number 1, the organiser,
+ * whose contact is the booking's (so nothing is copied here). Split payment
+ * (#98, Phase 1) adds payers 2, 3… with their own contact and share.
+ */
+export const bookingPayer = pgTable('booking_payer', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** 1 is the organiser; references for others carry P<n> */
+  number: smallint('number').notNull(),
+  isOrganiser: boolean('is_organiser').notNull().default(false),
+  /** Null for the organiser (the booking holds their contact). Never logged */
+  name: text('name'),
+  phone: text('phone'),
+  email: text('email'),
+  /** What this payer owes; null = whatever the booking still needs (one payer) */
+  sharePesewas: integer('share_pesewas'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('booking_payer_id_org_unique').on(t.id, t.organizationId),
+  unique('booking_payer_number_unique').on(t.bookingId, t.number),
+  foreignKey({
+    name: 'booking_payer_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('booking_payer_number_check', sql`${t.number} between 1 and 200`),
+  check('booking_payer_organiser_check', sql`${t.isOrganiser} = (${t.number} = 1)`),
+  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`)
+])
+
+/**
+ * One Paystack charge attempt (#104): a booking has several, each naming its
+ * payer and its own reference, `<code>-<attempt>` for the organiser and
+ * `<code>-P<n>-<attempt>` for other payers (D31). Only the server moves
+ * `status` on, after verifying with Paystack (#37).
+ */
+export const payment = pgTable('payment', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  payerId: uuid('payer_id').notNull(),
+  /** deposit | balance | full | share */
+  purpose: text('purpose').notNull(),
+  attempt: smallint('attempt').notNull(),
+  reference: text('reference').notNull().unique(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  currency: text('currency').notNull().default('GHS'),
+  /** initialized | success | failed | abandoned | mismatch (Paystack disagreed with our amount or currency) */
+  status: text('status').notNull().default('initialized'),
+  /** Paystack's checkout page for this attempt, reused if the guest taps Pay again */
+  authorizationUrl: text('authorization_url'),
+  paystackTransactionId: bigint('paystack_transaction_id', { mode: 'number' }),
+  channel: text('channel'),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('payment_id_org_unique').on(t.id, t.organizationId),
+  unique('payment_payer_attempt_unique').on(t.payerId, t.attempt),
+  foreignKey({
+    name: 'payment_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_payer_same_org_fk',
+    columns: [t.payerId, t.organizationId],
+    foreignColumns: [bookingPayer.id, bookingPayer.organizationId]
+  }).onDelete('restrict'),
+  index('payment_booking_idx').on(t.bookingId),
+  check('payment_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_attempt_check', sql`${t.attempt} >= 1`),
+  check('payment_purpose_check', sql`${t.purpose} in ('deposit', 'balance', 'full', 'share')`),
+  check('payment_status_check', sql`${t.status} in ('initialized', 'success', 'failed', 'abandoned', 'mismatch')`)
+])
+
+/**
+ * A refund of one payment (#104): full or partial, as many as the payment
+ * allows. `pending` until Paystack's refund.processed or refund.failed (#37).
+ */
+export const paymentRefund = pgTable('payment_refund', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
+  reason: text('reason').notNull(),
+  /** pending | processed | failed */
+  status: text('status').notNull().default('pending'),
+  paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
+  requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'payment_refund_payment_same_org_fk',
+    columns: [t.paymentId, t.organizationId],
+    foreignColumns: [payment.id, payment.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payment_refund_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  index('payment_refund_payment_idx').on(t.paymentId),
+  check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
+  check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
+  check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)
+])

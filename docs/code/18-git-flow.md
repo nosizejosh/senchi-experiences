@@ -1,6 +1,31 @@
 # 18 Git flow
 
-Decision D28. Sourcetree's git-flow settings match this: production branch `master`, development branch `develop`, prefixes `feature/`, `release/`, `hotfix/`, version tags `v`.
+Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow settings match this: production branch `master`, development branch `develop`, prefixes `feature/`, `release/`, `hotfix/`, version tags `v`. Sourcetree is optional since D29.
+
+## Who does what
+
+| Step | Who | How |
+| --- | --- | --- |
+| Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
+| Checks | GitHub Actions | Build and unit tests, docs guard, migration guard, smoke test (ready pull requests only, D68) |
+| Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
+| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches migrations or the schema |
+| Deploy to staging | Railway | Deploys `develop` once all checks pass ("Wait for CI") |
+| Issue closed, branch deleted | GitHub | Automatic on merge |
+| Release branch and notes | Site chat | Opens `release/X.Y.Z` → `master` with the version bump and `docs/releases.md` entry |
+| Merge the release | **Josh** | Same as any pull request |
+| Tag, GitHub release, back-merge into `develop` | GitHub Actions (`release.yml`) | Automatic on merge into `master` |
+
+## One-time set-up (Josh, in the browser)
+
+1. **Repository settings.** GitHub → the repository → Settings → General:
+   - *Default branch*: switch to `develop` (the ⇄ icon). This makes "Closes #n" close issues when a feature merges.
+   - *Pull Requests*: keep **Allow merge commits**; untick **Allow squash merging** and **Allow rebase merging**; tick **Automatically delete head branches**.
+2. **Database secret.** Settings → Secrets and variables → Actions → **New repository secret**. Name `SUPABASE_DATABASE_URL`; value: copy `NUXT_DATABASE_URL` from Railway → the service → Variables. Never paste it anywhere else.
+3. **Railway waits for checks.** Railway → the service → Settings → Source → turn on **Wait for CI**.
+4. **Finish 0.1.0 and tidy up** (after the pull request that adds the workflows merges):
+   - Actions → **Release** → Run workflow. It tags `v0.1.0`, publishes the release and merges `master` into `develop`.
+   - Actions → **Branch clean-up** → Run workflow with *dry run* ticked, read the list, then run it again unticked.
 
 ## Branches
 
@@ -23,20 +48,42 @@ Decision D28. Sourcetree's git-flow settings match this: production branch `mast
 
 - **Feature pull requests target `develop`**; release and hotfix pull requests target `master`.
 - **Merge with "Create a merge commit". Never squash or rebase-merge.** The micro commits are the history, and merge commits mark where each feature landed.
-- **The description** says "Closes #n" (D26), lists what changed and how it was verified, and, if it adds a migration, says `npm run db:migrate` must run against Supabase **before** merging (rule 6).
-- **CI must be green:** build and unit tests, docs guard, smoke test.
+- **The description** says "Closes #n" (D26) and lists what changed. Its **Proof** section shows that it works (D86): the commands run with their result lines, red-first evidence for any new check, screenshots for UI, and the test-plan sections run on the production build. The docs guard (`scripts/pr-guard.mjs`) fails a ready pull request whose Proof is empty or still the placeholder; docs-only pull requests are exempt. The same guard fails a pull request into `master` that isn't from `release/*` or `hotfix/*`, a ready one whose Test plan sections are empty, and decision numbers that repeat or go backwards (D87). Locally: `node scripts/pr-guard.mjs --body-file body.md --base-sha origin/develop --base develop --head <branch>`. A migration needs no manual step: it applies when the pull request merges (D29). It must only add; the migration guard fails anything that drops, renames, retypes or truncates unless Josh adds the label `destructive-migration-approved`.
+- **A second pair of eyes (D89).** A feature or one-way-door pull request gets a fresh review (`.claude/skills/fresh-review`) and a verify run on the production build (`.claude/skills/verify`) before it's marked ready; Proof's "Fresh review" line reports what was found and done. Both run in the Claude session and use no GitHub minutes.
+- **CI must be green:** build and unit tests, docs guard, migration guard, smoke test.
+- **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. The smoke test (about 10 minutes) runs only on ready pull requests that change more than `docs/` and Markdown, and on releases to `master`, not again on the merge into `develop`. A newer push cancels the run it replaces. Josh merges only once the smoke test on the ready pull request has passed.
 
 ## Releasing
 
 Version numbers: `0.MINOR.PATCH` until go-live (`1.0.0` at public launch). A release that adds features bumps MINOR; a hotfix bumps PATCH.
 
-1. Sourcetree → Git-flow → **Start New Release** `0.N.0` (branches from `develop`).
-2. Bump `version` in `package.json`, add the release's entry to `docs/releases.md`, and push the branch.
-3. Open a pull request `release/0.N.0` → `master` and merge it with a merge commit.
-4. Tag `v0.N.0` on `master`, then merge `master` back into `develop`. Sourcetree's **Finish Release** does the tag and back-merge locally; push `master`, `develop` and the tag.
+1. The Site chat branches `release/0.N.0` from `develop`, bumps `version` in `package.json` and `package-lock.json`, moves the lines in `docs/unreleased.md` into a new section of `docs/releases.md` (heading `## 0.N.0 — date — title`; D93), tidying them and leaving `unreleased.md` with an empty `## Unreleased`, and opens the pull request into `master`. In the same step it updates [Senchi What We Can Sell Today](https://claude.ai/artifact/1iMiGcNbQUtcxbnUC8vx2q), the one page Senchi Scouts pitch from (what we sell, terms, what the site doesn't do yet), adds a row to its "Changes by release" table, and posts what changed to Growth's section of the Senchi Department Inbox (#289).
+2. Josh merges it.
+3. `release.yml` tags `v0.N.0`, publishes the GitHub release with that section as notes, and merges `master` back into `develop`. If the back-merge conflicts it opens a pull request "Back-merge master into develop" instead.
 
-**Hotfixes:** Git-flow → Start New Hotfix `0.N.1` from `master`, fix, pull request to `master`, then Finish Hotfix (tags it and merges it into `develop`).
+**Hotfixes:** the same, with `hotfix/0.N.1` branched from `master`. The release workflow tags it and merges it into `develop`.
+
+If a release ever needs re-running (say a step failed): GitHub → Actions → Release → **Run workflow** on `master`. It skips a version that is already tagged.
 
 ## Deploys
 
-Railway deploys the branch set in the service's settings. Until go-live, the single Railway environment is staging. See D28 for which branch it follows; at go-live a production environment follows `master`.
+Railway deploys the branch set in the service's settings, after the checks pass ("Wait for CI"). Until go-live, the single Railway environment is staging and follows `develop` (D28), and `migrate.yml` migrates its database. At go-live a production environment follows `master`, with its own database and its own migration job.
+
+## GitHub Actions minutes
+
+The repository is private on GitHub Free: **2,000 Actions minutes a month**, reset on the 1st. Public repositories use standard runners free.
+
+**What happened (6 December 2026).** The minutes ran out six days into the month: about 1,810 minutes, of which the smoke test took about 1,480 (154 runs of about 10 minutes, on every push to a pull request and again on every merge). GitHub then stopped starting jobs ("the job was not started because … your spending limit needs to be increased"), so pull requests showed every check failed with no steps. Two things stop with them: the database migration on merge (`migrate.yml`) and Railway's deploys, which wait for the checks (D29). The code was fine; nothing ran.
+
+**Interim (D73).** The repository is public until 1 January 2027, so checks run free. Fork pull requests need approval before their workflows run (Settings → Actions → General). No secrets are in the repository; keys stay in Railway and GitHub secrets.
+
+**For good (D68).** A newer push cancels the run it replaces; the smoke test runs only on pull requests marked ready (not drafts) that change more than docs, and on releases; not again on the merge into `develop`. Chats open pull requests as drafts and mark them ready when done. That is about one smoke run per pull request.
+
+**Back to private on 1 January 2027** (a scheduled reminder sends these steps):
+1. Actions tab: wait until nothing is running.
+2. Settings → General → Danger Zone → **Change visibility** → **Make private**.
+3. Settings → Actions → General: leave "Run workflows from fork pull requests" unticked.
+4. github.com/settings/billing/usage: Actions close to 0 of 2,000 for January.
+
+**Watch it monthly.** On the 15th, check the usage page: more than 1,000 minutes by then means the month will run out; tell the Site chat. If minutes run out again mid-month: chats run lint, unit tests, the build and the smoke scripts locally and list the results in the pull request; don't merge pull requests that add migrations (they wouldn't reach the database); re-run the checks once minutes are back. Paying for extra minutes (about US$0.008 a minute on Linux) or a self-hosted runner are the other ways out.
+

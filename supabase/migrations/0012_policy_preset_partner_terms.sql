@@ -1,0 +1,1 @@
+ALTER TABLE "policy_preset" ADD COLUMN "uses_partner_terms" boolean DEFAULT false NOT NULL;

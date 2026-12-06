@@ -1,0 +1,32 @@
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { PLAN_REQUEST_HELP, planDay, planRequest } from '../../utils/planQuote'
+
+/**
+ * POST /api/plan/quote — public (#111, D39). Prices an occasion's day for a
+ * group on a date: { theme, date, guests, nights?, stops? }. `stops` is the
+ * guest's own day (shape it, D40): product slugs in order, each one either
+ * on the occasion's day or a published product; anything else is refused.
+ * On a trip with nights, a stop may be { product, day }: day 0 is the
+ * arrival day, `nights` the day you leave, and each stop is checked on its
+ * own day's date (#201). A stop may also say how many of the group it is
+ * for, { product, guests }, so two units put together are priced for their
+ * own share (#207). Everything that sets an
+ * amount (prices, seats, schedules, the deposit) is read from the database;
+ * the request only says which occasion, when and how many. Published
+ * products only: a draft or placeholder stop is "to confirm" with no price,
+ * and the response never carries net rates, markups or partner contacts.
+ * Nothing is held or booked here. The pricing itself is `planDay()`, which
+ * booking submit (#35) uses too.
+ */
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`quote:${clientIp(event)}`, 60, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  }
+  const parsed = planRequest.safeParse(await readBody(event).catch(() => null))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
+
+  const { theme, policy, quote, products } = await planDay(parsed.data)
+  setHeader(event, 'cache-control', 'no-store')
+  // The terms the money follows (#32): deposit and when the balance is due
+  return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, label: l.label, refundTiers: products.get(l.product)!.ownTerms! }] : []), ...quote }
+})

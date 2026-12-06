@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { bookingMoney, nextAttempt, nextCharge, parseReference, paymentNet, paymentReference } from '../../../layers/booking/shared/utils/payments'
+
+describe('payment references (#104, D31)', () => {
+  it('keeps <code>-<attempt> for the organiser and adds P<n> for other payers', () => {
+    expect(paymentReference('SNCH-7KQ2MD', 1, 1)).toBe('SNCH-7KQ2MD-1')
+    expect(paymentReference('SNCH-7KQ2MD', 3, 2)).toBe('SNCH-7KQ2MD-P3-2')
+    expect(() => paymentReference('SNCH-7KQ2MD', 1, 0)).toThrow()
+  })
+
+  it('reads its own references back and nothing else', () => {
+    expect(parseReference('SNCH-7KQ2MD-1')).toEqual({ code: 'SNCH-7KQ2MD', payer: 1, attempt: 1 })
+    expect(parseReference('SNCH-7KQ2MD-P3-2')).toEqual({ code: 'SNCH-7KQ2MD', payer: 3, attempt: 2 })
+    expect(parseReference('SNCH-7KQ2MD-P1-2')).toBeNull()
+    expect(parseReference('TEST-MX1QXZ5A-1')).toBeNull()
+    expect(parseReference('SNCH-7KQ2MD')).toBeNull()
+  })
+})
+
+describe('money per payment (#104)', () => {
+  const pay = (id: string, amount: number, status = 'success', payerId = 'p1') => ({ id, payerId, amountPesewas: amount, status })
+
+  it('nets each payment by its processed refunds and counts pending ones as spoken for', () => {
+    const refunds = [{ paymentId: 'a', amountPesewas: 1000, status: 'processed' }, { paymentId: 'a', amountPesewas: 500, status: 'pending' }, { paymentId: 'a', amountPesewas: 200, status: 'failed' }]
+    expect(paymentNet(pay('a', 5000), refunds)).toEqual({ paid: 5000, refunded: 1000, pending: 500, net: 4000, refundable: 3500 })
+  })
+
+  it('a payment that never succeeded has nothing to refund', () => {
+    expect(paymentNet(pay('b', 5000, 'failed'), []).refundable).toBe(0)
+  })
+
+  it('sums payments into the booking, per payer as well as in total', () => {
+    const m = bookingMoney([pay('a', 30000), pay('b', 70000, 'success', 'p2'), pay('c', 30000, 'abandoned')], [{ paymentId: 'b', amountPesewas: 70000, status: 'processed' }])
+    expect(m).toEqual({ paidPesewas: 100000, refundedPesewas: 70000, refundPendingPesewas: 0, netPesewas: 30000 })
+  })
+})
+
+describe('what to charge next (#104)', () => {
+  const b = { totalPesewas: 100000, depositPesewas: 30000 }
+  const organiser = { id: 'p1', number: 1, sharePesewas: null }
+
+  it('asks one payer for the deposit, then the balance, then nothing', () => {
+    expect(nextCharge(b, organiser, [])).toEqual({ amountPesewas: 30000, purpose: 'deposit' })
+    expect(nextCharge(b, organiser, [{ id: 'a', payerId: 'p1', amountPesewas: 30000, status: 'abandoned' }])).toEqual({ amountPesewas: 30000, purpose: 'deposit' })
+    expect(nextCharge(b, organiser, [{ id: 'a', payerId: 'p1', amountPesewas: 30000, status: 'success' }])).toEqual({ amountPesewas: 70000, purpose: 'balance' })
+    expect(nextCharge(b, organiser, [{ id: 'a', payerId: 'p1', amountPesewas: 30000, status: 'success' }, { id: 'b', payerId: 'p1', amountPesewas: 70000, status: 'success' }])).toBeNull()
+  })
+
+  it('asks for the whole total when paying in full (D57)', () => {
+    expect(nextCharge({ totalPesewas: 100000, depositPesewas: 100000 }, organiser, [])).toEqual({ amountPesewas: 100000, purpose: 'full' })
+  })
+
+  it('asks a payer with a share for what is left of it', () => {
+    const p2 = { id: 'p2', number: 2, sharePesewas: 25000 }
+    expect(nextCharge(b, p2, [{ id: 'a', payerId: 'p1', amountPesewas: 30000, status: 'success' }])).toEqual({ amountPesewas: 25000, purpose: 'share' })
+    expect(nextCharge(b, p2, [{ id: 'b', payerId: 'p2', amountPesewas: 25000, status: 'success' }])).toBeNull()
+  })
+
+  it('charges nothing while the booking has no total (quote path)', () => {
+    expect(nextCharge({ totalPesewas: null, depositPesewas: null }, organiser, [])).toBeNull()
+  })
+
+  it('numbers attempts per payer', () => {
+    expect(nextAttempt('p1', [])).toBe(1)
+    expect(nextAttempt('p1', [{ payerId: 'p1', attempt: 1 }, { payerId: 'p2', attempt: 4 }, { payerId: 'p1', attempt: 2 }])).toBe(3)
+  })
+})
+
+describe('checkout details (#36)', () => {
+  it('sends the receipt to the payer, or to the contact address tagged with the code', async () => {
+    const { receiptEmail } = await import('../../../layers/booking/shared/utils/payments')
+    expect(receiptEmail('guest@example.com', 'hello@site.test', 'SNCH-7KQ2MD')).toBe('guest@example.com')
+    expect(receiptEmail(null, 'hello@site.test', 'SNCH-7KQ2MD')).toBe('hello+snch-7kq2md@site.test')
+    expect(receiptEmail(null, 'hello+old@site.test', 'SNCH-7KQ2MD')).toBe('hello+snch-7kq2md@site.test')
+    expect(receiptEmail(null, '', 'SNCH-7KQ2MD')).toBeNull()
+  })
+
+  it('comes back only to a path on this site', async () => {
+    const { isSafeReturn } = await import('../../../layers/booking/shared/utils/payments')
+    expect(isSafeReturn('/booking/SNCH-7KQ2MD?token=a.b-c_d')).toBe(true)
+    expect(isSafeReturn('/admin/82brands/system/payments?booking=SNCH-7KQ2MD&token=x')).toBe(true)
+    for (const bad of ['//evil.example.com', 'https://evil.example.com', '/\\evil.example.com', 'javascript:alert(1)', '/a b']) expect(isSafeReturn(bad)).toBe(false)
+  })
+})

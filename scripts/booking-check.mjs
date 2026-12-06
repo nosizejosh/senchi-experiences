@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+/**
+ * Booking submit, holds and idempotency, end to end against a running
+ * server and its database (#35, #42; TRD Testing).
+ *
+ * - 50 parallel submits for one place each on a 10-place departure: exactly
+ *   10 booked, 40 refused, never oversold;
+ * - the same submission sent twice at once, and again later, makes one
+ *   booking; the same key with a different trip is refused;
+ * - a two-night stay on a one-room flat: two at once, one wins;
+ * - an expired hold stops counting at once, and the sweep expires the booking;
+ * - the booking page needs its signed token; submit is refused signed out
+ *   while booking is closed;
+ * - a quote-only occasion makes a request with nothing held.
+ *
+ * Usage: node scripts/booking-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
+ * NUXT_SUPER_ADMIN_INITIAL_PASSWORD (as in smoke.yml), and the catalogue
+ * seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const failures = []
+const check = (ok, label) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`)
+  if (!ok) failures.push(label)
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+/** A person with a cookie jar. `ip` sets the address the rate limiter sees */
+function person() {
+  const jar = new Map()
+  async function call(method, path, body, ip) {
+    const headers = { origin: H }
+    if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    if (ip) headers['x-forwarded-for'] = ip
+    const res = await fetch(H + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' })
+    for (const c of res.headers.getSetCookie?.() ?? []) {
+      const [pair] = c.split(';')
+      const i = pair.indexOf('=')
+      const v = pair.slice(i + 1)
+      if (v) jar.set(pair.slice(0, i), v)
+      else jar.delete(pair.slice(0, i))
+    }
+    const text = await res.text()
+    let json = null
+    try { json = JSON.parse(text) } catch { /* empty */ }
+    return { status: res.status, text, json }
+  }
+  return { call }
+}
+
+const iso = d => d.toISOString().slice(0, 10)
+const inDays = n => iso(new Date(Date.now() + n * 86_400_000))
+const DATE = inDays(30)
+const SLUG = `test-booking-check-${randomUUID().slice(0, 6)}`
+const contact = { name: 'Booking check guest', phone: '024 000 0000' }
+const submit = (extra = {}) => ({ theme: 'lake-day-out', date: DATE, guests: 1, stops: [SLUG], idempotencyKey: randomUUID(), contact, acceptTerms: true, ...extra })
+
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+let productId = null
+const codes = new Set()
+
+try {
+  const host = (await db.query(`SELECT organization_id FROM product WHERE slug = 'senchi-f2' LIMIT 1`)).rows[0]?.organization_id
+  if (!host) throw new Error('Seed the catalogue first (senchi-f2 missing)')
+  productId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Booking check cruise', 'per_person', 41100, 'instant', 'published', true, true, current_date)
+    RETURNING id`, [host, SLUG])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 10, current_date)`, [host, productId])
+
+  console.log('== closed to guests until booking opens (D32)')
+  const guest = person()
+  let r = await guest.call('POST', '/api/bookings', submit())
+  check(r.status === 403, `signed-out submit refused while booking is closed (got ${r.status})`)
+
+  const admin = person()
+  r = await admin.call('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+
+  console.log('== 50 parallel holds on a 10-place departure (#42)')
+  const results = await Promise.all(Array.from({ length: 50 }, (_, i) => admin.call('POST', '/api/bookings', submit(), `10.9.${Math.floor(i / 15)}.${i}`)))
+  const won = results.filter(x => x.status === 201)
+  const full = results.filter(x => x.status === 409)
+  won.forEach(x => codes.add(x.json.code))
+  check(won.length === 10 && full.length === 40, `10 booked, 40 refused (got ${won.length} and ${full.length}; others ${results.filter(x => x.status !== 201 && x.status !== 409).map(x => x.status).join(',') || 'none'})`)
+  check(full.every(x => /filled up/.test(x.text) && x.json?.data?.full?.includes(SLUG)), 'each refusal says the stop filled up')
+  const s = (await db.query(`SELECT s.capacity, s.held, (SELECT coalesce(sum(quantity), 0) FROM hold h WHERE h.slot_id = s.id AND h.status = 'active')::int AS active FROM slot s WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows
+  check(s.length === 1 && s[0].held === 10 && s[0].active === 10 && s[0].capacity === 10, `one departure, 10 held, never more (got ${JSON.stringify(s)})`)
+  const first = won[0]?.json
+  check(first?.status === 'awaiting_payment' && first.totalPesewas === 41100 && first.lines?.[0]?.startTime === '10:00' && !!first.holdExpiresAt && !!first.token, 'a won booking awaits payment, priced by the server, with its departure, deadline and token')
+  const mins = (Date.parse(first.holdExpiresAt) - Date.now()) / 60_000
+  check(mins > 13 && mins <= 15.1, `held for 15 minutes (got ${mins.toFixed(1)})`)
+  check(!JSON.stringify(first).includes('240000000') && !JSON.stringify(first).includes('Booking check guest'), 'the response carries no contact details')
+
+  const payers = (await db.query(`SELECT number, is_organiser, name, phone, email FROM booking_payer p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [first.code])).rows
+  check(payers.length === 1 && payers[0].number === 1 && payers[0].is_organiser && !payers[0].name && !payers[0].phone && !payers[0].email, 'one payer, the organiser, with no copied contact (#104)')
+  check(first.paidPesewas === 0 && Array.isArray(first.payments) && first.payments.length === 0, 'nothing paid yet, no payments (#104)')
+
+  console.log('== double submit (#42)')
+  const again = submit({ guests: 1 })
+  // Free a place first so the double submit can win one
+  await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [first.code])
+  await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1`, [first.code])
+  const [d1, d2] = await Promise.all([admin.call('POST', '/api/bookings', again, '10.8.0.1'), admin.call('POST', '/api/bookings', again, '10.8.0.2')])
+  const d3 = await admin.call('POST', '/api/bookings', again, '10.8.0.3')
+  check([d1.status, d2.status].sort().join() === '200,201' && d3.status === 200, `the same key twice at once: one 201, one 200; later 200 (got ${d1.status}, ${d2.status}, ${d3.status})`)
+  check(d1.json?.code && d1.json.code === d2.json?.code && d2.json.code === d3.json?.code, 'all three answer with the same booking')
+  codes.add(d1.json?.code)
+  const n = (await db.query(`SELECT count(*)::int AS n FROM booking WHERE idempotency_key = $1`, [again.idempotencyKey])).rows[0].n
+  check(n === 1, `one booking row for the key (got ${n})`)
+  r = await admin.call('POST', '/api/bookings', { ...again, guests: 2 }, '10.8.0.4')
+  check(r.status === 409 && /different details/.test(r.text), `the same key with a different trip is refused (got ${r.status})`)
+
+  console.log('== an expired hold stops counting at once')
+  check(d1.status === 201 || d2.status === 201, 'the expired hold\'s place went to the double submit before any sweep ran')
+  r = await admin.call('POST', '/api/bookings', submit(), '10.8.0.5')
+  check(r.status === 409, `the departure is full again (got ${r.status})`)
+
+  console.log('== the booking page needs its token')
+  r = await guest.call('GET', `/api/bookings/${first.code}?token=${encodeURIComponent(first.token)}`)
+  check(r.status === 200 && r.json?.code === first.code && r.json?.totalPesewas === 41100, `with the token: 200 (got ${r.status})`)
+  r = await guest.call('GET', `/api/bookings/${first.code}?token=${encodeURIComponent(won[1].json.token)}`)
+  check(r.status === 404, `another booking's token: 404 (got ${r.status})`)
+  r = await guest.call('GET', `/api/bookings/${first.code}`)
+  check(r.status === 404, `no token: 404 (got ${r.status})`)
+
+  console.log('== a two-night stay on a one-room flat: two at once, one wins')
+  const stay = () => ({ theme: 'stay-by-the-volta', date: inDays(45), guests: 2, nights: 2, stops: ['senchi-f2'], idempotencyKey: randomUUID(), contact, acceptTerms: true })
+  const [s1, s2] = await Promise.all([admin.call('POST', '/api/bookings', stay(), '10.7.0.1'), admin.call('POST', '/api/bookings', stay(), '10.7.0.2')])
+  for (const x of [s1, s2]) if (x.json?.code) codes.add(x.json.code)
+  check([s1.status, s2.status].sort().join() === '201,409', `one 201 and one 409 (got ${s1.status}, ${s2.status})`)
+  const stayCode = (s1.status === 201 ? s1 : s2).json?.code
+  const nights = (await db.query(`SELECT count(*)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = $1`, [stayCode])).rows[0].n
+  check(nights === 2, `the winner holds both nights (got ${nights})`)
+
+  console.log('== quote-only occasion: a request, nothing held')
+  r = await admin.call('POST', '/api/bookings', { theme: 'team-day-out', date: inDays(40), guests: 25, idempotencyKey: randomUUID(), contact, acceptTerms: true }, '10.6.0.1')
+  if (r.json?.code) codes.add(r.json.code)
+  const held = r.json?.code ? (await db.query(`SELECT count(*)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = $1`, [r.json.code])).rows[0].n : -1
+  check(r.status === 201 && r.json?.status === 'requested' && r.json?.holdExpiresAt === null && held === 0, `requested, no deadline, no holds (got ${r.status} ${r.json?.status}, ${held} holds)`)
+
+  console.log('== bad input')
+  r = await admin.call('POST', '/api/bookings', { ...submit(), acceptTerms: false }, '10.5.0.1')
+  check(r.status === 400 && /terms/.test(r.text), `terms not accepted: 400 (got ${r.status})`)
+  r = await admin.call('POST', '/api/bookings', { ...submit(), contact: { name: 'X', phone: '12' } }, '10.5.0.2')
+  check(r.status === 400 && /phone/.test(r.text), `a bad phone number: 400 (got ${r.status})`)
+  r = await admin.call('POST', '/api/bookings', { ...submit(), totalPesewas: 1, guestPricePesewas: 1 }, '10.5.0.3')
+  check(r.status === 409 && !r.json?.data?.lines, `amounts in the request are ignored: still full at the server's price (got ${r.status})`)
+
+  console.log('== the sweep expires unpaid bookings (up to 75 s)')
+  let expired = false
+  for (let i = 0; i < 25 && !expired; i++) {
+    expired = (await db.query(`SELECT status FROM booking WHERE code = $1`, [first.code])).rows[0]?.status === 'expired'
+    if (!expired) await sleep(3000)
+  }
+  check(expired, 'the booking whose hold ran out is expired')
+  const swept = (await db.query(`SELECT status FROM hold WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [first.code])).rows
+  check(swept.length === 1 && swept[0].status === 'expired', 'its hold is marked expired')
+  const heldNow = (await db.query(`SELECT held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows[0].held
+  const holdsNow = (await db.query(`SELECT h.status, count(*)::int AS n, sum(quantity)::int AS q FROM hold h JOIN slot s ON s.id = h.slot_id WHERE s.product_id = $1 AND s.on_date = $2 GROUP BY 1`, [productId, DATE])).rows
+  check(heldNow === 10, `the slot's held count went back down to the live holds (got ${heldNow}; holds ${JSON.stringify(holdsNow)})`)
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  if (codes.size) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [[...codes].filter(Boolean)])
+  await db.query(`DELETE FROM booking WHERE contact_name = 'Booking check guest'`)
+  if (productId) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  await db.query(`UPDATE slot SET held = 0 WHERE held > 0 AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.slot_id = slot.id AND h.status = 'active')`)
+  await db.end()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} booking check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll booking checks passed')

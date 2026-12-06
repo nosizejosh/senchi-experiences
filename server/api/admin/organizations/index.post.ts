@@ -13,7 +13,8 @@ import { logAuditEvent } from '../../../utils/auditLogger'
  */
 const bodySchema = z.object({
   name: z.string().trim().min(2).max(100),
-  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Lowercase letters, numbers and dashes'),
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Lowercase letters, numbers and dashes')
+    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking'].includes(s), 'That address is reserved'),
   kind: z.enum(['host', 'partner']),
   ownerEmail: z.email().optional()
 })
@@ -25,7 +26,7 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
 
   const [taken] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, body.slug)).limit(1)
-  if (taken) throw createError({ statusCode: 409, statusMessage: 'Slug taken', message: `The address /${body.slug} is already used` })
+  if (taken) throw createError({ statusCode: 409, statusMessage: 'Slug taken', message: `The address /admin/${body.slug} is already used` })
 
   const auth = createBetterAuth()
   const headers = getRequestHeaders(event) as Record<string, string>

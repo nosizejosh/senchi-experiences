@@ -181,3 +181,23 @@ describe('createRefund', () => {
     await expect(createRefund(1, SECRET)).rejects.toThrow('Refund not allowed')
   })
 })
+
+describe('paystackBase (#37)', () => {
+  it('talks to Paystack unless a test key and a local stand-in are both set', async () => {
+    const { paystackBase } = await import('../../../layers/payments/server/utils/paystack')
+    const before = process.env.NUXT_PAYSTACK_API_BASE
+    try {
+      delete process.env.NUXT_PAYSTACK_API_BASE
+      expect(paystackBase('sk_test_x')).toBe('https://api.paystack.co')
+      process.env.NUXT_PAYSTACK_API_BASE = 'http://localhost:4010'
+      expect(paystackBase('sk_test_x')).toBe('http://localhost:4010')
+      expect(paystackBase('sk_live_x')).toBe('https://api.paystack.co')
+      process.env.NUXT_PAYSTACK_API_BASE = 'http://evil.example.com:80'
+      expect(paystackBase('sk_test_x')).toBe('https://api.paystack.co')
+    }
+    finally {
+      if (before === undefined) delete process.env.NUXT_PAYSTACK_API_BASE
+      else process.env.NUXT_PAYSTACK_API_BASE = before
+    }
+  })
+})

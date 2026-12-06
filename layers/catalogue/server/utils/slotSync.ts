@@ -1,0 +1,66 @@
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { usePgBoss } from '~~/server/plugins/pgboss'
+import { addDaysIso } from '../../shared/utils/quote'
+import { SLOT_DAYS, slotChanges, slotsFor } from '../../shared/utils/slots'
+
+/**
+ * Makes each product's slots match its schedule for the next 120 days (#34):
+ * nightly for every product with rules, and for one product within a minute
+ * of a rule or closed date changing in the back office. One transaction per
+ * product. Returns counts only.
+ */
+export async function syncSlots(productIds?: string[]) {
+  const db = getAdminDB()
+  const today = new Date().toISOString().slice(0, 10)
+  const until = addDaysIso(today, SLOT_DAYS)
+  const products = await db.select({ id: product.id, organizationId: product.organizationId }).from(product)
+    .where(productIds?.length ? inArray(product.id, productIds) : undefined)
+  const count = { products: 0, inserted: 0, updated: 0, removed: 0, closed: 0 }
+  for (const p of products) {
+    await db.transaction(async (tx) => {
+      const rules = await tx.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id))
+      const exceptions = await tx.select().from(scheduleException).where(and(eq(scheduleException.productId, p.id), gte(scheduleException.onDate, today), lt(scheduleException.onDate, until)))
+      const have = await tx.select().from(slot).where(and(eq(slot.productId, p.id), gte(slot.onDate, today), lt(slot.onDate, until)))
+      const plan = slotsFor(rules, exceptions, today)
+      const c = slotChanges(plan, have)
+      if (c.insert.length) {
+        await tx.insert(slot).values(c.insert.map(s => ({ organizationId: p.organizationId, productId: p.id, ...s })))
+          .onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
+      }
+      for (const u of c.update) await tx.update(slot).set({ capacity: u.capacity, closed: u.closed }).where(eq(slot.id, u.id))
+      // A slot any hold names (even an expired one) is closed, not deleted: holds keep their history (#35)
+      const deleted = c.remove.length
+        ? await tx.delete(slot).where(and(inArray(slot.id, c.remove), sql`not exists (select 1 from hold h where h.slot_id = ${slot.id})`)).returning({ id: slot.id })
+        : []
+      const kept = c.remove.filter(id => !deleted.some(d => d.id === id))
+      c.remove = deleted.map(d => d.id)
+      c.close.push(...kept)
+      if (c.close.length) await tx.update(slot).set({ closed: true }).where(inArray(slot.id, c.close))
+      count.products += 1
+      count.inserted += c.insert.length
+      count.updated += c.update.length
+      count.removed += c.remove.length
+      count.closed += c.close.length
+    })
+  }
+  return count
+}
+
+export const SLOT_QUEUE = 'slots.sync'
+
+/**
+ * Ask for one product's slots to be remade after its schedule changed. Never
+ * fails the request: without the job worker (no database URL) it does it at
+ * once, and if that fails the nightly run catches up.
+ */
+export async function queueSlotSync(productId: string) {
+  try {
+    const boss = await usePgBoss()
+    await boss.send(SLOT_QUEUE, { productIds: [productId] })
+  }
+  catch {
+    await syncSlots([productId]).catch(() => {})
+  }
+}

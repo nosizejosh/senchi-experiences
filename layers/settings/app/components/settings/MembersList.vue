@@ -10,7 +10,7 @@ interface OrgMember {
   avatar: { src?: string; alt?: string }
 }
 
-const props = defineProps<{
+defineProps<{
   members: OrgMember[]
   canManage: boolean
 }>()

@@ -5,7 +5,9 @@ defineProps<{
   collapsed?: boolean
 }>()
 
-const { t, locale, setLocale, locales } = useI18n()
+const { t } = useI18n()
+// The site's language lives outside vue-i18n so guest pages can read it too (D58)
+const locale = useSiteLocale()
 const colorMode = useColorMode()
 const appConfig = useAppConfig()
 const route = useRoute()
@@ -18,7 +20,7 @@ async function handleLogout() {
   await auth.signOut({ redirectTo: localePath('/signin') })
 }
 
-const availableLocales = computed(() => locales.value.filter(l => typeof l === 'object'))
+const availableLocales = computed(() => SITE_LOCALES)
 
 const colors = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose']
 const neutrals = ['slate', 'gray', 'zinc', 'neutral', 'stone']
@@ -53,11 +55,11 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
 }], [{
   label: t('user.profile'),
   icon: 'i-lucide-user',
-  to: `/${tenantSlug.value}/profile`
+  to: `/admin/${tenantSlug.value}/profile`
 }, {
   label: t('user.settings'),
   icon: 'i-lucide-settings',
-  to: `/${tenantSlug.value}/settings`
+  to: `/admin/${tenantSlug.value}/settings`
 }], [{
   label: t('user.theme'),
   icon: 'i-lucide-palette',
@@ -129,7 +131,8 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
       e.preventDefault()
     }
   }]
-}, {
+}, ...(availableLocales.value.length > 1 ? [{
+  // Shown again when there's more than one language (#130; English only in Phase 0, D53)
   label: t('user.language'),
   icon: 'i-lucide-languages',
   children: availableLocales.value.map(loc => ({
@@ -138,10 +141,10 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
     checked: locale.value === loc.code,
     onSelect(e: Event) {
       e.preventDefault()
-      setLocale(loc.code)
+      locale.value = loc.code
     }
   }))
-}], [{
+}] : [])], [{
   label: t('user.documentation'),
   icon: 'i-lucide-book-open',
   to: 'https://ui.nuxt.com/docs/getting-started/installation/nuxt',

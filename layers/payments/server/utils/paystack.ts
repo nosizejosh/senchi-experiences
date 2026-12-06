@@ -45,6 +45,16 @@ export interface CreateRefundResult {
   status: string
 }
 
+/**
+ * Paystack's API, or a stand-in for the smoke test (#37): only with a test
+ * key (`sk_test_…`) and only on this machine, so a live key always talks to
+ * Paystack. Set with NUXT_PAYSTACK_API_BASE=http://localhost:4010.
+ */
+export function paystackBase(secretKey: string): string {
+  const o = process.env.NUXT_PAYSTACK_API_BASE
+  return o && secretKey.startsWith('sk_test_') && /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(o) ? o : 'https://api.paystack.co'
+}
+
 /** Initialise a Paystack hosted checkout session. */
 export async function initializeCheckout(
   params: InitializeCheckoutParams,
@@ -69,7 +79,7 @@ export async function initializeCheckout(
     status: boolean
     message: string
     data: { authorization_url: string; access_code: string; reference: string }
-  }>('https://api.paystack.co/transaction/initialize', {
+  }>(`${paystackBase(secretKey)}/transaction/initialize`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
     body
@@ -102,7 +112,7 @@ export async function verifyTransaction(
       channel: string
       metadata: Record<string, unknown>
     }
-  }>(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+  }>(`${paystackBase(secretKey)}/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${secretKey}` }
   })
 
@@ -146,7 +156,7 @@ export async function createRefund(
       currency: string
       status: string
     }
-  }>('https://api.paystack.co/refund', {
+  }>(`${paystackBase(secretKey)}/refund`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
     body
@@ -165,4 +175,38 @@ export async function createRefund(
     currency: data.data.currency,
     status: data.data.status
   }
+}
+
+export interface ListedTransaction {
+  id: number
+  reference: string
+  amount: number
+  currency: string
+  /** success | failed | abandoned | reversed | ongoing | pending … */
+  status: string
+  paidAt: string | null
+}
+
+/**
+ * Every Paystack transaction created between `from` and `to` (ISO times),
+ * page by page (#312). References, amounts and statuses only; the customer
+ * Paystack returns is dropped here. Stops at 50 pages of 100.
+ */
+export async function listTransactions(from: string, to: string, secretKey: string): Promise<ListedTransaction[]> {
+  const out: ListedTransaction[] = []
+  for (let page = 1; page <= 50; page++) {
+    const res = await $fetch<{
+      status: boolean
+      message: string
+      data: Array<{ id: number, reference: string, amount: number, currency: string, status: string, paid_at: string | null }>
+      meta?: { pageCount?: number }
+    }>(`${paystackBase(secretKey)}/transaction`, {
+      headers: { Authorization: `Bearer ${secretKey}` },
+      query: { from, to, perPage: 100, page }
+    })
+    if (!res.status) throw new Error(res.message ?? 'Paystack list failed')
+    for (const t of res.data) out.push({ id: t.id, reference: t.reference, amount: t.amount, currency: t.currency, status: t.status, paidAt: t.paid_at })
+    if (!res.data.length || page >= (res.meta?.pageCount ?? 1)) break
+  }
+  return out
 }

@@ -35,7 +35,7 @@ if (import.meta.client && socialError) {
 
 const redirectTo = computed(() => {
   const redirect = route.query.redirect as string
-  return localePath(redirect || '/')
+  return localePath(redirect || '/admin')
 })
 
 const schema = z.object({
@@ -85,7 +85,7 @@ async function onSubmit(event: any) {
     return
   loading.value = true
   loadingAction.value = 'submit'
-  const { error } = await auth.signIn.email({
+  const { data, error } = await auth.signIn.email({
     email: event.data.email,
     password: event.data.password,
     rememberMe: event.data.rememberMe
@@ -105,7 +105,14 @@ async function onSubmit(event: any) {
     return
   }
   
-  // Redirect to requested page (middleware will handle org redirect if going to '/')
+  // Two-step sign-in is on: the password was right, now the code (#48, D61)
+  if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+    await router.push({ path: localePath('/signin/two-factor'), query: route.query.redirect ? { redirect: route.query.redirect } : {} })
+    loading.value = false
+    return
+  }
+
+  // Redirect to requested page (middleware sends /admin on to the first organisation)
   await router.push(redirectTo.value)
   loading.value = false
 }

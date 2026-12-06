@@ -70,9 +70,9 @@ The repository starts as a copy of NuxtLayersStarter with fresh history, the Str
 
 The booking engine is the only code that decides prices, availability and booking state. Every channel (theme pages, guided form, admin, later the concierge and WhatsApp) calls the same server functions, and the server re-checks everything before money moves.
 
-**Pricing.** `quote(itinerary)` returns lines, total, deposit, balance due date, policy and fees, all in pesewas. Each product's guest price is net cost plus markup, or partner price plus 15%, rounded up to the nearest cedi. The browser's price is never trusted: on submit the server reprices, and if the total changed it shows the new total before payment.
+**Pricing.** `quote(itinerary)` returns lines, total, deposit, balance due date, policy and fees, all in pesewas. Each product's guest price is net cost plus markup, grossed up for Paystack's 1.95% and rounded up to the nearest cedi; a commission partner's own price is used as it is, rounded up (D35, `guestPricePesewas()`). The browser's price is never trusted: on submit the server reprices, and if the total changed it shows the new total before payment.
 
-**Availability and holds.** Slots are generated nightly 120 days ahead from schedule rules and exceptions. A slot's free space is capacity minus booked minus unexpired holds. Instant sales stop at the partner's daily allotment from Schedule A of the partner agreement; beyond it the same slot sells on request. A product's guest policy is refused at save time if it is more generous than its partner's cancellation terms. Placing a hold runs in one database transaction that locks the slot row (`SELECT … FOR UPDATE`), checks space, and inserts the hold with `expires_at`. An expired hold stops counting the moment it expires, so correctness never waits on a job; a sweep job only tidies up.
+**Availability and holds.** Slots are generated nightly 120 days ahead from schedule rules and exceptions. A stay is checked on every night it covers and needs at least its minimum nights for the arrival day (the product's, or the rule's for that weekday when larger, D47); the quote calls a shorter stay `too_short`. Which stay fits a trip is ranked by `suggestStays()` with points kept in the `stay_suggest.weights` platform setting (D46, D48). A slot's free space is capacity minus booked minus unexpired holds. Instant sales stop at the partner's daily allotment from Schedule A of the partner agreement; beyond it the same slot sells on request. A product's guest policy is refused at save time if it is more generous than its partner's cancellation terms. Placing a hold runs in one database transaction that locks the slot row (`SELECT … FOR UPDATE`), checks space, and inserts the hold with `expires_at`. An expired hold stops counting the moment it expires, so correctness never waits on a job; a sweep job only tidies up. Partner answers, deadlines and the allotment: D80. Built in #35 (D69, `docs/code/34-bookings.md`).
 
 **Idempotency.** The phone creates a UUID for each submission and resends the same one on retry. `bookings.idempotency_key` is unique, so a retry returns the existing booking. Paystack references are `<booking code>-<attempt>`; a payment is applied once per reference, and webhook deliveries are stored with a unique key of event name plus Paystack transaction ID, so repeats are ignored.
 
@@ -82,8 +82,8 @@ The booking engine is the only code that decides prices, availability and bookin
 
 | State | Meaning | Moves to |
 | --- | --- | --- |
-| requested | Quote path: the guest asked; nothing held | quoted, cancelled |
-| quoted | Josh sent a quote with a valid-until date | awaiting_payment, expired |
+| requested | Quote path: the guest asked; nothing held (D81) | quoted, cancelled |
+| quoted | Josh sent a quote with a valid-until date; paid straight from here (D81) | confirmed, expired |
 | awaiting_payment | Holds placed; Paystack opened | awaiting_partner, confirmed, expired |
 | awaiting_partner | Paid; at least one on-request line not yet accepted | confirmed, refunded |
 | confirmed | Every line accepted; deposit or full payment received | balance_due, paid, cancelled |
@@ -98,12 +98,12 @@ Every state change writes an audit row with who or what caused it.
 
 Guests pay through Paystack's hosted checkout in Ghana cedis, by mobile money or card, into 82Brands' Paystack account. The site only marks money as received when Paystack's signed server notice arrives and a server-side verify call agrees on amount, currency and reference.
 
-1. **Initialise.** The server creates the payment row, then calls Paystack's initialise endpoint with the amount in pesewas, the reference, the guest's email or a generated placeholder, `channels` set to mobile money and card, and the booking code in metadata. The guest goes to the returned checkout link.
+1. **Initialise.** (`POST /api/bookings/:code/pay`, #36, D72.) The server creates the payment row, then calls Paystack's initialise endpoint with the amount in pesewas, the reference, the guest's email or a generated placeholder, `channels` set to mobile money and card, and the booking code in metadata. The guest goes to the returned checkout link.
 2. **Return.** When the browser comes back, the page polls the booking's status from our server. It never marks a booking paid by itself. If the browser drops during a mobile-money prompt, the payment still completes and the guest gets a WhatsApp or SMS confirmation.
 3. **Webhook.** One endpoint handles `charge.success`, `refund.processed`, `refund.failed`, and the payout events `transfer.success`, `transfer.failed` and `transfer.reversed`. It verifies the new `Paystack-Signature` header (HMAC-SHA512 over the timestamp and the raw body, keyed with the `whsec_` signing secret, rejecting timestamps more than 300 seconds off) and falls back to the [deprecated `X-Paystack-Signature`](https://paystack.com/docs/v2/developer-tools/integration/webhooks) (keyed with the secret key) whenever no signing secret is configured, even if both headers arrive. Paystack only offers the signing secret once it appears in the dashboard; until then `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty. Once a signing secret is set, a failed new signature is rejected and never retried against the legacy one. It stores the event, answers 200 quickly, and hands processing to a job. Paystack retries for up to 72 hours, so repeats are expected and ignored.
 4. **Verify.** The job calls Paystack's verify endpoint, checks amount, currency and reference against the payment row, then moves the booking on.
-5. **Refunds.** Admin cancellations, partner declines and late-payment clashes call Paystack's refund endpoint for the amount the policy snapshot allows. The booking shows refunded only after `refund.processed`.
-6. **Reconciliation.** A nightly job lists the day's Paystack transactions and flags any that don't match a payment row.
+5. **Refunds.** Admin cancellations, partner declines and late-payment clashes call Paystack's refund endpoint for the amount the policy snapshot allows. The booking shows refunded only after `refund.processed`. Cancelling for a guest, line by line with each line's own terms, per payment: D84.
+6. **Reconciliation.** A nightly job lists the day's Paystack transactions and flags any that don't match a payment row; one whose notice never came is applied (D82).
 
 **Fees.** Paystack charges [1.95% on Ghana transactions](https://paystack.com/gh/pricing) and settles the next working day; it is built into guest prices. Transfers to mobile money cost GH₵1 each.
 
@@ -130,7 +130,7 @@ Booking messages go out on WhatsApp as approved utility templates, with an email
 | review_request | Day after the trip | Guest |
 | theme_open | An interest-list theme opens | Guest who opted in |
 | access_code | "Find my booking" one-time code | Guest |
-| needs_attention | Overdue partner answer, payment mismatch, late payment clash | Josh |
+| needs_attention | Overdue partner answer, payment mismatch, late payment clash (emailed and listed in System → Payments until this template exists, D83) | Josh |
 
 **Cost.** Meta now charges per delivered message. From 1 October 2026 it also charges for utility and service messages sent inside the 24-hour customer-service window, which were free before; conversations that start from a click-to-WhatsApp ad keep their [72-hour free window](https://sleekflow.io/en-us/blog/whatsapp-business-price). Ghana's per-message rates must be checked on [Meta's rate card](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before go-live; at the plan's volumes this stays a few dollars a month.
 
@@ -150,9 +150,10 @@ The guest side is a server-rendered Nuxt site that installs as a PWA. Themes cha
 | --- | --- | --- |
 | `/` and `/[theme]` | Server-rendered, cached at the edge for 10 minutes | The pages Google and AI assistants read |
 | `/experiences/[product]`, `/partners/[partner]` | Server-rendered, cached | One clean page per thing; schema.org offers |
-| `/plan/[theme]` | Client app shell, works offline | Guided form and itinerary |
+| `/plan/[theme]` | Client app shell, works offline | The day against the sky, shaped by the guest (D40) |
+| `/plan/[theme]/ideas` | Server-rendered first card, decisions on the phone | Keep or skip: build your own from a deck of ideas (#111) |
 | `/checkout`, `/booking/[code]` | Server-rendered, never cached | Status comes from the server |
-| `/admin/**` | Client app behind login | Not indexed |
+| `/admin/<org>/**` | Client app behind login (D30); old `/<org>/…` addresses redirect here | Not indexed |
 
 **Offline and weak signal.** The Vite PWA module precaches the app shell, theme CSS and fonts. The catalogue (themes, products, next 60 days of slot summaries) is one compressed JSON file cached with stale-while-revalidate and refreshed daily. The itinerary and guided-form answers are saved to IndexedDB on every change. Submissions queue while offline and send when the signal returns, carrying their idempotency key. Chat is not in Phase 0, so nothing on the guest side needs a live connection except checkout.
 
@@ -171,7 +172,7 @@ Only admins have accounts. Guests reach their booking through signed links and o
 | Level | Where it lives | Values | Checked by | Opens |
 | --- | --- | --- | --- | --- |
 | Platform | `user.role` (Better-Auth admin plugin) | `sys-admin` or `user` | `isSystemAdmin()`, `requireSysAdmin()` | System pages, `/api/admin/*`, payment test console, creating organisations |
-| Tenant | `member.role` per organisation (organization plugin) | `owner`, `admin`, `member` (the PRD's "helper" is `member`) | `requirePermission()`, `permissions.ts`, RLS helpers `rls.is_org_member/admin/owner` | That organisation's dashboard at `/<slug>` and its rows |
+| Tenant | `member.role` per organisation (organization plugin) | `owner`, `admin`, `member` (the PRD's "helper" is `member`) | `requirePermission()`, `permissions.ts`, RLS helpers `rls.is_org_member/admin/owner` | That organisation's dashboard at `/admin/<slug>` and its rows |
 
 Organisations carry kind flags: `is_platform` (82Brands; created by the bootstrap), `is_host` and `is_partner`; `partnership` links a host to each partner it buys from. Every tenant-owned table gets `organization_id` with RLS policies on membership. The server's admin connection is used only for platform and webhook work. The route middleware refuses a tenant slug the user isn't a member of; platform staff reach a tenant's view by impersonation, which is logged. Sign-up needs a pending invitation unless `NUXT_TENANT_SIGNUP_ENABLED=true`, and only sys-admins create organisations; the rule sits in Better-Auth's user-create hook, so it covers every sign-in method.
 
@@ -205,7 +206,7 @@ Running costs come to about GH₵440 to 630 a month from go-live and under GH₵
 | Staging | Always-on copy of main for Josh's walk-throughs | Paystack test keys |
 | Production | Railway service in the EU, Supabase London | Paystack live keys from slice 5 |
 
-The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on. Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
+The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on (`/api/health`, which also names the running `version` and `commit` so testers can record the build they tested, #278). Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
 
 ### Railway deploy checklist
 
@@ -220,6 +221,7 @@ The production service runs the Nuxt server and the pg-boss worker in one proces
 | Node version | 22 |
 | Health check path | `/api/health` |
 | Health check timeout | 30 s |
+| Source → Wait for CI | On (D29): deploy only after the checks, including the database migration, pass |
 
 Expected health response: `{"ok":true,"ts":"…","db":true,"worker":true}`
 
@@ -296,6 +298,26 @@ NUXT_APP_STORAGE=local
 | Resend, Sentry, PostHog | 0 | 0 | Free tiers at Phase 0 volume |
 | **Total from go-live** | **about 35 to 50** | **about 440 to 630** | Plus Paystack's 1.95% per payment, built into prices |
 
+## Test Lab: paid remote testers (D64)
+
+Built in #279 to #282. Test Lab is platform work, not tenant work: its tables have no `organization_id`, RLS is on with no policy (like `two_factor`), and only server routes read them.
+
+| Table | Holds |
+| --- | --- |
+| `tester` | User, status (invited, active, paused, ended), devices they own, MoMo name, number and network, agreement date |
+| `test_plan` | Name, Claude Doc link |
+| `test_case` | Plan, section (A, B, …), number (A1, …), title, standard minutes, access needed (guest, back office, sys-admin) |
+| `test_round` | Name, build or pull request, kind (full, regression, spot), dates |
+| `test_assignment` | Round, tester, plan, one section, one cell of the device and network matrix |
+| `test_report` | Assignment, case, tester, device, model, OS, browser, network, speed, town, build, result, notes, steps, minutes, evidence ids or link, review (pending, accepted or rejected, reason, verified minutes, reviewer), GitHub issue number and whether it opened it |
+| `test_evidence` | A screenshot: tester, report, type, bytes (D65) |
+
+- **Access:** `requireTester()` (an active `tester` row and two-step sign-in on) for `/api/lab/*` and `/lab`; `requireSysAdmin()` for `/api/admin/lab/*` and System → Test Lab. A tester reads only their own reports, assignments and pay. Signed-in testers with no organisation land on `/lab`.
+- **Evidence (D65):** screenshots shrunk on the phone (1,280 px, 700 KB at most) in `test_evidence` in Postgres, served by `GET /api/lab/evidence/:id` to the tester who sent them and sys-admins only, deleted 60 days after review; recording links must be https.
+- **GitHub:** accepting a failure calls GitHub's REST API with `NUXT_GITHUB_ISSUES_TOKEN` (fine-grained, this repository only, Issues read and write) and `NUXT_GITHUB_REPO`; labels `bug` and `tester-report`. The token never reaches the browser. Without the token, reports are accepted with no issue or linked to an open one by number.
+- **Pay:** rates, caps and the bonus are configuration in System → Test Lab, stored in pesewas; the payout list is computed from accepted reports, never typed.
+- **Build stamp:** `GET /api/health` returns `version` and `commit` (#278), which the report form reads.
+
 ## Testing and the docs guard
 
 Every pull request must pass the checks below before Josh can merge it. The money paths get the heaviest tests because a bug there costs real cedis.
@@ -307,10 +329,10 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Integration | Vitest with a Postgres service container | Holds under concurrent requests (50 parallel holds on a 10-seat slot never oversell), idempotent submit, webhook signature and duplicate delivery, late payment after hold expiry, refund flow |
 | End to end | Playwright on a mobile profile | One booking per mode (instant, on request, quote) against Paystack test mode; build an itinerary in airplane mode, then submit when back online |
 | Performance | Playwright on slow 3G plus a bundle-size check | First theme page usable within the 200 KB budget |
-| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
+| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/admin/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
-A pull-request template asks: "Decision logged in `docs/decisions.md`?" and "Which PRD or TRD section does this change?". `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.
+A pull-request template asks: "Decision logged in `docs/decisions.md`?", "Which PRD or TRD section does this change?" and which test plan sections are new or changed (for Test Lab rounds, D64). `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.
 
 ## Sources
 

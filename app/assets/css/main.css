@@ -1,26 +1,140 @@
-@import "tailwindcss" theme(static);
-@import "@nuxt/ui";
+/* Every page's stylesheet (#243). Guest pages load only this: Tailwind for
+   the guest layers, the design system and the theme skins, without Nuxt UI
+   (about 50 KB instead of 190 KB). Back-office pages add backoffice.css
+   (Nuxt UI and every layer) through BackofficeShell. */
+/* No theme(static) (#259): Tailwind writes only the theme variables guest
+   utilities use, not its whole palette (about 400 variables on :root, 13 KB
+   in every page). The back office keeps the full palette in backoffice.css. */
+@import "tailwindcss" source(none);
+/* Design system tokens as --ds-* variables, per mode (#139, D36; generated) */
+@import "./design-system.css";
+@import "./theme-tokens.css";
 
-/* Tailwind CSS v4 @source directive for layer scanning */
-@source "../../../layers/shell/";
-@source "../../../layers/dashboard/";
-@source "../../../layers/inbox/";
-@source "../../../layers/customers/";
-@source "../../../layers/settings/";
-@source "../../../layers/auth/";
+/* Guest pages and what they share with the back office (error page, home, privacy) */
+@source "../../../layers/themes/";
+@source "../../../layers/catalogue/";
+@source not "../../../layers/catalogue/app/pages/admin";
+@source "../../../app/";
 
-@theme static {
-  --font-sans: 'Public Sans', sans-serif;
+/* Theme skins (#25, docs/code/21-theme-skins.md): a theme's variables are set
+   on <html> (useThemeSkin) or a wrapper (ThemeScope); these rules apply its
+   colours and fonts. The utilities (bg-theme-surface…) are in theme-tokens.css. */
 
-  --color-green-50: #EFFDF5;
-  --color-green-100: #D9FBE8;
-  --color-green-200: #B3F5D1;
-  --color-green-300: #75EDAE;
-  --color-green-400: #00DC82;
-  --color-green-500: #00C16A;
-  --color-green-600: #00A155;
-  --color-green-700: #007F45;
-  --color-green-800: #016538;
-  --color-green-900: #0A5331;
-  --color-green-950: #052E16;
+/* Guest pages read in the phone's own font; headings keep the occasion's font
+   (#239, D54). No body-font download stands between a guest and the first
+   paint, and text reads the way the rest of their phone does. The back
+   office keeps Plus Jakarta Sans. */
+html[data-mode='guest'] {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
+
+html[data-theme]:not([data-theme='default']) body,
+.theme-scope {
+  background-color: var(--theme-bg);
+  color: var(--theme-ink);
+  font-family: var(--font-sans);
+}
+
+html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
+.theme-scope :where(h1, h2, h3, h4) {
+  font-family: var(--theme-font-heading);
+}
+
+/* Nuxt UI follows the design system in light mode: the brand's primary
+   everywhere (guest pages override it again per occasion through
+   useThemeSkin), and the back office and partner surfaces, text and
+   borders by mode. Dark mode keeps Nuxt UI's own palette until the design
+   system has a dark theme. */
+:root:not(.dark) {
+  --ui-primary: var(--ds-primary);
+}
+html[data-mode='backoffice']:not(.dark),
+html[data-mode='partner']:not(.dark) {
+  --ui-bg: var(--ds-surface);
+  --ui-bg-muted: var(--ds-surface-muted);
+  --ui-bg-elevated: var(--ds-surface-raised);
+  --ui-bg-accented: var(--ds-line);
+  --ui-text: var(--ds-ink);
+  --ui-text-highlighted: var(--ds-ink);
+  --ui-text-toned: var(--ds-ink);
+  --ui-text-muted: var(--ds-ink-muted);
+  --ui-text-dimmed: var(--ds-ink-muted);
+  --ui-border: var(--ds-line);
+  --ui-border-muted: var(--ds-line);
+  --ui-border-accented: var(--ds-line-strong);
+}
+
+/* Keyboard focus is always visible, in every mode (design system: Accessibility) */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* Readable text on guest screens (#190): the design system's smallest style is
+   label, 13 px. Tailwind's text-xs (12 px) becomes 13 px in guest mode; the
+   back office keeps 12 px for dense tables. */
+html[data-mode='guest'] {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+}
+
+/* Motion moods (#113, D95, docs/code/37-motion-and-media.md): the occasion's
+   mood sets --m-* on <html> (useThemeSkin). Pages without a theme move the
+   Easy way. Everything here is CSS; nothing waits on JavaScript.
+   - .m-arrive: rises into place; set --i on siblings to arrive one by one.
+   - .m-press: shrinks a little while pressed. */
+:root {
+  --m-dur: 600ms;
+  --m-ease: cubic-bezier(.22, 1, .36, 1);
+  --m-rise: 16px;
+  --m-tilt: 1.5deg;
+  --m-stagger: 120ms;
+  --m-press: .97;
+}
+.m-arrive {
+  animation: m-arrive var(--m-dur) var(--m-ease) both;
+  animation-delay: calc(var(--m-stagger) * var(--i, 0));
+}
+@keyframes m-arrive {
+  from { opacity: 0; transform: translateY(var(--m-rise)); }
+}
+.m-press { transition: transform 140ms ease-out; }
+.m-press:active { transform: scale(var(--m-press)); }
+
+/* Moving between guest pages (#113): the browser's own page transition,
+   timed by the mood. A postcard and its occasion page's hero share a
+   view-transition-name, so the card grows into the page. The back office
+   changes page at once. */
+html[data-mode='guest']::view-transition-group(*),
+html[data-mode='guest']::view-transition-old(*),
+html[data-mode='guest']::view-transition-new(*) {
+  animation-duration: var(--m-dur);
+  animation-timing-function: var(--m-ease);
+}
+html:not([data-mode='guest'])::view-transition-group(*),
+html:not([data-mode='guest'])::view-transition-old(*),
+html:not([data-mode='guest'])::view-transition-new(*) {
+  animation: none;
+}
+
+/* Less motion: the phone's setting, or the guest's own in Data and motion
+   (data-less-motion). Everything lands at once: animations jump to their end,
+   loops stop after one round, and pages change without moving. */
+@media (prefers-reduced-motion: reduce) {
+  .m-arrive { animation: none; }
+  .m-press:active { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+html[data-less-motion] *,
+html[data-less-motion] *::before,
+html[data-less-motion] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0s !important;
+}
+html[data-less-motion] .m-press:active { transform: none; }
+html[data-less-motion]::view-transition-group(*),
+html[data-less-motion]::view-transition-old(*),
+html[data-less-motion]::view-transition-new(*) { animation: none !important; }

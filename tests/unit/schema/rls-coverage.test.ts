@@ -1,0 +1,95 @@
+/**
+ * D24 guard: every table that carries organization_id has row-level
+ * security switched on in a migration, and every catalogue table (#22) has
+ * at least the policy it needs. Adding a tenant table without RLS fails here.
+ */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core'
+import { is } from 'drizzle-orm'
+import { PgTable as PgTableClass } from 'drizzle-orm/pg-core'
+import { describe, expect, it } from 'vitest'
+import * as schema from '../../../server/database/schema'
+
+const migrationsDir = join(__dirname, '../../../supabase/migrations')
+const sqlText = readdirSync(migrationsDir)
+  .filter(f => f.endsWith('.sql'))
+  .map(f => readFileSync(join(migrationsDir, f), 'utf8'))
+  .join('\n')
+
+const tables = Object.values(schema)
+  .filter((v): v is PgTable => is(v, PgTableClass))
+  .map(t => getTableConfig(t))
+
+const rlsOn = (name: string) =>
+  new RegExp(`ALTER TABLE "?${name}"? ENABLE ROW LEVEL SECURITY`, 'i').test(sqlText)
+const hasPolicy = (name: string) =>
+  new RegExp(`CREATE POLICY "[^"]+" ON "?${name}"?`, 'i').test(sqlText)
+
+describe('row-level security coverage (D24)', () => {
+  it('finds the schema tables', () => {
+    expect(tables.length).toBeGreaterThan(10)
+  })
+
+  const tenantTables = tables.filter(t => t.columns.some(c => c.name === 'organization_id'))
+
+  it.each(tenantTables.map(t => t.name))('%s (has organization_id) has RLS on', (name) => {
+    expect(rlsOn(name)).toBe(true)
+  })
+
+  const catalogue = {
+    // table: needs a read policy (false = locked to the server)
+    theme: true,
+    policy_preset: true,
+    interest_signup: false,
+    partner_profile: true,
+    product: true,
+    schedule_rule: true,
+    schedule_exception: true,
+    slot: true,
+    product_save_day: true,
+    platform_setting: false
+  }
+
+  it.each(Object.entries(catalogue))('catalogue table %s has RLS and the right policies', (name, readable) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(readable)
+  })
+
+  it('no catalogue policy lets a tenant write (the server writes after its own checks)', () => {
+    const policies = sqlText.match(/CREATE POLICY "[^"]+" ON "(theme|policy_preset|interest_signup|partner_profile|product|schedule_rule|schedule_exception|slot|platform_setting|product_save_day)"[^;]*/g) ?? []
+    expect(policies.length).toBeGreaterThan(0)
+    for (const p of policies) expect(p).toMatch(/FOR SELECT/)
+  })
+
+  it('two-step sign-in secrets have RLS on and no policy at all (#48)', () => {
+    expect(tables.some(t => t.name === 'two_factor')).toBe(true)
+    expect(rlsOn('two_factor')).toBe(true)
+    expect(hasPolicy('two_factor')).toBe(false)
+  })
+
+  it.each(['payment_event', 'payment_reconciliation', 'money_attention'])('%s has RLS on and no policy (server only, #37, #312, #313)', (name) => {
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['tester', 'test_plan', 'test_case'])('Test Lab table %s has RLS on and no policy (server only, D64)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['booking', 'booking_line', 'hold', 'booking_payer', 'payment', 'payment_refund'])('booking table %s has RLS on and only a read policy for members (#35, #104)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(true)
+    const policies = sqlText.match(new RegExp(`CREATE POLICY "[^"]+" ON "${name}"[^;]*`, 'g')) ?? []
+    for (const p of policies) expect(p).toMatch(/FOR SELECT TO authenticated/)
+    expect(sqlText).not.toMatch(new RegExp(`GRANT [^;]*ON "${name}" TO [^;]*anon`))
+  })
+
+  it('guest contact details are never readable by anon or tenants', () => {
+    expect(sqlText).not.toMatch(/GRANT [^;]*ON "interest_signup" TO (anon|authenticated)/)
+  })
+})

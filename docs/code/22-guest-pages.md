@@ -1,0 +1,121 @@
+# 22 Guest pages (#26)
+
+The public site: home, theme pages, product and partner pages, the interest sign-up and the privacy notice. Server-rendered, phone first, re-skinned per theme (`code/21`). Back office is under `/admin` (D30).
+
+## Routes
+
+| Address | File | Data | Notes |
+| --- | --- | --- | --- |
+| `/` | `app/pages/index.vue` | `GET /api/themes`, `GET /api/experiences` | v2 (#112, Direction C): "Escaping or celebrating?" as two answer cards that turn the page to the mood and show its occasions; a "Tell me" box with an optional mic that suggests occasions (`TellMe`, `layers/themes/app/components/TellMe.vue`, using `suggestOccasions` and `useSpeech`; the same component answers in place on occasion pages and the 404, #183; when something fits, `MakeItYours` ends its row in the first answer's mood, and when nothing fits it offers A celebration or A getaway, each opening `/plan?mood=`, plus Ask a person on WhatsApp, #111; a tie between an occasion that says why and one that says what goes to the why, #305); occasion tabs under "Or pick an occasion" (#152, #155), each row ending with `MakeItYours` (an empty day in the row's mood, #111): pressable tabs leading with Work and teams and Events (funeral weekend, homecoming; #182), with Escaping and Celebrating last because the answer cards already show them (ARIA tabs; arrow keys move, Enter picks). A tab and its answer card do the same thing: one `active` choice moves the tab to the front, shows it pressed in its group's colour, selects the card and turns the page for Escaping or Celebrating. Tabs glide (550 ms), the new row fades up (380 ms), the page colour eases over 700 ms, and all of it is instant with reduced motion. Only the active group's postcards show (`OccasionPostcard`: the occasion's accent in the platform font, #149), swiping sideways on phones and in a grid from tablets up. All panels are in the server HTML. The hero answer cards pick their tab too. Then "Near you" with published experiences and prices; a "Going with friends?" teaser (group trips, D31). Public for everyone, staff included |
+| (Near you) | `app/pages/index.vue` → `CardRail` | — | The home page's Near you row (#225) uses `CardRail` (`layers/themes/app/components/CardRail.vue`): four cards across from 1024 px, a swipe row with snap below that, never a browser scrollbar; round arrow buttons over the card edges on devices with a mouse when cards overflow, and dots for where you are |
+| `/?start=stays` | `app/pages/index.vue` → `StaysHome` → `StayCard` | `GET /api/stays` | The Stays door (#196): "When are you coming?" with tap answers, nights and who, then published stays priced by the quote engine as square photo cards, four to a row from 1024 px (#226). A card opens the stay's page. See "The two doors" below |
+| `/stays/:slug` | `pages/experiences/[slug].vue` (alias) → `StayBooking` | `GET /api/experiences/:slug`, `GET /api/stays` | A stay's own page (#227, D49): the product page with the booking box. Stays only (anything else is a 404); its canonical address is `/experiences/:slug` |
+| `/<theme>` | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Answer-first summary, sign-up or plan button, what's arranged, group size, payment and cancellation (from the policy preset), FAQs as `<details>` (work without JavaScript) and FAQPage JSON-LD. Unknown or hidden → 404 |
+| `/<theme>` (v2) | `layers/themes/app/pages/[theme].vue` | `GET /api/themes/:slug` | Direction C (#112): a postcard hero in the occasion's colours that settles in once in the occasion's motion mood, or grows out of the home page's postcard (no motion, tilt or confetti on quiet occasions: `isQuiet()`); with a hero photo it shows the photo drifting slowly, and See it move when there's a clip (#113, `code/37-motion-and-media.md`), the answer-first summary, the day as tickets with each stop's partner and guest price where its product is published, a per-person total only when every stop is priced per person (`perPersonTotal()`), group size, paying and cancelling ("If the date moves" first on quiet pages), questions, and a link back to "Tell me" |
+| `/experiences/<product>` | `layers/catalogue/app/pages/experiences/[slug].vue` | `GET /api/experiences/:slug` | Published products only. Guest price once the pricing engine sets it (slice 2); Product/Offer JSON-LD only with a price. "When it runs" from the schedule (`whenItRuns`), closed dates, and places only if the partner shows them (#179). The meeting point has a **Directions** link (`mapsLink()`, #96) |
+| `/partners/<partner>` | `layers/catalogue/app/pages/partners/[slug].vue` | `GET /api/partners/:slug` | Shown once the partner has a published product, so placeholders never appear |
+| `/privacy` | `app/pages/privacy.vue` | none | **Draft** until #107 |
+| `/terms` | `app/pages/terms.vue` | none | Booking terms, DRAFT until #107: the seller (config) as booking agent of licensed partners (D6, D7), prices, holds and paying, partner confirmation, late payments, cancelling (D75), weather, the booking link, safety, complaints. `noindex` |
+| `/admin` | `app/pages/admin/index.vue` | none | Sends members on to their first organisation; otherwise says they have no organisation yet |
+
+Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sign-in check runs, and the `guest` layout (`layers/themes/app/layouts/guest.vue`) draws the header and footer in the page's theme. Sign-in now lands on `/admin` (`redirectUserTo`), not `/`.
+
+## Before booking opens (D32)
+
+`NUXT_PUBLIC_BOOKING_OPEN` (default `false`) and `NUXT_PUBLIC_BOOKING_OPENS_TEXT` (default "February 2027"). While closed, **every** theme page shows the "tell me when" form instead of "Plan this day", so the site collects leads before launch. Set it to `true` in Railway once slice 3 (book and pay) is live; then bookable themes show "Plan this day" (`/plan/<theme>`, slice 2) and interest-list themes keep the form.
+
+## Interest sign-up
+
+`<InterestSignup>` posts to `POST /api/interest` (`layers/themes/server/api/interest/index.post.ts`):
+
+- **Needs** a theme that isn't hidden, a WhatsApp number or an email, and `consent: true` (the required tick). Offers are a separate, unticked box (PRD consent rules).
+- **Phones** are stored as `+233…`. `024 123 4567`, `0241234567`, `233…` and `+233…` are accepted, and other countries in international form (`normalisePhone`, shared with the form).
+- **Once per contact per theme:** a repeat gives the same answer and stores nothing new, so the response never reveals who is on a list.
+- **Limits:** 5 sign-ups per IP per 10 minutes (`server/utils/rateLimit.ts`, in memory, as auth is, D21), plus a hidden honeypot field.
+- **Never logged or echoed.** The table has no tenant policy (`code/20`), so only the server reads it.
+
+## Drafts and preview
+
+Products and partners stay hidden from guests until published (#28 publishes them). A sys-admin can add `?preview=1` to a product or partner address to see the page with a "Draft preview" banner and `noindex`. The APIs never return net rates, partnership terms, estimate notes, contacts, licences or payout details.
+
+## Search
+
+Titles and descriptions come from each theme's `seo` wording. `robots.txt` allows everything except `/admin`, `/checkout`, `/booking` and `/api/`. The sitemap is #27.
+
+## Checks
+
+- **Unit:** `tests/unit/guest/guest-helpers.test.ts` covers phone and email checks and cedi display.
+- **Smoke:**
+  - the home page, signed in and out;
+  - all 10 theme pages, each with its `data-theme`;
+  - an unknown theme returns 404;
+  - the privacy page and `robots.txt`;
+  - draft products and placeholder partners return 404 to guests, and the preview has no net rate;
+  - interest sign-up needs consent and is stored only once for the same number written two ways.
+- **By hand (this pull request):** all 10 theme pages at 390 px, with no sideways scrolling and no console errors; the sign-up button stays disabled until consent, and the thank-you shows after sending.
+
+## The error page (#181)
+
+`app/error.vue`, inside the guest layout. A 404 shows a paper boat with a "?" drifting on the Volta, "This page drifted downstream.", **Back to the start**, **See the occasions** (and **Back office** under `/admin`), and `TellMe` to ask in place. Any other error says "Something went wrong on my side." with **Try again**. Both are `noindex`. Motion stops with reduced motion.
+
+## The two doors (#196, D44)
+
+Guests start from **Experiences** (`/`) or **Stays** (`/?start=stays`). `StartDoors` (themes layer) draws them as two links, so each door has its own address, works without JavaScript and can be shared; the open door has `aria-current="page"`. On screens 768 px and wider they sit in the middle of the guest header on every page; on phones they sit under the header on the home page only, as the header has no room.
+
+- **Experiences** is the home page as before. Near you leaves stays out; when a stay is published, **Make it a night?** (`MakeItANight`) shows the first one with its stored guest price and a link to the Stays door.
+- **Stays** (`StaysHome`, catalogue layer): the tap answers come from `arrivalFor()` (`layers/catalogue/shared/utils/stayDates.ts`): this weekend is the next Saturday from tomorrow, next weekend the one after, midweek the next Tuesday from tomorrow; **Pick a date** takes tomorrow to 18 months ahead. Nights 1 to 14, who 1 to 10. It asks `GET /api/stays` after the page loads and 250 ms after a change.
+- `GET /api/stays/suggest?date=&nights=&guests=&occasion=&spend=&feel=` (public, same limit, #207): up to 12 options, best fit first, each `{ key, sleeps, why[], totalPesewas, picks: [{ slug, name, partnerName, photo, sleeps, rooms, guests, amountPesewas, unitLabel, availability }] }`. Options that are closed or full on any night are left out. Ranking: `suggestStays()` (`layers/catalogue/shared/utils/staySuggest.ts`; the scoring is in its header).
+- `GET /api/stays?date=&nights=&guests=` (public, rate-limited 60 a minute): published `stay_night` products, each quoted alone by `quoteDay()` for the nights and group (amount, unit label, note, and availability across every night: the worst night wins, so a weekends-only chalet isn't free Saturday to Monday; `tooSmall` and `sleepsUpTo` when all its rooms together can't sleep the group, #210; `minNights` when it's `too_short` for this arrival day, and `bestFor` when it suits fewer than it sleeps, #214, #215). The card says "At least 2 nights when you arrive on a Saturday" with **Make it 2 nights**, or "Best for one, tight for two"; and **fits**: published experiences, meals and day passes, each with the days of the stay it's open or on request (`days: [{ day, date, startTimes, availability }]`, 0 = arrival to `nights` = the day you leave, #201). No rates, markups or contacts.
+- A stay that's closed or full that night says so on its card, greyed. With no published stays the door says I'm still signing lodges up, with Ask a person.
+- A card (`StayCard`) swipes through the stay's photos (arrows on hover, dots on top) and shows the price for the nights on the photo; the title is the one link a screen reader hears. It opens `/stays/<slug>?date=&nights=&guests=` so the page's price matches the card.
+
+### A stay's page and the booking box (#227, #228, D49)
+
+`/stays/<slug>` is the product page (`/experiences/<slug>`) with `StayBooking` beside it (sticky from 1024 px) or under it on phones:
+
+- **Arriving, Nights, Who** start from the address (bad values fall back to this weekend, 1 night, 2) and write back to it, so a reload or a shared link shows the same price. The price comes from `GET /api/stays` for those values, 250 ms after a change.
+- It says why a stay can't be booked: too small ("Sleeps up to 2, so it can't take 3 of you"), too short (**Make it N nights**), or full or closed on one of the nights. "Best for one, tight for two" and "The lodge confirms these nights" show as on the door.
+- **Book this stay** opens `/plan/stay-by-the-volta?stay=<slug>&date=&nights=&guests=`: the stay alone. **Things to do while you're here** lists what's open on each day (from the same reply's `fits`); keeping one turns the button into **Book with N things to do** and adds `with=slug@day`. The planner reads the address once and clears it (`docs/code/27-planner.md`).
+- Drafts get no booking box (a sys-admin preview shows the page only).
+
+**Photos (#228).** `PhotoGallery` shows a product's photos: on a listing from 768 px one large and up to four small (layouts for 1 to 5 photos) with **Show all N photos**; on phones a swipe strip with a "1 / 5" count. In the planner's stop sheet (`variant="sheet"`) it's a short strip. Any photo opens `PhotoViewer`, a full-screen `<dialog>`: swipe or the arrow keys, Esc or Close returns focus to what opened it. `GET /api/stays` and `GET /api/experiences` now return `photos` (all of them) beside `photo` (the cover).
+
+The stay's page groups what's open by day ("Saturday", "Sunday, the day you leave"); keeping one on a day keeps it there (keeping it on another day moves it), and the booking button sends each as `slug@day` (#201).
+
+## Ask a person (#189)
+
+`AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
+
+## Who runs this (#194)
+
+Experience pages have a **Who runs this** box under what's included: the partner (linked) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
+
+- the month the host tried it in person (`product.tested_on`, a publishing check);
+- for products that need a licence and have it on file: valid until the partner's `licence_expires_on`, or "on file" with no date; past that date, a warning that I'm checking the renewal and will confirm before the guest pays;
+- insurance, only while the partner's `insurance_expires_on` is in the future.
+
+Nothing else is claimed: no file ids, contacts or rates leave the server. Life jackets and other kit show only when the product's Included list says so. The trust layer on tickets and partner checks (#136) builds on this in Phase 1.
+
+## Photos (#193)
+
+`ProductPhoto` (catalogue layer) draws a product photo, or its slot when there is none or the photo fails to load. Unsplash links are fetched at the width the screen needs (`photoSrc`, `photoSrcset`: 320 to 1280 px); other hosts are used as they are. Lazy, except the experience page's cover. Where it shows:
+
+- **Near you** cards on the home page: the cover, else the lake drawing;
+- **occasion pages**: a square on each ticket for published stops;
+- **the planner**: a square on each stop card (not add-ons), a banner at the top of a stop's sheet, and squares on swap and add options;
+- **experience pages**: the cover at the top, the rest in a row, and the credits under them.
+
+Public APIs carry the cover only (`photo` on `GET /api/experiences` and on each published stop of `GET /api/themes/:slug`); the experience page gets all of them. JSON-LD has no `image` while photos are stock, so search engines aren't told a stock photo is the experience; add it with real photos (#50). Images come from third-party hosts until then; the security pass (#51) sets which hosts the CSP allows.
+
+## Approximate pounds, dollars and euros (#195)
+
+`useApproxPrice()` (catalogue layer) returns `about(pesewas)`: "about £18" for browsers whose language region is the UK (pounds), the US or Canada (dollars) or the euro area (euros); null for Ghana and everywhere else (`currencyForLocale`, `approxForeign` in `layers/catalogue/shared/utils/fx.ts`). It asks `GET /api/fx` only after the page has mounted, so nothing blocks the first paint and Ghanaian visitors never fetch it. Rounding: to the unit under 100, to 5 under 1,000, then to 10, so it never reads as more exact than it is.
+
+`GET /api/fx` serves `loadFxRates()` (`server/utils/fx.ts`): the Exchange Rate API's open access endpoint (`open.er-api.com/v6/latest/GHS`, no key, updated daily), cached six hours and served stale while it refreshes; a failed fetch isn't cached and the route answers `{ rates: {} }`, so pages show cedis alone. The licence asks for "Rates By Exchange Rate API" with a link on pages that use the rates: it is in the guest footer on every page.
+
+Shown on Near you cards (after the price), the experience page's price box, and the planner's meter line ("That's about £37; you pay in cedis"). Cedis are always the price charged.
+
+## Scroll rows
+
+A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
+

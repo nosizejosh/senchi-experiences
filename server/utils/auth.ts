@@ -3,7 +3,7 @@ import type { User as BetterAuthUser } from 'better-auth/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
-import { admin, jwt, openAPI, organization } from 'better-auth/plugins'
+import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
 import { v7 as uuidv7 } from 'uuid'
@@ -11,6 +11,7 @@ import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
 import { getAdminDB } from './db-admin'
 import { cacheClient, resendInstance } from './drivers'
+import { sendStatus } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 import { isGoogleSignInConfigured, isSuperAdminEmail, isTenantSignupEnabled } from './tenantSignup'
 
@@ -56,12 +57,29 @@ export const createBetterAuth = () => betterAuth({
   session: {
     storeSessionInDatabase: true
   },
+  // Same for one-time values (the half-finished two-step sign-in, trusted
+  // devices, email and reset tokens): consuming one from secondaryStorage needs
+  // an atomic getAndDelete() our cache client doesn't have, so every code was
+  // refused as "Invalid two factor cookie" (#48, D61). Postgres also keeps
+  // trusted devices across redeploys.
+  verification: {
+    storeInDatabase: true
+  },
   // Better-Auth 1.7 counts rate limits in secondaryStorage when one is set,
   // and that requires an atomic increment() our cache client doesn't have:
   // every /api/auth call failed with 500 (D21). One Railway instance, so
   // in-memory counters are correct.
   rateLimit: {
-    storage: 'memory'
+    storage: 'memory',
+    // The session check and the organisation list run on every back-office
+    // page, from everyone behind one office address. Better-Auth's memory
+    // counter only resets after 10 quiet seconds, so any cap is reached by
+    // steady use: these two reads aren't limited at all (#126, D94). Sign-in,
+    // sign-up and password routes keep their limits.
+    customRules: {
+      '/get-session': false,
+      '/organization/list': false
+    }
   },
   emailAndPassword: {
     enabled: true,
@@ -79,7 +97,7 @@ export const createBetterAuth = () => betterAuth({
         action: 'reset_password',
         targetType: 'email',
         targetId: user.email,
-        status: response.error ? 'failure' : 'success',
+        status: sendStatus(response),
         details: response.error?.message
       })
       if (response.error) {
@@ -109,7 +127,7 @@ export const createBetterAuth = () => betterAuth({
         action: 'verification',
         targetType: 'email',
         targetId: user.email,
-        status: response.error ? 'failure' : 'success',
+        status: sendStatus(response),
         details: response.error?.message
       })
       if (response.error) {
@@ -321,12 +339,24 @@ export const createBetterAuth = () => betterAuth({
       roles: { 'sys-admin': adminAc, 'user': userAc },
       adminRoles: ['sys-admin']
     }),
+    // Authenticator-app codes after the password (#48, D61). Secrets and
+    // backup codes are stored encrypted in two_factor. Applies to email and
+    // password sign-in; money routes refuse sys-admins who haven't turned it on.
+    twoFactor({
+      issuer: runtimeConfig.public.appName as string | undefined,
+      // Ten single-use backup codes, shown once when it's turned on
+      backupCodeOptions: { amount: 10 }
+    }),
     organization({
       ac,
       roles,
       // Tenants are created by 82Brands unless self sign-up is switched on (D24)
       allowUserToCreateOrganization: async user => (user as any).role === 'sys-admin' || isTenantSignupEnabled(),
       creatorRole: 'owner',
+      // Deleting an organisation cascades to its catalogue and partners: a one-way
+      // door (D88). Only POST /api/org/delete remains, and it refuses hosts,
+      // partners and 82Brands
+      disableOrganizationDeletion: true,
       // Record how organisations created through Better-Auth joined (D25).
       // POST /api/admin/organizations then sets the kind 82Brands chose.
       organizationHooks: {

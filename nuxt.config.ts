@@ -1,6 +1,8 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { generateRuntimeConfig } from './server/utils/runtimeConfig'
 import { resolve } from 'path'
+import { pwaOff, pwaOptions } from './pwa-options'
+import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -10,6 +12,9 @@ export default defineNuxtConfig({
     client: true,
   },
   extends: [
+    './layers/themes',
+    './layers/catalogue',
+    './layers/booking',
     './layers/payments',
     './layers/dashboard',
     './layers/inbox',
@@ -17,6 +22,8 @@ export default defineNuxtConfig({
     './layers/settings',
     './layers/system-maintenance',
     './layers/files',
+    './layers/testlab',
+    './layers/manual',
     './layers/auth'
   ],
 
@@ -24,34 +31,105 @@ export default defineNuxtConfig({
 
   modules: [
     '@nuxt/ui',
-    '@nuxtjs/i18n',
-    '@vueuse/nuxt'
+    '@vueuse/nuxt',
+    '@vite-pwa/nuxt'
   ],
+
+  // Links fetch their page's code when hovered, focused or touched, not as soon as they scroll into view (#239)
+  experimental: {
+    defaults: { nuxtLink: { prefetchOn: { interaction: true, visibility: false } } },
+    // Adds the small client plugin behind app.viewTransition (#113)
+    viewTransition: true
+  },
+
+  hooks: {
+    // Nuxt UI's plugin that follows the i18n locale loads @vueuse and its locale code on every page;
+    // the site is English only (D53), Nuxt UI's own default, so it does nothing here (#243)
+    'app:resolve'(app) {
+      app.plugins = app.plugins.filter(p => !/ui-i18n\.mjs$/.test(typeof p === 'string' ? p : p.src))
+    }
+  },
+
+  // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
+  ui: {
+    experimental: { componentDetection: true }
+  },
+
+  // The installable guest app (#33, #96, D50): manifest, service worker and update prompt (docs/code/28-guest-app.md)
+  pwa: pwaOptions,
+  // The kill switch (NUXT_PWA_SELF_DESTROY=true): /sw.js removes itself from every phone that has it
+  serverHandlers: pwaOff ? [{ route: '/sw.js', handler: './server/sw-self-destroy.ts' }] : [],
+
+  app: {
+    // Moving between pages (#113, D95): off here, and turned on between guest pages only by
+    // app/middleware/shell-switch.global.ts; timed by the occasion's mood in main.css, and
+    // skipped by Nuxt when the phone asks for less motion
+    viewTransition: false,
+    head: {
+      link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' }
+      ],
+      meta: [
+        { name: 'theme-color', content: '#0b7a78' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
+        { name: 'apple-mobile-web-app-title', content: 'Senchi' }
+      ]
+    }
+  },
+
+  // Build files are stored brotli and gzip too, and sent compressed when the browser asks (#115): about a quarter of the bytes on a phone
+  nitro: {
+    compressPublicAssets: { gzip: true, brotli: true }
+  },
+
+  // The service worker and manifest are never cached on the way, so an update reaches phones on their next check
+  routeRules: {
+    '/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
+    '/manifest.webmanifest': { headers: { 'cache-control': 'no-cache' } }
+  },
 
   vite: {
     server: {
       allowedHosts: ['.loca.lt',
       '.ngrok-free.dev', 'localhost']
-    }
+    },
+    // Fewer, larger chunks on the first page (#115): Rollup folds pieces under 20 KB into the chunks that use them
+    build: {
+      rollupOptions: { output: { experimentalMinChunkSize: 20_000 } }
+    },
+    // Back-office text (D58): vue-i18n runs only inside BackofficeShell, never on guest pages.
+    // Messages in i18n/locales and <i18n> blocks are compiled at build time, so the
+    // browser never needs the message compiler (#239).
+    plugins: [
+      VueI18nPlugin({
+        include: [resolve(__dirname, 'i18n/locales/**')],
+        compositionOnly: true,
+        fullInstall: false,
+        runtimeOnly: true,
+        dropMessageCompiler: true,
+        allowDynamic: true
+      })
+    ]
+  },
+
+  // vue-i18n is bundled into the server build rather than loaded from node_modules:
+  // the runtime-only build the plugin points it to isn't traced into .output otherwise (D58)
+  build: {
+    transpile: ['vue-i18n', '@intlify/core-base', '@intlify/shared']
+  },
+
+  // useI18n() in back-office components comes straight from vue-i18n (D58)
+  imports: {
+    presets: [{ from: 'vue-i18n', imports: ['useI18n'] }]
   },
 
   alias: {
     '#layers': './layers'
   },
 
-  i18n: {
-    vueI18n: '~/i18n/i18n.config.ts',
-    locales: [
-      { code: 'en', language: 'en-US', name: 'English' },
-      { code: 'fr', language: 'fr-FR', name: 'Français' },
-      { code: 'es', language: 'es-ES', name: 'Español' }
-    ],
-    defaultLocale: 'en',
-    strategy: 'prefix_except_default',
-    bundle: {
-      onlyLocales: ['en', 'fr', 'es']
-    }
-  },
 
   runtimeConfig: generateRuntimeConfig(),
 

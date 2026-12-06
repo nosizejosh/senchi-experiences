@@ -1,3 +1,9 @@
+---
+title: Signing in, switching organisations, your password
+order: 1
+audience: [tester, host, partner]
+---
+
 # Signing in, switching organisations, your password
 
 ## Getting an account
@@ -18,7 +24,20 @@ Go to `/signin` and use your email and password, or **Continue with Google** if 
 - Google sign-in works for an existing account with the same email.
 - A Google address with no account and no invitation is refused with "There is no account for that Google address".
 
-After signing in you land on your first organisation.
+After signing in you land on your first organisation, at `/admin/<organisation>` (for example `/admin/senchi`). The back office lives under `/admin` (D30); the short addresses such as `/romantic-weekend` are the guest site. Old bookmarks without `/admin` still work: they redirect.
+
+## Two-step sign-in (an authenticator app)
+
+Turn it on in **Settings → Security → Two-step sign-in** (D61). You need an authenticator app on your phone: Google Authenticator, Microsoft Authenticator, 1Password or similar.
+
+1. **Turn on**, then type your password.
+2. In the app, add an account and scan the QR code (or type the key shown under it).
+3. Save the ten **backup codes** somewhere safe, away from your phone. Each one lets you in once if you lose the phone.
+4. Type the 6-digit code the app shows now, then **Turn on**.
+
+From then on, signing in asks for your password and then a code (`/signin/two-factor`). Tick **Don't ask again on this device for 30 days** on your own computer. Lost your phone? Choose **Use a backup code**. In Settings → Security you can also get **New backup codes** (the old ones stop working) or **Turn off** (needs your password).
+
+**Sys-admins must have it on** before System → Payments will take a payment, refund or pay a partner. Reading payments works without it. Owners should turn it on before real bookings.
 
 ## Switching organisations
 
@@ -26,7 +45,7 @@ Use the switcher at the top of the sidebar. The page, the menu and every action 
 
 ## Changing your password
 
-Settings → Profile (or Security) → **Password**:
+Settings → **Security** → **Password**:
 
 1. **Current password**: your browser may fill this in.
 2. **New password**: at least 8 characters, different from the current one.

@@ -1,0 +1,90 @@
+<script setup lang="ts">
+/**
+ * Guest site layout (#26): light header and footer that take the page's
+ * theme (useThemeSkin on <html>). Phone first. No back-office chrome.
+ * Ask a person on WhatsApp sits in the header on every page (#189), and on
+ * wide screens the two doors, Experiences and Stays, sit in its middle (#196).
+ */
+const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const year = new Date().getFullYear()
+// Every guest page is in the design system's guest mode (D36), the error page too
+useHead({ htmlAttrs: { 'data-mode': 'guest' } })
+
+// Data and motion (#113): the guest's choices for this phone, on <html> from the first paint
+const prefs = useGuestPrefs()
+useHead(() => {
+  const attrs: Record<string, string> = {}
+  if (prefs.light.value) attrs['data-light'] = ''
+  if (prefs.less.value) attrs['data-less-motion'] = ''
+  return { htmlAttrs: attrs }
+})
+onMounted(() => prefs.readPhone())
+const settingsOpen = ref(false)
+const settingsWanted = ref(false)
+function openSettings() {
+  settingsWanted.value = true
+  settingsOpen.value = true
+}
+
+// The save sheet loads the first time a heart asks for it, and the toast once the page is idle
+// (or sooner if a toast comes first), not straight after every page load (#259): each was a chunk
+// fetched and drawn as the page became interactive, inside Lighthouse's window. The toast's
+// polite live region must be in the page before its first message, so it doesn't wait for one.
+const sheet = useSaveSheet()
+const toast = useGuestToast()
+const sheetWanted = ref(false)
+const toastWanted = ref(false)
+watch(() => sheet.item.value, (it) => { if (it) sheetWanted.value = true }, { immediate: true })
+watch(() => toast.current.value, (t) => { if (t) toastWanted.value = true }, { immediate: true })
+onNuxtReady(() => { toastWanted.value = true })
+</script>
+
+<template>
+  <div class="min-h-dvh flex flex-col bg-theme-bg text-theme-ink">
+    <header class="sticky top-0 z-20 border-b border-theme-border bg-theme-bg/95 backdrop-blur">
+      <div class="mx-auto max-w-6xl px-4 h-14 md:h-[4.5rem] flex items-center justify-between gap-3 md:grid md:grid-cols-[1fr_auto_1fr]">
+        <NuxtLink to="/" class="font-heading whitespace-nowrap text-base font-semibold sm:text-lg">
+          {{ appName }}
+        </NuxtLink>
+        <!-- The two doors (#196): here on wide screens; phones get them under the header on the home page -->
+        <div class="hidden md:block">
+          <StartDoors compact />
+        </div>
+        <div class="flex items-center justify-end gap-2 sm:gap-4">
+          <NuxtLink to="/#occasions" class="hidden lg:inline text-sm text-theme-muted hover:text-theme-ink">
+            Occasions
+          </NuxtLink>
+          <SavedLink />
+          <AskWhatsApp />
+        </div>
+      </div>
+    </header>
+    <!-- Save to a list (#229): one sheet for every heart -->
+    <ClientOnly><LazySaveListSheet v-if="sheetWanted" /></ClientOnly>
+    <ClientOnly><LazyDataMotionSheet v-if="settingsWanted" v-model:open="settingsOpen" /></ClientOnly>
+    <!-- Saved, Undo and the like (#243): the guest pages' own toast, not Nuxt UI's -->
+    <ClientOnly><LazyGuestToaster v-if="toastWanted" /></ClientOnly>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="border-t border-theme-border mt-12">
+      <div class="mx-auto max-w-5xl px-4 py-8 text-sm text-theme-muted flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+        <p>
+          © {{ year }} 82Brands, Accra. Trips at Senchi and the Volta, run by licensed local partners.
+          <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
+        </p>
+        <nav class="flex flex-wrap gap-x-4 gap-y-2">
+          <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
+          <LazyInstallApp hydrate-on-idle />
+          <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
+          <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
+          <!-- Light on data, Less motion, Buzz (#113): the sheet loads when asked for -->
+          <button type="button" class="hover:text-theme-ink" aria-haspopup="dialog" @click="openSettings">Data and motion</button>
+          <NuxtLink to="/admin" class="hover:text-theme-ink" rel="nofollow">Staff sign in</NuxtLink>
+        </nav>
+      </div>
+    </footer>
+  </div>
+</template>
