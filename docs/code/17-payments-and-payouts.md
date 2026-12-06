@@ -15,13 +15,13 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 3. **The webhook arrives:** `POST /api/payments/webhooks/paystack`.
    - **Read first:** the raw body, before anything parses it.
    - **Signature:** the dual-signature check (`Paystack-Signature` with the `whsec_` secret, 300 s window; otherwise the legacy `X-Paystack-Signature` with the secret key).
-   - **Repeats:** `processWebhookIdempotent` on `${event}:${data.id}` ignores them.
-   - **Stored:** reference, amount, currency and status only, never customer data.
-   - **`charge.success`:** re-verified with Paystack before acting.
+   - **Stored, then a job (#37, D70):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
+   - **`charge.success`:** re-verified with Paystack, then checked against our `payment` row and applied to the booking (`settleCharge()`, `docs/code/34-bookings.md`).
+   - **Refund events:** settle the `payment_refund` row they name.
 
 ## Refunds
 
-`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?}`:
+`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?}`. A booking's payment goes through `refundPayment()` (D69); a console test charge follows the steps below:
 
 1. Validates the reference format.
 2. Verifies that the payment succeeded.
