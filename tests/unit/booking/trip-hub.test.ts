@@ -1,0 +1,54 @@
+/** The trip hub (#114): the countdown, Next up, calendar events */
+import { describe, expect, it } from 'vitest'
+import { countdownWords, nextUp } from '../../../layers/booking/shared/utils/guestBooking'
+import { tripEvents } from '../../../layers/booking/shared/utils/tripCard'
+
+const T = '2027-03-01'
+const meet = { time: '08:45', place: 'Akosombo port', pickup: false }
+
+describe('countdownWords', () => {
+  it('counts down to the day', () => {
+    expect(countdownWords('2027-03-13', T)).toBe('In 12 days')
+    expect(countdownWords('2027-03-02', T)).toBe('Tomorrow')
+    expect(countdownWords(T, T)).toBe('Today')
+    expect(countdownWords('2027-02-28', T)).toBeNull()
+  })
+})
+
+describe('nextUp', () => {
+  const base = { today: T, tripDate: '2027-03-13' }
+  it('asks to pay while places are held, and says when they were let go', () => {
+    expect(nextUp({ ...base, status: 'awaiting_payment', holdLeft: '12:40', payNow: 'GH₵1,449' })).toEqual({ title: 'Pay GH₵1,449 to keep your places', line: 'They\'re held for 12:40, then go back on sale.', action: 'pay' })
+    expect(nextUp({ ...base, status: 'awaiting_payment', holdLeft: null }).action).toBe('plan-again')
+    expect(nextUp({ ...base, status: 'awaiting_payment', checking: true }).title).toBe('Checking your payment…')
+  })
+  it('handles a quote and a request', () => {
+    expect(nextUp({ ...base, status: 'quoted', payNow: 'GH₵5,000', dueWords: 'Mon 8 Mar' }).title).toBe('Pay GH₵5,000 by Mon 8 Mar to book it')
+    expect(nextUp({ ...base, status: 'requested' })).toMatchObject({ title: 'Your host is pricing it', action: null })
+    expect(nextUp({ ...base, status: 'awaiting_partner' }).title).toBe('The partner is confirming')
+  })
+  it('asks for the rest, then says where to meet', () => {
+    expect(nextUp({ ...base, status: 'confirmed', left: 'GH₵3,381', total: 'GH₵4,830', dueWords: 'Sat 6 Mar', meet })).toEqual({ title: 'Pay the rest by Sat 6 Mar', line: 'GH₵3,381 left of GH₵4,830.', action: 'pay' })
+    expect(nextUp({ ...base, status: 'paid', meet })).toEqual({ title: 'Meet 08:45 at Akosombo port', line: 'Everything is paid.', action: 'directions' })
+    expect(nextUp({ ...base, status: 'paid', meet: { time: '07:00', place: null, pickup: true } })).toEqual({ title: 'Pick-up at 07:00', line: 'Your driver collects you in Accra.', action: null })
+    expect(nextUp({ ...base, status: 'confirmed', left: null, meet: null }).title).toBe('You\'re all set')
+  })
+  it('follows the day itself and after', () => {
+    expect(nextUp({ ...base, today: '2027-03-13', status: 'paid', meet }).title).toBe('Today: meet 08:45 at Akosombo port')
+    expect(nextUp({ ...base, today: '2027-03-14', status: 'paid', meet }).action).toBe('plan-another')
+    expect(nextUp({ ...base, status: 'completed' }).title).toBe('Hope you loved it')
+    expect(nextUp({ ...base, status: 'expired', paidAny: true })).toMatchObject({ title: 'Your places were let go', action: 'plan-again' })
+  })
+})
+
+describe('tripEvents', () => {
+  it('makes an hour per stop and a quarter for a pick-up', () => {
+    expect(tripEvents([
+      { product: 'car', time: '07:00', label: 'Pick-up', date: '2027-03-13', day: 0, place: null, transfer: true },
+      { product: 'late', time: '23:30', label: 'Late one', date: '2027-03-13', day: 0, place: 'Port', transfer: false }
+    ])).toEqual([
+      { date: '2027-03-13', start: '07:00', end: '07:15', title: 'Pick-up', location: null },
+      { date: '2027-03-13', start: '23:30', end: '23:59', title: 'Late one', location: 'Port' }
+    ])
+  })
+})
