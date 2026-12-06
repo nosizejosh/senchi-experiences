@@ -48,14 +48,14 @@ Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboar
 
 ## What's new (D93)
 
-`docs/releases.md` is read the same way (server asset `docs`) by `parseReleases()` (`layers/manual/server/lib/releases.ts`) and served by `GET /api/whats-new`, filtered with the manual's readers. Pages: `/admin/<org>/whats-new` and `/lab/whats-new` (`ManualWhatsNewView`, Nuxt UI's `UChangelogVersions` and `UChangelogVersion`). No GitHub API: it works when the repository goes private (D73) and needs no token.
+`docs/unreleased.md` and `docs/releases.md` are read the same way (server asset `docs`), each by `parseReleases()` (`layers/manual/server/lib/releases.ts`), Unreleased first, and served by `GET /api/whats-new` with the manual's readers. Pages: `/admin/<org>/whats-new` and `/lab/whats-new` (`ManualWhatsNewView`, Nuxt UI's `UChangelogVersions` and `UChangelogVersion`). No GitHub API: it works when the repository goes private (D73) and needs no token.
 
-- `## Unreleased` is what's on the test site (`develop`); `## X.Y.Z — 29 Nov 2026 — Title` a release (the date shows day-month-year).
-- A group starts with a bold label alone on a line; `<!-- for: tester, host, partner -->` (or `everyone`) on that line names its readers. **Without it, only sys-admins see the group**, so platform notes never reach hosts by mistake. The comment doesn't show on GitHub or in the release notes `release.yml` publishes.
-- `**Retest**` lists the test-plan sections to run again, one line per plan, linking its Claude Doc. Testers and sys-admins always see it, first, as "Test again".
-- A release with nothing for the reader is left out. Links into the repository become plain words, as in the manual.
+- `unreleased.md` holds one section, `## Unreleased`: what's on the test site (`develop`). Pull requests add to it; it is not a one-way door. `releases.md` holds `## X.Y.Z — 29 Nov 2026 — Title` sections and is changed only by release pull requests (a Publishing door, D88). The date shows day-month-year.
+- A group starts with a bold label alone on a line; `<!-- for: tester, host, partner -->` (or `everyone`) on that line names its readers. **Without it, only sys-admins see the group**, and a release's intro paragraph is for sys-admins only, so platform notes never reach hosts by mistake. The comment doesn't show on GitHub or in the release notes `release.yml` publishes.
+- `**Retest**` lists the test-plan sections testers can run again, one line per plan, linking its Claude Doc. Testers and sys-admins always see it, first, as "Test again".
+- A release with nothing for the reader is left out. Links into the repository become plain words, and raw HTML is shown as text.
 
-`tests/unit/manual/releases.test.ts` reads the real file: a host never sees Platform or Retest, a tester gets Retest with its link, every Retest line links its plan.
+`tests/unit/manual/releases.test.ts` tests the behaviour on a fixture (so it holds after a release empties Unreleased) and checks only the shape of the real files.
 
 ## Checks
 
