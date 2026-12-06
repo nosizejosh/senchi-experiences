@@ -38,6 +38,36 @@ try {
   await page.locator('#stay-date').click()
   expect((await pickers()).includes('stay-date'), 'Stays door: tapping the date field opens the calendar again')
 
+  // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
+  {
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+    await phone.route(/images\.unsplash\.com/, r => r.abort())
+    await phone.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await phone.waitForTimeout(800)
+    const cards = () => phone.locator('ul.stay-grid:not([aria-hidden]) > li').count()
+    const first = await cards()
+    const more = phone.getByRole('button', { name: /^Show all \d+ stays$/ })
+    if (first === 0) {
+      expect(await phone.getByText('still signing lodges up').count() > 0, 'Stays door: shows stay cards, or says lodges are still being signed up')
+    }
+    else if (await more.count()) {
+      const all = Number((await more.innerText()).match(/\d+/)[0])
+      expect(first === 4, `Stays door: the first 4 cards show at load (got ${first})`)
+      for (let k = 0; k < 12 && await cards() < all; k++) { await phone.mouse.wheel(0, 500); await phone.waitForTimeout(250) }
+      expect(await cards() === all, `Stays door: scrolling down shows all ${all} stays`)
+      await phone.reload({ waitUntil: 'networkidle' })
+      await phone.waitForTimeout(800)
+      await phone.getByRole('button', { name: /^Show all/ }).focus()
+      await phone.keyboard.press('Enter')
+      await phone.waitForTimeout(500)
+      expect(await cards() === all, `Stays door: "Show all ${all} stays" by keyboard shows them all`)
+    }
+    else {
+      expect(first > 0 && first <= 4, `Stays door: ${first} cards and no "Show all" when there are 4 or fewer`)
+    }
+    await phone.context().close()
+  }
+
   // Planner: the When field opens the calendar from anywhere on it (#171)
   await page.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
   await page.evaluate(() => { window.__pickers = [] })
