@@ -84,6 +84,23 @@ try {
   await page.locator('[aria-label="Choose the date"]').click()
   expect((await pickers()).includes('Choose the date'), 'Planner: tapping When opens the calendar')
 
+  // The chat start (#111): tiles answer each question, "That's it" opens the sky; a fresh context so no saved plan skips it
+  {
+    const chatCtx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    await chatCtx.route(/images\.unsplash\.com/, r => r.abort())
+    const chat = await chatCtx.newPage()
+    chat.on('pageerror', e => errors.push(e.message))
+    await chat.goto(`${base}/plan/lake-day-out?chat=1`, { waitUntil: 'networkidle' })
+    await chat.locator('.chat .tile', { hasText: 'This Saturday' }).click()
+    await chat.getByText('How many of you?').waitFor({ timeout: 5000 }).catch(() => {})
+    expect(await chat.getByText('How many of you?').count() > 0, 'Chat start: a day tile asks how many next')
+    await chat.locator('.chat .tile', { hasText: 'Two of us' }).click()
+    await chat.locator('.chat .tile', { hasText: 'That\'s it' }).click({ timeout: 5000 })
+    await chat.waitForURL(u => !u.search.includes('chat='), { timeout: 5000 }).catch(() => {})
+    expect(!chat.url().includes('chat=') && await chat.locator('.card').count() > 0, 'Chat start: That\'s it opens the day on the sky')
+    await chatCtx.close()
+  }
+
   // A stay's page: the booking box's date opens the calendar (#257), when a stay is published
   const list = await (await fetch(`${base}/api/experiences`)).json().catch(() => [])
   const stay = Array.isArray(list) ? list.find(p => p.kind === 'stay_night') : null

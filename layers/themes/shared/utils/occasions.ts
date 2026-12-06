@@ -49,7 +49,11 @@ const KEYWORDS: Record<string, { strong: string[], weak: string[] }> = {
 
 const norm = (s: string) => ` ${s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `
 
-/** Up to three occasion slugs, best first, from what the guest said. Only slugs in `available`. */
+/**
+ * Up to three occasion slugs, best first, from what the guest said. Only slugs in `available`.
+ * A tie goes to an occasion that says why the guest is coming (celebrating, events, work) over one
+ * that only says what they'll do (escaping): "a boat day for his 40th" is a birthday (#305).
+ */
 export function suggestOccasions(text: string, available: string[]): string[] {
   const t = norm(text)
   if (t.trim().length < 2) return []
@@ -61,7 +65,8 @@ export function suggestOccasions(text: string, available: string[]): string[] {
       return { slug, score }
     })
     .filter(x => x.score > 0)
-  return scored.sort((a, b) => b.score - a.score || available.indexOf(a.slug) - available.indexOf(b.slug)).slice(0, 3).map(x => x.slug)
+  const why = (slug: string) => moodOf(slug) === 'escaping' ? 1 : 0
+  return scored.sort((a, b) => b.score - a.score || why(a.slug) - why(b.slug) || available.indexOf(a.slug) - available.indexOf(b.slug)).slice(0, 3).map(x => x.slug)
 }
 
 /**

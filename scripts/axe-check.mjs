@@ -16,7 +16,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
-export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/saved', '/privacy', ...themes]
+export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', ...themes]
 
 /** Pages that need published products; checked when the catalogue has them */
 async function catalogPages() {
