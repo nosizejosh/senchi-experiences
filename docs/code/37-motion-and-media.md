@@ -21,9 +21,9 @@ How guest pages move, what an occasion's hero shows, and the guest's own Data an
 
 ## Moving between pages
 
-`experimental.viewTransition` adds Nuxt's client plugin; `app.viewTransition: true` turns it on for every route. Nuxt skips it when the phone asks for less motion. In `main.css` the transition takes the mood's time and ease on guest pages, and has no animation in the back office or with Data and motion's Less motion.
+`experimental.viewTransition` adds Nuxt's client plugin. `app.viewTransition` is off; `app/middleware/shell-switch.global.ts` turns it on for a navigation from one guest page to another, so the back office changes page at once. Nuxt skips it when the phone asks for less motion. In `main.css` the transition takes the mood's time and ease, and has no animation with Data and motion's Less motion.
 
-`OccasionPostcard` and the occasion page's hero carry `view-transition-name: oc-<slug>`, so the tapped card grows into the hero; quiet occasions have no name, so their page just fades in. Arriving that way, the hero doesn't settle in as well (`no-settle`). Two visible elements with the same name make the browser skip the transition, so a page shows each occasion's postcard once.
+The occasion page's hero carries `view-transition-name: oc-<slug>`. A postcard takes the same name only when tapped (`useMorphSlug()`, and set on the element in the click so the browser's picture of the old page has it), so no page ever has two of one name, which would make the browser skip the transition; coming back, the card the page grew from takes it again and the hero shrinks into it. Quiet occasions never take it, so their page just fades in. Arriving from the postcard, the hero doesn't settle in as well (`no-settle`). Pressed, a postcard shrinks to the mood's `--m-press` (its own scoped rule, as its hover lift would hide `m-press`); a quiet one only changes colour.
 
 ## The hero's media
 
@@ -31,19 +31,19 @@ How guest pages move, what an occasion's hero shows, and the guest's own Data an
 
 - `drawn`: no photo, or Light on data. The drawn postcard, as before.
 - `photo`: the photo behind the name with a scrim for the words, drifting 6% over 18 s (not on quiet occasions, not with less motion). A photo that fails to load, even before the page's script arrives, gives way to the drawing.
-- `clip`: the photo plus **See it move**. `HeroClip.vue` loads only after the tap, plays muted and looping, pauses when scrolled away and plays again when back; **Pause** removes it. Never on quiet occasions.
+- `clip`: the photo plus **See it move**. `HeroClip.vue` loads only after the tap, plays muted and looping (once only with less motion), pauses when scrolled away and plays again when back; **Pause** removes it. Never on quiet occasions.
 
 Where the files go: a theme's own media is `media` in its `seeds/themes.json` record (the seed copies it into `theme.content`). Files of our own go in `public/media/<photoSet>/` in the same pull request: Nitro serves only files that were there at build time. Until real photos come (#50), `seeds/stock-photos.json` → `themeHeroes` gives eight occasions a stock photo; the seed adds it only where the theme names none and only before `stockUntil`, and content is rewritten from the repository on every seed, so it goes by itself.
 
 ## Data and motion
 
-`useGuestPrefs()` keeps the guest's choices in the cookie `senchi_prefs` (a year, `SameSite=Lax`): `light`, `less`, `buzz`. Unset follows the phone: `Save-Data: on` on the request, or `navigator.connection.saveData` after loading, turns Light on data on; the phone's Less motion always wins (CSS media query). The guest layout writes `data-light` and `data-less-motion` on `<html>` from the first paint. `DataMotionSheet.vue` (a `<dialog>`, loaded when the footer's **Data and motion** is tapped) has the three switches.
+`useGuestPrefs()` reads the guest's choices once per page load into shared state, and writes the cookie `senchi_prefs` (a year, `SameSite=Lax`) only when a switch is flipped, so a first visit sets no cookie (D59): `light`, `less`, `buzz`. Unset follows the phone: `Save-Data: on` on the request, or `navigator.connection.saveData` after loading, turns Light on data on; the phone's Less motion always wins (CSS media query). The guest layout writes `data-light` and `data-less-motion` on `<html>` from the first paint. `DataMotionSheet.vue` (a `<dialog>`, loaded when the footer's **Data and motion** is tapped) has the three switches.
 
-- **Light on data:** the hero draws; `ProductPhoto` shows its slot's drawing; `PhotoGallery` shows the drawing with "Photos are off to save data. Show N photos" (which shows them on that page only).
+- **Light on data:** the hero draws; the trip card (`/t/<token>`) shows the occasion's colour instead of its cover; `ProductPhoto` shows its slot's drawing; `PhotoGallery` shows the drawing with "Photos are off to save data. Show N photos" (which shows them on that page only).
 - **Less motion:** `html[data-less-motion]` ends every animation and transition at once (`main.css`), loops stop after one round, and page transitions don't move.
 
 ## Checks
 
 - `tests/unit/themes/motion.test.ts`: moods, quiet is Still, every seeded theme names a mood `safeTokens` keeps, the variables, the buzz.
 - `tests/unit/themes/theme-media.test.ts`: unsafe or incomplete media leaves the drawing; the hero modes; stock heroes only for real themes, none for the funeral weekend.
-- `scripts/flow-check.mjs` (smoke test): the funeral weekend is Still; a postcard grows into its page in one transition with the same name and no second settle; a hero photo that can't load gives way to the drawing; Data and motion's switches reach `<html>` and survive a reload.
+- `scripts/flow-check.mjs` (smoke test): a first visit sets no cookie; the funeral weekend is Still; the home page names no postcard at rest; a postcard grows into its page in one transition that ran (not skipped), with the same name and no second settle; the server draws `/lake-day-out`'s hero photo and, when it can't load, the drawing takes its place (skipped once stock heroes end); Data and motion's switches reach `<html>` and survive a reload.
