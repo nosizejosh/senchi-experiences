@@ -176,3 +176,37 @@ export async function createRefund(
     status: data.data.status
   }
 }
+
+export interface ListedTransaction {
+  id: number
+  reference: string
+  amount: number
+  currency: string
+  /** success | failed | abandoned | reversed | ongoing | pending … */
+  status: string
+  paidAt: string | null
+}
+
+/**
+ * Every Paystack transaction created between `from` and `to` (ISO times),
+ * page by page (#312). References, amounts and statuses only; the customer
+ * Paystack returns is dropped here. Stops at 50 pages of 100.
+ */
+export async function listTransactions(from: string, to: string, secretKey: string): Promise<ListedTransaction[]> {
+  const out: ListedTransaction[] = []
+  for (let page = 1; page <= 50; page++) {
+    const res = await $fetch<{
+      status: boolean
+      message: string
+      data: Array<{ id: number, reference: string, amount: number, currency: string, status: string, paid_at: string | null }>
+      meta?: { pageCount?: number }
+    }>(`${paystackBase(secretKey)}/transaction`, {
+      headers: { Authorization: `Bearer ${secretKey}` },
+      query: { from, to, perPage: 100, page }
+    })
+    if (!res.status) throw new Error(res.message ?? 'Paystack list failed')
+    for (const t of res.data) out.push({ id: t.id, reference: t.reference, amount: t.amount, currency: t.currency, status: t.status, paidAt: t.paid_at })
+    if (!res.data.length || page >= (res.meta?.pageCount ?? 1)) break
+  }
+  return out
+}
