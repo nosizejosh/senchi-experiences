@@ -178,3 +178,10 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
   - **Help:** Ask a person on WhatsApp with the booking's address without its token, a line that updates come on WhatsApp once switched on (#43; no thread is shown until then), the terms with a link to `/terms`, and the seller.
 - Polling, Pay and the hold countdown work as before; a status change also reloads the trip card's data.
 
+## No signal and slow 3G (#52)
+
+- **Pages from the phone:** the app's worker keeps the last copy of every guest page a guest opened (D50), so the trip hub and the trip card open with no signal. The Book sheet reaches the hub with a full page load so it's kept. `OfflineNote` says it's the last copy ("No signal. This is your trip as it was when you last opened this page; …") and, when the signal is back, the hub fetches the booking and the trip card's data at once and goes back to watching.
+- **Book with no signal:** the sheet checks `navigator.onLine` before sending, says nothing was booked or paid, and **Try again** sends the same key (one booking, D69). Pay with no signal says so and changes nothing.
+- **Before the script arrives** (about 4.6 s on slow 3G for the hub; its heading shows in under 1 s): tabs are links that show their panel with `:target`, and on mount the hub takes over the panel named in the address and clears it. Pay, Plan it with your group and Add to my calendar are disabled until then, so a tap is never silently lost.
+- **Checks:** `scripts/offline-check.mjs`, already in the smoke test, signs in as the sys-admin and checks Book with no signal, Try again, the hub with no signal and back, and on slow 3G (400 ms, 400 kbit/s) the hub's heading under 3 s, Pay waiting, a tab tapped early opening its panel, and the tabs after. The trip card uses the same note and caching; it needs a paid booking, so it's checked by hand (test plan section J).
+

@@ -56,3 +56,11 @@ I,I8,A request and a quote,4,sysadmin
 I,I9,Paid in full: Next up says where to meet,4,sysadmin
 I,I10,The laptop layout,2,sysadmin
 I,I11,Let go and plan again,18,sysadmin
+J,J1,Book with no signal books nothing,4,sysadmin
+J,J2,Try again books once,3,sysadmin
+J,J3,The trip hub with no signal,3,sysadmin
+J,J4,The trip card with no signal,3,guest
+J,J5,Pay with no signal,2,sysadmin
+J,J6,The trip hub on slow 3G,5,sysadmin
+J,J7,A tab tapped before the page is ready,3,sysadmin
+J,J8,The Book sheet on slow 3G,4,sysadmin
