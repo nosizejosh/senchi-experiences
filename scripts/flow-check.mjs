@@ -3,6 +3,7 @@
  * Guest flow checks in a real browser (#257): small things a guest does
  * that a page fetch can't see. Used by the smoke test; runs locally against
  * any base URL. Add a check here when a flow bug gets past the smoke test.
+ * Also: motion moods, the postcard-to-page transition and Data and motion (#113).
  *
  *   node scripts/flow-check.mjs [base-url]   (default http://localhost:3000)
  *
@@ -126,6 +127,60 @@ try {
     await page.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 5000 }).catch(() => {})
     expect(await page.evaluate(() => !!document.querySelector('dialog[open]')), `${heartPage}: Change list opens the save sheet`)
   }
+
+  // Motion and media (#113, D95): each occasion moves in its mood, a postcard grows into its page,
+  // a broken hero photo gives way to the drawing, and Data and motion's switches reach <html>
+  const first = await fetch(`${base}/`)
+  expect(!(first.headers.getSetCookie?.() ?? []).some(c => c.startsWith('senchi_prefs=')), 'a first visit to a guest page sets no Data and motion cookie (D59)')
+  await page.goto(`${base}/funeral-weekend`, { waitUntil: 'networkidle' })
+  expect(await page.evaluate(() => document.documentElement.dataset.motion) === 'still', '/funeral-weekend moves the Still way')
+  await page.goto(`${base}/`, { waitUntil: 'networkidle' })
+  expect(await page.evaluate(() => [...document.body.querySelectorAll('*')].filter(el => getComputedStyle(el).viewTransitionName !== 'none').length) === 0, 'the home page names no postcard until one is tapped, so no two share a name')
+  await page.evaluate(() => {
+    window.__vt = []
+    const start = document.startViewTransition?.bind(document)
+    if (start) {
+      document.startViewTransition = (...a) => {
+        const t = start(...a)
+        const i = window.__vt.push('pending') - 1
+        t.ready.then(() => { window.__vt[i] = 'ran' }, (e) => { window.__vt[i] = `skipped: ${e?.name}` })
+        return t
+      }
+    }
+  })
+  const card = page.locator('a.postcard:visible').first()
+  const cardSlug = await card.getAttribute('data-theme')
+  await card.click()
+  await page.waitForURL(`**/${cardSlug}`)
+  await page.waitForTimeout(800)
+  const hero = await page.evaluate(() => {
+    const el = document.querySelector('article .postcard')
+    return { name: el ? getComputedStyle(el).viewTransitionName : null, settle: el ? getComputedStyle(el).animationName : null, vt: window.__vt }
+  })
+  expect(hero.vt.length === 1 && hero.vt[0] === 'ran' && hero.name === `oc-${cardSlug}` && hero.settle === 'none', `a postcard grows into /${cardSlug}: one page transition that ran, the same name, no second settle (got ${JSON.stringify(hero)})`)
+  // Images from Unsplash are blocked in this browser (top of the file), so a stock hero photo can't load
+  const lake = await (await fetch(`${base}/api/themes/lake-day-out`)).json()
+  if (lake.media?.photo) {
+    const html = await (await fetch(`${base}/lake-day-out`)).text()
+    await page.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle' })
+    const after = await page.evaluate(() => ({ img: document.querySelectorAll('article .postcard img.hero-photo').length, drawn: !!document.querySelector('article .postcard > svg') }))
+    expect(/<img[^>]*hero-photo/.test(html) && after.img === 0 && after.drawn, `/lake-day-out: the server draws the hero photo, and when it can't load the drawn postcard takes its place (got ${JSON.stringify(after)})`)
+  }
+  else {
+    console.log('skip /lake-day-out has no hero photo (stock heroes end at stockUntil)')
+  }
+  await page.getByRole('button', { name: 'Data and motion' }).click()
+  await page.waitForFunction(() => !!document.querySelector('dialog[open]'), null, { timeout: 5000 }).catch(() => {})
+  const lightSwitch = page.getByRole('switch', { name: 'Light on data' })
+  const lessSwitch = page.getByRole('switch', { name: 'Less motion' })
+  await lightSwitch.click()
+  await lessSwitch.click()
+  await page.waitForTimeout(300) // the head updates on the next frame
+  const html = await page.evaluate(() => ({ light: document.documentElement.hasAttribute('data-light'), less: document.documentElement.hasAttribute('data-less-motion') }))
+  expect(html.light && html.less && await lightSwitch.getAttribute('aria-checked') === 'true', `Data and motion: Light on data and Less motion reach <html> (got ${JSON.stringify(html)})`)
+  await page.reload({ waitUntil: 'networkidle' })
+  expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
+  await ctx.clearCookies()
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 catch (e) {

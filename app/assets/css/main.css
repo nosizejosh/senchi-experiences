@@ -77,3 +77,64 @@ html[data-mode='guest'] {
   --text-xs: 0.8125rem;
   --text-xs--line-height: calc(1.125 / 0.8125);
 }
+
+/* Motion moods (#113, D95, docs/code/37-motion-and-media.md): the occasion's
+   mood sets --m-* on <html> (useThemeSkin). Pages without a theme move the
+   Easy way. Everything here is CSS; nothing waits on JavaScript.
+   - .m-arrive: rises into place; set --i on siblings to arrive one by one.
+   - .m-press: shrinks a little while pressed. */
+:root {
+  --m-dur: 600ms;
+  --m-ease: cubic-bezier(.22, 1, .36, 1);
+  --m-rise: 16px;
+  --m-tilt: 1.5deg;
+  --m-stagger: 120ms;
+  --m-press: .97;
+}
+.m-arrive {
+  animation: m-arrive var(--m-dur) var(--m-ease) both;
+  animation-delay: calc(var(--m-stagger) * var(--i, 0));
+}
+@keyframes m-arrive {
+  from { opacity: 0; transform: translateY(var(--m-rise)); }
+}
+.m-press { transition: transform 140ms ease-out; }
+.m-press:active { transform: scale(var(--m-press)); }
+
+/* Moving between guest pages (#113): the browser's own page transition,
+   timed by the mood. A postcard and its occasion page's hero share a
+   view-transition-name, so the card grows into the page. The back office
+   changes page at once. */
+html[data-mode='guest']::view-transition-group(*),
+html[data-mode='guest']::view-transition-old(*),
+html[data-mode='guest']::view-transition-new(*) {
+  animation-duration: var(--m-dur);
+  animation-timing-function: var(--m-ease);
+}
+html:not([data-mode='guest'])::view-transition-group(*),
+html:not([data-mode='guest'])::view-transition-old(*),
+html:not([data-mode='guest'])::view-transition-new(*) {
+  animation: none;
+}
+
+/* Less motion: the phone's setting, or the guest's own in Data and motion
+   (data-less-motion). Everything lands at once: animations jump to their end,
+   loops stop after one round, and pages change without moving. */
+@media (prefers-reduced-motion: reduce) {
+  .m-arrive { animation: none; }
+  .m-press:active { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+html[data-less-motion] *,
+html[data-less-motion] *::before,
+html[data-less-motion] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0s !important;
+}
+html[data-less-motion] .m-press:active { transform: none; }
+html[data-less-motion]::view-transition-group(*),
+html[data-less-motion]::view-transition-old(*),
+html[data-less-motion]::view-transition-new(*) { animation: none !important; }

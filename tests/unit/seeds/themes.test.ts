@@ -10,7 +10,9 @@ import seed from '../../../seeds/themes.json'
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/)
 const tokens = z.object({
   background: hex, surface: hex, ink: hex, accent: hex, accentInk: hex,
-  headingFont: z.string().min(2), bodyFont: z.string().min(2), radius: z.string().regex(/^\d+(\.\d+)?rem$/)
+  headingFont: z.string().min(2), bodyFont: z.string().min(2), radius: z.string().regex(/^\d+(\.\d+)?rem$/),
+  // How its pages move (#113, D95)
+  motion: z.enum(['lively', 'easy', 'crisp', 'still'])
 })
 const faq = z.object({ q: z.string().min(5), a: z.string().min(20) })
 const bundleItem = z.object({

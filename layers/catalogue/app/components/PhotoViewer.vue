@@ -73,7 +73,7 @@ function onKey(e: KeyboardEvent) {
     </div>
     <div ref="strip" class="viewer-strip" @scroll.passive="onScroll">
       <figure v-for="(p, i) in photos" :key="p.src + i" class="viewer-slide">
-        <ProductPhoto :photo="p" sizes="100vw" :eager="i === index" class="viewer-img" />
+        <ProductPhoto :photo="p" sizes="100vw" :eager="i === index" always class="viewer-img" />
         <figcaption class="viewer-cap">{{ p.alt }}<span v-if="p.credit" class="block opacity-70">{{ p.credit }}</span></figcaption>
       </figure>
     </div>

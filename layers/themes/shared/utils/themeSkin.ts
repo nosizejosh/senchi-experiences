@@ -12,6 +12,8 @@
  * tests/unit/themes/theme-skin.test.ts.
  */
 
+import { DEFAULT_MOTION, isMotionMood, type MotionMood } from './motion'
+
 export interface ThemeTokens {
   background: string
   surface: string
@@ -21,6 +23,8 @@ export interface ThemeTokens {
   headingFont: string
   bodyFont: string
   radius: string
+  /** How the occasion's pages move (#113, D95): lively, easy, crisp or still */
+  motion: MotionMood
 }
 
 /**
@@ -36,7 +40,8 @@ export const DEFAULT_THEME_TOKENS: ThemeTokens = {
   accentInk: '#FFFFFF', // on-primary
   headingFont: 'Plus Jakarta Sans',
   bodyFont: 'Plus Jakarta Sans',
-  radius: '0.75rem' // radius-m
+  radius: '0.75rem', // radius-m
+  motion: DEFAULT_MOTION
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -58,6 +63,7 @@ export function safeTokens(input: Partial<Record<keyof ThemeTokens, unknown>> | 
     if (typeof v === 'string' && FONT.test(v)) t[k] = v
   }
   if (typeof input.radius === 'string' && SIZE.test(input.radius)) t.radius = input.radius
+  if (isMotionMood(input.motion)) t.motion = input.motion
   return t
 }
 

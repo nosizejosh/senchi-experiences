@@ -3,6 +3,7 @@
  * A product photo (#193), or the slot's fallback when there is none or it
  * fails to load. Unsplash photos come at the size the screen needs; lazy
  * unless `eager`. The box keeps its shape while loading, so nothing jumps.
+ * Light on data (#113) shows the fallback instead.
  */
 const props = withDefaults(defineProps<{
   photo?: { src: string, alt: string, credit?: string } | null
@@ -11,8 +12,12 @@ const props = withDefaults(defineProps<{
   /** Decorative where the card's own text already names the product */
   decorative?: boolean
   eager?: boolean
+  /** Show it even when light on data: the guest asked for this page's photos (#113) */
+  always?: boolean
 }>(), { photo: null, sizes: '100vw', decorative: false, eager: false })
 
+// Light on data (#113): the slot's drawing instead of the photo
+const { light } = useGuestPrefs()
 const failed = ref(false)
 watch(() => props.photo?.src, () => { failed.value = false })
 const src = computed(() => props.photo ? photoSrc(props.photo.src, 640) : '')
@@ -21,7 +26,7 @@ const srcset = computed(() => props.photo ? photoSrcset(props.photo.src, [320, 6
 
 <template>
   <img
-    v-if="photo && !failed"
+    v-if="photo && !failed && (!light || always)"
     :src="src"
     :srcset="srcset"
     :sizes="srcset ? sizes : undefined"

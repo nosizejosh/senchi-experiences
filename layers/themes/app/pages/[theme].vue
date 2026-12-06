@@ -6,7 +6,8 @@
  * tickets naming who runs each stop, a per-person total only when every
  * stop is priced per person, then group size, paying and cancelling, and
  * questions. Quiet occasions (the funeral weekend) get no motion, tilt or
- * confetti. Interest-list themes, and every theme until booking opens, show
+ * confetti. The hero is a photo that drifts slowly, with See it move when
+ * there's a clip, or the drawn postcard (#113). Interest-list themes, and every theme until booking opens, show
  * the "tell me when" sign-up. Server-rendered.
  */
 definePageMeta({ layout: 'guest', auth: false })
@@ -31,6 +32,7 @@ interface ThemePage {
   }[]
   policy: { name: string, depositPercent: number, wording: Record<string, string> } | null
   tokens: ThemeTokens
+  media?: ThemeMedia
   content: {
     tagline?: string
     summary?: string
@@ -63,6 +65,25 @@ const takesSignups = computed(() => isInterest.value || !config.bookingOpen)
 const faqs = computed(() => t.value.content.faqs ?? [])
 
 const quiet = computed(() => isQuiet(t.value.slug))
+
+/* The hero (#113): a photo that drifts, with See it move when there's a clip, or the drawn
+   postcard when there's no photo or the guest is light on data (decided on the server) */
+const prefs = useGuestPrefs()
+const media = computed(() => t.value.media ?? NO_MEDIA)
+const mode = computed(() => heroMode(media.value, { light: prefs.light.value, quiet: quiet.value }))
+// A photo that can't load (no signal, a broken link) gives way to the drawn postcard
+const photoFailed = ref(false)
+const heroImg = ref<HTMLImageElement | null>(null)
+const heroPhoto = computed(() => mode.value === 'drawn' || photoFailed.value ? null : media.value.photo)
+onMounted(() => {
+  // It may have failed before the page's script arrived, when no listener was there to hear it
+  const img = heroImg.value
+  if (img?.complete && !img.naturalWidth) photoFailed.value = true
+})
+const clipOn = ref(false)
+// Arriving from its postcard with page transitions, the card grows into this hero, so it doesn't settle in as well
+const nuxtApp = useNuxtApp()
+const morphed = import.meta.client && !nuxtApp.isHydrating && useMorphSlug().value === slug.value && !isQuiet(slug.value) && 'startViewTransition' in document && !lessMotionNow()
 const total = computed(() => perPersonTotal(t.value.bundle))
 const signupCta = computed(() => isInterest.value ? (t.value.content.interest?.cta || 'Tell me when it opens') : 'Tell me when booking opens')
 const signupConsent = computed(() => isInterest.value ? t.value.content.interest?.consentText : undefined)
@@ -82,6 +103,8 @@ const site = useGeoSite()
 const shareUrl = () => `${location.origin}/${t.value.slug}`
 useHead(() => ({
   titleTemplate: null,
+  // The hero photo is the first thing drawn: open its host's connection early (#113)
+  link: heroPhoto.value && /^https:/.test(heroPhoto.value.src) ? [{ rel: 'preconnect', href: new URL(heroPhoto.value.src).origin }] : [],
   script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }))
 }))
 </script>
@@ -99,17 +122,42 @@ useHead(() => ({
     </div>
 
     <header class="pt-6">
-      <div class="postcard" :class="{ 'is-quiet': quiet }">
-        <svg v-if="!quiet" class="pointer-events-none absolute right-5 top-5" width="110" height="80" viewBox="0 0 110 80" aria-hidden="true">
+      <!-- Shares its name with the home page's postcard, so the card grows into it (#113) -->
+      <div class="postcard" :class="{ 'is-quiet': quiet, 'has-photo': heroPhoto, 'no-settle': morphed }" :style="{ 'view-transition-name': quiet ? 'none' : `oc-${t.slug}` }">
+        <template v-if="heroPhoto">
+          <img
+            ref="heroImg"
+            class="hero-photo"
+            :class="{ drift: !quiet && !clipOn }"
+            :src="photoSrc(heroPhoto.src, 960)"
+            :srcset="photoSrcset(heroPhoto.src, [480, 768, 960, 1280]) ?? undefined"
+            sizes="(min-width: 768px) 46rem, 100vw"
+            :alt="heroPhoto.alt"
+            width="1280"
+            height="720"
+            fetchpriority="high"
+            decoding="async"
+            @error="photoFailed = true"
+          >
+          <!-- Loads only when tapped, never plays by itself (PRD: no autoplay video) -->
+          <LazyHeroClip v-if="clipOn && media.clip" :src="media.clip.src" :seconds="media.clip.seconds" @stop="clipOn = false" />
+          <span class="scrim" aria-hidden="true" />
+          <button v-if="mode === 'clip'" type="button" class="see-it m-press" :aria-pressed="clipOn" @click="clipOn = !clipOn">
+            <svg v-if="clipOn" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
+            {{ clipOn ? 'Pause' : 'See it move' }}
+          </button>
+        </template>
+        <svg v-else-if="!quiet" class="pointer-events-none absolute right-5 top-5" width="110" height="80" viewBox="0 0 110 80" aria-hidden="true">
           <circle cx="20" cy="16" r="6" fill="var(--ds-sun)" /><rect x="56" y="6" width="12" height="12" rx="3" fill="currentColor" opacity=".55" transform="rotate(25 62 12)" /><circle cx="94" cy="30" r="9" fill="var(--ds-sun)" opacity=".8" /><path d="M60 60l14-10 6 16z" fill="currentColor" opacity=".4" />
         </svg>
-        <p v-if="isInterest" class="text-sm font-semibold opacity-90">
+        <p v-if="isInterest" class="relative" :class="heroPhoto ? 'soon-chip' : 'text-sm font-semibold opacity-90'">
           Coming soon
         </p>
-        <h1 class="mt-auto font-heading text-[2.375rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-6xl">
+        <h1 class="relative mt-auto font-heading text-[2.375rem] font-extrabold leading-[1.04] tracking-[-0.03em] sm:text-6xl">
           {{ t.name }}
         </h1>
-        <p v-if="t.content.tagline" class="mt-3 max-w-xl text-lg opacity-95 sm:text-xl">
+        <p v-if="t.content.tagline" class="relative mt-3 max-w-xl text-lg opacity-95 sm:text-xl">
           {{ t.content.tagline }}
         </p>
       </div>
@@ -187,18 +235,37 @@ useHead(() => ({
   background: var(--theme-accent);
   color: var(--theme-accent-ink);
   transform: rotate(-1deg);
-  animation: settle 600ms cubic-bezier(.2,.8,.2,1) both;
+  /* Settles in the occasion's way (#113): its mood's time, ease, rise and tilt */
+  animation: settle var(--m-dur) var(--m-ease) both;
 }
 .postcard.is-quiet {
   transform: none;
   animation: none;
   border-radius: var(--theme-radius);
 }
+.postcard.no-settle { animation: none; }
+/* With a photo (#113): the photo fills the card, a scrim keeps the words readable */
+.postcard.has-photo { color: #fff; min-height: 17rem; }
+.hero-photo, .scrim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero-photo { object-fit: cover; background: var(--theme-accent); }
+.hero-photo.drift { animation: drift 18s ease-in-out infinite alternate; }
+.scrim { background: linear-gradient(to top, rgb(0 0 0 / 0.78) 0%, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.2) 100%); }
+/* On a photo, Coming soon sits in a solid chip so it reads whatever the photo is */
+.soon-chip { align-self: flex-start; padding: 3px 10px; border-radius: var(--ds-radius-pill); background: rgb(255 255 255 / 0.94); color: var(--ds-ink); font-size: 0.8125rem; font-weight: 700; }
+.see-it {
+  position: absolute; right: 0.875rem; top: 0.875rem; z-index: 1;
+  display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem;
+  border-radius: var(--ds-radius-pill); background: #fff; color: var(--ds-ink); font-size: 0.875rem; font-weight: 700;
+}
+@keyframes drift {
+  from { transform: scale(1) translate(0, 0); }
+  to { transform: scale(1.06) translate(-2%, -1.5%); }
+}
 @keyframes settle {
-  from { opacity: 0; transform: rotate(2deg) translateY(12px); }
+  from { opacity: 0; transform: rotate(var(--m-tilt)) translateY(var(--m-rise)); }
   to { opacity: 1; transform: rotate(-1deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .postcard { animation: none; }
+  .postcard, .hero-photo.drift { animation: none; }
 }
 </style>

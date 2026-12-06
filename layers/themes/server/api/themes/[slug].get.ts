@@ -78,6 +78,8 @@ export default defineCachedEventHandler(async (event) => {
     addOns: row.addOns,
     upsell: row.upsell,
     photoSet: row.photoSet,
+    // The hero's photo and clip (#113), checked; none means the drawn postcard
+    media: cleanThemeMedia((row.content as Record<string, unknown> | null)?.media),
     tokens: safeTokens(row.tokens),
     content: row.content
   }

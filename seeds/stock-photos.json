@@ -1,6 +1,48 @@
 {
-  "$comment": "Stock photos for testing only (#193). The seed adds them to Senchi Retreat's products that have no photos, and never replaces photos set in the back office; it adds the later photos to a product that still has only the earlier ones from this file (#228). It stops adding them after stockUntil; delete this file when real photos come in (#50). Free to use under the Unsplash License; credits kept for good manners.",
+  "$comment": "Stock photos for testing only (#193). The seed adds them to Senchi Retreat's products that have no photos, and never replaces photos set in the back office; it adds the later photos to a product that still has only the earlier ones from this file (#228). It stops adding them after stockUntil; delete this file when real photos come in (#50). themeHeroes give an occasion page a stock hero photo (#113) when its theme names none of its own; funeral weekend, business trip and homecoming keep the drawn postcard. Free to use under the Unsplash License; credits kept for good manners.",
   "stockUntil": "2027-02-08",
+  "themeHeroes": {
+    "lake-day-out": {
+      "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50",
+      "alt": "A person in a wooden boat gliding along a calm lake fringed with green",
+      "credit": "Ato Aikins on Unsplash (stock photo)"
+    },
+    "romantic-weekend": {
+      "src": "https://images.unsplash.com/photo-1776253903687-cfc9f6783ef3",
+      "alt": "Restaurant tables set beside a flowing river",
+      "credit": "Nadzeya Matskevich on Unsplash (stock photo)"
+    },
+    "stay-by-the-volta": {
+      "src": "https://images.unsplash.com/photo-1618773928121-c32242e63f39",
+      "alt": "A made bed with white linen and throw pillows",
+      "credit": "Vojtech Bruzek on Unsplash (stock photo)"
+    },
+    "team-day-out": {
+      "src": "https://images.unsplash.com/photo-1562490654-3f78be490c66",
+      "alt": "A brightly painted wooden boat pulled up on the shore",
+      "credit": "orva studio on Unsplash (stock photo)"
+    },
+    "anniversary-or-birthday": {
+      "src": "https://images.unsplash.com/photo-1606983340126-99ab4feaa64a",
+      "alt": "A chocolate cake with frosting roses and Happy Birthday in icing",
+      "credit": "Stephen Wheeler on Unsplash (stock photo)"
+    },
+    "graduation": {
+      "src": "https://images.unsplash.com/photo-1530103862676-de8c9debad1d",
+      "alt": "Balloons in many colours",
+      "credit": "Adi Goldstein on Unsplash (stock photo)"
+    },
+    "wellness-reset": {
+      "src": "https://images.unsplash.com/photo-1610641818989-c2051b5e2cfd",
+      "alt": "A swimming pool lined with palm trees",
+      "credit": "Fabio Fistarol on Unsplash (stock photo)"
+    },
+    "honeymoon": {
+      "src": "https://images.unsplash.com/photo-1557034362-d9b6856e4cab",
+      "alt": "A pool beside a thatched hut",
+      "credit": "Darrell Fraser on Unsplash (stock photo)"
+    }
+  },
   "photos": {
     "dodi-island-cruise": [
       { "src": "https://images.unsplash.com/photo-1735293220460-75fdb3c5da50", "alt": "A person in a wooden boat gliding along a calm lake fringed with green", "credit": "Ato Aikins on Unsplash (stock photo)" },

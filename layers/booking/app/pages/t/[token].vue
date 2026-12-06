@@ -20,6 +20,8 @@ const { data, error } = await useFetch<Trip>(`/api/trips/${token}`, { key: `trip
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Trip not found', fatal: true })
 const trip = computed(() => data.value!)
 useThemeSkin(computed(() => trip.value.tokens ? { slug: trip.value.theme, tokens: trip.value.tokens } : null))
+// Light on data (#113): the occasion's colour instead of the cover photo
+const { light } = useGuestPrefs()
 
 const title = computed(() => tripTitle(trip.value))
 const longDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -54,7 +56,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 <template>
   <div class="pb-24 font-sans">
     <div class="hero">
-      <img v-if="trip.cover" :src="trip.cover.src" :alt="trip.cover.alt" class="hero-img" width="1200" height="600" fetchpriority="high">
+      <img v-if="trip.cover && !light" :src="trip.cover.src" :alt="trip.cover.alt" class="hero-img" width="1200" height="600" fetchpriority="high">
       <div class="hero-text mx-auto max-w-xl px-4">
         <p class="text-sm font-bold opacity-90">You're invited</p>
         <h1 class="font-heading text-3xl font-extrabold leading-tight tracking-[-0.02em]">{{ title }}</h1>
