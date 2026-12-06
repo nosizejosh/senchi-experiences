@@ -36,10 +36,17 @@ Keep Paystack's transfer approval switched on: in live mode it means every payou
 
 ## 5. Webhook events received
 
-The last 25 events Paystack sent that passed the signature check and were processed once: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each row shows reference, amount and status, never the customer's details. Click refresh after each step.
+The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
+
+- **processed**, with what happened underneath, e.g. "booking confirmed", "booking paid", "refunding: late_payment";
+- **ignored**: not a booking's payment (card 1's `TEST-…` charges, or a refund made outside the site);
+- **received**: still waiting for the job (refresh);
+- **failed**: the job gave up after about an hour of retries; the note says why.
+
+Never the customer's details. Click refresh after each step.
 
 - **Empty after a payment:** the webhook URL in Paystack isn't set (Settings → API Keys & Webhooks → `https://<site>/api/payments/webhooks/paystack`), or signatures fail (Railway logs show `401` on that path).
-- **Repeats:** Paystack retries; each event is processed once.
+- **Repeats:** Paystack retries; each event is stored and handled once.
 
 ## 6. Book a test day
 

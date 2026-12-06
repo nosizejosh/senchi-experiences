@@ -1,36 +1,33 @@
 import { desc, eq } from 'drizzle-orm'
-import { processedWebhook } from '~~/server/database/schema'
+import { paymentEvent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireSysAdmin } from '../../utils/requireSysAdmin'
 
 /**
  * GET /api/payments/events — admin only (D23).
- * The last 25 Paystack webhook events the server accepted and processed,
- * for checking tests from the dashboard instead of Railway logs.
- * Returns references and amounts only, never guest contact details.
+ * The last 25 Paystack notices the server accepted (#37: stored, then
+ * processed by a job), with what processing found. References, amounts and
+ * statuses only, never guest contact details.
  */
 export default defineEventHandler(async (event) => {
   await requireSysAdmin(event)
-  const db = getAdminDB()
-  const rows = await db
+  const rows = await getAdminDB()
     .select()
-    .from(processedWebhook)
-    .where(eq(processedWebhook.provider, 'paystack'))
-    .orderBy(desc(processedWebhook.processedAt))
+    .from(paymentEvent)
+    .where(eq(paymentEvent.provider, 'paystack'))
+    .orderBy(desc(paymentEvent.receivedAt))
     .limit(25)
 
-  return rows.map((r) => {
-    let p: Record<string, any> = {}
-    try {
-      p = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload as any) ?? {}
-    } catch { /* keep empty */ }
-    return {
-      eventType: r.eventType,
-      processedAt: r.processedAt,
-      reference: p.reference ?? p.transaction_reference ?? null,
-      amountPesewas: typeof p.amount === 'number' ? p.amount : null,
-      currency: p.currency ?? null,
-      status: p.status ?? null
-    }
-  })
+  return rows.map(r => ({
+    eventType: r.eventType,
+    processedAt: r.processedAt ?? r.receivedAt,
+    receivedAt: r.receivedAt,
+    reference: r.reference,
+    amountPesewas: r.amountPesewas,
+    currency: r.currency,
+    status: r.providerStatus,
+    /** received (waiting for the job), processed, ignored (not a booking payment) or failed */
+    state: r.state,
+    note: r.note
+  }))
 })

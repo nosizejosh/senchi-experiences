@@ -131,7 +131,7 @@ server/services/payouts/         types, index (routing, master switch), adapters
 **Currency:** `GHS`. **Channels:** `['mobile_money', 'card']`.
 
 Webhook dual-signature: `Paystack-Signature` (new, 300 s window) → `X-Paystack-Signature` (legacy fallback).
-Idempotency key: `${eventName}:${data.id}` via `processWebhookIdempotent`.
+Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
 
 ## Runtime config keys
 

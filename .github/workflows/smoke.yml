@@ -56,6 +56,8 @@ jobs:
       NUXT_SUPER_ADMIN_INITIAL_PASSWORD: Ci-Smoke-Passw0rd!
       NUXT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
       NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
+      # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
+      NUXT_PAYSTACK_API_BASE: http://localhost:4010
       NUXT_PAYOUTS_ENABLED: 'false'
       NUXT_APP_STORAGE: local
       PORT: '3000'
@@ -495,6 +497,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
+
+      - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/payment-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |

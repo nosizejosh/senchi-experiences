@@ -69,6 +69,11 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy('two_factor')).toBe(false)
   })
 
+  it('payment notices have RLS on and no policy (server only, #37)', () => {
+    expect(rlsOn('payment_event')).toBe(true)
+    expect(hasPolicy('payment_event')).toBe(false)
+  })
+
   it.each(['tester', 'test_plan', 'test_case'])('Test Lab table %s has RLS on and no policy (server only, D64)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
