@@ -54,5 +54,6 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 - [32 Text and languages: vue-i18n in the back office only, adding text, bringing languages back](code/32-i18n.md)
 - [33 Test Lab: paid remote testers, plans, access and personal data](code/33-test-lab.md)
 - [34 Bookings: submit, holds, idempotency, the guest's link](code/34-bookings.md)
+- [35 One-way doors: what can't be undone, its hard block, its check, and Josh's review](code/35-one-way-doors.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

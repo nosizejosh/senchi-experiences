@@ -1,0 +1,268 @@
+#!/usr/bin/env node
+/**
+ * Pull request guard, run by the docs guard (.github/workflows/docs-guard.yml).
+ * No dependencies, so the workflow needs no `npm ci`. The rules are plain
+ * functions so tests/unit/platform/pr-guard.test.ts can prove each one fails.
+ *
+ *   Proof (D86, #327): a ready pull request that changes more than docs pastes
+ *   the commands it ran with their result lines, red-first evidence, screenshots
+ *   and the test-plan run. Empty, the template's placeholder, or "tests pass"
+ *   alone fails.
+ *   Rules into checks (D87, #328): the base is `develop` (only release/* and
+ *   hotfix/* go into `master`); a ready pull request names its Test plan
+ *   sections; decision numbers in docs/decisions.md are unique and in order.
+ *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
+ *   that touches a door is labelled `one-way-door` for Josh's review, and when
+ *   ready it names the door and where its proof is.
+ *   Fresh review (D89, #330): a ready feature or one-way-door pull request
+ *   reports its fresh review in Proof.
+ *
+ * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
+ * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
+ *
+ *   node scripts/pr-guard.mjs --body-file body.md [--draft] [--files a,b] [--base-sha origin/develop]
+ *     [--base develop] [--head feature/1-x]
+ */
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+/** The text under `## <heading>` up to the next `## `, or null when the heading is missing */
+export function section (body, heading) {
+  const lines = String(body ?? '').replace(/\r\n/g, '\n').split('\n')
+  const start = lines.findIndex(l => l.trim().toLowerCase() === `## ${heading}`.toLowerCase())
+  if (start < 0) return null
+  const end = lines.findIndex((l, i) => i > start && /^##\s/.test(l))
+  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n')
+}
+
+export const stripComments = s => String(s ?? '').replace(/<!--[\s\S]*?(-->|$)/g, '')
+
+/**
+ * The template's "- Label: value" lines in a section, comments removed.
+ * Returns { labels: { label: value }, other: text that isn't a label line }.
+ */
+export function fields (text, labels) {
+  const found = {}
+  const other = []
+  for (const line of stripComments(text).split('\n')) {
+    const m = line.match(/^\s*[-*]\s*([^:]+):(.*)$/)
+    const label = m && labels.find(l => l.toLowerCase() === m[1].trim().toLowerCase())
+    if (label) found[label] = m[2].trim()
+    else if (line.trim()) other.push(line.trim())
+  }
+  return { labels: found, other: other.join('\n') }
+}
+
+/** Only files under docs/ or Markdown: such pull requests skip CI and the smoke test (D68), and need no Proof */
+export const isDocsOnly = files => files.length > 0 && files.every(f => f.startsWith('docs/') || f.endsWith('.md'))
+
+export const PROOF_LABELS = ['Commands run, with their result lines', 'Red first', 'Screenshots', 'Test plan on the production build']
+
+/** D86: errors for the Proof section of a ready pull request */
+export function checkProof ({ body, files, draft }) {
+  if (draft || isDocsOnly(files)) return []
+  const text = section(body, 'Proof')
+  if (text == null) return ['The description has no "## Proof" section (D86). Use the pull request template.']
+  const { labels, other } = fields(text, PROOF_LABELS)
+  const present = Object.keys(labels)
+  if (!present.length) {
+    return other ? [] : ['Proof is empty (D86): paste the commands you ran and their result lines.']
+  }
+  const errors = []
+  for (const l of PROOF_LABELS) {
+    if (!labels[l]) errors.push(`Proof: "${l}" is empty (D86). Fill it in, or write "none" / "no UI change" where that is true.`)
+  }
+  const commands = labels[PROOF_LABELS[0]]
+  if (commands && !/\d/.test(commands)) {
+    errors.push('Proof: "Commands run" has no result lines (D86). "Tests pass" is not proof: paste counts such as "0 errors, 178 warnings" or "640 passed".')
+  }
+  return errors
+}
+
+/** D87: only release and hotfix branches go into master; everything else into develop (D28) */
+export function checkBase ({ base, head }) {
+  if (!base || !head) return []
+  if (base === 'master' && !/^(release|hotfix)\//.test(head)) {
+    return [`This pull request goes into master from ${head}. Only release/* and hotfix/* go into master; change the base to develop (D28, D87).`]
+  }
+  return []
+}
+
+export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
+
+/** D87: a ready pull request names its Test plan sections, or says "none" (CLAUDE.md rule 12, D64) */
+export function checkTestPlanSections ({ body, files, draft }) {
+  if (draft || isDocsOnly(files)) return []
+  const text = section(body, 'Test plan sections')
+  if (text == null) return ['The description has no "## Test plan sections" section (D64, D87). Use the pull request template.']
+  const { labels } = fields(text, PLAN_LABELS)
+  const plan = labels.Plan
+  if (!plan) return ['Test plan sections: "Plan" is empty (D87). Name the plan and its sections, or write "none".']
+  if (!/^none\b/i.test(plan) && !labels['New sections'] && !labels['Changed sections']) {
+    return [`Test plan sections: ${plan} is named but no sections are listed (D87). Fill in "New sections" or "Changed sections".`]
+  }
+  return []
+}
+
+const DECISION = /^## (\d{4}-\d{2}-\d{2}) — D(\d+): \S/
+
+/**
+ * D87: every decision heading reads "## <date> — D<n>: <title>", numbers are
+ * unique, and they rise down the file. A number reserved by a pull request
+ * that merges late goes in its place by number, not at the bottom.
+ */
+export function checkDecisions (text) {
+  const errors = []
+  let last = 0
+  const seen = new Map()
+  String(text ?? '').split('\n').forEach((line, i) => {
+    if (!line.startsWith('## ')) return
+    const m = line.match(DECISION)
+    if (!m) { errors.push(`docs/decisions.md line ${i + 1}: a decision heading reads "## <date> — D<n>: <title>" (D87): ${line.slice(0, 60)}`); return }
+    const n = Number(m[2])
+    if (seen.has(n)) errors.push(`docs/decisions.md line ${i + 1}: D${n} is used twice (also line ${seen.get(n)}). Take the next free number (D87).`)
+    else if (n < last) errors.push(`docs/decisions.md line ${i + 1}: D${n} comes after D${last}. Move it up to its place by number (D87).`)
+    seen.set(n, i + 1)
+    last = Math.max(last, n)
+  })
+  return errors
+}
+
+/**
+ * D88: the doors that can't be closed again, and what opens each in a pull
+ * request: a changed file's path, or an added line in a changed file. Keep in
+ * step with docs/code/35-one-way-doors.md.
+ */
+export const DOORS = [
+  {
+    door: 'Money moving',
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout)\.ts|api\/bookings\/\[code\]\/pay)/]
+  },
+  {
+    door: 'Messages to real people',
+    paths: [/^server\/utils\/(drivers|outbox)\.ts$/],
+    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/,
+    within: /^(server|layers\/[^/]+\/(server|shared))\//
+  },
+  {
+    door: 'Destructive database changes',
+    paths: [],
+    lines: /^\s*(DROP\s|TRUNCATE|DELETE\s+FROM|UPDATE\s+"?\w+"?\s+SET|ALTER\s+TABLE[^;]*\s(DROP|RENAME|ALTER\s+COLUMN[^;]*TYPE)\s)/i,
+    within: /^supabase\/migrations\/.*\.sql$/
+  },
+  {
+    door: 'Deleting guest or tenant data',
+    paths: [/^server\/api\/org\/delete/],
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
+    within: /^(server|layers\/[^/]+\/server)\//
+  },
+  {
+    door: 'Publishing',
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
+  },
+  {
+    door: 'Auth, permissions and RLS',
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//],
+    lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
+    within: /^supabase\/migrations\/.*\.sql$/
+  },
+  {
+    door: 'Secrets and env',
+    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup)\.yml$/],
+    lines: /\bsecrets\.|permissions:|NUXT_[A-Z_]*(SECRET|KEY|TOKEN|PASSWORD)/,
+    within: /^\.github\/workflows\/|^nuxt\.config\.ts$/
+  }
+]
+
+/** Which doors a pull request opens. `added` maps a file to its added lines */
+export function doorsOpened (files, added = {}) {
+  const hit = new Set()
+  for (const d of DOORS) {
+    for (const f of files) {
+      if (d.paths.some(p => p.test(f))) hit.add(d.door)
+      else if (d.lines && (!d.within || d.within.test(f)) && (added[f] ?? []).some(l => d.lines.test(l))) hit.add(d.door)
+    }
+  }
+  return DOORS.map(d => d.door).filter(d => hit.has(d))
+}
+
+/** D88: a ready pull request that opens a door names it and where its proof is */
+export function checkDoors ({ body, draft, doors }) {
+  if (draft || !doors?.length) return []
+  const text = section(body, 'One-way door')
+  const value = text == null ? '' : stripComments(text).trim()
+  if (!value || /^none\b/i.test(value)) {
+    return [`This pull request opens a one-way door (${doors.join('; ')}). Under "## One-way door", say which and where its proof is, and wait for Josh's review (D88).`]
+  }
+  return []
+}
+
+/** A ticked "Feature" box in the Type section */
+export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
+
+/** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
+export function checkFreshReview ({ body, files, draft, doors }) {
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+  const text = section(body, 'Proof')
+  if (text == null) return []
+  const review = fields(text, ['Fresh review']).labels['Fresh review']
+  if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+  }
+  return []
+}
+
+export function checkPullRequest (pr) {
+  return [
+    ...checkBase(pr),
+    ...checkTestPlanSections(pr),
+    ...checkProof(pr),
+    ...checkDoors(pr),
+    ...checkFreshReview(pr),
+    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
+  ]
+}
+
+function changedFiles (baseSha, headSha) {
+  const out = execFileSync('git', ['diff', '--name-only', `${baseSha}...${headSha}`], { encoding: 'utf8' })
+  return out.split('\n').filter(Boolean)
+}
+
+/** Added lines per file, from the diff */
+function addedLines (baseSha, headSha) {
+  const out = execFileSync('git', ['diff', '--unified=0', '--no-color', `${baseSha}...${headSha}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const added = {}
+  let file = null
+  let header = false
+  for (const line of out.split('\n')) {
+    // A file's header runs from "diff --git" to its first hunk; only lines after "@@" are content
+    if (line.startsWith('diff --git ')) { file = null; header = true }
+    else if (header && line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
+    else if (line.startsWith('@@')) header = false
+    else if (!header && file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
+  }
+  return added
+}
+
+function main (argv) {
+  const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined }
+  const body = arg('--body-file') ? readFileSync(arg('--body-file'), 'utf8') : (process.env.PR_BODY ?? '')
+  const draft = argv.includes('--draft') || process.env.PR_DRAFT === 'true'
+  const baseSha = arg('--base-sha') ?? process.env.BASE_SHA
+  const headSha = arg('--head-sha') ?? process.env.HEAD_SHA ?? 'HEAD'
+  const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
+  const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
+  const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
+  const base = arg('--base') ?? process.env.BASE_REF
+  const head = arg('--head') ?? process.env.HEAD_REF
+  const errors = checkPullRequest({ body, files, draft, base, head, decisions, doors })
+  console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
+  console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
+  for (const e of errors) console.log(`::error::${e}`)
+  if (errors.length) process.exit(1)
+  console.log('Pull request guard passed.')
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2))
