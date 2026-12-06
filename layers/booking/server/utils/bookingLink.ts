@@ -32,6 +32,29 @@ export function checkBookingToken(bookingId: string, token: string | undefined |
   return want.length === got.length && timingSafeEqual(want, got)
 }
 
+/**
+ * A token that only reads a booking's status through the public API (#119,
+ * D85): what an agent keeps. Signed apart from the booking page's token, so
+ * it can't open the booking page, pay or agree to the terms.
+ */
+const signStatus = (bookingId: string, exp: string) => createHmac('sha256', key()).update(`booking-status:${bookingId}:${exp}`).digest('base64url')
+
+export function bookingStatusToken(bookingId: string, tripDate: string, now = Date.now()): string {
+  const until = Math.max(Date.parse(`${tripDate}T23:59:59Z`) + 60 * 86_400_000, now + 14 * 86_400_000)
+  const exp = Math.floor(until / 1000).toString(36)
+  return `${exp}.${signStatus(bookingId, exp)}`
+}
+
+export function checkBookingStatusToken(bookingId: string, token: string | undefined | null, now = Date.now()): boolean {
+  if (!token || token.length > 200) return false
+  const [exp, sig] = token.split('.')
+  if (!exp || !sig || !/^[0-9a-z]{1,12}$/.test(exp)) return false
+  if (parseInt(exp, 36) * 1000 < now) return false
+  const want = Buffer.from(signStatus(bookingId, exp))
+  const got = Buffer.from(sig)
+  return want.length === got.length && timingSafeEqual(want, got)
+}
+
 /** Stable sha256 of a request, so a reused idempotency key with a different trip is caught */
 export function requestHash(value: unknown): string {
   const stable = (v: unknown): unknown => {

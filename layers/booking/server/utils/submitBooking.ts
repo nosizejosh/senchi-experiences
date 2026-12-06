@@ -61,11 +61,11 @@ export interface SubmitResult {
  * same idempotency key returns the same booking; the same key with a
  * different trip is refused.
  */
-export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'admin' | 'agent', userId?: string }): Promise<SubmitResult> {
+export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string }): Promise<SubmitResult> {
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, ...trip } = body
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, ...trip } = body as SubmitBody
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
 
   const db = getAdminDB()
@@ -119,8 +119,10 @@ export async function submitBooking(body: SubmitBody, who: { via: 'guest' | 'adm
           contactName: body.contact.name,
           contactPhone: phone,
           contactEmail: body.contact.email?.toLowerCase() ?? null,
-          termsAcceptedAt: new Date(),
+          // An agent's human agrees to the terms on the booking page before paying (D85)
+          termsAcceptedAt: who.via === 'agent' ? null : new Date(),
           createdVia: who.via,
+          agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins

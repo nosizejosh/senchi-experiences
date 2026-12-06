@@ -7,9 +7,14 @@
  * being added to the database. Prices are guest prices in pesewas (GH₵ ×
  * 100) from the pricing engine; there are no net rates, markups, drafts,
  * placeholder partners or guest details anywhere in v1.
+ *
+ * Version 1.1 (#119, D34, D85) adds the agent path: a quote, a booking that
+ * holds its places for 15 minutes, the page where the human agrees to the
+ * terms and pays, and the booking's status by code and token. An agent only
+ * ever sees the booking it made, never contact details back.
  */
 
-export const API_V1_VERSION = '1.0.0'
+export const API_V1_VERSION = '1.1.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -153,6 +158,113 @@ export function v1AvailabilityDay(line: { date: string, availability: string, st
   }
 }
 
+interface RefundTierIn { minDaysBefore: number, refundPercent: number }
+interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null }
+
+/** A priced day (#119): the quote engine's lines and totals, the terms, and each stop's own terms */
+export function v1Quote(q: {
+  theme: string
+  quote: { date: string, guests: number, nights: number, lines: QuoteLineIn[], totalPesewas: number | null, depositPesewas: number | null, balancePesewas: number | null, balanceDueDate: string | null, bookable: boolean }
+  policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], wording?: Record<string, string> } | null
+  ownTerms: Array<{ product: string, refundTiers: RefundTierIn[] }>
+  needsQuote: boolean
+}, origin: string) {
+  return {
+    theme: q.theme,
+    date: q.quote.date,
+    guests: q.quote.guests,
+    nights: q.quote.nights,
+    currency: 'GHS',
+    bookable: q.quote.bookable,
+    // Asked for a quote from the host instead of paying now: a team day-out, or a group above 10 (D81)
+    needsQuote: q.needsQuote,
+    lines: q.quote.lines.map(l => ({
+      product: l.product,
+      label: l.label,
+      day: l.day,
+      date: l.date,
+      availability: l.availability,
+      startTimes: l.startTimes,
+      units: l.units,
+      unitLabel: l.unitLabel,
+      unitPricePesewas: l.unitPricePesewas,
+      amountPesewas: l.amountPesewas,
+      note: l.note,
+      ...(l.minNights ? { minNights: l.minNights } : {}),
+      ownTerms: q.ownTerms.find(o => o.product === l.product)?.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })) ?? null
+    })),
+    totalPesewas: q.quote.totalPesewas,
+    depositPesewas: q.quote.depositPesewas,
+    balancePesewas: q.quote.balancePesewas,
+    balanceDueDate: q.quote.balanceDueDate,
+    policy: q.policy
+      ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
+      : null,
+    planUrl: toUrl(origin, `/plan/${q.theme}`)
+  }
+}
+
+interface BookingIn {
+  code: string
+  status: string
+  cancelReason: string | null
+  theme: string
+  date: string
+  nights: number | null
+  guests: number
+  totalPesewas: number | null
+  depositPesewas: number | null
+  balancePesewas: number | null
+  balanceDueDate: string | null
+  holdExpiresAt: Date | string | null
+  quoteValidUntil: string | null
+  termsAccepted: boolean
+  paidPesewas: number
+  refundedPesewas: number
+  policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], summary: string | null } | null
+  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers: RefundTierIn[] | null }>
+}
+
+const iso = (d: Date | string | null) => d == null ? null : new Date(d).toISOString()
+
+/**
+ * A booking as its agent may see it (#119): amounts, terms, status and where
+ * the human pays. Never the contact, payer or payment details.
+ */
+export function v1Booking(b: BookingIn, tokens: { page?: string, status: string }, origin: string, extra: { priceChanged?: boolean } = {}) {
+  return {
+    code: b.code,
+    status: b.status,
+    cancelReason: b.cancelReason,
+    theme: b.theme,
+    date: b.date,
+    nights: b.nights,
+    guests: b.guests,
+    currency: 'GHS',
+    totalPesewas: b.totalPesewas,
+    depositPesewas: b.depositPesewas,
+    balancePesewas: b.balancePesewas,
+    balanceDueDate: b.balanceDueDate,
+    holdExpiresAt: b.status === 'awaiting_payment' ? iso(b.holdExpiresAt) : null,
+    quoteValidUntil: b.quoteValidUntil,
+    termsAccepted: b.termsAccepted,
+    paidPesewas: b.paidPesewas,
+    refundedPesewas: b.refundedPesewas,
+    policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, refundTiers: b.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), summary: b.policy.summary } : null,
+    lines: b.lines.map(l => ({
+      product: l.product, label: l.label, day: l.day, date: l.date, startTime: l.startTime,
+      units: l.units, unitLabel: l.unitLabel, amountPesewas: l.amountPesewas, status: l.status,
+      ownTerms: l.refundTiers ? l.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })) : null
+    })),
+    // The person opens this, agrees to the terms and pays on Paystack's page. Given once, when the booking is made
+    paymentUrl: tokens.page ? toUrl(origin, `/booking/${b.code}?token=${encodeURIComponent(tokens.page)}`) : null,
+    // The agent keeps these: they read the status and nothing else
+    statusUrl: toUrl(origin, `/api/v1/bookings/${b.code}?token=${encodeURIComponent(tokens.status)}`),
+    token: tokens.status,
+    ...(extra.priceChanged != null ? { priceChanged: extra.priceChanged } : {})
+  }
+}
+
 /* ---------- OpenAPI 3.1 ---------- */
 
 const str = { type: 'string' }
@@ -166,7 +278,7 @@ const tooMany = { $ref: '#/components/responses/TooManyRequests' }
 const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true, description: `The ${what}'s slug`, schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } })
 
 /** The paths v1 serves; tests check each has a route file */
-export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability'] as const
+export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 export function openApiSpec(origin: string) {
   return {
@@ -175,7 +287,7 @@ export function openApiSpec(origin: string) {
       title: 'Senchi Experiences public API',
       version: API_V1_VERSION,
       summary: 'Occasions, experiences, stays, partners and availability at Senchi and the Volta, Ghana.',
-      description: 'Read-only and free to use. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi\'s pricing engine. Nothing here is a booking or a hold: to book, send the guest to the page in `url` or `planUrl`. Each address may make 120 requests a minute; past that the API answers 429 with Retry-After. No net rates, drafts or guest details are ever returned.',
+      description: 'Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi\'s pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person\'s name and phone or email, and your own name in `agent`. That holds the places for 15 minutes and answers `paymentUrl`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the `token` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests\' details are ever returned, and a booking never echoes its contact details.',
       contact: { name: 'Senchi Experiences', url: origin }
     },
     servers: [{ url: toUrl(origin, '/api/v1') }],
@@ -217,6 +329,45 @@ export function openApiSpec(origin: string) {
             { name: 'nights', in: 'query', required: false, description: 'Stays only: nights from each day, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } }
           ],
           responses: { 200: json(ref('Availability'), 'Day by day'), 400: { $ref: '#/components/responses/BadRequest' }, 404: notFound, 429: tooMany }
+        }
+      },
+      '/quotes': {
+        post: {
+          operationId: 'quoteDay',
+          summary: 'Price a day or a stay for a group',
+          description: 'Prices an occasion\'s day (or your own stops) for a group on a date, with the deposit, the balance and its date, and the cancellation terms. Nothing is held. `needsQuote: true` means the host prices it instead (a team day-out, or more than 10 guests): booking it sends the request.',
+          requestBody: { required: true, content: { 'application/json': { schema: ref('QuoteRequest') } } },
+          responses: { 200: json(ref('Quote'), 'The priced day'), 400: { $ref: '#/components/responses/BadRequest' }, 404: notFound, 429: tooMany }
+        }
+      },
+      '/bookings': {
+        post: {
+          operationId: 'createBooking',
+          summary: 'Book a day for a person and get the link they pay with',
+          description: 'Prices the day again on the server and, when it can be paid now, holds its places for 15 minutes (`holdExpiresAt`). Send `paymentUrl` to the person: they agree to the terms and pay there; an unpaid hold lets go after 15 minutes. A day that needs a quote is sent to the host (`status: requested`) and the same link shows the quote when it comes. Send the same Idempotency-Key to retry safely (keys are yours: another agent\'s key never meets yours): the same request answers 200 with the same booking; the same key with a different request is 409. `paymentUrl` comes only in this answer. Keep `token`: it reads the booking back and nothing else. The person must tick the terms on the payment page before paying; until they do, `termsAccepted` is false.',
+          parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, description: 'One per booking you make, 8 to 100 letters, digits, - _ : or .', schema: { type: 'string', pattern: '^[A-Za-z0-9_:.-]{8,100}$' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: ref('BookingRequest') } } },
+          responses: {
+            200: json(ref('Booking'), 'The booking this key already made'),
+            201: json(ref('Booking'), 'Booked: send paymentUrl to the person'),
+            400: json(ref('Error'), 'No Idempotency-Key header, no agent name, no way to reach the person, or the day isn\'t understood'),
+            403: json(ref('Error'), 'Booking isn\'t open yet'),
+            404: notFound,
+            409: json(ref('Error'), 'Part of the day can\'t be booked (closed, full, just filled up), or the key was used with a different request'),
+            429: tooMany
+          }
+        }
+      },
+      '/bookings/{code}': {
+        get: {
+          operationId: 'getBooking',
+          summary: 'A booking\'s status',
+          description: 'Status, amounts paid, each stop and the terms, for the booking you made. Statuses: requested and quoted (the host prices it), awaiting_payment (held, waiting for the person to pay), awaiting_partner (paid; a partner confirms), confirmed (deposit paid), balance_due, paid, completed, and cancelled, refunded or expired (ended).',
+          parameters: [
+            { name: 'code', in: 'path', required: true, description: 'The booking code, like SNCH-7KQ2MD', schema: { type: 'string', pattern: '^[A-Za-z]{2,6}-[A-Za-z0-9]{6}$' } },
+            { name: 'token', in: 'query', required: true, description: 'The token the booking was made with', schema: { type: 'string' } }
+          ],
+          responses: { 200: json(ref('Booking'), 'The booking'), 404: notFound, 429: tooMany }
         }
       }
     },
@@ -293,6 +444,64 @@ export function openApiSpec(origin: string) {
           required: ['date', 'availability', 'startTimes', 'amountPesewas', 'unitLabel']
         },
         Availability: { type: 'object', properties: { product: str, guests: int, nights: int, currency: { type: 'string', const: 'GHS' }, days: { type: 'array', items: ref('AvailabilityDay') } }, required: ['product', 'guests', 'currency', 'days'] },
+        RefundTier: { type: 'object', description: 'Cancelling at least minDaysBefore whole days before the first day refunds refundPercent of the stop', properties: { minDaysBefore: int, refundPercent: int }, required: ['minDaysBefore', 'refundPercent'] },
+        QuoteRequest: {
+          type: 'object',
+          properties: {
+            theme: { type: 'string', description: 'The occasion\'s slug (GET /themes)' },
+            date: { type: 'string', format: 'date', description: 'First day, YYYY-MM-DD, Ghana time' },
+            guests: { type: 'integer', minimum: 1, maximum: 200 },
+            nights: { type: 'integer', minimum: 1, maximum: 30, description: 'For a stay' },
+            stops: { type: 'array', maxItems: 12, description: 'Your own day instead of the occasion\'s: product slugs, or { product, day, guests } for a stop on another day of a trip or for part of the group', items: { oneOf: [str, { type: 'object', properties: { product: str, day: { type: 'integer', minimum: 0 }, guests: { type: 'integer', minimum: 1 } }, required: ['product'] }] } }
+          },
+          required: ['theme', 'date', 'guests']
+        },
+        Quote: {
+          type: 'object',
+          properties: {
+            theme: str, date: str, guests: int, nights: int, currency: { type: 'string', const: 'GHS' },
+            bookable: { type: 'boolean', description: 'No stop is closed or full on the date' },
+            needsQuote: { type: 'boolean', description: 'The host prices it: booking sends the request' },
+            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
+            totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
+            balanceDueDate: { type: ['string', 'null'], format: 'date' },
+            policy: { type: ['object', 'null'], properties: { name: str, depositPercent: int, refundTiers: { type: 'array', items: ref('RefundTier') }, cancellation: strN } },
+            planUrl: str
+          },
+          required: ['theme', 'date', 'guests', 'currency', 'bookable', 'needsQuote', 'lines', 'totalPesewas', 'depositPesewas']
+        },
+        BookingRequest: {
+          allOf: [ref('QuoteRequest'), {
+            type: 'object',
+            properties: {
+              contact: { type: 'object', description: 'The person the booking is for: a name and a phone number or email. Stored with the booking, never returned', properties: { name: { type: 'string', maxLength: 80 }, phone: { type: 'string', maxLength: 24 }, email: { type: 'string', format: 'email' } }, required: ['name'] },
+              agent: { type: 'object', description: 'Who is booking for them: your assistant\'s or product\'s name', properties: { name: { type: 'string', minLength: 2, maxLength: 60 } }, required: ['name'] },
+              times: { type: 'object', additionalProperties: { type: 'string', pattern: '^\\d{2}:\\d{2}$' }, description: 'A start time per stop slug, HH:MM, from the quote\'s startTimes' },
+              expectedTotalPesewas: { type: 'integer', description: 'The total you showed the person; the answer says priceChanged when it differs' }
+            },
+            required: ['contact', 'agent']
+          }]
+        },
+        Booking: {
+          type: 'object',
+          properties: {
+            code: str, status: { type: 'string', enum: ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired'] },
+            cancelReason: strN, theme: str, date: str, nights: intN, guests: int, currency: { type: 'string', const: 'GHS' },
+            totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
+            balanceDueDate: { type: ['string', 'null'], format: 'date' },
+            holdExpiresAt: { type: ['string', 'null'], format: 'date-time', description: 'While awaiting payment: pay before this or the places are let go' },
+            quoteValidUntil: { type: ['string', 'null'], format: 'date' },
+            termsAccepted: { type: 'boolean', description: 'The person has agreed to the terms (they do so on the payment page)' },
+            paidPesewas: int, refundedPesewas: int,
+            policy: { type: ['object', 'null'], properties: { name: str, depositPercent: int, refundTiers: { type: 'array', items: ref('RefundTier') }, summary: strN } },
+            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, startTime: strN, units: intN, unitLabel: strN, amountPesewas: ref('Money'), status: str, ownTerms: { type: ['array', 'null'], items: ref('RefundTier') } }, required: ['product', 'label', 'date', 'status'] } },
+            paymentUrl: { type: ['string', 'null'], description: 'Given once, when the booking is made (null on GET): send it to the person, who agrees to the terms and pays there. It is theirs; don\'t open it or agree for them' },
+            statusUrl: str,
+            token: { type: 'string', description: 'Keep it: GET /bookings/{code} needs it. It reads the status only' },
+            priceChanged: { type: 'boolean', description: 'On create: the total differs from expectedTotalPesewas' }
+          },
+          required: ['code', 'status', 'date', 'guests', 'currency', 'lines', 'statusUrl', 'token']
+        },
         Error: { type: 'object', properties: { statusCode: int, statusMessage: str }, required: ['statusCode', 'statusMessage'] }
       },
       responses: {

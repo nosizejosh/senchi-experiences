@@ -89,9 +89,12 @@ export const booking = pgTable('booking', {
   contactName: text('contact_name').notNull(),
   contactPhone: text('contact_phone'),
   contactEmail: text('contact_email'),
-  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }).notNull(),
+  /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
+  /** Which assistant brought an agent's booking, as it named itself (#119, D85) */
+  agentName: text('agent_name'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   /** Why it ended early: partner_declined | partner_timeout (#38, D80); guest (asked to cancel, their terms apply) | full_refund (a partner or the weather stopped the day) (#323, D84) */
   cancelReason: text('cancel_reason'),
@@ -112,6 +115,7 @@ export const booking = pgTable('booking', {
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
   check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
+  check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline

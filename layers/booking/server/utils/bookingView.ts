@@ -29,6 +29,8 @@ export async function bookingView(id: string) {
     /** Quote path (#39): the last day this quote can be paid, and the host's note to the guest */
     quoteValidUntil: b.quoteValidUntil,
     quoteNote: b.quoteNote,
+    /** False for a booking an agent made until the person agrees to the terms on the booking page; send acceptTerms with pay then (#119, D85) */
+    termsAccepted: b.termsAcceptedAt != null,
     theme: b.themeSlug,
     date: b.onDate,
     nights: b.nights,
