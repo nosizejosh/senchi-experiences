@@ -23,6 +23,11 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   icon: 'i-lucide-bell',
   to: `/admin/${tenantSlug}/settings/notifications`
 }, {
+  // Password and two-step sign-in (#48)
+  label: t('settings.security'),
+  icon: 'i-lucide-lock',
+  to: `/admin/${tenantSlug}/settings/security`
+}, {
   label: t('settings.roles'),
   icon: 'i-lucide-shield-check',
   to: `/admin/${tenantSlug}/settings/roles`
