@@ -56,6 +56,28 @@ const v = computed(() => view.value!)
 const { data: themes } = await useFetch<Array<{ slug: string, name: string, tokens: ThemeTokens }>>('/api/themes', { default: () => [], key: 'themes-list' })
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
+const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
+
+/* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
+const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
+const CELEBRATED = 'senchi:celebrated'
+const celebrating = ref(false)
+const buzz = useBuzz()
+function celebrateOnce() {
+  if (!BOOKED.has(v.value.status)) return
+  let seen: string[] = []
+  try {
+    seen = JSON.parse(localStorage.getItem(CELEBRATED) || '[]')
+  }
+  catch { /* storage off: celebrate, and again next time */ }
+  if (Array.isArray(seen) && seen.includes(code)) return
+  try {
+    localStorage.setItem(CELEBRATED, JSON.stringify([...(Array.isArray(seen) ? seen : []), code].slice(-30)))
+  }
+  catch { /* storage off */ }
+  celebrating.value = true
+  buzz('booked')
+}
 
 /* Once booked, the trip card's data gives the day's times and meeting points (#287) */
 const { data: tripData, refresh: refreshTrip } = await useAsyncData(`trip-${code}`, async () => {
@@ -160,7 +182,9 @@ onMounted(() => {
   }
   tick = setInterval(() => { now.value = Date.now() }, 1000)
   if (WATCHED.has(v.value.status)) poll = setTimeout(check, 1500)
+  celebrateOnce()
 })
+watch(() => v.value.status, () => { if (ready.value) celebrateOnce() })
 onBeforeUnmount(() => {
   clearInterval(tick)
   clearTimeout(poll)
@@ -209,6 +233,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <OfflineNote text="No signal. This is your trip as it was when you last opened this page; payments and changes show when you're back online." @back="catchUp" />
       <!-- The pass: what, when, who, and what's left -->
       <section class="pass" :aria-label="`Booking ${v.code}`">
+        <LazyBookedMoment v-if="celebrating" :mood="mood" @done="celebrating = false" />
         <div class="pass-main">
           <p class="text-[0.8125rem] font-semibold">{{ checking ? 'Checking your payment…' : words.headline }} · {{ v.code }}</p>
           <h1 class="mt-0.5 font-heading text-2xl font-extrabold leading-tight">{{ title }}</h1>
@@ -323,7 +348,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
 <style scoped>
 .hub { max-width: 36rem; padding-top: 1.25rem; }
-.pass { display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
+.pass { position: relative; display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
 .pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem; }
 .pass-stub { width: 7.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed currentColor; font-size: 0.8125rem; }
 .stub-label { display: block; font-size: 0.6875rem; }
