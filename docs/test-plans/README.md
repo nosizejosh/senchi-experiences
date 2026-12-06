@@ -1,0 +1,15 @@
+# Test plans as CSV (D64)
+
+Each Senchi test plan is a Claude Doc ("Senchi test plan: <area>") that Josh reads, and a CSV here that the Test Lab loads. One CSV per plan, the same for every tester: a round gives each tester different **sections** of it, not a different file.
+
+- **Format:** `section,number,title,minutes,access`, one line per test, as in `manual/12-test-lab.md`. The title is a short name; the steps and the expected result stay in the Claude Doc.
+- **Who writes it:** the pull request that adds or changes a plan's tests updates its CSV here in the same pull request (CLAUDE.md rule 12), with section letters and test numbers matching the doc and never reused.
+- **Loading:** after merging, a sys-admin opens System → Test Lab → Test plans, presses **Load again** beside the plan (or types its name the first time), pastes the whole file and loads it. Tests no longer listed are retired, not deleted.
+- **Minutes:** the time a careful tester needs, including setting up; pay counts at most 1.5 times this (D64).
+- **Access:** `guest` (the public site), `backoffice` (a test account in a test host organisation, or the tester's own /lab), `sysadmin` (stays with Josh; never assigned to testers).
+
+| File | Plan |
+| --- | --- |
+| `test-lab.csv` | [Senchi test plan: Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB) |
+
+The planner and two-step sign-in plans get their files when their first round is assigned (#282).

@@ -1,0 +1,24 @@
+section,number,title,minutes,access
+A,A1,Test Lab sits in the System menu and opens on Testers,2,sysadmin
+A,A2,Add a tester with a new email,3,sysadmin
+A,A3,Same email again is refused,2,sysadmin
+A,A4,A sys-admin can't be a tester,2,sysadmin
+A,A5,Record the agreement date,2,sysadmin
+B,B1,Tester sets a password through Forgot password,5,backoffice
+B,B2,Tester lands on Test Lab and is asked for two-step sign-in,3,backoffice
+B,B3,Turn on two-step sign-in and continue,5,backoffice
+B,B4,Save a device and MoMo details; number stored as 0XXXXXXXXX,4,backoffice
+B,B5,A wrong MoMo number is refused,2,backoffice
+B,B6,Sign in again with password and code,3,backoffice
+C,C1,The tester shows as ready,2,sysadmin
+C,C2,Pausing hides the tester's boxes,3,sysadmin
+C,C3,Making them active brings the boxes back,2,sysadmin
+D,D1,The CSV preview counts tests and minutes,3,sysadmin
+D,D2,Load a plan,2,sysadmin
+D,D3,Load again: update and retire,3,sysadmin
+D,D4,A wrong test number is named and blocks loading,2,sysadmin
+D,D5,Minutes over 240 are refused,2,sysadmin
+E,E1,Signed out: /lab goes to sign-in,2,guest
+E,E2,A tester can't open System,2,backoffice
+E,E3,A sys-admin who isn't a tester can't open /lab,2,sysadmin
+E,E4,End the test tester,2,sysadmin

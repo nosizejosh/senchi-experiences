@@ -1,12 +1,23 @@
 # Test Lab: paid testers and test plans
 
-Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers what works now: adding testers and loading plans. Rounds, reporting, review and pay come next.
+Paid remote testers run the Senchi test plans on their own phones and networks (D64). This page covers how testing works from start to finish; parts marked *(coming)* are still being built (#280 to #282).
+
+## How testing works
+
+1. **A pull request adds or changes tests.** It updates the plan's Claude Doc ("Senchi test plan: <area>") and its CSV in `docs/test-plans/`, and lists the plan's new and changed sections in its description.
+2. **After merging, a sys-admin loads the CSV** into System → Test Lab → Test plans (below). One CSV per plan, the same for every tester.
+3. **A round is made from a release or pull request** *(coming, #282)*: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
+4. **Testers report each test on their phone** at /lab *(coming, #280)*: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
+5. **A sys-admin reviews each report** *(coming, #281)*: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
+6. **Pay on the 1st** *(coming, #282)*: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
+
+Testers never use real guest data or real money: test accounts and Paystack test cards only, and a separate staging site once live keys are on (#284).
 
 ## Add a tester (sys-admins)
 
 1. System → **Test Lab** → **Testers** → **Add a tester**: their name and email → **Add**.
 2. Send them the message the page shows: open the site's `/forgot-password`, enter their email, set a password from the email they get, sign in, and turn on two-step sign-in (an authenticator app). Someone who already has an account just signs in.
-3. When their contractor agreement is signed, **Edit** → **Agreement signed on**.
+3. When their contractor agreement is signed, **Edit** → **Agreement signed on**. The signed copy is kept outside the app (82Brands' own files); the Test Lab records only the date, so no one's ID or signature sits in the app.
 4. The **Ready** column turns Yes once they are active, have two-step sign-in on, a signed agreement, at least one device and a MoMo number.
 
 **Pause** or **End** a tester with **Edit** → **Status**: they keep their sign-in but can't save anything or take rounds.

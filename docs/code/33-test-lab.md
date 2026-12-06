@@ -9,7 +9,7 @@ Decision D64. Built in #279 (testers and plans); rounds and the report form (#28
 | Layer | `layers/testlab` (in `nuxt.config.ts` before `auth`) |
 | Tables | `server/database/schema/testlab.ts`: `tester`, `test_plan`, `test_case` (migration 0021) |
 | Guards | `requireLabAdmin()` (sys-admin), `requireTester()` (tester row; active and two-step sign-in unless told otherwise), `findTester()` |
-| Plan CSV | `layers/testlab/shared/utils/testPlanCsv.ts`, used by the route and the page's preview |
+| Plan CSV | `layers/testlab/shared/utils/testPlanCsv.ts`, used by the route and the page's preview; each plan's file in `docs/test-plans/` |
 | Admin API | `GET/POST /api/admin/lab/testers`, `PATCH /api/admin/lab/testers/:id`, `GET/POST /api/admin/lab/plans`, `GET /api/admin/lab/plans/:id` |
 | Tester API | `GET /api/lab/me` (answers before two-step sign-in and when paused; MoMo details only with two-step sign-in), `PATCH /api/lab/me` (devices and MoMo; active and two-step sign-in) |
 | Pages | System → Test Lab (`/admin/<platform>/system/test-lab`); `/lab` for testers |
