@@ -29,6 +29,9 @@ interface View {
   refundedPesewas: number
   netPesewas: number
   payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string }>
+  /** A quote's last day to pay, and the host's note (#39) */
+  quoteValidUntil?: string | null
+  quoteNote?: string | null
 }
 
 const route = useRoute()
@@ -51,11 +54,11 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 /** What Pay asks for now: the deposit while places are held, else what's left */
-const payAmount = computed(() => v.value.status === 'awaiting_payment' ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
+const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
 const checking = computed(() => v.value.status === 'awaiting_payment' && v.value.payments.some(p => p.status === 'initialized'))
 const terms = computed(() => termsLine(v.value.policy?.refundTiers))
 const timed = computed(() => v.value.lines.some(l => l.startTime))
-const LINE: Record<string, string> = { held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
+const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
 
 /* The hold's countdown, ticking once a second while places are held */
 const now = ref(Date.now())
@@ -123,6 +126,12 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p class="mt-1 text-sm">Pay {{ cedis(payAmount) }} to keep them.</p>
     </div>
 
+    <!-- A quote: the host's note and the last day to pay (#39) -->
+    <div v-if="v.status === 'quoted'" class="panel is-tint mt-4">
+      <p class="font-extrabold">Pay {{ cedis(payAmount) }}<template v-if="v.quoteValidUntil"> by {{ day(v.quoteValidUntil) }}</template> to book it</p>
+      <p v-if="v.quoteNote" class="mt-1 text-sm">From your host: "{{ v.quoteNote }}"</p>
+    </div>
+
     <ul class="panel mt-4 space-y-3" aria-label="Your day">
       <li v-for="l in v.lines" :key="`${l.product}-${l.day}`" class="flex items-start gap-3 text-sm">
         <b v-if="timed" class="w-11 shrink-0 tabular-nums">{{ l.startTime ?? '' }}</b>
@@ -138,7 +147,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
       <p v-if="left && v.status !== 'awaiting_payment' && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
       <button v-if="PAYABLE.has(v.status) && payAmount && !checking && (v.status !== 'awaiting_payment' || countdown)" type="button" class="btn mt-3 w-full" :disabled="paying" @click="pay">
-        {{ paying ? 'Opening Paystack…' : v.status === 'awaiting_payment' ? `Pay ${cedis(payAmount)}` : `Pay the balance, ${cedis(payAmount)}` }}
+        {{ paying ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.status) ? `Pay ${cedis(payAmount)}` : `Pay the balance, ${cedis(payAmount)}` }}
       </button>
       <p v-if="payProblem" class="mt-2 font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
     </div>
