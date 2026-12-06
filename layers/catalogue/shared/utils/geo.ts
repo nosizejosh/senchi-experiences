@@ -30,6 +30,10 @@ export interface GeoExperience {
   durationMinutes: number | null
   minGuests: number
   maxGuests: number | null
+  /** Stays: the fewest nights whatever the arrival day (optional for older fixtures) */
+  minNights?: number
+  /** Hours' notice the partner needs (optional for older fixtures) */
+  noticeHours?: number | null
   included: string[]
   excluded: string[]
   photos: { src: string, alt: string, credit?: string }[]
@@ -149,6 +153,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
     lines.push('', '## Partners', '')
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
+  lines.push('', '## API', '', `- [Public API (OpenAPI 3.1)](${url(site, '/api/v1/openapi.json')}): the same occasions, experiences and partners as JSON, plus day-by-day availability and the price for a group; read-only, no key needed`)
   lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers and each experience's details`, '')
   return lines.join('\n')
 }

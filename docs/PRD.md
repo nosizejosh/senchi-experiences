@@ -303,7 +303,7 @@ Goal: when someone asks an AI assistant for things to do near Accra or the Volta
 | Layer | What it does | When |
 | --- | --- | --- |
 | GEO | JSON-LD (Organization and TravelAgency, TouristTrip, Product or TouristAttraction with Offer, LocalBusiness, FAQPage), `llms.txt` and `llms-full.txt` from published records, AI crawlers allowed, answer-first pages | Phase 0 (#117, sitemap #27) |
-| Open read API | `/api/v1/…` for themes, experiences, partners and availability, with an OpenAPI 3.1 spec linked from `llms.txt` | Slice 2 (#118) |
+| Open read API | `/api/v1/…` for themes, experiences, partners and availability, with an OpenAPI 3.1 spec linked from `llms.txt` | Built in slice 2 (#118, D55) |
 | Agent booking | Quote, then a 15-minute hold, then a Paystack link that the human opens and pays, then status by booking code. Idempotent and attributed to the agent | Slice 3 (#119) |
 | MCP server | Tools: search, get, availability, quote, hold and pay link, booking status; listed in the MCP registry | Phase 1 (#120) |
 | Agent payments | ACP, AP2 and UCP once they reach Paystack or Ghana mobile money; until then, payment links | Watch, quarterly (#121) |

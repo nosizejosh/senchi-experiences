@@ -33,6 +33,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
+      minNights: product.minNights,
+      noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
