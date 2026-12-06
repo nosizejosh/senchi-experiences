@@ -6,6 +6,8 @@ name: Docs guard
 # Also runs scripts/pr-guard.mjs on the description: a ready pull request
 # shows its Proof (D86). It runs when the description is edited or the pull
 # request is marked ready; one job of a few seconds, no new workflow (D68).
+# The same step checks the base branch, the Test plan sections and the
+# decision numbers (D87).
 
 on:
   pull_request:
@@ -46,8 +48,10 @@ jobs:
           fi
           echo "Docs guard passed."
 
-      - name: The description proves the work (D86)
+      - name: The description proves the work (D86); base, test plan sections and decision numbers (D87)
         env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}

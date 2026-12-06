@@ -608,6 +608,15 @@ jobs:
             echo "Unhandled errors in server log"; exit 1
           fi
 
+      - name: No guest contact details in the server log (D87, #328)
+        run: |
+          # The guests the booking, payment, interest and booking-page checks above used. A match fails;
+          # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
+          if grep -nE '24 ?000 ?000[01]|249999999|smoke@example\.com|payer@example\.com|ci\+[a-z0-9-]+@example\.com' server.log; then
+            echo "Guest contact details in the server log"; exit 1
+          fi
+          echo "No guest contact details in the server log."
+
       - name: Server log
         if: always()
         run: tail -100 server.log || echo 'no server log (server never started)'
