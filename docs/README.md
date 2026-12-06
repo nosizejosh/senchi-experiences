@@ -63,5 +63,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [34 Bookings: submit, holds, idempotency, the guest's link](code/34-bookings.md)
 - [35 One-way doors: what can't be undone, its hard block, its check, and Josh's review](code/35-one-way-doors.md)
 - [36 In-app manual and What's new: Help from docs/manual, audiences, the ? button, release notes](code/36-in-app-manual.md)
+- [37 Motion and media: motion moods, the postcard-to-page transition, hero photos and clips, Data and motion](code/37-motion-and-media.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

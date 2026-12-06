@@ -15,8 +15,9 @@
 | `defaultBundle` | Items pre-selected when the guest picks the theme: `product`, `partner`, `label`, `booking`, optional `optional` and `quantity` |
 | `addOns` | Products offered as extras |
 | `upsell` | `offers` (whether extras are offered at all), `maxAtCheckout`; Funeral weekend: `offers: false`, `practicalOnly` list |
-| `tokens` | `background`, `surface`, `ink`, `accent`, `accentInk`, `headingFont`, `bodyFont`, `radius`, written as CSS variables on `<html data-theme>` (TRD) |
-| `photoSet` | Key for the theme's photos (Growth supplies them by 15 Feb) |
+| `tokens` | `background`, `surface`, `ink`, `accent`, `accentInk`, `headingFont`, `bodyFont`, `radius`, written as CSS variables on `<html data-theme>` (TRD); `motion`: how its pages move, `lively`, `easy`, `crisp` or `still` (#113, D95, `code/37-motion-and-media.md`) |
+| `photoSet` | Key for the theme's photos (Growth supplies them by 15 Feb); its own files go in `public/media/<photoSet>/` |
+| `media` | Optional: the hero's `photo` (`src`, `alt`, `credit`) and `clip` (`src`, `seconds`), checked by `cleanThemeMedia` (#113, `code/37-motion-and-media.md`). Without it the page keeps its drawn postcard, or a stock hero until `stockUntil` |
 | `faqs` | Question and answer pairs shown on the page and in structured data |
 | `seo` | Page title (≤ 70 characters) and description (≤ 170) |
 | `interest` | Interest-list themes only: button text and the consent wording stored with each sign-up |

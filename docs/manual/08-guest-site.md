@@ -58,6 +58,20 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 A published product's photos show on its Near you card, its ticket on occasion pages, the planner and the top of its page, with the credits under them. Until real photos are taken they are stock photos (catalogue manual, Photos). A product without a photo, or whose photo fails to load, shows the lake drawing.
 
+## Motion, photos and Data and motion
+
+Each occasion moves in its own way (#113): birthdays, graduations and homecomings are lively, lake and romantic trips glide, team days and business trips are quick and crisp, and the funeral weekend stays still. Tapping an occasion's postcard on the home page grows it into the occasion's page. When a booking is confirmed, the trip hub plays the occasion's moment once on that phone: confetti, a ripple, a stamped check, or, on the funeral weekend, just the words.
+
+An occasion page shows a photo behind its name when the occasion has one, drifting very slowly. If it also has a short clip, **See it move** plays it, silent, only when tapped; **Pause** stops it. Until real photos come in, eight occasions use a stock photo (the same rule and date as the products' stock photos); the funeral weekend, business trip and homecoming keep their drawn postcards.
+
+**Data and motion**, at the foot of every guest page, has three switches for that phone:
+
+- **Light on data**: drawings instead of photos, no clips, no galleries ("Show photos" brings a page's photos back). It starts on when the phone's Data Saver is on.
+- **Less motion**: pages change without moving. It starts on, and can't be turned off here, when the phone asks for less motion.
+- **Buzz when I tap**: a tiny vibration when a guest picks a tile, keeps or skips an idea, or sees the booking confirmed. Android phones only (iPhones don't let websites vibrate), and never on the funeral weekend.
+
+To add an occasion's own photo or clip, see `docs/code/37-motion-and-media.md`, "Where the files go".
+
 ## The look
 
 Pages without an occasion (home, experiences, partners, sign-in) use the platform's look from the design system: white, warm ember buttons and the Plus Jakarta Sans font. Each occasion page keeps its own colours and fonts. Guests always see the platform brand. A host showing its own brand is a paid add-on for later (D38).

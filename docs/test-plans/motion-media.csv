@@ -1,0 +1,49 @@
+section,number,title,minutes,access
+0,0,Set up: three browsers; site data cleared; where the phone's Less motion and Data Saver are,5,guest
+A,A1,Anniversary or birthday: lively hero,1,guest
+A,A2,Lake day-out: easy hero,1,guest
+A,A3,Team day-out: crisp hero,1,guest
+A,A4,Funeral weekend: still drawn hero,1,guest
+A,A5,Business trip: crisp drawn hero,1,guest
+A,A6,Chat tiles arrive one by one and shrink when pressed,2,guest
+A,A7,Birthday chat tiles: faster with a bounce,2,guest
+A,A8,Team chat tiles: almost together,2,guest
+A,A9,A tile buzzes on Android; not on the funeral weekend,3,guest
+A,A10,Keep or skip buzzes on Android; not on iPhone,3,guest
+B,B1,Lake day-out postcard grows into its page,2,guest
+B,B2,Back shrinks the hero into the postcard,1,guest
+B,B3,Birthday postcard grows with a bounce,1,guest
+B,B4,Team day-out postcard grows quickly,1,guest
+B,B5,Funeral weekend page fades in without growing,1,guest
+B,B6,Phone's Less motion: the page changes at once,3,guest
+B,B7,Laptop: the card grows into the wide hero,2,guest
+B,B8,Firefox: plain page change then the hero rises,2,guest
+C,C1,Each occasion's hero photo or drawn card,8,guest
+C,C2,The photo zooms slowly without jumping,2,guest
+C,C3,Less motion: the photo is still,2,guest
+C,C4,Laptop: the photo fills the card,1,guest
+C,C5,Images blocked: the drawn card instead,3,guest
+C,C6,Screen reader reads the photo's description,4,guest
+D,D1,The Data and motion sheet and its defaults,2,guest
+D,D2,iPhone: Buzz greyed out,1,guest
+D,D3,Light on data: drawn hero and no photo downloaded,3,guest
+D,D4,Light on data: gallery hidden with Show photos,3,guest
+D,D5,Light on data: cards and tickets drawn; off brings photos back,3,guest
+D,D6,Less motion in the sheet stops all movement,4,guest
+D,D7,Phone's Less motion: switch on and greyed,2,guest
+D,D8,Android Data Saver turns Light on data on by itself,5,guest
+D,D9,Buzz off stops the buzz,2,guest
+D,D10,Choices kept after closing the browser,2,guest
+D,D11,Keyboard: open; switch; Escape returns focus,3,guest
+E,E1,Lake day-out booked: the ripple once,10,sysadmin
+E,E2,Birthday booked after partner yes: confetti once,12,sysadmin
+E,E3,Reopening the hub plays nothing,1,sysadmin
+E,E4,Another phone plays it once too,2,sysadmin
+E,E5,Funeral weekend booked: nothing moves,12,sysadmin
+E,E6,Less motion: nothing plays,10,sysadmin
+E,E7,Not confirmed yet: nothing plays,2,sysadmin
+E,E8,Android may buzz twice when booked,1,sysadmin
+F,F1,Android: home to booked with every motion,15,sysadmin
+F,F2,iPhone: the same with no buzz,15,sysadmin
+F,F3,Android with Light on data,15,sysadmin
+F,F4,Laptop with Less motion; mouse then keyboard,15,sysadmin

@@ -4,7 +4,7 @@ How a theme's look reaches the page. Layer: `layers/themes`. TRD: Front end, "Th
 
 ## Tokens
 
-Each theme in `seeds/themes.json` carries eight tokens: `background`, `surface`, `ink`, `accent`, `accentInk`, `headingFont`, `bodyFont`, `radius`. The seed loader copies them into `theme.tokens` (`code/20`).
+Each theme in `seeds/themes.json` carries eight look tokens: `background`, `surface`, `ink`, `accent`, `accentInk`, `headingFont`, `bodyFont`, `radius`; and a motion mood, `motion` (#113, `code/37-motion-and-media.md`), which `useThemeSkin()` writes as `data-motion` and `--m-*` variables. The seed loader copies them into `theme.tokens` (`code/20`).
 
 `layers/themes/shared/utils/themeSkin.ts` (auto-imported in the app and on the server):
 
