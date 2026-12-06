@@ -78,6 +78,8 @@ useSeoMeta({
 })
 // The occasion as a trip, with its questions and answers, for search and AI assistants (#117)
 const site = useGeoSite()
+// The occasion's own address, without anything the visitor added to it (#96)
+const shareUrl = () => `${location.origin}/${t.value.slug}`
 useHead(() => ({
   titleTemplate: null,
   script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }))
@@ -86,11 +88,15 @@ useHead(() => ({
 
 <template>
   <article v-if="theme" class="mx-auto max-w-3xl px-4">
-    <nav class="pt-4 text-sm text-theme-muted" aria-label="Breadcrumb">
-      <NuxtLink to="/" class="hover:text-theme-ink">Occasions</NuxtLink>
-      <span aria-hidden="true"> / </span>
-      <span>{{ t.name }}</span>
-    </nav>
+    <div class="flex items-center justify-between gap-3 pt-3">
+      <nav class="text-sm text-theme-muted" aria-label="Breadcrumb">
+        <NuxtLink to="/" class="hover:text-theme-ink">Occasions</NuxtLink>
+        <span aria-hidden="true"> / </span>
+        <span>{{ t.name }}</span>
+      </nav>
+      <!-- Send the occasion to someone (#96) -->
+      <ShareButton :title="t.name" :text="t.content.tagline ?? ''" :url="shareUrl" />
+    </div>
 
     <header class="pt-6">
       <div class="postcard" :class="{ 'is-quiet': quiet }">

@@ -220,6 +220,26 @@ jobs:
           echo "== the quote names its policy and when the balance is due (#32, D57)"
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "day-trip" and (has("balancePesewas")) and (has("balanceDueDate"))' /tmp/body
           Q "{\"theme\":\"romantic-weekend\",\"date\":\"$FUTURE\",\"guests\":2,\"nights\":2}"; [ "$code" = 200 ]; jq -e '.policy.slug == "standard" and .policy.depositPercent == 30 and .policy.balanceDaysBefore == 7' /tmp/body
+          echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 7 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
+          check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
+          check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
+          check $H/api/v1/experiences; [ "$code" = 200 ]; nogrep -q 'dodi-island-cruise' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
+          STAY=$(jq -r '([.experiences[] | select(.kind == "stay_night")] + .experiences)[0].slug // empty' /tmp/body); [ -n "$STAY" ]  # a published stay, else any published product
+          check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
+          check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
+          check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
+          check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
+          check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=3&guests=2&nights=2"; [ "$code" = 200 ]; jq -e '.currency == "GHS" and (.days | length) == 3 and .days[0].date != null' /tmp/body
+          check "$H/api/v1/availability?product=$STAY&date=2020-01-01"; [ "$code" = 400 ]
+          check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=15"; [ "$code" = 400 ]
+          check "$H/api/v1/availability?product=no-such-product&date=$FUTURE"; [ "$code" = 404 ]
+          check -X POST $H/api/v1/themes; [ "$code" = 405 ]
+          check -X OPTIONS $H/api/v1/themes; [ "$code" = 204 ]
+          n429=0; for i in $(seq 1 125); do c=$(curl -s -o /dev/null -w '%{http_code}' $H/api/v1/partners); [ "$c" = 429 ] && n429=$((n429+1)); done; echo "429s: $n429"; [ "$n429" -ge 5 ]
+          curl -s -D - -o /dev/null $H/api/v1/partners | grep -qi '^retry-after: 60'
+          check $H/api/themes; [ "$code" = 200 ]  # the API's limit is its own; the site keeps answering
           echo "== a heart counts on the product and nothing about the guest; hosts see 30 days of saves (#229, D51)"
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1","saved":true}' $H/api/saves; [ "$code" = 204 ]
           check -X POST -H 'content-type: application/json' -d '{"product":"senchi-f1"}' $H/api/saves; [ "$code" = 400 ]
@@ -259,6 +279,10 @@ jobs:
           Q "{\"theme\":\"lake-day-out\",\"date\":\"$FUTURE\",\"guests\":4,\"stops\":[\"dodi-island-cruise\",\"dodi-island-cruise\"]}"; [ "$code" = 400 ]
           echo "== the planner: public, signed out, coming-soon says so, unknown occasions 404 (#111, D40)"
           check $H/plan/lake-day-out; [ "$code" = 200 ]; grep -q 'Your day out' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
+          echo "== take a plan with you: share, calendar and directions (#96)"
+          check $H/plan/lake-day-out; grep -q 'Share this plan' /tmp/body; grep -q 'Add to my calendar' /tmp/body
+          check $H/lake-day-out; grep -q 'share-btn' /tmp/body
+          check $H/api/experiences; [ "$code" = 200 ]; jq -e 'all(.[]; has("meetingPoint"))' /tmp/body
           echo "== keep or skip: the deck of ideas is server-rendered, published things first, no private fields (#111)"
           check $H/plan/lake-day-out/ideas; [ "$code" = 200 ]; grep -q 'Keep what you love' /tmp/body; grep -q 'Tell me more' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
           check $H/plan/lake-day-out; grep -q '/plan/lake-day-out/ideas' /tmp/body
@@ -457,8 +481,14 @@ jobs:
           EXP=$(curl -s http://localhost:3000/api/experiences)
           STAY=$(echo "$EXP" | jq -r '[.[] | select(.kind=="stay_night")][0].slug // empty')
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
+          # Warm those two as well (#243): the first visit compiles their server code
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
           export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
           npx lhci autorun --config=./lighthouserc.cjs
+
+      - name: Lighthouse numbers per page
+        if: always()
+        run: node scripts/lhci-summary.mjs .lighthouseci/reports
 
       - name: Lighthouse reports
         if: always()

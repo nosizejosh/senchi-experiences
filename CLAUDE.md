@@ -8,7 +8,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
 npm run lint         # ESLint (errors fail CI; don't add warnings, #262)
-npm run test:run     # unit tests (468 tests across 42 files)
+npm run test:run     # unit tests (485 tests across 44 files)
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
 ```
@@ -29,6 +29,13 @@ npm run db:migrate   # apply drizzle migrations
 12. **Test plans for Josh.** When a pull request gives Josh something to try, write a Claude Doc named "Senchi test plan: <area>" with numbered sections (0 for the test data to set up, then A, B, C…) and numbered tests (A1, A2…), each with what to do and the exact expected result. Cover every scenario: each occasion or role, failure and empty paths, saving and reloads, back office changes mid-flow, and whole journeys across screens. Work the expected results out by running the code (layouts, prices, parsers), never by hand; that is how flow bugs surface before Josh tests. Link the plan in the pull request and in `senchi-brief.md`'s Working documents. Josh reports failures by number.
 
 The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` come from NuxtLayersStarter. Where they mention billing, Stripe, Polar or subscriptions, they no longer apply.
+
+## Working efficiently (Josh, 6 Dec 2026)
+
+- One small batch of issues per chat; start a new chat when a batch is done or replies slow down. Status lives in GitHub issues and pull requests, so a new chat needs no hand-over beyond the next issue numbers.
+- CI is the full check. Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
+- Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
+- Model: Sonnet is enough for routine chores (lint, merges, small fixes); use Opus for design, hard bugs and new features. Josh switches models; Claude can't, but says when a task would suit the other one.
 
 ## Critical rules — read first
 
@@ -89,7 +96,7 @@ New domain layers (Steps 6+): `catalogue`, `booking`, `messaging`, `seo` (`theme
 ## Product direction (D31, D33, D34, D36, D37, D40) — read before any guest-facing or API work
 
 - **World-class guest experience (D33, epic #109).** Conversational and voice-ready, fun, theme-driven, beating Airbnb for experiences. Design first: concept screens on a Claude Design canvas for Josh to pick (#110), using the frontend-design skill, before building guest UI. The speed and accessibility bars in Critical rules apply to every guest change.
-- **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
+- **Agent-ready (D34, epic #116).** Every public page carries JSON-LD and answer-first text. Public data goes through the versioned `/api/v1` with an OpenAPI spec (`docs/code/31-public-api.md`): add fields through `apiV1.ts` only, additive within v1. Agents book by quote, then hold, then a payment link the human pays. Agents never get guest data beyond their own booking.
 - **Groups (D31, epic #98).** Split payment, shared plans, rosters in Phase 1. Don't design anything that assumes one payer or one planner per booking.
 - **Design direction C and the design system (D36).** Build guest screens from the interim design system (https://claude.ai/artifact/Lmcg6tGJW6YrP8Zv8zjBt5): three modes (guest, backoffice, partner), bright colours as fills only, main buttons in `primary` or the occasion's accent. The guide speaks as "I" (a travel buddy), never "we". Adoption in code: #139.
 - **The experience before the experience (D40).** Planning must itself be an experience: no step may feel like a form. The planner (#111) is keep or skip (a deck, with a list for scanning and assistive tech), the day against the sky (a dawn-to-dusk timeline under a boarding pass) and shape it (drag, swap, fill a gap, or say it). Totals always come from the quote engine (D39).

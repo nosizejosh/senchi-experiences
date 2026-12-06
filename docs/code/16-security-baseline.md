@@ -22,6 +22,12 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 10. **Trusted origins** for auth: the app's own URL; `localhost` only in development.
 11. **Secrets live only in Railway variables.** Never in code, chat, logs or the database where an API can read them.
 
+## Cookies (D59)
+
+- The site sets only essential cookies, all for signed-in staff: Better-Auth's `better-auth.session_token` and `better-auth.dont_remember`, and `dashboard-sidebar-default` (the sidebar width the user set). Guest pages set none; a guest's plan and saves live in IndexedDB and local storage on the phone.
+- Essential cookies need no consent, so there is no cookie notice.
+- Adding any analytics, advertising or other non-essential cookie or tracker needs a new decision and a consent bar first. The bar must be small, must not cover content, must have a working "No", and must load nothing until the visitor agrees.
+
 ## Checklist for a new route or page
 
 - Which of the guards in rule 1 applies? Is it the first line?
@@ -53,13 +59,14 @@ Only these answer without a session, and they return platform content or publish
 - `GET /api/themes` and `GET /api/themes/:slug`;
 - `GET /api/themes/:slug`: the theme's wording and look, each bundle stop's kind (stay, meal, transfer and so on, drafts included, as structural as its label, #164), and the partner name, guest price and duration only when its product is published (no rates, markups or draft details);
 - `POST /api/plan/quote`: prices an occasion's day from published products, schedules and the policy in the database; the request gives only occasion, date, guests, nights and optionally the guest's own stops as slugs, each the occasion's own or published (D41); no rates, markups, contacts or guest data; rate-limited to 60 a minute per address; holds nothing (`docs/code/26-quote-engine.md`);
-- `GET /api/experiences`: published products only, with name, kind, partner, guest price, duration, group limits and booking mode, and no rates or markups;
+- `GET /api/experiences`: published products only, with name, kind, partner, guest price, duration, group limits, booking mode and meeting point (#96), and no rates or markups;
 - `GET /api/experiences/:slug` and `GET /api/partners/:slug`: published records, or drafts for a sys-admin with `?preview=1`; an experience also carries its schedule (days, start times, closed dates in the next 90 days), places per departure only when the product's `show_places` is on (#179), and who runs it (#194): the month it was tried, and licence and insurance validity from the partner's dates, with no file ids or contacts;
 - `GET /api/stays/suggest`: published stays that sleep the group on every night, ranked for an occasion, spend and feel, with units at one place put together; each option priced by the quote engine for its share (#207); same rate limit; no rates, markups, contacts or guest data; holds nothing;
 - `GET /api/stays`: published stays priced for a date, nights and group by the quote engine, and the published experiences, meals and day passes open that first day (#196); rate-limited to 60 a minute per address; no rates, markups, contacts or guest data; holds nothing;
 - `POST /api/interest`: rate-limited, consent required, nothing echoed;
 - `POST /api/saves`: a heart on a published product adds one to that product's count for the day (D51); the body is only a product slug and saved or not; nothing about the guest is stored or logged; 60 a minute per address (beyond that it answers 204 and counts nothing); unknown or unpublished products are ignored;
 - `GET /api/fx`: pounds, dollars and euros per cedi from a daily public rate (#195); no guest or tenant data; answers with no rates when the source is down;
+- `GET /api/v1/…` (the public API, D55, `docs/code/31-public-api.md`): themes, published experiences, partners and availability, each response built from a named list of fields; drafts are 404 (no preview, no cookies); availability prices one published product through the quote engine from the database, with only product, date, days, guests and nights from the query; CORS open with no credentials; GET only; 120 a minute per address; holds nothing;
 - `GET /robots.txt`, `/sitemap.xml`, `/llms.txt` and `/llms-full.txt`: built from the same published records as the guest pages, with no drafts, placeholder partners, net rates or guest data (`docs/code/24-geo-and-search.md`);
 - `/saved` (the guest's lists, kept in their browser's localStorage, never on the server) and the guest pages (`docs/code/22-guest-pages.md`), including the planner `/plan/:theme`, which uses only `GET /api/themes/:slug` and `POST /api/plan/quote` and keeps the plan in the guest's browser (IndexedDB), never on the server (`docs/code/27-planner.md`).
 
