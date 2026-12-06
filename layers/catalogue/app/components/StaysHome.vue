@@ -74,16 +74,41 @@ async function load() {
     failed.value = true
   }
 }
-// The first row renders straight away and the rest a moment later, so a phone
-// never spends one long stretch drawing every card (#239)
+// The first row renders straight away; the rest when the guest scrolls near
+// them or taps "Show all", so a phone never spends one long stretch drawing
+// cards nobody has reached (#239, #259). Drawing them at idle landed a 280 ms
+// task inside the page's first seconds on slow phones.
 const allShown = ref(false)
 const shownStays = computed(() => allShown.value ? data.value?.stays ?? [] : (data.value?.stays ?? []).slice(0, 4))
-watch(data, (d) => {
-  if (!d || allShown.value || d.stays.length <= 4) return
-  const later = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
-  if (later) later(() => { allShown.value = true }, { timeout: 1200 })
-  else setTimeout(() => { allShown.value = true }, 300)
+const hiddenCount = computed(() => allShown.value ? 0 : Math.max(0, (data.value?.stays.length ?? 0) - 4))
+const moreMarker = ref<HTMLElement | null>(null)
+let nearObserver: IntersectionObserver | undefined
+let stopWatching = () => {}
+watch(moreMarker, (el) => {
+  stopWatching()
+  if (!el) return
+  if (typeof IntersectionObserver === 'undefined') {
+    allShown.value = true
+    return
+  }
+  // Only once the guest scrolls, and while the marker is still below the
+  // screen, so the cards are ready before they're seen and nothing on screen moves
+  const start = () => {
+    nearObserver = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) {
+        allShown.value = true
+        stopWatching()
+      }
+    }, { rootMargin: '0px 0px 400px 0px' })
+    nearObserver.observe(el)
+  }
+  window.addEventListener('scroll', start, { once: true, passive: true })
+  stopWatching = () => {
+    window.removeEventListener('scroll', start)
+    nearObserver?.disconnect()
+  }
 })
+onBeforeUnmount(() => stopWatching())
 let timer: ReturnType<typeof setTimeout> | undefined
 watch([arrival, nights, guests], () => {
   clearTimeout(timer)
@@ -177,6 +202,12 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
               </ul>
             </template>
           </Suspense>
+          <!-- The rest appear as the guest scrolls near; the button is for keyboards and screen readers (#259) -->
+          <div v-if="hiddenCount" ref="moreMarker" class="mt-5">
+            <button type="button" class="rounded-full border border-ds-line-strong bg-ds-surface-raised px-4 py-2 text-sm font-semibold" @click="allShown = true">
+              Show all {{ hiddenCount + 4 }} stays
+            </button>
+          </div>
         </template>
       </template>
     </section>
