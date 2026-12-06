@@ -53,3 +53,17 @@ Contact details are on `booking` only. RLS: the host's members read bookings, li
 
 - Unit: `tests/unit/booking/holds.test.ts` (what each stop holds, allocation, statuses, codes).
 - Smoke: `scripts/booking-check.mjs` (#42): 50 parallel one-place submits on a 10-place departure give exactly 10 bookings; a double submit makes one; the same key with a different trip is refused; an expired hold frees its place at once; a two-night stay on a one-room flat goes to one of two parallel submits; the token guards the booking page; the sweep expires an unpaid booking. `scripts/rls-cross-tenant.mjs` covers the three tables.
+
+## Payers, payments and refunds (#104, D70)
+
+| Table | Holds |
+| --- | --- |
+| `booking_payer` | Number (1 = organiser, made at submit), share in pesewas (null = whatever the booking still needs), contact for payers other than the organiser (the organiser's is on `booking`) |
+| `payment` | One Paystack charge attempt: payer, purpose (`deposit`, `balance`, `full`, `share`), attempt, reference, amount, status (`initialized`, `success`, `failed`, `abandoned`, `mismatch`), Paystack transaction id, checkout link |
+| `payment_refund` | One refund of one payment: amount, reason (`admin`, `late_payment`, `partner_declined`, `cancelled`, `overpaid`), status (`pending`, `processed`, `failed`), Paystack refund id |
+
+- **References** (`paymentReference()`, `parseReference()` in `layers/booking/shared/utils/payments.ts`): `SNCH-7KQ2MD-1` for the organiser's first attempt, `SNCH-7KQ2MD-P3-2` for payer 3's second. Anything else (`TEST-…` from the console) isn't a booking payment.
+- **Money** (`bookingMoney()`, `paymentNet()`): paid = successful payments; refunded = processed refunds; a payment's refundable amount also subtracts its pending refunds. The booking view shows `paidPesewas`, `refundedPesewas`, `refundPendingPesewas`, `netPesewas` and the payments (reference, purpose, amount, status, refunded; no payer contact).
+- **What to charge** (`nextCharge()`): deposit, or the full total when the deposit is the total (D57), then the balance; with a share, what's left of it. Checkout (#36) uses it.
+- **Refunds** (`refundPayment()`, `layers/booking/server/utils/refundPayment.ts`): locks the payment row, checks the amount against what's left of that payment, writes the refund `pending`, then asks Paystack (a full refund without an amount, a partial one with it). If Paystack refuses, the row is marked `failed`. Paystack's refund events settle it (#37).
+- RLS: the host's members read all three; the partner sees none. `scripts/rls-cross-tenant.mjs` checks them.

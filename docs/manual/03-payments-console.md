@@ -20,7 +20,7 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 - **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
-Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
+A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
 
 ## 4. Pay a partner (mobile money)
 

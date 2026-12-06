@@ -109,6 +109,10 @@ try {
   check(mins > 13 && mins <= 15.1, `held for 15 minutes (got ${mins.toFixed(1)})`)
   check(!JSON.stringify(first).includes('240000000') && !JSON.stringify(first).includes('Booking check guest'), 'the response carries no contact details')
 
+  const payers = (await db.query(`SELECT number, is_organiser, name, phone, email FROM booking_payer p JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [first.code])).rows
+  check(payers.length === 1 && payers[0].number === 1 && payers[0].is_organiser && !payers[0].name && !payers[0].phone && !payers[0].email, 'one payer, the organiser, with no copied contact (#104)')
+  check(first.paidPesewas === 0 && Array.isArray(first.payments) && first.payments.length === 0, 'nothing paid yet, no payments (#104)')
+
   console.log('== double submit (#42)')
   const again = submit({ guests: 1 })
   // Free a place first so the double submit can win one
@@ -170,7 +174,8 @@ try {
   const swept = (await db.query(`SELECT status FROM hold WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [first.code])).rows
   check(swept.length === 1 && swept[0].status === 'expired', 'its hold is marked expired')
   const heldNow = (await db.query(`SELECT held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, DATE])).rows[0].held
-  check(heldNow === 10, `the slot's held count went back down to the live holds (got ${heldNow})`)
+  const holdsNow = (await db.query(`SELECT h.status, count(*)::int AS n, sum(quantity)::int AS q FROM hold h JOIN slot s ON s.id = h.slot_id WHERE s.product_id = $1 AND s.on_date = $2 GROUP BY 1`, [productId, DATE])).rows
+  check(heldNow === 10, `the slot's held count went back down to the live holds (got ${heldNow}; holds ${JSON.stringify(holdsNow)})`)
 }
 catch (err) {
   console.error(err)
