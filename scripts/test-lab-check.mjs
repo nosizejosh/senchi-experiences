@@ -272,11 +272,57 @@ try {
   r = await me.call('GET', '/api/lab/pay')
   check(r.json?.pay?.verifiedMinutes === 7 && r.json?.pay?.basePesewas === 408 && r.json?.pay?.bonusPesewas === 0, `the tester's pay: 7 minutes, GH₵4.08, no bonus for a repeat (got ${JSON.stringify(r.json?.pay)})`)
 
+  console.log('== rounds, coverage and pay (#282)')
+  for (const [m, path, body] of [['GET', '/api/admin/lab/rounds'], ['POST', '/api/admin/lab/rounds', { name: 'x', kind: 'full', dueOn: due }], ['GET', '/api/admin/lab/settings'], ['GET', '/api/admin/lab/pay'], ['GET', '/api/admin/lab/pay?format=csv']]) {
+    r = await me.call(m, path, body)
+    check(r.status === 403, `tester ${m} ${path} → 403 (got ${r.status})`)
+    r = await anon.call(m, path, body)
+    check(r.status === 401, `signed out ${m} ${path} → 401 (got ${r.status})`)
+  }
+  r = await admin.call('POST', '/api/admin/lab/rounds', { name: `Smoke round ${suffix} two`, kind: 'regression', source: 'PR #1', dueOn: due })
+  check(r.status === 201, `a round is made (got ${r.status})`)
+  const round2 = r.json?.id
+  r = await admin.call('GET', '/api/admin/lab/rounds')
+  const listed = r.json?.find?.(x => x.id === roundId)
+  check(r.status === 200 && listed?.assignments === 1 && listed?.accepted === 1 && listed?.pending === 0, `the rounds list counts each round's own assignments and reports (got ${r.status} ${JSON.stringify(listed)})`)
+  r = await admin.call('POST', `/api/admin/lab/rounds/${round2}/assignments`, { testerId, planId, cell: 'iphone-safari-4g', sections: ['A'] })
+  check(r.status === 400 && /no iPhone/.test(r.text), `a tester can't get a phone they haven't listed (got ${r.status} ${r.text.slice(0, 80)})`)
+  r = await admin.call('POST', `/api/admin/lab/rounds/${round2}/assignments`, { testerId, planId, cell: 'laptop-wifi', sections: ['A'] })
+  check(r.status === 400, `a section with no laptop tests can't go on the laptop (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/rounds/${round2}/assignments`, { testerId, planId, cell: 'android-opera-4g', sections: ['A'] })
+  check(r.status === 201 && r.json?.made === 1, `assigned A on Android Opera 4G (got ${r.status} ${r.text.slice(0, 80)})`)
+  r = await admin.call('POST', `/api/admin/lab/rounds/${round2}/assignments`, { testerId, planId, cell: 'android-opera-4g', sections: ['A'] })
+  check(r.json?.made === 0 && r.json?.skipped === 1, 'assigning it again changes nothing')
+  r = await admin.call('GET', `/api/admin/lab/rounds/${roundId}`)
+  const grid = r.json?.coverage?.[0]?.sections?.find(s => s.section === 'A')?.cells
+  check(r.status === 200 && grid?.['tecno-chrome-slow']?.accepted === 1 && grid?.['tecno-chrome-slow']?.needed === 2 && grid?.['iphone-safari-4g']?.assigned === false && grid?.['laptop-wifi'] === null,
+    `coverage: A on Tecno 1 of 2 accepted, iPhone not assigned, no laptop tests (got ${JSON.stringify(grid)})`)
+  check(r.json?.load?.[0]?.minutes === 13 && r.json?.load?.[0]?.limitMinutes === 480, `load: 13 of 480 minutes (A1 5 + A2 8) (got ${JSON.stringify(r.json?.load)})`)
+  r = await admin.call('GET', `/api/admin/lab/rounds/${round2}`)
+  const second = r.json?.assignments?.[0]?.id
+  r = await admin.call('DELETE', `/api/admin/lab/assignments/${second}`)
+  check(r.status === 200, `an assignment with no reports can be taken back (got ${r.status})`)
+  r = await admin.call('DELETE', `/api/admin/lab/assignments/${assignmentId}`)
+  check(r.status === 409, `one with reports stays (got ${r.status})`)
+  r = await admin.call('PATCH', `/api/admin/lab/rounds/${round2}`, { status: 'closed' })
+  check(r.status === 200, `close a round (got ${r.status})`)
+  r = await admin.call('POST', `/api/admin/lab/rounds/${round2}/assignments`, { testerId, planId, cell: 'android-opera-4g', sections: ['A'] })
+  check(r.status === 409, `a closed round takes no assignments (got ${r.status})`)
+  r = await admin.call('GET', '/api/admin/lab/settings')
+  check(r.json?.pay?.ratePesewas === 3500 && r.json?.pay?.monthlyCapPesewas === 250000, 'pay settings start at Finance\'s estimates')
+  r = await admin.call('PUT', '/api/admin/lab/settings', { ...r.json.pay, ratePesewas: 50 })
+  check(r.status === 400, `a rate under GH₵1 is refused (got ${r.status})`)
+  r = await admin.call('GET', '/api/admin/lab/pay')
+  const line = r.json?.lines?.find(l => l.testerId === testerId)
+  check(line?.totalPesewas === 408 && line?.momoNumber === '0241234567', `the payout list: GH₵4.08 to 0241234567 (got ${JSON.stringify(line)})`)
+  r = await admin.call('GET', '/api/admin/lab/pay?format=csv')
+  check(r.status === 200 && r.text.startsWith('Month,Tester,MoMo name') && r.text.includes(',0241234567,mtn,7,0,4.08,0.00,4.08'), `the CSV has the line (got ${r.status} ${r.text.slice(0, 160)})`)
+
   console.log('== nothing personal in the audit log')
   const leaked = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE details LIKE '%241234567%' OR details LIKE '%@example.com%'`)).rows[0].n
   check(leaked === 0, `no MoMo numbers or emails in audit details (found ${leaked})`)
 } finally {
-  await db.query('DELETE FROM test_round WHERE name = $1', [`Smoke round ${suffix}`]).catch(() => {})
+  await db.query('DELETE FROM test_round WHERE name LIKE $1', [`Smoke round ${suffix}%`]).catch(() => {})
   await db.query('DELETE FROM test_plan WHERE name = $1', [planName]).catch(() => {})
   for (const email of [newEmail, testerEmail, plainEmail]) {
     await db.query('DELETE FROM session WHERE user_id IN (SELECT id FROM "user" WHERE email = $1)', [email]).catch(() => {})
