@@ -1,0 +1,50 @@
+/**
+ * The message Josh gets when money needs attention (#313, D83). Pure and
+ * unit-tested (tests/unit/booking/attention.test.ts). Booking code,
+ * reference and amount only: never a guest's name, phone or email.
+ */
+
+const TITLES: Record<string, string> = {
+  payment_refunded: 'A payment was refunded automatically',
+  payment_mismatch: 'A payment didn\'t match its booking',
+  notice_mismatch: 'A Paystack notice disagreed with Paystack',
+  notice_failed: 'A Paystack notice couldn\'t be processed',
+  partner_declined: 'A partner said no: booking cancelled and refunded',
+  partner_timeout: 'A partner didn\'t answer in time: booking cancelled and refunded',
+  refund_not_started: 'A refund didn\'t start',
+  refund_failed: 'Paystack couldn\'t complete a refund',
+  reconciliation_problem: 'The daily check with Paystack found a problem',
+  reconciliation_failed: 'The daily check with Paystack didn\'t run'
+}
+
+/** What to do next, per kind */
+const NEXT: Record<string, string> = {
+  payment_refunded: 'Nothing, unless the guest asks: the refund is on its way. Tell the guest if they haven\'t heard.',
+  payment_mismatch: 'Check the payment in Paystack and the booking; refund or charge the difference by hand.',
+  notice_mismatch: 'Check the transaction in Paystack; the booking was not changed.',
+  notice_failed: 'Open System → Payments, card 5, for the reason; the daily check will apply it if Paystack says paid.',
+  partner_declined: 'Tell the guest, and offer another date or partner if you can.',
+  partner_timeout: 'Tell the guest, and ask the partner why they didn\'t answer.',
+  refund_not_started: 'Refund the payment from System → Payments, card 3.',
+  refund_failed: 'Check the refund in Paystack and retry it from System → Payments, card 3.',
+  reconciliation_problem: 'Open System → Payments, card 7, for the details.',
+  reconciliation_failed: 'Run the day again from System → Payments, card 7.'
+}
+
+export const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+export function attentionMessage(a: { kind: string, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
+  const title = TITLES[a.kind] ?? 'Money needs attention'
+  const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
+  return {
+    subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
+    text: [
+      title + '.',
+      what ? `\n${what}` : '',
+      `\n${a.detail}`,
+      `\nNext: ${NEXT[a.kind] ?? 'Open System → Payments.'}`,
+      `\n${link}`,
+      '\nMark it resolved in System → Payments, card 8, once it\'s handled.'
+    ].join('\n')
+  }
+}

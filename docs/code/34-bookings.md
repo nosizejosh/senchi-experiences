@@ -127,3 +127,40 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`).
 - Still to do, by the booking server (#323): copy each line's own terms onto the booking, show them on the booking page, and refund with `cancellationRefund()`.
 
+## Asked stops and partner answers (#38, D80)
+
+- **Asked.** `booking_line.asked` is true for an on-request stop, or an instant stop past its product's `daily_instant_allotment` (`staysInstant()`, `layers/booking/shared/utils/partner.ts`). Submit counts the day's instant places (`soldInstant()`: live holds and converted holds on lines nobody was asked about) under the slot locks, so two submits can't both slip under the allotment. 0 = no limit; stays never use it. Asked lines are `requested` and still hold their places.
+- **The clock.** When a payment moves a booking to `awaiting_partner` (`settleCharge()`), each asked line gets `partner_due_at = partnerDeadline(now)`: 4 hours if they end by 20:00 Accra time, otherwise 10:00 next morning.
+- **Answers** (`answerLine()`, `layers/booking/server/utils/partnerAnswers.ts`), under a lock on the booking: only a `requested` line on an `awaiting_payment` or `awaiting_partner` booking (409 otherwise).
+  - accept → line `accepted`; on an `awaiting_partner` booking with no asked line left → `confirmed`, and `paid` if the whole total is in (both audited).
+  - decline / timeout → line `declined` (`decline_reason` partner | timeout), other lines `cancelled`, places given back (`releasePlaces()`: active holds let go, booked places freed, holds `released`), booking `cancelled` with `cancel_reason` partner_declined | partner_timeout; after the commit every payment with something left is refunded in full (`refundPayment(…, 'partner_declined')`). A refund that fails to start is audited `payment.refund_not_started`.
+- **Route:** `POST /api/host/:slug/bookings/:code/lines/:product/answer` `{ answer: 'accept' | 'decline' }`, host owners and admins or a sys-admin; a sys-admin's decline needs two-step sign-in (D61). Another host gets 403 (their address) or 404 (yours); `scripts/api-cross-tenant.mjs` checks both.
+- **Timeouts:** the `bookings.partner-timeouts` job runs every minute (`sweepPartnerTimeouts()`), only on `awaiting_partner` bookings.
+- **For the guest screens (#311):** the booking view now has `cancelReason`, `hostSlug` (staff tools only), and per line `asked`, `partnerDueAt` and `declineReason`.
+- **Tests:** `tests/unit/booking/partner.test.ts` (the window, the allotment); `scripts/partner-check.mjs` (asked and held, the deadline, yes, no with places back and a full refund, timeout, yes before payment, paid in full, the allotment, answering once, the two-step rule).
+
+## Quotes (#39, D81)
+
+- **Requested.** `startingStatus()` gives `requested` when the occasion books by quote, a stop has no price, or `guests > QUOTE_ABOVE_GUESTS` (10). No holds, no deadline.
+- **Quote** (`sendQuote()`, `layers/booking/server/utils/sendQuote.ts`; `POST /api/host/:slug/bookings/:code/quote`, host owners and admins or a sys-admin): `{ lines: [{ product, amountPesewas }], validUntil, note? }`. Every stop on the booking priced, and only those (400 with `data.missing` / `data.extra`); total above 0; `validUntil` from today to the trip's day. Under a lock on the booking: lines get their amounts and `quoted`; the booking gets the total, `splitPayment()`'s deposit, balance and due date from its policy snapshot, `quote_valid_until`, `quote_note`, `quoted_at/by`, and status `quoted`. Allowed on `requested` and `quoted` (409 otherwise). Audited `booking.quoted` / `booking.requoted`.
+- **Paying.** Checkout (#36) accepts `quoted` until `quote_valid_until` (409 "This quote ran out on …" after). The notice job treats `quoted` like `awaiting_payment` (no holds to take): quoted lines become `accepted`, the booking `confirmed`, then `paid`.
+- **Expiry.** The minute hold sweep moves `quoted` bookings past `quote_valid_until` to `expired` (audited).
+- **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
+- **Tests:** `scripts/quote-check.mjs`.
+
+## The daily check with Paystack (#312, D82)
+
+- **Job:** `payments.reconcile` at 02:13 Africa/Accra (`layers/booking/server/plugins/reconcile.ts`) runs `reconcileDay(yesterday())` (`layers/booking/server/utils/reconcile.ts`).
+- **What it does:** `listTransactions(from, to)` (Paystack's transaction list, 100 a page, up to 50 pages; references, amounts and statuses only) for the day in GMT; our payments with those references or paid that day; `compareDay()` (`layers/booking/shared/utils/reconcile.ts`) sorts them: matched; `missed_notice` (paid at Paystack, open here: verified and applied with `settleCharge()`, counted as settled); `amount_mismatch`; `unknown_reference`; `paid_here_not_there`; `missing_at_paystack`; console tests counted as `other`.
+- **Kept:** `payment_reconciliation`, one row per day (`day` unique; a re-run replaces it): status ok | problems | failed, counts, `problems` (reference, kind, our and Paystack's amount and status, a note), `error`. Platform table, RLS on, no policy. Problems and failures are audited (`payment.reconciliation_problems` / `_failed`).
+- **Routes:** `GET /api/payments/reconciliations` (last 14) and `POST /api/payments/reconciliations` `{ day? }` (default yesterday, never a future day), sys-admin only. System → Payments card 7.
+- **Tests:** `tests/unit/booking/reconcile.test.ts`; `scripts/reconcile-check.mjs` (every kind on one day, the missed notice confirming its booking, a re-run, a Paystack outage, signed-out refusals).
+
+## Money that needs attention (#313, D83)
+
+- **Raise:** `raiseAttention({ kind, key, bookingCode?, reference?, amountPesewas?, detail })` (`layers/booking/server/utils/attention.ts`) inserts into `money_attention` (`dedupe_key` unique, so the same key does nothing) and queues `money.attention`. It never throws: the money step already happened.
+- **Raised by:** `refundIfOwed()` (`payment_refunded`, key `refund:<payment id>`), `settleCharge()` (`payment_mismatch`, `mismatch:<reference>`), `processPaymentEvent()` (`notice_mismatch:<event id>`), `sweepPaymentEvents()` (`notice_failed:<event id>`), `settleRefund()` on refund.failed (`refund_failed:<Paystack refund id>`), `answerLine()` (`partner_declined:<code>` / `partner_timeout:<code>`, `refund_not_started:<payment id>`), `reconcileDay()` (`reconciliation_problem` per finding, `reconcile:<day>:<kind>:<reference>`; `reconciliation_failed`, `reconcile_failed:<day>`).
+- **Tell:** the `money.attention` job (`notifyAttention()`) emails `NUXT_ATTENTION_EMAILS` or the super admins from `NUXT_APP_NOTIFY_EMAIL`, with `attentionMessage()` (`layers/booking/shared/utils/attention.ts`: title, code · reference · amount, what happened, what to do, the link). Without a Resend key: `notified_via = 'none'` with the reason; a refused send throws so the job retries (5 times, backing off). WhatsApp's `needs_attention` joins here with #43.
+- **List:** `GET /api/payments/attention?status=open|all` and `POST /api/payments/attention/:id/resolve`, sys-admin only; System → Payments card 8.
+- `money_attention` is a platform table: RLS on, no policy.
+- **Tests:** `tests/unit/booking/attention.test.ts` (the message); `scripts/attention-check.mjs` (each kind raised by the real flow, once; not sent without email; the list, resolving, signed-out refusals, no guest details).

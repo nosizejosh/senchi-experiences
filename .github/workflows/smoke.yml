@@ -518,6 +518,26 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payment-check.mjs http://localhost:3000
 
+      - name: On-request stops, partner answers, timeouts and refunds (#38)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
+
+      - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
+
+      - name: Daily check with Paystack (#312)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/reconcile-check.mjs http://localhost:3000
+
+      - name: Money that needs attention is raised once and listed (#313)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/attention-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
