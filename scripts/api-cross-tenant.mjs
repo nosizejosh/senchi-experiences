@@ -111,6 +111,13 @@ try {
            VALUES ($1, $2, $3, '{0}', '{}', 3, '2031-01-01', '2031-01-31')`, [made.ruleId, senchi.id, sProduct.id])
   made.exceptionId = randomUUID()
   await q(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed) VALUES ($1, $2, $3, '2031-01-05', true)`, [made.exceptionId, senchi.id, sProduct.id])
+  // A Senchi booking with a stop waiting for its partner (#38)
+  made.bookingId = randomUUID()
+  made.bookingCode = `XT-${suffix.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, 'A').padEnd(6, 'A').slice(0, 6)}`
+  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at)
+           VALUES ($1, $2, $3, $4, 'x', 'xt', 'awaiting_partner', '2031-01-06', 2, 'XT guest', '+233200000000', now())`, [made.bookingId, senchi.id, made.bookingCode, randomUUID()])
+  await q(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status, asked)
+           VALUES ($1, $2, $3, $4, 'xt-stop', 'XT stop', 'on_request', 0, '2031-01-06', 'requested', true)`, [randomUUID(), senchi.id, made.bookingId, sProduct.id])
   made.invitationId = randomUUID()
   const admin0 = await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])
   await q(`INSERT INTO invitation (id, organization_id, email, inviter_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
@@ -154,6 +161,19 @@ try {
   r = await b.call('GET', `${base}/partners`)
   check(r.status === 200 && !r.text.includes(sDeal.id), `host B's partner list holds none of Senchi's partners (got ${r.status})`)
 
+  console.log(`== host B's owner and Senchi Retreat's bookings (#38)`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
+  check(r.status === 403, `answer a stop on Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
+  check(r.status === 404, `answer a stop on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  const quote = { lines: [{ product: 'xt-stop', amountPesewas: 100 }], validUntil: '2031-01-01' }
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 403, `quote Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/quote`, quote)
+  check(r.status === 404, `quote Senchi's booking under host B's address → 404 (got ${r.status})`)
+  const line = await one(`SELECT status FROM booking_line WHERE booking_id = $1`, [made.bookingId])
+  check(line.status === 'requested', `Senchi's stop is still waiting (${line.status})`)
+
   const after = await one(`SELECT name FROM product WHERE id = $1`, [sProduct.id])
   check(after.name === sProduct.name, `Senchi's product name unchanged (${after.name})`)
   check(!!(await one(`SELECT 1 AS x FROM schedule_rule WHERE id = $1`, [made.ruleId])), `Senchi's rule still there`)
@@ -188,6 +208,7 @@ try {
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
 } finally {
+  if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
   if (made.invitationId) await q(`DELETE FROM invitation WHERE id = $1`, [made.invitationId])

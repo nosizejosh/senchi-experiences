@@ -111,13 +111,17 @@ export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slo
   return full.length ? { ok: false, full } : { ok: true, holds }
 }
 
+/** Groups larger than this book through a quote (D5) */
+export const QUOTE_ABOVE_GUESTS = 10
+
 /**
  * Where a submitted booking starts (TRD booking states): `requested` when it
- * needs a quote first (the occasion books by quote, or a stop has no price
- * yet), otherwise `awaiting_payment` with its holds.
+ * needs a quote first (the occasion books by quote, the group is larger than
+ * 10 (D5, D81), or a stop has no price yet), otherwise `awaiting_payment`
+ * with its holds.
  */
-export function startingStatus(quote: Pick<Quote, 'totalPesewas'>, themeBookingMode: string | null): 'requested' | 'awaiting_payment' {
-  return themeBookingMode === 'quote' || quote.totalPesewas == null ? 'requested' : 'awaiting_payment'
+export function startingStatus(quote: Pick<Quote, 'totalPesewas' | 'guests'>, themeBookingMode: string | null): 'requested' | 'awaiting_payment' {
+  return themeBookingMode === 'quote' || quote.totalPesewas == null || quote.guests > QUOTE_ABOVE_GUESTS ? 'requested' : 'awaiting_payment'
 }
 
 /** A line's status at submit: priced lines a partner must accept are requested; unpriced ones wait for a price */
