@@ -13,7 +13,7 @@ export interface StatusWords { headline: string, line: string, tone: Tone }
 export function statusWords(status: string, o: { paidAny?: boolean, balancePesewas?: number | null } = {}): StatusWords {
   switch (status) {
     case 'requested': return { headline: 'Request sent', line: 'Your host is pricing the parts that need it, and comes back to you with the price. Nothing is paid yet.', tone: 'wait' }
-    case 'quoted': return { headline: 'Your price is ready', line: 'Your host has priced your trip.', tone: 'wait' }
+    case 'quoted': return { headline: 'Your price is ready', line: 'Your host has priced your trip. Pay to book it before the price runs out.', tone: 'wait' }
     case 'awaiting_payment': return { headline: 'Your places are held', line: 'Pay to keep them. After the time runs out they go back on sale.', tone: 'wait' }
     case 'awaiting_partner': return { headline: 'Paid. The partner is confirming', line: 'If they can\'t take you, you get every pesewa back.', tone: 'wait' }
     case 'confirmed': return { headline: 'You\'re booked', line: o.balancePesewas ? 'Your places are yours. Pay the rest by the date below.' : 'Your places are yours.', tone: 'good' }
@@ -27,8 +27,11 @@ export function statusWords(status: string, o: { paidAny?: boolean, balancePesew
   }
 }
 
-/** Statuses the guest can pay from (POST /api/bookings/:code/pay, D72) */
-export const PAYABLE = new Set(['awaiting_payment', 'confirmed', 'balance_due'])
+/** Statuses the guest can pay from (POST /api/bookings/:code/pay, D72; a quote until it runs out, #39) */
+export const PAYABLE = new Set(['quoted', 'awaiting_payment', 'confirmed', 'balance_due'])
+
+/** Paying now starts the booking (a deposit, or all of it), rather than paying what's left */
+export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
 
 /** Statuses the page keeps checking: money or a partner may still move it */
 export const WATCHED = new Set(['awaiting_payment', 'awaiting_partner'])

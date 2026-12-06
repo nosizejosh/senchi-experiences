@@ -1,6 +1,6 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
-import { contactProblem, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
+import { contactProblem, FIRST_PAYMENT, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
 import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
@@ -28,7 +28,8 @@ describe('statusWords', () => {
     }
     expect(statusWords('expired', { paidAny: true }).line).toContain('goes back the way you paid')
     expect(statusWords('confirmed', { balancePesewas: 0 }).line).toBe('Your places are yours.')
-    expect([...PAYABLE].sort()).toEqual(['awaiting_payment', 'balance_due', 'confirmed'])
+    expect([...PAYABLE].sort()).toEqual(['awaiting_payment', 'balance_due', 'confirmed', 'quoted'])
+    expect([...FIRST_PAYMENT].sort()).toEqual(['awaiting_payment', 'quoted'])
   })
 })
 
