@@ -1,6 +1,6 @@
-# 36 In-app manual: Help from docs/manual (#332)
+# 36 In-app manual and What's new (#332, #333)
 
-Decisions D91 (how it's served) and D92 (who reads what). User-facing page: `manual/16-help.md`.
+Decisions D91 (how it's served), D92 (who reads what) and D93 (What's new). User-facing page: `manual/16-help.md`.
 
 ## One source
 
@@ -44,7 +44,19 @@ No `@nuxt/content`: its query endpoint is public by default and it needs SQLite 
 
 Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboardNavbar` (`<HelpButton lab />` under /lab). Guest pages never use it (D52).
 
+## What's new (D93)
+
+`docs/releases.md` is read the same way (server asset `docs`) by `parseReleases()` (`layers/manual/server/lib/releases.ts`) and served by `GET /api/whats-new`, filtered with the manual's readers. Pages: `/admin/<org>/whats-new` and `/lab/whats-new` (`ManualWhatsNewView`, Nuxt UI's `UChangelogVersions` and `UChangelogVersion`). No GitHub API: it works when the repository goes private (D73) and needs no token.
+
+- `## Unreleased` is what's on the test site (`develop`); `## X.Y.Z — 29 Nov 2026 — Title` a release (the date shows day-month-year).
+- A group starts with a bold label alone on a line; `<!-- for: tester, host, partner -->` (or `everyone`) on that line names its readers. **Without it, only sys-admins see the group**, so platform notes never reach hosts by mistake. The comment doesn't show on GitHub or in the release notes `release.yml` publishes.
+- `**Retest**` lists the test-plan sections to run again, one line per plan, linking its Claude Doc. Testers and sys-admins always see it, first, as "Test again".
+- A release with nothing for the reader is left out. Links into the repository become plain words, as in the manual.
+
+`tests/unit/manual/releases.test.ts` reads the real file: a host never sees Platform or Retest, a tester gets Retest with its link, every Retest line links its plan.
+
 ## Checks
 
 - Unit: `tests/unit/manual/manual.test.ts` (frontmatter, staff pages, links, anchors, the "?" lookup, no Nuxt Content, /lab pages use only the link).
+- Smoke: "What's new: signed out gets nothing…" (401, nothing for a user with no role, the sys-admin sees 0.1.0 drawn on the server) and the host owner's What's new without Platform or Retest.
 - Smoke: "the manual: signed out gets nothing…" (401 signed out, nothing for a user with no role, 404 for staff pages, sys-admin reads them) and "the manual for a host owner"; `scripts/test-lab-check.mjs` checks a tester gets their pages and never a staff page, and `/lab/help` is 404 for non-testers.

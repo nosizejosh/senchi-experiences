@@ -474,8 +474,13 @@ jobs:
           for s in payments-console platform-switches security audit-log test-lab; do check -b /tmp/cjp $H/api/manual/$s; [ "$code" = 404 ]; done
           check -b /tmp/cj "$H/api/manual?for=/admin/%5Btenant_slug%5D/system/payments"; [ "$code" = 200 ]; jq -e '(.pages | map(.slug) | index("payments-console")) != null and .match.slug == "payments-console"' /tmp/body
           check -b /tmp/cj $H/api/manual/payments-console; [ "$code" = 200 ]; grep -q '3-refund' /tmp/body
-          check -b /tmp/cj $H/admin/82brands/help/payments-console; [ "$code" = 200 ]; grep -q 'Payments console' /tmp/body
+          check -b /tmp/cj $H/admin/82brands/help/payments-console; [ "$code" = 200 ]; grep -q 'id="3-refund"' /tmp/body; nogrep -q '<ManualView' /tmp/body
           check -b /tmp/cj $H/admin/82brands/help; [ "$code" = 200 ]
+          echo "== What's new: signed out gets nothing; platform notes only for sys-admins (#333, D93)"
+          check $H/api/whats-new; [ "$code" = 401 ]
+          check -b /tmp/cjp $H/api/whats-new; [ "$code" = 200 ]; jq -e '.releases == []' /tmp/body
+          check -b /tmp/cj $H/api/whats-new; [ "$code" = 200 ]; jq -e '(.releases | map(.version) | index("0.1.0")) != null and (.releases[0].groups | map(.label) | index("Platform")) != null' /tmp/body
+          check -b /tmp/cj $H/admin/82brands/whats-new; [ "$code" = 200 ]; grep -q 'Slice 0 foundation' /tmp/body; nogrep -q '<ManualWhatsNewView' /tmp/body  # the notes are drawn on the server, not left as an unknown tag
 
           echo "== catalogue admin: hosts only, members of the host only, publishing refused without checks (#28)"
           # Let the burst's rate-limit window (10 s) pass, or page checks see a signed-out session (#126)
@@ -504,10 +509,11 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = 'plain@example.com'"
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
           check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
-          echo "== the manual for a host owner: the catalogue, not System's pages (#332, D92)"
+          echo "== the manual and What's new for a host owner: the catalogue, not System's pages or platform notes (#332, #333)"
           check -b /tmp/cjp "$H/api/manual?for=/admin/%5Btenant_slug%5D/catalogue"; [ "$code" = 200 ]; jq -e '.match.slug == "catalogue" and (.pages | map(.slug) | index("catalogue")) != null and (.pages | map(.slug) | index("payments-console")) == null' /tmp/body
           check -b /tmp/cjp $H/api/manual/payments-console; [ "$code" = 404 ]
           check -b /tmp/cjp $H/api/manual/catalogue; [ "$code" = 200 ]
+          check -b /tmp/cjp $H/api/whats-new; [ "$code" = 200 ]; jq -e '([.releases[].groups[].label] | index("Platform")) == null and ([.releases[].retest] | map(select(. != null)) | length) == 0' /tmp/body
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
 
           echo "== 82Brands, hosts and partners can't be deleted; Better-Auth's delete is off (D88, #329)"

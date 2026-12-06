@@ -181,3 +181,9 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | On slow 3G, tapping a tab or Pay on the trip hub in the first four seconds did nothing (#52) | The page's heading shows in under a second, but its script takes about 4.6 s to arrive and wake the buttons; a tap before that is lost | Tabs are links (`#panel-…`) that show their panel by themselves (`:target`) until the script takes over; Pay, Plan it with your group and Add to my calendar are disabled until it arrives | `scripts/offline-check.mjs` on slow 3G (in the smoke test) |
 | A request's booking page wasn't there with no signal (#52) | The Book sheet moved to it inside the app, so the app's worker never saw a page load to keep | The Book sheet opens the trip hub with a full page load (`window.location.assign`) | `scripts/offline-check.mjs` (the hub opens with no signal) |
 
+## The Test Lab and the in-app manual
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The guest booking plan's CSV couldn't be loaded into System → Test Lab: "test number \"0\" should start with its section, like 01" (#350) | The parser wanted a section letter or 0 followed by 1–3 digits, but the plans number section 0's set-up test as just 0, and no check read the CSVs in `docs/test-plans/` | Section 0's test may be numbered 0 | Unit test: every CSV in `docs/test-plans/` loads (`tests/unit/testlab/plan-csv.test.ts`) |
+| What's new rendered an empty panel; the page still answered 200 and showed its title (#333, found before merging) | A component in `components/manual/WhatsNewView.vue` is registered as `ManualWhatsNewView` (Nuxt adds the folder name unless the file name starts with it), so `<WhatsNewView>` stayed an unknown tag | The pages use `<ManualWhatsNewView />` | Smoke test looks for the notes' text in the page and for no leftover `<ManualWhatsNewView` / `<ManualView` tag, not just a 200 |

@@ -5,10 +5,11 @@ import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
+import { parseReleases, type Release } from '../lib/releases'
 
-let cache: { pages: ManualPage[], featureMap: string } | null = null
+let cache: { pages: ManualPage[], featureMap: string, releases: Release[] } | null = null
 
-/** Every manual page, rendered once per server start (the files are part of the build) */
+/** Every manual page and release, rendered once per server start (the files are part of the build) */
 export async function loadManual() {
   if (cache && !import.meta.dev) return cache
   const store = useStorage('assets:manual')
@@ -19,8 +20,10 @@ export async function loadManual() {
     pages.push(renderManualPage(file, md, files))
   }
   pages.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
-  const featureMap = String(await useStorage('assets:docsmap').getItem('feature-map.md') ?? '')
-  cache = { pages, featureMap }
+  const docs = useStorage('assets:docs')
+  const featureMap = String(await docs.getItem('feature-map.md') ?? '')
+  const releases = parseReleases(String(await docs.getItem('releases.md') ?? ''))
+  cache = { pages, featureMap, releases }
   return cache
 }
 

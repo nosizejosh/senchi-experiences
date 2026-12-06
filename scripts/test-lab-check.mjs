@@ -162,7 +162,7 @@ try {
   r = await me.call('PATCH', '/api/lab/me', { momoNumber: '12345' })
   check(r.status === 400, `a wrong MoMo number → 400 (got ${r.status})`)
 
-  console.log('== the manual: tester pages, never sys-admin pages (#332, D92)')
+  console.log('== the manual and What\'s new: tester pages and notes, never sys-admin ones (#332, #333)')
   r = await me.call('GET', '/api/manual?for=%2Flab%2Freport%2F%5BassignmentId%5D%2F%5BcaseId%5D')
   const slugs = (r.json?.pages ?? []).map(p => p.slug)
   check(r.status === 200 && slugs.includes('lab-reporting') && slugs.includes('lab-pay'), `the tester's manual lists their pages (got ${r.status} ${slugs.join(',')})`)
@@ -180,6 +180,12 @@ try {
   check(r.status === 404, `a non-tester gets 404 for /lab/help (got ${r.status})`)
   r = await plain.call('GET', '/api/manual/lab-reporting')
   check(r.status === 404, `a non-tester can't read tester pages (got ${r.status})`)
+  r = await me.call('GET', '/api/whats-new')
+  check(r.status === 200 && !!r.json?.releases?.[0]?.retest && !r.text.includes('"Platform"'), `What's new: Retest first, no platform notes (got ${r.status})`)
+  r = await me.call('GET', '/lab/whats-new')
+  check(r.status === 200 && r.text.includes('On the test site now'), `/lab/whats-new shows the notes (got ${r.status})`)
+  r = await plain.call('GET', '/lab/whats-new')
+  check(r.status === 404, `a non-tester gets 404 for /lab/whats-new (got ${r.status})`)
 
   console.log('== paused')
   r = await admin.call('PATCH', `/api/admin/lab/testers/${testerId}`, { status: 'paused', agreementSignedOn: '2026-12-06' })
