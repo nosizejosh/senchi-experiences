@@ -7,6 +7,8 @@
  * All amounts are in pesewas (Ghana cedis × 100) and must be positive integers.
  */
 
+import { assertPaystackKeyAllowed } from './liveKeys'
+
 export interface InitializeCheckoutParams {
   /** Amount in pesewas — Ghana cedis × 100, must be a positive integer. */
   amountPesewas: number
@@ -49,8 +51,12 @@ export interface CreateRefundResult {
  * Paystack's API, or a stand-in for the smoke test (#37): only with a test
  * key (`sk_test_…`) and only on this machine, so a live key always talks to
  * Paystack. Set with NUXT_PAYSTACK_API_BASE=http://localhost:4010.
+ *
+ * Every Paystack call starts here, so this is where a live key outside
+ * production is refused (D132, `liveKeys.ts`): nothing is sent.
  */
 export function paystackBase(secretKey: string): string {
+  assertPaystackKeyAllowed(secretKey)
   const o = process.env.NUXT_PAYSTACK_API_BASE
   return o && secretKey.startsWith('sk_test_') && /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(o) ? o : 'https://api.paystack.co'
 }
