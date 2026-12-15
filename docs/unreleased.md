@@ -10,3 +10,6 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**The guest site** <!-- for: tester, host -->
+- A booking an AI assistant made: the booking page asks the person to tick the booking terms before Pay, then pays as usual (#358).
