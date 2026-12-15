@@ -124,3 +124,5 @@ N,N3,A refund receipt by SMS,4,sysadmin
 N,N4,One SMS per payment however often Paystack tells us,2,sysadmin
 N,N5,Without the SMS settings nothing is sent,3,sysadmin
 N,N6,A number outside Ghana gets no SMS yet,3,sysadmin
+N,N7,A payer with both email and phone gets the email only,3,sysadmin
+N,N8,A Telecel or AirtelTigo number and +233 0… typing,4,sysadmin
