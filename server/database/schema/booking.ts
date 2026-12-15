@@ -261,6 +261,8 @@ export const bookingPayer = pgTable('booking_payer', {
   phone: text('phone'),
   email: text('email'),
   /** What this payer owes; null = whatever the booking still needs (one payer) */
+  /** This payer asked to be forgotten (#47, #348, D125): name, phone and email were cleared */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   sharePesewas: integer('share_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
@@ -341,6 +343,8 @@ export const paymentRefund = pgTable('payment_refund', {
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
+  /** When Paystack paid it out (#47): the month the totals count it in, set once */
+  processedAt: timestamp('processed_at', { withTimezone: true }),
   requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
