@@ -5,7 +5,9 @@
  *
  * - a verified payment sends one receipt to its payer, through the outbox
  *   (D88): a guest's address is held while sending isn't live, an allowlisted
- *   one isn't; a phone-only payer has no email to send to;
+ *   one isn't; a phone-only payer gets it by SMS (#44, D102) through a
+ *   stand-in Arkesel on NUXT_SMS_API_BASE: held for a guest's number, sent
+ *   for an allowlisted one, in plain characters with the code and link;
  * - Paystack's notice twice still means one receipt;
  * - a processed refund sends its own receipt;
  * - the guest's address is never stored with the receipt.
@@ -14,11 +16,14 @@
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
  * catalogue seeds; the server needs NUXT_PUBLIC_SELLER_NAME, NUXT_APP_NAME,
- * NUXT_APP_NOTIFY_EMAIL and NUXT_APP_URL. Removes what it made. Refuses to
+ * NUXT_APP_NOTIFY_EMAIL and NUXT_APP_URL, and for SMS NUXT_SMS_PROVIDER=arkesel,
+ * NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID, NUXT_SMS_API_BASE=http://localhost:4011
+ * and +233240000099 on NUXT_MESSAGES_ALLOWLIST. Removes what it made. Refuses to
  * run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
@@ -33,6 +38,11 @@ if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
   console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
   process.exit(2)
 }
+const { NUXT_SMS_API_BASE: smsBase, NUXT_SMS_API_KEY: smsKey, NUXT_MESSAGES_ALLOWLIST: allowlist } = process.env
+if (!smsBase?.startsWith('http://localhost:') || !smsKey || !allowlist?.includes('+233240000099')) {
+  console.error('Set NUXT_SMS_API_BASE=http://localhost:4011, NUXT_SMS_API_KEY and +233240000099 on NUXT_MESSAGES_ALLOWLIST (here and on the server)')
+  process.exit(2)
+}
 if (live === 'true') {
   console.error('Refusing to run with NUXT_MESSAGES_LIVE=true: it would email the test guests')
   process.exit(2)
@@ -40,6 +50,21 @@ if (live === 'true') {
 
 const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
+// Charge ids of our own, so a notice can't collide with one another check left stored
+paystack.state.nextId = 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10
+// A stand-in Arkesel: records what it is asked to send
+const sms = []
+const arkesel = createServer((req, res) => {
+  let body = ''
+  req.on('data', (c) => { body += c })
+  req.on('end', () => {
+    res.writeHead(req.headers['api-key'] === smsKey ? 200 : 401, { 'content-type': 'application/json' })
+    if (req.headers['api-key'] !== smsKey) return res.end(JSON.stringify({ status: 'error', message: 'Invalid API key' }))
+    sms.push({ path: req.url, ...JSON.parse(body) })
+    res.end(JSON.stringify({ status: 'success', data: [{ recipient: '233240000099', id: `ark-${sms.length}` }] }))
+  })
+})
+await new Promise(r => arkesel.listen(Number(new URL(smsBase).port), r))
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 const admin = person(H)
@@ -75,6 +100,15 @@ async function pay(b, again = false) {
   if (again === 'together') await Promise.all(ids.map(one))
   else for (const n of ids) await one(n)
   return (await db.query(`SELECT id FROM payment WHERE reference = $1`, [c.json.reference])).rows[0].id
+}
+/** Waits for the receipt job on one channel */
+async function receiptForChannel(kind, subjectId, channel) {
+  for (let i = 0; i < 60; i++) {
+    const rows = (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2 AND channel = $3`, [kind, subjectId, channel])).rows
+    if (rows.length && rows[0].status !== 'sending') return rows
+    await sleep(500)
+  }
+  return (await db.query(`SELECT status, error, provider_id FROM receipt WHERE kind = $1 AND subject_id = $2 AND channel = $3`, [kind, subjectId, channel])).rows
 }
 /** Waits for the receipt job */
 async function receiptFor(kind, subjectId) {
@@ -138,11 +172,28 @@ try {
   rows = await receiptFor('payment', p2)
   check(rows.length === 1 && (rows[0].status === 'sent' || (rows[0].status === 'not_configured' && rows[0].error === 'NUXT_RESEND_API_KEY not set')), `sent, or not configured only for the missing email key: every other setting is there (${rows[0]?.status}: ${rows[0]?.error ?? 'ok'})`)
 
-  console.log('== a phone-only payer has no email to send to')
+  console.log('== a phone-only payer gets it by SMS: held for a guest\'s number, sent for an allowlisted one')
   const b3 = await book({ phone: '024 000 0009' })
   const p3 = await pay(b3)
-  rows = await receiptFor('payment', p3)
-  check(rows.length === 1 && rows[0].status === 'no_address', `no_address (${rows[0]?.status})`)
+  rows = (await receiptForChannel('payment', p3, 'sms'))
+  check(rows.length === 1 && rows[0].status === 'held', `the guest's SMS is held (${rows[0]?.status}: ${rows[0]?.error})`)
+  check(!sms.some(m => m.message.includes(b3.code)), 'nothing reached Arkesel for it')
+  check(!JSON.stringify((await db.query(`SELECT * FROM receipt WHERE subject_id = $1`, [p3])).rows).includes('240000009'), 'the number is not stored with it')
+  const b4 = await book({ phone: '024 000 0099' })
+  const p4 = await pay(b4)
+  rows = (await receiptForChannel('payment', p4, 'sms'))
+  const m4 = sms.find(m => m.message.includes(b4.code))
+  check(rows.length === 1 && rows[0].status === 'sent' && rows[0].provider_id === `ark-${sms.indexOf(m4) + 1}`, `the allowlisted SMS is sent, with Arkesel's id (${rows[0]?.status}: ${rows[0]?.error ?? rows[0]?.provider_id})`)
+  check(m4?.path === '/api/v2/sms/send' && JSON.stringify(m4?.recipients) === '["233240000099"]' && /^[A-Za-z0-9]{3,11}$/.test(m4?.sender ?? ''), `to the allowlisted number from the sender ID (${m4?.path} ${m4?.sender})`)
+  check(/GHS [\d,]+\.\d\d paid for /.test(m4?.message ?? '') && m4.message.includes(`/booking/${b4.code}?token=`) && /^[\x20-\x7E]+$/.test(m4.message) && m4.message.length <= 306, `plain characters, the amount, the link, two parts at most (${m4?.message.length} characters)`)
+  const n4 = sms.length
+  const pay4 = (await db.query(`SELECT reference, amount_pesewas FROM payment WHERE id = $1`, [p4])).rows[0]
+  const again4 = paystack.state.nextId++
+  await notify(H, sk, 'charge.success', { id: again4, reference: pay4.reference, amount: pay4.amount_pesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${again4}`)
+  await handled(db, `charge.success:${again4}`, 80)
+  await sleep(1500)
+  check(sms.length === n4, `a repeated notice sends no second SMS (${n4} -> ${sms.length})`)
 
   console.log('== a processed refund sends its own receipt')
   twoFactorUser = (await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1 RETURNING id`, [ADMIN])).rows[0]?.id
@@ -179,6 +230,7 @@ finally {
   }
   await db.end()
   paystack.close()
+  arkesel.close()
 }
 
 if (failures.length) {
