@@ -781,3 +781,9 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D139: The guests list is grouped in SQL, with indexes on booking(organization_id) and payment_refund(booking_id)
+- **Decision:** #424. `listGuests` (D128) no longer reads all of a host's bookings into the server: one query (`layers/customers/server/utils/guestsQuery.ts`) groups them, searches and pages 25 at a time, taking the host and the search words as parameters. The rules are D128's: one guest per phone (else email), expired holds left out, an email-only booking joins the phone guest carrying that email, the name from the latest booking, the phone and email from the latest that has one. Migration `0042_guests_indexes` adds `booking_organization_idx` and `payment_refund_booking_idx` (additive; old code keeps working).
+- **Detail the code now fixes:** when several phone guests carry the same email, an email-only booking joins the one with the latest booking, then the lowest key (the TypeScript version took whichever row came first, which was not defined).
+- **Why:** Reading every booking per page view is fine at Phase 0 volumes, not past a few thousand bookings.
+- **Replaces:** D128's "grouping in the server per request". `guestsFrom` and `guestMatches` in `shared/utils/guests.ts` stay as the written-out reference its tests hold; nothing else in D128 changes.
