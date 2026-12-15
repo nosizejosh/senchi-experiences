@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { auditLog, booking, bookingLine, bookingPayer, interestSignup, organization, payment, paymentRefund, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -68,7 +68,7 @@ async function matches(key: Key) {
     organiser: sql<boolean>`coalesce(${organiser}, false)`,
     // The last day anything happens: the trip day plus its nights, or a later stop
     lastDay: sql<string>`greatest(${booking.onDate} + coalesce(${booking.nights}, 0), (select max(l.on_date) from booking_line l where l.booking_id = ${booking.id}))::text`,
-    refundPending: sql<boolean>`exists (select 1 from payment_refund r where r.booking_id = ${booking.id} and r.status = 'pending')`,
+    refundPending: sql<boolean>`exists (select 1 from payment_refund r where r.booking_id = ${booking.id} and r.status in ('pending', 'failed'))`,
     payerIds: sql<string[]>`array(select p.id::text from booking_payer p where p.booking_id = ${booking.id} and ${payerIs})`
   }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId))
     .where(and(or(organiser, asPayer), isNull(booking.forgottenAt))).orderBy(booking.createdAt).limit(MAX + 1)
@@ -192,10 +192,10 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
 
 /**
  * Anonymises what one search found, in one transaction with its audit entry
- * (#348, D125): on request from System → Guests and data, or by the monthly
- * retention job (#433, D134, no user). Never deletes a row.
+ * (#348, D125), on request from System → Guests and data. The retention
+ * job (#433, D134) clears the same fields per guest. Never deletes a row.
  */
-async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: string | null, reason: 'request' | 'retention' }) {
+async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: string, reason: 'request' }) {
   // Their own bookings are anonymised with the organiser's payer row; other people who paid a share keep theirs.
   // On someone else's booking only their own payer row is cleared
   const own = m.bookings.filter(b => b.organiser).map(b => b.id)
@@ -217,63 +217,117 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
 
 export const RETENTION_QUEUE = 'guests.retention'
 
+/** One row that carries a guest's contact, for the retention job */
+interface ContactRow { kind: 'booking' | 'payer' | 'signup', id: string, phone: string | null, email: string | null, day: string, live: boolean, code: string | null }
+
+/**
+ * Everything not yet forgotten that carries a phone or email: organisers'
+ * bookings, payer rows (on any booking, forgotten or not: a co-payer is a
+ * person of their own) and sign-ups. `day` is the last day that counts (a
+ * booking's last night or stop, a sign-up's latest consent); `live` is D125's
+ * "still to come or money still owed": an open booking whose last day is
+ * today or later, or a refund pending or failed. `where` narrows it to one
+ * group's contacts inside the forgetting transaction.
+ */
+async function contactRows(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, today: string, contacts?: { phones: string[], emails: string[] }) {
+  const lastDay = sql`greatest(b.on_date + coalesce(b.nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = b.id))`
+  const live = sql`((b.status in (${sql.join(LIVE.map(x => sql`${x}`), sql`, `)}) and ${lastDay} >= ${today}::date)
+    or exists (select 1 from payment_refund r where r.booking_id = b.id and r.status in ('pending', 'failed')))`
+  // Drizzle spreads a JS array into separate parameters, so a list is joined by hand
+  const inList = (col: SQL, values: string[]) => values.length ? sql`${col} in (${sql.join(values.map(v => sql`${v}`), sql`, `)})` : sql`false`
+  const only = (phone: SQL, email: SQL) => contacts
+    ? sql`and (${inList(phone, contacts.phones)} or ${inList(sql`lower(${email})`, contacts.emails)})`
+    : sql``
+  const rows = await db.execute(sql`
+    select 'booking' as kind, b.id::text as id, b.contact_phone as phone, lower(b.contact_email) as email, ${lastDay}::text as day, ${live} as live, b.code
+      from booking b where b.forgotten_at is null and (b.contact_phone is not null or b.contact_email is not null) ${only(sql`b.contact_phone`, sql`b.contact_email`)}
+    union all
+    select 'payer', p.id::text, p.phone, lower(p.email), ${lastDay}::text, ${live}, b.code
+      from booking_payer p join booking b on b.id = p.booking_id
+      where p.forgotten_at is null and not p.is_organiser and (p.phone is not null or p.email is not null) ${only(sql`p.phone`, sql`p.email`)}
+    union all
+    select 'signup', s.id::text, s.phone, lower(s.email), s.consent_at::date::text, false, null
+      from interest_signup s where s.forgotten_at is null and (s.phone is not null or s.email is not null) ${only(sql`s.phone`, sql`s.email`)}`)
+  return rows.rows.map(r => r as unknown as ContactRow).map(r => ({ ...r, live: Boolean(r.live) }))
+}
+
+/**
+ * Groups rows into people: rows that share a phone or an email are one guest
+ * (followed to the end: P and E1 on one booking, E1 and P2 on another, P2 on
+ * a third). The organiser's payer row goes with their booking.
+ */
+function guestsOf(rows: ContactRow[]) {
+  const parent = new Map<string, string>()
+  const find = (x: string): string => { const p = parent.get(x) ?? x; if (p === x) return x; const r = find(p); parent.set(x, r); return r }
+  const join = (a: string, b: string) => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra, rb) }
+  const keys = (r: ContactRow) => [r.phone ? `p:${r.phone}` : null, r.email ? `e:${r.email}` : null].filter((x): x is string => !!x)
+  for (const r of rows) { const k = keys(r); for (const x of k) parent.set(x, parent.get(x) ?? x); if (k.length === 2) join(k[0]!, k[1]!) }
+  const groups = new Map<string, ContactRow[]>()
+  for (const r of rows) { const root = find(keys(r)[0]!); groups.set(root, [...(groups.get(root) ?? []), r]) }
+  return [...groups.values()]
+}
+
+const contactsOf = (rows: ContactRow[]) => ({
+  phones: [...new Set(rows.map(r => r.phone).filter((x): x is string => !!x))],
+  emails: [...new Set(rows.map(r => r.email).filter((x): x is string => !!x))]
+})
+const decide = (rows: ContactRow[], cutoff: string) =>
+  rows.some(r => r.live) ? 'live' as const : oldEnough({ lastDays: rows.map(r => r.day), signupDays: [], live: false }, cutoff) ? 'forget' as const : 'back' as const
+
 /**
  * The monthly retention job (#433, D134): forgets every guest whose last
- * trip and last sign-up are more than GUEST_RETENTION_MONTHS ago, the same
- * way a request does (anonymise, never delete), unless they booked or signed
- * up again under that phone number or email, or under another one on their
- * own bookings. Never logs a phone number or email; one audit entry per
- * guest, with no user and the reason "retention". A dry run counts what it
- * would do and changes nothing (System → Guests and data shows it).
+ * trip and last sign-up are before the cutoff, the same way a request does
+ * (anonymise, never delete), unless they booked, paid a share or signed up
+ * again under any phone or email linked to them, or have a trip still to
+ * come or money still owed. One guest is everything that shares a phone or
+ * an email. Each guest is decided again inside its own transaction, under
+ * a lock, so a booking made during the run keeps them. Never logs a phone
+ * number or email; one audit entry per guest, with no user and the reason
+ * "retention". A dry run counts and changes nothing.
  */
-export async function retentionSweep(opts: { today?: string, limit?: number, dryRun?: boolean } = {}) {
-  const { today = new Date().toISOString().slice(0, 10), limit = 500, dryRun = false } = opts
+export async function retentionSweep(opts: { today?: string, dryRun?: boolean } = {}) {
+  const { today = new Date().toISOString().slice(0, 10), dryRun = false } = opts
   const cutoff = retentionCutoff(today)
   const db = getAdminDB()
-  // Every phone and email on a booking, a payer row or a sign-up old enough to look at
-  const lastDay = sql`greatest(b.on_date + coalesce(b.nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = b.id))`
-  const keys = (await db.execute(sql`
-    select distinct k from (
-      select b.contact_phone as k from booking b where b.forgotten_at is null and ${lastDay} < ${cutoff}::date
-      union select lower(b.contact_email) from booking b where b.forgotten_at is null and ${lastDay} < ${cutoff}::date
-      union select p.phone from booking_payer p join booking b on b.id = p.booking_id where p.forgotten_at is null and ${lastDay} < ${cutoff}::date
-      union select lower(p.email) from booking_payer p join booking b on b.id = p.booking_id where p.forgotten_at is null and ${lastDay} < ${cutoff}::date
-      union select s.phone from interest_signup s where s.forgotten_at is null and s.consent_at < ${cutoff}::date
-      union select lower(s.email) from interest_signup s where s.forgotten_at is null and s.consent_at < ${cutoff}::date
-    ) keys where k is not null limit ${limit}`)).rows.map(r => String((r as { k: string }).k))
-  const out = { cutoff, dryRun, months: GUEST_RETENTION_MONTHS, looked: 0, forgotten: 0, bookings: 0, signups: 0, keptBookedAgain: 0, keptLive: 0, keptTooMany: 0 }
-  const activity = (m: Awaited<ReturnType<typeof matches>>) => ({
-    lastDays: m.bookings.map(b => b.lastDay),
-    signupDays: m.signups.map(s => new Date(s.consentAt).toISOString().slice(0, 10)),
-    live: m.bookings.some(b => b.live)
-  })
-  // One guest often has a phone and an email: count them once, in a dry run too
-  const seen = new Set<string>()
-  for (const k of keys) {
-    const key = guestKey(k)
-    if (!key) continue
-    out.looked++
-    try {
-      const m = await matches(key)
-      if (!m.bookings.length && !m.signups.length) continue
-      const ids = [...m.bookings.map(b => `b:${b.id}`), ...m.signups.map(x => `s:${x.id}`)]
-      if (ids.every(id => seen.has(id))) continue
-      // Their other numbers and emails: booking again under any of them keeps this one too
-      const others = await Promise.all(m.alsoUsed.map(a => guestKey(a)).filter((x): x is Key => !!x).map(x => matches(x)))
-      const all = [m, ...others].map(activity)
-      const merged = { lastDays: all.flatMap(a => a.lastDays), signupDays: all.flatMap(a => a.signupDays), live: all.some(a => a.live) }
-      ids.forEach(id => seen.add(id))
-      if (merged.live) { out.keptLive++; continue }
-      if (!oldEnough(merged, cutoff)) { out.keptBookedAgain++; continue }
-      if (!dryRun) await anonymise(m, { userId: null, reason: 'retention' })
+  const out = { cutoff, dryRun, months: GUEST_RETENTION_MONTHS, guests: 0, forgotten: 0, bookings: 0, payers: 0, signups: 0, keptCameBack: 0, keptLive: 0 }
+  const guests = guestsOf(await contactRows(db, today))
+  out.guests = guests.length
+  for (const g of guests) {
+    const first = decide(g, cutoff)
+    if (first === 'live') { out.keptLive++; continue }
+    if (first === 'back') { out.keptCameBack++; continue }
+    if (dryRun) {
       out.forgotten++
-      out.bookings += m.bookings.length
-      out.signups += m.signups.length
+      out.bookings += g.filter(r => r.kind === 'booking').length
+      out.payers += g.filter(r => r.kind === 'payer').length
+      out.signups += g.filter(r => r.kind === 'signup').length
+      continue
     }
-    catch (err) {
-      if (err instanceof GuestDataError && err.statusCode === 409) { out.keptTooMany++; continue }
-      throw err
-    }
+    const done = await db.transaction(async (tx) => {
+      // One run at a time, and this guest as they are now: a booking made since keeps them
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('guests.retention'))`)
+      const now = guestsOf(await contactRows(tx, today, contactsOf(g)))
+      const rows = now.flat()
+      if (!rows.length || decide(rows, cutoff) !== 'forget') return null
+      const ids = (k: ContactRow['kind']) => rows.filter(r => r.kind === k).map(r => r.id)
+      const at = new Date()
+      const own = ids('booking')
+      if (own.length) {
+        await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: at }).where(inArray(booking.id, own))
+        await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
+      }
+      if (ids('payer').length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(bookingPayer.id, ids('payer')))
+      if (ids('signup').length) await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(interestSignup.id, ids('signup')))
+      const codes = rows.filter(r => r.kind === 'booking').map(r => r.code!)
+      const asPayer = rows.filter(r => r.kind === 'payer').map(r => r.code!)
+      await tx.insert(auditLog).values({ userId: null, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: [...codes, ...asPayer].join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: 'retention', cutoff, bookings: codes, asPayer, signups: ids('signup').length, fields: FORGOTTEN_FIELDS }) })
+      return { bookings: own.length, payers: ids('payer').length, signups: ids('signup').length }
+    })
+    if (!done) { out.keptCameBack++; continue }
+    out.forgotten++
+    out.bookings += done.bookings
+    out.payers += done.payers
+    out.signups += done.signups
   }
   return out
 }

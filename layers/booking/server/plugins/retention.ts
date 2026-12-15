@@ -14,7 +14,7 @@ export default defineNitroPlugin((nitroApp) => {
       if (!(await boss.getQueue(RETENTION_QUEUE))) await boss.createQueue(RETENTION_QUEUE, { policy: 'singleton' })
       await boss.work(RETENTION_QUEUE, async () => {
         const r = await retentionSweep()
-        console.log(`[retention] before ${r.cutoff}: ${r.forgotten} guests forgotten (${r.bookings} bookings, ${r.signups} sign-ups); kept ${r.keptBookedAgain} who came back, ${r.keptLive} with a trip or refund still open, ${r.keptTooMany} with too many records`)
+        console.log(`[retention] before ${r.cutoff}: ${r.forgotten} of ${r.guests} guests forgotten (${r.bookings} bookings, ${r.payers} shares paid, ${r.signups} sign-ups); kept ${r.keptCameBack} who came back, ${r.keptLive} with a trip still to come or money owed`)
       })
       await boss.schedule(RETENTION_QUEUE, '23 3 1 * *', {}, { tz: 'Africa/Accra', missed: 'once' })
     }

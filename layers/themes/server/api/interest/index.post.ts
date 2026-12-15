@@ -58,6 +58,15 @@ export default defineEventHandler(async (event) => {
   const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
     .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
 
+  // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so the 24 months start again
+  if (existing && !input.website) {
+    await db.update(interestSignup).set({
+      consentAt: new Date(),
+      consentOffers: input.offers,
+      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+      consentVersion: PRIVACY_VERSION
+    }).where(eq(interestSignup.id, existing.id))
+  }
   if (!existing && !input.website) {
     await db.insert(interestSignup).values({
       themeId: t.id,
