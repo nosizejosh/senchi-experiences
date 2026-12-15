@@ -37,6 +37,13 @@ export async function bookingView(id: string) {
     guests: b.guests,
     currency: b.currency,
     totalPesewas: b.totalPesewas,
+    /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
+    promoCode: b.promoCode,
+    discountPesewas: b.discountPesewas,
+    /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
+    source: b.source,
+    medium: b.medium,
+    campaign: b.campaign,
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balanceDueDate,

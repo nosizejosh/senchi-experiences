@@ -28,6 +28,8 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     today,
     policy: b!.policy?.refundTiers,
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
+    totalPesewas: b!.totalPesewas,
+    discountPesewas: b!.discountPesewas,
     lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null })),
     payments: payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable }))
     })
