@@ -52,6 +52,16 @@ export interface DisburseResult {
   provider: PayoutProvider | 'disabled'
   fee: number
   error?: string
+  /** No clear answer (no reply, a 5xx): the transfer may have gone out, so never send again before checking (#46) */
+  unclear?: boolean
+}
+
+/** A transfer as the provider has it now (#46): checked before a payout is marked paid or failed */
+export interface TransferCheck {
+  /** success | failed | reversed | pending | otp | abandoned | not_found … as the provider says */
+  status: string
+  transferCode: string | null
+  amountPesewas: number | null
 }
 
 /**
@@ -78,6 +88,8 @@ export interface PayoutAdapter {
    */
   finalizeOtp?(transferCode: string, otp: string): Promise<OtpResult>
   resendOtp?(transferCode: string): Promise<OtpResult>
+  /** The transfer with our reference, as the provider has it now (#46); throws when it can't be asked */
+  verify?(reference: string): Promise<TransferCheck>
 }
 
 export interface PayoutConfig {

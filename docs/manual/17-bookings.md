@@ -26,7 +26,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 
 ### Visits and API calls on Home <!-- for: sys-admin -->
 
-Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](19-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
+Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](21-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
 
 ## Home: what needs doing
 
@@ -99,4 +99,4 @@ These are planned but not built yet:
 - resending messages (#378);
 - notes on a booking (#379).
 
-Partner payouts and monthly statements are #46. Guest data and reports are #47.
+Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.

@@ -1,6 +1,6 @@
 ---
 title: AI and agents
-order: 19
+order: 21
 audience: [sys-admin]
 ---
 

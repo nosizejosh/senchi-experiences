@@ -39,6 +39,22 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // What each partner is owed, paid and their statements (#46, D124)
+  label: 'Payouts',
+  icon: 'i-lucide-hand-coins',
+  to: `/admin/${tenantSlug.value}/payouts`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  // Monthly totals by occasion for Money OS (#47, D125)
+  label: 'Reports',
+  icon: 'i-lucide-chart-column',
+  to: `/admin/${tenantSlug.value}/reports`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,

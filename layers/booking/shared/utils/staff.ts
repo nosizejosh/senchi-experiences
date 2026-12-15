@@ -142,14 +142,14 @@ export function guestWhatsApp(phone: string | null | undefined, text: string): s
   return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`
 }
 
-export interface QuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null }
+export interface StaffQuoteLine { product: string, label: string, units: number | null, unitPricePesewas: number | null, amountPesewas: number | null }
 
 /**
  * The quote builder's starting price for each stop, in pesewas: what the
  * last quote said, else the catalogue's price for the booked units, else
  * nothing (Josh types it).
  */
-export function quotePrefill(lines: QuoteLine[]): Record<string, number | null> {
+export function quotePrefill(lines: StaffQuoteLine[]): Record<string, number | null> {
   return Object.fromEntries(lines.map(l => [l.product, l.amountPesewas ?? (l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null)]))
 }
 

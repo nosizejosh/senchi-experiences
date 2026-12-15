@@ -211,6 +211,29 @@ try {
   check(!!(await one(`SELECT 1 AS x FROM schedule_exception WHERE id = $1`, [made.exceptionId])), `Senchi's exception still there`)
   check((await one(`SELECT count(*)::int AS n FROM schedule_rule WHERE product_id = $1 AND valid_from = '2031-02-01'`, [sProduct.id])).n === 0, `no rule added to Senchi's product`)
 
+  console.log(`== host B's owner and Senchi Retreat's payouts (#46)`)
+  const sPartner = (await one(`SELECT partner_organization_id AS id FROM partnership WHERE id = $1`, [sDeal.id])).id
+  made.payoutId = randomUUID()
+  await q(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas) VALUES ($1, $2, $3, $4, current_date, 1234)`, [made.payoutId, senchi.id, sPartner, `PO-XT-${suffix}`])
+  r = await b.call('GET', '/api/host/senchi/payouts'); check(r.status === 403, `GET Senchi's payouts under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts`); check(r.status === 200 && !r.text.includes(`PO-XT-${suffix}`) && !r.text.includes(sPartner), `host B's payout list holds none of Senchi's payouts or partners (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts/${made.payoutId}`); check(r.status === 404, `GET Senchi's payout under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/${made.payoutId}/paid`, { reference: 'XT12345', expectPesewas: 1234 }); check(r.status === 404, `mark Senchi's payout paid under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/${made.payoutId}/check`); check(r.status === 404, `check Senchi's payout under host B's address → 404 (got ${r.status})`)
+  for (const [path, body] of [[`${base}/payouts/${made.payoutId}/send`, { expectPesewas: 1234 }], [`${base}/payouts/${made.payoutId}/otp`, { otp: '123456' }], [`${base}/payouts/recipients`, { partnerId: sPartner, name: 'Taken over', phone: '0240000000', network: 'MTN' }]]) {
+    r = await b.call('POST', path, body); check(refused(r), `POST ${path.replace(base, '…')} as host B's owner → refused (got ${r.status})`)
+  }
+  r = await b.call('GET', `${base}/payouts/statement?partner=${sPartner}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's partner's statement under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
+  check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
+
+  r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
+  for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
+    r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
+  }
+
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/host-request', { slug: 'senchi' }); check(r.status === 403, `POST a host request for Senchi → 403 (got ${r.status})`)
@@ -239,6 +262,7 @@ try {
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
 } finally {
+  if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
