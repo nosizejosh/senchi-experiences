@@ -71,7 +71,7 @@ export function guestsQuery(organizationId: string, opts: { q?: string, page?: n
             and strpos(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), regexp_replace(regexp_replace(${q}, '\\D', '', 'g'), '^0', '')) > 0)
     )
     select key, name, phone, email, bookings, booked, booked_pesewas, paid_pesewas, next_trip, last_trip, next_asked, last_booked_at, total
-    from found order by last_booked_at desc, key limit ${PAGE} offset ${(page - 1) * PAGE}`
+    from found order by last_booked_at desc, key collate "C" limit ${PAGE} offset ${(page - 1) * PAGE}`
 }
 
 /** What the page shows, from one row of the query. Money is whole pesewas. */
