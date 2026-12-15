@@ -22,6 +22,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
    - *Default branch*: switch to `develop` (the ⇄ icon). This makes "Closes #n" close issues when a feature merges.
    - *Pull Requests*: keep **Allow merge commits**; untick **Allow squash merging** and **Allow rebase merging**; tick **Automatically delete head branches**.
 2. **Database secret.** Settings → Secrets and variables → Actions → **New repository secret**. Name `SUPABASE_DATABASE_URL`; value: copy `NUXT_DATABASE_URL` from Railway → the service → Variables. Never paste it anywhere else.
+   Production's own secret, `PRODUCTION_DATABASE_URL`, is added at go-live (`42-production.md`, step 6, D132); `migrate.yml` uses it only on `master`.
 3. **Railway waits for checks.** Railway → the service → Settings → Source → turn on **Wait for CI**.
 4. **Finish 0.1.0 and tidy up** (after the pull request that adds the workflows merges):
    - Actions → **Release** → Run workflow. It tags `v0.1.0`, publishes the release and merges `master` into `develop`.

@@ -142,7 +142,8 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 
 | Key | Purpose |
 |-----|---------|
-| `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
+| `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key; a live key works only in production (D132) |
+| `NUXT_SITE_ENV` | `production` on production's Railway environment only; with Railway's `master` branch it lets a live key work (D132, `docs/code/42-production.md`) |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
 | `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |
