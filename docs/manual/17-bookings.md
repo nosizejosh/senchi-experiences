@@ -114,6 +114,15 @@ If the guest gave only a phone number, the button says **Text …** and sends a 
 
 The page asks first, showing where it goes. Until messages go live, the outbox holds anything not addressed to the team: the page says **Held by the outbox**. Each send is in the history (**Sent to the guest**, with how and the result). Sending the same thing twice within two minutes is refused.
 
+## Notes
+
+Anyone in your organisation can add a note under a booking's **History**: what the organiser asked for on the phone, what the driver should know. Type it in **Add a note** and tap **Add note**. It shows in the history as **Note**, with your name and the time.
+
+- Guests never see notes, and partners don't either.
+- Don't write card numbers or Ghana Card, passport or other ID numbers: the note is refused and says why. Phone numbers are fine.
+- Notes can't be edited or removed. To correct one, add another.
+- If a guest asks to be forgotten, the words of the notes on their bookings are cleared.
+
 ## Partner answers
 
 A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Tap the one the partner told you.
@@ -132,7 +141,6 @@ The refund goes back to the card or mobile money it came from. If the amount cha
 
 ## Not here yet
 
-These are planned but not built yet:
-- notes on a booking (#379).
+- changing the number of guests on a booking: the guest plans again.
 
 Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.

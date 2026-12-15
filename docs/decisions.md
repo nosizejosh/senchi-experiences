@@ -817,3 +817,15 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Not a new message type for the guest.** It is the same facts their link shows. WhatsApp templates are still #43; until then **WhatsApp the guest** stays as it is. The confirmation the guest already gets is the payment receipt (D101), which this doesn't resend.
 - **Why:** #378 and the PRD's admin table ("resend messages"). A guest who lost the WhatsApp message, or who wants it by email for their company, gets it without staff retyping anything.
 - **Replaces:** D104's left-for-later item; D145's "an email through the outbox is #378" (staff can now email the booking after moving it).
+
+## 2026-12-15 — D147: Staff notes on a booking, in their own tenant table, never shown to guests, never card or ID numbers
+- **Decision:** #379, from D104's list. **Add a note** under a booking's history.
+  - **Who:** every member of the host (members too: they run the day and read the booking already, D104), and sys-admins. Partners don't see them (they never see the booking, D24).
+  - **Where:** a new tenant table `booking_note` (`organization_id`, the booking, the author, the words, when), with RLS on and a read policy for the host's members (D24; `rls-cross-tenant.mjs`); the server writes it after its own checks. `POST /api/host/:slug/bookings/:code/notes`.
+  - **What it can hold:** 1 to 1000 characters; a card number (13 to 19 digits passing the card check, any spacing) or a Ghana Card, passport, voter's ID or driver's licence number is refused with a sentence saying why (`noteProblem()`, checked on the page and on the server). Phone numbers are allowed: the booking already holds the guest's.
+  - **Shown** in the booking's history to staff, in time order, as **Note**, with who wrote it. Never in the guest's view, the guest's emails, the audit log or the server log.
+  - **Forgetting a guest (D125)** clears the words of the notes on their own bookings ("Cleared when the guest asked to be forgotten."); the row, who wrote it and when stay. A forgotten guest's booking takes no new notes.
+  - **Not editable or deletable** for now: a note is a record, like the history around it. A wrong note is corrected by another.
+  - **Open (Josh, with the lawyer):** whether staff notes belong in a guest's copy of their data (D125). They are left out for now.
+- **Why:** #379 and the PRD's admin table ("add notes"): what the organiser asked for on the phone, what the driver needs to know, kept where the booking is.
+- **Replaces:** D104's left-for-later item (the last one).

@@ -168,6 +168,13 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found in the audit log and refused (429). Audited `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
 - **Tests:** `scripts/message-check.mjs` (smoke, with the stand-in Arkesel), `scripts/api-cross-tenant.mjs`.
 
+## Staff notes (#379, D147)
+
+- Table `booking_note` (migration `0042_booking_notes.sql`): RLS on, members may read; same-organisation foreign key to the booking (cascade); body 1–1000 characters by a check.
+- `POST /api/host/:slug/bookings/:code/notes` (any member of the host or a sys-admin): `noteProblem()` (`layers/booking/shared/utils/notes.ts`) refuses card and ID numbers; a forgotten guest's booking takes none (409). Not audited and never logged: the row is the record.
+- `staffBooking()` merges notes into `history` as `{ action: 'note', by, note }` in time order; `bookingView()` (the guest's) never reads them. `forgetGuest` clears their words.
+- **Tests:** `tests/unit/booking/notes.test.ts`, `scripts/back-office-check.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/rls-cross-tenant.mjs`.
+
 ## The daily check with Paystack (#312, D82)
 
 - **Job:** `payments.reconcile` at 02:13 Africa/Accra (`layers/booking/server/plugins/reconcile.ts`) runs `reconcileDay(yesterday())` (`layers/booking/server/utils/reconcile.ts`).
