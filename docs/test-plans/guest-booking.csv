@@ -70,3 +70,11 @@ J,J5,Pay with no signal,2,sysadmin
 J,J6,The trip hub on slow 3G,5,sysadmin
 J,J7,A tab tapped before the page is ready,3,sysadmin
 J,J8,The Book sheet on slow 3G,4,sysadmin
+K,K1,An assistant's booking: the tick above Pay,3,sysadmin
+K,K2,Pay without the tick,2,sysadmin
+K,K3,Ticked: Paystack opens and the tick is gone after,5,sysadmin
+K,K4,The tick on a laptop in the Pay column,3,sysadmin
+K,K5,A stop's own terms under the tick,2,sysadmin
+K,K6,Keyboard and screen reader,4,sysadmin
+K,K7,The hold runs out before ticking,16,sysadmin
+K,K8,A guest's own booking shows no tick,2,sysadmin
