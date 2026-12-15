@@ -489,6 +489,7 @@ jobs:
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
@@ -570,8 +571,15 @@ jobs:
           done
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
           echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
-          for p in /api/customers /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
-          for p in /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          for p in /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
+          for p in /admin/senchi/inbox; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          echo "== Guests from bookings, not sample data; the starter's /api/customers is gone (#383, D128)"
+          check -b /tmp/cj $H/api/customers; [ "$code" = 404 ]
+          check -b /tmp/cj $H/admin/senchi/customers; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'Everyone who has booked' /tmp/body
+          check $H/api/host/senchi/guests; [ "$code" = 401 ]
+          check -b /tmp/cj $H/api/host/senchi/guests; [ "$code" = 200 ]; jq -e '(.guests | type) == "array" and .pageSize == 25' /tmp/body
+          check -b /tmp/cj "$H/api/host/senchi/guests?page=0"; [ "$code" = 400 ]
+          check -b /tmp/cj $H/api/host/82brands/guests; [ "$code" = 404 ]
           # A host's Home has real figures now (#45, D104): no sample label
           check -b /tmp/cj $H/admin/senchi; [ "$code" = 200 ]
           if grep -q 'data-sample-data' /tmp/body; then echo "Home still says sample data"; exit 1; fi

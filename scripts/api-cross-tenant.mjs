@@ -181,6 +181,11 @@ try {
   check(r.status === 403, `Senchi's booking list → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/bookings?when=all&q=${made.bookingCode}`)
   check(r.status === 200 && r.json?.total === 0, `host B's booking search finds none of Senchi's (got ${r.status}, ${r.json?.total})`)
+  // The guests list (#383, D128): another host's guests never show, under either address
+  r = await b.call('GET', '/api/host/senchi/guests?q=XT')
+  check(r.status === 403 && !r.text.includes('+233200000000'), `Senchi's guests → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/guests?q=XT`)
+  check(r.status === 200 && r.json?.total === 0 && !r.text.includes('+233200000000'), `host B's guests hold none of Senchi's (got ${r.status}, ${r.json?.total})`)
   r = await b.call('GET', `/api/host/senchi/bookings/${made.bookingCode}`)
   check(r.status === 403, `open Senchi's booking under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/bookings/${made.bookingCode}`)
