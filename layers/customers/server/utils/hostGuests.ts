@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { booking } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { guestMatches, guestsFrom, type GuestBookingRow } from '../../shared/utils/guests'
@@ -23,9 +23,10 @@ export async function listGuests(organizationId: string, opts: { q?: string, pag
     // Paid in, less refunds out (as the bookings list works it out)
     netPesewas: sql<number>`(coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
       - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0))::int`
-  }).from(booking).where(eq(booking.organizationId, organizationId))
+  }).from(booking).where(and(eq(booking.organizationId, organizationId), ne(booking.status, 'expired')))
   const all = guestsFrom(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas) })) as GuestBookingRow[], now.toISOString().slice(0, 10))
   const found = opts.q ? all.filter(g => guestMatches(g, opts.q!.slice(0, 80))) : all
   const page = Math.max(1, Math.min(400, opts.page ?? 1))
-  return { guests: found.slice((page - 1) * PAGE, page * PAGE), total: found.length, page, pageSize: PAGE }
+  // The names and emails seen are for the search here, not for the page
+  return { guests: found.slice((page - 1) * PAGE, page * PAGE).map(({ seen: _seen, ...g }) => g), total: found.length, page, pageSize: PAGE }
 }

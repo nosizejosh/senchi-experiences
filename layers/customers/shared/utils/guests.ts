@@ -10,7 +10,8 @@ export const GUEST_BOOKED = ['awaiting_partner', 'confirmed', 'balance_due', 'pa
 /** One guest's key: the phone as stored (+233…), else the email in small letters; null with neither */
 export function guestKey(phone: string | null | undefined, email: string | null | undefined): string | null {
   const p = String(phone ?? '').replace(/[^\d+]/g, '')
-  if (p.replace(/\D/g, '').length >= 9) return `p:${p}`
+  // As normalisePhone keeps them: + and 8 to 15 digits
+  if (p.replace(/\D/g, '').length >= 8) return `p:${p}`
   const e = String(email ?? '').trim().toLowerCase()
   return e.includes('@') ? `e:${e}` : null
 }
@@ -41,11 +42,15 @@ export interface Guest {
   /** Booked total and money in (paid less refunds) across all their bookings */
   bookedPesewas: number
   paidPesewas: number
-  /** Their next trip still to come, and their last one before today */
+  /** Their next booked trip still to come, and their last one before today */
   nextTrip: string | null
   lastTrip: string | null
+  /** With no booked trip ahead: the next day they asked for or are paying for (a request, a quote, a checkout) */
+  nextAsked: string | null
   /** When they last booked, ISO */
   lastBookedAt: string
+  /** Every name and email on their bookings, in small letters, for the search only; the route drops it */
+  seen?: string[]
 }
 
 /**
@@ -59,14 +64,33 @@ export function guestsFrom(rows: GuestBookingRow[], today: string): Guest[] {
     if (r.status === 'expired') continue
     const k = guestKey(r.contactPhone, r.contactEmail)
     if (!k) continue
-    byKey.set(k, [...(byKey.get(k) ?? []), r])
+    const list = byKey.get(k)
+    if (list) list.push(r)
+    else byKey.set(k, [r])
+  }
+  // A booking with only an email joins the phone guest whose bookings carry that email: the same person
+  const phoneByEmail = new Map<string, string>()
+  for (const [k, list] of byKey) {
+    if (!k.startsWith('p:')) continue
+    for (const r of list) {
+      const e = String(r.contactEmail ?? '').trim().toLowerCase()
+      if (e && !phoneByEmail.has(e)) phoneByEmail.set(e, k)
+    }
+  }
+  for (const [k, list] of [...byKey]) {
+    const into = k.startsWith('e:') ? phoneByEmail.get(k.slice(2)) : undefined
+    if (into) {
+      byKey.get(into)!.push(...list)
+      byKey.delete(k)
+    }
   }
   const booked = new Set<string>(GUEST_BOOKED)
-  const live = new Set([...GUEST_BOOKED, 'requested', 'quoted', 'awaiting_payment'])
+  const asked = new Set(['requested', 'quoted', 'awaiting_payment'])
   const out: Guest[] = []
   for (const [key, list] of byKey) {
     const latest = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    const ahead = list.filter(r => r.onDate >= today && live.has(r.status)).map(r => r.onDate).sort()
+    const ahead = list.filter(r => r.onDate >= today && booked.has(r.status)).map(r => r.onDate).sort()
+    const askedAhead = list.filter(r => r.onDate >= today && asked.has(r.status)).map(r => r.onDate).sort()
     const before = list.filter(r => r.onDate < today && booked.has(r.status)).map(r => r.onDate).sort()
     out.push({
       key,
@@ -79,7 +103,9 @@ export function guestsFrom(rows: GuestBookingRow[], today: string): Guest[] {
       paidPesewas: list.reduce((n, r) => n + r.netPesewas, 0),
       nextTrip: ahead[0] ?? null,
       lastTrip: before.at(-1) ?? null,
-      lastBookedAt: latest[0]!.createdAt
+      nextAsked: ahead.length ? null : askedAhead[0] ?? null,
+      lastBookedAt: latest[0]!.createdAt,
+      seen: [...new Set(list.flatMap(r => [r.contactName, r.contactEmail ?? '']).map(x => x.trim().toLowerCase()).filter(Boolean))]
     })
   }
   return out.sort((a, b) => b.lastBookedAt.localeCompare(a.lastBookedAt) || a.key.localeCompare(b.key))
@@ -89,7 +115,7 @@ export function guestsFrom(rows: GuestBookingRow[], today: string): Guest[] {
 export function guestMatches(g: Guest, q: string): boolean {
   const s = q.trim().toLowerCase()
   if (!s) return true
-  if (g.name.toLowerCase().includes(s) || (g.email ?? '').toLowerCase().includes(s)) return true
+  if ([g.name, g.email ?? '', ...(g.seen ?? [])].some(x => x.toLowerCase().includes(s))) return true
   const digits = s.replace(/\D/g, '').replace(/^0/, '')
   return digits.length >= 6 && (g.phone ?? '').replace(/\D/g, '').includes(digits)
 }
