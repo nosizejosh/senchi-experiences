@@ -22,7 +22,7 @@ const LABELS: Record<string, string> = {
   'roles': 'Roles & permissions',
   'security': 'Security',
   'inbox': 'Inbox',
-  'customers': 'Customers',
+  'customers': 'Guests',
   'files': 'Files',
   'catalogue': 'Catalogue'
 }
