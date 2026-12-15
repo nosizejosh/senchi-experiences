@@ -259,3 +259,11 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
     - `scripts/cancel-check.mjs`: the full-refund reason;
     - `scripts/quote-check.mjs`: a requote with a reason;
     - the host-B checks in `scripts/api-cross-tenant.mjs`.
+
+## Late alerts (#397, D129)
+
+- `layers/booking/shared/utils/lateAlerts.ts`: `lateAlerts(today)` turns Today's red items (quote requests, quotes out, balances; partners are left to the partner sweep's own `partner_timeout` email) into alerts keyed `kind:code[:due]`, from each item's code, title and due only (never `detail`, which names the guest); `sortUntold()` splits a host's untold alerts into those still red and the stale ones; `lateAlertMessage()` writes the one email per host.
+- `layers/booking/server/utils/lateAlerts.ts`: `runLateAlerts()` inserts each host's alerts into `late_alert` (unique per host and key; RLS: members read), then `tellHost()` marks stale untold ones `none` and sends the rest (up to 500) in one email to `attentionRecipients()` through `resendInstance` (the outbox, D88), with an idempotency key from the sorted ids. Marked `email`, or `none` without an address or email key. A refused send keeps them and waits 15 minutes (in memory). Each host is tried on its own; failures log only the host's slug.
+- `layers/booking/server/plugins/lateAlerts.ts`: queue `today.late` (singleton policy), every minute.
+- Checks: `tests/unit/booking/late-alerts.test.ts`; `scripts/late-alert-check.mjs` in the smoke test (raised once, told, `none` with the reason when email isn't set up, not again after the next run, nothing about the guest); `scripts/rls-cross-tenant.mjs` (`late_alert`).
+

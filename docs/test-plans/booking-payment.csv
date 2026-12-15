@@ -144,6 +144,16 @@ P,P4,API calls by assistant,3,sysadmin
 P,P5,A booking an assistant made,6,sysadmin
 P,P6,A booking from an assistant's link,6,sysadmin
 P,P7,Hidden from everyone but sys-admins,2,sysadmin
+Q,Q1,Guests lists everyone who booked,4,backoffice
+Q,Q2,One guest with two bookings,4,backoffice
+Q,Q3,Search by name phone or email,3,backoffice
+Q,Q4,Their bookings,2,backoffice
+Q,Q5,A guest who gave only an email,3,backoffice
+Q,Q6,Places let go at checkout don't count,4,sysadmin
+Q,Q7,Another organisation,2,sysadmin
+R,R1,A quote request left a day is emailed once,10,sysadmin
+R,R2,A quote at its last day is emailed within two minutes,8,sysadmin
+R,R3,The emails never name the guest,2,sysadmin
 S,S1,Home counts a booking an assistant made,4,sysadmin
 S,S2,Home counts a booking from an assistant's link,3,sysadmin
 S,S3,Dates with none say so,2,backoffice

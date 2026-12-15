@@ -71,7 +71,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H5 | Invite members, change their roles, remove them | `/admin/[tenant_slug]/settings/members` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | scripts/api-cross-tenant.mjs<br>tests/unit/organization.test.ts | — |
 | H6 | Change the organisation's name, logo and details | `/admin/[tenant_slug]/settings/organization`<br>`/admin/[tenant_slug]/settings/organizations` | [02 Organisation settings](manual/02-organisations.md#organisation-settings) | scripts/api-cross-tenant.mjs | — |
 | H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
-| H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office A |
+| H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red, and emailed once when it turns red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts<br>tests/unit/booking/late-alerts.test.ts<br>scripts/late-alert-check.mjs | Back office A |
 | H9 | Find a booking by code, name, phone or email; filter by status and upcoming or past | `/admin/[tenant_slug]/bookings` | [17 Finding a booking](manual/17-bookings.md#finding-a-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs | Back office B |
 | H10 | Open a booking: stops, the guest's contact, money, history; WhatsApp the guest or copy their link | `/admin/[tenant_slug]/bookings/[code]` | [17 One booking](manual/17-bookings.md#one-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office C |
 | H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
@@ -81,6 +81,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H15 | Pay a partner now by Paystack transfer and approve it with Paystack's code; register their mobile money (sys-admins) | `/admin/[tenant_slug]/payouts` | [18 Pay now](manual/18-payouts.md#pay-now-by-paystack-transfer-82brands) | smoke: the payout list<br>tests/unit/payments/payouts.test.ts | Payouts C |
 | H16 | Download a partner's monthly statement as PDF or CSV | `/admin/[tenant_slug]/payouts` | [18 Monthly statement](manual/18-payouts.md#monthly-statement) | smoke: the payout list<br>tests/unit/booking/payouts.test.ts | Payouts D |
 | H17 | Read monthly totals by occasion (bookings, guests, takings, refunds, fees, partners owed and paid, kept) and download them as CSV for Money OS | `/admin/[tenant_slug]/reports` | [19 Monthly totals](manual/19-reports-and-guest-data.md#monthly-totals) | smoke: a guest's data and the monthly totals<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/totals.test.ts | Reports A |
+| H18 | See the host's guests from its bookings: name, phone, email, bookings, totals, next and last trip; open their bookings | `/admin/[tenant_slug]/customers` | [20 Guests](manual/20-guests.md) | tests/unit/customers/guests.test.ts<br>smoke: Guests from bookings<br>scripts/api-cross-tenant.mjs | Booking Q |
 | H19 | See on Home what AI assistants brought in the chosen dates: bookings they made and bookings their links sent, booked and their value, by assistant | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | smoke: Home's AI assistants card<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking S |
 
 ## Partners (P): members of a partner organisation
@@ -119,12 +120,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Inbox keeps its interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
 | D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
-| D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
 | D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
 | D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
@@ -147,7 +147,6 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
 | D2 | Real messages in Inbox | #43 |
-| D3 | Customers as the guests list | #383 |
 | D4 | Starter page | #366 |
 | D6 | Starter page | #366 |
 | D7 | Starter page | #366 |
