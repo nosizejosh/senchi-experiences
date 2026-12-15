@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
@@ -113,7 +113,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   if (!b) return null
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const [lines, payments, refunds, history] = await Promise.all([
+  const [lines, payments, refunds, history, notes] = await Promise.all([
     db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
@@ -122,7 +122,10 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     db.select({ at: auditLog.createdAt, action: auditLog.action, details: auditLog.details, by: user.name })
       .from(auditLog).leftJoin(user, sql`${user.id} = ${auditLog.userId}`)
       .where(and(eq(auditLog.targetType, 'booking'), eq(auditLog.targetId, b.code)))
-      .orderBy(asc(auditLog.createdAt), asc(auditLog.id)).limit(200)
+      .orderBy(asc(auditLog.createdAt), asc(auditLog.id)).limit(200),
+    // Staff notes (#379, D147): with who wrote them, in the history; never in the guest's view
+    db.select({ at: bookingNote.createdAt, body: bookingNote.body, by: user.name }).from(bookingNote).leftJoin(user, eq(user.id, bookingNote.authorId))
+      .where(eq(bookingNote.bookingId, b.id)).orderBy(asc(bookingNote.createdAt)).limit(200)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
@@ -157,7 +160,10 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: r.amountPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
     })),
     ...bookingMoney(payments, refunds),
-    history: history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details) })),
+    history: [
+      ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
+      ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))
+    ].sort((x, y) => x.at.getTime() - y.at.getTime()),
     canEdit: opts.canEdit,
     guestLink: link,
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null
