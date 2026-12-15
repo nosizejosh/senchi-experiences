@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cantMove, daysBetween, moveMoney, staffPriced, type MoveMoneyInput } from '../../../layers/booking/shared/utils/move'
+import { cantMove, moveMoney, staffPriced, type MoveMoneyInput } from '../../../layers/booking/shared/utils/move'
 
 // A Romantic weekend: 30% deposit, the rest 7 days before (the brief's booking terms)
 const terms = { depositPercent: 30, balanceDaysBefore: 7 }
@@ -59,9 +59,5 @@ describe('the money on the new day (#377, D145)', () => {
   })
   it('a request has no total and stays a request', () => {
     expect(moveMoney({ ...base, status: 'requested', keepPrice: true, totalPesewas: null, netPaidPesewas: 0 })).toMatchObject({ ok: true, status: 'requested', totalPesewas: null, depositPesewas: null })
-  })
-  it('counts days between dates', () => {
-    expect(daysBetween('2027-02-27', '2027-03-02')).toBe(3)
-    expect(daysBetween('2027-03-02', '2027-02-27')).toBe(-3)
   })
 })

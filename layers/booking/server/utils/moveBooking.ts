@@ -9,7 +9,8 @@ import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
 import { bookingMoney } from '../../shared/utils/payments'
-import { cantMove, daysBetween, moveMoney, staffPriced } from '../../shared/utils/move'
+import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
+import { daysBetween } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
 
 export const moveBody = z.object({

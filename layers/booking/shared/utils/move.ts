@@ -70,6 +70,3 @@ export function moveMoney(i: MoveMoneyInput): MoveMoney {
   const quoteValidUntil = i.status === 'quoted' && i.quoteValidUntil ? (i.quoteValidUntil > i.newDate ? i.newDate : i.quoteValidUntil) : i.quoteValidUntil
   return { ok: true, totalPesewas: total, ...split, status, quoteValidUntil, changePesewas: (total ?? 0) - (i.totalPesewas ?? 0) }
 }
-
-/** Days between two ISO dates (b − a) */
-export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
