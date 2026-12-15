@@ -34,7 +34,7 @@ Under the cards, **Needs doing** lists what needs action, in six boxes. Each row
 - **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
 - **Today and tomorrow:** trips that are booked for today or tomorrow.
 
-When an item turns red, 82Brands is emailed once, within a minute or two: the booking code, what is late and when it was due, with a link to the booking (D129). The email goes to the same addresses as money that needs attention, and never names the guest. WhatsApp alerts to you replace it later (#43); until then, a look at Home morning and evening still helps.
+When a quote request, quote or balance turns red, 82Brands is emailed once, within a minute or two: the booking code, what is late and when it was due, with a link to the booking (D129). The email goes to the same addresses as money that needs attention, and never names the guest. A partner who doesn't answer in time is emailed by the partner deadline itself, when the stop is cancelled. WhatsApp alerts to you replace it later (#43); until then, a look at Home morning and evening still helps.
 
 ## Finding a booking
 
