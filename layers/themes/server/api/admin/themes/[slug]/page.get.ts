@@ -1,6 +1,6 @@
-import { loadTheme, recordToRow, requireThemeAdmin } from '../../../../utils/themeAdmin'
+import { loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
 import { buildThemePage } from '../../../../utils/themePage'
-import { themeRecordSchema } from '../../../../../shared/utils/themeRules'
+import { recordToRow, themeRecordSchema } from '../../../../../shared/utils/themeRules'
 
 /**
  * GET /api/admin/themes/:slug/page — sys-admins only (#124). The theme page's

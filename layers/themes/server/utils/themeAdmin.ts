@@ -1,5 +1,5 @@
 import { desc, eq, inArray } from 'drizzle-orm'
-import { product, theme, themeDraft, themeVersion } from '~~/server/database/schema'
+import { policyPreset, product, theme, themeDraft, themeVersion } from '~~/server/database/schema'
 import type { H3Event } from 'h3'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireAuth } from '~~/server/utils/auth'
@@ -12,8 +12,6 @@ import { bookableBlockers, statusOrBundleChanged, themeRecordSchema, type Bundle
  * onto the row and keeps the version in `theme_version`. Sys-admins only:
  * every route calls requireSysAdmin() first.
  */
-type ThemeRow = typeof theme.$inferSelect
-
 /** Signed-in sys-admin, first thing in every route (D24, D27): 401 signed out, 403 otherwise */
 export async function requireThemeAdmin(event: H3Event) {
   const user = await requireAuth(event)
@@ -22,42 +20,6 @@ export async function requireThemeAdmin(event: H3Event) {
 }
 
 export const THEME_SLUG = /^[a-z0-9-]{2,60}$/
-
-/** The editable record of a live theme row */
-export function rowToRecord(row: ThemeRow): ThemeRecord {
-  return {
-    name: row.name,
-    status: row.status as ThemeRecord['status'],
-    order: row.sortOrder,
-    booking: (row.bookingMode ?? null) as ThemeRecord['booking'],
-    policyPreset: row.policyPresetSlug ?? null,
-    groupSize: (row.groupSize ?? null) as ThemeRecord['groupSize'],
-    defaultBundle: (row.defaultBundle ?? []) as unknown as ThemeRecord['defaultBundle'],
-    addOns: row.addOns ?? [],
-    upsell: (row.upsell ?? null) as ThemeRecord['upsell'],
-    tokens: row.tokens as unknown as ThemeRecord['tokens'],
-    photoSet: row.photoSet ?? null,
-    content: (row.content ?? {}) as ThemeRecord['content']
-  }
-}
-
-/** The columns a published record writes onto the theme row */
-export function recordToRow(r: ThemeRecord) {
-  return {
-    name: r.name,
-    status: r.status,
-    sortOrder: r.order,
-    bookingMode: r.booking,
-    policyPresetSlug: r.policyPreset,
-    groupSize: r.groupSize,
-    defaultBundle: r.defaultBundle as unknown as Array<Record<string, string>>,
-    addOns: r.addOns,
-    upsell: r.upsell,
-    tokens: r.tokens as unknown as Record<string, string>,
-    photoSet: r.photoSet,
-    content: r.content as Record<string, unknown>
-  }
-}
 
 export async function loadTheme(slug: string) {
   if (!THEME_SLUG.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
@@ -90,6 +52,11 @@ export async function bundleStates(slugs: string[]) {
  */
 export async function blockersFor(next: ThemeRecord, live: ThemeRecord): Promise<BundleBlocker[]> {
   if (next.status !== 'bookable') return []
+  // A bookable theme sells under a policy that exists: without one a quote has no deposit rule or refund tiers
+  if (next.policyPreset) {
+    const [preset] = await getAdminDB().select({ slug: policyPreset.slug }).from(policyPreset).where(eq(policyPreset.slug, next.policyPreset)).limit(1)
+    if (!preset) return [{ product: '', label: `Policy ${next.policyPreset}`, reason: 'no such policy preset' }]
+  }
   if (!statusOrBundleChanged(live, next)) return []
   const { known, published } = await bundleStates(next.defaultBundle.map(b => b.product))
   return bookableBlockers(next, published, known)
@@ -106,16 +73,21 @@ export function parseRecord(body: unknown): ThemeRecord {
 }
 
 /**
- * Drop the cached public theme page and lists so guests see a publish at once
- * (they cache for 5 minutes). Nitro keeps a cached handler's answer at
+ * Drop the cached public theme page, the themes list and the agent-facing
+ * records (sitemap, llms.txt) so a publish shows at once (they cache for 5 to
+ * 10 minutes). Nitro keeps a cached handler's answer at
  * `nitro:handlers:<name>:<key>.json` in the cache storage, with the key's
  * non-word characters removed.
  */
 export async function clearThemeCaches(slug: string) {
   const storage = useStorage('cache')
   const page = `nitro:handlers:theme-by-slug:${slug.replace(/\W/g, '')}`
-  const keys = await storage.getKeys('nitro:handlers').catch(() => [] as string[])
+  const keys = [
+    ...await storage.getKeys('nitro:handlers').catch(() => [] as string[]),
+    // The sitemap, llms.txt and other agent-facing lists read loadGeoRecords() (10 minutes)
+    ...await storage.getKeys('nitro:functions:geo-records').catch(() => [] as string[])
+  ]
   await Promise.all(keys
-    .filter(k => k.startsWith(page) || k.startsWith('nitro:handlers:themes-list:'))
+    .filter(k => k.startsWith(page) || k.startsWith('nitro:handlers:themes-list:') || k.startsWith('nitro:functions:geo-records'))
     .map(k => storage.removeItem(k)))
 }

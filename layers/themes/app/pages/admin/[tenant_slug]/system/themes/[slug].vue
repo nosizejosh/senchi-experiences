@@ -68,9 +68,11 @@ const productState = (p: string) => data.value?.products[p] ?? 'missing'
 /** D121: bookable needs every bundle item published, checked when status or bundle changes */
 const blockers = computed(() => {
   if (!form.value || !data.value || r.value.status !== 'bookable') return [] as BundleItem[]
-  return statusOrBundleChanged(data.value.live, r.value) ? r.value.defaultBundle.filter(b => productState(b.product) !== 'published') : []
+  return statusOrBundleChanged(data.value.live, r.value) ? r.value.defaultBundle.filter(b => stateOf(b.product) !== 'published') : []
 })
-const unsellable = computed(() => r.value.defaultBundle.filter(b => productState(b.product) !== 'published'))
+/** A bookable theme sells under a policy that exists (the server refuses otherwise) */
+const presetMissing = computed(() => r.value.status === 'bookable' && !!r.value.policyPreset && !(data.value?.presets ?? []).some(p => p.slug === r.value.policyPreset))
+const unsellable = computed(() => r.value.defaultBundle.filter(b => stateOf(b.product) !== 'published'))
 const changes = computed(() => form.value && data.value ? themeChanges(data.value.live, form.value) : [])
 const changeCount = (id: SectionId) => {
   const map: Record<string, SectionId> = { Name: 'wording', Tagline: 'wording', Summary: 'wording', Intro: 'wording', 'Hero photo and clip': 'photos', 'Photo set': 'photos', Look: 'look', 'Default bundle': 'bundle', 'Add-ons': 'addOns', Upsell: 'addOns', Questions: 'questions', 'Search title and description': 'questions' }
@@ -115,6 +117,7 @@ async function saveDraft() {
 
 async function discardDraft() {
   if (!confirm('Throw away the unpublished edits? The live theme stays as it is.')) return
+  clearTimeout(timer)
   await $fetch(`/api/admin/themes/${slug.value}/draft`, { method: 'DELETE' })
   savedAt.value = null
   await refresh()
@@ -243,17 +246,22 @@ const serverProblems = ref<string[]>([])
 async function openReview() {
   clearTimeout(timer)
   await saveDraft()
+  // Never review an older draft than the one on screen
+  if (saveError.value) {
+    toast.add({ title: 'The draft isn\'t saved', description: saveError.value, color: 'error' })
+    return
+  }
   looked.value = false
   serverProblems.value = []
   reviewing.value = true
 }
-const canPublish = computed(() => hasDraft.value && !shapeError.value && !problems.value.length && !blockers.value.length && changes.value.length > 0 && looked.value)
+const canPublish = computed(() => hasDraft.value && !saving.value && !saveError.value && !shapeError.value && !problems.value.length && !blockers.value.length && !presetMissing.value && changes.value.length > 0 && looked.value)
 async function publish() {
   if (!data.value || !canPublish.value) return
   publishing.value = true
   serverProblems.value = []
   try {
-    const res = await $fetch<{ version: number }>(`/api/admin/themes/${slug.value}/publish`, { method: 'POST', body: { confirm: true, version: data.value.version } })
+    const res = await $fetch<{ version: number }>(`/api/admin/themes/${slug.value}/publish`, { method: 'POST', body: { confirm: true, version: data.value.version, draftUpdatedAt: savedAt.value } })
     reviewing.value = false
     savedAt.value = null
     await refresh()
@@ -665,6 +673,7 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
             </p>
             <UAlert v-for="(p, i) in problems" :key="`p${i}`" color="error" variant="subtle" :title="p.message" />
             <UAlert v-if="blockers.length" color="error" variant="subtle" title="Can't be bookable yet" :description="`Not published in Catalogue: ${blockers.map(b => b.label).join(', ')}.`" />
+            <UAlert v-if="presetMissing" color="error" variant="subtle" title="Choose a policy that exists" description="A bookable theme sells under a policy preset: pick one in Status." />
             <UAlert v-for="(p, i) in serverProblems" :key="`s${i}`" color="error" variant="subtle" :title="p" />
           </div>
           <p class="text-muted">
