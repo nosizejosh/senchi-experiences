@@ -27,6 +27,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
   return plan.quote.lines.map((l) => {
     const p = plan.products.get(l.product)
     if (!p || p.organizationId !== b.organizationId) throw new BookingError(400, `${l.label} isn't in your published catalogue, so it can't be added.`)
+    // A stay needs its nights inside the trip (a day out has none); a closed or full day is the host's to arrange, so it's allowed
+    if (l.availability === 'too_short') throw new BookingError(400, `${l.label} needs at least ${l.minNights ?? 1} ${l.minNights === 1 ? 'night' : 'nights'} inside this trip.`)
     const stop = plan.stops.find(s => s.product === l.product)
     const mode = (stop?.bookingMode ?? p.bookingMode) as 'instant' | 'on_request' | 'quote'
     const status = lineStatus(l, mode)
