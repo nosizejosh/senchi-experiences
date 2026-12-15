@@ -781,3 +781,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D138: Check scripts refuse to run against a stale local build
+- **Decision:** #442. A shared helper, `scripts/lib/fresh-build.mjs`, is called first by every `*-check.mjs`. Against localhost it stops with "the build is older than <file>: run npm run build" when the newest source file is more than a second newer than `.output/nitro.json`'s date. Other hosts, a dev server (no `.output`) and CI are untouched; `FRESH_BUILD_SKIP=1` turns it off. `tests/unit/platform/fresh-build.test.ts` fails a check script that doesn't call it.
+- **Why:** During #46 a check ran against a build older than the code just changed (`listWeek`) and the failure looked like a code bug until the rebuild.
+- **Replaces:** Nothing.
