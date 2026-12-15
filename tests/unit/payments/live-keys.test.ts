@@ -46,10 +46,11 @@ describe('paystackKeyMode and the block (D132)', () => {
       assertPaystackKeyAllowed('sk_live_abc', STAGING)
       expect.unreachable()
     }
-    catch (e: any) {
-      expect(e.statusCode).toBe(503)
-      expect(String(e.message)).toContain('D132')
-      expect(String(e.message)).not.toContain('sk_live_abc')
+    catch (e: unknown) {
+      const err = e as { statusCode?: number, message?: string }
+      expect(err.statusCode).toBe(503)
+      expect(String(err.message)).toContain('D132')
+      expect(String(err.message)).not.toContain('sk_live_abc')
     }
   })
 })
@@ -74,12 +75,12 @@ describe('every Paystack call goes through the block (D132)', () => {
     vi.stubGlobal('$fetch', fetch)
     const { createPaystackPayoutAdapter } = await import('../../../layers/payments/server/services/payouts/adapters/paystack')
     const adapter = createPaystackPayoutAdapter({ secretKey: 'sk_live_x' })
-    const res = await adapter.disburse({ amountPesewas: 1000, recipientCode: 'RCP_1', reason: 'test', reference: 'snch_po_1', currency: 'GHS' } as any)
+    const res = await adapter.disburse({ amountPesewas: 1000, recipientCode: 'RCP_1', reason: 'test', reference: 'snch_po_1', currency: 'GHS' } as Parameters<typeof adapter.disburse>[0])
     expect(res.success).toBe(false)
     expect(res.status).toBe('failed')
-    expect((res as any).unclear).toBeUndefined()
+    expect((res as { unclear?: boolean }).unclear).toBeUndefined()
     expect(res.error).toContain('D132')
-    await expect(adapter.createRecipient({ name: 'x', phone: '0241234567', network: 'MTN', country: 'GH' } as any)).rejects.toThrow(/D132/)
+    await expect(adapter.createRecipient({ name: 'x', phone: '0241234567', network: 'MTN', country: 'GH' } as Parameters<typeof adapter.createRecipient>[0])).rejects.toThrow(/D132/)
     expect(fetch).not.toHaveBeenCalled()
   })
 })
