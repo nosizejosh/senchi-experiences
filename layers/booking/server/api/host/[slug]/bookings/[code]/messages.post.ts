@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../../../../../../../shared/app/utils/zod'
 import { requireHostAccess } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isBookingCode } from '../../../../../../shared/utils/holds'
 import { sendBookingMessage } from '../../../../../utils/bookingMessages'
