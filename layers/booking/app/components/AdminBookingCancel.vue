@@ -18,6 +18,9 @@ const plan = ref<Plan | null>(null)
 const problem = ref<string | null>(null)
 const loading = ref(false)
 const cancelling = ref(false)
+// A full refund sets the terms aside: say why, for the history (D104)
+const reason = ref('')
+const needsReason = computed(() => why.value === 'full_refund' && reason.value.trim().length < 3)
 
 async function preview() {
   loading.value = true
@@ -39,7 +42,7 @@ async function confirm() {
   if (!plan.value) return
   cancelling.value = true
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas } })
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
     toast.add({ title: 'Booking cancelled', description: plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : 'Nothing to refund.', color: 'success' })
     open.value = false
     emit('done')
@@ -66,6 +69,9 @@ async function confirm() {
             { label: 'Full refund', description: 'Everything paid goes back, for example when a partner or the weather stops the day', value: 'full_refund' }
           ]"
         />
+        <UFormField v-if="why === 'full_refund'" label="Why does everything go back?" help="Kept in the booking's history" required>
+          <UInput v-model="reason" :maxlength="200" placeholder="For example: the boat operator cancelled for the weather" class="w-full" />
+        </UFormField>
         <UAlert v-if="problem" color="error" variant="subtle" :description="problem" />
         <div v-else-if="plan" class="rounded-md bg-elevated p-3 text-sm">
           <p v-if="!plan.cancellable" class="text-error">This booking can't be cancelled: it's {{ (STATUS_LABEL[plan.status]?.label ?? plan.status).toLowerCase() }}.</p>
@@ -84,7 +90,7 @@ async function confirm() {
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton label="Keep the booking" color="neutral" variant="ghost" @click="open = false" />
-        <UButton label="Cancel the booking" color="error" :disabled="!plan?.cancellable" :loading="cancelling" @click="confirm" />
+        <UButton label="Cancel the booking" color="error" :disabled="!plan?.cancellable || needsReason" :loading="cancelling" @click="confirm" />
       </div>
     </template>
   </UModal>

@@ -28,9 +28,13 @@ const prices = reactive<Record<string, number | null>>(Object.fromEntries(Object
 const validUntil = ref(props.quoteValidUntil && props.quoteValidUntil >= today ? props.quoteValidUntil : defaultValidUntil(props.date, today))
 const note = ref(props.quoteNote ?? '')
 const saving = ref(false)
+// A price that differs from where it started (the last quote or the catalogue) needs a reason (D104)
+const reasons = reactive<Record<string, string>>({})
 
 const pesewas = computed(() => Object.fromEntries(Object.entries(prices).map(([k, v]) => [k, v == null || Number.isNaN(v) ? null : Math.round(v * 100)])))
 const missing = computed(() => props.lines.filter(l => pesewas.value[l.product] == null).map(l => l.label))
+const changed = (product: string) => start[product] != null && pesewas.value[product] != null && pesewas.value[product] !== start[product]
+const unexplained = computed(() => props.lines.filter(l => changed(l.product) && (reasons[l.product] ?? '').trim().length < 3).map(l => l.label))
 const total = computed(() => Object.values(pesewas.value).reduce<number>((n, v) => n + (v ?? 0), 0))
 // Preview only: the same split the server makes (D57), from the booking's own policy
 const split = computed(() => props.policy
@@ -42,13 +46,18 @@ async function send() {
     toast.add({ title: 'Price every stop', description: `Still to price: ${missing.value.join(', ')}. Use 0 for a stop that's included.`, color: 'warning' })
     return
   }
+  if (unexplained.value.length) {
+    toast.add({ title: 'Say why the price changed', description: `Add a reason for ${unexplained.value.join(', ')}.`, color: 'warning' })
+    return
+  }
   saving.value = true
   try {
     const r = await $fetch<{ result: string }>(`/api/host/${props.slug}/bookings/${props.code}/quote`, {
       method: 'POST',
-      body: { lines: props.lines.map(l => ({ product: l.product, amountPesewas: pesewas.value[l.product] })), validUntil: validUntil.value, note: note.value.trim() || undefined }
+      body: { lines: props.lines.map(l => ({ product: l.product, amountPesewas: pesewas.value[l.product], ...(changed(l.product) ? { reason: reasons[l.product]?.trim() } : {}) })), validUntil: validUntil.value, note: note.value.trim() || undefined }
     })
-    toast.add({ title: r.result === 'quote updated' ? 'Quote updated' : 'Quote sent', description: 'Now send the guest their link on WhatsApp.', color: 'success' })
+    // Saving reaches no one: the guest only sees it from their link (WhatsApp or Copy their link)
+    toast.add({ title: r.result === 'quote updated' ? 'Quote updated' : 'Quote saved', description: 'The guest sees it from their link: send it on WhatsApp or copy it.', color: 'success' })
     emit('saved')
   }
   catch (e) {
@@ -75,6 +84,9 @@ async function send() {
           <span v-if="l.units" class="text-muted"> · {{ l.units }} × {{ l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet' }}</span>
         </label>
         <UInputNumber :id="`price-${l.product}`" v-model="prices[l.product]" :min="0" :step="10" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="GH₵" />
+        <UFormField v-if="changed(l.product)" :label="`Why ${staffCedis(pesewas[l.product])}, not ${staffCedis(start[l.product])}?`" class="col-span-2" required>
+          <UInput v-model="reasons[l.product]" :maxlength="200" placeholder="For example: the boat operator raised the group rate" class="w-full" />
+        </UFormField>
       </div>
       <div class="grid gap-3 sm:grid-cols-2">
         <UFormField label="Pay by" help="The quote ends after this day; never after the trip">
@@ -94,7 +106,7 @@ async function send() {
         <UTextarea v-model="note" :rows="3" :maxlength="1000" class="w-full" />
       </UFormField>
       <div class="flex flex-wrap items-center gap-3">
-        <UButton :label="status === 'quoted' ? 'Update the quote' : 'Send the quote'" icon="i-lucide-file-signature" :loading="saving" @click="send" />
+        <UButton :label="status === 'quoted' ? 'Save changes' : 'Save the quote'" icon="i-lucide-file-signature" :loading="saving" @click="send" />
         <span v-if="missing.length" class="text-sm text-muted">To price: {{ missing.join(', ') }}</span>
       </div>
     </div>

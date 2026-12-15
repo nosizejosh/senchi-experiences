@@ -52,7 +52,11 @@ const { data: b, error, refresh } = await useFetch<Staff>(() => `/api/host/${slu
 useHead({ title: () => `Booking ${code.value}` })
 
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
-const left = computed(() => b.value?.totalPesewas != null ? Math.max(0, b.value.totalPesewas - b.value.netPesewas) : null)
+// Nothing is owed on a booking that has ended
+const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas) : null)
+// What a no would send back: paid, less refunds already paid or on their way
+const refundable = computed(() => b.value ? Math.max(0, b.value.netPesewas - b.value.refundPendingPesewas) : 0)
+const dayPassed = computed(() => !!b.value && b.value.date < new Date().toISOString().slice(0, 10))
 const quoting = computed(() => !!b.value?.canEdit && ['requested', 'quoted'].includes(b.value.status))
 const answering = computed(() => !!b.value?.canEdit && ['awaiting_payment', 'awaiting_partner'].includes(b.value.status))
 const cancellable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
@@ -60,7 +64,7 @@ const cancelOpen = ref(false)
 
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote sent', 'booking.requoted': 'Quote changed', 'payment.checkout_started': 'Checkout opened',
+  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -168,8 +172,16 @@ async function copyLink() {
             </ul>
           </UCard>
 
+          <UAlert
+            v-if="quoting && dayPassed"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-calendar-x"
+            title="The day has passed"
+            :description="`This ${b.status === 'quoted' ? 'quote' : 'request'} was for ${b.date}, so it can't be priced now. Cancel it, or ask the guest to plan a new day.`"
+          />
           <AdminBookingQuote
-            v-if="quoting"
+            v-else-if="quoting"
             :key="`${b.status}-${b.quoteValidUntil}`"
             :slug="slug"
             :code="b.code"
@@ -181,7 +193,7 @@ async function copyLink() {
             :policy="b.policy"
             @saved="refresh"
           />
-          <UAlert v-else-if="b.status === 'quoted'" color="info" variant="subtle" :title="`Quote sent: pay by ${b.quoteValidUntil}`" :description="b.quoteNote ?? undefined" />
+          <UAlert v-else-if="b.status === 'quoted'" color="info" variant="subtle" :title="`Quoted: pay by ${b.quoteValidUntil}`" :description="b.quoteNote ?? undefined" />
 
           <UCard>
             <template #header>
@@ -248,7 +260,7 @@ async function copyLink() {
       <UModal v-model:open="declineOpen" :title="`Did the partner say no to ${declining?.label ?? 'this stop'}?`" description="A no cancels the whole booking.">
         <template #body>
           <p class="text-sm">
-            {{ b?.netPesewas ? `Everything paid, ${staffCedis(b.netPesewas)}, goes back to the guest through Paystack.` : 'Nothing has been paid, so nothing goes back.' }}
+            {{ refundable ? `Everything paid, ${staffCedis(refundable)}, goes back to the guest through Paystack.` : 'Nothing has been paid, so nothing goes back.' }}
             This can't be undone. Ring the guest first if they might swap the stop instead.
           </p>
         </template>

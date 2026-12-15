@@ -4,6 +4,8 @@
  * database and a stand-in Paystack (scripts/lib).
  *
  * - signed out, the three routes answer 401; a partner's member 404 (not a host);
+ * - Home's cards, chart and latest bookings count a booking made today and
+ *   its payment exactly, with names but no phone or email;
  * - Today lists a quote request, a quote out (red on its last day), a hold
  *   at checkout, a balance due this week, a stop waiting on its partner with
  *   the time left and tomorrow's trip, each in its own list;
@@ -13,6 +15,7 @@
  *   money and the history; owners get the guest's link and a WhatsApp
  *   message with it; a member reads it without either, and can't quote;
  *   the page's tab title names the booking, never the guest (browser history);
+ * - a host admin without two-step sign-in can't answer no (it refunds, D104);
  * - nothing personal reaches the server log (checked by the smoke test).
  *
  * Usage: node scripts/back-office-check.mjs http://localhost:3000
@@ -79,18 +82,29 @@ try {
     VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{09:00}', 40, current_date)`, [host, productId])
 
   console.log('== signed out and a partner can\'t read bookings')
-  for (const path of ['/api/host/senchi/today', '/api/host/senchi/bookings', '/api/host/senchi/bookings/SNCH-AAAAAA']) {
+  for (const path of ['/api/host/senchi/today', '/api/host/senchi/home?from=2027-01-01&to=2027-01-31', '/api/host/senchi/bookings', '/api/host/senchi/bookings/SNCH-AAAAAA']) {
     r = await nobody('GET', path)
     check(r.status === 401, `signed out ${path} → 401 (got ${r.status})`)
   }
   r = await admin('GET', '/api/host/dodi-world/today')
   check(r.status === 404, `a partner organisation has no Today (got ${r.status})`)
+  r = await admin('GET', `/api/host/dodi-world/home?from=${inDays(0)}&to=${inDays(0)}`)
+  check(r.status === 404, `nor Home's figures (got ${r.status})`)
 
   console.log('== the bookings Today lists')
   const request = (await book({ theme: 'team-day-out', date: inDays(30), guests: 20 }, { name: `Abena Request ${RUN}`, phone: '0241112233' })).json
   const quoted = (await book({ theme: 'team-day-out', date: inDays(31), guests: 14 }, { name: `Kofi Quoted ${RUN}`, email: `kofi-${RUN}@example.com` })).json
   r = await admin('POST', `/api/host/senchi/bookings/${quoted.code}/quote`, { lines: quoted.lines.map(l => ({ product: l.product, amountPesewas: 100_000 })), validUntil: inDays(0), note: 'Bus at 07:00' })
   check(r.status === 200, `quoted with today as its last day (got ${r.status})`)
+  // A changed price needs a reason, audited with the old and new price (D104)
+  const bump = { lines: quoted.lines.map((l, i) => ({ product: l.product, amountPesewas: i === 0 ? 120_000 : 100_000 })), validUntil: inDays(0), note: 'Bus at 07:00' }
+  r = await admin('POST', `/api/host/senchi/bookings/${quoted.code}/quote`, bump)
+  check(r.status === 400 && /Say why the price changed/.test(r.text) && r.json?.data?.needReason?.length === 1, `a changed price without a reason is refused (got ${r.status})`)
+  bump.lines[0].reason = 'Coach hire went up'
+  r = await admin('POST', `/api/host/senchi/bookings/${quoted.code}/quote`, bump)
+  check(r.status === 200 && r.json?.result === 'quote updated', `with a reason it's sent (got ${r.status})`)
+  const adj = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.price_adjusted'`, [quoted.code])).rows.map(x => JSON.parse(x.details))
+  check(adj.length === 1 && adj[0].fromPesewas === 100_000 && adj[0].toPesewas === 120_000 && adj[0].reason === 'Coach hire went up', `the change is audited (${JSON.stringify(adj)})`)
   const holding = (await book({ theme: 'anniversary-or-birthday', date: inDays(20), guests: 2, stops: [SLUG] }, { name: `Esi Holding ${RUN}`, phone: '+233205556677' })).json
   check(holding?.status === 'awaiting_payment', `a booking at checkout (${holding?.status})`)
   const balance = (await book({ theme: 'anniversary-or-birthday', date: inDays(10), guests: 2, stops: [SLUG] }, { name: `Yaw Balance ${RUN}`, email: `yaw-${RUN}@example.com` })).json
@@ -115,6 +129,24 @@ try {
   check(t?.late >= 1, `the late count includes the quote's last day (${t?.late})`)
   check(!JSON.stringify(t).includes('0241112233') && !JSON.stringify(t).includes(`kofi-${RUN}@example.com`), 'Today carries names, never phones or emails')
 
+  console.log('== Home: the cards, the chart and the latest bookings')
+  const homeBefore = (await admin('GET', `/api/host/senchi/home?from=${inDays(-6)}&to=${inDays(0)}&period=daily`)).json
+  // One more paid booking, so the figures can be compared exactly
+  const extra = (await book({ theme: 'anniversary-or-birthday', date: inDays(12), guests: 3, stops: [SLUG] }, { name: `Ekow Home ${RUN}`, email: `ekow-${RUN}@example.com` })).json
+  await payNow(extra)
+  const extraPaid = (await db.query(`SELECT amount_pesewas FROM payment WHERE booking_id = (SELECT id FROM booking WHERE code = $1) AND status = 'success'`, [extra.code])).rows[0]?.amount_pesewas
+  r = await admin('GET', `/api/host/senchi/home?from=${inDays(-6)}&to=${inDays(0)}&period=daily`)
+  const home = r.json
+  check(r.status === 200 && home.bookings.value === homeBefore.bookings.value + 1 && home.guests.value === homeBefore.guests.value + 3, `a booking made today counts, with its guests (${homeBefore.bookings.value} → ${home.bookings.value})`)
+  check(extraPaid > 0 && home.collected.pesewas === homeBefore.collected.pesewas + extraPaid, `its payment counts as collected (${homeBefore.collected.pesewas} → ${home.collected.pesewas})`)
+  check(home.series.length === 7 && home.series[6].date === inDays(0) && home.series[6].pesewas === homeBefore.series[6].pesewas + extraPaid && home.series.reduce((n, x) => n + x.pesewas, 0) === home.collected.pesewas, 'the chart: a day each for 7 days, adding up to the card')
+  check(home.latest[0]?.code === extra.code && home.latest[0].contactName === `Ekow Home ${RUN}` && !JSON.stringify(home).includes(`ekow-${RUN}`) && !JSON.stringify(home).includes('+233'), 'the latest booking first, by name, no phone or email')
+  check(typeof home.attention.count === 'number', `money that needs attention (${home.attention.count})`)
+  r = await admin('GET', `/api/host/senchi/home?from=${inDays(0)}&to=${inDays(-1)}`)
+  check(r.status === 400, `a range that ends before it starts is refused (got ${r.status})`)
+  r = await admin('GET', '/admin/senchi')
+  check(r.status === 200 && r.text.includes('Needs doing') && r.text.includes('Money collected') && r.text.includes('Latest bookings'), `Home shows Today's lists and the figures (got ${r.status})`)
+
   console.log('== finding bookings')
   const find = async (query, label, code, expect = true) => {
     r = await admin('GET', `/api/host/senchi/bookings?when=all&${query}`)
@@ -130,13 +162,16 @@ try {
   r = await admin('GET', `/api/host/senchi/bookings?q=${RUN}&when=past`)
   check(r.status === 200 && r.json?.total === 0, `none of them is past (${r.json?.total})`)
   r = await admin('GET', `/api/host/senchi/bookings?q=${RUN}`)
-  check(r.json?.total === 6 && r.json.bookings[0].date <= r.json.bookings[5].date && r.json.bookings[0].theme === 'Anniversary or birthday', `upcoming, soonest first, by occasion name (${r.json?.total}, ${r.json?.bookings?.[0]?.theme})`)
+  check(r.json?.total === 7 && r.json.bookings[0].date <= r.json.bookings[6].date && r.json.bookings[0].theme === 'Anniversary or birthday', `upcoming, soonest first, by occasion name (${r.json?.total}, ${r.json?.bookings?.[0]?.theme})`)
   const row = r.json?.bookings?.find(b => b.code === balance.code)
   check(row?.netPesewas > 0 && row.netPesewas < row.totalPesewas, `the list shows paid against the total (${row?.netPesewas} / ${row?.totalPesewas})`)
   r = await admin('GET', '/api/host/senchi/bookings?status=nonsense')
   check(r.status === 400, `an unknown status is refused (got ${r.status})`)
-  r = await admin('GET', '/api/host/senchi/bookings?q=%25')
-  check(r.status === 200, `a % in the search is taken as a character (got ${r.status})`)
+  // % and _ are characters, not wildcards: as wildcards these would match the run's own bookings
+  r = await admin('GET', `/api/host/senchi/bookings?when=all&q=${RUN}%25`)
+  check(r.status === 200 && r.json?.total === 0, `a % in the search is a character (got ${r.status}, ${r.json?.total})`)
+  r = await admin('GET', `/api/host/senchi/bookings?when=all&q=${RUN}_`)
+  check(r.status === 200 && r.json?.total === 0, `so is an _ (got ${r.status}, ${r.json?.total})`)
 
   console.log('== one booking, as the owner')
   r = await admin('GET', `/api/host/senchi/bookings/${balance.code.toLowerCase()}`)
@@ -173,6 +208,13 @@ try {
   check(r.status === 403, `can't quote (got ${r.status})`)
   r = await member('GET', '/api/host/dodi-world/today')
   check(r.status === 403 || r.status === 404, `can't read another organisation (got ${r.status})`)
+
+  console.log('== a host admin needs two-step sign-in to answer no: it refunds')
+  await db.query(`UPDATE member SET role = 'admin' WHERE user_id = $1`, [memberId])
+  r = await member('POST', `/api/host/senchi/bookings/${partner.code}/lines/${SLUG}/answer`, { answer: 'decline' })
+  check(r.status === 403 && /Two-step/.test(r.text), `an admin without two-step sign-in can't decline (got ${r.status})`)
+  r = await admin('GET', `/api/host/senchi/bookings/${partner.code}`)
+  check(r.json?.status === 'awaiting_partner' && r.json?.paidPesewas > 0 && !r.json?.refundPendingPesewas, `and nothing changed or went back (${r.json?.status})`)
 }
 catch (err) {
   console.error(err)

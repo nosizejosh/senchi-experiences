@@ -75,7 +75,7 @@ async function payNow(b) {
 }
 const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
 const preview = (b, why = 'guest') => admin('GET', `/api/host/senchi/bookings/${b.code}/cancel?why=${why}`)
-const cancel = (b, why, expectRefundPesewas) => admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why, expectRefundPesewas })
+const cancel = (b, why, expectRefundPesewas, reason = why === 'full_refund' ? 'The boat operator stopped the day' : undefined) => admin('POST', `/api/host/senchi/bookings/${b.code}/cancel`, { why, expectRefundPesewas, reason })
 const slotUse = async (productId, date) => (await db.query(`SELECT booked, held FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, date])).rows[0]
 async function processRefunds(code) {
   const rows = (await db.query(`SELECT r.paystack_refund_id, r.amount_pesewas, p.reference FROM payment_refund r JOIN payment p ON p.id = r.payment_id JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.status = 'pending'`, [code])).rows
@@ -186,8 +186,12 @@ try {
   r = await preview(b2, 'full_refund')
   const paid2 = (await view(b2)).paidPesewas
   check(r.json?.termsApply === false && r.json?.refundPesewas === paid2, `everything paid goes back (${r.json?.refundPesewas} of ${paid2})`)
+  r = await cancel(b2, 'full_refund', paid2, '')
+  check(r.status === 400 && /Say why everything goes back/.test(r.text) && (await view(b2)).status !== 'cancelled', `a full refund without a reason is refused: it sets the terms aside (got ${r.status})`)
   r = await cancel(b2, 'full_refund', paid2)
   await processRefunds(b2.code)
+  const override = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.refund_override'`, [b2.code])).rows.map(x => JSON.parse(x.details))
+  check(override.length === 1 && override[0].reason === 'The boat operator stopped the day' && override[0].refundPesewas === paid2, `the reason is audited (${JSON.stringify(override)})`)
   v = await view(b2)
   check(r.status === 200 && v.status === 'refunded' && v.cancelReason === 'full_refund', `refunded (${v.status} ${v.cancelReason})`)
 
