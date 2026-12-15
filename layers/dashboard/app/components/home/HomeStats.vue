@@ -1,96 +1,60 @@
 <script setup lang="ts">
-import type { Period, Range, Stat } from '#layers/shell/types'
+/**
+ * Home's cards for a host (#45, D104): bookings, guests, money collected and
+ * money that needs attention, from GET /api/host/:slug/home. The badge is the
+ * change against the same number of days before; none when there's nothing
+ * to compare with.
+ */
+import type { HomeFigures } from '#layers/shell/types'
 
-const props = defineProps<{
-  period: Period
-  range: Range
-}>()
+const props = defineProps<{ figures: HomeFigures }>()
+const route = useRoute()
 
-function formatCurrency(value: number): string {
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0
-  })
-}
+const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { maximumFractionDigits: 0 })}`
 
-const baseStats = [{
-  title: 'Customers',
-  icon: 'i-lucide-users',
-  minValue: 400,
-  maxValue: 1000,
-  minVariation: -15,
-  maxVariation: 25
-}, {
-  title: 'Conversions',
-  icon: 'i-lucide-chart-pie',
-  minValue: 1000,
-  maxValue: 2000,
-  minVariation: -10,
-  maxVariation: 20
-}, {
-  title: 'Revenue',
-  icon: 'i-lucide-circle-dollar-sign',
-  minValue: 200000,
-  maxValue: 500000,
-  minVariation: -20,
-  maxVariation: 30,
-  formatter: formatCurrency
-}, {
-  title: 'Orders',
-  icon: 'i-lucide-shopping-cart',
-  minValue: 100,
-  maxValue: 300,
-  minVariation: -5,
-  maxVariation: 15
-}]
-
-const { data: stats } = await useAsyncData<Stat[]>('stats', async () => {
-  return baseStats.map((stat) => {
-    const value = randomInt(stat.minValue, stat.maxValue)
-    const variation = randomInt(stat.minVariation, stat.maxVariation)
-
-    return {
-      title: stat.title,
-      icon: stat.icon,
-      value: stat.formatter ? stat.formatter(value) : value,
-      variation
-    }
-  })
-}, {
-  watch: [() => props.period, () => props.range],
-  default: () => []
+const stats = computed(() => {
+  const f = props.figures
+  const bookings = `/admin/${route.params.tenant_slug}/bookings`
+  return [
+    { title: 'Bookings', icon: 'i-lucide-calendar-check', value: String(f.bookings.value), change: f.bookings.change, to: bookings, hint: 'Made in these dates; places let go at checkout not counted' },
+    { title: 'Guests', icon: 'i-lucide-users', value: String(f.guests.value), change: f.guests.change, to: bookings, hint: 'People on those bookings' },
+    { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: undefined, hint: 'Payments Paystack confirmed; refunds are not taken off' },
+    { title: 'Money needs attention', icon: 'i-lucide-triangle-alert', value: String(f.attention.count), change: null, to: undefined, hint: f.attention.count ? `${cedis(f.attention.pesewas)} on these bookings; 82Brands is looking into it` : 'Nothing open' }
+  ]
 })
 </script>
 
 <template>
-  <UPageGrid class="lg:grid-cols-4 gap-4 sm:gap-6 lg:gap-px">
+  <UPageGrid class="grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 lg:gap-px">
     <UPageCard
-      v-for="(stat, index) in stats"
-      :key="index"
+      v-for="stat in stats"
+      :key="stat.title"
       :icon="stat.icon"
       :title="stat.title"
-      to="/admin/customers"
+      :description="stat.hint"
+      :to="stat.to"
       variant="subtle"
       :ui="{
         container: 'gap-y-1.5',
         wrapper: 'items-start',
         leading: 'p-2.5 rounded-full bg-primary/10 ring ring-inset ring-primary/25 flex-col',
-        title: 'font-normal text-muted text-xs uppercase'
+        title: 'font-normal text-muted text-xs uppercase',
+        description: 'text-xs hidden sm:block'
       }"
       class="lg:rounded-none first:rounded-l-lg last:rounded-r-lg hover:z-1"
     >
       <div class="flex items-center gap-2">
-        <span class="text-2xl font-semibold text-highlighted">
+        <span class="text-2xl font-semibold text-highlighted tabular-nums" :class="stat.title === 'Money needs attention' && figures.attention.count ? 'text-error' : ''">
           {{ stat.value }}
         </span>
-
         <UBadge
-          :color="stat.variation > 0 ? 'success' : 'error'"
+          v-if="stat.change !== null"
+          :color="stat.change >= 0 ? 'success' : 'error'"
           variant="subtle"
           class="text-xs"
+          :aria-label="`${stat.change >= 0 ? 'Up' : 'Down'} ${Math.abs(stat.change)}% on the days before`"
         >
-          {{ stat.variation > 0 ? '+' : '' }}{{ stat.variation }}%
+          {{ stat.change > 0 ? '+' : '' }}{{ stat.change }}%
         </UBadge>
       </div>
     </UPageCard>

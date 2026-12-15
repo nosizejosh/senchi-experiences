@@ -25,6 +25,12 @@ updates:
       # notes get read before it is merged
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # ESLint 10 dropped context.getFilename, which eslint-plugin-nuxt-layers 0.2.0
+      # (its latest) still calls; lint crashes on every file (#404). Lift this when
+      # the plugin supports ESLint 10.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /

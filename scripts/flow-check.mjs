@@ -305,15 +305,23 @@ catch (e) {
  * terms are agreed; and a guest's page that the server says needs the terms shows the
  * tick instead of an error.
  */
+// One stand-in Paystack for the checks that pay (it holds port 4010), closed at the end
+let paystackServer = null
+async function sharedPaystack(fakePaystack, sk) {
+  paystackServer ??= await fakePaystack(sk)
+  return paystackServer
+}
+
 async function agentTerms() {
   const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
   if (!url || !sk?.startsWith('sk_test_') || !emails || !pw || process.env.NODE_ENV === 'production') {
-    console.log('skip an assistant\'s booking: needs the database, a test Paystack key and the super-admin\'s sign-in')
+    if (process.env.CI) expect(false, 'the assistant\'s booking check has the database, a test Paystack key and the super-admin\'s sign-in')
+    else console.log('skip an assistant\'s booking: needs the database, a test Paystack key and the super-admin\'s sign-in')
     return
   }
   const { default: pg } = await import('pg')
   const { fakePaystack, inDays } = await import('./lib/money-test.mjs')
-  const paystack = await fakePaystack(sk)
+  await sharedPaystack(fakePaystack, sk)
   const db = new pg.Client({ connectionString: url })
   await db.connect()
   const STOP = `test-terms-stop-${randomUUID().slice(0, 6)}`
@@ -363,6 +371,10 @@ async function agentTerms() {
     expect(offCentre.length === 4 && offCentre.every(d => d <= 3), `the trip hub's tab words sit in the middle of their pills (off by ${offCentre.join(', ')} px)`)
     const tick = p.getByRole('checkbox', { name: /I agree to the booking terms/ })
     expect(await tick.isVisible() && await p.getByText('Terms check boat has its own terms').isVisible(), 'the payment link shows the terms tick, with the stop\'s own terms')
+    // The same words the Book sheet shows for this day (#374): the policy's own wording, from the quote
+    const sheetTerms = (await (await fetch(`${base}/api/plan/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: trip.theme, date: trip.date, guests: trip.guests, stops: trip.stops }) })).json()).policy?.cancellation
+    const tickWords = (await tick.evaluate(el => el.closest('label')?.textContent ?? '')).replace(/\s+/g, ' ').trim()
+    expect(!!sheetTerms && tickWords === `I agree to the booking terms: ${sheetTerms}`, `the tick shows the Book sheet's own terms words (got "${tickWords}", sheet "${sheetTerms}")`)
     const payBtn = p.getByRole('button', { name: /^Pay / })
     await payBtn.click()
     await p.waitForTimeout(300)
@@ -408,7 +420,6 @@ async function agentTerms() {
       await db.query(`DELETE FROM product WHERE id = $1`, [productId])
     }
     await db.end()
-    paystack.close()
   }
 }
 try {
@@ -418,8 +429,224 @@ catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])
   console.log('FAIL', fails.at(-1))
 }
+
+/**
+ * The offer code and where the guest came from (#384, D100, D112), in the Book sheet as a
+ * guest uses it: a tagged link first, then the planner, a wrong code, the right one, the
+ * booking with its code and tags, the booking page's discount line, and a code switched off
+ * between Apply and Book. Uses its own code (FLOWCHECK), so LAUNCH's uses stay as they are,
+ * and the seeded test cabin on a Lake day-out (the planner lists only what the cached
+ * catalogue has, so a product made here wouldn't show). Expected amounts come from the
+ * quote engine, not from this file.
+ */
+async function offerCode() {
+  const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !sk?.startsWith('sk_test_') || !emails || !pw || process.env.NODE_ENV === 'production') {
+    // CI has all of these, so a skip there is a failure, not a pass
+    if (process.env.CI) expect(false, 'the offer code check has the database, a test Paystack key and the super-admin\'s sign-in')
+    else console.log('skip the offer code: needs the database, a test Paystack key and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const { fakePaystack, inDays } = await import('./lib/money-test.mjs')
+  await sharedPaystack(fakePaystack, sk)
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const STAY = 'test-weekend-cabin'
+  const started = new Date()
+  // The bookings this check makes, deleted at the end
+  const made = []
+  // A Tuesday about five weeks out: one night, clear of the cabin's weekend minimum
+  const tue = new Date(`${inDays(36)}T00:00:00Z`)
+  tue.setUTCDate(tue.getUTCDate() + ((2 - tue.getUTCDay() + 7) % 7))
+  const date = tue.toISOString().slice(0, 10)
+  let c = null
+  try {
+    await db.query(`INSERT INTO promo_code (id, code, label, amounts, max_uses, active) VALUES (gen_random_uuid(), 'FLOWCHECK', 'Flow check offer', '{"lake-day-out": 5000}', 3, true)
+      ON CONFLICT (code) DO UPDATE SET amounts = excluded.amounts, max_uses = 3, active = true`)
+
+    // Signed in as the sys-admin: Book shows before booking opens to guests
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+    await c.addCookies(cookies)
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    await c.route(/checkout\.paystack\.test/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Paystack</title><p>Paystack test checkout</p>' }))
+    const p = await c.newPage()
+    const pageErrors = []
+    p.on('pageerror', e => pageErrors.push(String(e.message).split('\n')[0]))
+
+    // A tagged link first; the planner's own address has none
+    await p.goto(`${base}/?utm_source=Flow-Check&utm_medium=Test&utm_campaign=Offer-Code`, { waitUntil: 'networkidle' })
+    const plan = async (guests) => {
+      await p.goto(`${base}/plan/lake-day-out?stay=${STAY}&date=${date}&guests=${guests}&nights=1`, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: /^Book$/ }).click({ timeout: 15000 })
+      await p.getByRole('dialog').waitFor()
+    }
+    const sheetText = async () => (await p.getByRole('dialog').textContent()).replace(/\s+/g, ' ')
+    const priced = async (guests, code) => (await (await fetch(`${base}/api/plan/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: 'lake-day-out', date, guests, nights: 1, stops: [{ product: STAY }], ...(code ? { code } : {}) }) })).json())
+    const cedis = (n) => `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0 })}`
+
+    await plan(2)
+    const full = await priced(2)
+    const off = await priced(2, 'FLOWCHECK')
+    await p.getByRole('button', { name: 'Have an offer code?' }).click()
+    await p.getByLabel('Offer code').fill('nope1')
+    await p.getByRole('button', { name: 'Apply' }).click()
+    await p.getByText('That code isn\'t one I know').waitFor({ timeout: 5000 }).catch(() => {})
+    const wrong = await sheetText()
+    expect(wrong.includes('That code isn\'t one I know. Check the spelling?') && wrong.includes(`Total${cedis(full.totalPesewas)}`) && !wrong.includes('Your trip'), `Book sheet: a wrong code says so and the total stays ${cedis(full.totalPesewas)}`)
+
+    await p.getByLabel('Offer code').fill('flow check')
+    await p.getByRole('button', { name: 'Apply' }).click()
+    await p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).catch(() => {})
+    const right = await sheetText()
+    const rows = `Your trip${cedis(off.pricedTotalPesewas)}FLOWCHECK · Flow check offer−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
+    expect(off.promo?.applied && right.includes(rows) && right.includes(`FLOWCHECK takes ${cedis(off.discountPesewas)} off. ${off.promo.left} left at this price.`), `Book sheet: "flow check" applies FLOWCHECK: ${rows}`)
+
+    // Closed and opened again on the same page, the code stays (priced again)
+    await p.getByRole('button', { name: 'Close' }).click()
+    await p.getByRole('button', { name: /^Book$/ }).click()
+    const kept = await p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+    expect(kept && (await sheetText()).includes(`Total${cedis(off.totalPesewas)}`), 'Book sheet: closed and opened again, the code is still on')
+    // A reload keeps it too (the tab's sessionStorage), so a retry after a reload is the same booking
+    await p.reload({ waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: /^Book$/ }).click({ timeout: 15000 })
+    const afterReload = await p.getByRole('dialog').getByText(`FLOWCHECK takes ${cedis(off.discountPesewas)} off.`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+    expect(afterReload, 'Book sheet: after a reload, the code is still on')
+
+    await p.getByLabel('Your name').fill('Code check guest')
+    await p.getByLabel('Phone (WhatsApp)').fill('024 000 0002')
+    await p.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
+    await Promise.all([p.waitForURL(/checkout\.paystack\.test/, { timeout: 15000 }).catch(() => {}), p.getByRole('button', { name: /^Hold my places and pay/ }).click()])
+    const onPaystack = /paystack/.test(p.url())
+    // The booking's own link, as the sheet kept it on this site's storage
+    await p.goto(`${base}/privacy`, { waitUntil: 'domcontentloaded' })
+    const last = JSON.parse(await p.evaluate(() => localStorage.getItem('senchi:last-booking')) ?? 'null')
+    if (last?.code) made.push(last.code)
+    const row = last ? (await db.query(`SELECT promo_code, discount_pesewas, total_pesewas, source, medium, campaign FROM booking WHERE code = $1`, [last.code])).rows[0] : null
+    expect(onPaystack && row?.promo_code === 'FLOWCHECK' && row.discount_pesewas === off.discountPesewas && row.total_pesewas === off.totalPesewas, `booked with the code: Paystack opens, the booking keeps FLOWCHECK and ${cedis(off.discountPesewas)} off (got ${JSON.stringify(row && { code: row.promo_code, off: row.discount_pesewas, total: row.total_pesewas })})`)
+    expect(row?.source === 'flow-check' && row.medium === 'test' && row.campaign === 'offer-code', `the booking keeps where the guest came from, from the first page (got ${JSON.stringify(row && { s: row.source, m: row.medium, c: row.campaign })})`)
+
+    if (last) {
+      await p.goto(`${base}/booking/${last.code}?token=${encodeURIComponent(last.token)}`, { waitUntil: 'networkidle' })
+      const pay = (await p.locator('#panel-pay').textContent()).replace(/\s+/g, ' ')
+      const lines = `Your trip${cedis(off.pricedTotalPesewas)}Code FLOWCHECK−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
+      expect(pay.includes(lines), `booking page: the day, the code and the total add up: ${lines}`)
+    }
+
+    // Another booking took the code's last use between Apply and Book: the server's 409 (D100,
+    // as submitBooking sends it) prices the day without the code, says so, and books nothing
+    await plan(1)
+    const full1 = await priced(1)
+    const applyAgain = async () => {
+      await p.getByRole('button', { name: 'Have an offer code?' }).click()
+      await p.getByLabel('Offer code').fill('FLOWCHECK')
+      await p.getByRole('button', { name: 'Apply' }).click()
+      return p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+    }
+    const on = await applyAgain()
+    let stubbed = 0
+    await p.route(`${base}/api/bookings`, (r) => {
+      if (r.request().method() !== 'POST' || stubbed++) return r.continue()
+      return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ statusCode: 409, statusMessage: 'That code has just been used up. The price is without it now.', data: { promo: 'used_up', code: 'FLOWCHECK' } }) })
+    })
+    await p.getByLabel('Your name').fill('Code check guest two')
+    await p.getByLabel('Phone (WhatsApp)').fill('024 000 0003')
+    await p.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
+    await p.getByRole('button', { name: /^Hold my places and pay/ }).click()
+    await p.getByRole('alert').filter({ hasText: 'used up' }).waitFor({ timeout: 8000 }).catch(() => {})
+    const usedUp = await sheetText()
+    const madeNow = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0].n
+    expect(full1.totalPesewas > 0 && on && stubbed === 1 && usedUp.includes('That code has just been used up. The price is without it now.') && usedUp.includes(`Total${cedis(full1.totalPesewas)}`) && !usedUp.includes('Your trip') && await madeNow() === 0, `used up between Apply and Book: the sheet says so, shows ${cedis(full1.totalPesewas)} and books nothing (got ${JSON.stringify({ on, stubbed, made: await madeNow() })})`)
+
+    // Switched off between Apply and Book: the server books without it at the full price, and the sheet says why it changed
+    const off1 = await priced(1, 'FLOWCHECK')
+    const off1Expected = () => off1.totalPesewas
+    const again = await applyAgain()
+    await db.query(`UPDATE promo_code SET active = false WHERE code = 'FLOWCHECK'`)
+    await p.getByRole('button', { name: /^Hold my places and pay/ }).click()
+    await p.getByText('The price changed').waitFor({ timeout: 8000 }).catch(() => {})
+    const changed = await sheetText()
+    const row1 = (await db.query(`SELECT code, promo_code, total_pesewas FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0]
+    if (row1) made.push(row1.code)
+    expect(again && changed.includes(`It's ${cedis(full1.totalPesewas)} now, not ${cedis(off1Expected(full1))}: the code FLOWCHECK can't be used now.`) && row1?.promo_code === null && row1.total_pesewas === full1.totalPesewas, `switched off between Apply and Book: booked at ${cedis(full1.totalPesewas)} without the code, and the sheet says why (got ${JSON.stringify(row1 && { code: row1.promo_code, total: row1.total_pesewas })})`)
+    expect(pageErrors.length === 0, `no page errors with the offer code${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
+  }
+  finally {
+    await c?.close()
+    if (made.length) {
+      await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [made])
+      await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [made])
+    }
+    await db.query(`DELETE FROM promo_code WHERE code = 'FLOWCHECK'`)
+    await db.end()
+  }
+}
+/**
+ * A guest sent by an AI assistant (#122, D113): arriving from chatgpt.com with no tags, the phone keeps
+ * source chatgpt.com, medium ai; the visit is counted once a tab (not again on a reload); System → AI and
+ * agents shows it to a sys-admin.
+ */
+async function aiReferral() {
+  const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !emails || !pw) {
+    if (process.env.CI) expect(false, 'the AI referral check has the database and the super-admin\'s sign-in')
+    else console.log('skip the AI referral: needs the database and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+  try {
+    const count = async () => Number((await db.query(`SELECT coalesce(sum(count), 0) AS n FROM ai_traffic WHERE kind = 'visit' AND client = 'chatgpt.com'`)).rows[0].n)
+    const before = await count()
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await c.newPage()
+    await p.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
+    await p.waitForTimeout(500)
+    const kept = JSON.parse(await p.evaluate(() => localStorage.getItem('senchi:came-from')) ?? 'null')
+    const once = await count()
+    await p.reload({ waitUntil: 'networkidle' })
+    await p.goto(`${base}/`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
+    await p.waitForTimeout(500)
+    const after = await count()
+    expect(kept?.source === 'chatgpt.com' && kept.medium === 'ai' && kept.campaign === null, `a guest from chatgpt.com with no tags: kept as source chatgpt.com, medium ai (got ${JSON.stringify(kept)})`)
+    expect(once === before + 1 && after === once, `the visit counts once a tab, not again on a reload or the next page (${before} → ${once} → ${after})`)
+
+    // A sys-admin sees it on System → AI and agents
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    await c.addCookies(cookies)
+    await p.goto(`${base}/admin/82brands/system/ai-traffic`, { waitUntil: 'networkidle' })
+    await p.getByText('Visits from assistants').waitFor({ timeout: 10000 }).catch(() => {})
+    const text = (await p.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(text.includes('Visits from assistants') && /ChatGPT\s*\d/.test(text), `System → AI and agents lists ChatGPT's visits (${text.slice(0, 120)}…)`)
+  }
+  finally {
+    await c.close()
+    await db.end()
+  }
+}
+try {
+  await aiReferral()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
+try {
+  await offerCode()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
 finally {
   await browser.close()
+  paystackServer?.close()
 }
 
 if (fails.length) {

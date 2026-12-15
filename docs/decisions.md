@@ -604,6 +604,41 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** WhatsApp needs Meta's verification and templates (#29, #43), and some payers give only a phone. Arkesel is Ghana-based and sends directly to MTN, Telecel and AirtelTigo with sender-ID registration included. Its API is one JSON POST. It costs about GH₵0.022 to 0.031 a part (bundle price, checked 15 December 2026; an estimate until Josh buys a bundle), so a receipt costs about GH₵0.05 to 0.06, inside the TRD's GH₵25 to 50 a month for SMS. Hubtel (about GH₵0.03 a message) was the alternative; a second adapter can be added behind the same interface.
 - **Replaces:** D101's "a payer with no email gets none" for payers with a Ghana mobile number.
 
+## 2026-12-15 — D104: A host's Home is its Today; bookings are read through the host's own staff routes; members read, owners and admins act, and every refund needs two-step sign-in and every override a reason
+- **Decision:**
+    - **Home is Today**, as Josh asked on #45 (15 Dec), with real figures replacing the starter's samples:
+        - for the dates picked: bookings made (not counting places let go at checkout), their guests, money collected from payments Paystack confirmed (refunds not taken off) and open money-attention items, each with its change against the same number of days before;
+        - a chart of money collected per day, week (from Monday) or month;
+        - the ten latest bookings, with the guest's name only;
+        - **Needs doing**, six lists: stops waiting on a partner, quote requests, quotes out, balances due in the next 7 days, guests at checkout, and today's and tomorrow's trips.
+    - **What counts as late:** a partner's answer time has passed; a quote request is over 24 hours old; it's a quote's last day to pay, or later; a balance's due date has passed.
+    - **Other organisations' Home** says the figures belong to hosts.
+    - **Routes:**
+        - `GET /api/host/:slug/home` and `/today` serve Home;
+        - `GET /api/host/:slug/bookings` searches by code, name, part of the email or the phone's digits;
+        - `GET /api/host/:slug/bookings/:code` serves one booking: stops with their supplier, contact, payments and refunds, and the history in staff words.
+        - All are `private, no-store`.
+    - **Who sees and does what:**
+        - Every member of the host reads them, including the guest's contact, which they need to run the booking.
+        - Only owners, admins and sys-admins get the guest's signed link and a ready WhatsApp message, and only they act, through the existing quote (#39, D81), partner answer (#38, D80) and cancel (#323, D84) routes.
+    - **Changes to those routes:**
+        - answering **No** refunds in full, so it now needs two-step sign-in from everyone, not only sys-admins, and the page asks first, showing the refund;
+        - a quoted price that differs from where the stop started (its last quote, else its catalogue price for the group) needs a reason, audited as `booking.price_adjusted` with the old and new price;
+        - a full-refund cancellation sets the terms aside, so it needs a reason, audited as `booking.refund_override`.
+    - **Saving a quote sends nothing.** The guest sees it from their link, which staff send on WhatsApp (worded for a deposit or for paying in full) or copy.
+    - **Guest names stay out of browser history.** The search words aren't kept in the address bar (only in the tab, for Back), and a booking's tab title is its code.
+- **Why:**
+    - #45, the PRD's admin table (Today, Bookings, Quotes: "overrides need a reason and are logged", "adjust prices with a reason") and Josh's Home direction of 15 Dec.
+    - The guest's link opens their booking and its money, so it stays with the people who can act.
+    - A refund one click away for hosts needs the same two-step sign-in as cancelling (D61, D84).
+    - Keeping #45 to admin routes leaves booking changes to the booking server's owner.
+- **Replaces:** the starter's sample figures on Home and, there, D108's "Sample data" label (D1 in the feature map, #49); Inbox and Customers keep theirs. The PRD's Today row says overdue items "message Josh on WhatsApp". Until WhatsApp templates exist (#43), nothing sends: Today is the only signal, and the manual says to look at Home morning and evening (#397 asks whether an email should go out meanwhile).
+- **Left for later:**
+    - adding or removing stops, and changing group sizes, when quoting (#376);
+    - changing dates (#377);
+    - resending messages (#378);
+    - notes on a booking (#379).
+
 ## 2026-12-15 — D108: The starter's dashboard stays, labelled "Sample data" until it shows ours
 - **Decision (Josh, 15 Dec):** Home's interface (stat cards, date range, period picker, revenue chart, latest orders), Inbox and Customers stay. Each page that still shows the starter's made-up figures carries a visible "Sample data" label (`SampleDataBadge`), and so does the notifications panel, until it shows our data: Home's figures in cedis from our bookings and payments (#45), Inbox's messages (#43), Customers as the guests list from bookings (#383). The starter's mock API routes (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`) now refuse signed-out requests (D27); each goes when its page switches to real data. The profile page gets the back-office navbar and its "?" (manual 01, "Your profile"), drops the broken Back button and the GitHub button (GitHub was never a sign-in provider), and offers Google only when Google sign-in is on (D27). Notification settings, the pricing and upgrade pages and the payment-customers migration stay until #366.
 - **Why:** #49, rewritten. The dashboard's layout is the one Josh wants for Today, so #45 fills it rather than rebuilding it; meanwhile the label stops hosts and testers taking made-up names and sales for real, and the sample API no longer answers anyone who asks.
@@ -623,3 +658,23 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** The user menu's **Theme** (Primary and Neutral colours) and **Appearance** (Light and Dark) are removed, and Nuxt UI's colour mode is switched off (`ui.colorMode: false`), so the back office is always light and its colours always come from the design system (D36). A dark theme comes with the design system's dark tokens (#143); host branding is a paid add-on for later (D38, #142). `scripts/backoffice-check.mjs` in the smoke test opens the back office with the device set to light and to dark, and checks the menu.
 - **Why:** #372, reproduced on the production build before changing anything. Picking a Primary or Neutral colour changed nothing, because the design system sets `--ui-primary` and the page colours. Dark mode followed the device's own setting with no choice at all: on a phone or laptop set to dark, the back office turned dark with Nuxt's default green as its main colour (`--ui-primary` `#00dc82`), Nuxt UI's dark greys, and our tokens switched off (`:root:not(.dark)` in `main.css`). It also removes the colour-mode script from every page, guest pages included.
 - **Replaces:** The starter's Theme and Appearance menu items and Nuxt UI's default colour mode (follow the device).
+
+## 2026-12-15 — D112: The Book sheet takes an offer code, and the phone keeps the first tagged link for 30 days
+- **Decision:** #384, the guest half of D100.
+  - **The code box** sits in the Book sheet under the total, behind **Have an offer code?**, in a form of its own, so Enter there never books. **Apply** prices the day again through `POST /api/plan/quote` with the code (normalised as typed: "launch " is LAUNCH). When it applies, the sheet shows the day's price, the code and its label with the amount off, and the total, and says how many uses are left at that price; the deposit and the button follow the new total. When it doesn't, the price stays and the quote's own message shows under the box. **Remove** prices the day without it. The planner's bar keeps the price without a code: only the sheet prices with one. The code is kept for this tab and occasion (`sessionStorage`), so closing the sheet or reloading keeps it and a retry after a reload is the same booking; it is priced again each time the sheet opens, Book waits for that, and it is cleared once a booking takes it. A day the host prices (more than 10 people, or an occasion booked by quote) takes no code in the quote either, with the reason, as submit already did (#408).
+  - **Submit** sends the code when it applied. A 409 with `promo` (another booking took the code's last use at the same moment) prices the day again without it, shows the server's words, and books nothing until the guest taps again. A code that stopped applying between Apply and Book (used up or switched off) books at the full price, and "The price changed" says the code can't be used now instead of "a rate changed".
+  - **Where the guest came from.** The guest layout reads the address as each guest page first loads, before a page tidies its query away (the planner does), with `readAttribution()`. The first tagged link is kept in `localStorage` (`senchi:came-from`) with its date for 30 days: a later tagged link doesn't replace it, an untagged visit changes nothing, and after 30 days the next tagged link starts again. Book sends the kept tags as `attribution`, outside what makes a retry the same booking. The privacy notice says so: the tags stay in the browser for 30 days and are saved with a booking, with any code used. Tags carry no contact details (D100).
+  - **The booking page** shows, for a booking with a code, the day's price, "Code <CODE>" with the amount off, and the total they add up to.
+- **Why:** The launch offer has to be usable by guests, and Growth needs to know which links and ads bring bookings. First touch, because the launch campaigns are what bring people to a site they don't know yet; 30 days, so a link from last season doesn't claim this season's booking.
+- **Replaces:** Nothing; D100 left the guest screens to #384.
+
+## 2026-12-15 — D113: AI assistants are measured by month: visits they send, API calls they make, bookings they make or send
+- **Decision:** #122 (part of #116), a System page for sys-admins, **System → AI and agents** (`/admin/<platform>/system/ai-traffic`).
+  - **Visits.** When a guest's first page in a tab came from an assistant (the link's `utm_source`, such as ChatGPT's `chatgpt.com`, or the page before: chatgpt.com, claude.ai, perplexity.ai, gemini.google.com, copilot.microsoft.com, meta.ai, deepseek.com), the browser sends the assistant's name once a tab to `POST /api/visits/ai`, and the server adds one to that month's count. With no tags of its own, the visit's source is the assistant and its medium `ai`, kept on the phone like any tagged link (D112), so a booking that follows says where it came from.
+  - **API calls.** Every call to `/api/v1` adds one to the month's count for the assistant its user agent names for fetches a person asked for or its search (ChatGPT-User, OAI-SearchBot, Claude-User, Perplexity-User and the like); training crawlers (GPTBot, ClaudeBot, CCBot…) count together as `crawler`, everything else as `other`. The MCP server isn't built yet; its calls will use the same count (`mcp`, #413). Writing once a minute instead of once a call waits (#414).
+  - **Bookings.** Read from the bookings themselves, by month: the ones an agent made through the API (`created_via` agent, D85; under the assistant its name mentions, else its cleaned source tag, never the free-text name) and the ones a guest made after arriving from an assistant (a known assistant as source). Holds that ran out are left out. Each shows bookings, booked (paid at least the deposit and not undone) and the booked value.
+  - **What is kept.** A month, a kind (visit, api, mcp), an assistant's name and a number, in `ai_traffic` (platform table, RLS on with no policy). No address, user agent, page, booking code or person. The privacy notice says so. Visit counts come from guests' browsers, so they are a guide, not an audit; the rate limit trusts the address Cloudflare gives (#359).
+  - **Where it shows.** A System page, so the Home dashboard's rebuild (#45) isn't touched; a card on Home can come later (#409).
+- **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
+- **Replaces:** Nothing.
+

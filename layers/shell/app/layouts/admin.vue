@@ -31,6 +31,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
+  // Home is the host's Today (#45, D104); then every booking
+  label: 'Bookings',
+  icon: 'i-lucide-calendar-check',
+  to: `/admin/${tenantSlug.value}/bookings`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,

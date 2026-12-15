@@ -19,6 +19,9 @@ useHead(() => {
   return { htmlAttrs: attrs }
 })
 onMounted(() => prefs.readPhone())
+// Where the guest came from (#384, D112): read the address as the first page loads, before a page
+// tidies its query away; the Book sheet sends it with the booking
+if (import.meta.client) rememberCameFrom()
 const settingsOpen = ref(false)
 const settingsWanted = ref(false)
 function openSettings() {

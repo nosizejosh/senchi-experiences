@@ -41,6 +41,9 @@ interface View {
   quoteNote?: string | null
   /** False for a booking an assistant made until the person agrees here (#358, D85) */
   termsAccepted?: boolean
+  /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
+  promoCode?: string | null
+  discountPesewas?: number
 }
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
@@ -345,6 +348,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <section id="panel-pay" role="tabpanel" aria-labelledby="tab-pay" class="panel" :class="{ 'is-active': tab === 'pay' }">
         <h2 class="panel-h">Pay</h2>
         <div class="card space-y-1 text-sm">
+          <!-- An offer code (#384): the day, the code's amount off, then the total they add up to -->
+          <template v-if="v.totalPesewas != null && v.discountPesewas">
+            <p class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
+            <p class="row"><span>Code {{ v.promoCode }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+          </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>

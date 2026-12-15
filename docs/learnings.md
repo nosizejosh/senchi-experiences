@@ -18,6 +18,9 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | CI never ran on any pull request | Workflows targeted `main`; the default branch is `master` | Workflows target `master` (PR #2) | CLAUDE.md states the branch |
+| `npm ci` says package.json and the lock file are out of sync (pinia, jsdom), and a half-done install leaves vitest without its config's packages (#415) | CI installs with `npm ci --legacy-peer-deps`; a plain `npm ci` resolves peers and disagrees with the lock | Install as CI does: `npm ci --legacy-peer-deps` | `.github/workflows/ci.yml` (the install step) |
+| A product a check made didn't show in the planner, so Book never appeared (#384) | `loadGeoRecords()` (and so `/api/experiences` and the planner's `?with=`/`?stay=`) is cached for ten minutes | Checks that drive the planner use a seeded published product (the test cabin), not one they insert | `scripts/flow-check.mjs` "offer code" |
+| A flow check that counts visits read nothing new locally (#410) | `POST /api/visits/ai` allows 10 a minute per address, and the smoke lines just before had used them from 127.0.0.1 | Run it a minute after the smoke lines (CI runs axe and Lighthouse in between) | `scripts/flow-check.mjs` "a guest from chatgpt.com" |
 | Server crashed at start: `PgBoss is not a constructor` | pg-boss 12 has no default export | `import { PgBoss } from 'pg-boss'` (PR #5) | Unit test `pgboss-import.test.ts` |
 | Server crashed at start: cannot find `@opentelemetry/api` | pg-boss needs it as a peer dependency, and `npm install --legacy-peer-deps` skips peers | Added as a direct dependency (PR #5) | Smoke test (server must start) |
 | Smoke test failed with exit 127 on `drizzle-kit` | `NODE_ENV=production` at install time makes npm skip devDependencies | Set `NODE_ENV=production` only when starting the server (PR #11) | Smoke test itself |
@@ -192,6 +195,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A first visit to any guest page set a year-long `senchi_prefs` cookie before the guest chose anything, against D59 (#113, found by the fresh review) | `useCookie` with a `default` writes the default back on the server | Read the cookie once with `readonly`, write it only when a switch is flipped | `scripts/flow-check.mjs`: a first visit sets no Data and motion cookie |
 | A clip put under `public/media/` after the build answered with a redirect to the sign-in page, not the file (#113, found before merging) | Nitro serves only the public files that were there at build time; any other path goes to the app | Media files go in `public/media/<photoSet>/` in the same pull request as the seed that names them (`docs/code/37-motion-and-media.md`) | `cleanThemeMedia` only accepts `/media/` paths or https links; the docs say where the files go |
 | The trip hub's tab words sat at the top of their pill on phones (#382, found in #358's screenshots) | The tabs became links in #52 so an early tap works; a button centres its content and a link doesn't, so `min-height` left the words at the top | `.tab` centres its content with flex | `scripts/flow-check.mjs` measures each tab's words against its pill (red first: off by 12 px) |
+
+## The back office
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The bookings list showed GH₵0 paid on a booking whose deposit had been paid; the booking's own page was right (#45, found before opening the pull request) | The paid sum was a subquery written in Drizzle's `sql` with `${booking.id}`. Drizzle prints that as a bare `"id"`, so inside `from payment p` it meant the payment's own id and matched nothing | Spell the outer column out: `"booking"."id"` | `scripts/back-office-check.mjs` (the list shows paid against the total; it failed on the old code) |
 
 ## The Test Lab and the in-app manual
 

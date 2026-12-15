@@ -1,4 +1,5 @@
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { aiCaller } from '../../shared/utils/aiTraffic'
 
 /**
  * The public API (/api/v1, #118, D55): open to any site (CORS *, no
@@ -31,4 +32,6 @@ export default defineEventHandler((event) => {
     setResponseHeader(event, 'Retry-After', 60)
     throw createError({ statusCode: 429, statusMessage: 'More than 120 requests a minute from this address. Wait a minute and try again.' })
   }
+  // Which assistant calls the API, by its user agent, counted by month (#122, D113); the request doesn't wait for it
+  void countAi('api', aiCaller(getRequestHeader(event, 'user-agent')))
 })
