@@ -3,7 +3,7 @@
  * Guests (#383, D128): the host's guests, worked out from its bookings, one
  * per phone number (or email when a booking has no phone). Name, how to
  * reach them, their bookings and totals; "Bookings" opens their bookings.
- * The page keeps its old address (/customers). docs/manual/20-guests.md
+ * The page keeps its old address (/customers). docs/manual/21-guests.md
  */
 import type { TableColumn } from '@nuxt/ui'
 

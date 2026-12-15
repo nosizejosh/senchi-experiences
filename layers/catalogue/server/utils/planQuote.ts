@@ -6,7 +6,7 @@ import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
-import { normaliseCode, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
+import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
 
 /** Why a good code doesn't come off a day the host prices (#408) */
@@ -188,7 +188,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
 
   // An offer code (#275, D100): checked against its row and how many bookings already carry it
   const code = input.code ? normaliseCode(input.code) : ''
-  const promo: PromoOutcome | null = input.code
+  let promo: PromoOutcome | null = input.code
     ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
     : null
   const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
@@ -196,6 +196,9 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
   const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
+  // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
+  // a day the host prices keeps its own message, since spending more wouldn't help
+  if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
   // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
   if (promo?.ok && quote.totalPesewas != null && !hostPrices) {
     const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
@@ -229,7 +232,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     products,
     today,
     // Applied only when the code is good and the day is fully priced
-    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason) }
+    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }
   }
 }
 
