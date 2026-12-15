@@ -91,6 +91,8 @@ export const booking = pgTable('booking', {
   contactName: text('contact_name').notNull(),
   contactPhone: text('contact_phone'),
   contactEmail: text('contact_email'),
+  /** The guest asked to be forgotten (#47, #348, D125): name, phone, email and notes were cleared; money and partner records stay */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
@@ -121,7 +123,7 @@ export const booking = pgTable('booking', {
   check('booking_status_check', sql`${t.status} in ('requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired')`),
   check('booking_money_check', sql`coalesce(${t.totalPesewas}, 0) >= 0 and coalesce(${t.depositPesewas}, 0) >= 0 and coalesce(${t.balancePesewas}, 0) >= 0`),
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
-  check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
+  check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null or ${t.forgottenAt} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
   check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
@@ -259,6 +261,8 @@ export const bookingPayer = pgTable('booking_payer', {
   phone: text('phone'),
   email: text('email'),
   /** What this payer owes; null = whatever the booking still needs (one payer) */
+  /** This payer asked to be forgotten (#47, #348, D125): name, phone and email were cleared */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   sharePesewas: integer('share_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
@@ -339,6 +343,8 @@ export const paymentRefund = pgTable('payment_refund', {
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
+  /** When Paystack paid it out (#47): the month the totals count it in, set once */
+  processedAt: timestamp('processed_at', { withTimezone: true }),
   requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

@@ -47,6 +47,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // Monthly totals by occasion for Money OS (#47, D125)
+  label: 'Reports',
+  icon: 'i-lucide-chart-column',
+  to: `/admin/${tenantSlug.value}/reports`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,

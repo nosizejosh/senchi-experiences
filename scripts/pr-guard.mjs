@@ -153,7 +153,7 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },

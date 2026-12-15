@@ -240,7 +240,7 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
   if (!r) return 'not ours'
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
-    await tx.update(paymentRefund).set({ status }).where(eq(paymentRefund.id, r.id))
+    await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
