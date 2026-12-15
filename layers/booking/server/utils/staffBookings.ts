@@ -125,7 +125,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       .orderBy(asc(auditLog.createdAt), asc(auditLog.id)).limit(200),
     // Staff notes (#379, D147): with who wrote them, in the history; never in the guest's view
     db.select({ at: bookingNote.createdAt, body: bookingNote.body, by: user.name }).from(bookingNote).leftJoin(user, eq(user.id, bookingNote.authorId))
-      .where(eq(bookingNote.bookingId, b.id)).orderBy(asc(bookingNote.createdAt)).limit(200)
+      .where(eq(bookingNote.bookingId, b.id)).orderBy(desc(bookingNote.createdAt)).limit(200)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { z } from '../../../../../../../shared/app/utils/zod'
 import { requireHostAccess } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isBookingCode } from '../../../../../../shared/utils/holds'
@@ -23,11 +23,15 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: `Write a note of up to ${NOTE_MAX} characters.` })
   const problem = noteProblem(parsed.data.body)
   if (problem) throw createError({ statusCode: 400, statusMessage: problem })
-  const db = getAdminDB()
-  const [b] = await db.select({ id: booking.id, forgottenAt: booking.forgottenAt }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id))).limit(1)
-  if (!b) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
-  if (b.forgottenAt) throw createError({ statusCode: 409, statusMessage: 'This guest asked to be forgotten, so no notes are kept about them.' })
-  const [row] = await db.insert(bookingNote).values({ organizationId: access.org.id, bookingId: b.id, authorId: access.user.id, body: parsed.data.body.trim() }).returning({ id: bookingNote.id, createdAt: bookingNote.createdAt })
+  // Under a lock on the booking, so forgetting the guest and a new note can't cross
+  const row = await getAdminDB().transaction(async (tx) => {
+    const [found] = await tx.select({ id: booking.id }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id))).limit(1)
+    if (!found) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
+    await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
+    const [b] = await tx.select({ forgottenAt: booking.forgottenAt }).from(booking).where(eq(booking.id, found.id)).limit(1)
+    if (b!.forgottenAt) throw createError({ statusCode: 409, statusMessage: 'This guest asked to be forgotten, so no notes are kept about them.' })
+    return (await tx.insert(bookingNote).values({ organizationId: access.org.id, bookingId: found.id, authorId: access.user.id, body: parsed.data.body.trim() }).returning({ id: bookingNote.id, createdAt: bookingNote.createdAt }))[0]
+  })
   setHeader(event, 'cache-control', 'private, no-store')
   return { id: row!.id, at: row!.createdAt }
 })
