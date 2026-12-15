@@ -28,11 +28,24 @@ export interface ReceiptInput {
   paidPesewas: number
   refundedPesewas: number
   totalPesewas: number | null
-  /** What is still to pay, and by when; 0 or null when nothing */
-  balancePesewas?: number | null
+  /** When the rest is due, if anything is still to pay */
   balanceDueDate?: string | null
-  /** The booking had ended (expired or cancelled), so this payment goes back */
-  ended?: boolean
+  /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
+  goingBack?: 'late_payment' | 'overpaid' | null
+}
+
+/**
+ * Settings the receipt is built from, read when it is sent so a change at
+ * go-live needs no release; anything missing means it isn't sent (D101:
+ * never written into code, never a fallback)
+ */
+export function receiptSettings(env: Record<string, string | undefined> = process.env) {
+  const from = String(env.NUXT_APP_NOTIFY_EMAIL || '').trim()
+  const appName = String(env.NUXT_APP_NAME || '').trim()
+  const sellerName = String(env.NUXT_PUBLIC_SELLER_NAME || '').trim()
+  const base = String(env.NUXT_APP_URL || '').trim().replace(/\/$/, '')
+  const missing = [!from && 'NUXT_APP_NOTIFY_EMAIL', !appName && 'NUXT_APP_NAME', !sellerName && 'NUXT_PUBLIC_SELLER_NAME', !base && 'NUXT_APP_URL'].filter(Boolean) as string[]
+  return { from, appName, sellerName, base, missing }
 }
 
 /** GH₵1,234.50 */
@@ -58,9 +71,17 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     lines.push(`Booking: ${r.code}, for ${ghanaDate(r.tripDate)}`)
     lines.push(`Paid: ${cedis(r.amountPesewas)}${r.channel && CHANNELS[r.channel] ? ` by ${CHANNELS[r.channel]}` : ''} on ${ghanaDate(r.at)}`)
     lines.push(`Reference: ${r.reference}`)
-    if (r.totalPesewas != null) lines.push(`Paid so far: ${cedis(r.paidPesewas - r.refundedPesewas)} of ${cedis(r.totalPesewas)}`)
-    if (r.ended) lines.push('', 'This booking had already ended, so this payment is being refunded in full. You will get a second email when it is on its way.')
-    else if (r.balancePesewas && r.balanceDueDate) lines.push(`Still to pay: ${cedis(r.balancePesewas)} by ${ghanaDate(r.balanceDueDate)}`)
+    const net = r.paidPesewas - r.refundedPesewas
+    if (r.goingBack) {
+      lines.push('', r.goingBack === 'late_payment'
+        ? 'This booking had already ended, so this payment is being refunded in full. You will get another email when it is on its way.'
+        : 'This was more than the booking needed, so this payment is being refunded in full. You will get another email when it is on its way.')
+    }
+    else if (r.totalPesewas != null) {
+      lines.push(`Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
+      const left = r.totalPesewas - net
+      if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
+    }
   }
   else {
     lines.push('Your refund is on its way.', '')

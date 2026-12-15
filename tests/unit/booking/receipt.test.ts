@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cedis, ghanaDate, receiptMessage, type ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
+import { cedis, ghanaDate, receiptMessage, receiptSettings, type ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
 const base: ReceiptInput = {
   kind: 'payment', appName: 'Site Name', sellerName: 'Seller Ltd, Accra', link: 'https://site.test/booking/SNCH-7KQ2MD?token=t',
   code: 'SNCH-7KQ2MD', tripDate: '2027-03-10', amountPesewas: 34740, reference: 'SNCH-7KQ2MD-1', at: '2026-12-15T09:30:00Z',
-  channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balancePesewas: 81060, balanceDueDate: '2027-03-03'
+  channel: 'mobile_money', paidPesewas: 34740, refundedPesewas: 0, totalPesewas: 115800, balanceDueDate: '2027-03-03'
 }
 
 describe('receipts (#41, D101)', () => {
@@ -35,13 +35,22 @@ describe('receipts (#41, D101)', () => {
   })
 
   it('paid in full: nothing still to pay', () => {
-    const m = receiptMessage({ ...base, amountPesewas: 81060, paidPesewas: 115800, balancePesewas: 0, balanceDueDate: null })
+    const m = receiptMessage({ ...base, amountPesewas: 81060, paidPesewas: 115800 })
     expect(m.text).toContain('Paid so far: GH₵1,158.00 of GH₵1,158.00')
     expect(m.text).not.toContain('Still to pay')
   })
 
-  it('a payment on a booking that had ended says it is coming back', () => {
-    expect(receiptMessage({ ...base, ended: true }).text).toContain('This booking had already ended, so this payment is being refunded in full.')
+  it('a payment on a booking that had ended, or more than it needed, says it is coming back and not what is left', () => {
+    const late = receiptMessage({ ...base, goingBack: 'late_payment' }).text
+    expect(late).toContain('This booking had already ended, so this payment is being refunded in full.')
+    expect(late).not.toContain('Still to pay')
+    const over = receiptMessage({ ...base, amountPesewas: 115800, paidPesewas: 231600, goingBack: 'overpaid' }).text
+    expect(over).toContain('This was more than the booking needed, so this payment is being refunded in full.')
+    expect(over).not.toContain('Paid so far')
+  })
+
+  it('what is still to pay counts refunds already made', () => {
+    expect(receiptMessage({ ...base, paidPesewas: 50000, refundedPesewas: 10000 }).text).toContain('Paid so far: GH₵400.00 of GH₵1,158.00\nStill to pay: GH₵758.00 by 3 Mar 2027')
   })
 
   it('a refund: how much, to which payment, when it shows', () => {
@@ -52,7 +61,10 @@ describe('receipts (#41, D101)', () => {
     expect(m.text).toContain('Sold by Seller Ltd, Accra.')
   })
 
-  it('names nobody: no contact details go in, so none come out', () => {
-    expect(Object.keys(base)).not.toEqual(expect.arrayContaining(['email', 'phone', 'name']))
+  it('settings come only from the environment: nothing missing, or the names of what is', () => {
+    const env = { NUXT_APP_NOTIFY_EMAIL: 'receipts@site.test', NUXT_APP_NAME: 'Site Name', NUXT_PUBLIC_SELLER_NAME: 'Seller Ltd', NUXT_APP_URL: 'https://site.test/' }
+    expect(receiptSettings(env)).toEqual({ from: 'receipts@site.test', appName: 'Site Name', sellerName: 'Seller Ltd', base: 'https://site.test', missing: [] })
+    expect(receiptSettings({ NUXT_APP_NAME: 'Site Name' }).missing).toEqual(['NUXT_APP_NOTIFY_EMAIL', 'NUXT_PUBLIC_SELLER_NAME', 'NUXT_APP_URL'])
+    expect(receiptSettings({}).missing).toHaveLength(4)
   })
 })
