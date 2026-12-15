@@ -10,7 +10,7 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | --- | --- |
 | bookings, guests | `booking.created_at`, bookings with a `payment` in `success` |
 | takings | `payment.paid_at`, status `success` |
-| refunds | `payment_refund.updated_at`, status `processed` |
+| refunds | `payment_refund.processed_at` (set once by `settleRefund`, migration 0038; older rows `updated_at`), status `processed` |
 | partners owed | `payout_item.on_date` (#46, `code/38-payouts.md`) |
 | partners paid | `payout.paid_at`, status `paid`, its items |
 
@@ -21,16 +21,16 @@ Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/to
 `layers/booking/server/utils/guestData.ts`:
 
 - `guestKey(q)`: a phone number through the booking's `normalisePhone()` (+233…), or an email in lower case.
-- `matches()`: bookings whose contact or whose `booking_payer` carries it (`organiser` tells which), and `interest_signup` rows, leaving out rows already forgotten. `live` marks a booking still to come (an open status and a trip day today or later).
+- `matches()`: bookings whose contact or whose `booking_payer` carries it (`organiser` tells which; `payerIds` are their payer rows), and `interest_signup` rows, leaving out rows already forgotten; 409 past 200. On a payer-only booking the contact fields and terms are blanked before anything leaves. `live`: an open status and a last day (trip day plus nights, or a later stop) today or later, or a refund pending. `alsoUsed`: the other phones and emails on their own bookings and sign-ups.
 - `findGuest()`, `exportGuest()` (audited `guest.exported`) and `forgetGuest()` (audited `guest.forgotten` with `FORGOTTEN_FIELDS`). Forgetting is refused while a booking is `live`, and when the counts differ from what the page showed.
 
 Forgetting updates and never deletes:
 
-- the organiser's bookings: `contact_name` 'Forgotten guest'; `contact_phone`, `contact_email` and `quote_note` null; `forgotten_at`; all their payers' name, phone and email null;
-- another person's booking: only the matching payer row;
+- the organiser's bookings: `contact_name` 'Forgotten guest'; `contact_phone`, `contact_email` and `quote_note` null; `request_hash` 'forgotten'; `forgotten_at`; the organiser's payer row (number 1) cleared and marked; co-payers untouched;
+- another person's booking: only the matching payer rows, cleared and marked (`booking_payer.forgotten_at`);
 - sign-ups: name, phone and email null; `forgotten_at`.
 
-Migration 0037 lets the contact checks pass for a forgotten row.
+Migration 0037 lets the contact checks pass for a forgotten row; 0038 adds `booking_payer.forgotten_at` and `payment_refund.processed_at`. The `guest.forgotten` audit row is inserted in the same transaction.
 
 | Route | Who |
 | --- | --- |
