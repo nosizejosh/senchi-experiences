@@ -273,7 +273,7 @@ try {
   eventKeys.push(`charge.success:${p5.id}`)
   ev = await handled(`charge.success:${p5.id}`)
   check((await bookingRow(b5.code)).status === 'paid', `paid (${ev?.note})`)
-  const steps = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND category = 'booking' ORDER BY created_at`, [b5.code])).rows.map(x => x.action)
+  const steps = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND category = 'booking' ORDER BY created_at, id`, [b5.code])).rows.map(x => x.action)
   check(steps.join() === 'booking.submitted,booking.confirmed,booking.paid', `audited step by step (${steps.join(' → ')})`)
 
   console.log('== Paystack disagrees with our amount')
