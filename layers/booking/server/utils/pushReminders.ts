@@ -9,14 +9,18 @@ import { bookingToken } from './bookingLink'
 
 export const PUSH_REMINDER_QUEUE = 'push.reminders'
 
+/** An ended phone keeps nothing: its push address and keys are cleared, so turning it on again makes a new row */
+export const endedPhone = (why: 'gone' | 'off') => ({ endpoint: sql`'ended:' || ${pushSubscription.id}::text`, p256dh: '', auth: '', endedAt: new Date(), endedWhy: why })
+
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /**
  * Every hour in daylight (08:00–20:00 Ghana time), the push reminders due
  * today (#246, D149) go to each phone that asked for them on the booking
  * page. Each reminder is claimed once per booking, kind and date in
- * `push_reminder` (new, failed, or left sending for 10 minutes by a crash),
- * so a second run or server sends nothing. Through the outbox (D88): held
+ * `push_reminder` (new, or failed), so a second run or server sends nothing.
+ * One left `sending` by a crash may have gone, so it is never sent again: a
+ * missed reminder is better than two. Through the outbox (D88): held
  * unless messages are live or the booking's contact is on the allowlist. A
  * phone the push service says is gone (404, 410) is ended. One audit row per
  * reminder; logs carry the booking code and kind only.
@@ -79,7 +83,7 @@ async function sendReminder (b: Row, rb: ReminderBooking, kind: PushReminderKind
   const claimed = fresh ?? (await db.execute(sql`
     update push_reminder set status = 'sending', error = null, updated_at = now()
     where booking_id = ${b.id}::uuid and kind = ${kind} and due_on = ${dueOn}::date
-      and (status = 'failed' or (status = 'sending' and updated_at < now() - interval '10 minutes'))
+      and status = 'failed'
     returning id`)).rows[0] as { id: string } | undefined
   if (!claimed) return 'taken'
   const finish = async (status: 'sent' | 'held' | 'none' | 'failed', phones: number, count: number, error: string | null) => {
@@ -109,13 +113,13 @@ async function sendReminder (b: Row, rb: ReminderBooking, kind: PushReminderKind
   let gone = 0
   let lastError: string | null = null
   for (const s of subs) {
-    const r = await sendPush({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, msg)
+    const r = await sendPush({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth }, msg, { email: b.contactEmail, phone: b.contactPhone })
     if (r.status === 'sent') count++
     else {
       lastError = r.error
       if (r.status === 'gone') {
         gone++
-        await db.update(pushSubscription).set({ endedAt: new Date(), endedWhy: 'gone' }).where(eq(pushSubscription.id, s.id))
+        await db.update(pushSubscription).set(endedPhone('gone')).where(eq(pushSubscription.id, s.id))
       }
     }
   }

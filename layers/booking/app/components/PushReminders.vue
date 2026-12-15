@@ -169,7 +169,8 @@ async function turnOff() {
       <button v-if="state === 'on'" type="button" class="reminders-btn" @click="turnOff">Turn off reminders</button>
       <button v-else type="button" class="reminders-btn" :disabled="state === 'busy'" @click="turnOn">{{ state === 'busy' ? 'One moment…' : 'Remind me on this phone' }}</button>
     </template>
-    <p v-if="note" class="reminders-line mt-2" role="status">{{ note }}</p>
+    <!-- Always there, so screen readers announce each new note -->
+    <p class="reminders-line" :class="{ 'mt-2': note }" role="status">{{ note }}</p>
   </div>
 </template>
 

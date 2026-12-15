@@ -140,8 +140,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(findSenders(files)).toEqual([])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
-    // Pushes ask the outbox before sending: the reminder job calls pushAllowed() first (D149)
-    expect(readFileSync(join(root, 'layers/booking/server/utils/pushReminders.ts'), 'utf8')).toMatch(/if \(!pushAllowed\(\{ email: b\.contactEmail, phone: b\.contactPhone \}\)\)[\s\S]*sendPush\(/)
+    // Pushes ask the outbox inside the sender, like email and SMS (D149)
+    expect(readFileSync(join(root, 'server/utils/push.ts'), 'utf8')).toMatch(/sendPush \([^\n]*\{\n {2}if \(!pushAllowed\(contact, env\)\) return \{ status: 'held'/)
     expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
   })
 

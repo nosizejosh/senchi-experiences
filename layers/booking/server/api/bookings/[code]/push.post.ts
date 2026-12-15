@@ -1,5 +1,5 @@
 import { ECDH } from 'node:crypto'
-import { and, count, eq, isNull } from 'drizzle-orm'
+import { and, count, eq, isNull, ne } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, pushSubscription } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -38,8 +38,8 @@ export const PHONES_PER_BOOKING = 6
  * POST /api/bookings/:code/push — public with the booking page's signed
  * token (TRD T4): "Remind me on this phone" (#246, D149). Stores the
  * browser's push subscription for this booking. Only from this site's own
- * page (Origin), only to a known push service (no other address is ever
- * called), only for a booked trip that hasn't happened. A repeat from the
+ * page (Origin; a script can send any Origin, so the protection is the next
+ * rule), only to a known push service (no other address is ever called), only for a booked trip that hasn't happened. A repeat from the
  * same phone turns it back on. Wrong code or token: 404. Not set up: 503.
  */
 export default defineEventHandler(async (event) => {
@@ -54,7 +54,8 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [b] = await db.select({ id: booking.id, organizationId: booking.organizationId, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkBookingToken(b.id, parsed.data.token)) throw notFound()
-  // A browser can't fake its Origin: a subscription sent from anywhere else (a server, another site) is refused.
+  // Only from a page on this site: a browser on another site can't send our Origin. (A script can send any Origin;
+  // what keeps our server from calling other addresses is the push-service allowlist below.)
   // The site's own address, or the host this request came to (www, the Railway address)
   if (!sameSite(getHeader(event, 'origin'), geoSite(event).origin, getRequestHost(event, { xForwardedHost: true })) || getHeader(event, 'sec-fetch-site') === 'cross-site') {
     throw createError({ statusCode: 403, statusMessage: 'Reminders are turned on from the booking page.' })
@@ -67,12 +68,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: 'Reminders are for a booked trip that hasn\'t happened yet.' })
   }
 
-  const [existing] = await db.select({ id: pushSubscription.id }).from(pushSubscription)
-    .where(and(eq(pushSubscription.bookingId, b.id), eq(pushSubscription.endpoint, endpoint))).limit(1)
-  if (!existing) {
-    const [{ n }] = await db.select({ n: count() }).from(pushSubscription).where(and(eq(pushSubscription.bookingId, b.id), isNull(pushSubscription.endedAt)))
-    if (n >= PHONES_PER_BOOKING) throw createError({ statusCode: 409, statusMessage: `Reminders are on for ${PHONES_PER_BOOKING} phones already. Turn one off first.` })
-  }
+  // Live phones other than this one: a phone already on doesn't count against itself
+  const [{ n }] = await db.select({ n: count() }).from(pushSubscription)
+    .where(and(eq(pushSubscription.bookingId, b.id), isNull(pushSubscription.endedAt), ne(pushSubscription.endpoint, endpoint)))
+  if (n >= PHONES_PER_BOOKING) throw createError({ statusCode: 409, statusMessage: `Reminders are on for ${PHONES_PER_BOOKING} phones already. Turn one off first.` })
   await db.insert(pushSubscription).values({ organizationId: b.organizationId, bookingId: b.id, endpoint, p256dh: keys.p256dh, auth: keys.auth })
     .onConflictDoUpdate({ target: [pushSubscription.bookingId, pushSubscription.endpoint], set: { p256dh: keys.p256dh, auth: keys.auth, endedAt: null, endedWhy: null } })
   return { on: true }

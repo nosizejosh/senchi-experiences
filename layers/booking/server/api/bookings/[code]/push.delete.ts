@@ -2,6 +2,7 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, pushSubscription } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { endedPhone } from '../../../utils/pushReminders'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { checkBookingToken } from '../../../utils/bookingLink'
@@ -14,7 +15,7 @@ const body = z.object({
 /**
  * DELETE /api/bookings/:code/push — public with the booking page's signed
  * token: "Turn off" for this phone (#246, D149). Ends its subscription for
- * this booking; nothing more is sent to it. Always answers { on: false },
+ * this booking and clears its push address and keys; nothing more is sent to it. Always answers { on: false },
  * so it doesn't tell whether that phone was subscribed. Wrong code or token: 404.
  */
 export default defineEventHandler(async (event) => {
@@ -29,7 +30,7 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkBookingToken(b.id, parsed.data.token)) throw notFound()
-  await db.update(pushSubscription).set({ endedAt: new Date(), endedWhy: 'off' })
+  await db.update(pushSubscription).set(endedPhone('off'))
     .where(and(eq(pushSubscription.bookingId, b.id), eq(pushSubscription.endpoint, parsed.data.endpoint), isNull(pushSubscription.endedAt)))
   return { on: false }
 })

@@ -22,7 +22,7 @@ export interface PushMessage { title: string, body: string, url: string, tag: st
  * sent: the push service took it; gone: the phone unsubscribed or the
  * subscription expired (404/410), so it is ended; failed: refused, nothing went.
  */
-export type PushResult = { status: 'sent' } | { status: 'gone' | 'failed', error: string }
+export type PushResult = { status: 'sent' } | { status: 'gone' | 'failed' | 'held', error: string }
 
 export function pushSettings (env: Record<string, string | undefined> = process.env) {
   const publicKey = String(env.NUXT_PUBLIC_PUSH_KEY || '').trim()
@@ -72,11 +72,13 @@ export function pushHeldLine (label: string, count: number) {
 }
 
 /**
- * Sends one push to one phone. The caller has checked `pushAllowed()` and
- * `pushSettings()`; errors come back through `safeSubject()` and never carry
- * the endpoint.
+ * Sends one push to one phone, for a booking whose contact is `contact`.
+ * Asks the outbox first, like email and SMS (D88): held unless live or the
+ * contact is on the allowlist. Errors come back through `safeSubject()` and
+ * never carry the endpoint.
  */
-export async function sendPush (sub: PushSubscriptionKeys, msg: PushMessage, env: Record<string, string | undefined> = process.env): Promise<PushResult> {
+export async function sendPush (sub: PushSubscriptionKeys, msg: PushMessage, contact: { email: string | null, phone: string | null }, env: Record<string, string | undefined> = process.env): Promise<PushResult> {
+  if (!pushAllowed(contact, env)) return { status: 'held', error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' }
   const s = pushSettings(env)
   if (s.missing.length) return { status: 'failed', error: `Not set: ${s.missing.join(', ')}` }
   if (!pushEndpointAllowed(sub.endpoint)) return { status: 'gone', error: 'Not a push service address' }

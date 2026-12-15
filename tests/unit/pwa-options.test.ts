@@ -53,7 +53,9 @@ describe('pwa-options (#33, D50)', () => {
     }
   })
   it('leaves reminders to their own worker at /push/, where no page lives (#246)', () => {
-    expect(JSON.stringify(pwaOptions)).not.toContain('push')
+    // The app's worker has no push code: no rule's source names push or notifications
+    for (const r of rules) expect(String(r.urlPattern)).not.toMatch(/push|notification/i)
+    expect(Object.keys(pwaOptions.generateSW)).not.toContain('importScripts')
   })
 
   it('every urlPattern works on its own: the worker gets only its source text, so nothing from this file is in scope (#246)', () => {

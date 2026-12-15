@@ -24,10 +24,12 @@ const { WebPushError } = await import('web-push') as unknown as { WebPushError: 
 
 // A real key pair's shape: 65-byte public, 32-byte private, base64url
 const env = {
+  NUXT_MESSAGES_LIVE: 'true',
   NUXT_PUBLIC_PUSH_KEY: 'B'.repeat(87),
   NUXT_PUSH_PRIVATE_KEY: 'p'.repeat(43),
   NUXT_PUSH_SUBJECT: 'mailto:ops@site.test'
 }
+const guest = { email: 'guest@gmail.com', phone: null }
 const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc123', p256dh: 'k'.repeat(87), auth: 'a'.repeat(22) }
 const msg = { title: 'Lake day-out is tomorrow', body: 'Your plan is on your booking, SNCH-1.', url: '/booking/SNCH-1?token=t', tag: 'trip-SNCH-1' }
 
@@ -66,7 +68,7 @@ describe('only the browsers\' push services are ever called (no server-side requ
     ]) expect(pushEndpointAllowed(e)).toBe(false)
   })
   it('sendPush never calls a refused address', async () => {
-    expect(await sendPush({ ...sub, endpoint: 'https://localhost/x' }, msg, env)).toEqual({ status: 'gone', error: 'Not a push service address' })
+    expect(await sendPush({ ...sub, endpoint: 'https://localhost/x' }, msg, guest, env)).toEqual({ status: 'gone', error: 'Not a push service address' })
     expect(calls).toEqual([])
   })
 })
@@ -86,23 +88,29 @@ describe('the outbox for pushes (D88)', () => {
 })
 
 describe('sendPush', () => {
+  it('asks the outbox itself: held, and nothing called, unless live or the contact is allowlisted (D88)', async () => {
+    const notLive = { ...env, NUXT_MESSAGES_LIVE: 'false' }
+    expect(await sendPush(sub, msg, guest, notLive)).toEqual({ status: 'held', error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' })
+    expect(calls).toEqual([])
+    expect(await sendPush(sub, msg, guest, { ...notLive, NUXT_MESSAGES_ALLOWLIST: 'guest@gmail.com' })).toEqual({ status: 'sent' })
+  })
   it('signs with our keys, keeps it a day at most, and sends the message as JSON', async () => {
-    expect(await sendPush(sub, msg, env)).toEqual({ status: 'sent' })
+    expect(await sendPush(sub, msg, guest, env)).toEqual({ status: 'sent' })
     expect(calls[0]!.endpoint).toBe(sub.endpoint)
     expect(JSON.parse(calls[0]!.payload)).toEqual(msg)
     expect(calls[0]!.options).toMatchObject({ TTL: 86400, urgency: 'normal', topic: 'trip-SNCH-1', vapidDetails: { subject: 'mailto:ops@site.test', publicKey: env.NUXT_PUBLIC_PUSH_KEY, privateKey: env.NUXT_PUSH_PRIVATE_KEY } })
   })
   it('404 or 410: the phone is gone', async () => {
     answer = async () => { throw new WebPushError('Received unexpected response code', 410) }
-    expect((await sendPush(sub, msg, env)).status).toBe('gone')
+    expect((await sendPush(sub, msg, guest, env)).status).toBe('gone')
   })
   it('another refusal is failed, without the endpoint in the reason', async () => {
     answer = async () => { throw new WebPushError(`Received unexpected response code 403 from ${sub.endpoint}`, 403) }
-    const r = await sendPush(sub, msg, env)
+    const r = await sendPush(sub, msg, guest, env)
     expect(r).toEqual({ status: 'failed', error: 'Push refused (403): Received unexpected response code 403 from [endpoint]' })
   })
   it('not set up: failed with the names, and nothing is called', async () => {
-    expect(await sendPush(sub, msg, {})).toMatchObject({ status: 'failed', error: expect.stringContaining('Not set: NUXT_PUBLIC_PUSH_KEY') })
+    expect(await sendPush(sub, msg, guest, { NUXT_MESSAGES_LIVE: 'true' })).toMatchObject({ status: 'failed', error: expect.stringContaining('Not set: NUXT_PUBLIC_PUSH_KEY') })
     expect(calls).toEqual([])
   })
 })
