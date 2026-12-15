@@ -64,9 +64,9 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
     if (body.validUntil < today) throw new BookingError(400, 'The quote can\'t run out before today.')
     if (body.validUntil > b!.onDate) throw new BookingError(400, 'The quote must run out on or before the day of the trip.')
 
-    let lines = await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
-    const changes = await changeStops(tx, b!, lines, added, body.remove ?? [])
-    if (changes.added.length || changes.removed.length) lines = await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
+    const changes = await changeStops(tx, b!, await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id)), added, body.remove ?? [])
+    // The stops the quote prices: every one not taken off (#376, D144)
+    const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
     const priced = new Map(body.lines.map(l => [l.product, l.amountPesewas]))
     const missing = lines.filter(l => !priced.has(l.productSlug)).map(l => l.productSlug)
     const extra = [...priced.keys()].filter(p => !lines.some(l => l.productSlug === p))
@@ -105,10 +105,13 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
  * Adds and takes off stops under the booking's lock (#376, D144). Refuses a
  * stop already on the booking, one to take off that isn't, taking off every
  * stop, and taking off a stop that holds a place (never on a request or a
- * quote, but a hold dropped with its line would leave its slot counted).
+ * quote). A stop taken off is never deleted (D88: booking lines are kept):
+ * it is `cancelled` with no price and not asked, so no total, partner
+ * answer or payout counts it, and the guest's page leaves it out.
  */
-async function changeStops(tx: Tx, b: typeof booking.$inferSelect, lines: Array<typeof bookingLine.$inferSelect>, added: NewStop[], remove: string[]) {
+async function changeStops(tx: Tx, b: typeof booking.$inferSelect, all: Array<typeof bookingLine.$inferSelect>, added: NewStop[], remove: string[]) {
   if (!added.length && !remove.length) return { added: [] as string[], removed: [] as string[] }
+  const lines = all.filter(l => l.status !== 'cancelled')
   const on = new Set(lines.map(l => l.productSlug))
   const gone = [...new Set(remove)]
   const notOn = gone.filter(p => !on.has(p))
@@ -120,9 +123,10 @@ async function changeStops(tx: Tx, b: typeof booking.$inferSelect, lines: Array<
   if (goneLines.length) {
     const held = await tx.select({ id: hold.id }).from(hold).where(inArray(hold.bookingLineId, goneLines.map(l => l.id))).limit(1)
     if (held.length) throw new BookingError(409, 'That stop holds a place, so it can\'t be taken off here.')
-    await tx.delete(bookingLine).where(inArray(bookingLine.id, goneLines.map(l => l.id)))
+    await tx.update(bookingLine).set({ status: 'cancelled', amountPesewas: null, unitPricePesewas: null, asked: false, partnerDueAt: null })
+      .where(inArray(bookingLine.id, goneLines.map(l => l.id)))
   }
-  const next = Math.max(-1, ...lines.map(l => l.sortOrder)) + 1
+  const next = Math.max(-1, ...all.map(l => l.sortOrder)) + 1
   if (added.length) {
     await tx.insert(bookingLine).values(added.map((a, i) => ({ ...a, organizationId: b.organizationId, bookingId: b.id, sortOrder: next + i })))
   }
