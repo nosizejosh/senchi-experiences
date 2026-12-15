@@ -13,3 +13,9 @@ How to write it:
 
 **Back office** <!-- for: host -->
 - Customers is now **Guests** everywhere: the menu, the page title, the shortcut (**g** then **g**) and the address (`/guests`). An old link to `/customers` still takes you there (#421).
+
+**The guest site** <!-- for: tester, host -->
+- `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
+
+**Retest**
+- [Senchi test plan: search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7): C (new)
