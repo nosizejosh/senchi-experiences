@@ -203,6 +203,14 @@ jobs:
           sleep 1; v1=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'"); echo "claude.ai visits: $v0 -> $v1"; [ $((v1 - v0)) = 8 ]
           check -X GET $H/api/admin/ai-traffic; [ "$code" = 401 ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system/ai-traffic); echo "signed-out AI and agents -> $loc"; echo "$loc" | grep -q '/signin'
+          echo "== Home's AI assistants card: this host's bookings in Home's dates, counts only (#409, D130)"
+          F=$(date -u -d '-30 days' +%F); T=$(date -u +%F)
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=$F&to=$T"; [ "$code" = 200 ]
+          jq -e '(.made.bookings | type) == "number" and (.sent.by | type) == "array" and .names["chatgpt.com"] == "ChatGPT"' /tmp/body
+          nogrep -q 'SNCH-' /tmp/body; nogrep -q '@' /tmp/body
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=$T&to=$F"; [ "$code" = 400 ]
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=2020-01-01&to=$T"; [ "$code" = 400 ]
+          check "$H/api/host/senchi/assistants?from=$F&to=$T"; [ "$code" = 401 ]
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
@@ -495,6 +503,7 @@ jobs:
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
+          check -b /tmp/cjp "$H/api/host/senchi/assistants?from=2026-01-01&to=2026-01-31"; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
@@ -644,6 +653,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
+
+      - name: Today items that turn red are told once (#397, D129)
+        run: |
+          NODE_ENV=test node scripts/late-alert-check.mjs
+          if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
 
       - name: Daily check with Paystack (#312)
         run: |

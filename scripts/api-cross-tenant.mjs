@@ -114,8 +114,9 @@ try {
   // A Senchi booking with a stop waiting for its partner (#38)
   made.bookingId = randomUUID()
   made.bookingCode = `XT-${suffix.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, 'A').padEnd(6, 'A').slice(0, 6)}`
-  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at)
-           VALUES ($1, $2, $3, $4, 'x', 'xt', 'awaiting_partner', '2031-01-06', 2, 'XT guest', '+233200000000', now())`, [made.bookingId, senchi.id, made.bookingCode, randomUUID()])
+  // Sent by an assistant's link (#409), so Senchi's assistants card has something to count
+  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at, source, medium)
+           VALUES ($1, $2, $3, $4, 'x', 'xt', 'awaiting_partner', '2031-01-06', 2, 'XT guest', '+233200000000', now(), 'chatgpt.com', 'ai')`, [made.bookingId, senchi.id, made.bookingCode, randomUUID()])
   await q(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status, asked)
            VALUES ($1, $2, $3, $4, 'xt-stop', 'XT stop', 'on_request', 0, '2031-01-06', 'requested', true)`, [randomUUID(), senchi.id, made.bookingId, sProduct.id])
   made.invitationId = randomUUID()
@@ -173,6 +174,14 @@ try {
   check(r.status === 404, `quote Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/today')
   check(r.status === 403, `Senchi's Today → 403 (got ${r.status})`)
+  // Home's card for assistants (#409): another host's figures never show; Senchi's own admin sees them
+  const span = `from=${new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`
+  r = await admin.call('GET', `/api/host/senchi/assistants?${span}`)
+  check(r.status === 200 && r.json?.sent?.bookings >= 1 && !r.text.includes('XT guest') && !r.text.includes(made.bookingCode), `Senchi's assistants card, as Senchi's sys-admin: counts the booking, names no one (got ${r.status}, ${JSON.stringify(r.json?.sent)})`)
+  r = await b.call('GET', `/api/host/senchi/assistants?${span}`)
+  check(r.status === 403, `Senchi's assistants card → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/assistants?${span}`)
+  check(r.status === 200 && r.json?.made?.bookings === 0 && r.json?.sent?.bookings === 0, `host B's assistants card counts none of Senchi's (got ${r.status}, ${JSON.stringify(r.json?.made)})`)
   r = await b.call('GET', '/api/host/senchi/home?from=2026-01-01&to=2026-12-31')
   check(r.status === 403 && !r.text.includes('XT guest'), `Senchi's Home figures → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/today`)

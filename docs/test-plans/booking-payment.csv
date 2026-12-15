@@ -151,3 +151,11 @@ Q,Q4,Their bookings,2,backoffice
 Q,Q5,A guest who gave only an email,3,backoffice
 Q,Q6,Places let go at checkout don't count,4,sysadmin
 Q,Q7,Another organisation,2,sysadmin
+R,R1,A quote request left a day is emailed once,10,sysadmin
+R,R2,A quote at its last day is emailed within two minutes,8,sysadmin
+R,R3,The emails never name the guest,2,sysadmin
+S,S1,Home counts a booking an assistant made,4,sysadmin
+S,S2,Home counts a booking from an assistant's link,3,sysadmin
+S,S3,Dates with none say so,2,backoffice
+S,S4,Only sys-admins get Visits and API calls,3,backoffice
+S,S5,Signed out gets nothing,2,sysadmin

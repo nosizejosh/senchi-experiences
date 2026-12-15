@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiAssistant, aiBookings, aiCaller, aiReferral, lastMonths, monthOf } from '../../../layers/catalogue/shared/utils/aiTraffic'
+import { aiAssistant, aiBookings, aiCaller, aiReferral, aiTotals, lastMonths, monthOf } from '../../../layers/catalogue/shared/utils/aiTraffic'
 import { withAssistant } from '../../../layers/booking/shared/utils/cameFrom'
 import { readAttribution } from '../../../layers/booking/shared/utils/attribution'
 
@@ -63,5 +63,25 @@ describe('AI assistants as a way in (#122, D113)', () => {
       { way: 'sent', who: 'perplexity.ai', month: '2026-11-01', bookings: 1, booked: 0, bookedPesewas: 0 }
     ])
     expect(JSON.stringify(rows)).not.toMatch(/0244|ama/i)
+  })
+})
+
+describe('Home\'s card: assistants\' bookings over a stretch of days (#409, D130)', () => {
+  it('adds the months together, each way with its assistants, most bookings first', () => {
+    const t = aiTotals([
+      { month: '2026-11-01', source: 'claude', medium: 'agent', createdVia: 'agent', agentName: 'Claude', status: 'paid', totalPesewas: 41100 },
+      { month: '2026-12-01', source: 'chatgpt-agent', medium: 'agent', createdVia: 'agent', agentName: 'ChatGPT agent', status: 'confirmed', totalPesewas: 26100 },
+      { month: '2026-12-01', source: 'chatgpt-agent', medium: 'agent', createdVia: 'agent', agentName: 'ChatGPT agent', status: 'awaiting_payment', totalPesewas: 26100 },
+      { month: '2026-12-01', source: 'perplexity.ai', medium: 'ai', createdVia: 'guest', agentName: null, status: 'paid', totalPesewas: 93900 },
+      { month: '2026-12-01', source: 'instagram', medium: 'social', createdVia: 'guest', agentName: null, status: 'paid', totalPesewas: 50000 }
+    ])
+    expect(t).toEqual({
+      made: { bookings: 3, booked: 2, bookedPesewas: 67200, by: [
+        { who: 'chatgpt.com', bookings: 2, booked: 1, bookedPesewas: 26100 },
+        { who: 'claude.ai', bookings: 1, booked: 1, bookedPesewas: 41100 }
+      ] },
+      sent: { bookings: 1, booked: 1, bookedPesewas: 93900, by: [{ who: 'perplexity.ai', bookings: 1, booked: 1, bookedPesewas: 93900 }] }
+    })
+    expect(aiTotals([])).toEqual({ made: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] }, sent: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] } })
   })
 })

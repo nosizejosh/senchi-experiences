@@ -21,7 +21,12 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 - **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
+- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates".
 - **Latest bookings:** the newest ten made in those dates, with the guest's name but no phone or email. Tap a code to open it.
+
+### Visits and API calls on Home <!-- for: sys-admin -->
+
+Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](22-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
 
 ## Home: what needs doing
 
@@ -34,7 +39,7 @@ Under the cards, **Needs doing** lists what needs action, in six boxes. Each row
 - **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
 - **Today and tomorrow:** trips that are booked for today or tomorrow.
 
-WhatsApp alerts for these lists come later (#43). Until then nothing tells you an item has gone red, so look at Home at least morning and evening.
+When a quote request, quote or balance turns red, 82Brands is emailed once, within a minute or two: the booking code, what is late and when it was due, with a link to the booking (D129). The email goes to the same addresses as money that needs attention, and never names the guest. A partner who doesn't answer in time is emailed by the partner deadline itself, when the stop is cancelled. WhatsApp alerts to you replace it later (#43); until then, a look at Home morning and evening still helps.
 
 ## Finding a booking
 
