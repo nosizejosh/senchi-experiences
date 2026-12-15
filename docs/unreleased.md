@@ -13,3 +13,7 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - A booking an AI assistant made: the booking page asks the person to tick the booking terms before Pay, then pays as usual (#358).
+
+**Back office** <!-- for: host, partner -->
+- Home, Inbox and Customers say **Sample data**: their figures, mail and names are made up until your bookings, payments and messages fill them.
+- Your profile has the menu bar and its **?** like every other page, and **Link Google** when Google sign-in is on.

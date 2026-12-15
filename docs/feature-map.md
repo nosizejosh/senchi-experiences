@@ -57,6 +57,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A11 | See that a page isn't theirs to open | `/403` | — | loads | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 | A13 | Read What's new: the release notes for them, with what's on the test site now, and for testers what to test again (#333) | `/admin/[tenant_slug]/whats-new`<br>`/lab/whats-new` | [16 What's new](manual/16-help.md#whats-new) | smoke: What's new: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/releases.test.ts | — |
+| A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
 
 ## Hosts (H): owners, admins and members of a host organisation
 
@@ -102,17 +103,16 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 
-## Starter pages still in the app (D): to replace or remove (#49)
+## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Home charts with sample numbers | `/admin/[tenant_slug]` | — | loads | — |
-| D2 | Inbox with sample mail | `/admin/[tenant_slug]/inbox` | — | loads | — |
-| D3 | Customers with a sample list | `/admin/[tenant_slug]/customers` | — | loads | — |
+| D1 | Home: stat cards, date range, revenue chart and latest orders, labelled "Sample data" until #45 puts our figures in | `/admin/[tenant_slug]` | — | loads<br>smoke: the starter's sample pages say so | — |
+| D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
+| D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
-| D5 | Linked sign-in accounts (the starter's profile page) | `/admin/[tenant_slug]/profile` | — | loads | — |
 | D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
 | D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
 
@@ -126,16 +126,16 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | A9 | Saving a changed name, email or password; deleting an account | #339 |
 | A10 | Signing out ends the session | #339 |
 | A11 | Who is sent to /403, and when | #339 |
+| A14 | Linking Google (the smoke test runs without Google) | #367 |
 | H3 | Saving a partner's record from the page | #339 |
 | H7 | The roles page matches what the server allows | #339 |
 | S1 | Sorting and paging the audit log; the settings copy of it | #339 |
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
-| D1 | Starter page | #49 |
-| D2 | Starter page | #49 |
-| D3 | Starter page | #49 |
-| D4 | Starter page | #49 |
-| D5 | Starter page | #49 |
-| D6 | Starter page | #49 |
-| D7 | Starter page | #49 |
+| D1 | Real figures in Home's interface | #45 |
+| D2 | Real messages in Inbox | #43 |
+| D3 | Customers as the guests list | #383 |
+| D4 | Starter page | #366 |
+| D6 | Starter page | #366 |
+| D7 | Starter page | #366 |
