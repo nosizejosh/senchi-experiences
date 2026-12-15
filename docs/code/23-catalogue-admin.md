@@ -45,7 +45,6 @@ Every change writes an audit entry (`category: catalogue`).
 
 ## Not yet
 
-- **Theme editing** (wording, photos, look, status): themes stay in `seeds/themes.json` by pull request until #124.
 - **File upload** for agreements, Schedule A and B, licences: use Files; linking a file to a partner comes with the files tenant scoping (#73).
 - **Licence-expiry reminders and automatic unpublish:** slice 4 jobs.
 
