@@ -60,6 +60,8 @@ export interface GeoSite {
   appName: string
   bookingOpen: boolean
   bookingOpensText: string
+  /** The WhatsApp line a person answers, in +233… form (#50: the agency's contact point); optional */
+  whatsapp?: string | null
 }
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
@@ -194,21 +196,35 @@ type Ld = Record<string, unknown>
 
 export function organizationLd(site: GeoSite): Ld[] {
   const home = url(site, '/')
+  const agency: Ld = {
+    '@type': 'TravelAgency',
+    '@id': `${home}#agency`,
+    'name': site.appName,
+    'url': home,
+    'logo': url(site, '/icons/icon-512.png'),
+    'image': url(site, '/icons/icon-512.png'),
+    'description': `Experiences at Senchi on the Volta in Ghana: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
+    'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' },
+    'areaServed': { '@type': 'Country', 'name': 'Ghana' },
+    'currenciesAccepted': 'GHS',
+    'paymentAccepted': 'Mobile money, card',
+    'parentOrganization': { '@id': `${home}#82brands` }
+  }
+  // A person answers on WhatsApp (#189); search engines and assistants can say how to reach one
+  if (site.whatsapp) agency.contactPoint = { '@type': 'ContactPoint', 'contactType': 'customer service', 'telephone': site.whatsapp, 'availableLanguage': 'English', 'areaServed': 'GH' }
   return [
-    { '@type': 'Organization', '@id': `${home}#82brands`, 'name': '82Brands' },
-    {
-      '@type': 'TravelAgency',
-      '@id': `${home}#agency`,
-      'name': site.appName,
-      'url': home,
-      'description': `Experiences at Senchi on the Volta in Ghana: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
-      'areaServed': { '@type': 'Country', 'name': 'Ghana' },
-      'currenciesAccepted': 'GHS',
-      'paymentAccepted': 'Mobile money, card',
-      'parentOrganization': { '@id': `${home}#82brands` }
-    },
+    { '@type': 'Organization', '@id': `${home}#82brands`, 'name': '82Brands', 'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' } },
+    agency,
     { '@type': 'WebSite', '@id': `${home}#site`, 'name': site.appName, 'url': home, 'publisher': { '@id': `${home}#agency` } }
   ]
+}
+
+/** Where a page sits, for search results (#50): the home page, then each step to the page */
+export function breadcrumbLd(site: Pick<GeoSite, 'origin'>, steps: { name: string, path: string }[]): Ld {
+  return {
+    '@type': 'BreadcrumbList',
+    'itemListElement': [{ name: 'Home', path: '/' }, ...steps].map((s, i) => ({ '@type': 'ListItem', 'position': i + 1, 'name': s.name, 'item': url(site, s.path) }))
+  }
 }
 
 export function faqLd(faqs: { q: string, a: string }[]): Ld | null {
@@ -216,7 +232,7 @@ export function faqLd(faqs: { q: string, a: string }[]): Ld | null {
   return { '@type': 'FAQPage', 'mainEntity': faqs.map(f => ({ '@type': 'Question', 'name': f.q, 'acceptedAnswer': { '@type': 'Answer', 'text': f.a } })) }
 }
 
-export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagline' | 'summary' | 'faqs'>): Ld[] {
+export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagline' | 'summary' | 'faqs'>, stops: { slug: string, name: string, published: boolean }[] = []): Ld[] {
   const trip: Ld = {
     '@type': 'TouristTrip',
     'name': t.name,
@@ -225,31 +241,55 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
     'provider': { '@id': `${url(site, '/')}#agency` },
     'touristType': t.name
   }
-  return [trip, faqLd(t.faqs)].filter(Boolean) as Ld[]
+  // The day's stops in order (#50); only published ones link to their page
+  if (stops.length) {
+    trip.itinerary = {
+      '@type': 'ItemList',
+      'numberOfItems': stops.length,
+      'itemListElement': stops.map((x, i) => ({ '@type': 'ListItem', 'position': i + 1, 'name': x.name, ...(x.published ? { url: experienceUrl(site, x.slug) } : {}) }))
+    }
+  }
+  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: `/${t.slug}` }])].filter(Boolean) as Ld[]
 }
 
-export function experienceLd(site: GeoSite, e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'>): Ld[] {
+const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }
+
+export function experienceLd(
+  site: GeoSite,
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>>,
+  faqs: { q: string, a: string }[] = []
+): Ld[] {
   const page = experienceUrl(site, e.slug)
+  const stay = e.kind === 'stay_night'
   const node: Ld = {
-    '@type': ['Product', 'TouristTrip'],
+    // A stay is a place to sleep (#50), not a trip
+    '@type': stay ? ['Product', 'Accommodation'] : ['Product', 'TouristTrip'],
     'name': e.name,
     'url': page,
     'description': e.description ?? undefined,
     'brand': { '@type': 'Organization', 'name': e.partnerName, 'url': partnerUrl(site, e.partnerSlug) },
     'provider': { '@type': 'LocalBusiness', 'name': e.partnerName, 'url': partnerUrl(site, e.partnerSlug) }
   }
-  if (e.durationMinutes) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
+  if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
+  if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
   if (e.guestPricePesewas) {
+    const price = (e.guestPricePesewas / 100).toFixed(2)
+    const unit = e.priceBasis ? UNIT[e.priceBasis] : undefined
     node.offers = {
       '@type': 'Offer',
       'url': page,
       'priceCurrency': 'GHS',
-      'price': (e.guestPricePesewas / 100).toFixed(2),
+      price,
+      // What the price is for: a person, a group, a car or a night
+      ...(unit ? { priceSpecification: { '@type': 'UnitPriceSpecification', price, 'priceCurrency': 'GHS', 'unitText': unit } } : {}),
       'availability': site.bookingOpen ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
       'seller': { '@id': `${url(site, '/')}#agency` }
     }
   }
-  return [node]
+  const crumbs = stay
+    ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
+    : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }, { name: e.name, path: `/experiences/${e.slug}` }]
+  return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 
 export function partnerLd(site: GeoSite, p: { slug: string, name: string, products: { slug: string, name: string }[] }): Ld[] {
@@ -259,7 +299,7 @@ export function partnerLd(site: GeoSite, p: { slug: string, name: string, produc
     'url': partnerUrl(site, p.slug),
     'areaServed': { '@type': 'Place', 'name': 'Senchi and the Volta, Ghana' },
     'makesOffer': p.products.map(x => ({ '@type': 'Offer', 'itemOffered': { '@type': 'Service', 'name': x.name, 'url': experienceUrl(site, x.slug) } }))
-  }]
+  }, breadcrumbLd(site, [{ name: p.name, path: `/partners/${p.slug}` }])]
 }
 
 /** One `<script type="application/ld+json">` for a page; `<` escaped so text can never close the tag */

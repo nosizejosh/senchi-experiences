@@ -9,6 +9,8 @@ export function useGeoSite(): GeoSite {
     origin: trimOrigin((pub.baseURL as string | undefined) || useRequestURL().origin),
     appName: (pub.appName as string | undefined) || 'Senchi Experiences',
     bookingOpen: !!pub.bookingOpen,
-    bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027'
+    bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027',
+    // The WhatsApp line a person answers (#189), for the agency's contact point in JSON-LD (#50)
+    whatsapp: normalisePhone(String(pub.supportWhatsapp ?? '')) || null
   }
 }
