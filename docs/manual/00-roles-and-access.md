@@ -51,7 +51,7 @@ The menu follows the organisation in the address bar:
 
 | Group | Pages |
 | --- | --- |
-| System maintenance (keeping the platform healthy) | Audit log, Database stats, Users, Access control, Migration |
+| System maintenance (keeping the platform healthy) | Audit log, Database stats, Users, Access control |
 | System configuration (how the platform behaves) | Organisations, Payments, Themes, Suggestions, Test Lab |
 
 **System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).

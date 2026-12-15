@@ -120,14 +120,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Inbox keeps its interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Notification settings, the pricing and upgrade pages and the migration page were removed in #366 (D117). Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
 | D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
-| D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
-| D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
-| D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
 
 ## Gaps
 
@@ -147,6 +144,3 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
 | D2 | Real messages in Inbox | #43 |
-| D4 | Starter page | #366 |
-| D6 | Starter page | #366 |
-| D7 | Starter page | #366 |
