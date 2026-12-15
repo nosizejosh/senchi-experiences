@@ -42,7 +42,7 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 ## Known gaps (GitHub Issues)
 
 - **Content security policy and dependency audit:** #51. `npm audit` shows 9 moderate issues in transitive dependencies.
-- **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data, removed with the demo pages in #49.
+- **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data behind the "Sample data" pages, signed-in only (D108). Each goes when its page shows real data (#45, #43, #383).
 - **Files page:** sys-admins only (D60, #73): the server and in-app navigation refuse it to everyone else. A tenant-scoped files API is #267.
 - **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
 
