@@ -75,7 +75,7 @@ const answer = ref<BookingAnswer | null>(null)
 // The quote this sheet shows: the planner's, or priced again with an offer code
 const q = ref<SheetQuote>(props.quote)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
-const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${props.quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
+const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${q.value.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
 const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers))
 const priced = computed(() => q.value.totalPesewas != null)
 const seller = useRuntimeConfig().public.sellerName as string
@@ -101,16 +101,38 @@ const writeKey = (k: { sig: string, key: string }) => {
 let sheetKey: { sig: string, key: string } | null = null
 
 /**
- * Offer code (#384). The code the guest applied lives for this visit (useState), so closing
- * and opening the sheet keeps it; it is priced again each time, never trusted from before.
+ * Offer code (#384, D112). The code the guest applied is kept for this tab (sessionStorage,
+ * per occasion), so closing the sheet or reloading keeps it and a retry after a reload sends the
+ * same booking; it is priced again each time the sheet opens, never trusted from before.
  */
-const kept = useState<string>('offer-code', () => '')
+const CODE_KEY = 'senchi:offer-code'
+const theme = String(props.request.theme ?? '')
+function readKept(): string {
+  try {
+    const k = JSON.parse(sessionStorage.getItem(CODE_KEY) ?? 'null') as { theme?: string, code?: string } | null
+    return k?.theme === theme ? normaliseCode(k.code) : ''
+  }
+  catch {
+    return ''
+  }
+}
+function keep(code: string) {
+  try {
+    if (code) sessionStorage.setItem(CODE_KEY, JSON.stringify({ theme, code }))
+    else sessionStorage.removeItem(CODE_KEY)
+  }
+  catch { /* storage blocked: the code lasts while the sheet is open */ }
+}
 const applied = computed(() => q.value.promo?.applied ? q.value.promo : null)
 const codeOpen = ref(false)
 const codeText = ref('')
 const codeBusy = ref(false)
 const codeNote = ref<string | null>(null)
+/** What the status line says: the code applied, or that it was taken off */
+const codeSaid = ref('')
 const codeInput = ref<HTMLInputElement | null>(null)
+const removeBtn = ref<HTMLButtonElement | null>(null)
+const openBtn = ref<HTMLButtonElement | null>(null)
 async function priceWith(code: string | null): Promise<SheetQuote | null> {
   try {
     return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : {}) } })
@@ -119,8 +141,9 @@ async function priceWith(code: string | null): Promise<SheetQuote | null> {
     return null
   }
 }
-async function applyCode(code = normaliseCode(codeText.value), quiet = false) {
+async function applyCode(code = normaliseCode(codeText.value)) {
   codeNote.value = null
+  codeSaid.value = ''
   if (!code) {
     codeNote.value = 'Codes are letters and numbers, like LAUNCH.'
     return
@@ -129,35 +152,48 @@ async function applyCode(code = normaliseCode(codeText.value), quiet = false) {
   const next = await priceWith(code)
   codeBusy.value = false
   if (!next) {
+    codeOpen.value = true
+    codeText.value = code
     codeNote.value = 'I couldn\'t check that code just now. Try again in a moment.'
     return
   }
   if (next.promo?.applied) {
     q.value = next
-    kept.value = code
+    keep(code)
     codeOpen.value = false
+    codeSaid.value = `${code} takes ${cedis(next.promo.discountPesewas)} off.`
+    nextTick(() => removeBtn.value?.focus())
     return
   }
-  // Not this one: the price stays as it was, and the reason shows under the box
-  kept.value = ''
-  if (!quiet) {
-    codeOpen.value = true
-    codeText.value = code
-    codeNote.value = next.promo?.message ?? 'That code doesn\'t change this day.'
-  }
+  // Not this one: the day is priced without it, and the reason shows under the box
+  keep('')
+  q.value = next
+  codeOpen.value = true
+  codeText.value = code
+  codeNote.value = next.promo?.message ?? 'That code doesn\'t change this day.'
 }
 async function removeCode() {
-  kept.value = ''
-  codeNote.value = null
+  codeBusy.value = true
   const next = await priceWith(null)
-  if (next) q.value = next
+  codeBusy.value = false
+  if (!next) {
+    codeNote.value = 'I couldn\'t take the code off just now. Try again in a moment.'
+    return
+  }
+  keep('')
+  q.value = next
+  codeNote.value = null
+  codeSaid.value = 'The code is off.'
+  nextTick(() => openBtn.value?.focus())
 }
 function openCode() {
   codeOpen.value = true
   nextTick(() => codeInput.value?.focus())
 }
+// A code kept from before is priced again as the sheet opens; Book waits for it (codeBusy)
 onMounted(() => {
-  if (kept.value && priced.value) applyCode(kept.value, true)
+  const k = readKept()
+  if (k && priced.value) applyCode(k)
 })
 
 const bookingLink = (a: BookingAnswer) => `/booking/${a.code}?token=${encodeURIComponent(a.token)}`
@@ -188,6 +224,8 @@ async function submit() {
   try {
     const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, ...(attribution ? { attribution } : {}), idempotencyKey: sheetKey.key } })
     answer.value = a
+    // Booked: the code went with this booking, so the next one starts without it
+    keep('')
     try {
       localStorage.setItem('senchi:last-booking', JSON.stringify({ code: a.code, token: a.token }))
     }
@@ -207,9 +245,9 @@ async function submit() {
     }
     // The code was used up or switched off in between (D100): price the day without it, say so, and let them book again
     if (code === 409 && err.data?.data?.promo) {
-      kept.value = ''
-      const next = await priceWith(null)
-      if (next) q.value = next
+      keep('')
+      // The planner's own quote never has a code, so it stands in if pricing again fails
+      q.value = (await priceWith(null)) ?? props.quote
       state.value = 'form'
       problem.value = err.data.statusMessage ?? 'That code can\'t be used now. The price is without it.'
       return
@@ -274,11 +312,16 @@ async function go(a: BookingAnswer) {
 
       <!-- Offer code (#384): its own small form, so Enter here never books -->
       <div v-if="priced && state !== 'changed'" class="mt-3">
-        <p v-if="applied" class="code-ok" role="status">
-          <span><b>{{ applied.code }}</b> takes {{ cedis(applied.discountPesewas) }} off. {{ applied.left === 1 ? 'The last one at this price.' : `${applied.left} left at this price.` }}</span>
-          <button type="button" class="link" @click="removeCode">Remove</button>
-        </p>
-        <button v-else-if="!codeOpen" type="button" class="link" @click="openCode">Have an offer code?</button>
+        <!-- Always in the page, so screen readers hear the code go on and off -->
+        <p class="sr-only" role="status">{{ codeSaid }}</p>
+        <template v-if="applied">
+          <p class="code-ok">
+            <span><b>{{ applied.code }}</b> takes {{ cedis(applied.discountPesewas) }} off. {{ applied.left === 1 ? 'The last one at this price.' : `${applied.left} left at this price.` }}</span>
+            <button ref="removeBtn" type="button" class="link" :disabled="codeBusy" @click="removeCode">Remove</button>
+          </p>
+          <p v-if="codeNote" class="mt-1.5 text-sm" role="alert">{{ codeNote }}</p>
+        </template>
+        <button v-else-if="!codeOpen" ref="openBtn" type="button" class="link" @click="openCode">Have an offer code?</button>
         <form v-else class="code" novalidate @submit.prevent="applyCode()">
           <label for="offer-code" class="text-sm font-bold">Offer code</label>
           <div class="mt-1.5 flex gap-2">
@@ -292,7 +335,7 @@ async function go(a: BookingAnswer) {
       <template v-if="state === 'changed' && answer">
         <div class="notice mt-5" role="alert">
           <p class="font-extrabold text-ds-warning">The price changed</p>
-          <p class="mt-1 text-sm">It's {{ cedis(answer.totalPesewas) }} now, not {{ cedis(q.totalPesewas) }}: <template v-if="answer.promo && !answer.promo.applied">{{ answer.promo.message ?? 'the code didn\'t apply' }}</template><template v-else>a rate changed since you looked.</template> Your places are held at the new price.</p>
+          <p class="mt-1 text-sm">It's {{ cedis(answer.totalPesewas) }} now, not {{ cedis(q.totalPesewas) }}: <template v-if="answer.promo && !answer.promo.applied">the code {{ answer.promo.code }} can't be used now.</template><template v-else>a rate changed since you looked.</template> Your places are held at the new price.</p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="btn is-quiet" @click="close">Back to my day</button>
             <button type="button" class="btn is-main" @click="go(answer)">Pay {{ cedis(answer.depositPesewas ?? answer.totalPesewas) }}</button>
@@ -319,7 +362,7 @@ async function go(a: BookingAnswer) {
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
         <p v-if="state === 'offline'" class="mt-3 text-sm" role="alert">No signal, so nothing was booked or paid. <b>Try again</b> sends the same booking, so you can't book twice.</p>
         <p v-if="staff" class="mt-3 rounded-ds-m bg-ds-surface-muted p-2.5 text-[0.8125rem]">Staff test: booking isn't open to guests yet. You can book because you're signed in as a sys-admin.</p>
-        <button type="submit" class="btn is-main mt-4 w-full" :disabled="state === 'sending' || state === 'paying'">
+        <button type="submit" class="btn is-main mt-4 w-full" :disabled="state === 'sending' || state === 'paying' || codeBusy">
           {{ state === 'sending' ? 'Holding your places…' : state === 'paying' ? 'Opening Paystack…' : state === 'offline' ? 'Try again' : button }}
         </button>
         <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. I hold your places for 15 minutes.</p>
