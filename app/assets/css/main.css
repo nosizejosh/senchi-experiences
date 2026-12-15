@@ -47,6 +47,8 @@ html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
    system has a dark theme. */
 :root:not(.dark) {
   --ui-primary: var(--ds-primary);
+  /* Warning text and its 10% tints (UAlert, UBadge subtle and soft) pass AA: Nuxt UI's own shade 500 is 1.7:1 (#238, D143) */
+  --ui-warning: var(--ds-warning);
 }
 html[data-mode='backoffice']:not(.dark),
 html[data-mode='partner']:not(.dark) {
