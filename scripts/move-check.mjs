@@ -120,7 +120,10 @@ try {
   r = await move(a, { date: inDays(44), reason: 'Guest asked' })
   check(r.status === 409 && /costs less than the guest has paid/.test(r.text), `a day cheaper than what's paid is refused (got ${r.status})`)
   const d3 = inDays(51)
-  await move(a, { date: d3, reason: 'warm the slot', keepPrice: true }).then(() => move(a, { date: d2, reason: 'back again', keepPrice: true }))
+  // Out to d3 and back makes d3's slot; then it is filled by someone else
+  r = await move(a, { date: d3, reason: 'warm the slot', keepPrice: true })
+  const back = await move(a, { date: d2, reason: 'back again', keepPrice: true })
+  check(r.status === 200 && back.status === 200 && await slotBooked(pid, d3) === 0, `out and back: d3's slot made and empty again (${r.status}, ${back.status})`)
   await db.query(`UPDATE slot SET booked = capacity WHERE product_id = $1 AND on_date = $2`, [pid, d3])
   r = await move(a, { date: d3, reason: 'Guest asked', keepPrice: true })
   v = await view(a)
@@ -128,6 +131,22 @@ try {
   r = await move(a, { date: inDays(58), reason: 'Kept at the old price', keepPrice: true })
   v = await view(a)
   check(r.status === 200 && v.totalPesewas === 50000 && v.status === 'paid', `keeping the price moves it at GH₵500, still paid (${r.status} ${v.totalPesewas} ${v.status})`)
+
+  console.log('== a stay moved by fewer days than it lasts keeps its own nights')
+  const stayId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'stay_night', 'Move check room', 'night', 60000, 2, 'instant', 'published', true, true, current_date) RETURNING id`, [host, `${SLUG}-stay`])).rows[0].id
+  productIds.push(stayId)
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{}', 1, current_date)`, [host, stayId])
+  const s1 = inDays(60)
+  r = await book({ theme: 'anniversary-or-birthday', date: s1, guests: 2, nights: 3, stops: [`${SLUG}-stay`] })
+  const st = r.json
+  await payNow(st)
+  check((await view(st)).status === 'confirmed', `a 3-night stay in the only room, booked (${r.status} ${st?.status})`)
+  r = await move(st, { date: inDays(61), reason: 'Arriving a day later', keepPrice: true })
+  const nights = (await db.query(`SELECT s.on_date::text AS d, s.booked FROM slot s WHERE s.product_id = $1 AND s.booked > 0 ORDER BY s.on_date`, [stayId])).rows.map(x => `${x.d}:${x.booked}`).join()
+  check(r.status === 200 && nights === [61, 62, 63].map(n => `${inDays(n)}:1`).join(), `moved a day: two of its nights are its own, so it fits (${r.status}; ${nights})`)
 
   console.log('== partner stops need the partners to agree')
   r = await book({ theme: 'anniversary-or-birthday', date: d1, guests: 2, stops: [PARTNER_SLUG] })
