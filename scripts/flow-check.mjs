@@ -199,7 +199,7 @@ async function structuredData() {
   const graphOf = async (path) => {
     const html = await (await fetch(`${base}${path}`)).text()
     const blocks = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1])
-    let parsed = []
+    let parsed
     try {
       parsed = blocks.map(b => JSON.parse(b))
     }
@@ -219,7 +219,8 @@ async function structuredData() {
 
   const home = await graphOf('/')
   const agency = home.nodes.find(n => n['@type'] === 'TravelAgency')
-  expect(home.ok && /^https?:\/\/.+\/icons\/icon-512\.png$/.test(agency?.logo ?? '') && /^\+\d{9,15}$/.test(agency?.contactPoint?.telephone ?? ''), `home: the agency has its logo and a WhatsApp contact point (${agency?.contactPoint?.telephone ?? 'none'})`)
+  // No phone in structured data until the business line exists (#189): the default is Josh's own number
+  expect(home.ok && /^https?:\/\/.+\/icons\/icon-512\.png$/.test(agency?.logo ?? '') && agency?.address?.addressLocality === 'Accra' && !/telephone/.test(JSON.stringify(home.nodes)), 'home: the agency has its logo and Accra address, and no phone number')
 
   const lake = await graphOf('/lake-day-out')
   const trip = lake.nodes.find(n => n['@type'] === 'TouristTrip')
@@ -227,12 +228,53 @@ async function structuredData() {
   expect(lake.ok && trip?.itinerary?.itemListElement?.length > 0 && types(lake.nodes).includes('BreadcrumbList'), `/lake-day-out: a trip with its ${trip?.itinerary?.itemListElement?.length ?? 0} stops as its itinerary, and breadcrumbs`)
   expect(lakeFaq.count > 0 && lakeFaq.missing.length === 0, `/lake-day-out: all ${lakeFaq.count} FAQ questions and answers are on the page${lakeFaq.missing.length ? ` (missing: ${lakeFaq.missing.join(' | ')})` : ''}`)
 
-  const stays = await (await fetch(`${base}/api/experiences`)).json()
-  const stay = (Array.isArray(stays) ? stays : []).find(x => x.kind === 'stay_night')
-  if (!stay) {
-    console.log('skip a stay\'s structured data: no published stay')
-    return
+  const listed = await (await fetch(`${base}/api/experiences`)).json()
+  const all = Array.isArray(listed) ? listed : []
+  // An experience: a trip priced a person, under its partner. The seed publishes only stays,
+  // so with the database at hand one is published for the check, beside a test lodge's cabin
+  let outing = all.find(x => x.kind === 'experience')
+  let fixture = null
+  if (!outing && process.env.NUXT_DATABASE_URL) {
+    const { default: pg } = await import('pg')
+    fixture = new pg.Client({ connectionString: process.env.NUXT_DATABASE_URL })
+    await fixture.connect()
+    const { rows: [cabin] } = await fixture.query(`SELECT organization_id, supplier_organization_id, partnership_id FROM product WHERE slug = 'test-weekend-cabin'`)
+    if (cabin) {
+      const id = crypto.randomUUID()
+      await fixture.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis, booking_mode,
+           net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded, meeting_point,
+           duration_minutes, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $3, $4, 'flow-check-canoe', 'experience', 'Flow check canoe', 'A canoe on the Volta.', 'per_person', 'instant',
+           10000, 20, 12000, false, 1, 6, '["Life jackets"]', '[]', 'Cabin jetty', 90, true, true, current_date, 'published')`,
+        [id, cabin.organization_id, cabin.supplier_organization_id, cabin.partnership_id])
+      await fixture.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+         VALUES ($1, $2, $3, '{6}', '{10:00}', 6, current_date)`, [crypto.randomUUID(), cabin.organization_id, id])
+      outing = { slug: 'flow-check-canoe', kind: 'experience' }
+    }
   }
+  expect(!!outing, `a published experience to check (${outing?.slug ?? 'none'})`)
+  try {
+    if (outing) {
+    const g = await graphOf(`/experiences/${outing.slug}`)
+    const node = g.nodes.find(n => types([n]).includes('TouristTrip'))
+    const faq = faqOnPage(g)
+    const crumbs = g.nodes.find(n => n['@type'] === 'BreadcrumbList')?.itemListElement ?? []
+    expect(g.ok && types([node ?? {}]).includes('Product') && !!node?.offers?.priceSpecification?.unitText && crumbs.length === 3 && /\/partners\//.test(crumbs[1]?.item ?? ''), `/experiences/${outing.slug}: a trip with its price's unit (${node?.offers?.priceSpecification?.unitText ?? 'none'}), under its partner`)
+    expect(faq.count >= 5 && faq.missing.length === 0, `/experiences/${outing.slug}: all ${faq.count} questions and answers are on the page${faq.missing.length ? ` (missing: ${faq.missing.join(' | ')})` : ''}`)
+    }
+  }
+  finally {
+    if (fixture) {
+      await fixture.query(`DELETE FROM schedule_rule WHERE product_id IN (SELECT id FROM product WHERE slug = 'flow-check-canoe')`)
+      await fixture.query(`DELETE FROM product WHERE slug = 'flow-check-canoe'`)
+      await fixture.end()
+    }
+  }
+  // A stay; the seed publishes one, so none is a failure, not a skip
+  const stay = all.find(x => x.kind === 'stay_night')
+  expect(!!stay, `a published stay to check (${stay?.slug ?? 'none: the catalogue seed publishes one'})`)
+  if (!stay) return
   const room = await graphOf(`/experiences/${stay.slug}`)
   const product = room.nodes.find(n => types([n]).includes('Product'))
   const roomFaq = faqOnPage(room)
