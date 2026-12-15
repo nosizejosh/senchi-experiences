@@ -66,11 +66,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | --- | --- | --- | --- | --- | --- |
 | H1 | Add products, set prices, photos and schedules, and publish | `/admin/[tenant_slug]/catalogue`<br>`/admin/[tenant_slug]/catalogue/products/[id]` | [09 Products](manual/09-catalogue.md#products) | smoke: catalogue admin<br>smoke: product photos by link<br>smoke: one schedule rule per weekday<br>smoke: slots<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/pricing.test.ts | Planner L |
 | H2 | Enter a product's own cancellation terms | `/admin/[tenant_slug]/catalogue/products/[id]` | [09 Products](manual/09-catalogue.md#products) | smoke: the quote carries the terms<br>tests/unit/catalogue/cancellation.test.ts | Guest booking G |
-| H3 | Add partners and keep their records | `/admin/[tenant_slug]/catalogue/partners/[id]` | [09 Partners](manual/09-catalogue.md#partners) | scripts/api-cross-tenant.mjs<br>loads | — |
+| H3 | Add partners and keep their records | `/admin/[tenant_slug]/catalogue/partners/[id]` | [09 Partners](manual/09-catalogue.md#partners) | scripts/api-cross-tenant.mjs<br>smoke: a partner's record saved from its page | — |
 | H4 | See 30 days of saves on their products | `/admin/[tenant_slug]/catalogue` | — | smoke: a heart counts on the product | Planner Y |
 | H5 | Invite members, change their roles, remove them | `/admin/[tenant_slug]/settings/members` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | scripts/api-cross-tenant.mjs<br>tests/unit/organization.test.ts | — |
 | H6 | Change the organisation's name, logo and details | `/admin/[tenant_slug]/settings/organization`<br>`/admin/[tenant_slug]/settings/organizations` | [02 Organisation settings](manual/02-organisations.md#organisation-settings) | scripts/api-cross-tenant.mjs | — |
-| H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
+| H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | tests/unit/org/roles-matrix.test.ts | — |
 | H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red, and emailed once when it turns red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts<br>tests/unit/booking/late-alerts.test.ts<br>scripts/late-alert-check.mjs | Back office A |
 | H9 | Find a booking by code, name, phone or email; filter by status and upcoming or past | `/admin/[tenant_slug]/bookings` | [17 Finding a booking](manual/17-bookings.md#finding-a-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs | Back office B |
 | H10 | Open a booking: stops, the guest's contact, money, history; WhatsApp the guest or copy their link | `/admin/[tenant_slug]/bookings/[code]` | [17 One booking](manual/17-bookings.md#one-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office C |
@@ -138,8 +138,6 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | A10 | Signing out ends the session | #339 |
 | A11 | Who is sent to /403, and when | #339 |
 | A14 | Linking Google (the smoke test runs without Google) | #367 |
-| H3 | Saving a partner's record from the page | #339 |
-| H7 | The roles page matches what the server allows | #339 |
 | S1 | Sorting and paging the audit log; the settings copy of it | #339 |
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |

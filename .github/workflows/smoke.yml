@@ -544,6 +544,23 @@ jobs:
           check -b /tmp/cjp "$H/lake-day-out?preview=draft"; [ "$code" = 404 ]   # the draft page is for sys-admins only
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
+          echo "== a partner's record saved from its page: the page's own body, read back, bad values refused, no contact details in the audit log (#338, feature map H3)"
+          PAR=$(curl -s -b /tmp/cj $H/api/host/senchi/partners | jq -r '.partners[0].partnershipId'); [ -n "$PAR" ]
+          P=$H/api/host/senchi/partners/$PAR
+          curl -s -b /tmp/cj $P > /tmp/partner0.json
+          # The body the page sends (partners/[id].vue save()), built from what the page loaded
+          body() { jq -c --argjson w "$1" --argjson g "$2" '{name: .partner.name, agreement: {rateBasis: .agreement.rateBasis, commissionPercent: (if .agreement.rateBasis == "commission" then .agreement.commissionPercent else null end), ratesFixedUntil: .agreement.ratesFixedUntil, confirmationWindowHours: $w, cancellationScale: .agreement.cancellationScale, guestDataDays: $g, ratesAreEstimates: .agreement.ratesAreEstimates, status: .agreement.status, signedOn: .agreement.signedOn}, profile: {partnerType: (.profile.partnerType // "other"), whatsappContact: (.profile.whatsappContact // null), licenceExpiresOn: (.profile.licenceExpiresOn // null), insuranceExpiresOn: (.profile.insuranceExpiresOn // null), payoutMethod: (.profile.payoutMethod // null), payoutRecipientRef: (.profile.payoutRecipientRef // null), status: (.profile.status // "onboarding")}}' /tmp/partner0.json; }
+          W0=$(jq .agreement.confirmationWindowHours /tmp/partner0.json); G0=$(jq .agreement.guestDataDays /tmp/partner0.json)
+          W1=$([ "$W0" = 47 ] && echo 46 || echo 47); G1=$([ "$G0" = 41 ] && echo 40 || echo 41)
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W1 $G1)" $P; [ "$code" = 200 ]
+          check -b /tmp/cj $P; [ "$code" = 200 ]; [ "$(jq .agreement.confirmationWindowHours /tmp/body)" = "$W1" ]; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"payoutRecipientRef":"not a recipient code"}}' $P; [ "$code" = 400 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
+          check -b /tmp/cj $P; [ "$(jq .agreement.confirmationWindowHours /tmp/body)" = "$W1" ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W0 $G0)" $P; [ "$code" = 200 ]
+
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
           sleep 11  # session checks are rate-limited (D21)
           check $H/api/manual; [ "$code" = 401 ]
