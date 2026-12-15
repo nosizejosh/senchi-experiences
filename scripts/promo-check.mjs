@@ -18,7 +18,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, inDays, person } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -41,6 +41,7 @@ const STOP = `test-promo-boat-${suffix}`
 const CODE = `TEST${suffix.toUpperCase().replace(/[^A-Z0-9]/g, '')}`
 const codes = new Set()
 let productId = null
+const eventKeys = []
 let ip = 0
 const date = inDays(30)
 
@@ -84,10 +85,14 @@ try {
   check(r.status === 201 && b1.totalPesewas === 65000 && b1.discountPesewas === 15000 && b1.promoCode === CODE && b1.priceChanged === false, `booked at 650.00 with ${b1?.promoCode} (got ${r.status} ${b1?.totalPesewas})`)
   check(b1?.promo?.applied === true && b1.source === 'instagram' && b1.medium === 'paid-social' && b1.campaign === 'launch-2026-12', `tags kept clean: ${b1?.source}/${b1?.medium}/${b1?.campaign}`)
   const c = await admin('POST', `/api/bookings/${b1.code}/pay`, { token: b1.token }, `10.70.3.${++ip}`)
-  check(c.status === 200 && c.json?.amountPesewas === b1.depositPesewas && b1.depositPesewas <= 65000, `checkout for the discounted deposit ${b1.depositPesewas} (got ${c.json?.amountPesewas})`)
+  check(c.status === 200 && c.json?.amountPesewas === 65000 && b1.depositPesewas === 65000, `checkout for the discounted total, 650.00 (got ${c.json?.amountPesewas})`)
+  const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.submitted' AND target_id = $1`, [b1.code])).rows[0]?.details ?? ''
+  check(audit.includes(`"promoCode":"${CODE}"`) && audit.includes('"discountPesewas":15000') && audit.includes('"source":"instagram"') && !/024|0000007|Promo check guest/.test(audit), `the audit row names the code, discount and tags, no contact (${audit.slice(0, 160)})`)
   r = await book({ code: CODE, attribution: { source: 'ama@example.com', campaign: '024 000 0000' } })
   const b2 = r.json
   check(r.status === 201 && b2.discountPesewas === 15000 && b2.source === null && b2.campaign === null, `personal data in tags is dropped, the booking goes ahead (${b2?.source}, ${b2?.campaign})`)
+  // Its checkout opens while it is held; it is paid only later, after its hold ran out (below)
+  const pay2 = await admin('POST', `/api/bookings/${b2.code}/pay`, { token: b2.token }, `10.70.3.${++ip}`)
   const stored = (await db.query(`SELECT source, campaign FROM booking WHERE code = $1`, [b2.code])).rows[0]
   check(stored.source === null && stored.campaign === null, 'nothing personal stored')
 
@@ -106,14 +111,33 @@ try {
   const n = (await db.query(`SELECT count(*)::int AS n FROM booking WHERE promo_code = $1`, [CODE])).rows[0].n
   check(n === 3, `three bookings carry the code (${n})`)
 
-  console.log('== an expired hold gives its use back; a retry is the same booking')
-  await db.query(`UPDATE booking SET status = 'expired', hold_expires_at = now() WHERE code = $1`, [b2.code])
+  console.log('== a hold that ran out gives its use back, before the sweep reaches it; a retry is the same booking')
+  await db.query(`UPDATE booking SET hold_expires_at = now() - interval '1 minute' WHERE code = $1`, [b2.code])
   r = await quote({ code: CODE })
-  check(r.json?.promo?.applied === true && r.json?.promo?.left === 1, `one use back (${JSON.stringify(r.json?.promo)})`)
+  check(r.json?.promo?.applied === true && r.json?.promo?.left === 1, `one use back while it still reads awaiting_payment (${JSON.stringify(r.json?.promo)})`)
+  await db.query(`UPDATE booking SET status = 'expired' WHERE code = $1`, [b2.code])
   const key = randomUUID()
   const first = await book({ code: CODE }, key)
   const again = await book({ code: CODE }, key)
   check(first.status === 201 && again.status === 200 && again.json?.code === first.json?.code && again.json?.discountPesewas === 15000, `the retry is the same booking with its discount (${first.status}, ${again.status})`)
+  // `first` took the use b2 gave back: the code is full again (3 of 3)
+
+  console.log('== a late payment on an expired booking whose use went to someone else is refunded, not revived')
+  if (pay2.status === 200) {
+    const id = paystack.state.nextId++
+    paystack.state.charges.set(pay2.json.reference, { amount: pay2.json.amountPesewas, status: 'success', id })
+    await notify(H, sk, 'charge.success', { id, reference: pay2.json.reference, amount: pay2.json.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${id}`)
+    await handled(db, `charge.success:${id}`, 80)
+  }
+  const late = (await db.query(`SELECT b.status, (SELECT count(*)::int FROM payment_refund r WHERE r.booking_id = b.id) AS refunds FROM booking b WHERE code = $1`, [b2.code])).rows[0]
+  const uses = (await db.query(`SELECT count(*)::int AS n FROM booking WHERE promo_code = $1 AND status NOT IN ('expired', 'cancelled', 'refunded')`, [CODE])).rows[0].n
+  check(pay2.status === 200 && late.status === 'expired' && late.refunds === 1 && uses === 3, `stays expired and is refunded; still 3 live uses of 3 (${pay2.status}, ${late.status}, ${late.refunds} refund, ${uses} uses)`)
+
+  console.log('== a code never takes the whole total: a guest always pays at least a cedi')
+  await db.query(`UPDATE promo_code SET max_uses = 50, amounts = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 500000 })])
+  r = await quote({ code: CODE })
+  check(r.json?.discountPesewas === 79900 && r.json?.totalPesewas === 100 && r.json?.depositPesewas === 100, `5000.00 off 800.00 leaves 1.00 to pay (${r.json?.discountPesewas}, ${r.json?.totalPesewas})`)
 }
 catch (err) {
   console.error(err)
@@ -122,10 +146,13 @@ catch (err) {
 finally {
   const ids = [...codes]
   if (ids.length) {
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   await db.query(`DELETE FROM promo_code WHERE code = $1`, [CODE])
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])
