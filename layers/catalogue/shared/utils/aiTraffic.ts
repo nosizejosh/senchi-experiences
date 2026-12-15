@@ -155,3 +155,23 @@ export function aiBookings(rows: ReportBooking[]): AiBookingRow[] {
   }
   return [...out.values()].sort((a, b) => a.way.localeCompare(b.way) || a.who.localeCompare(b.who) || a.month.localeCompare(b.month))
 }
+
+export interface AiWay { bookings: number, booked: number, bookedPesewas: number, by: Array<{ who: string, bookings: number, booked: number, bookedPesewas: number }> }
+
+/**
+ * Home's card (#409, D130): the bookings assistants made and sent in a
+ * stretch of days, added up over the whole stretch rather than by month,
+ * each way with its assistants, most bookings first.
+ */
+export function aiTotals(rows: ReportBooking[]): { made: AiWay, sent: AiWay } {
+  const out = { made: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] } as AiWay, sent: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] } as AiWay }
+  for (const r of aiBookings(rows.map(b => ({ ...b, month: '' })))) {
+    const w = out[r.way]
+    w.bookings += r.bookings
+    w.booked += r.booked
+    w.bookedPesewas += r.bookedPesewas
+    w.by.push({ who: r.who, bookings: r.bookings, booked: r.booked, bookedPesewas: r.bookedPesewas })
+  }
+  for (const w of [out.made, out.sent]) w.by.sort((a, b) => b.bookings - a.bookings || b.bookedPesewas - a.bookedPesewas || a.who.localeCompare(b.who))
+  return out
+}

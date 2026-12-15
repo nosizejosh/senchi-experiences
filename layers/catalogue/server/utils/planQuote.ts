@@ -1,11 +1,12 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
-import type { RefundTier } from '~~/server/database/schema'
+import { partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import type { CancellationTier, RefundTier } from '~~/server/database/schema'
+import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
-import { normaliseCode, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
+import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
 
 /** Why a good code doesn't come off a day the host prices (#408) */
@@ -54,6 +55,10 @@ export interface PlannedProduct {
   dailyInstantAllotment: number
   /** The product's own cancellation terms as guest terms (D62, D75); null for the booking's */
   ownTerms: RefundTier[] | null
+  /** What the partner is paid per unit, copied onto the line at submit (#46, D124); null for the host's own products */
+  unitNetPesewas: number | null
+  /** What the partner keeps when a guest cancels (the product's Schedule A row, else the agreement's scale), copied at submit */
+  partnerTerms: CancellationTier[] | null
 }
 
 export interface PolicySnapshot {
@@ -128,8 +133,14 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         minNights: product.minNights,
         bookingMode: product.bookingMode,
         dailyInstantAllotment: product.dailyInstantAllotment,
-        partnerCancellation: product.partnerCancellation
-      }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
+        partnerCancellation: product.partnerCancellation,
+        netRatePesewas: product.netRatePesewas,
+        commissionPercent: product.commissionPercent,
+        rateBasis: partnership.rateBasis,
+        agreementCommission: partnership.commissionPercent,
+        agreementScale: partnership.cancellationScale
+      }).from(product).leftJoin(partnership, eq(partnership.id, product.partnershipId))
+        .where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
   // The public pages show the oldest published product with a slug; quote the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
@@ -177,7 +188,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
 
   // An offer code (#275, D100): checked against its row and how many bookings already carry it
   const code = input.code ? normaliseCode(input.code) : ''
-  const promo: PromoOutcome | null = input.code
+  let promo: PromoOutcome | null = input.code
     ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
     : null
   const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
@@ -185,6 +196,9 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
   const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
+  // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
+  // a day the host prices keeps its own message, since spending more wouldn't help
+  if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
   // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
   if (promo?.ok && quote.totalPesewas != null && !hostPrices) {
     const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
@@ -205,7 +219,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
       hasSchedule: rules.some(r => r.productId === p.id),
       dailyInstantAllotment: p.dailyInstantAllotment,
-      ownTerms: ownTerms(p.partnerCancellation)
+      ownTerms: ownTerms(p.partnerCancellation),
+      ...partnerSide(p)
     })
   }
 
@@ -217,7 +232,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     products,
     today,
     // Applied only when the code is good and the day is fully priced
-    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason) }
+    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }
   }
 }
 
@@ -248,4 +263,13 @@ export async function checkPromo(code: string, themeSlug: string, today: string)
   // Uses are only counted for a code that could still apply
   const uses = row ? await promoUses(db, code) : 0
   return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
+}
+
+/** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */
+function partnerSide(p: { organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }) {
+  if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, partnerTerms: null }
+  return {
+    unitNetPesewas: partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas: p.netRatePesewas, guestPricePesewas: p.guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission }),
+    partnerTerms: p.partnerCancellation?.length ? p.partnerCancellation : (p.agreementScale ?? null)
+  }
 }

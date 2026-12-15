@@ -44,7 +44,8 @@ Decision D27. Every pull request keeps these true; the smoke test checks most of
 ## Known gaps (GitHub Issues)
 
 - **Moderate advisories:** `npm audit --omit=dev` shows 9 moderate ones in transitive dependencies; CI gates only at high (D109). Dependabot's weekly pull request picks them up as fixes are released.
-- **Starter demo endpoints** (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`): static fake data behind the "Sample data" pages, signed-in only (D108). Each goes when its page shows real data (#45, #43, #383).
+- **Starter demo endpoints** (`/api/mails`, `/api/members`, `/api/notifications`): static fake data behind the "Sample data" pages, signed-in only (D108). Each goes when its page shows real data (#43). `/api/customers` went with the guests list (#383, D128).
+- `GET /api/host/:slug/guests`: the host's members or a sys-admin (`requireHostAccess`); contact details for the host's own guests, never logged; another host's address is 403, a non-host 404 (`api-cross-tenant.mjs`).
 - **Files page:** sys-admins only (D60, #73): the server and in-app navigation refuse it to everyone else. A tenant-scoped files API is #267.
 - **RLS:** the server mostly uses the owner connection, which bypasses RLS. RLS is defence in depth. Every table with `organization_id` must have RLS on (unit test `tests/unit/schema/rls-coverage.test.ts`), and `scripts/rls-cross-tenant.mjs` reads each tenant table as members of two hosts and a partner in the smoke test (`code/20-catalogue-schema.md`). Add each new tenant table to it.
 

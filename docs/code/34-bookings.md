@@ -210,7 +210,8 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 ## Offer codes and where guests came from (#275, D100)
 
 - **Codes:** `promo_code` (platform table, RLS on with no policy; migration 0032), loaded from `seeds/promo-codes.json` by `scripts/seed-catalogue.mjs`. `promoOutcome()` and `normaliseCode()` in `layers/catalogue/shared/utils/promo.ts` (pure); `checkPromo()` and `promoUses()` in `planQuote.ts`.
-- **Pricing:** `planRequest.code` → `planDay()` → `quoteDay(…, { discountPesewas })`: `Quote.discountPesewas` comes off `totalPesewas`; deposit and balance are split from the discounted total. `planDay()` keeps at least 100 pesewas to pay. `POST /api/plan/quote` answers `promo`: `{ code, label, applied, discountPesewas, left }`, or `{ code, applied: false, reason, message }` (reasons: unknown, not_this_occasion, not_yet, ended, used_up).
+- **Pricing:** `planRequest.code` → `planDay()` → `quoteDay(…, { discountPesewas })`: `Quote.discountPesewas` comes off `totalPesewas`; deposit and balance are split from the discounted total. `planDay()` keeps at least 100 pesewas to pay. `POST /api/plan/quote` answers `promo`: `{ code, label, applied, discountPesewas, left }`, or `{ code, applied: false, reason, message }` (reasons: unknown, not_this_occasion, not_yet, ended, used_up, below_minimum).
+- **Minimum spend (#445, D126):** `promo_code.min_spend` (jsonb, pesewas by theme slug, `{}` for none; migration 0039) from the seed's `minSpend`. `promoOutcome()` gives `minSpendPesewas` for the occasion; `planDay()` calls `promoAtTotal(promo, quote.totalPesewas)` on the total before the code, and below it the outcome is `below_minimum` with the amount, which `promoMessage(reason, minSpendPesewas)` words. Submit prices through `planDay()`, so it follows.
 - **Submit:** `submitBooking()` drops the code for a quote-path day, locks the code's row inside the booking transaction, recounts its uses and stores `promo_code` and `discount_pesewas`; answers `promo` (applied, or the message why not). 409 `{ promo: 'used_up' }` when another booking took the last use in between. `booking.submitted` in the audit log names the code, discount and tags.
 - **Attribution:** `layers/booking/shared/utils/attribution.ts`: `readAttribution(query)` for the guest screens (utm tags, or `?ref=<partner>`), `cleanAttribution()` on the server. The submit body's `attribution: { source, medium, campaign }`; stored as `booking.source`, `medium`, `campaign` (a check keeps them to `[a-z0-9._-]{0,60}`).
 - **Booking view:** `promoCode`, `discountPesewas`, `source`, `medium`, `campaign`; the lines add up to `totalPesewas + discountPesewas`.
@@ -218,7 +219,7 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Late payments:** `settleCharge()` checks an expired booking's code under a lock on its row (`promoStillFree()`) before taking its places back; with no use left it is a `late_payment` refund.
 - **Uses:** `promoUses()` counts `awaiting_payment` only while `hold_expires_at > now()`.
 - **Guest half:** #384 (the code box, reading the link tags, the discount line on the booking page).
-- **Tests:** `tests/unit/catalogue/promo.test.ts`, `tests/unit/booking/attribution.test.ts`, `tests/unit/booking/cancel.test.ts`; smoke step "Offer codes and where guests came from (#275)": `scripts/promo-check.mjs`.
+- **Tests:** `tests/unit/catalogue/promo.test.ts`, `tests/unit/booking/attribution.test.ts`, `tests/unit/booking/cancel.test.ts`; smoke step "Offer codes and where guests came from (#275)": `scripts/promo-check.mjs` (including the minimum spend, #445).
 
 ## Receipts (#41, D101)
 
@@ -259,3 +260,11 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
     - `scripts/cancel-check.mjs`: the full-refund reason;
     - `scripts/quote-check.mjs`: a requote with a reason;
     - the host-B checks in `scripts/api-cross-tenant.mjs`.
+
+## Late alerts (#397, D129)
+
+- `layers/booking/shared/utils/lateAlerts.ts`: `lateAlerts(today)` turns Today's red items (quote requests, quotes out, balances; partners are left to the partner sweep's own `partner_timeout` email) into alerts keyed `kind:code[:due]`, from each item's code, title and due only (never `detail`, which names the guest); `sortUntold()` splits a host's untold alerts into those still red and the stale ones; `lateAlertMessage()` writes the one email per host.
+- `layers/booking/server/utils/lateAlerts.ts`: `runLateAlerts()` inserts each host's alerts into `late_alert` (unique per host and key; RLS: members read), then `tellHost()` marks stale untold ones `none` and sends the rest (up to 500) in one email to `attentionRecipients()` through `resendInstance` (the outbox, D88), with an idempotency key from the sorted ids. Marked `email`, or `none` without an address or email key. A refused send keeps them and waits 15 minutes (in memory). Each host is tried on its own; failures log only the host's slug.
+- `layers/booking/server/plugins/lateAlerts.ts`: queue `today.late` (singleton policy), every minute.
+- Checks: `tests/unit/booking/late-alerts.test.ts`; `scripts/late-alert-check.mjs` in the smoke test (raised once, told, `none` with the reason when email isn't set up, not again after the next run, nothing about the guest); `scripts/rls-cross-tenant.mjs` (`late_alert`).
+
