@@ -205,10 +205,13 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 ## Offer codes and where guests came from (#275, D100)
 
 - **Codes:** `promo_code` (platform table, RLS on with no policy; migration 0032), loaded from `seeds/promo-codes.json` by `scripts/seed-catalogue.mjs`. `promoOutcome()` and `normaliseCode()` in `layers/catalogue/shared/utils/promo.ts` (pure); `checkPromo()` and `promoUses()` in `planQuote.ts`.
-- **Pricing:** `planRequest.code` → `planDay()` → `quoteDay(…, { discountPesewas })`: `Quote.discountPesewas` comes off `totalPesewas`; deposit and balance are split from the discounted total. `POST /api/plan/quote` answers `promo`: `{ code, label, applied, discountPesewas, left }`, or `{ code, applied: false, reason, message }` (reasons: unknown, not_this_occasion, not_yet, ended, used_up).
+- **Pricing:** `planRequest.code` → `planDay()` → `quoteDay(…, { discountPesewas })`: `Quote.discountPesewas` comes off `totalPesewas`; deposit and balance are split from the discounted total. `planDay()` keeps at least 100 pesewas to pay. `POST /api/plan/quote` answers `promo`: `{ code, label, applied, discountPesewas, left }`, or `{ code, applied: false, reason, message }` (reasons: unknown, not_this_occasion, not_yet, ended, used_up).
 - **Submit:** `submitBooking()` drops the code for a quote-path day, locks the code's row inside the booking transaction, recounts its uses and stores `promo_code` and `discount_pesewas`; answers `promo` (applied, or the message why not). 409 `{ promo: 'used_up' }` when another booking took the last use in between. `booking.submitted` in the audit log names the code, discount and tags.
 - **Attribution:** `layers/booking/shared/utils/attribution.ts`: `readAttribution(query)` for the guest screens (utm tags, or `?ref=<partner>`), `cleanAttribution()` on the server. The submit body's `attribution: { source, medium, campaign }`; stored as `booking.source`, `medium`, `campaign` (a check keeps them to `[a-z0-9._-]{0,60}`).
 - **Booking view:** `promoCode`, `discountPesewas`, `source`, `medium`, `campaign`; the lines add up to `totalPesewas + discountPesewas`.
-- **Cancelling:** `planCancel({ totalPesewas, discountPesewas })` scales each stop by total ÷ (total + discount) before the terms.
+- **Cancelling:** `planCancel({ totalPesewas, discountPesewas })` scales each stop by total ÷ (total + discount) before the terms, for the guest's refund only. What a partner is owed for a late cancellation (#44 payouts) uses the unscaled lines.
+- **Late payments:** `settleCharge()` checks an expired booking's code under a lock on its row (`promoStillFree()`) before taking its places back; with no use left it is a `late_payment` refund.
+- **Uses:** `promoUses()` counts `awaiting_payment` only while `hold_expires_at > now()`.
+- **Guest half:** #384 (the code box, reading the link tags, the discount line on the booking page).
 - **Tests:** `tests/unit/catalogue/promo.test.ts`, `tests/unit/booking/attribution.test.ts`, `tests/unit/booking/cancel.test.ts`; smoke step "Offer codes and where guests came from (#275)": `scripts/promo-check.mjs`.
 
