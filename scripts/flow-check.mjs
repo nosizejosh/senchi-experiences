@@ -3,7 +3,11 @@
  * Guest flow checks in a real browser (#257): small things a guest does
  * that a page fetch can't see. Used by the smoke test; runs locally against
  * any base URL. Add a check here when a flow bug gets past the smoke test.
- * Also: motion moods, the postcard-to-page transition and Data and motion (#113).
+ * Also: motion moods, the postcard-to-page transition and Data and motion (#113),
+ * and an assistant's booking: the terms tick on its payment link (#358, D85).
+ * That last part books, so it needs NUXT_DATABASE_URL, a test
+ * NUXT_PAYSTACK_SECRET_KEY (a stand-in Paystack answers on :4010) and the
+ * super-admin's sign-in, and removes what it made; without them it's skipped.
  *
  *   node scripts/flow-check.mjs [base-url]   (default http://localhost:3000)
  *
@@ -11,6 +15,7 @@
  * The browser's calendar can't be seen by a script, so each date field's
  * showPicker() is counted instead, and whether the field had been drawn yet.
  */
+import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
@@ -182,6 +187,126 @@ try {
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
+/*
+ * An assistant's booking (#358, D85): its payment link shows the terms tick above Pay;
+ * Pay without the tick asks for it and sends nothing; ticked, Paystack opens and the
+ * terms are agreed; and a guest's page that the server says needs the terms shows the
+ * tick instead of an error.
+ */
+async function agentTerms() {
+  const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !sk?.startsWith('sk_test_') || !emails || !pw || process.env.NODE_ENV === 'production') {
+    console.log('skip an assistant\'s booking: needs the database, a test Paystack key and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const { fakePaystack, inDays } = await import('./lib/money-test.mjs')
+  const paystack = await fakePaystack(sk)
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const STOP = `test-terms-stop-${randomUUID().slice(0, 6)}`
+  const codes = []
+  let productId = null
+  const c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+  try {
+    const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+    productId = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, partner_cancellation, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Terms check boat', 'per_person', 30000, 'instant', $3, 'published', true, true, current_date) RETURNING id`,
+    [host, STOP, JSON.stringify([{ minDaysBefore: 3, partnerKeepsPercent: 50 }, { minDaysBefore: 0, partnerKeepsPercent: 100 }])])).rows[0].id
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+      VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 10, current_date)`, [host, productId])
+    // Booking opens to the public in February: until then the assistant books as the signed-in sys-admin
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+    const cookie = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).join('; ')
+    const trip = { theme: 'lake-day-out', date: inDays(33), guests: 2, stops: [STOP], contact: { name: 'Terms check guest', phone: '024 000 0001' } }
+    const made = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': 'https://agent.example', 'idempotency-key': randomUUID(), cookie }, body: JSON.stringify({ ...trip, agent: { name: 'Claude' } }) })
+    const b = await made.json()
+    if (b?.code) codes.push(b.code)
+    expect(made.status === 201 && b.termsAccepted === false && !!b.paymentUrl, `an assistant books and gets a payment link, terms not agreed (got ${made.status})`)
+
+    // What the pay route answers before the terms are agreed: the body the page must turn into the tick
+    const token = new URL(b.paymentUrl).searchParams.get('token')
+    const early = await fetch(`${base}/api/bookings/${b.code}/pay`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ token }) })
+    const earlyBody = await early.json()
+    expect(early.status === 409 && earlyBody?.data?.needsTerms === true, `the pay route without the tick answers 409 with needsTerms (got ${early.status} ${JSON.stringify(earlyBody?.data)})`)
+
+    // The person opens the link the assistant gave them
+    await c.route(/checkout\.paystack\.test/, r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Paystack</title><h1>Paystack</h1>' }))
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    const pageErrors = []
+    c.on('page', pg => pg.on('pageerror', e => pageErrors.push(String(e.message ?? e))))
+    const p = await c.newPage()
+    const pays = []
+    p.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/pay')) pays.push(r.postDataJSON()) })
+    await p.goto(b.paymentUrl, { waitUntil: 'networkidle' })
+    // The hub's tabs on a phone (#382): each tab's words sit in the middle of its pill
+    const offCentre = await p.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((t) => {
+      const r = document.createRange()
+      r.selectNodeContents(t)
+      const text = r.getBoundingClientRect()
+      const box = t.getBoundingClientRect()
+      return Math.round(Math.abs((text.top + text.bottom) / 2 - (box.top + box.bottom) / 2))
+    }))
+    expect(offCentre.length === 4 && offCentre.every(d => d <= 3), `the trip hub's tab words sit in the middle of their pills (off by ${offCentre.join(', ')} px)`)
+    const tick = p.getByRole('checkbox', { name: /I agree to the booking terms/ })
+    expect(await tick.isVisible() && await p.getByText('Terms check boat has its own terms').isVisible(), 'the payment link shows the terms tick, with the stop\'s own terms')
+    const payBtn = p.getByRole('button', { name: /^Pay / })
+    await payBtn.click()
+    await p.waitForTimeout(300)
+    const asked = await tick.evaluate((el) => {
+      const said = document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent?.trim()
+      return { focused: el === document.activeElement, invalid: el.getAttribute('aria-invalid'), said }
+    })
+    expect(pays.length === 0 && asked.focused && asked.invalid === 'true' && asked.said === 'Tick the box to agree to the booking terms.', `Pay without the tick asks for it beside the box and sends nothing (got ${JSON.stringify({ pays: pays.length, ...asked })})`)
+    await tick.check()
+    await Promise.all([p.waitForURL(/checkout\.paystack\.test/), payBtn.click()])
+    const view = await (await fetch(`${base}/api/bookings/${b.code}?token=${encodeURIComponent(token)}`)).json()
+    expect(pays.length === 1 && pays[0]?.acceptTerms === true && view.termsAccepted === true, `ticked, Pay sends acceptTerms, Paystack opens and the terms are agreed (got ${JSON.stringify({ pays: pays.length, accept: pays[0]?.acceptTerms, agreed: view.termsAccepted })})`)
+
+    // A guest's own booking (terms agreed in the Book sheet) whose server says the terms are needed: the tick, not an error
+    const own = await fetch(`${base}/api/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base, cookie }, body: JSON.stringify({ ...trip, date: inDays(34), idempotencyKey: randomUUID(), acceptTerms: true }) })
+    const g = await own.json()
+    if (g?.code) codes.push(g.code)
+    const q = await c.newPage()
+    let refused = false
+    await q.route(/\/api\/bookings\/[A-Z0-9-]+\/pay$/, (r) => {
+      if (refused) return r.continue()
+      refused = true
+      // The real pay route's 409 from above, as an older page would get it
+      return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify(earlyBody) })
+    })
+    await q.goto(`${base}/booking/${g.code}?token=${encodeURIComponent(g.token)}`, { waitUntil: 'networkidle' })
+    const before = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).count()
+    await q.getByRole('button', { name: /^Pay / }).click()
+    await q.waitForTimeout(400)
+    const after = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).isVisible()
+    const alerts = await q.getByRole('alert').allTextContents()
+    expect(before === 0 && after && !alerts.some(t => t.trim()), `a guest's page shows no tick, and the server's "agree first" brings the tick, not an error (got ${JSON.stringify({ before, after, alerts })})`)
+    expect(pageErrors.length === 0, `no page errors on the booking pages${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
+  }
+  finally {
+    await c.close()
+    if (codes.length) {
+      await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
+      await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+    }
+    if (productId) {
+      await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+      await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+    }
+    await db.end()
+    paystack.close()
+  }
+}
+try {
+  await agentTerms()
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])

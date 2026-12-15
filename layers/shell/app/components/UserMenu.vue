@@ -72,15 +72,10 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
     }
   }))
 }] : [])], [{
+  // Our in-app manual (D92), not the starter's (#371)
   label: t('user.documentation'),
   icon: 'i-lucide-book-open',
-  to: 'https://ui.nuxt.com/docs/getting-started/installation/nuxt',
-  target: '_blank'
-}, {
-  label: t('user.github'),
-  icon: 'i-simple-icons-github',
-  to: 'https://github.com/nuxt-ui-templates/dashboard',
-  target: '_blank'
+  to: `/admin/${tenantSlug.value}/help`
 }, {
   label: t('user.logout'),
   icon: 'i-lucide-log-out',

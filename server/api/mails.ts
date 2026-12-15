@@ -1,3 +1,4 @@
+import { requireAuth } from '~~/server/utils/auth'
 import { sub } from 'date-fns'
 
 const mails = [{
@@ -686,6 +687,8 @@ Emergency: (555) 987-6544`,
   date: sub(new Date(), { months: 2 }).toISOString()
 }]
 
-export default eventHandler(async () => {
+// The starter's made-up data behind a "Sample data" page (#49, D108): signed-in only (D27)
+export default eventHandler(async (event) => {
+  await requireAuth(event)
   return mails
 })
