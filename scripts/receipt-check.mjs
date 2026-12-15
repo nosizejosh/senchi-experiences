@@ -18,7 +18,9 @@
  * run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -63,12 +65,15 @@ async function pay(b, again = false) {
   if (c.status !== 200) throw new Error(`checkout returned ${c.status}: ${c.text.slice(0, 200)}`)
   const id = paystack.state.nextId++
   paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
-  for (let i = 0; i < (again ? 2 : 1); i++) {
-    // The second notice is a new event for the same charge, as Paystack's retries are
-    await notify(H, sk, 'charge.success', { id: i ? id + 100000 : id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
-    eventKeys.push(`charge.success:${i ? id + 100000 : id}`)
-    await handled(db, `charge.success:${i ? id + 100000 : id}`, 80)
+  // The second notice is a new event for the same charge, as Paystack's retries are; 'together' sends both at once
+  const ids = again ? [id, id + 100000] : [id]
+  const one = async (n) => {
+    await notify(H, sk, 'charge.success', { id: n, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${n}`)
+    await handled(db, `charge.success:${n}`, 80)
   }
+  if (again === 'together') await Promise.all(ids.map(one))
+  else for (const n of ids) await one(n)
   return (await db.query(`SELECT id FROM payment WHERE reference = $1`, [c.json.reference])).rows[0].id
 }
 /** Waits for the receipt job */
@@ -97,6 +102,33 @@ try {
   const p1 = await pay(b1, true)
   let rows = await receiptFor('payment', p1)
   check(rows.length === 1 && rows[0].status === 'held', `one receipt, held (${rows.map(x => x.status).join(', ')}: ${rows[0]?.error})`)
+  console.log('== two notices at the same moment still send one receipt')
+  const b1b = await book({ email: GUEST })
+  const p1b = await pay(b1b, 'together')
+  rows = await receiptFor('payment', p1b)
+  check(rows.length === 1 && rows[0].status === 'held', `one receipt row, held (${rows.map(x => x.status).join(', ')})`)
+  if (process.env.SERVER_LOG) {
+    await sleep(500)
+    const n = readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`paid for ${b1b.code}`)).length
+    check(n === 1, `the outbox saw it once (${n})`)
+  }
+  if (process.env.SERVER_LOG) {
+    console.log('== a job finding the receipt being sent by another stays out; one left sending by a crash is sent again')
+    const outboxed = () => readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`paid for ${b1.code}`)).length
+    const boss = new PgBoss({ connectionString: url, schema: 'pgboss', max: 1, supervise: false, schedule: false, migrate: false })
+    await boss.start()
+    const before = outboxed()
+    await db.query(`UPDATE receipt SET status = 'sending', updated_at = now() WHERE kind = 'payment' AND subject_id = $1`, [p1])
+    await boss.send('receipts.send', { kind: 'payment', id: p1 })
+    await sleep(4000)
+    rows = (await db.query(`SELECT status FROM receipt WHERE kind = 'payment' AND subject_id = $1`, [p1])).rows
+    check(rows[0]?.status === 'sending' && outboxed() === before, `left alone while another job is sending (${rows[0]?.status}, outbox ${before} -> ${outboxed()})`)
+    await db.query(`UPDATE receipt SET updated_at = now() - interval '11 minutes' WHERE kind = 'payment' AND subject_id = $1`, [p1])
+    await boss.send('receipts.send', { kind: 'payment', id: p1 })
+    rows = await receiptFor('payment', p1)
+    check(rows[0]?.status === 'held' && outboxed() === before + 1, `sent once more after 10 minutes stuck (${rows[0]?.status}, outbox ${before} -> ${outboxed()})`)
+    await boss.stop({ graceful: false })
+  }
   const stored = JSON.stringify((await db.query(`SELECT * FROM receipt WHERE subject_id = $1`, [p1])).rows)
   check(!stored.includes(GUEST) && !stored.includes('Receipt check guest'), 'the address and name are not stored with it')
 
@@ -104,7 +136,7 @@ try {
   const b2 = await book({ email: ADMIN })
   const p2 = await pay(b2)
   rows = await receiptFor('payment', p2)
-  check(rows.length === 1 && ['sent', 'not_configured'].includes(rows[0].status), `sent, or not configured where email has no key (${rows[0]?.status}: ${rows[0]?.error ?? 'ok'})`)
+  check(rows.length === 1 && (rows[0].status === 'sent' || (rows[0].status === 'not_configured' && rows[0].error === 'NUXT_RESEND_API_KEY not set')), `sent, or not configured only for the missing email key: every other setting is there (${rows[0]?.status}: ${rows[0]?.error ?? 'ok'})`)
 
   console.log('== a phone-only payer has no email to send to')
   const b3 = await book({ phone: '024 000 0009' })
