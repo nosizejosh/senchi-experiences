@@ -202,9 +202,8 @@ Running costs come to about GH₵440 to 630 a month from go-live and under GH₵
 | Environment | What runs | Payments |
 | --- | --- | --- |
 | Local | Nuxt dev server, Postgres in Docker, seed data | Paystack test keys |
-| Preview | A Railway environment per pull request, its own database branch or schema | Paystack test keys |
-| Staging | Always-on copy of main for Josh's walk-throughs | Paystack test keys |
-| Production | Railway service in the EU, Supabase London | Paystack live keys from slice 5 |
+| Staging | Railway environment following `develop`, for testers and Josh's walk-throughs (D118, `docs/code/40-staging.md`) | Paystack test keys only |
+| Production | Railway environment following `master`, its own Supabase project in London (D132, `docs/code/42-production.md`) | Paystack live keys from go-live; refused anywhere else |
 
 The production service runs the Nuxt server and the pg-boss worker in one process, with a health check Railway restarts on (`/api/health`, which also names the running `version` and `commit` so testers can record the build they tested, #278). Cloudflare sits in front for DNS, TLS and caching of public pages and images. Deploys go out from `master` after CI passes; database migrations run first, written so the old code still works with the new schema.
 
