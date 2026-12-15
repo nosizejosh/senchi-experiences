@@ -678,7 +678,6 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
-
 ## 2026-12-15 — D116: Error pages go out uncompressed
 - **Decision:** `server/plugins/compress-html.ts` never compresses the inner render of an error page (`/__nuxt_error`). Nitro's error handler fetches that page with the browser's own headers, reads the reply back as text and sends it on with the reply's headers; a compressed reply was read as text and came out undecodable. Error pages (about 84 KB) now go out uncompressed, and keep their content security policy. The smoke test fetches `/no-such-page` and a bad booking link as brotli, gzip and plain, and `scripts/csp-check.mjs` opens them in Chrome as a browser asks.
 - **Why:** #396, reproduced on the production build: every compressed error page decoded to nothing (`curl --compressed` → 0 bytes, Chrome `ERR_HTTP_RESPONSE_CODE_FAILURE`), so a guest with a mistyped address or a wrong booking link saw the browser's own error. Error pages are rare; sending them plain costs little, and compressing the outer reply as well would mean a second hook in Nitro's error path for a page few people see.
@@ -811,7 +810,12 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Reading every booking per page view is fine at Phase 0 volumes, not past a few thousand bookings.
 - **Replaces:** D128's "grouping in the server per request". `guestsFrom` and `guestMatches` in `shared/utils/guests.ts` stay as the written-out reference its tests hold; nothing else in D128 changes.
 
-### 2026-12-15 — D143: Nuxt UI's warning colour is the design system's warning
+## 2026-12-15 — D140: Customers becomes Guests in its address and shortcut, and the old address redirects
+- **Decision:** #421. The back office page's address is `/admin/<host>/guests` (it was `/customers`), the menu key is `nav.guests`, the page title is read from `guests`, and the keyboard shortcut is **g** then **g** (it was **g** then **c**). `/admin/<host>/customers` answers a permanent (301) redirect to the new address, keeping the search, from a server route (`layers/customers/server/routes/admin/[slug]/customers.get.ts`, with and without a trailing slash) that runs before any sign-in check and reveals nothing. The layer folder keeps its name, `layers/customers`.
+- **Why:** D128 made the page a list of guests, but its menu label was the only part that said so; the address, title and shortcut still said Customers.
+- **Replaces:** D128's "address unchanged, `/admin/<host>/customers`".
+
+## 2026-12-15 — D143: Nuxt UI's warning colour is the design system's warning
 - **Decision:** #238. In light mode `app/assets/css/main.css` sets `--ui-warning: var(--ds-warning)`, so Nuxt UI's subtle and soft warning alerts and badges (the colour as text on its own 10% tint) use the design system's dark amber, not Nuxt UI's shade 500 (1.7:1). The design token `warning` goes from `#8a5a00` to `#865700` so the text passes AA (4.5:1) on its own tint over every back-office and partner surface (it was 4.47:1 on `surface-muted`). `tests/unit/themes/design-system.test.ts` holds both: the mapping and the ratios.
 - **Why:** The accessibility gate only covers guest pages, so back-office warning alerts failed contrast unnoticed.
 - **Replaces:** D36's `warning` value `#8a5a00` (text on `surface` was 5.1:1; the change is a shade darker). Dark mode keeps Nuxt UI's palette until the design system has one. Axe on signed-in back-office pages stays a later issue: it needs a session in `scripts/axe-check.mjs`.
