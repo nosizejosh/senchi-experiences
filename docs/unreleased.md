@@ -10,3 +10,7 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Back office** <!-- for: host, partner -->
+- Home no longer shows sample charts, and the sample Inbox and Customers pages are gone. Home now points to what you can use today; your bookings, payments and messages will show there.
+- Your profile has the menu bar and its **?** like every other page, and **Link Google** when Google sign-in is on.

@@ -84,8 +84,6 @@ nuxt.config.ts extends: [
   layers/booking,        # booking submit, holds, the guest's signed link (docs/code/34, D69)
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
-  layers/inbox,          # messaging
-  layers/customers,      # guest CRM (rename pending: guests)
   layers/settings,       # user/org settings
   layers/system-maintenance,
   layers/files,          # S3/R2 file manager

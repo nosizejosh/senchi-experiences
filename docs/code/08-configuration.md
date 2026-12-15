@@ -191,8 +191,6 @@ export default defineNuxtConfig({
     './layers/auth',
     './layers/shell',
     './layers/dashboard',
-    './layers/inbox',
-    './layers/customers',
     './layers/settings',
     './layers/system-maintenance'
   ],
