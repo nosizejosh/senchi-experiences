@@ -373,3 +373,44 @@ export const promoCode = pgTable('promo_code', {
   check('promo_code_code_check', sql`${t.code} ~ '^[A-Z0-9]{3,24}$'`),
   check('promo_code_max_uses_check', sql`${t.maxUses} >= 0`)
 ])
+
+/**
+ * Receipts sent to guests (#41, D101): one per payment and per processed
+ * refund, per channel, so a retried job never sends twice. `held` means the
+ * outbox kept it back (D88, sending not live); `no_address` that the payer
+ * gave no email (SMS takes those, #44). The address is never stored here.
+ */
+export const receipt = pgTable('receipt', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** payment | refund */
+  kind: text('kind').notNull(),
+  /** The payment's or the refund's id */
+  subjectId: uuid('subject_id').notNull(),
+  /** email | sms */
+  channel: text('channel').notNull().default('email'),
+  /** sending | sent | held | no_address | not_configured | failed */
+  status: text('status').notNull().default('sending'),
+  /** The provider's message id, when it sent */
+  providerId: text('provider_id'),
+  /** Why it wasn't sent, in a sentence; never an address */
+  error: text('error'),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('receipt_subject_channel_unique').on(t.kind, t.subjectId, t.channel),
+  index('receipt_booking_idx').on(t.bookingId),
+  foreignKey({
+    name: 'receipt_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('receipt_kind_check', sql`${t.kind} in ('payment', 'refund')`),
+  check('receipt_channel_check', sql`${t.channel} in ('email', 'sms')`),
+  check('receipt_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
+])
+
