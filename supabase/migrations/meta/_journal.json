@@ -246,6 +246,20 @@
       "when": 1797306135797,
       "tag": "0034_ai_traffic",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797320841294,
+      "tag": "0035_payouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797323363223,
+      "tag": "0036_payout_checks",
+      "breakpoints": true
     }
   ]
 }

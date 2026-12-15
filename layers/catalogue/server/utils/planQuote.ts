@@ -1,7 +1,8 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
-import type { RefundTier } from '~~/server/database/schema'
+import { partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import type { CancellationTier, RefundTier } from '~~/server/database/schema'
+import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
@@ -54,6 +55,10 @@ export interface PlannedProduct {
   dailyInstantAllotment: number
   /** The product's own cancellation terms as guest terms (D62, D75); null for the booking's */
   ownTerms: RefundTier[] | null
+  /** What the partner is paid per unit, copied onto the line at submit (#46, D124); null for the host's own products */
+  unitNetPesewas: number | null
+  /** What the partner keeps when a guest cancels (the product's Schedule A row, else the agreement's scale), copied at submit */
+  partnerTerms: CancellationTier[] | null
 }
 
 export interface PolicySnapshot {
@@ -128,8 +133,14 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         minNights: product.minNights,
         bookingMode: product.bookingMode,
         dailyInstantAllotment: product.dailyInstantAllotment,
-        partnerCancellation: product.partnerCancellation
-      }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
+        partnerCancellation: product.partnerCancellation,
+        netRatePesewas: product.netRatePesewas,
+        commissionPercent: product.commissionPercent,
+        rateBasis: partnership.rateBasis,
+        agreementCommission: partnership.commissionPercent,
+        agreementScale: partnership.cancellationScale
+      }).from(product).leftJoin(partnership, eq(partnership.id, product.partnershipId))
+        .where(and(inArray(product.slug, slugs), eq(product.status, 'published'))).orderBy(asc(product.createdAt))
     : []
   // The public pages show the oldest published product with a slug; quote the same one
   const bySlug = new Map<string, (typeof rows)[number]>()
@@ -205,7 +216,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
       bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
       hasSchedule: rules.some(r => r.productId === p.id),
       dailyInstantAllotment: p.dailyInstantAllotment,
-      ownTerms: ownTerms(p.partnerCancellation)
+      ownTerms: ownTerms(p.partnerCancellation),
+      ...partnerSide(p)
     })
   }
 
@@ -248,4 +260,13 @@ export async function checkPromo(code: string, themeSlug: string, today: string)
   // Uses are only counted for a code that could still apply
   const uses = row ? await promoUses(db, code) : 0
   return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
+}
+
+/** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */
+function partnerSide(p: { organizationId: string, supplierOrganizationId: string, rateBasis: string | null, netRatePesewas: number | null, guestPricePesewas: number | null, commissionPercent: number | null, agreementCommission: number | null, partnerCancellation: CancellationTier[] | null, agreementScale: CancellationTier[] | null }) {
+  if (p.supplierOrganizationId === p.organizationId) return { unitNetPesewas: null, partnerTerms: null }
+  return {
+    unitNetPesewas: partnerUnitPesewas({ rateBasis: p.rateBasis ?? 'net_rate', netRatePesewas: p.netRatePesewas, guestPricePesewas: p.guestPricePesewas, commissionPercent: p.commissionPercent ?? p.agreementCommission }),
+    partnerTerms: p.partnerCancellation?.length ? p.partnerCancellation : (p.agreementScale ?? null)
+  }
 }

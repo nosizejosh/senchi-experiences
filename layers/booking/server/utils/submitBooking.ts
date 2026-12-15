@@ -177,7 +177,10 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
-            refundTiers: p?.ownTerms ?? null
+            refundTiers: p?.ownTerms ?? null,
+            // What the partner is paid and keeps on a cancellation, copied like the price (T7, #46, D124)
+            unitNetPesewas: p?.unitNetPesewas ?? null,
+            partnerTerms: p?.partnerTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
