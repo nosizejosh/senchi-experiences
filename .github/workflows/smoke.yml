@@ -11,6 +11,9 @@ name: Smoke test
 # Runs on pull requests that are ready for review (not drafts) and change
 # more than docs, and on releases to master; not again when a pull request
 # merges into develop (D68). A newer push cancels the run it replaces.
+# Draft and ready runs sit in different groups (#434): a draft push's run
+# always skips, and in the same group it cancelled the ready run started
+# a second earlier, so the smoke test silently never ran.
 on:
   pull_request:
     branches: [master, develop]
@@ -20,7 +23,7 @@ on:
     branches: [master]
 
 concurrency:
-  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 jobs:
