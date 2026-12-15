@@ -673,3 +673,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
+
+## 2026-12-15 — D116: Error pages go out uncompressed
+- **Decision:** `server/plugins/compress-html.ts` never compresses the inner render of an error page (`/__nuxt_error`). Nitro's error handler fetches that page with the browser's own headers, reads the reply back as text and sends it on with the reply's headers; a compressed reply was read as text and came out undecodable. Error pages (about 84 KB) now go out uncompressed, and keep their content security policy. The smoke test fetches `/no-such-page` and a bad booking link as brotli, gzip and plain, and `scripts/csp-check.mjs` opens them in Chrome as a browser asks.
+- **Why:** #396, reproduced on the production build: every compressed error page decoded to nothing (`curl --compressed` → 0 bytes, Chrome `ERR_HTTP_RESPONSE_CODE_FAILURE`), so a guest with a mistyped address or a wrong booking link saw the browser's own error. Error pages are rare; sending them plain costs little, and compressing the outer reply as well would mean a second hook in Nitro's error path for a page few people see.
+- **Replaces:** Compression of every HTML reply, error pages included (#115).
