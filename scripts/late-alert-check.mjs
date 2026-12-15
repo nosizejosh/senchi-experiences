@@ -48,8 +48,16 @@ try {
   const r = rows[0]
   check(rows.length === 1 && r?.kind === 'quote_request' && r.item_key === `quote_request:${code}` && r.what === 'Team day-out', `a quote request 2 days old turned red and was raised once (got ${JSON.stringify(rows.map(x => ({ kind: x.kind, key: x.item_key, what: x.what })))})`)
   check(!!r?.notified_at && ['email', 'none'].includes(r?.notified_via), `and told (${r?.notified_via}${r?.notify_error ? `: ${r.notify_error}` : ''})`)
+  // CI has no Resend key: the item is marked not sent, saying why, rather than retried every minute
+  if (!process.env.NUXT_RESEND_API_KEY) check(r?.notified_via === 'none' && /NUXT_RESEND_API_KEY/.test(r?.notify_error ?? ''), `without email set up it is marked not sent, saying why (${r?.notify_error})`)
   check(!JSON.stringify(rows).includes(NAME) && !JSON.stringify(rows).includes('200000099'), 'nothing about the guest is stored with it')
-  await sleep(65_000)
+  // Wait for one whole run that started after the item was told (at most 75 s), rather than a fixed minute
+  let next = 0
+  for (let i = 0; i < 25 && !next; i++) {
+    await sleep(3000)
+    next = Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'today.late' AND state = 'completed' AND started_on > $1`, [r?.notified_at ?? new Date()])).rows[0].count)
+  }
+  check(next > 0, 'the job ran again after telling it')
   rows = (await db.query(`SELECT * FROM late_alert WHERE booking_code = $1`, [code])).rows
   check(rows.length === 1 && String(rows[0].notified_at) === String(r?.notified_at), `a later run doesn't raise or tell it again (${rows.length} row)`)
 }
