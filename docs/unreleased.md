@@ -13,7 +13,7 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - A booking an AI assistant made: the booking page asks the person to tick the booking terms before Pay, then pays as usual (#358).
-- **Have an offer code?** in the Book sheet: LAUNCH takes GH₵150 off a Lake day-out and GH₵250 off a Romantic weekend, for the first 20 bookings. The sheet and the booking page show the day, the code's amount off and the total. Each booking also keeps the campaign link that first brought the guest, for 30 days, never personal data (#384).
+- **Have an offer code?** in the Book sheet: LAUNCH takes GH₵150 off a Lake day-out and GH₵250 off a Romantic weekend, for the first 20 bookings. The sheet and the booking page show the day, the code's amount off and the total. Each booking also keeps the campaign link that first brought the guest in the last 30 days, with no contact details (#384).
 
 **Back office** <!-- for: host, partner -->
 - Home, Inbox and Customers say **Sample data**: their figures, mail and names are made up until your bookings, payments and messages fill them.
