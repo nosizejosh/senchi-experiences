@@ -213,12 +213,17 @@ export function checkFreshReview ({ body, files, draft, doors }) {
   return []
 }
 
-/** Dependabot's pull requests (D109): no description of ours to check; CI and the smoke test are their proof */
-export const isDependabot = head => /^dependabot\//.test(head ?? '')
+/**
+ * Dependabot's own pull requests (D109): GitHub's account, not a branch name
+ * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
+ * sections and the fresh review are skipped (CI and the smoke test are their
+ * proof); a one-way door they touch is still labelled and must be named.
+ */
+export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabot\//.test(pr.head ?? '')
 
 export function checkPullRequest (pr) {
-  const body = isDependabot(pr.head)
-    ? []
+  const body = isDependabot(pr)
+    ? [...checkDoors(pr)]
     : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
   return [
     ...checkBase(pr),
@@ -259,7 +264,8 @@ function main (argv) {
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
-  const errors = checkPullRequest({ body, files, draft, base, head, decisions, doors })
+  const author = arg('--author') ?? process.env.PR_AUTHOR
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

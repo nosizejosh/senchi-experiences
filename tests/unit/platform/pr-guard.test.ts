@@ -185,10 +185,19 @@ describe('fresh review before ready (D89, #330)', () => {
 })
 
 describe('Dependabot pull requests (D109, #51)', () => {
+  const pr = { body: 'Bumps the minor-and-patch group with 3 updates', files: ['package.json', 'package-lock.json'], draft: false, base: 'develop', author: 'dependabot[bot]', head: 'dependabot/npm_and_yarn/develop/minor-and-patch-1a2b' }
+
   it('skip the description rules, but not the base branch or the decision log', () => {
-    const pr = { body: 'Bumps the minor-and-patch group with 3 updates', files: ['package.json', 'package-lock.json'], draft: false, base: 'develop' }
-    expect(checkPullRequest({ ...pr, head: 'dependabot/npm_and_yarn/develop/minor-and-patch-1a2b' })).toEqual([])
-    expect(checkPullRequest({ ...pr, head: 'feature/51-x' }).length).toBeGreaterThan(0)
-    expect(checkPullRequest({ ...pr, base: 'master', head: 'dependabot/npm_and_yarn/x' })).toEqual([expect.stringMatching(/change the base to develop/)])
+    expect(checkPullRequest(pr)).toEqual([])
+    expect(checkPullRequest({ ...pr, base: 'master' })).toEqual([expect.stringMatching(/change the base to develop/)])
+  })
+
+  it('a person\'s branch named dependabot/… gets no exemption', () => {
+    expect(checkPullRequest({ ...pr, author: 'nosizejosh' }).length).toBeGreaterThan(0)
+    expect(checkPullRequest({ ...pr, author: undefined }).length).toBeGreaterThan(0)
+  })
+
+  it('a one-way door Dependabot touches must still be named', () => {
+    expect(checkPullRequest({ ...pr, files: ['.github/workflows/migrate.yml'], doors: ['Secrets and env'] })).toEqual([expect.stringMatching(/opens a one-way door/)])
   })
 })
