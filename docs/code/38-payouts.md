@@ -8,20 +8,20 @@ Decision D124 (#46). What a host owes each partner, how it is paid, and the part
 | --- | --- |
 | `booking_line.unit_net_pesewas` | What the partner is paid per unit, copied at submit (`planDay()` → `partnerSide()` → `partnerUnitPesewas()`): the product's net rate, or on commission the guest price less our commission. Null for the host's own products and for lines booked before #46. |
 | `booking_line.partner_terms` | What the partner keeps when a guest cancels, copied at submit: the product's `partner_cancellation`, else the partnership's `cancellation_scale` (D9). |
-| `payout` | One per host, partner and bill: `code` `PO-<yyyymmdd of its Monday>-<nn>`, `status` owed, sending, awaiting_otp, paid or failed, `amount_pesewas` (the sum of its items), `method` manual or paystack, `reference`, `transfer_code`, `failure`. At most one `owed` per host and partner (partial unique index). RLS: the host's members read. |
+| `payout` | One per host, partner and bill: `code` `PO-<yyyymmdd of its Monday>-<nn>`, `status` owed, sending, awaiting_otp, paid or failed, `amount_pesewas` (the sum of its items), `method` manual or paystack, `reference`, `transfer_code`, `failure`, `sent_at` (when the last transfer was claimed; migration 0036). At most one `owed` per host and partner (partial unique index). RLS: the host's members read. |
 | `payout_item` | One stop on a payout: `kind` delivered or late_cancel, copies of the booking code, label, day, units, unit rate and share kept, and the amount. Unique per booking line, so a stop is paid once. |
 
 ## Building the list
 
 `buildPayouts()` (`layers/booking/server/utils/payoutList.ts`), one at a time under an advisory lock:
 
-- the `payouts.build` job every Monday at 06:07 Africa/Accra (`layers/booking/server/plugins/payouts.ts`);
+- the `payouts.build` job every Monday at 06:07 Africa/Accra (`layers/booking/server/plugins/payouts.ts`, `missed: 'once'`);
 - `POST /api/host/:slug/payouts/build` (owners, admins, sys-admins).
 
 It takes every partner line (supplier ≠ host) not on a payout yet that is owed:
 
 - **delivered:** the booking is confirmed, balance_due, paid or completed, the line held, accepted or quoted, and its day is yesterday or before;
-- **late cancellation:** the booking was cancelled with `cancel_reason = 'guest'` and had a successful payment, and the line was committed (not asked, or answered with no decline reason). The share is `partnerKeeps(partner_terms, days from cancelled_at to the trip day)`; a share of 0 is never listed.
+- **late cancellation:** the booking was cancelled with `cancel_reason = 'guest'` and had a successful payment, and the line was committed (not asked, or answered with no decline reason) and priced (an unpriced quote stop committed nothing, as D84). The share is `partnerKeeps(partner_terms, days from cancelled_at to the trip day)`; a share of 0 is never listed.
 
 `owedFor()` in `layers/booking/shared/utils/payouts.ts` does the sums. A line with no copied rate uses today's product rate (`rate_from_today`); one with no rate at all is returned by `stopsWithoutRate()` and shown on the page.
 
@@ -38,7 +38,7 @@ It takes every partner line (supplier ≠ host) not on a payout yet that is owed
 | `POST …/payouts/:id/check` | owners, admins, sys-admins | asks Paystack (`verify()`), records the result |
 | `GET …/payouts/statement?partner=&month=&format=` | members | CSV or PDF |
 
-After a transfer, `checkPayout()` asks Paystack (`GET /transfer/verify/:reference`). If success matches the amount, the payout is paid. If the transfer failed, was reversed, abandoned or rejected, it is failed and owed again. Paystack holding the transfer for the code gives `awaiting_otp`. A transfer with no clear answer (no reply or a 5xx; `DisburseResult.unclear`) stays `sending` with a note, and a second send is refused (409) until a check settles it. The `transfer.success`, `transfer.failed` and `transfer.reversed` notices go through the `payments.event` job to `settleTransfer()`, which runs the same check.
+After a transfer, `checkPayout()` asks Paystack (`GET /transfer/verify/:reference`). If success matches the amount, the payout is paid. If the transfer failed, was reversed, abandoned or rejected, it is failed and owed again. Paystack holding the transfer for the code gives `awaiting_otp`. A transfer with no clear answer (no reply in 30 seconds or a 5xx; `DisburseResult.unclear`) stays `sending` with a note, and a second send is refused (409) until a check settles it. `not_found` counts as nothing sent only 10 minutes after `sent_at`. The write after `disburse()` is guarded (`status = 'sending'` and the same reference), so a notice that settled it first wins. Pay now refuses above `TRANSFER_CAP_PESEWAS` (GH₵20,000, D12). `sweepStuckPayouts()` (called by the payments sweep) raises a `payout_problem` attention for a transfer sending over 30 minutes; checks raise one for a failure or reversal, and `settleTransfer()` for a notice about an earlier attempt or a hand-paid payout. The `transfer.success`, `transfer.failed` and `transfer.reversed` notices go through the `payments.event` job to `settleTransfer()`, which runs the same check.
 
 The payout adapter reaches Paystack through `paystackBase()`, like collections: the stand-in at `NUXT_PAYSTACK_API_BASE` only with a test key on localhost. That is why CI runs with `NUXT_PAYOUTS_ENABLED=true`.
 

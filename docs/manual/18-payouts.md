@@ -21,7 +21,7 @@ A partner is owed for:
 
 Your own stops (Senchi's own) never appear. A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
 
-Tap **See the stops** on a payout for each booking, stop, units, rate and amount. "Today's rate" means the stop was booked before rates were copied onto bookings, so today's product rate was used.
+Each payout says how long its oldest stop has waited; the aim is to pay within 7 days of the service, and anything older turns red. Tap **See the stops** on a payout for each booking, stop, units, rate and amount. "Today's rate" means the stop was booked before rates were copied onto bookings, so today's product rate was used.
 
 ## Paying by mobile money
 
@@ -35,14 +35,14 @@ If the list changed since you opened the page, it refuses and asks you to look a
 This is only for sys-admins, and only when transfers are switched on (`NUXT_PAYOUTS_ENABLED`). Otherwise the page says so and you pay by hand.
 
 1. **Register the partner's mobile money** once, in the card at the bottom: the name on the account, the number and the network. The number goes to Paystack; we keep only Paystack's code for it.
-2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts you a code.
+2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts the business owner (Josh) a code. Pay now stops at GH₵20,000 a transfer (D12); above that, pay by hand.
 3. Type the code and tap **Approve the transfer**. **Send a new code** asks Paystack for another.
 
 The payout turns **Paid** when Paystack's own record says the money went.
 
 - **Failed: still owed:** Paystack said no (for example, the balance was too low) or the transfer was reversed. Pay it again, or by hand.
-- **Sending** with "No clear answer": Paystack didn't answer, so the money may or may not have gone. Don't pay by hand. Tap **Check with Paystack**; it never sends twice by itself.
+- **Sending** with "No clear answer": Paystack didn't answer, so the money may or may not have gone. Don't pay by hand. Tap **Check with Paystack**; it never sends twice by itself. If Paystack still has no such transfer 10 minutes after the send, the check marks it owed again. A transfer still sending after 30 minutes, or one that fails or is reversed, is emailed to you as money that needs attention.
 
 ## Monthly statement
 
-Pick the partner and the month, then **PDF** or **CSV**. It lists each stop whose day was in that month: booking code, stop, units, rate, the share kept for a late cancellation, the amount, which payout it's on, and when and how it was paid. Then it gives the totals: owed, paid and still owed. It has no guest names or numbers, so you can send it to the partner as it is.
+Pick the partner and the month, then **PDF** or **CSV**. It lists each stop on a payout whose trip day was in that month (a late cancellation too): booking code, stop, units, rate, the share kept for a late cancellation, the amount, which payout it's on, and when and how it was paid. Stops join a payout when the list is built, so take a month's statement after the Monday that follows it. Then it gives the totals: owed, paid and still owed. It has no guest names or numbers, so you can send it to the partner as it is.

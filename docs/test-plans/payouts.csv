@@ -6,6 +6,7 @@ A,A4,An early cancellation keeps nothing,3,sysadmin
 A,A5,A full refund owes the partner nothing,4,sysadmin
 A,A6,The total at the top,1,sysadmin
 A,A7,The Monday list builds itself,2,sysadmin
+A,A8,How long the oldest stop has waited,2,sysadmin
 B,B1,A reference that is too short,1,sysadmin
 B,B2,Mark paid with the mobile-money reference,2,sysadmin
 B,B3,Marking paid twice,2,sysadmin
