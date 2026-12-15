@@ -1,59 +1,21 @@
 {
   "en": {
     "profile": {
-      "back": "Back",
-      "anonymousUser": "Anonymous User",
-      "role": "Role",
-      "emailVerified": "Email Verified",
+      "title": "Your profile",
+      "anonymousUser": "No name yet",
+      "sysAdmin": "82Brands system admin",
+      "emailVerified": "Email",
       "verified": "Verified",
-      "notVerified": "Not Verified",
-      "created": "Created",
-      "lastUpdated": "Last Updated",
-      "sessionInfo": "Session Information",
-      "ipAddress": "IP Address",
-      "expires": "Expires",
-      "userAgent": "User Agent",
-      "connectedAccounts": "Connected Accounts",
-      "linkedGithub": "Linked with GitHub",
-      "linkGithub": "Link account with GitHub"
-    }
-  },
-  "fr": {
-    "profile": {
-      "back": "Retour",
-      "anonymousUser": "Utilisateur Anonyme",
-      "role": "Rôle",
-      "emailVerified": "Email Vérifié",
-      "verified": "Vérifié",
-      "notVerified": "Non Vérifié",
-      "created": "Créé le",
-      "lastUpdated": "Dernière mise à jour",
-      "sessionInfo": "Informations de Session",
-      "ipAddress": "Adresse IP",
-      "expires": "Expire le",
-      "userAgent": "Agent Utilisateur",
-      "connectedAccounts": "Comptes Connectés",
-      "linkedGithub": "Lié à GitHub",
-      "linkGithub": "Lier le compte avec GitHub"
-    }
-  },
-  "es": {
-    "profile": {
-      "back": "Volver",
-      "anonymousUser": "Usuario Anónimo",
-      "role": "Rol",
-      "emailVerified": "Email Verificado",
-      "verified": "Verificado",
-      "notVerified": "No Verificado",
-      "created": "Creado",
-      "lastUpdated": "Última Actualización",
-      "sessionInfo": "Información de Sesión",
-      "ipAddress": "Dirección IP",
-      "expires": "Expira",
-      "userAgent": "Agente de Usuario",
-      "connectedAccounts": "Cuentas Conectadas",
-      "linkedGithub": "Vinculado con GitHub",
-      "linkGithub": "Vincular cuenta con GitHub"
+      "notVerified": "Not verified",
+      "created": "Account since",
+      "sessionInfo": "This session",
+      "ipAddress": "IP address",
+      "expires": "Signs out by itself on",
+      "userAgent": "Browser",
+      "connectedAccounts": "Sign in with Google",
+      "connectedText": "Link your Google account to sign in with it as well as your email and password.",
+      "linkedGoogle": "Linked with Google",
+      "linkGoogle": "Link Google"
     }
   }
 }

@@ -120,10 +120,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       }))
     : [])
 ], [{
+  // Feedback stays in our app (#371): a tester reports in the Test Lab, everyone
+  // else emails NUXT_APP_CONTACT_EMAIL with the page in the subject. Who is a
+  // tester is asked only when it's clicked, so no page pays for it.
   label: 'Feedback',
   icon: 'i-lucide-message-circle',
-  to: 'https://github.com/nuxt-ui-templates/dashboard',
-  target: '_blank'
+  onSelect: () => {
+    open.value = false
+    void sendFeedback()
+  }
 }, {
   // Release notes (#333)
   label: 'What\'s new',
@@ -146,17 +151,15 @@ const groups = computed(() => [{
   id: 'links',
   label: 'Go to',
   items: links.value.flat()
-}, {
-  id: 'code',
-  label: 'Code',
-  items: [{
-    id: 'source',
-    label: 'View page source',
-    icon: 'i-simple-icons-github',
-    to: `https://github.com/nuxt-ui-templates/dashboard/blob/main/app/pages${route.path === '/' ? '/index' : route.path}.vue`,
-    target: '_blank'
-  }]
 }])
+
+const config = useRuntimeConfig()
+async function sendFeedback () {
+  const tester = await $fetch('/api/lab/me').then(() => true, () => false)
+  const href = feedbackHref({ tester, contactEmail: config.public.appContactEmail as string, path: route.path, helpPath: `/admin/${tenantSlug.value}/help` })
+  if (href.startsWith('mailto:')) window.location.href = href
+  else await navigateTo(href)
+}
 
 </script>
 
