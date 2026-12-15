@@ -92,7 +92,7 @@ async function save() {
             </dd>
             <dt class="text-muted">Paid, stays paid</dt><dd class="text-right tabular-nums">{{ staffCedis(preview.paidPesewas) }}</dd>
             <dt class="font-medium">Left to pay</dt>
-            <dd class="text-right font-medium tabular-nums">{{ staffCedis(preview.leftPesewas) }}<span v-if="preview.leftPesewas && preview.balanceDueDate" class="block text-xs font-normal text-muted">by {{ preview.balanceDueDate }}</span></dd>
+            <dd class="text-right font-medium tabular-nums">{{ staffCedis(preview.leftPesewas) }}<span v-if="preview.leftPesewas && preview.balanceDueDate && !['quoted', 'requested'].includes(preview.status)" class="block text-xs font-normal text-muted">balance by {{ preview.balanceDueDate }}</span></dd>
             <template v-if="preview.quoteValidUntil">
               <dt class="text-muted">Quote's last day to pay</dt><dd class="text-right">{{ preview.quoteValidUntil }}</dd>
             </template>
