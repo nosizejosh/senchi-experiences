@@ -151,9 +151,11 @@ export const interestSignup = pgTable('interest_signup', {
   /** Also agreed to offers */
   consentOffers: boolean('consent_offers').notNull().default(false),
   source: text('source'),
-  createdAt: timestamp('created_at').defaultNow().notNull()
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  /** The person asked to be forgotten (#47, #348, D125): name, phone and email were cleared; the count by theme stays */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true })
 }, t => [
-  check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null`)
+  check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null or ${t.forgottenAt} is not null`)
 ])
 
 /**

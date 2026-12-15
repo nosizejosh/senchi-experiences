@@ -137,12 +137,12 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout)\.ts|api\/bookings\/\[code\]\/pay)/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout|payoutList)\.ts|api\/bookings\/\[code\]\/pay|api\/host\/\[slug\]\/payouts\/)/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox)\.ts$/],
-    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/,
+    paths: [/^server\/utils\/(drivers|outbox|sms)\.ts$/],
+    lines: /resendInstance|emails\.send\(|sendSms\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {
@@ -153,7 +153,7 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },

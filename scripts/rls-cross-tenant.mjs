@@ -156,9 +156,13 @@ try {
     await client.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason) VALUES ($1, $2, $3, $4, 100, 'admin')`, [id(), org, bid, pay])
     // Receipts (#41)
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
+    // Today items that turned red (#397)
+    await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
   }
+  const lineOf = {}
   for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
     const lineId = id()
+    lineOf[pid] = lineId
     await client.query(
       `INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status)
        VALUES ($1, $2, $3, $4, $5, 'x', 'x', 'instant', $6, current_date, 'held')`,
@@ -167,6 +171,17 @@ try {
     await client.query(
       `INSERT INTO hold (id, organization_id, booking_id, booking_line_id, slot_id, quantity, expires_at) VALUES ($1, $2, $3, $4, $5, 2, now() + interval '15 minutes')`,
       [id(), org, bid, lineId, slotOf[pid]]
+    )
+  }
+
+  // Payouts (#46): each host owes P one, with one stop on it
+  for (const [org, pid, code] of [[A, prodAP, 'PO-RLS-A'], [B, prodB, 'PO-RLS-B']]) {
+    const po = id()
+    await client.query(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas) VALUES ($1, $2, $3, $4, current_date, 500)`, [po, org, P, `${code}-${po.slice(0, 8)}`])
+    await client.query(
+      `INSERT INTO payout_item (id, organization_id, payout_id, booking_line_id, kind, booking_code, label, on_date, units, unit_net_pesewas, amount_pesewas)
+       VALUES ($1, $2, $3, $4, 'delivered', 'X', 'x', current_date, 1, 500, 500)`,
+      [id(), org, po, lineOf[pid]]
     )
   }
 
@@ -200,7 +215,11 @@ try {
     ['booking_payer', 1, 1, 0, 0],
     ['payment', 1, 1, 0, 0],
     ['payment_refund', 1, 1, 0, 0],
-    ['receipt', 1, 1, 0, 0]
+    ['receipt', 1, 1, 0, 0],
+    // The host's payouts: the partner has no login yet (#64), so it sees none
+    ['payout', 1, 1, 0, 0],
+    ['payout_item', 1, 1, 0, 0],
+    ['late_alert', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

@@ -22,14 +22,14 @@ const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); i
 // Each page and the status it should answer with; a page that redirects elsewhere fails
 const GUEST = [['/', 200], ['/lake-day-out', 200], ['/plan/lake-day-out', 200], ['/stays/senchi-f2', 200], ['/experiences/senchi-f2', 200], ['/saved', 200],
   ['/signin', 200], ['/forgot-password', 200]]
-// Error pages, asked for uncompressed until #396 (compressed error pages can't be decoded)
+// Error pages, asked for as a browser asks, compressed (#396)
 const ERRORS = [['/no-such-page', 404], ['/booking/SNCH-0000?t=not-a-real-link', 404]]
 const BACK_OFFICE = ['/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/catalogue', '/admin/82brands/settings', '/admin/82brands/settings/security', '/admin/82brands/system/payments', '/admin/82brands/system/test-lab', '/admin/82brands/help', '/admin/82brands/whats-new', '/admin/82brands/profile'].map(p => [p, 200])
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 
-async function newContext (viewport, extraHTTPHeaders) {
-  const ctx = await browser.newContext({ viewport, extraHTTPHeaders })
+async function newContext (viewport) {
+  const ctx = await browser.newContext({ viewport })
   await ctx.route(/images\.unsplash\.com/, r => r.abort()) // outside photos aren't the policy's business here
   return ctx
 }
@@ -62,7 +62,7 @@ try {
   let last
   for (const p of GUEST) last = await visit(guest, p)
 
-  const errors = await newContext({ width: 390, height: 844 }, { 'accept-encoding': 'identity' })
+  const errors = await newContext({ width: 390, height: 844 })
   for (const p of ERRORS) await visit(errors, p)
 
   // A form whose checks run in the browser (Zod, with its eval probe off): submit it

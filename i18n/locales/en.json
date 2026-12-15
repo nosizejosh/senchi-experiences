@@ -5,7 +5,7 @@
   "nav": {
     "home": "Home",
     "inbox": "Inbox",
-    "customers": "Customers",
+    "customers": "Guests",
     "settings": "Settings",
     "billing": "Billing"
   },
@@ -19,7 +19,6 @@
     "organization": "Organization",
     "organizations": "Organizations",
     "members": "Members",
-    "notifications": "Notifications",
     "security": "Security",
     "roles": "Roles & Permissions",
     "documentation": "Documentation"

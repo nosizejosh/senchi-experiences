@@ -1,5 +1,5 @@
 {
-  "id": "a21332da-2fe8-486f-979b-32d1e2f6d119",
+  "id": "9c2564f8-997a-4578-9e91-ceffbb9fdb27",
   "prevId": "12c24079-e69b-4eda-9877-c36c7c0f5608",
   "version": "7",
   "dialect": "postgresql",
@@ -1941,169 +1941,6 @@
         "theme_booking_mode_check": {
           "name": "theme_booking_mode_check",
           "value": "\"theme\".\"booking_mode\" is null or \"theme\".\"booking_mode\" in ('instant', 'on_request', 'quote', 'mixed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.theme_draft": {
-      "name": "theme_draft",
-      "schema": "",
-      "columns": {
-        "theme_id": {
-          "name": "theme_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "theme_draft_theme_id_theme_id_fk": {
-          "name": "theme_draft_theme_id_theme_id_fk",
-          "tableFrom": "theme_draft",
-          "tableTo": "theme",
-          "columnsFrom": [
-            "theme_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "theme_draft_updated_by_user_id_fk": {
-          "name": "theme_draft_updated_by_user_id_fk",
-          "tableFrom": "theme_draft",
-          "tableTo": "user",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.theme_version": {
-      "name": "theme_version",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "theme_id": {
-          "name": "theme_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changes": {
-          "name": "changes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "published_by": {
-          "name": "published_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "theme_version_theme_id_theme_id_fk": {
-          "name": "theme_version_theme_id_theme_id_fk",
-          "tableFrom": "theme_version",
-          "tableTo": "theme",
-          "columnsFrom": [
-            "theme_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "theme_version_published_by_user_id_fk": {
-          "name": "theme_version_published_by_user_id_fk",
-          "tableFrom": "theme_version",
-          "tableTo": "user",
-          "columnsFrom": [
-            "published_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "theme_version_theme_version_unique": {
-          "name": "theme_version_theme_version_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "theme_id",
-            "version"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "theme_version_version_check": {
-          "name": "theme_version_version_check",
-          "value": "\"theme_version\".\"version\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -4895,6 +4732,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "unit_net_pesewas": {
+          "name": "unit_net_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partner_terms": {
+          "name": "partner_terms",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5035,6 +4884,10 @@
         "booking_line_money_check": {
           "name": "booking_line_money_check",
           "value": "coalesce(\"booking_line\".\"unit_price_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"amount_pesewas\", 0) >= 0 and coalesce(\"booking_line\".\"units\", 0) >= 0"
+        },
+        "booking_line_net_check": {
+          "name": "booking_line_net_check",
+          "value": "coalesce(\"booking_line\".\"unit_net_pesewas\", 0) >= 0"
         }
       },
       "isRLSEnabled": false
@@ -5749,6 +5602,423 @@
         "payment_refund_reason_check": {
           "name": "payment_refund_reason_check",
           "value": "\"payment_refund\".\"reason\" in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payout": {
+      "name": "payout",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_organization_id": {
+          "name": "partner_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "week_of": {
+          "name": "week_of",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'owed'"
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "transfer_code": {
+          "name": "transfer_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failure": {
+          "name": "failure",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_by": {
+          "name": "paid_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payout_one_open_idx": {
+          "name": "payout_one_open_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "partner_organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"payout\".\"status\" = 'owed'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payout_org_idx": {
+          "name": "payout_org_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "week_of",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payout_transfer_idx": {
+          "name": "payout_transfer_idx",
+          "columns": [
+            {
+              "expression": "transfer_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"payout\".\"transfer_code\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payout_organization_id_organization_id_fk": {
+          "name": "payout_organization_id_organization_id_fk",
+          "tableFrom": "payout",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "payout_partner_organization_id_organization_id_fk": {
+          "name": "payout_partner_organization_id_organization_id_fk",
+          "tableFrom": "payout",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "partner_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "payout_paid_by_user_id_fk": {
+          "name": "payout_paid_by_user_id_fk",
+          "tableFrom": "payout",
+          "tableTo": "user",
+          "columnsFrom": [
+            "paid_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payout_code_unique": {
+          "name": "payout_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        },
+        "payout_id_org_unique": {
+          "name": "payout_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payout_status_check": {
+          "name": "payout_status_check",
+          "value": "\"payout\".\"status\" in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')"
+        },
+        "payout_method_check": {
+          "name": "payout_method_check",
+          "value": "\"payout\".\"method\" is null or \"payout\".\"method\" in ('manual', 'paystack')"
+        },
+        "payout_amount_check": {
+          "name": "payout_amount_check",
+          "value": "\"payout\".\"amount_pesewas\" >= 0"
+        },
+        "payout_paid_check": {
+          "name": "payout_paid_check",
+          "value": "\"payout\".\"status\" <> 'paid' or (\"payout\".\"paid_at\" is not null and \"payout\".\"reference\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payout_item": {
+      "name": "payout_item",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payout_id": {
+          "name": "payout_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_line_id": {
+          "name": "booking_line_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_code": {
+          "name": "booking_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "on_date": {
+          "name": "on_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "units": {
+          "name": "units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_net_pesewas": {
+          "name": "unit_net_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "keeps_percent": {
+          "name": "keeps_percent",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 100
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_from_today": {
+          "name": "rate_from_today",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "payout_item_payout_idx": {
+          "name": "payout_item_payout_idx",
+          "columns": [
+            {
+              "expression": "payout_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payout_item_organization_id_organization_id_fk": {
+          "name": "payout_item_organization_id_organization_id_fk",
+          "tableFrom": "payout_item",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "payout_item_payout_same_org_fk": {
+          "name": "payout_item_payout_same_org_fk",
+          "tableFrom": "payout_item",
+          "tableTo": "payout",
+          "columnsFrom": [
+            "payout_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "payout_item_line_same_org_fk": {
+          "name": "payout_item_line_same_org_fk",
+          "tableFrom": "payout_item",
+          "tableTo": "booking_line",
+          "columnsFrom": [
+            "booking_line_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payout_item_line_unique": {
+          "name": "payout_item_line_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "booking_line_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payout_item_kind_check": {
+          "name": "payout_item_kind_check",
+          "value": "\"payout_item\".\"kind\" in ('delivered', 'late_cancel')"
+        },
+        "payout_item_money_check": {
+          "name": "payout_item_money_check",
+          "value": "\"payout_item\".\"units\" >= 0 and \"payout_item\".\"unit_net_pesewas\" >= 0 and \"payout_item\".\"amount_pesewas\" >= 0 and \"payout_item\".\"keeps_percent\" between 0 and 100"
         }
       },
       "isRLSEnabled": false

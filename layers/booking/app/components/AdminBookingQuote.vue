@@ -7,14 +7,14 @@
  * booking's policy (Team quote: 50%, the balance 7 days before; inside that
  * window the whole total).
  */
-import { defaultValidUntil, quotePrefill, staffCedis, type QuoteLine, fetchProblem } from '../../shared/utils/staff'
+import { defaultValidUntil, quotePrefill, staffCedis, type StaffQuoteLine, fetchProblem } from '../../shared/utils/staff'
 
 const props = defineProps<{
   slug: string
   code: string
   status: string
   date: string
-  lines: QuoteLine[]
+  lines: StaffQuoteLine[]
   quoteValidUntil: string | null
   quoteNote: string | null
   policy: { name: string, depositPercent: number, balanceDaysBefore: number | null } | null

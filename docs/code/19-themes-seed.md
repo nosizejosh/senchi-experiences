@@ -1,6 +1,6 @@
 # 19 Themes seed
 
-`seeds/themes.json` holds the launch themes (D2; PRD "Themes at launch"). Themes are data. `scripts/seed-catalogue.mjs` upserts the file into the `theme` table after every migration (`code/20-catalogue-schema.md`, Seeds), except a theme that has been published from System → Themes: from then on the back office owns it and the seed leaves it alone (D120, `code/38-theme-editor.md`). New themes still start here, by pull request. Test: `tests/unit/seeds/themes.test.ts`.
+`seeds/themes.json` holds the launch themes (D2; PRD "Themes at launch"). Themes are data. `scripts/seed-catalogue.mjs` upserts the file into the `theme` table after every migration (`code/20-catalogue-schema.md`, Seeds), except a theme that has been published from System → Themes: from then on the back office owns it and the seed leaves it alone (D120, `code/41-theme-editor.md`). New themes still start here, by pull request. Test: `tests/unit/seeds/themes.test.ts`.
 
 ## Record
 

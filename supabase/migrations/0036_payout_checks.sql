@@ -1,0 +1,3 @@
+ALTER TABLE "money_attention" DROP CONSTRAINT "money_attention_kind_check";--> statement-breakpoint
+ALTER TABLE "payout" ADD COLUMN "sent_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "money_attention" ADD CONSTRAINT "money_attention_kind_check" CHECK ("money_attention"."kind" in ('payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed', 'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed', 'reconciliation_problem', 'reconciliation_failed', 'payout_problem'));

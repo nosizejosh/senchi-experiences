@@ -4,6 +4,7 @@ import { booking, bookingLine, payment, paymentEvent, paymentRefund } from '~~/s
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney } from '../../shared/utils/payments'
 import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
@@ -71,9 +72,10 @@ async function processOnce(eventId: string): Promise<string> {
     if (note === 'not ours') state = 'ignored'
   }
   else {
-    // Partner payouts: recorded on the payout list in slice 4 (D12)
-    console.log(`[payments] ${e.eventType}: reference=${e.reference} amount=${e.amountPesewas} ${e.currency}`)
-    note = 'payout notice kept for the payout list'
+    // Partner payouts (#46, D124): checked with Paystack, then the payout is marked paid or owed again
+    const code = typeof (e.data as { transferCode?: unknown }).transferCode === 'string' ? (e.data as { transferCode: string }).transferCode : null
+    note = await settleTransfer(e.reference, code)
+    if (note === 'not ours') state = 'ignored'
   }
   await db.update(paymentEvent).set({ state, note, processedAt: new Date() }).where(eq(paymentEvent.id, e.id))
   return note
@@ -238,7 +240,7 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
   if (!r) return 'not ours'
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
-    await tx.update(paymentRefund).set({ status }).where(eq(paymentRefund.id, r.id))
+    await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))

@@ -250,8 +250,50 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1797321233256,
-      "tag": "0035_theme_drafts",
+      "when": 1797320841294,
+      "tag": "0035_payouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797323363223,
+      "tag": "0036_payout_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797324125318,
+      "tag": "0037_forget_a_guest",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797325204983,
+      "tag": "0038_refund_processed_and_payer_forgotten",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797362578454,
+      "tag": "0039_promo_min_spend",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797365384306,
+      "tag": "0040_late_alert",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797367245851,
+      "tag": "0041_theme_drafts",
       "breakpoints": true
     }
   ]

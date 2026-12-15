@@ -99,12 +99,12 @@ try {
 
   for (const c of promoCodes) {
     await client.query(
-      `INSERT INTO promo_code (id, code, label, amounts, max_uses, starts_on, ends_on, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO promo_code (id, code, label, amounts, max_uses, starts_on, ends_on, active, min_spend)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (code) DO UPDATE SET
-         label = EXCLUDED.label, amounts = EXCLUDED.amounts, max_uses = EXCLUDED.max_uses,
+         label = EXCLUDED.label, amounts = EXCLUDED.amounts, min_spend = EXCLUDED.min_spend, max_uses = EXCLUDED.max_uses,
          starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, active = EXCLUDED.active, updated_at = now()`,
-      [randomUUID(), c.code, c.label, json(c.amounts), c.maxUses, c.startsOn ?? null, c.endsOn ?? null, c.active !== false]
+      [randomUUID(), c.code, c.label, json(c.amounts), c.maxUses, c.startsOn ?? null, c.endsOn ?? null, c.active !== false, json(c.minSpend ?? {})]
     )
     count.codes++
   }

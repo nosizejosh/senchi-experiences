@@ -1,334 +1,151 @@
 <script setup lang="ts">
+/**
+ * Guests (#383, D128): the host's guests, worked out from its bookings, one
+ * per phone number (or email when a booking has no phone). Name, how to
+ * reach them, their bookings and totals; "Bookings" opens their bookings.
+ * The page keeps its old address (/customers). docs/manual/21-guests.md
+ */
 import type { TableColumn } from '@nuxt/ui'
-import { upperFirst } from 'scule'
-import { getPaginationRowModel } from '@tanstack/table-core'
-import type { Row } from '@tanstack/table-core'
-import type { User } from '#layers/shell/types'
 
-const { t } = useI18n()
-const UAvatar = resolveComponent('UAvatar')
-const UButton = resolveComponent('UButton')
-const UBadge = resolveComponent('UBadge')
-const UDropdownMenu = resolveComponent('UDropdownMenu')
-const UCheckbox = resolveComponent('UCheckbox')
-
-const toast = useToast()
-const table = useTemplateRef('table')
-
-const columnFilters = ref([{
-  id: 'email',
-  value: ''
-}])
-const columnVisibility = ref()
-const rowSelection = ref({ 1: true })
-
-const { data, status } = await useFetch<User[]>('/api/customers', {
-  lazy: true
-})
-
-function getRowItems(row: Row<User>) {
-  return [
-    {
-      type: 'label',
-      label: 'Actions'
-    },
-    {
-      label: 'Copy customer ID',
-      icon: 'i-lucide-copy',
-      onSelect() {
-        navigator.clipboard.writeText(row.original.id.toString())
-        toast.add({
-          title: 'Copied to clipboard',
-          description: 'Customer ID copied to clipboard'
-        })
-      }
-    },
-    {
-      type: 'separator'
-    },
-    {
-      label: 'View customer details',
-      icon: 'i-lucide-list'
-    },
-    {
-      label: 'View customer payments',
-      icon: 'i-lucide-wallet'
-    },
-    {
-      type: 'separator'
-    },
-    {
-      label: 'Delete customer',
-      icon: 'i-lucide-trash',
-      color: 'error',
-      onSelect() {
-        toast.add({
-          title: 'Customer deleted',
-          description: 'The customer has been deleted.'
-        })
-      }
-    }
-  ]
+interface Guest {
+  key: string
+  name: string
+  phone: string | null
+  email: string | null
+  bookings: number
+  booked: number
+  bookedPesewas: number
+  paidPesewas: number
+  nextTrip: string | null
+  lastTrip: string | null
+  nextAsked: string | null
+  lastBookedAt: string
 }
 
-const columns: TableColumn<User>[] = [
-  {
-    id: 'select',
-    header: ({ table }) =>
-      h(UCheckbox, {
-        'modelValue': table.getIsSomePageRowsSelected()
-          ? 'indeterminate'
-          : table.getIsAllPageRowsSelected(),
-        'onUpdate:modelValue': (value: boolean | 'indeterminate') =>
-          table.toggleAllPageRowsSelected(!!value),
-        'ariaLabel': 'Select all'
-      }),
-    cell: ({ row }) =>
-      h(UCheckbox, {
-        'modelValue': row.getIsSelected(),
-        'onUpdate:modelValue': (value: boolean | 'indeterminate') => row.toggleSelected(!!value),
-        'ariaLabel': 'Select row'
-      })
-  },
-  {
-    accessorKey: 'id',
-    header: 'ID'
-  },
+const route = useRoute()
+const router = useRouter()
+const slug = computed(() => route.params.tenant_slug as string)
+
+// A guest's name, phone or email: kept out of the address bar and history, only for this tab
+const SEARCH_KEY = 'senchi-guests-search'
+const q = ref('')
+onMounted(() => {
+  try { q.value = sessionStorage.getItem(SEARCH_KEY) ?? '' }
+  catch { /* storage refused: start empty */ }
+})
+watch(q, (v) => {
+  try {
+    if (v) sessionStorage.setItem(SEARCH_KEY, v)
+    else sessionStorage.removeItem(SEARCH_KEY)
+  }
+  catch { /* storage refused: nothing kept */ }
+})
+const page = ref(Number(route.query.page ?? 1) || 1)
+const search = refDebounced(q, 300)
+const query = computed(() => ({ ...(search.value.trim() ? { q: search.value.trim() } : {}), page: page.value }))
+watch(search, () => { page.value = 1 })
+watch(page, v => router.replace({ query: { page: v > 1 ? v : undefined } }))
+
+const { data, error, status } = await useFetch<{ guests: Guest[], total: number, page: number, pageSize: number }>(() => `/api/host/${slug.value}/guests`, { query })
+const notHost = computed(() => error.value?.statusCode === 404)
+
+const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { maximumFractionDigits: 2 })}`
+const tripsText = (g: Guest) => [g.nextTrip ? `next ${g.nextTrip}` : g.nextAsked ? `asked for ${g.nextAsked}, not booked yet` : '', g.lastTrip ? `last ${g.lastTrip}` : ''].filter(Boolean).join(' · ') || 'No trip yet'
+const bookingsText = (g: Guest) => `${g.bookings} ${g.bookings === 1 ? 'booking' : 'bookings'}${g.booked !== g.bookings ? `, ${g.booked} booked` : ''}`
+const whatsapp = (phone: string | null) => {
+  const d = (phone ?? '').replace(/\D/g, '')
+  return d.length >= 9 ? `https://wa.me/${d.startsWith('0') ? `233${d.slice(1)}` : d}` : null
+}
+
+/** Their bookings: the bookings list, searched by their phone (or email), all dates */
+function openBookings(g: Guest) {
+  try { sessionStorage.setItem('senchi-bookings-search', g.phone ?? g.email ?? g.name) }
+  catch { /* storage refused: the list opens unsearched */ }
+  navigateTo({ path: `/admin/${slug.value}/bookings`, query: { when: 'all' } })
+}
+
+const UButton = resolveComponent('UButton')
+const ULink = resolveComponent('ULink')
+const wide = { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell' } }
+const columns: TableColumn<Guest>[] = [
   {
     accessorKey: 'name',
-    header: 'Name',
+    header: 'Guest',
+    // On a phone the other columns are hidden, so how to reach them and the totals come under the name
     cell: ({ row }) => {
-      return h('div', { class: 'flex items-center gap-3' }, [
-        h(UAvatar, {
-          ...row.original.avatar,
-          size: 'lg'
-        }),
-        h('div', undefined, [
-          h('p', { class: 'font-medium text-highlighted' }, row.original.name),
-          h('p', { class: '' }, `@${row.original.name}`)
-        ])
+      const g = row.original
+      const wa = whatsapp(g.phone)
+      return h('div', { class: 'min-w-0' }, [
+        h('p', { class: 'font-medium text-highlighted' }, g.name),
+        h('div', { class: 'flex flex-wrap gap-x-3 text-xs text-muted' }, [
+          g.phone ? (wa ? h(ULink, { to: wa, target: '_blank', rel: 'noopener', class: 'hover:underline', 'aria-label': `WhatsApp ${g.name} on ${g.phone}` }, () => g.phone) : h('span', g.phone)) : null,
+          g.email ? h(ULink, { to: `mailto:${g.email}`, class: 'hover:underline break-all' }, () => g.email) : null
+        ]),
+        h('p', { class: 'mt-1 text-xs text-muted sm:hidden' }, `${bookingsText(g)} · ${cedis(g.paidPesewas)} paid · ${tripsText(g)}`),
+        h(UButton, { 'label': 'Bookings', 'icon': 'i-lucide-calendar-check', 'color': 'neutral', 'variant': 'link', 'size': 'xs', 'class': 'mt-1 -ms-1.5 px-1.5 sm:hidden', 'aria-label': `${g.name}'s bookings`, 'onClick': () => openBookings(g) })
       ])
     }
   },
   {
-    accessorKey: 'email',
-    header: ({ column }) => {
-      const isSorted = column.getIsSorted()
-
-      return h(UButton, {
-        color: 'neutral',
-        variant: 'ghost',
-        label: 'Email',
-        icon: isSorted
-          ? isSorted === 'asc'
-            ? 'i-lucide-arrow-up-narrow-wide'
-            : 'i-lucide-arrow-down-wide-narrow'
-          : 'i-lucide-arrow-up-down',
-        class: '-mx-2.5',
-        onClick: () => column.toggleSorting(column.getIsSorted() === 'asc')
-      })
-    }
+    id: 'trips',
+    header: 'Trips',
+    meta: wide,
+    cell: ({ row }) => h('span', { class: 'whitespace-nowrap' }, tripsText(row.original))
   },
   {
-    accessorKey: 'location',
-    header: 'Location',
-    cell: ({ row }) => row.original.location
+    id: 'bookings',
+    header: 'Bookings',
+    meta: wide,
+    cell: ({ row }) => h('span', { class: 'whitespace-nowrap' }, bookingsText(row.original))
   },
   {
-    accessorKey: 'status',
-    header: 'Status',
-    filterFn: 'equals',
-    cell: ({ row }) => {
-      const color = {
-        subscribed: 'success' as const,
-        unsubscribed: 'error' as const,
-        bounced: 'warning' as const
-      }[row.original.status]
-
-      return h(UBadge, { class: 'capitalize', variant: 'subtle', color }, () =>
-        row.original.status
-      )
-    }
+    id: 'money',
+    header: 'Paid / booked',
+    meta: wide,
+    cell: ({ row }) => h('span', { class: 'whitespace-nowrap tabular-nums' }, `${cedis(row.original.paidPesewas)} / ${cedis(row.original.bookedPesewas)}`)
   },
   {
-    id: 'actions',
-    cell: ({ row }) => {
-      return h(
-        'div',
-        { class: 'text-right' },
-        h(
-          UDropdownMenu,
-          {
-            content: {
-              align: 'end'
-            },
-            items: getRowItems(row)
-          },
-          () =>
-            h(UButton, {
-              icon: 'i-lucide-ellipsis-vertical',
-              color: 'neutral',
-              variant: 'ghost',
-              class: 'ml-auto'
-            })
-        )
-      )
-    }
+    id: 'open',
+    meta: wide,
+    header: () => h('span', { class: 'sr-only' }, 'Their bookings'),
+    cell: ({ row }) => h(UButton, { label: 'Bookings', icon: 'i-lucide-calendar-check', color: 'neutral', variant: 'ghost', size: 'sm', 'aria-label': `${row.original.name}'s bookings`, onClick: () => openBookings(row.original) })
   }
 ]
-
-const statusFilter = ref('all')
-
-watch(() => statusFilter.value, (newVal) => {
-  if (!table?.value?.tableApi) return
-
-  const statusColumn = table.value.tableApi.getColumn('status')
-  if (!statusColumn) return
-
-  if (newVal === 'all') {
-    statusColumn.setFilterValue(undefined)
-  } else {
-    statusColumn.setFilterValue(newVal)
-  }
-})
-
-const email = computed({
-  get: (): string => {
-    return (table.value?.tableApi?.getColumn('email')?.getFilterValue() as string) || ''
-  },
-  set: (value: string) => {
-    table.value?.tableApi?.getColumn('email')?.setFilterValue(value || undefined)
-  }
-})
-
-const pagination = ref({
-  pageIndex: 0,
-  pageSize: 10
-})
 </script>
 
 <template>
   <UDashboardPanel id="customers">
     <template #header>
-      <UDashboardNavbar :title="t('nav.customers')">
+      <UDashboardNavbar title="Guests">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-
         <template #right>
-          <CustomersAddModal />
-          <SampleDataBadge />
           <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
-      <SampleDataBadge strip class="-mx-4 -mt-4 sm:mx-0 sm:mt-0" />
-      <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <UInput
-          v-model="email"
-          class="max-w-sm"
-          icon="i-lucide-search"
-          placeholder="Filter emails..."
-        />
-
-        <div class="flex flex-wrap items-center gap-1.5">
-          <CustomersDeleteModal :count="table?.tableApi?.getFilteredSelectedRowModel().rows.length">
-            <UButton
-              v-if="table?.tableApi?.getFilteredSelectedRowModel().rows.length"
-              label="Delete"
-              color="error"
-              variant="subtle"
-              icon="i-lucide-trash"
-            >
-              <template #trailing>
-                <UKbd>
-                  {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length }}
-                </UKbd>
-              </template>
-            </UButton>
-          </CustomersDeleteModal>
-
-          <USelect
-            v-model="statusFilter"
-            :items="[
-              { label: 'All', value: 'all' },
-              { label: 'Subscribed', value: 'subscribed' },
-              { label: 'Unsubscribed', value: 'unsubscribed' },
-              { label: 'Bounced', value: 'bounced' }
-            ]"
-            :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform duration-200' }"
-            placeholder="Filter status"
-            class="min-w-28"
-          />
-          <UDropdownMenu
-            :items="
-              table?.tableApi
-                ?.getAllColumns()
-                .filter((column: any) => column.getCanHide())
-                .map((column: any) => ({
-                  label: upperFirst(column.id),
-                  type: 'checkbox' as const,
-                  checked: column.getIsVisible(),
-                  onUpdateChecked(checked: boolean) {
-                    table?.tableApi?.getColumn(column.id)?.toggleVisibility(!!checked)
-                  },
-                  onSelect(e?: Event) {
-                    e?.preventDefault()
-                  }
-                }))
-            "
-            :content="{ align: 'end' }"
-          >
-            <UButton
-              label="Display"
-              color="neutral"
-              variant="outline"
-              trailing-icon="i-lucide-settings-2"
-            />
-          </UDropdownMenu>
+      <UCard v-if="notHost">
+        <p class="text-sm text-muted">
+          Guests show here in a host organisation: everyone who has booked, from the bookings.
+        </p>
+      </UCard>
+      <template v-else>
+        <p class="mb-3 text-sm text-muted max-w-3xl">
+          Everyone who has booked, from your bookings: one line per phone number (or email when a booking had no phone). Places let go at checkout don't count.
+        </p>
+        <div class="mb-3">
+          <UInput v-model="q" icon="i-lucide-search" placeholder="Name, phone or email" class="w-full sm:w-80" aria-label="Search guests" />
         </div>
-      </div>
-
-      <UTable
-        ref="table"
-        v-model:column-filters="columnFilters"
-        v-model:column-visibility="columnVisibility"
-        v-model:row-selection="rowSelection"
-        v-model:pagination="pagination"
-        :pagination-options="{
-          getPaginationRowModel: getPaginationRowModel()
-        }"
-        class="shrink-0"
-        :data="data"
-        :columns="columns"
-        :loading="status === 'pending'"
-        :ui="{
-          base: 'table-fixed border-separate border-spacing-0',
-          thead: '[&>tr]:bg-elevated/50 [&>tr]:after:content-none',
-          tbody: '[&>tr]:last:[&>td]:border-b-0',
-          th: 'py-2 first:rounded-l-lg last:rounded-r-lg border-y border-default first:border-l last:border-r',
-          td: 'border-b border-default',
-          separator: 'h-0'
-        }"
-      />
-
-      <div class="flex items-center justify-between gap-3 border-t border-default pt-4 mt-auto">
-        <div class="text-sm text-muted">
-          {{ table?.tableApi?.getFilteredSelectedRowModel().rows.length || 0 }} of
-          {{ table?.tableApi?.getFilteredRowModel().rows.length || 0 }} row(s) selected.
+        <UAlert v-if="error" color="error" variant="subtle" title="Could not load guests" :description="error.statusMessage || error.message" class="mb-4" />
+        <UTable :data="data?.guests ?? []" :columns="columns" :loading="status === 'pending'" caption="Guests" class="rounded-lg border border-default" :empty="search ? 'No guest matches.' : 'No guests yet: they show here once someone books.'" />
+        <div v-if="data" class="mt-3 flex items-center justify-between text-sm text-muted">
+          <span aria-live="polite">{{ data.total }} {{ data.total === 1 ? 'guest' : 'guests' }}{{ search ? ' found' : '' }}</span>
+          <UPagination v-if="data.total > data.pageSize" v-model:page="page" :total="data.total" :items-per-page="data.pageSize" />
         </div>
-
-        <div class="flex items-center gap-1.5">
-          <UPagination
-            :default-page="(table?.tableApi?.getState().pagination.pageIndex || 0) + 1"
-            :items-per-page="table?.tableApi?.getState().pagination.pageSize"
-            :total="table?.tableApi?.getFilteredRowModel().rows.length"
-            @update:page="(p: number) => table?.tableApi?.setPageIndex(p - 1)"
-          />
-        </div>
-      </div>
+      </template>
     </template>
   </UDashboardPanel>
 </template>
