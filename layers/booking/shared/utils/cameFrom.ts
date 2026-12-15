@@ -6,6 +6,7 @@
  * `readAttribution()` (no email addresses or phone numbers).
  */
 import { cleanAttribution, type Attribution } from './attribution'
+import type { AiAssistant } from '../../../catalogue/shared/utils/aiTraffic'
 
 export const CAME_FROM_KEY = 'senchi:came-from'
 export const CAME_FROM_DAYS = 30
@@ -32,4 +33,15 @@ export function nextCameFrom(saved: CameFrom | null | undefined, read: Attributi
 export function cameFromTags(saved: CameFrom | null | undefined, now: Date): Attribution | null {
   if (!cameFromCurrent(saved, now)) return null
   return cleanAttribution(saved)
+}
+
+/**
+ * A visit from an AI assistant (#122, D113): the link's own tags win; with none,
+ * the assistant is the source and the medium is `ai`; a tagged link from an
+ * assistant with no medium (ChatGPT adds utm_source=chatgpt.com) gets `ai` too.
+ */
+export function withAssistant(read: Attribution | null, assistant: AiAssistant | null): Attribution | null {
+  if (!assistant) return read
+  if (!read) return { source: assistant, medium: 'ai', campaign: null }
+  return read.medium || read.source !== assistant ? read : { ...read, medium: 'ai' }
 }

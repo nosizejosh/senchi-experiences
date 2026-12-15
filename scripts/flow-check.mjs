@@ -579,6 +579,60 @@ async function offerCode() {
     await db.end()
   }
 }
+/**
+ * A guest sent by an AI assistant (#122, D113): arriving from chatgpt.com with no tags, the phone keeps
+ * source chatgpt.com, medium ai; the visit is counted once a tab (not again on a reload); System → AI and
+ * agents shows it to a sys-admin.
+ */
+async function aiReferral() {
+  const { NUXT_DATABASE_URL: url, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
+  if (!url || !emails || !pw) {
+    if (process.env.CI) expect(false, 'the AI referral check has the database and the super-admin\'s sign-in')
+    else console.log('skip the AI referral: needs the database and the super-admin\'s sign-in')
+    return
+  }
+  const { default: pg } = await import('pg')
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const c = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+  try {
+    const count = async () => Number((await db.query(`SELECT coalesce(sum(count), 0) AS n FROM ai_traffic WHERE kind = 'visit' AND client = 'chatgpt.com'`)).rows[0].n)
+    const before = await count()
+    await c.route(/images\.unsplash\.com/, r => r.abort())
+    const p = await c.newPage()
+    await p.goto(`${base}/lake-day-out`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
+    await p.waitForTimeout(500)
+    const kept = JSON.parse(await p.evaluate(() => localStorage.getItem('senchi:came-from')) ?? 'null')
+    const once = await count()
+    await p.reload({ waitUntil: 'networkidle' })
+    await p.goto(`${base}/`, { waitUntil: 'networkidle', referer: 'https://chatgpt.com/' })
+    await p.waitForTimeout(500)
+    const after = await count()
+    expect(kept?.source === 'chatgpt.com' && kept.medium === 'ai' && kept.campaign === null, `a guest from chatgpt.com with no tags: kept as source chatgpt.com, medium ai (got ${JSON.stringify(kept)})`)
+    expect(once === before + 1 && after === once, `the visit counts once a tab, not again on a reload or the next page (${before} → ${once} → ${after})`)
+
+    // A sys-admin sees it on System → AI and agents
+    const signIn = await fetch(`${base}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', 'origin': base }, body: JSON.stringify({ email: emails.split(',')[0].trim(), password: pw }) })
+    const cookies = (signIn.headers.getSetCookie?.() ?? []).map(x => x.split(';')[0]).map(kv => ({ name: kv.slice(0, kv.indexOf('=')), value: kv.slice(kv.indexOf('=') + 1), url: base }))
+    await c.addCookies(cookies)
+    await p.goto(`${base}/admin/82brands/system/ai-traffic`, { waitUntil: 'networkidle' })
+    await p.getByText('Visits from assistants').waitFor({ timeout: 10000 }).catch(() => {})
+    const text = (await p.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ')
+    expect(text.includes('Visits from assistants') && /ChatGPT\s*\d/.test(text), `System → AI and agents lists ChatGPT's visits (${text.slice(0, 120)}…)`)
+  }
+  finally {
+    await c.close()
+    await db.end()
+  }
+}
+try {
+  await aiReferral()
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
 try {
   await offerCode()
 }

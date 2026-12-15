@@ -69,7 +69,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy('two_factor')).toBe(false)
   })
 
-  it.each(['payment_event', 'payment_reconciliation', 'money_attention', 'promo_code'])('%s has RLS on and no policy (server only, #37, #312, #313, #275)', (name) => {
+  it.each(['payment_event', 'payment_reconciliation', 'money_attention', 'promo_code', 'ai_traffic'])('%s has RLS on and no policy (server only, #37, #312, #313, #275, #122)', (name) => {
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)
   })
