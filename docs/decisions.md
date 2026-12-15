@@ -678,3 +678,11 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
+### 15 Dec 2026 — D130: Home shows what AI assistants bring the host, in Home's dates
+- **Decision:** #409, a card on Home, **From AI assistants**, under the chart and above the latest bookings, in Home's own card style and dates (D104).
+  - **Two numbers, from #122's bookings rules (D113).** *Made by assistants*: bookings an agent made through the public API for a person (`created_via` agent). *Sent by assistants*: bookings a guest made after arriving from an assistant's link (a known assistant as source). Each shows bookings, booked (paid at least the deposit and not undone) and the booked value, then the top four assistants. Holds that ran out are left out. The same helper (`aiTotals`, built on `aiBookings`) adds them up, so the card and System → AI and agents can't disagree.
+  - **This host only.** `GET /api/host/:slug/assistants?from=&to=` (the host's members or a sys-admin, at most 400 days, `no-store`) returns counts and totals: no booking codes, names or contacts.
+  - **Visits and API calls stay platform-wide** on the System page: they aren't kept per host (D113). A sys-admin gets a link to it from the card.
+  - **Every role sees it.** It shows money already on Home's other cards, so members see it too.
+- **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
+- **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 19 (two pages were numbered 17).

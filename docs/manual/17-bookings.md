@@ -21,6 +21,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 - **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
+- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who then agreed to the terms and paid on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what those are worth, then the assistants that brought the most. Places let go at checkout aren't counted. No dates with any shows "No bookings from AI assistants in these dates". Sys-admins also get **Visits and API calls**, which opens System → [AI and agents](19-ai-and-agents.md).
 - **Latest bookings:** the newest ten made in those dates, with the guest's name but no phone or email. Tap a code to open it.
 
 ## Home: what needs doing

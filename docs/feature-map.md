@@ -77,6 +77,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
 | H12 | Record a partner's yes or no; cancel a booking with the refund its terms allow | `/admin/[tenant_slug]/bookings/[code]` | [17 Partner answers](manual/17-bookings.md#partner-answers)<br>[17 Cancelling](manual/17-bookings.md#cancelling) | scripts/partner-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/booking/cancel.test.ts | Back office E, F |
 | H13 | See Home's figures for chosen dates: bookings, guests, money collected and money that needs attention, a chart of what came in, and the latest bookings | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office G |
+| H15 | See on Home what AI assistants brought in the chosen dates: bookings they made and bookings their links sent, booked and their value, by assistant | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | smoke: Home's AI assistants card<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking S |
 
 ## Partners (P): members of a partner organisation
 
@@ -109,7 +110,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S10 | Run the Test Lab: testers, plans, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/plan-csv.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, D, F, H, I |
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
-| S13 | See what AI assistants bring by month: visits, API calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [17 AI and agents](manual/17-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
+| S13 | See what AI assistants bring by month: visits, API calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [19 AI and agents](manual/19-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 

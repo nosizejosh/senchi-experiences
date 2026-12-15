@@ -144,3 +144,8 @@ P,P4,API calls by assistant,3,sysadmin
 P,P5,A booking an assistant made,6,sysadmin
 P,P6,A booking from an assistant's link,6,sysadmin
 P,P7,Hidden from everyone but sys-admins,2,sysadmin
+S,S1,Home counts a booking an assistant made,4,sysadmin
+S,S2,Home counts a booking from an assistant's link,3,sysadmin
+S,S3,Dates with none say so,2,backoffice
+S,S4,Only sys-admins get Visits and API calls,3,backoffice
+S,S5,Signed out gets nothing,2,sysadmin
