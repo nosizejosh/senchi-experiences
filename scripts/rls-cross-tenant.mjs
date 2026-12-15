@@ -158,6 +158,9 @@ try {
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
     // Today items that turned red (#397)
     await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
+    // Push reminders (#246): the phone's subscription is the server's alone; the host sees which reminders went
+    await client.query(`INSERT INTO push_subscription (id, organization_id, booking_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, 'k', 'a')`, [id(), org, bid, `https://fcm.googleapis.com/fcm/send/${code}`])
+    await client.query(`INSERT INTO push_reminder (id, organization_id, booking_id, kind, due_on, status) VALUES ($1, $2, $3, 'trip', '2026-01-01', 'sent')`, [id(), org, bid])
   }
   const lineOf = {}
   for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
@@ -219,7 +222,9 @@ try {
     // The host's payouts: the partner has no login yet (#64), so it sees none
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],
-    ['late_alert', 1, 1, 0, 0]
+    ['late_alert', 1, 1, 0, 0],
+    ['push_subscription', 0, 0, 0, 0],
+    ['push_reminder', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
