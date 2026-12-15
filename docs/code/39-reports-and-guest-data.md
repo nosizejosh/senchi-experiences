@@ -20,7 +20,7 @@ Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/to
 
 `layers/booking/server/utils/guestData.ts`:
 
-- `guestKey(q)`: a phone number through the booking's `normalisePhone()` (+233…), or an email in lower case.
+- `guestKey(q)`: a phone number through `normalisePhone()` (`layers/themes/shared/utils/contact.ts`) (+233…), or an email in lower case.
 - `matches()`: bookings whose contact or whose `booking_payer` carries it (`organiser` tells which; `payerIds` are their payer rows), and `interest_signup` rows, leaving out rows already forgotten; 409 past 200. On a payer-only booking the contact fields and terms are blanked before anything leaves. `live`: an open status and a last day (trip day plus nights, or a later stop) today or later, or a refund pending. `alsoUsed`: the other phones and emails on their own bookings and sign-ups.
 - `findGuest()`, `exportGuest()` (audited `guest.exported`) and `forgetGuest()` (audited `guest.forgotten` with `FORGOTTEN_FIELDS`). Forgetting is refused while a booking is `live`, and when the counts differ from what the page showed.
 

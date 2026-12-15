@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auditLog, booking, bookingLine, bookingPayer, interestSignup, organization, payment, paymentRefund, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { normalisePhone } from './submitBooking'
+import { normalisePhone } from '../../../themes/shared/utils/contact'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
