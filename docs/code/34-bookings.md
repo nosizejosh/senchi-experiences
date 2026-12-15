@@ -202,19 +202,34 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`) and the request's Origin is this site (403 otherwise); after `startCheckout()` succeeds it sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, so the booking page can show the tick for agent bookings (the guest screens' part, #358).
 - **Tests:** `scripts/agent-check.mjs`; mappers in `tests/unit/catalogue/api-v1.test.ts`.
 
-## The back office: Today and bookings (#45, D104)
+## The back office: Home, Today and bookings (#45, D104)
 
-Staff read bookings through `layers/booking/server/api/host/[slug]/`:
+Host Home (`layers/dashboard/app/pages/admin/[tenant_slug]/index.vue`) fetches `GET /api/host/:slug/home` for its cards, chart and latest bookings (`HomeStats`, `HomeChart`, `HomeSales`, fed by props, not samples), and shows `HostTodayLists` (`layers/booking/app/components/`), which fetches `GET /api/host/:slug/today` and looks again every minute. Other organisations get 404 from the home route, which the page reads as "not a host". Staff read bookings through `layers/booking/server/api/host/[slug]/`:
+- `home.get.ts` returns `homeForHost()` (dates `from`/`to`, at most 400 days, and `period`);
 - `today.get.ts` returns `todayForHost()`;
 - `bookings/index.get.ts` returns `listBookings()`;
 - `bookings/[code]/index.get.ts` returns `staffBooking()`.
 
-All three are in `layers/booking/server/utils/staffBookings.ts` and use `requireHostAccess(event)` (any member). The lists themselves (what is late, what's in which list, sorting) are pure, in `layers/booking/shared/utils/staff.ts`, tested by `tests/unit/booking/staff.test.ts`.
+All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHostAccess(event)` (any member) and answer `private, no-store`. The pure parts are in `layers/booking/shared/utils/staff.ts`, tested by `tests/unit/booking/staff.test.ts`:
+- what is late and which list it goes in;
+- the chart's buckets: `revenueBuckets()`, by Ghana's clock, weeks from Monday, every bucket present;
+- the change against the days before: `previousRange()`, `changePercent()`.
 
+- **Home's numbers:**
+    - bookings and guests are bookings created in the dates, not `expired`;
+    - money collected is `payment.status = 'success'` by `paid_at`;
+    - attention is open `money_attention` rows joined to the host's bookings by code;
+    - the latest ten carry the name, never the phone or email.
 - **Paid** in the list and Today is one SQL expression (`netSql`): successful payments less processed refunds. It spells out `"booking"."id"`, because Drizzle prints `${booking.id}` as a bare `"id"`, which inside a subquery means the payment's own id (`docs/learnings.md`).
-- **Search** matches code, name and email with `ILIKE` (with `%`, `_` and `\` escaped), and the phone by its digits once at least 6 are typed (a leading 0 dropped, so 024… finds +23324…).
-- **The guest's link and WhatsApp** (`guestLink`, `whatsapp`) are only filled for `canEdit` (owners, admins, sys-admins). They use `bookingToken()`, like the guest's own page.
-- **History** comes from `audit_log` rows for the booking, with the person's name. `safeDetails()` drops any detail key that could hold contact details before it reaches the browser.
-- **Pages:** `today.vue`, `bookings/index.vue`, `bookings/[code].vue` under `layers/booking/app/pages/admin/[tenant_slug]/`, with `AdminBookingQuote` and `AdminBookingCancel`. They call the existing quote, answer and cancel routes; the server works out every amount.
-- **Checks:** `scripts/back-office-check.mjs` (the smoke test's "Back office" step) and the host-B checks in `scripts/api-cross-tenant.mjs`.
-
+- **Search** matches code, name and email with `ILIKE` (with `%`, `_` and `\` escaped), and the phone by its digits once at least 6 are typed (a leading 0 dropped). The search words stay out of the URL (`sessionStorage` for the tab): they can be a guest's name, phone or email.
+- **The guest's link and WhatsApp** (`guestLink`, `whatsapp`) are filled only for `canEdit` (owners, admins, sys-admins), with `bookingToken()` like the guest's own page. There's no message for a request. A quote's message names the deposit, or the whole amount when the deposit is the total (D57).
+- **History** comes from `audit_log` rows for the booking, with the person's name. `safeDetails()` drops any detail key that could hold contact details, and the page words every action and status.
+- **Actions** use the existing routes. Three things changed with #45:
+    - `quote.post.ts` asks for `reason` on each line whose price differs from the line's last amount (else its unit price × units) and audits `booking.price_adjusted`;
+    - `cancel.post.ts` asks for `reason` with `full_refund` and audits `booking.refund_override`;
+    - `lines/[product]/answer.post.ts` answers 404 for another host's booking first, then requires two-step sign-in from anyone who declines.
+- **Checks:**
+    - `scripts/back-office-check.mjs` (the smoke test's "Back office" step): Home's numbers, the lists, search and escaping, roles, reasons, two-step on No;
+    - `scripts/cancel-check.mjs`: the full-refund reason;
+    - `scripts/quote-check.mjs`: a requote with a reason;
+    - the host-B checks in `scripts/api-cross-tenant.mjs`.

@@ -13,10 +13,10 @@ How to write it:
 
 **Back office: bookings** <!-- for: host -->
 
-- **Today** lists what needs doing: stops waiting on a partner with the time left, quote requests, quotes out, balances due this week, guests at checkout, and today's and tomorrow's trips. Anything overdue turns red.
+- **Home** shows real figures for the dates you pick: bookings, guests, money collected and money that needs attention, a chart of money collected, and the latest bookings. Under them, **Needs doing** lists what needs action: stops waiting on a partner, quote requests, quotes out, balances due this week, guests at checkout, and today's and tomorrow's trips. Anything overdue turns red.
 - **Bookings** finds a booking by code, name, phone or email, by status, and upcoming or past.
-- A booking's page shows its stops, the guest's contact, money and history. Owners and admins can quote a group, record a partner's yes or no (a no asks first, showing the refund), cancel with the refund the terms allow, WhatsApp the guest or copy their link. Members read without these.
+- A booking's page shows its stops, the guest's contact, money and history. Owners and admins can save a quote (a changed price needs a reason), send it on WhatsApp, record a partner's yes or no, and cancel with the refund the terms allow (a full refund needs a reason). Saying no to a partner, like cancelling, needs two-step sign-in and asks first. Members read without these.
 
 **Retest**
 
-- [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F (new)
+- [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new)

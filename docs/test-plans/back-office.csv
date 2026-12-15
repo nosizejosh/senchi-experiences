@@ -1,16 +1,16 @@
 section,number,title,minutes,access
 0,0,"Set up: owner with two-step, member, on-request stop, bookings Q1 Q2 D1 T1 R1 H1",25,backoffice
-A,A1,Today's six lists in order,2,backoffice
+A,A1,Home's Needs doing: six lists in order,2,backoffice
 A,A2,Quote requests: oldest first with how long ago,2,backoffice
 A,A3,Waiting on a partner: the time left,2,backoffice
 A,A4,Balances due this week,2,backoffice
 A,A5,Paying now: minutes until places are let go,2,backoffice
 A,A6,Today and tomorrow,2,backoffice
 A,A7,A row opens its booking,1,backoffice
-A,A8,Today keeps itself up to date,4,backoffice
+A,A8,Needs doing keeps itself up to date,4,backoffice
 A,A9,A quote request turns red after 24 hours,3,backoffice
 A,A10,A member sees the same lists,3,backoffice
-A,A11,Partners have no Today,3,backoffice
+A,A11,Partners see no bookings,3,backoffice
 B,B1,"Upcoming bookings, soonest first, with statuses",3,backoffice
 B,B2,Paid against the total,2,backoffice
 B,B3,Find by code,1,backoffice
@@ -20,7 +20,7 @@ B,B6,Find by part of the email,1,backoffice
 B,B7,Nothing found,1,backoffice
 B,B8,Filter by status and Still open,2,backoffice
 B,B9,Past and all dates,2,backoffice
-B,B10,Filters survive a reload,2,backoffice
+B,B10,"Filters survive a reload, search stays out of the address",3,backoffice
 B,B11,The list on a phone,3,backoffice
 C,C1,"One booking's heading, status and tab title",2,backoffice
 C,C2,Stops with who runs them,1,backoffice
@@ -37,25 +37,33 @@ D,D1,A quote request ready to price,3,backoffice
 D,D2,A stop left unpriced,2,backoffice
 D,D3,The total and the deposit,2,backoffice
 D,D4,Pay by can't be before today or after the trip,2,backoffice
-D,D5,Send the quote,3,backoffice
+D,D5,Save the quote,3,backoffice
 D,D6,WhatsApp the quote,2,backoffice
 D,D7,What the guest sees,3,backoffice
-D,D8,Today moves it to Quotes out,2,backoffice
-D,D9,Change the quote,4,backoffice
+D,D8,Home moves it to Quotes out,2,backoffice
+D,D9,A changed price needs a reason,5,backoffice
 D,D10,A quote's last day turns red,3,backoffice
 D,D11,A trip under a week away is paid in full,6,backoffice
 D,D12,The guest pays the deposit,5,backoffice
-D,D13,The quote builder on a phone,3,backoffice
+D,D13,The quote builder on a phone,4,backoffice
 E,E1,A stop waiting on its partner,2,backoffice
 E,E2,Partner said yes,3,backoffice
 E,E3,Partner said no asks first,2,backoffice
 E,E4,"Partner said no cancels and refunds",4,backoffice
 E,E5,No answer in time (4 hours of waiting),240,backoffice
-E,E6,A sys-admin needs two-step sign-in to say no,5,sysadmin
+E,E6,Saying no needs two-step sign-in,8,backoffice
 F,F1,"The guest asked, 10 days out",3,backoffice
-F,F2,Full refund preview,2,backoffice
+F,F2,Full refund asks why,2,backoffice
 F,F3,Keep the booking,1,backoffice
 F,F4,"The guest asked, one day out",2,backoffice
 F,F5,Cancel with a full refund,4,backoffice
 F,F6,Cancel an unpaid quote request,3,backoffice
 F,F7,A sys-admin without two-step sign-in can't cancel,5,sysadmin
+G,G1,Home's four cards,2,backoffice
+G,G2,One more booking moves the cards exactly,8,backoffice
+G,G3,Places let go don't count,18,backoffice
+G,G4,The chart matches the card,2,backoffice
+G,G5,Weeks and months,2,backoffice
+G,G6,Change against the days before,4,backoffice
+G,G7,Latest bookings,2,backoffice
+G,G8,Home on a phone,3,backoffice

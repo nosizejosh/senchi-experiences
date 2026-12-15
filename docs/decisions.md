@@ -579,7 +579,38 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** #113, Josh's picks on the Direction C canvas (6 Dec: B, B, C). The occasion sets the mood (PRD), within the speed budget (D52, D53), with no autoplay video (PRD, TRD) and a low-data switch (PRD). A cookie rather than local storage lets the server leave photos out instead of fetching and hiding them. Stock heroes let the photo path be tested before real photos exist, and leave by themselves on the same date as the other stock photos.
 - **Replaces:** The occasion page's fixed 600 ms settle and the planner's fixed 110 ms tile gap (now the mood's); the PRD's "low-data switch" is Data and motion; D59's "guest pages set none" becomes "guest pages set one only when the guest chooses a setting". A signature moment per occasion (option C on the canvas) is deferred to #360.
 
-## 2026-12-15 — D104: The back office's Today and bookings read one host's bookings through its own staff routes; members read, owners and admins act
-- **Decision:** Three read-only routes serve the back office: `GET /api/host/:slug/today` (six lists: stops waiting on a partner, quote requests, quotes out, balances due in the next 7 days, guests at checkout, today's and tomorrow's trips; overdue items marked late), `GET /api/host/:slug/bookings` (search by code, name, part of the email or the phone's digits; by status or "active"; upcoming, past or all; 25 a page) and `GET /api/host/:slug/bookings/:code` (stops with their supplier, the guest's contact, payments and refunds, money, history from the audit log). Every member of the host may read them, including the guest's name, phone and email, which they need to run the booking. Only owners and admins (and sys-admins) get the guest's signed link and a ready WhatsApp message, and only they can act. The actions are the routes that already exist: quote (#39, D81), a partner's answer (#38, D80) and cancel (#323, D84). Late means: a partner's answer time has passed; a quote request is over 24 hours old; it's a quote's last day to pay; a balance's due date has passed. Today has no alerts until WhatsApp templates exist (#43). Paid is worked out the same way in the list as on the booking: successful payments less processed refunds.
-- **Why:** #45 and the PRD's admin table. Staff need one place to see what needs doing and one way to find a booking. The guest's link opens their booking and its money, so it stays with the people who can act on it. Keeping #45 to admin routes leaves booking changes to the booking server's owner.
-- **Replaces:** Nothing. Left for later: adding or removing stops when quoting (#376), changing dates (#377), resending messages (#378) and notes on a booking (#379).
+## 2026-12-15 — D104: A host's Home is its Today; bookings are read through the host's own staff routes; members read, owners and admins act, and every refund needs two-step sign-in and every override a reason
+- **Decision:**
+    - **Home is Today**, as Josh asked on #45 (15 Dec), with real figures replacing the starter's samples:
+        - for the dates picked: bookings made (not counting places let go at checkout), their guests, money collected from payments Paystack confirmed (refunds not taken off) and open money-attention items, each with its change against the same number of days before;
+        - a chart of money collected per day, week (from Monday) or month;
+        - the ten latest bookings, with the guest's name only;
+        - **Needs doing**, six lists: stops waiting on a partner, quote requests, quotes out, balances due in the next 7 days, guests at checkout, and today's and tomorrow's trips.
+    - **What counts as late:** a partner's answer time has passed; a quote request is over 24 hours old; it's a quote's last day to pay, or later; a balance's due date has passed.
+    - **Other organisations' Home** says the figures belong to hosts.
+    - **Routes:**
+        - `GET /api/host/:slug/home` and `/today` serve Home;
+        - `GET /api/host/:slug/bookings` searches by code, name, part of the email or the phone's digits;
+        - `GET /api/host/:slug/bookings/:code` serves one booking: stops with their supplier, contact, payments and refunds, and the history in staff words.
+        - All are `private, no-store`.
+    - **Who sees and does what:**
+        - Every member of the host reads them, including the guest's contact, which they need to run the booking.
+        - Only owners, admins and sys-admins get the guest's signed link and a ready WhatsApp message, and only they act, through the existing quote (#39, D81), partner answer (#38, D80) and cancel (#323, D84) routes.
+    - **Changes to those routes:**
+        - answering **No** refunds in full, so it now needs two-step sign-in from everyone, not only sys-admins, and the page asks first, showing the refund;
+        - a quoted price that differs from where the stop started (its last quote, else its catalogue price for the group) needs a reason, audited as `booking.price_adjusted` with the old and new price;
+        - a full-refund cancellation sets the terms aside, so it needs a reason, audited as `booking.refund_override`.
+    - **Saving a quote sends nothing.** The guest sees it from their link, which staff send on WhatsApp (worded for a deposit or for paying in full) or copy.
+    - **Guest names stay out of browser history.** The search words aren't kept in the address bar (only in the tab, for Back), and a booking's tab title is its code.
+- **Why:**
+    - #45, the PRD's admin table (Today, Bookings, Quotes: "overrides need a reason and are logged", "adjust prices with a reason") and Josh's Home direction of 15 Dec.
+    - The guest's link opens their booking and its money, so it stays with the people who can act.
+    - A refund one click away for hosts needs the same two-step sign-in as cancelling (D61, D84).
+    - Keeping #45 to admin routes leaves booking changes to the booking server's owner.
+- **Replaces:** the starter's sample Home (D1 in the feature map, #49). The PRD's Today row says overdue items "message Josh on WhatsApp". Until WhatsApp templates exist (#43), nothing sends: Today is the only signal, and the manual says to look at Home morning and evening (#397 asks whether an email should go out meanwhile).
+- **Left for later:**
+    - adding or removing stops, and changing group sizes, when quoting (#376);
+    - changing dates (#377);
+    - resending messages (#378);
+    - notes on a booking (#379).
+
