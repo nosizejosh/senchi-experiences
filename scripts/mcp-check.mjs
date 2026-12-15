@@ -177,18 +177,26 @@ try {
   check(t.isError === true && t.out?.error?.statusCode === 404, 'a wrong token → 404')
 
   console.log('== each tool call counts once under its assistant, as mcp, never as api (#413, D113)')
+  // Read as System → AI and agents does, which writes any calls still counted in memory first (#414)
+  if (!cookie) {
+    const res = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
+    if (res.status !== 200) throw new Error(`admin sign-in returned ${res.status}`)
+    cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
+  }
   const month = `${new Date().toISOString().slice(0, 7)}-01`
-  const count = async kind => Number((await db.query(`SELECT count FROM ai_traffic WHERE month = $1 AND kind = $2 AND client = 'claude.ai'`, [month, kind])).rows[0]?.count ?? 0)
-  const [mcp0, api0] = [await count('mcp'), await count('api')]
+  const counts = async () => {
+    const r = await (await fetch(`${H}/api/admin/ai-traffic`, { headers: { cookie } })).json()
+    const of = kind => (r.calls ?? []).filter(c => c.month === month && c.kind === kind && c.who === 'claude.ai').reduce((n, c) => n + c.count, 0)
+    return { mcp: of('mcp'), api: of('api') }
+  }
+  const settled = async () => { await new Promise(res => setTimeout(res, 500)); return counts() }
+  const c0 = await settled() // earlier calls in this check, counted without waiting, have landed
   await tool('list_occasions', {}, { ip: '10.90.4.1' })
   await tool('get_experience', { slug: STOP }, { ip: '10.90.4.1', modern: true })
   await mcp('tools/list', undefined, { ip: '10.90.4.1' })
   await mcp('tools/call', { name: 'no_such_tool', arguments: {} }, { ip: '10.90.4.1' })
-  let mcp1 = await count('mcp')
-  for (let i = 0; i < 25 && mcp1 < mcp0 + 2; i++) { await new Promise(res => setTimeout(res, 200)); mcp1 = await count('mcp') }
-  await new Promise(res => setTimeout(res, 300))
-  mcp1 = await count('mcp')
-  check(mcp1 === mcp0 + 2 && await count('api') === api0, `two tool calls from Claude-User: mcp +${mcp1 - mcp0} (2), api +${await count('api') - api0} (0); listing and an unknown tool count nothing`)
+  const c1 = await settled()
+  check(c1.mcp - c0.mcp === 2 && c1.api === c0.api, `two tool calls from Claude-User: mcp +${c1.mcp - c0.mcp} (2), api +${c1.api - c0.api} (0); listing and an unknown tool count nothing`)
 
   console.log('== unknown tools, methods, preflight, the shared budget')
   r = await mcp('tools/call', { name: 'cancel_booking', arguments: {} })
