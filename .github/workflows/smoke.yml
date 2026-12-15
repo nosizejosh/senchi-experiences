@@ -545,7 +545,7 @@ jobs:
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
           echo "== the starter's sample pages and their made-up data are gone (#49, D108)"
           for p in /admin/senchi/inbox /admin/senchi/customers /api/customers /api/mails /api/members /api/notifications; do check -b /tmp/cj $H$p; [ "$code" = 404 ]; done
-          check -b /tmp/cj $H/admin/senchi; nogrep -qE 'Conversions|i-lucide-chart-pie|Anthony Fu' /tmp/body
+          check -b /tmp/cj $H/admin/senchi; nogrep -qE 'HomeSales|Alex Smith|Anthony Fu|New customer' /tmp/body
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
