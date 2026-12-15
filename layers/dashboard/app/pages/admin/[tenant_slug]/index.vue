@@ -80,6 +80,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <HomeStats v-if="figures" :figures="figures" />
         <HostTodayLists />
         <HomeChart v-if="figures" :figures="figures" />
+        <HomeAssistants :range="range" />
         <HomeSales v-if="figures" :figures="figures" />
       </template>
       <UCard v-else>
