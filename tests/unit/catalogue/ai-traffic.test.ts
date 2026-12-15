@@ -12,6 +12,8 @@ describe('AI assistants as a way in (#122, D113)', () => {
     expect(aiReferral({ referrer: 'https://www.google.com/' })).toBeNull()
     expect(aiReferral({ referrer: 'not a url' })).toBeNull()
     expect(aiAssistant('notchatgpt.com')).toBeNull()
+    expect(aiReferral({ referrer: 'https://platform.openai.com/docs' })).toBeNull()
+    expect(aiReferral({ referrer: 'https://grok.com/' })).toBe('grok.com')
     expect(aiAssistant('instagram')).toBeNull()
   })
   it('names the assistant behind an API call from its user agent', () => {
@@ -32,20 +34,34 @@ describe('AI assistants as a way in (#122, D113)', () => {
     expect(monthOf(new Date('2026-12-15T23:59:00Z'))).toBe('2026-12-01')
     expect(lastMonths(3, new Date('2027-01-10T09:00:00Z'))).toEqual(['2026-11-01', '2026-12-01', '2027-01-01'])
   })
+  it('names the assistant behind an API call from its user agent, and keeps training crawlers apart', () => {
+    expect(aiCaller('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)')).toBe('crawler')
+    expect(aiCaller('Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)')).toBe('crawler')
+    expect(aiCaller('Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)')).toBe('chatgpt.com')
+    expect(aiCaller('Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)')).toBe('other')
+  })
   it('splits bookings an assistant made from ones it sent, and leaves the rest out', () => {
     const rows = aiBookings([
-      { month: '2026-12-01', source: 'claude', medium: 'agent', agentName: 'Claude', status: 'confirmed', totalPesewas: 41100 },
-      { month: '2026-12-01', source: 'claude', medium: 'agent', agentName: 'Claude', status: 'expired', totalPesewas: 41100 },
-      { month: '2026-12-01', source: 'trip-planner-x', medium: 'agent', agentName: 'Trip Planner X', status: 'paid', totalPesewas: 20000 },
-      { month: '2026-12-01', source: 'chatgpt.com', medium: 'ai', agentName: null, status: 'paid', totalPesewas: 93900 },
-      { month: '2026-11-01', source: 'perplexity.ai', medium: 'ai', agentName: null, status: 'awaiting_payment', totalPesewas: 26100 },
-      { month: '2026-12-01', source: 'instagram', medium: 'social', agentName: null, status: 'paid', totalPesewas: 50000 }
+      { month: '2026-12-01', source: 'claude', medium: 'agent', createdVia: 'agent', agentName: 'Claude', status: 'confirmed', totalPesewas: 41100 },
+      { month: '2026-12-01', source: 'claude', medium: 'agent', createdVia: 'agent', agentName: 'Claude', status: 'expired', totalPesewas: 41100 },
+      { month: '2026-12-01', source: 'chatgpt-agent', medium: 'agent', createdVia: 'agent', agentName: 'ChatGPT agent', status: 'awaiting_payment', totalPesewas: 26100 },
+      { month: '2026-12-01', source: 'trip-planner-x', medium: 'agent', createdVia: 'agent', agentName: 'Trip Planner X', status: 'paid', totalPesewas: 20000 },
+      // An agent that named itself with a phone number: cleanTag dropped it from source at submit (D100)
+      { month: '2026-12-01', source: null, medium: 'agent', createdVia: 'agent', agentName: 'Ama 0244123456', status: 'paid', totalPesewas: 10000 },
+      { month: '2026-12-01', source: 'chatgpt.com', medium: 'ai', createdVia: 'guest', agentName: null, status: 'paid', totalPesewas: 93900 },
+      { month: '2026-11-01', source: 'perplexity.ai', medium: 'ai', createdVia: 'guest', agentName: null, status: 'awaiting_payment', totalPesewas: 26100 },
+      // A partner's link tagged medium agent is a guest's booking, not an assistant's
+      { month: '2026-12-01', source: 'dodi-world', medium: 'agent', createdVia: 'guest', agentName: null, status: 'paid', totalPesewas: 50000 },
+      { month: '2026-12-01', source: 'instagram', medium: 'social', createdVia: 'guest', agentName: null, status: 'paid', totalPesewas: 50000 }
     ])
     expect(rows).toEqual([
-      { way: 'made', who: 'claude.ai', month: '2026-12-01', bookings: 2, booked: 1, bookedPesewas: 41100 },
+      { way: 'made', who: 'chatgpt.com', month: '2026-12-01', bookings: 1, booked: 0, bookedPesewas: 0 },
+      { way: 'made', who: 'claude.ai', month: '2026-12-01', bookings: 1, booked: 1, bookedPesewas: 41100 },
+      { way: 'made', who: 'other', month: '2026-12-01', bookings: 1, booked: 1, bookedPesewas: 10000 },
       { way: 'made', who: 'trip-planner-x', month: '2026-12-01', bookings: 1, booked: 1, bookedPesewas: 20000 },
       { way: 'sent', who: 'chatgpt.com', month: '2026-12-01', bookings: 1, booked: 1, bookedPesewas: 93900 },
       { way: 'sent', who: 'perplexity.ai', month: '2026-11-01', bookings: 1, booked: 0, bookedPesewas: 0 }
     ])
+    expect(JSON.stringify(rows)).not.toMatch(/0244|ama/i)
   })
 })

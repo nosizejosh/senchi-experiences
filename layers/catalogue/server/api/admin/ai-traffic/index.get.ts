@@ -21,9 +21,9 @@ export default defineEventHandler(async (event) => {
     where month >= ${months[0]}::date order by month`)).rows as Array<{ month: string, kind: string, client: string, count: number }>
   const bookings = (await db.execute(sql`
     select to_char(date_trunc('month', created_at at time zone 'UTC'), 'YYYY-MM-DD') as month,
-      source, medium, agent_name as "agentName", status, total_pesewas as "totalPesewas"
+      source, medium, created_via as "createdVia", agent_name as "agentName", status, total_pesewas as "totalPesewas"
     from booking
-    where created_at >= ${months[0]}::date and (medium = 'agent' or agent_name is not null or source is not null)`)).rows as unknown as ReportBooking[]
+    where created_at >= ${months[0]}::date and (created_via = 'agent' or source is not null)`)).rows as unknown as ReportBooking[]
   setHeader(event, 'cache-control', 'no-store')
   return {
     months,

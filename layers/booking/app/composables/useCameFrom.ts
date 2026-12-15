@@ -2,9 +2,10 @@
  * Where this phone's guest came from (#384, D112): the guest layout reads the
  * address once as each guest page loads, before a page can tidy its query
  * away (the planner does), and the Book sheet sends the tags with the booking.
- * Kept in localStorage under `senchi:came-from`; nothing here leaves the phone
- * except as the booking's `attribution`. Private modes and blocked storage
- * just mean nothing is kept.
+ * Kept in localStorage under `senchi:came-from`; the tags leave the phone only
+ * as the booking's `attribution`. A visit from an AI assistant also sends the
+ * assistant's name, once a tab, to be counted by month (#122, D113). Private
+ * modes and blocked storage just mean nothing is kept.
  */
 function readSaved(): CameFrom | null {
   try {

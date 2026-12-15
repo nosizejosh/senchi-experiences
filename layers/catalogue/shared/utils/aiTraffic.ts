@@ -4,13 +4,14 @@
  * public API (by its user agent). Names only, never anything about a person.
  * Pure, so the guest layout, the server and the tests share one list.
  */
+import { cleanTag } from '../../../booking/shared/utils/attribution'
 
 /** Each assistant's tag, as stored in booking.source and counted in ai_traffic.client */
-export const AI_ASSISTANTS = ['chatgpt.com', 'claude.ai', 'perplexity.ai', 'gemini.google.com', 'copilot.microsoft.com', 'meta.ai', 'deepseek.com'] as const
+export const AI_ASSISTANTS = ['chatgpt.com', 'claude.ai', 'perplexity.ai', 'gemini.google.com', 'copilot.microsoft.com', 'meta.ai', 'deepseek.com', 'grok.com', 'chat.mistral.ai'] as const
 export type AiAssistant = typeof AI_ASSISTANTS[number]
 
 /** What the site says for each one */
-export const AI_NAMES: Record<AiAssistant | 'other', string> = {
+export const AI_NAMES: Record<AiAssistant | 'crawler' | 'other', string> = {
   'chatgpt.com': 'ChatGPT',
   'claude.ai': 'Claude',
   'perplexity.ai': 'Perplexity',
@@ -18,18 +19,23 @@ export const AI_NAMES: Record<AiAssistant | 'other', string> = {
   'copilot.microsoft.com': 'Copilot',
   'meta.ai': 'Meta AI',
   'deepseek.com': 'DeepSeek',
+  'grok.com': 'Grok',
+  'chat.mistral.ai': 'Le Chat (Mistral)',
+  'crawler': 'AI training crawlers',
   'other': 'Other or unnamed'
 }
 
 // Hosts (and the utm_source values assistants put on links) that mean each assistant
 const HOSTS: Array<[RegExp, AiAssistant]> = [
-  [/(^|\.)(chatgpt\.com|chat\.openai\.com|openai\.com)$|^chatgpt$|^openai$/, 'chatgpt.com'],
+  [/(^|\.)(chatgpt\.com|chat\.openai\.com)$|^chatgpt$/, 'chatgpt.com'],
   [/(^|\.)claude\.ai$|^claude$|^anthropic$/, 'claude.ai'],
   [/(^|\.)perplexity\.ai$|^perplexity$/, 'perplexity.ai'],
   [/^gemini\.google\.com$|^bard\.google\.com$|^gemini$/, 'gemini.google.com'],
-  [/^copilot\.microsoft\.com$|^copilot$/, 'copilot.microsoft.com'],
+  [/^copilot\.microsoft\.com$|^m365\.cloud\.microsoft$|^copilot$/, 'copilot.microsoft.com'],
   [/(^|\.)meta\.ai$/, 'meta.ai'],
-  [/(^|\.)deepseek\.com$|^deepseek$/, 'deepseek.com']
+  [/(^|\.)deepseek\.com$|^deepseek$/, 'deepseek.com'],
+  [/(^|\.)grok\.com$|^grok$/, 'grok.com'],
+  [/^chat\.mistral\.ai$|^mistral$/, 'chat.mistral.ai']
 ]
 
 /** An assistant named by a utm_source value or a host; null for anything else */
@@ -53,19 +59,30 @@ export function aiReferral(o: { utmSource?: string | null, referrer?: string | n
 
 /**
  * The assistant behind an API call, from its user agent: the browsing and
- * search agents the assistants document (ChatGPT-User, OAI-SearchBot,
- * Claude-User, PerplexityBot…). 'other' for every other caller.
+ * search agents the assistants document for fetches a person asked for or
+ * their search (ChatGPT-User, OAI-SearchBot, Claude-User, Perplexity-User…).
+ * Crawlers that gather training data (GPTBot, ClaudeBot, CCBot,
+ * meta-externalagent…) are 'crawler'; every other caller is 'other'
+ * (Copilot fetches as bingbot, so it lands there).
  */
-export function aiCaller(userAgent: string | null | undefined): AiAssistant | 'other' {
+export function aiCaller(userAgent: string | null | undefined): AiAssistant | 'crawler' | 'other' {
   const ua = String(userAgent ?? '')
-  if (/ChatGPT|OAI-SearchBot|GPTBot|OpenAI/i.test(ua)) return 'chatgpt.com'
-  if (/Claude|Anthropic/i.test(ua)) return 'claude.ai'
-  if (/Perplexity/i.test(ua)) return 'perplexity.ai'
-  if (/Gemini|Google-Extended/i.test(ua)) return 'gemini.google.com'
-  if (/Copilot/i.test(ua)) return 'copilot.microsoft.com'
-  if (/meta-externalagent|Meta-AI|FacebookBot/i.test(ua)) return 'meta.ai'
-  if (/DeepSeek/i.test(ua)) return 'deepseek.com'
-  return 'other'
+  if (/GPTBot|ClaudeBot|anthropic-ai|CCBot|meta-externalagent|Bytespider|Applebot-Extended|cohere-ai/i.test(ua)) return 'crawler'
+  return aiNamed(ua) ?? 'other'
+}
+
+/** An assistant named anywhere in a string: a user agent, or the name an agent gives itself ("ChatGPT agent") */
+function aiNamed(s: string): AiAssistant | null {
+  if (/ChatGPT|OAI-SearchBot|OpenAI/i.test(s)) return 'chatgpt.com'
+  if (/Claude|Anthropic/i.test(s)) return 'claude.ai'
+  if (/Perplexity/i.test(s)) return 'perplexity.ai'
+  if (/Gemini/i.test(s)) return 'gemini.google.com'
+  if (/Copilot/i.test(s)) return 'copilot.microsoft.com'
+  if (/Meta-AI|Meta AI/i.test(s)) return 'meta.ai'
+  if (/DeepSeek/i.test(s)) return 'deepseek.com'
+  if (/Grok/i.test(s)) return 'grok.com'
+  if (/Mistral|Le Chat/i.test(s)) return 'chat.mistral.ai'
+  return null
 }
 
 /** The first day of a date's month in Ghana (UTC), as YYYY-MM-01 */
@@ -83,12 +100,15 @@ export function lastMonths(n: number, now: Date): string[] {
   return out
 }
 
-/** A booking as the report reads it: no code, contact, name or amount beyond its total */
+/** A booking as the report reads it: no code, contact or amount beyond its total */
 export interface ReportBooking {
   month: string
+  /** Cleaned tags (D100): an agent booking with no tags has its name, cleaned, as source */
   source: string | null
   medium: string | null
-  /** The assistant's name stored on a booking it made (D85), else null */
+  /** guest, admin or agent (D85): agent means made through the public API */
+  createdVia: string
+  /** The name an agent gave itself (D85): free text, only matched against assistants' names, never shown */
   agentName: string | null
   status: string
   totalPesewas: number | null
@@ -109,18 +129,21 @@ export interface AiBookingRow {
 }
 
 /**
- * Bookings that came through assistants, by month: the ones an assistant
- * made through the API (medium `agent`, or a stored agent name), and the ones
- * a guest made after arriving from an assistant (source a known assistant).
- * Every other booking is left out.
+ * Bookings that came through assistants, by month: the ones an agent made
+ * through the API (`created_via` agent, D85), and the ones a guest made after
+ * arriving from an assistant (source a known assistant). Holds that ran out
+ * and every other booking are left out.
  */
 export function aiBookings(rows: ReportBooking[]): AiBookingRow[] {
   const out = new Map<string, AiBookingRow>()
   for (const b of rows) {
-    const made = b.medium === 'agent' || !!b.agentName
-    const assistant = aiAssistant(b.source) ?? (made ? aiAssistant(b.agentName) : null)
+    // A hold that ran out isn't a booking: the guest or agent tries again with a new one
+    if (b.status === 'expired') continue
+    const made = b.createdVia === 'agent'
+    const assistant = aiAssistant(b.source) ?? (made ? aiAssistant(b.agentName) ?? aiNamed(String(b.agentName ?? '')) : null)
     if (!made && !assistant) continue
-    const who = assistant ?? (cleanWho(b.agentName ?? b.source) || 'other')
+    // Shown: an assistant's name, else the booking's cleaned source tag (no email or phone survives cleanTag)
+    const who = assistant ?? (cleanTag(b.source) || 'other')
     const key = `${made ? 'made' : 'sent'}|${who}|${b.month}`
     const r = out.get(key) ?? { way: made ? 'made' : 'sent', who, month: b.month, bookings: 0, booked: 0, bookedPesewas: 0 }
     r.bookings++
@@ -131,9 +154,4 @@ export function aiBookings(rows: ReportBooking[]): AiBookingRow[] {
     out.set(key, r)
   }
   return [...out.values()].sort((a, b) => a.way.localeCompare(b.way) || a.who.localeCompare(b.who) || a.month.localeCompare(b.month))
-}
-
-/** An agent's own name as a short tag (as cleanTag keeps booking tags) */
-function cleanWho(s: string | null): string {
-  return String(s ?? '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 }
