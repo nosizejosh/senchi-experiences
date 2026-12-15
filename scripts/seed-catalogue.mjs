@@ -20,6 +20,9 @@
  *   Senchi Retreat's own units as test stays the host supplies itself (#207).
  *   Each stay's fit (who it suits) is filled only while it was never set.
  *
+ * With NUXT_SITE_ENV=production (production's migration job, D132) it loads
+ * no test data: no stock photos, test lodges or test units.
+ *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
  *
@@ -39,10 +42,13 @@ const presets = read('policy-presets.json').presets
 // Offer codes (#275, D100): platform content like themes
 const promoCodes = (() => { try { return read('promo-codes.json').codes } catch { return [] } })()
 const catalogue = read('partners.json')
+// Production's database (NUXT_SITE_ENV=production, set by migrate.yml's production job, D132)
+// never gets test data: no stock photos, no test lodges, no test units
+const production = process.env.NUXT_SITE_ENV === 'production'
 // Stock photos for testing (#193); the file goes when real photos come in (#50)
-const stock = (() => { try { return read('stock-photos.json') } catch { return null } })()
+const stock = production ? null : (() => { try { return read('stock-photos.json') } catch { return null } })()
 // Test lodges with published stays for testing the Stays door (#203); same date and fate as the stock photos
-const testStays = (() => { try { return read('test-stays.json') } catch { return null } })()
+const testStays = production ? null : (() => { try { return read('test-stays.json') } catch { return null } })()
 
 const url = process.env.NUXT_DATABASE_URL
 if (!url) {
@@ -295,5 +301,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }

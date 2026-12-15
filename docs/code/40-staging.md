@@ -15,7 +15,7 @@ Staging is the Railway environment that deploys `develop`. Today it is the proje
 | Test data | The catalogue seeds, loaded by `migrate.yml`, plus what testers create. Each test plan's section 0 says what to set up |
 | Test Lab | Testers, rounds, reports, screenshots and pay records live in staging's database. Testers sign in at `/lab` on staging and never on production |
 
-Production (#419) gets a new Railway environment that deploys `master`, with its own Supabase project, live keys, messages switched on and the brand domain. Testers have no accounts there.
+Production (#419, D132, `42-production.md`) is a new Railway environment that deploys `master`, with its own Supabase project, live keys, messages switched on and the brand domain. Testers have no accounts there.
 
 ## Running cost
 
@@ -66,5 +66,5 @@ Then report back to the Site chat with "staging done", or with the step number t
 
 ## Rules
 
-- Live keys never go on staging, and `NUXT_MESSAGES_LIVE` is never set here. #419 adds a hard block that refuses a live key outside production (D88).
+- Live keys never go on staging, and `NUXT_MESSAGES_LIVE` is never set here. A live key is refused anywhere but production (D132): staging's `/api/health` shows `"env":"staging"` and `"payments":"test"`, and `"payments":"refused"` means a live key was put here.
 - Testers book only on staging. A bug found on production is reproduced on staging, or locally on the production build (`learnings.md`), never by testers on the live site.
