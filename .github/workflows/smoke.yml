@@ -577,7 +577,7 @@ jobs:
           check -b /tmp/cj $H/api/customers; [ "$code" = 404 ]
           check -b /tmp/cj $H/admin/senchi/customers; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'Everyone who has booked' /tmp/body
           check $H/api/host/senchi/guests; [ "$code" = 401 ]
-          check -b /tmp/cj $H/api/host/senchi/guests; [ "$code" = 200 ]; jq -e '(.guests | type) == "array" and .pageSize == 25' /tmp/body
+          check -b /tmp/cj "$H/api/host/senchi/guests?q=smoke%40example.com"; [ "$code" = 200 ]; jq -e '.total >= 1 and .guests[0].email == "smoke@example.com" and .pageSize == 25 and (.guests[0] | has("seen") | not)' /tmp/body
           check -b /tmp/cj "$H/api/host/senchi/guests?page=0"; [ "$code" = 400 ]
           check -b /tmp/cj $H/api/host/82brands/guests; [ "$code" = 404 ]
           # A host's Home has real figures now (#45, D104): no sample label
