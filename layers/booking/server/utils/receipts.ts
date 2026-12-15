@@ -1,9 +1,9 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
 import { safeSubject } from '~~/server/utils/outbox'
-import { sendSms } from '~~/server/utils/sms'
+import { gsmText, sendSms } from '~~/server/utils/sms'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
@@ -50,7 +50,9 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   // Email when the payer gave one; otherwise SMS to their phone (#44, D102); a payer with neither gets none
   const email = payer.isOrganiser ? b.contactEmail : payer.email
   const phone = payer.isOrganiser ? b.contactPhone : payer.phone
-  const channel: 'email' | 'sms' = email || !phone ? 'email' : 'sms'
+  // A receipt already started keeps its channel, so a detail changed between retries can't send it twice
+  const [earlier] = await db.select({ channel: receipt.channel }).from(receipt).where(and(eq(receipt.kind, kind), eq(receipt.subjectId, id))).limit(1)
+  const channel: 'email' | 'sms' = (earlier?.channel as 'email' | 'sms' | undefined) ?? (email || !phone ? 'email' : 'sms')
 
   // Claimed atomically: a new row, or one that failed, wasn't configured, or was left sending for 10 minutes (a crash).
   // Two jobs at once (a retried notice, two servers during a deploy) can't both send
@@ -102,12 +104,19 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   }
 
   if (channel === 'sms') {
-    const r = await sendSms(phone!, receiptSms(input), `${kind === 'payment' ? 'Receipt' : 'Refund'} for ${b.code}`)
+    if (!phone) {
+      await mark('no_address', { error: 'The payer gave no phone' })
+      return 'no phone for this payer'
+    }
+    const r = await sendSms(phone, gsmText(receiptSms(input)), `${kind === 'payment' ? 'Receipt' : 'Refund'} for ${b.code}`)
     if (r.status === 'failed') {
+      // A clear refusal: nothing went out, so the job retries
       await mark('failed', { error: r.error })
       throw new Error(`SMS refused for ${b.code}: ${r.error}`)
     }
-    await mark(r.status, r.status === 'sent' ? { providerId: r.id ?? null, sentAt: new Date(), error: null } : { error: r.error })
+    // An unclear answer counts as sent and is never resent: a second text is worse than a missing one
+    if (r.status === 'unclear') await mark('sent', { sentAt: new Date(), error: r.error })
+    else await mark(r.status, r.status === 'sent' ? { providerId: r.id ?? null, sentAt: new Date(), error: null } : { error: r.error })
     return `${r.status} by SMS for ${b.code}`
   }
 
