@@ -241,6 +241,8 @@ try {
   }
   r = await member('GET', `/api/host/senchi/bookings?came=sent&when=all&madeFrom=${inDays(-30)}&madeTo=${inDays(-29)}`)
   check(r.status === 200 && !r.json.bookings.some(b => b.code === sent.code), 'outside the days they were made: not listed')
+  r = await person(H)('GET', `/api/host/senchi/bookings?came=sent&when=all&${span}`)
+  check(r.status === 401 || r.status === 403, `signed out can't filter (got ${r.status})`)
   r = await member('GET', '/api/host/senchi/bookings?came=elsewhere')
   check(r.status === 400, `an unknown way → 400 (got ${r.status})`)
   const audited = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%vegetarian%'`, [request.code])).rows[0].n

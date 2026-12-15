@@ -171,7 +171,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 ## Bookings by where they came from (#431)
 
 - `GET /api/host/:slug/bookings` also takes `came` (`made`, `sent`, `ai`), `assistant` (a tag such as `chatgpt.com`) and `madeFrom`/`madeTo` (created days). Every row carries `came: { way, who } | null` from `aiWayOf()` (`layers/catalogue/shared/utils/aiTraffic.ts`), the one rule `aiBookings()` and so Home's card and System → AI and agents use (D113, D130). The agent's own name is never returned.
-- With `came` or `assistant`, `listBookings()` reads the candidates (made by an agent, or with a source tag; at most 5,000) and filters and pages them in code, since the rule isn't SQL. `back-office-check.mjs` checks the list's total equals the card's for the same day.
+- With `came` or `assistant`, `listBookings()` scans the candidates (made by an agent, or with a source tag; at most 20,000, then `truncated: true` and a notice) with only what `aiWayOf()` reads, filters them in code since the rule isn't SQL, and reads the page's 25 rows in full by id. `back-office-check.mjs` checks the list's total equals the card's for the same day.
 
 ## Staff notes (#379, D147)
 
