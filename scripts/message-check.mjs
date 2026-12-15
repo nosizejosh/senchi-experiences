@@ -90,8 +90,11 @@ try {
   await admin('POST', `/api/host/senchi/bookings/${q.code}/quote`, { lines: q.lines.map(l => ({ product: l.product, amountPesewas: 100000 })), validUntil: inDays(10) })
   r = await send(q, 'booking')
   check(r.status === 409 && /booked day/.test(r.text), `a quote isn't a booking yet (got ${r.status})`)
-  r = await send(q, 'quote')
+  // Two taps at once: one goes, the other waits for it and is refused
+  const both = await Promise.all([send(q, 'quote'), send(q, 'quote')])
+  r = both.find(x => x.status === 200) ?? both[0]
   check(r.status === 200 && r.json?.result === 'held' && r.json?.channel === 'email', `sent through the outbox: held, by email (${r.status} ${r.json?.result})`)
+  check(both.map(x => x.status).sort().join() === '200,429', `two taps at once: one sent, one refused (${both.map(x => x.status).join(', ')})`)
   r = await send(q, 'quote')
   check(r.status === 429, `again straight away → 429 (got ${r.status})`)
   const hist = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [q.code])).rows
@@ -100,6 +103,11 @@ try {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(!log.includes(GUEST_EMAIL), 'the guest\'s address is not in the server log')
   }
+
+  await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [q.code])
+  await db.query(`DELETE FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [q.code])
+  r = await send(q, 'quote')
+  check(r.status === 409 && /ran out/.test(r.text), `a quote that ran out isn't sent (got ${r.status})`)
 
   console.log('== the booking, by SMS to an allowlisted phone-only guest')
   r = await book({ theme: 'anniversary-or-birthday', date: inDays(35), guests: 2, stops: [SLUG] }, { name: 'Message Check', phone: '+233240000099' })
@@ -110,6 +118,10 @@ try {
   const text = sms.slice(before).map(x => x.message).join('\n')
   check(r.status === 200 && r.json?.result === 'sent' && r.json?.channel === 'sms', `sent by SMS (${r.status} ${r.json?.result} ${r.json?.channel})`)
   check(text.includes(s.code) && text.includes(`/booking/${s.code}?token=`) && /GHS/.test(text) && !text.includes('₵'), `the text has the code, the link, plain GHS (${text.slice(0, 90)})`)
+  check(sms.slice(before).every(x => String(x.recipients ?? x.to ?? '').includes('233240000099')), 'to the booking\'s own phone')
+  const sHist = (await db.query(`SELECT details FROM audit_log WHERE target_id = $1 AND action = 'booking.message_sent'`, [s.code])).rows
+  check(sHist.length === 1 && !/\d{9}/.test(sHist[0].details), `in the history with no number (${sHist[0]?.details})`)
+  if (process.env.SERVER_LOG) check(!/24 ?000 ?0099/.test(readFileSync(process.env.SERVER_LOG, 'utf8')), 'the guest\'s phone is not in the server log')
 
   console.log('== who may send')
   const signedOut = person(H)
