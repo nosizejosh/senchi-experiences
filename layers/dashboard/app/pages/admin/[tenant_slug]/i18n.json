@@ -2,19 +2,37 @@
   "en": {
     "home": {
       "title": "Home",
-      "welcome": "Welcome",
-      "welcomeTo": "Welcome to {name}",
-      "intro": "Today's bookings, payments and messages will show here. For now, start from one of these.",
-      "catalogue": "Catalogue",
-      "catalogueText": "Your stays, experiences, partners and prices.",
-      "system": "System",
-      "systemText": "Organisations, users, payments, the Test Lab and platform switches.",
-      "settings": "Settings",
-      "settingsText": "Members, roles, two-step sign-in and the audit log.",
-      "help": "Help",
-      "helpText": "The manual for what you can do here.",
-      "whatsNew": "What's new",
-      "whatsNewText": "What changed in each release."
+      "newMail": "New mail",
+      "newCustomer": "New customer",
+      "notifications": "You have {count} unread notifications",
+      "period": {
+        "daily": "Daily",
+        "weekly": "Weekly"
+      }
+    }
+  },
+  "fr": {
+    "home": {
+      "title": "Accueil",
+      "newMail": "Nouveau message",
+      "newCustomer": "Nouveau client",
+      "notifications": "Vous avez {count} notifications non lues",
+      "period": {
+        "daily": "Quotidien",
+        "weekly": "Hebdomadaire"
+      }
+    }
+  },
+  "es": {
+    "home": {
+      "title": "Inicio",
+      "newMail": "Nuevo correo",
+      "newCustomer": "Nuevo cliente",
+      "notifications": "Tienes {count} notificaciones sin leer",
+      "period": {
+        "daily": "Diario",
+        "weekly": "Semanal"
+      }
     }
   }
 }
