@@ -1,5 +1,5 @@
 {
-  "id": "48c03a12-651f-4425-8451-f346025811cd",
+  "id": "04fe0b61-531f-4bd0-9a60-9a8ed1276399",
   "prevId": "d4760cbf-3d95-4b2f-a0b3-da61ab8d7a7f",
   "version": "7",
   "dialect": "postgresql",
@@ -6081,6 +6081,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "min_spend": {
+          "name": "min_spend",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "max_uses": {
           "name": "max_uses",
           "type": "integer",
@@ -6391,147 +6398,6 @@
         "ai_traffic_count_check": {
           "name": "ai_traffic_count_check",
           "value": "\"ai_traffic\".\"count\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.late_alert": {
-      "name": "late_alert",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "item_key": {
-          "name": "item_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_code": {
-          "name": "booking_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "what": {
-          "name": "what",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due": {
-          "name": "due",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notified_via": {
-          "name": "notified_via",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notify_error": {
-          "name": "notify_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "late_alert_org_item_unique": {
-          "name": "late_alert_org_item_unique",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "item_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "late_alert_unsent_idx": {
-          "name": "late_alert_unsent_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"late_alert\".\"notified_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "late_alert_organization_id_organization_id_fk": {
-          "name": "late_alert_organization_id_organization_id_fk",
-          "tableFrom": "late_alert",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "late_alert_kind_check": {
-          "name": "late_alert_kind_check",
-          "value": "\"late_alert\".\"kind\" in ('partner', 'quote_request', 'quote', 'balance')"
-        },
-        "late_alert_via_check": {
-          "name": "late_alert_via_check",
-          "value": "\"late_alert\".\"notified_via\" is null or \"late_alert\".\"notified_via\" in ('email', 'none')"
         }
       },
       "isRLSEnabled": false

@@ -278,8 +278,15 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1797362679807,
-      "tag": "0039_late_alert",
+      "when": 1797362578454,
+      "tag": "0039_promo_min_spend",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797365384306,
+      "tag": "0040_late_alert",
       "breakpoints": true
     }
   ]

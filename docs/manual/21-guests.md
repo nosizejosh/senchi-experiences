@@ -1,10 +1,10 @@
 ---
 title: Guests
-order: 20
+order: 21
 audience: [host]
 ---
 
-# 20 Guests
+# 21 Guests
 
 **Guests** in the menu lists everyone who has booked with you, worked out from your bookings. There is nothing to add or keep up to date: a new booking shows its guest here straight away.
 
