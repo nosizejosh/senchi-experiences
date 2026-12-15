@@ -139,6 +139,8 @@ try {
   check(r.status === 200 && v.status === 'quoted' && v.lines.length === sStops.length && !v.lines.some(l => l.product === sStops[0]), `one stop off, one on, quoted (${r.status} ${v.lines.map(l => l.product).join(', ')})`)
   check(added?.units === 12 && added?.amountPesewas === 180000 && added?.status === 'quoted', `the new stop: 12 people, priced GH₵1,800 with no reason asked (${added?.units}, ${added?.amountPesewas})`)
   check(v.totalPesewas === 100000 * (sStops.length - 1) + 180000, `the total is the stops' sum (${v.totalPesewas})`)
+  const kept = (await db.query(`SELECT l.status, l.amount_pesewas FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [s.code, sStops[0]])).rows[0]
+  check(kept?.status === 'cancelled' && kept?.amount_pesewas === null, `the stop taken off is kept on record, cancelled with no price, never deleted (D88) (${kept?.status})`)
   r = await quote(s, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), add: [{ product: SLUG }] })
   check(r.status === 400 && /already on this booking/.test(r.text), `a stop already on the booking is refused (got ${r.status})`)
   r = await quote(s, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), remove: [SLUG], add: [{ product: SLUG, day: 3 }] })
