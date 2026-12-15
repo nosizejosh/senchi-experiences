@@ -8,7 +8,10 @@
  * the server says if the price changed, and only the server marks anything
  * paid. The phone keeps one key per submission (keyFor) and sends it again
  * on a retry, so a second tap or no signal never books twice (D69).
- * Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
+ * An offer code (#384, D100, D112) prices the day again through the quote
+ * engine, with the code; the sheet then shows the day, the code's amount off
+ * and the total, and the booking carries the code and where the guest came
+ * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
 interface SheetQuote {
   totalPesewas: number | null
@@ -19,7 +22,13 @@ interface SheetQuote {
   policy?: { depositPercent: number, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null
   /** Stops with their own cancellation terms (D62, #273) */
   ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }>
+  /** Taken off by an offer code (D100) */
+  discountPesewas?: number
+  /** What the quote engine said about the code sent with it */
+  promo?: Promo | null
 }
+type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number }
+  | { code: string, applied: false, reason?: string, message: string | null }
 interface BookingAnswer {
   code: string
   token: string
@@ -27,6 +36,7 @@ interface BookingAnswer {
   totalPesewas: number | null
   depositPesewas: number | null
   priceChanged?: boolean
+  promo?: { code: string, applied: boolean, message: string | null } | null
 }
 
 const props = defineProps<{
@@ -62,13 +72,15 @@ const problem = ref<string | null>(null)
 const state = ref<'form' | 'sending' | 'paying' | 'changed' | 'offline' | 'refused'>('form')
 const answer = ref<BookingAnswer | null>(null)
 
+// The quote this sheet shows: the planner's, or priced again with an offer code
+const q = ref<SheetQuote>(props.quote)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
-const due = computed(() => props.quote.balanceDueDate ? formatDate(new Date(`${props.quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
-const terms = computed(() => props.quote.policy?.cancellation ?? termsLine(props.quote.policy?.refundTiers))
-const priced = computed(() => props.quote.totalPesewas != null)
+const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${props.quote.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
+const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers))
+const priced = computed(() => q.value.totalPesewas != null)
 const seller = useRuntimeConfig().public.sellerName as string
-const deposit = computed(() => props.quote.depositPesewas ?? props.quote.totalPesewas)
-const payNowLabel = computed(() => !props.quote.balancePesewas ? 'Pay now, in full' : `Pay now (${props.quote.policy?.depositPercent ?? 0}%)`)
+const deposit = computed(() => q.value.depositPesewas ?? q.value.totalPesewas)
+const payNowLabel = computed(() => !q.value.balancePesewas ? 'Pay now, in full' : `Pay now (${q.value.policy?.depositPercent ?? 0}%)`)
 const button = computed(() => priced.value ? `Hold my places and pay ${cedis(deposit.value)}` : 'Send my request')
 
 const KEY_STORE = 'senchi:booking-key'
@@ -88,6 +100,66 @@ const writeKey = (k: { sig: string, key: string }) => {
 }
 let sheetKey: { sig: string, key: string } | null = null
 
+/**
+ * Offer code (#384). The code the guest applied lives for this visit (useState), so closing
+ * and opening the sheet keeps it; it is priced again each time, never trusted from before.
+ */
+const kept = useState<string>('offer-code', () => '')
+const applied = computed(() => q.value.promo?.applied ? q.value.promo : null)
+const codeOpen = ref(false)
+const codeText = ref('')
+const codeBusy = ref(false)
+const codeNote = ref<string | null>(null)
+const codeInput = ref<HTMLInputElement | null>(null)
+async function priceWith(code: string | null): Promise<SheetQuote | null> {
+  try {
+    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : {}) } })
+  }
+  catch {
+    return null
+  }
+}
+async function applyCode(code = normaliseCode(codeText.value), quiet = false) {
+  codeNote.value = null
+  if (!code) {
+    codeNote.value = 'Codes are letters and numbers, like LAUNCH.'
+    return
+  }
+  codeBusy.value = true
+  const next = await priceWith(code)
+  codeBusy.value = false
+  if (!next) {
+    codeNote.value = 'I couldn\'t check that code just now. Try again in a moment.'
+    return
+  }
+  if (next.promo?.applied) {
+    q.value = next
+    kept.value = code
+    codeOpen.value = false
+    return
+  }
+  // Not this one: the price stays as it was, and the reason shows under the box
+  kept.value = ''
+  if (!quiet) {
+    codeOpen.value = true
+    codeText.value = code
+    codeNote.value = next.promo?.message ?? 'That code doesn\'t change this day.'
+  }
+}
+async function removeCode() {
+  kept.value = ''
+  codeNote.value = null
+  const next = await priceWith(null)
+  if (next) q.value = next
+}
+function openCode() {
+  codeOpen.value = true
+  nextTick(() => codeInput.value?.focus())
+}
+onMounted(() => {
+  if (kept.value && priced.value) applyCode(kept.value, true)
+})
+
 const bookingLink = (a: BookingAnswer) => `/booking/${a.code}?token=${encodeURIComponent(a.token)}`
 
 async function submit() {
@@ -99,8 +171,11 @@ async function submit() {
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
-    ...(props.quote.totalPesewas != null ? { expectedTotalPesewas: props.quote.totalPesewas } : {})
+    ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
+    ...(applied.value ? { code: applied.value.code } : {})
   }
+  // Where the guest came from: tags only, and never part of what makes a retry the same booking
+  const attribution = cameFromNow()
   // The same submission keeps its key, here and after a reload; anything changed gets a new one
   sheetKey = keyFor(sheetKey ?? readKey(), submissionSig(trip), () => crypto.randomUUID())
   writeKey(sheetKey)
@@ -111,7 +186,7 @@ async function submit() {
   }
   state.value = 'sending'
   try {
-    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, idempotencyKey: sheetKey.key } })
+    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, ...(attribution ? { attribution } : {}), idempotencyKey: sheetKey.key } })
     answer.value = a
     try {
       localStorage.setItem('senchi:last-booking', JSON.stringify({ code: a.code, token: a.token }))
@@ -124,10 +199,19 @@ async function submit() {
     await go(a)
   }
   catch (e) {
-    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[] } } }
+    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[], promo?: string } } }
     const code = err.statusCode ?? err.status
     if (!code) {
       state.value = 'offline'
+      return
+    }
+    // The code was used up or switched off in between (D100): price the day without it, say so, and let them book again
+    if (code === 409 && err.data?.data?.promo) {
+      kept.value = ''
+      const next = await priceWith(null)
+      if (next) q.value = next
+      state.value = 'form'
+      problem.value = err.data.statusMessage ?? 'That code can\'t be used now. The price is without it.'
       return
     }
     state.value = 'refused'
@@ -177,17 +261,38 @@ async function go(a: BookingAnswer) {
         </ul>
         <hr class="my-3 border-black/10">
         <template v-if="priced">
-          <p class="row"><span>Total</span><b>{{ cedis(quote.totalPesewas) }}</b></p>
+          <template v-if="applied">
+            <p class="row"><span>{{ request.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(q.pricedTotalPesewas) }}</span></p>
+            <p class="row mt-1"><span>{{ applied.code }} · {{ applied.label }}</span><span>−{{ cedis(applied.discountPesewas) }}</span></p>
+          </template>
+          <p class="row" :class="{ 'mt-1': applied }"><span>Total</span><b>{{ cedis(q.totalPesewas) }}</b></p>
           <p class="row mt-1"><span>{{ payNowLabel }}</span><b>{{ cedis(deposit) }}</b></p>
-          <p v-if="quote.balancePesewas && due" class="row mt-1 text-ds-ink-muted"><span>The rest, by {{ due }}</span><span>{{ cedis(quote.balancePesewas) }}</span></p>
+          <p v-if="q.balancePesewas && due" class="row mt-1 text-ds-ink-muted"><span>The rest, by {{ due }}</span><span>{{ cedis(q.balancePesewas) }}</span></p>
         </template>
-        <p v-else class="text-sm">Some of this still needs a price, so this is a request: your host prices it and nothing is paid until you agree. {{ quote.pricedTotalPesewas ? `${cedis(quote.pricedTotalPesewas)} is priced so far.` : '' }}</p>
+        <p v-else class="text-sm">Some of this still needs a price, so this is a request: your host prices it and nothing is paid until you agree. {{ q.pricedTotalPesewas ? `${cedis(q.pricedTotalPesewas)} is priced so far.` : '' }}</p>
+      </div>
+
+      <!-- Offer code (#384): its own small form, so Enter here never books -->
+      <div v-if="priced && state !== 'changed'" class="mt-3">
+        <p v-if="applied" class="code-ok" role="status">
+          <span><b>{{ applied.code }}</b> takes {{ cedis(applied.discountPesewas) }} off. {{ applied.left === 1 ? 'The last one at this price.' : `${applied.left} left at this price.` }}</span>
+          <button type="button" class="link" @click="removeCode">Remove</button>
+        </p>
+        <button v-else-if="!codeOpen" type="button" class="link" @click="openCode">Have an offer code?</button>
+        <form v-else class="code" novalidate @submit.prevent="applyCode()">
+          <label for="offer-code" class="text-sm font-bold">Offer code</label>
+          <div class="mt-1.5 flex gap-2">
+            <input id="offer-code" ref="codeInput" v-model="codeText" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" :aria-invalid="codeNote ? 'true' : undefined" :aria-describedby="codeNote ? 'offer-code-note' : undefined">
+            <button type="submit" class="btn is-quiet shrink-0 px-5" :disabled="codeBusy">{{ codeBusy ? 'Checking…' : 'Apply' }}</button>
+          </div>
+          <p v-if="codeNote" id="offer-code-note" class="mt-1.5 text-sm" role="alert">{{ codeNote }}</p>
+        </form>
       </div>
 
       <template v-if="state === 'changed' && answer">
         <div class="notice mt-5" role="alert">
           <p class="font-extrabold text-ds-warning">The price changed</p>
-          <p class="mt-1 text-sm">It's {{ cedis(answer.totalPesewas) }} now, not {{ cedis(quote.totalPesewas) }}: a rate changed since you looked. Your places are held at the new price.</p>
+          <p class="mt-1 text-sm">It's {{ cedis(answer.totalPesewas) }} now, not {{ cedis(q.totalPesewas) }}: <template v-if="answer.promo && !answer.promo.applied">{{ answer.promo.message ?? 'the code didn\'t apply' }}</template><template v-else>a rate changed since you looked.</template> Your places are held at the new price.</p>
           <div class="mt-3 grid grid-cols-2 gap-2">
             <button type="button" class="btn is-quiet" @click="close">Back to my day</button>
             <button type="button" class="btn is-main" @click="go(answer)">Pay {{ cedis(answer.depositPesewas ?? answer.totalPesewas) }}</button>
@@ -207,8 +312,8 @@ async function go(a: BookingAnswer) {
           <input v-model="agreed" type="checkbox">
           <span>I agree to the booking terms<template v-if="terms">: {{ terms }}</template></span>
         </label>
-        <ul v-if="quote.ownTerms?.length" class="mt-2 space-y-1 pl-8 text-sm">
-          <li v-for="o in quote.ownTerms" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</li>
+        <ul v-if="q.ownTerms?.length" class="mt-2 space-y-1 pl-8 text-sm">
+          <li v-for="o in q.ownTerms" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</li>
         </ul>
         <p class="mt-2.5 text-[0.8125rem] text-ds-ink-muted">Sold by {{ seller }}; each partner runs their part.</p>
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
@@ -241,6 +346,11 @@ async function go(a: BookingAnswer) {
 .btn.is-main { background: var(--theme-accent); color: var(--theme-accent-ink); }
 .btn.is-main:disabled { opacity: 0.7; }
 .btn.is-quiet { border: 1px solid var(--ds-line-strong); background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 0.875rem; }
+.link { padding: 0.25rem 0; font-size: 0.875rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; color: var(--ds-ink); }
+.code input { flex: 1; min-width: 0; height: 3rem; padding: 0 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: var(--ds-radius-m); background: var(--ds-surface-raised); font-size: 1rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ds-ink); }
+.code input:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
+.code input[aria-invalid='true'] { border-color: var(--ds-danger); }
+.code-ok { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.625rem 0.875rem; border-radius: var(--ds-radius-m); background: var(--ds-surface-tint); font-size: 0.875rem; }
 .notice { padding: 0.875rem; border-radius: var(--ds-radius-l); background: var(--ds-surface-tint); }
 @keyframes rise { from { transform: translateY(24px); opacity: 0.6; } }
 @media (prefers-reduced-motion: reduce) { .book[open] { animation: none; } }
