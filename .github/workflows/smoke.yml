@@ -60,7 +60,9 @@ jobs:
       NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
       # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
       NUXT_PAYSTACK_API_BASE: http://localhost:4010
-      NUXT_PAYOUTS_ENABLED: 'false'
+      # On here so pay now is proven (#46): the payout adapter talks only to the stand-in Paystack on
+      # localhost, which paystackBase() allows with a test key alone; a live key always reaches Paystack
+      NUXT_PAYOUTS_ENABLED: 'true'
       # SMS for Ghana (#44, D102): a stand-in Arkesel that scripts/receipt-check.mjs runs on this port;
       # the base is honoured only on localhost while messages aren't live. The allowlisted number is the check's
       NUXT_SMS_PROVIDER: arkesel
@@ -664,6 +666,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
+
+      - name: The payout list, paying partners and their statements (#46)
+        run: |
+          echo "== the payout list, paying partners and their statements"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |
