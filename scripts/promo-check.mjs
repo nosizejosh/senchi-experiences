@@ -93,6 +93,10 @@ try {
   check(r.status === 201 && r.json?.discountPesewas === 0 && r.json?.promoCode === null && r.json?.promo?.applied === false && /GH₵900 or more/.test(r.json?.promo?.message ?? ''), `booking below the minimum goes ahead at full price and says why (${r.status} ${r.json?.totalPesewas})`)
   // That booking doesn't carry the code, so both uses are still free; it is cancelled with the rest at the end
   await db.query(`UPDATE booking SET status = 'expired' WHERE code = $1`, [r.json?.code])
+  // A day the host prices keeps its own message, even above a minimum it doesn't reach: spending more wouldn't help (D126)
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 900000 })])
+  r = await quote({ guests: 11, code: CODE })
+  check(r.json?.discountPesewas === 0 && /host prices this day/.test(r.json?.promo?.message ?? ''), `a group of 11 below the minimum: the host-prices message, not the minimum (${JSON.stringify(r.json?.promo)})`)
   await db.query(`UPDATE promo_code SET min_spend = '{}' WHERE code = $1`, [CODE])
   // A group of 11 books as a request the host prices (QUOTE_ABOVE_GUESTS), so the quote takes nothing off either (#408)
   r = await quote({ guests: 11, code: CODE })
