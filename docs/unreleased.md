@@ -16,3 +16,5 @@ How to write it:
 
 **Booking and paying** <!-- for: everyone -->
 - A receipt by email after each payment and each refund: what was paid or refunded, the reference, what's left to pay and by when, and a link to the booking. Staging sends only to the team's addresses until messages go live (#41).
+- A payer who gave only a Ghana phone number gets the receipt by SMS instead, sent through Arkesel once the SMS settings are in Railway. Staging texts only allowlisted numbers (#44, D102).
+
