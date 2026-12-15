@@ -1,6 +1,6 @@
 section,number,title,minutes,access
 0,0,Set up: the test site; the Schema Markup Validator and Rich Results Test,5,guest
-A,A1,Home page: agency with logo; address and WhatsApp contact,3,guest
+A,A1,Home page: agency with logo and address; no phone,3,guest
 A,A2,Lake day-out: trip with its stops; FAQ and breadcrumbs,3,guest
 A,A3,Funeral weekend: trip; FAQ and breadcrumbs,3,guest
 A,A4,A stay: accommodation priced a night; FAQ and breadcrumbs,3,guest
