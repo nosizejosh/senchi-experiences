@@ -807,3 +807,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **History:** `booking.date_changed` with the old and new day, the reason (3 to 200 characters), the totals, and whether the price was kept.
 - **Why:** #377 and the PRD's admin table ("change dates"). Moving keeps the guest's booking, payments and history in one place, where cancel-and-rebook would refund and charge again.
 - **Replaces:** D104's left-for-later item; the booking page's "ask the guest to plan a new day" for a request whose day has passed.
+
+## 2026-12-15 — D146: Staff send the guest their quote or their booking again, by email else SMS, through the outbox
+- **Decision:** #378, from D104's list. On a booking's page, owners, admins and sys-admins get **Email the quote** (a quote waiting to be paid) or **Email their booking** (a booked day: waiting on a partner, confirmed, balance due, paid or completed); **Text …** when the guest gave only a phone.
+  - **What it says**, from the booking on the server, in the receipts' style (D101): the quote's stops and prices, total, the deposit (or the whole amount, D57) by the quote's last day and the rest by the balance date, the host's note and the guest's link; or the booking's day, stops, what's paid and what's left by when, and the link. The SMS is one line with the amount, the date and the link, in plain characters (D102). Brand details come from settings, like receipts.
+  - **How:** `POST /api/host/:slug/bookings/:code/messages` `{ kind: 'quote' | 'booking' }`. Email when the guest gave one, else SMS to a Ghana mobile, always through the outbox (D88): until `NUXT_MESSAGES_LIVE`, only the team and the allowlist get it and the rest is held, and the page says so.
+  - **Guards:** the wrong kind for the booking's status is refused; a forgotten guest (D125) has no one to send to; the same kind again within two minutes is refused (a double tap); the page asks first, naming the channel and address.
+  - **History:** `booking.message_sent` with the kind, channel and result (sent, held, failed, not configured). Never the address or the text, in the history or the logs.
+  - **Not a new message type for the guest.** It is the same facts their link shows. WhatsApp templates are still #43; until then **WhatsApp the guest** stays as it is. The confirmation the guest already gets is the payment receipt (D101), which this doesn't resend.
+- **Why:** #378 and the PRD's admin table ("resend messages"). A guest who lost the WhatsApp message, or who wants it by email for their company, gets it without staff retyping anything.
+- **Replaces:** D104's left-for-later item; D145's "an email through the outbox is #378" (staff can now email the booking after moving it).

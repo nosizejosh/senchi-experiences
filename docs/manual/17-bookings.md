@@ -95,7 +95,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
 
-Then tell the guest: **WhatsApp the guest** or **Copy their link**. Their booking page already shows the new day.
+Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy their link**. Their booking page already shows the new day.
 
 It refuses:
 - a booking the guest is paying right now (wait for the payment or the 15 minutes), or one waiting on a partner's answer;
@@ -103,6 +103,16 @@ It refuses:
 - a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
 
 Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
+
+## Sending the quote or the booking again
+
+On the booking's **Guest** card, owners and admins can send the guest their details again:
+- **Email the quote** while a quote waits to be paid: the stops and prices, the total, what to pay by when, your note and their link.
+- **Email their booking** once it's booked: the day, the stops, what's paid and what's left, and their link. Use it after **Change the date**, too.
+
+If the guest gave only a phone number, the button says **Text …** and sends a short SMS instead.
+
+The page asks first, showing where it goes. Until messages go live, the outbox holds anything not addressed to the team: the page says **Held by the outbox**. Each send is in the history (**Sent to the guest**, with how and the result). Sending the same thing twice within two minutes is refused.
 
 ## Partner answers
 
@@ -123,7 +133,6 @@ The refund goes back to the card or mobile money it came from. If the amount cha
 ## Not here yet
 
 These are planned but not built yet:
-- resending messages (#378);
 - notes on a booking (#379).
 
 Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.
