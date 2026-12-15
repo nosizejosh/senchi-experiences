@@ -1,0 +1,348 @@
+<script setup lang="ts">
+/**
+ * Payouts (#46, D124): what each partner is owed, built every Monday from
+ * delivered stops and late cancellations; mark one paid with the mobile-money
+ * reference, or pay now by Paystack transfer with Paystack's code (D25) when
+ * transfers are on; a monthly statement per partner as CSV or PDF.
+ * docs/manual/18-payouts.md
+ */
+import { staffCedis, fetchProblem } from '../../../../shared/utils/staff'
+import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
+
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number }
+interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
+interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean }
+
+const route = useRoute()
+const slug = computed(() => route.params.tenant_slug as string)
+const toast = useToast()
+const { data, error, refresh, status: loading } = await useFetch<List>(() => `/api/host/${slug.value}/payouts`)
+
+const open = computed(() => (data.value?.payouts ?? []).filter(p => p.status !== 'paid'))
+const paid = computed(() => (data.value?.payouts ?? []).filter(p => p.status === 'paid'))
+const owedTotal = computed(() => open.value.reduce((n, p) => n + p.amountPesewas, 0))
+const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
+const busy = ref('')
+
+async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
+  busy.value = id
+  try {
+    const r = await run() as { status?: string, failure?: string | null } | undefined
+    toast.add({ title: label, description: r?.failure ?? (r?.status ? `Now: ${badge(r.status).label}` : undefined), color: r?.status === 'failed' ? 'error' : 'success' })
+    await refresh()
+    return true
+  }
+  catch (e) {
+    toast.add({ title: 'Not done', description: fetchProblem(e).message, color: 'error' })
+    await refresh()
+    return false
+  }
+  finally {
+    busy.value = ''
+  }
+}
+
+const building = ref(false)
+async function build() {
+  building.value = true
+  try {
+    const r = await $fetch<{ weekOf: string, stops: number, payouts: string[], noRate: number }>(`/api/host/${slug.value}/payouts/build`, { method: 'POST' })
+    toast.add({ title: r.stops ? `${r.stops} stops added to ${r.payouts.length} payouts` : 'Nothing new is owed', description: `The list for the week of ${r.weekOf}${r.noRate ? `; ${r.noRate} stops have no rate` : ''}.` })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Could not build the list', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    building.value = false
+  }
+}
+
+// One payout's stops, opened on request
+const shown = ref<string | null>(null)
+const items = ref<Item[]>([])
+async function toggle(p: Payout) {
+  if (shown.value === p.id) {
+    shown.value = null
+    return
+  }
+  items.value = []
+  shown.value = p.id
+  try {
+    items.value = (await $fetch<{ items: Item[] }>(`/api/host/${slug.value}/payouts/${p.id}`)).items
+  }
+  catch (e) {
+    toast.add({ title: 'Could not load the stops', description: fetchProblem(e).message, color: 'error' })
+  }
+}
+
+// Mark paid by hand
+const marking = ref<Payout | null>(null)
+const reference = ref('')
+const referenceOk = computed(() => /^[A-Za-z0-9._-]{4,40}$/.test(reference.value.trim()))
+function startMark(p: Payout) {
+  reference.value = ''
+  marking.value = p
+}
+async function confirmMark() {
+  const p = marking.value!
+  const ok = await act(p.id, `${p.code} marked paid`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/paid`, { method: 'POST', body: { reference: reference.value.trim(), expectPesewas: p.amountPesewas } }))
+  if (ok) marking.value = null
+}
+
+// Pay now by Paystack transfer, then Paystack's code
+const sending = ref<Payout | null>(null)
+async function confirmSend() {
+  const p = sending.value!
+  sending.value = null
+  await act(p.id, `${p.code} sent to Paystack`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/send`, { method: 'POST', body: { expectPesewas: p.amountPesewas } }))
+}
+const otp = reactive<Record<string, string>>({})
+const approve = (p: Payout) => act(p.id, 'Code accepted', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { otp: (otp[p.id] ?? '').trim() } }))
+const resend = (p: Payout) => act(p.id, 'Paystack is sending a new code', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { resend: true } }))
+const check = (p: Payout) => act(p.id, 'Checked with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/check`, { method: 'POST' }))
+const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0
+
+// Statements
+const lastMonth = () => {
+  const d = new Date()
+  d.setUTCDate(1)
+  d.setUTCMonth(d.getUTCMonth() - 1)
+  return d.toISOString().slice(0, 7)
+}
+const stPartner = ref<string | undefined>(undefined)
+const stMonth = ref(lastMonth())
+watch(() => data.value?.partners, (ps) => {
+  if (!stPartner.value && ps?.length) stPartner.value = ps[0]!.id
+}, { immediate: true })
+const statementUrl = (format: 'csv' | 'pdf') => `/api/host/${slug.value}/payouts/statement?partner=${stPartner.value}&month=${stMonth.value}&format=${format}`
+const partnerItems = computed(() => (data.value?.partners ?? []).map(p => ({ label: p.name, value: p.id })))
+
+// Register a partner's mobile money for pay now
+const reg = reactive({ open: false, partnerId: undefined as string | undefined, name: '', phone: '', network: 'MTN' as 'MTN' | 'Telecel' | 'AT' })
+async function register() {
+  const ok = await act('register', 'Mobile money registered with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/recipients`, { method: 'POST', body: { partnerId: reg.partnerId, name: reg.name.trim(), phone: reg.phone.trim(), network: reg.network } }))
+  if (ok) Object.assign(reg, { open: false, name: '', phone: '' })
+}
+</script>
+
+<template>
+  <UDashboardPanel id="payouts">
+    <template #header>
+      <UDashboardNavbar title="Payouts">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+        <template #right>
+          <UButton v-if="data?.canMarkPaid" label="Build the list now" icon="i-lucide-list-restart" color="neutral" variant="outline" :loading="building" @click="build" />
+          <HelpButton />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <UAlert v-if="error" color="error" variant="subtle" title="Could not load payouts" :description="error.statusMessage || error.message" class="mb-4" />
+      <template v-else-if="data">
+        <div class="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+          <p class="text-2xl font-semibold tabular-nums text-highlighted">
+            {{ staffCedis(owedTotal) }}
+          </p>
+          <p class="text-sm text-muted">
+            owed to {{ open.length }} {{ open.length === 1 ? 'partner payout' : 'partner payouts' }}. Partners are paid within 7 days of the service. The list builds itself every Monday morning.
+          </p>
+        </div>
+
+        <div v-if="!data.transfersOn" class="mb-4 flex gap-3 rounded-lg border border-default bg-elevated/50 p-3 text-sm">
+          <UIcon name="i-lucide-hand-coins" class="mt-0.5 size-5 shrink-0 text-muted" />
+          <p><span class="font-medium text-highlighted">Pay by mobile money, then mark it paid.</span> Pay now by Paystack transfer is switched off.</p>
+        </div>
+        <div v-if="data.noRate.length" class="mb-4 flex gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-5 shrink-0 text-warning" />
+          <div>
+            <p class="font-medium text-highlighted">
+              {{ data.noRate.length === 1 ? '1 stop is owed but has no rate' : `${data.noRate.length} stops are owed but have no rate` }}
+            </p>
+            <p class="text-muted">
+              Set the product's net rate in the catalogue; they join the next list.
+            </p>
+            <ul class="mt-1">
+              <li v-for="n in data.noRate.slice(0, 5)" :key="n.bookingCode + n.label">
+                <NuxtLink :to="`/admin/${slug}/bookings/${n.bookingCode}`" class="hover:underline">{{ n.bookingCode }}</NuxtLink> · {{ n.label }} · {{ n.onDate }}
+              </li>
+              <li v-if="data.noRate.length > 5" class="text-muted">
+                and {{ data.noRate.length - 5 }} more
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <h2 class="mb-2 text-sm font-semibold text-highlighted">
+          To pay
+        </h2>
+        <p v-if="!open.length" class="mb-6 rounded-lg border border-default p-4 text-sm text-muted">
+          Nothing is owed right now.
+        </p>
+        <ul v-else class="mb-6 divide-y divide-default rounded-lg border border-default">
+          <li v-for="p in open" :key="p.id" class="p-3 sm:p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="font-medium text-highlighted">
+                  {{ p.partner }}
+                </p>
+                <p class="text-xs text-muted">
+                  {{ p.code }} · from the week of {{ p.weekOf }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}
+                </p>
+              </div>
+              <div class="flex items-center gap-3">
+                <UBadge :color="badge(p.status).color" variant="subtle">
+                  {{ badge(p.status).label }}
+                </UBadge>
+                <span class="text-lg font-semibold tabular-nums">{{ staffCedis(p.amountPesewas) }}</span>
+              </div>
+            </div>
+            <p v-if="p.failure" class="mt-2 text-sm text-error">
+              {{ p.failure }}
+            </p>
+            <div v-if="p.status === 'awaiting_otp' && data.canTransfer" class="mt-3 flex flex-wrap items-end gap-2">
+              <UFormField label="Code Paystack texted you" :name="`otp-${p.id}`">
+                <UInput v-model="otp[p.id]" inputmode="numeric" autocomplete="one-time-code" maxlength="8" class="w-40" />
+              </UFormField>
+              <UButton label="Approve the transfer" :disabled="!/^\d{4,8}$/.test((otp[p.id] ?? '').trim())" :loading="busy === p.id" @click="approve(p)" />
+              <UButton label="Send a new code" color="neutral" variant="ghost" :disabled="busy === p.id" @click="resend(p)" />
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <UButton :label="shown === p.id ? 'Hide the stops' : 'See the stops'" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
+              <UButton v-if="data.canMarkPaid && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
+              <UButton v-if="canSend(p)" label="Pay now" size="sm" icon="i-lucide-send" :disabled="busy === p.id" @click="sending = p" />
+              <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
+              <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">Register their mobile money below to pay now.</span>
+            </div>
+            <div v-if="shown === p.id" class="mt-3 overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead class="text-left text-xs text-muted">
+                  <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">Stop</th><th class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="i in items" :key="i.bookingCode + i.label" class="border-t border-default">
+                    <td class="py-1 pr-3 whitespace-nowrap">{{ i.onDate }}</td>
+                    <td class="py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink></td>
+                    <td class="py-1 pr-3">{{ i.label }}<span v-if="i.kind === 'late_cancel'" class="text-muted"> · cancelled late, keeps {{ i.keepsPercent }}%</span><span v-if="i.rateFromToday" class="text-warning"> · today's rate</span></td>
+                    <td class="py-1 pr-3 text-right tabular-nums whitespace-nowrap">{{ i.units }} × {{ staffCedis(i.unitNetPesewas) }}</td>
+                    <td class="py-1 text-right tabular-nums whitespace-nowrap">{{ staffCedis(i.amountPesewas) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </li>
+        </ul>
+
+        <div class="mb-6 grid gap-4 lg:grid-cols-2">
+          <UCard>
+            <template #header>
+              <h2 class="text-sm font-semibold text-highlighted">
+                Monthly statement
+              </h2>
+            </template>
+            <p class="mb-3 text-sm text-muted">
+              Each stop on a payout that month, what it owed and when it was paid. Booking codes only, no guest details: ready to send the partner.
+            </p>
+            <div v-if="partnerItems.length" class="flex flex-wrap items-end gap-2">
+              <UFormField label="Partner" name="st-partner">
+                <USelect v-model="stPartner" :items="partnerItems" class="w-56" />
+              </UFormField>
+              <UFormField label="Month" name="st-month">
+                <UInput v-model="stMonth" type="month" class="w-40" />
+              </UFormField>
+              <UButton :to="statementUrl('pdf')" external label="PDF" icon="i-lucide-file-text" color="neutral" variant="outline" :disabled="!stPartner || !/^\d{4}-\d{2}$/.test(stMonth)" />
+              <UButton :to="statementUrl('csv')" external label="CSV" icon="i-lucide-sheet" color="neutral" variant="outline" :disabled="!stPartner || !/^\d{4}-\d{2}$/.test(stMonth)" />
+            </div>
+            <p v-else class="text-sm text-muted">
+              No partners yet.
+            </p>
+          </UCard>
+
+          <UCard v-if="data.canTransfer && data.transfersOn">
+            <template #header>
+              <h2 class="text-sm font-semibold text-highlighted">
+                Partner mobile money for pay now
+              </h2>
+            </template>
+            <p class="mb-3 text-sm text-muted">
+              The number goes to Paystack, which keeps it; we keep only Paystack's code for the account.
+            </p>
+            <ul class="mb-3 text-sm">
+              <li v-for="pt in data.partners" :key="pt.id" class="flex justify-between gap-2 py-0.5">
+                <span>{{ pt.name }}</span><span :class="pt.canTransfer ? 'text-success' : 'text-muted'">{{ pt.canTransfer ? 'Registered' : 'Not yet' }}</span>
+              </li>
+            </ul>
+            <UButton v-if="!reg.open" label="Register an account" size="sm" color="neutral" variant="outline" @click="reg.open = true" />
+            <div v-else class="grid gap-2 sm:grid-cols-2">
+              <UFormField label="Partner" name="reg-partner">
+                <USelect v-model="reg.partnerId" :items="partnerItems" class="w-full" />
+              </UFormField>
+              <UFormField label="Network" name="reg-network">
+                <USelect v-model="reg.network" :items="['MTN', 'Telecel', 'AT']" class="w-full" />
+              </UFormField>
+              <UFormField label="Name on the account" name="reg-name">
+                <UInput v-model="reg.name" autocomplete="off" class="w-full" />
+              </UFormField>
+              <UFormField label="Mobile-money number" name="reg-phone">
+                <UInput v-model="reg.phone" inputmode="tel" autocomplete="off" class="w-full" />
+              </UFormField>
+              <div class="flex gap-2 sm:col-span-2">
+                <UButton label="Register with Paystack" :disabled="!reg.partnerId || reg.name.trim().length < 2 || reg.phone.trim().length < 9" :loading="busy === 'register'" @click="register" />
+                <UButton label="Cancel" color="neutral" variant="ghost" @click="reg.open = false" />
+              </div>
+            </div>
+          </UCard>
+        </div>
+
+        <h2 class="mb-2 text-sm font-semibold text-highlighted">
+          Paid
+        </h2>
+        <p v-if="!paid.length" class="text-sm text-muted">
+          No payouts paid yet.
+        </p>
+        <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
+          <li v-for="p in paid" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
+            <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}</span></span>
+            <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? 'Paystack' : 'mobile money' }} {{ p.reference }}</span>
+            <span class="tabular-nums">{{ staffCedis(p.amountPesewas) }}</span>
+          </li>
+        </ul>
+      </template>
+      <USkeleton v-else-if="loading === 'pending'" class="h-40 w-full" />
+
+      <UModal :open="!!marking" :title="`Mark ${marking?.code} paid?`" :description="`${marking?.partner}: ${staffCedis(marking?.amountPesewas)}`" @update:open="v => { if (!v) marking = null }">
+        <template #body>
+          <p class="mb-3 text-sm">
+            Send {{ staffCedis(marking?.amountPesewas) }} by mobile money first, then type the transaction reference from the send.
+          </p>
+          <UFormField label="Mobile-money reference" name="reference" :error="reference && !referenceOk ? '4 to 40 letters, digits, dots or dashes' : undefined">
+            <UInput v-model="reference" autocomplete="off" class="w-full" />
+          </UFormField>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Not yet" color="neutral" variant="ghost" @click="marking = null" />
+            <UButton label="Mark paid" :disabled="!referenceOk" :loading="busy === marking?.id" @click="confirmMark" />
+          </div>
+        </template>
+      </UModal>
+
+      <UModal :open="!!sending" :title="`Pay ${sending?.partner} ${staffCedis(sending?.amountPesewas)} now?`" description="A Paystack transfer to their registered mobile money." @update:open="v => { if (!v) sending = null }">
+        <template #body>
+          <p class="text-sm">
+            Paystack takes the money from the 82Brands balance and texts you a code to approve it. Once the partner has it, it can't be called back.
+          </p>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Not now" color="neutral" variant="ghost" @click="sending = null" />
+            <UButton label="Send the transfer" @click="confirmSend" />
+          </div>
+        </template>
+      </UModal>
+    </template>
+  </UDashboardPanel>
+</template>

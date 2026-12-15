@@ -39,6 +39,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // What each partner is owed, paid and their statements (#46, D124)
+  label: 'Payouts',
+  icon: 'i-lucide-hand-coins',
+  to: `/admin/${tenantSlug.value}/payouts`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,
