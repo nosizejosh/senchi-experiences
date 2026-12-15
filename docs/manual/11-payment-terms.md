@@ -61,3 +61,12 @@ The policies live in the repository, in `seeds/policy-presets.json`, not in the 
 To move an occasion to a different policy, change its `policyPreset` in `seeds/themes.json` the same way.
 
 **Existing bookings never change.** A booking keeps a copy of the policy it was sold under, so editing a policy affects new quotes and bookings only.
+
+## Receipts after each payment and refund (D101)
+
+When Paystack confirms a payment or a refund, the payer gets a receipt by email: the amount, how it was paid, the reference, what is paid so far and what is still to pay by when. A refund receipt says which payment it went back to and that it can take a few working days.
+
+- **Who gets it:** the payer who paid (the organiser's email on the booking, or another payer's own). A payer with no email gets none yet; SMS comes with #44.
+- **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, only super-admins and `NUXT_MESSAGES_ALLOWLIST` get receipts; the rest are held (D88).
+- **Settings, in Railway:** `NUXT_APP_NAME` and `NUXT_APP_NOTIFY_EMAIL` (the sender), `NUXT_PUBLIC_SELLER_NAME` (the seller named), `NUXT_APP_URL` (the link). If one is missing, no receipt goes out and the booking's record says which. Change them in Railway and restart; no release needed.
+- **Check one:** the booking's data, `/api/bookings/<code>?token=…` (the token from the guest's booking link), lists each receipt's status: sent, held, no_address, not_configured or failed.

@@ -10,6 +10,7 @@ import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
 import { refundPayment, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
+import { queueReceipt } from './receipts'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -155,6 +156,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
   const back = await refundIfOwed(p.id)
+  // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
+  if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
 
@@ -244,6 +247,7 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
     return { code: b!.code, from: b!.status, to: next }
   })
   await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId, amountPesewas: r.amountPesewas }) })
+  if (status === 'processed') await queueReceipt('refund', r.id)
   if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${paystackRefundId}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${paystackRefundId} failed. The guest hasn't got this money back yet.` })
   if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
   return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
