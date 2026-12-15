@@ -88,7 +88,7 @@ async function productSchedules(ids: string[]): Promise<Map<string, NonNullable<
   const [rules, closed] = await Promise.all([
     db.select({ productId: scheduleRule.productId, daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
       .from(scheduleRule).where(and(inArray(scheduleRule.productId, ids), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
-      .orderBy(asc(scheduleRule.validFrom)),
+      .orderBy(asc(scheduleRule.validFrom), asc(scheduleRule.createdAt), asc(scheduleRule.id)),
     db.select({ productId: scheduleException.productId, onDate: scheduleException.onDate })
       .from(scheduleException).where(and(inArray(scheduleException.productId, ids), eq(scheduleException.closed, true), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
       .orderBy(asc(scheduleException.onDate))

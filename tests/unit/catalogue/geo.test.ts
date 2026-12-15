@@ -91,6 +91,11 @@ describe('llms.txt', () => {
     expect(stayPart).not.toContain('Your occasion\'s terms may differ')
     expect(stayPart).not.toContain('How long does it take?')
   })
+  it('answers keep the page\'s words, brackets included', () => {
+    const cruise = { ...records.experiences[0]!, included: ['Life jackets [all sizes]'] }
+    const f = llmsFullTxt({ ...site, sellerName: '82Brands' }, { ...records, experiences: [cruise] })
+    expect(f).toContain('**What\'s included?**\nLife jackets [all sizes].')
+  })
 })
 
 describe('JSON-LD', () => {

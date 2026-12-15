@@ -15,8 +15,6 @@ const H = process.argv[2] ?? 'http://localhost:3000'
 requireFreshBuild(H)
 const { check, failures } = checker()
 
-/** md() in geo.ts escapes Markdown; undo it to compare with the page's plain text */
-const plain = s => s.replace(/\\([\\`*_[\]<>#|])/g, '$1')
 
 try {
   const txt = await (await fetch(`${H}/llms-full.txt`)).text()
@@ -25,7 +23,7 @@ try {
   for (const part of parts) {
     const slug = part.match(/\nPage: \S+\/experiences\/([a-z0-9-]+)/)[1]
     const q = part.indexOf('#### Questions')
-    const listed = q < 0 ? [] : [...part.slice(q).matchAll(/\*\*(.+?)\*\*\n(.+)/g)].map(m => [plain(m[1]), plain(m[2])])
+    const listed = q < 0 ? [] : [...part.slice(q).matchAll(/\*\*(.+?)\*\*\n(.+)/g)].map(m => [m[1], m[2]])
     const html = await (await fetch(`${H}/experiences/${slug}`)).text()
     let page = []
     for (const m of html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {

@@ -118,6 +118,8 @@ export function robotsTxt(site: Pick<GeoSite, 'origin'>): string {
 
 /** Markdown link text and plain lines: no brackets or line breaks that could change the structure */
 const md = (s: string) => s.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim()
+/** An answer on its own line, word for word as the page shows it: only line breaks are folded, since nothing links from it */
+const line = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 const hoursText = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 
@@ -162,7 +164,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
   lines.push('', '## API', '', `- [Public API (OpenAPI 3.1)](${url(site, '/api/v1/openapi.json')}): the same occasions, experiences and partners as JSON, plus day-by-day availability and the price for a group, and a booking path for assistants (quote, a 15-minute hold, a payment link the person opens to agree and pay); no key needed`)
-  lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers and each experience's details`, '')
+  lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers, and each experience's and stay's details and Questions`, '')
   return lines.join('\n')
 }
 
@@ -193,7 +195,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
       // The same questions and answers as the product's page (D96, #391), so an assistant needn't fetch each page
       const faqs = productFaqs({ ...e, kind: e.kind ?? 'experience' }, site.sellerName ?? '')
       if (faqs.length) lines.push('', '#### Questions')
-      for (const f of faqs) lines.push('', `**${md(f.q)}**`, md(f.a))
+      for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
   }
   lines.push('')
