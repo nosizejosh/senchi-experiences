@@ -315,7 +315,8 @@ async function sharedPaystack(fakePaystack, sk) {
 async function agentTerms() {
   const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
   if (!url || !sk?.startsWith('sk_test_') || !emails || !pw || process.env.NODE_ENV === 'production') {
-    console.log('skip an assistant\'s booking: needs the database, a test Paystack key and the super-admin\'s sign-in')
+    if (process.env.CI) expect(false, 'the assistant\'s booking check has the database, a test Paystack key and the super-admin\'s sign-in')
+    else console.log('skip an assistant\'s booking: needs the database, a test Paystack key and the super-admin\'s sign-in')
     return
   }
   const { default: pg } = await import('pg')
@@ -437,7 +438,9 @@ catch (e) {
 async function offerCode() {
   const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: emails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: pw } = process.env
   if (!url || !sk?.startsWith('sk_test_') || !emails || !pw || process.env.NODE_ENV === 'production') {
-    console.log('skip the offer code: needs the database, a test Paystack key and the super-admin\'s sign-in')
+    // CI has all of these, so a skip there is a failure, not a pass
+    if (process.env.CI) expect(false, 'the offer code check has the database, a test Paystack key and the super-admin\'s sign-in')
+    else console.log('skip the offer code: needs the database, a test Paystack key and the super-admin\'s sign-in')
     return
   }
   const { default: pg } = await import('pg')
@@ -447,6 +450,8 @@ async function offerCode() {
   await db.connect()
   const STAY = 'test-weekend-cabin'
   const started = new Date()
+  // The bookings this check makes, deleted at the end
+  const made = []
   // A Tuesday about five weeks out: one night, clear of the cabin's weekend minimum
   const tue = new Date(`${inDays(36)}T00:00:00Z`)
   tue.setUTCDate(tue.getUTCDate() + ((2 - tue.getUTCDay() + 7) % 7))
@@ -490,7 +495,7 @@ async function offerCode() {
 
     await p.getByLabel('Offer code').fill('flow check')
     await p.getByRole('button', { name: 'Apply' }).click()
-    await p.getByRole('status').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).catch(() => {})
+    await p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).catch(() => {})
     const right = await sheetText()
     const rows = `Your trip${cedis(off.pricedTotalPesewas)}FLOWCHECK · Flow check offer−${cedis(off.discountPesewas)}Total${cedis(off.totalPesewas)}`
     expect(off.promo?.applied && right.includes(rows) && right.includes(`FLOWCHECK takes ${cedis(off.discountPesewas)} off. ${off.promo.left} left at this price.`), `Book sheet: "flow check" applies FLOWCHECK: ${rows}`)
@@ -498,8 +503,13 @@ async function offerCode() {
     // Closed and opened again on the same page, the code stays (priced again)
     await p.getByRole('button', { name: 'Close' }).click()
     await p.getByRole('button', { name: /^Book$/ }).click()
-    const kept = await p.getByRole('status').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+    const kept = await p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
     expect(kept && (await sheetText()).includes(`Total${cedis(off.totalPesewas)}`), 'Book sheet: closed and opened again, the code is still on')
+    // A reload keeps it too (the tab's sessionStorage), so a retry after a reload is the same booking
+    await p.reload({ waitUntil: 'networkidle' })
+    await p.getByRole('button', { name: /^Book$/ }).click({ timeout: 15000 })
+    const afterReload = await p.getByRole('dialog').getByText(`FLOWCHECK takes ${cedis(off.discountPesewas)} off.`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)
+    expect(afterReload, 'Book sheet: after a reload, the code is still on')
 
     await p.getByLabel('Your name').fill('Code check guest')
     await p.getByLabel('Phone (WhatsApp)').fill('024 000 0002')
@@ -509,6 +519,7 @@ async function offerCode() {
     // The booking's own link, as the sheet kept it on this site's storage
     await p.goto(`${base}/privacy`, { waitUntil: 'domcontentloaded' })
     const last = JSON.parse(await p.evaluate(() => localStorage.getItem('senchi:last-booking')) ?? 'null')
+    if (last?.code) made.push(last.code)
     const row = last ? (await db.query(`SELECT promo_code, discount_pesewas, total_pesewas, source, medium, campaign FROM booking WHERE code = $1`, [last.code])).rows[0] : null
     expect(onPaystack && row?.promo_code === 'FLOWCHECK' && row.discount_pesewas === off.discountPesewas && row.total_pesewas === off.totalPesewas, `booked with the code: Paystack opens, the booking keeps FLOWCHECK and ${cedis(off.discountPesewas)} off (got ${JSON.stringify(row && { code: row.promo_code, off: row.discount_pesewas, total: row.total_pesewas })})`)
     expect(row?.source === 'flow-check' && row.medium === 'test' && row.campaign === 'offer-code', `the booking keeps where the guest came from, from the first page (got ${JSON.stringify(row && { s: row.source, m: row.medium, c: row.campaign })})`)
@@ -528,7 +539,7 @@ async function offerCode() {
       await p.getByRole('button', { name: 'Have an offer code?' }).click()
       await p.getByLabel('Offer code').fill('FLOWCHECK')
       await p.getByRole('button', { name: 'Apply' }).click()
-      return p.getByRole('status').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+      return p.locator('.code-ok').filter({ hasText: 'FLOWCHECK' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
     }
     const on = await applyAgain()
     let stubbed = 0
@@ -542,23 +553,28 @@ async function offerCode() {
     await p.getByRole('button', { name: /^Hold my places and pay/ }).click()
     await p.getByRole('alert').filter({ hasText: 'used up' }).waitFor({ timeout: 8000 }).catch(() => {})
     const usedUp = await sheetText()
-    const made = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0].n
-    expect(full1.totalPesewas > 0 && on && stubbed === 1 && usedUp.includes('That code has just been used up. The price is without it now.') && usedUp.includes(`Total${cedis(full1.totalPesewas)}`) && !usedUp.includes('Your trip') && await made() === 0, `used up between Apply and Book: the sheet says so, shows ${cedis(full1.totalPesewas)} and books nothing (got ${JSON.stringify({ on, stubbed, made: await made() })})`)
+    const madeNow = async () => (await db.query(`SELECT count(*)::int AS n FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0].n
+    expect(full1.totalPesewas > 0 && on && stubbed === 1 && usedUp.includes('That code has just been used up. The price is without it now.') && usedUp.includes(`Total${cedis(full1.totalPesewas)}`) && !usedUp.includes('Your trip') && await madeNow() === 0, `used up between Apply and Book: the sheet says so, shows ${cedis(full1.totalPesewas)} and books nothing (got ${JSON.stringify({ on, stubbed, made: await madeNow() })})`)
 
     // Switched off between Apply and Book: the server books without it at the full price, and the sheet says why it changed
+    const off1 = await priced(1, 'FLOWCHECK')
+    const off1Expected = () => off1.totalPesewas
     const again = await applyAgain()
     await db.query(`UPDATE promo_code SET active = false WHERE code = 'FLOWCHECK'`)
     await p.getByRole('button', { name: /^Hold my places and pay/ }).click()
     await p.getByText('The price changed').waitFor({ timeout: 8000 }).catch(() => {})
     const changed = await sheetText()
-    const off1 = (await db.query(`SELECT promo_code, total_pesewas FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0]
-    expect(again && changed.includes(`It's ${cedis(full1.totalPesewas)} now`) && changed.includes('That code isn\'t one I know.') && off1?.promo_code === null && off1.total_pesewas === full1.totalPesewas, `switched off between Apply and Book: booked at ${cedis(full1.totalPesewas)} without the code, and the sheet says why (got ${JSON.stringify(off1)})`)
+    const row1 = (await db.query(`SELECT code, promo_code, total_pesewas FROM booking WHERE created_at >= $1 AND on_date = $2 AND guests = 1`, [started, date])).rows[0]
+    if (row1) made.push(row1.code)
+    expect(again && changed.includes(`It's ${cedis(full1.totalPesewas)} now, not ${cedis(off1Expected(full1))}: the code FLOWCHECK can't be used now.`) && row1?.promo_code === null && row1.total_pesewas === full1.totalPesewas, `switched off between Apply and Book: booked at ${cedis(full1.totalPesewas)} without the code, and the sheet says why (got ${JSON.stringify(row1 && { code: row1.promo_code, total: row1.total_pesewas })})`)
     expect(pageErrors.length === 0, `no page errors with the offer code${pageErrors.length ? `: ${pageErrors.join(' | ')}` : ''}`)
   }
   finally {
     await c?.close()
-    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE created_at >= $1 AND on_date = $2)`, [started, date])
-    await db.query(`DELETE FROM booking WHERE created_at >= $1 AND on_date = $2`, [started, date])
+    if (made.length) {
+      await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [made])
+      await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [made])
+    }
     await db.query(`DELETE FROM promo_code WHERE code = 'FLOWCHECK'`)
     await db.end()
   }
