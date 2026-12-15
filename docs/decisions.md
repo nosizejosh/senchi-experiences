@@ -810,3 +810,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Detail the code now fixes:** when several phone guests carry the same email, an email-only booking joins the phone guest whose booking carrying that email is the latest, then the lowest key (the TypeScript version took whichever row came first, which was not defined). Guests with the same last-booked time are ordered by key in byte order. The search words are trimmed, then cut to 80 letters (the old code cut first), and the database lowers and trims them.
 - **Why:** Reading every booking per page view is fine at Phase 0 volumes, not past a few thousand bookings.
 - **Replaces:** D128's "grouping in the server per request". `guestsFrom` and `guestMatches` in `shared/utils/guests.ts` stay as the written-out reference its tests hold; nothing else in D128 changes.
+
+## 2026-12-15 — D140: Customers becomes Guests in its address and shortcut, and the old address redirects
+- **Decision:** #421. The back office page's address is `/admin/<host>/guests` (it was `/customers`), the menu key is `nav.guests`, the page title is read from `guests`, and the keyboard shortcut is **g** then **g** (it was **g** then **c**). `/admin/<host>/customers` answers a permanent (301) redirect to the new address, keeping the search, from a server route (`layers/customers/server/routes/admin/[slug]/customers.get.ts`, with and without a trailing slash) that runs before any sign-in check and reveals nothing. The layer folder keeps its name, `layers/customers`.
+- **Why:** D128 made the page a list of guests, but its menu label was the only part that said so; the address, title and shortcut still said Customers.
+- **Replaces:** D128's "address unchanged, `/admin/<host>/customers`".
