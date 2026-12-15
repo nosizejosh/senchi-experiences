@@ -64,7 +64,7 @@ const cancelOpen = ref(false)
 
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -182,11 +182,12 @@ async function copyLink() {
           />
           <AdminBookingQuote
             v-else-if="quoting"
-            :key="`${b.status}-${b.quoteValidUntil}`"
+            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}`"
             :slug="slug"
             :code="b.code"
             :status="b.status"
             :date="b.date"
+            :nights="b.nights"
             :lines="b.lines"
             :quote-valid-until="b.quoteValidUntil"
             :quote-note="b.quoteNote"
