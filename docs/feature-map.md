@@ -38,7 +38,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G23 | Read the booking terms (a draft until the lawyer's text, #107) | `/terms` | — | scripts/axe-check.mjs | — |
 | G24 | Choose Data and motion for their phone (Light on data, Less motion, Buzz); see each occasion move its own way, a postcard grow into its page, and the booking confirmed once | `/` | [08 Motion, photos and Data and motion](manual/08-guest-site.md#motion-photos-and-data-and-motion) | scripts/flow-check.mjs<br>tests/unit/themes/motion.test.ts<br>tests/unit/themes/theme-media.test.ts | Motion A, B, D, E, F |
 | G22 | Agents and partner sites read occasions, experiences, partners, availability and the API description | `GET /api/v1/themes`<br>`GET /api/v1/themes/[slug]`<br>`GET /api/v1/experiences`<br>`GET /api/v1/experiences/[slug]`<br>`GET /api/v1/partners`<br>`GET /api/v1/partners/[slug]`<br>`GET /api/v1/availability`<br>`GET /api/v1/openapi.json` | — | smoke: public API v1<br>tests/unit/catalogue/api-v1.test.ts | Planner AA |
-| G24 | Agents book for a person: price a day, book it with a 15-minute hold, hand the person the payment link, read the status | `POST /api/v1/quotes`<br>`POST /api/v1/bookings`<br>`GET /api/v1/bookings/[code]` | — | scripts/agent-check.mjs<br>tests/unit/catalogue/api-v1.test.ts | Booking K |
+| G25 | Agents book for a person: price a day, book it with a 15-minute hold, hand the person the payment link, read the status | `POST /api/v1/quotes`<br>`POST /api/v1/bookings`<br>`GET /api/v1/bookings/[code]` | — | scripts/agent-check.mjs<br>tests/unit/catalogue/api-v1.test.ts | Booking K |
 
 ## Anyone with an account (A)
 
