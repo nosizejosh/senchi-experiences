@@ -1,0 +1,65 @@
+import { createError } from 'h3'
+import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
+import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
+import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from './tools'
+import type { McpServer } from './protocol'
+
+/** Who is calling, as the route knows it: never stored */
+export interface McpContext {
+  ip: string
+  origin: string
+  userAgent: string | undefined
+  /** A signed-in sys-admin may book before booking opens, as on /api/v1 (D85) */
+  isAdmin: () => Promise<boolean>
+}
+
+const badArgs = (message: string) => createError({ statusCode: 400, statusMessage: message })
+
+/**
+ * What each tool does (#120, D152): the same functions the /api/v1 routes
+ * call (`v1Read.ts`, `agentPath.ts`), so the rules, limits and errors are v1's.
+ */
+async function call(name: string, args: Record<string, unknown>, ctx: McpContext): Promise<unknown> {
+  switch (name) {
+    case 'list_occasions':
+      return { occasions: (await v1Themes(ctx.origin)).themes }
+    case 'get_occasion':
+      return v1ThemeBySlug(String(args.slug ?? ''), ctx.origin)
+    case 'search_experiences': {
+      if (args.query !== undefined && (typeof args.query !== 'string' || args.query.length > 100)) throw badArgs('query is words to look for, at most 100 characters.')
+      if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1 || (args.limit as number) > 50)) throw badArgs('limit is a whole number from 1 to 50.')
+      const { experiences } = await v1Experiences(args.kind, ctx.origin)
+      return { experiences: searchExperiences(experiences, args) }
+    }
+    case 'get_experience':
+      return v1ExperienceBySlug(String(args.slug ?? ''), ctx.origin)
+    case 'check_availability':
+      return v1Availability(args)
+    case 'build_quote':
+      return agentQuote(args, ctx.ip, ctx.origin)
+    case 'hold_and_get_payment_link': {
+      const { idempotencyKey, ...raw } = args
+      const r = await agentBook({ raw, key: typeof idempotencyKey === 'string' ? idempotencyKey : '', ip: ctx.ip, admin: await ctx.isAdmin() }, ctx.origin)
+      return { ...r.booking, retried: !r.created }
+    }
+    case 'get_booking_status':
+      return agentBookingStatus(args.code, args.token, ctx.origin)
+    default:
+      throw createError({ statusCode: 404, statusMessage: 'Unknown tool' })
+  }
+}
+
+let tools: ReturnType<typeof mcpTools> | null = null
+
+/** The server the route serves: its tools built once per process */
+export function senchiMcp(): McpServer<McpContext> {
+  tools ??= mcpTools()
+  return {
+    info: MCP_SERVER_INFO,
+    instructions: MCP_INSTRUCTIONS,
+    tools,
+    call,
+    // The tool's name and the error's first line only: never arguments, which can carry a person's contact
+    onError: (name, e) => console.error(`[mcp] ${name} failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
+  }
+}
