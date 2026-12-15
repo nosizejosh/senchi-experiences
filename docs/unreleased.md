@@ -11,6 +11,9 @@ How to write it:
 
 ## Unreleased
 
+**The guest site** <!-- for: tester, host -->
+- A booking an AI assistant made: the booking page asks the person to tick the booking terms before Pay, then pays as usual (#358).
+
 **Back office: bookings** <!-- for: host -->
 
 - **Home** shows real figures for the dates you pick: bookings, guests, money collected and money that needs attention, a chart of money collected, and the latest bookings. Under them, **Needs doing** lists what needs action: stops waiting on a partner, quote requests, quotes out, balances due this week, guests at checkout, and today's and tomorrow's trips. Anything overdue turns red.
