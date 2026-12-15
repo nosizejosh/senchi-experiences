@@ -52,7 +52,11 @@ export default defineNuxtConfig({
 
   // Only the Nuxt UI components the app uses get styles and theme code (#239): about half the CSS
   ui: {
-    experimental: { componentDetection: true }
+    experimental: { componentDetection: true },
+    // Light only (D111): the design system has no dark theme yet (#143), and
+    // Nuxt UI's dark mode, which followed the device's setting, showed its own
+    // colours instead of ours. Also drops the colour-mode script from every page
+    colorMode: false
   },
 
   // The installable guest app (#33, #96, D50): manifest, service worker and update prompt (docs/code/28-guest-app.md)

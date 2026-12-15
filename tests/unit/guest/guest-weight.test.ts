@@ -23,11 +23,19 @@ function files(dir: string): string[] {
   return out
 }
 // What guest pages are built from: the themes and catalogue layers (not their admin pages) and app/ (home, privacy, error)
-const guestFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
-  // Back-office components that live in these layers
-  .filter(f => !/components\/(Catalogue|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) || /ProductPhoto|ThemeScope/.test(f))
+const layerFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
+// Back-office components that live in these layers, known by their name
+const backOffice = (f: string) => /components\/(Catalogue|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
+const guestFiles = layerFiles.filter(f => !backOffice(f))
+const componentName = (f: string) => f.split('/').pop()!.replace(/\.vue$/, '')
 
 describe('guest pages without Nuxt UI', () => {
+  it('skips no component a guest file uses (#393: a guest component named like a back-office one escaped)', () => {
+    const used = new Set(guestFiles.filter(f => f.endsWith('.vue')).flatMap(f => [...read(f).matchAll(/<(?:Lazy)?([A-Z][A-Za-z0-9]+)/g)].map(m => m[1])))
+    const skippedButUsed = layerFiles.filter(f => backOffice(f) && f.endsWith('.vue') && used.has(componentName(f)))
+    expect(skippedButUsed).toEqual([])
+  })
+
   it('main.css has no Nuxt UI; backoffice.css has it and BackofficeShell loads it', () => {
     expect(read('app/assets/css/main.css')).not.toMatch(/@import\s+["']@nuxt\/ui["']/)
     expect(read('app/assets/css/backoffice.css')).toMatch(/@import\s+["']@nuxt\/ui["']/)

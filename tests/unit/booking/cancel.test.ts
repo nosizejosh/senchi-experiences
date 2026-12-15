@@ -115,3 +115,13 @@ describe('splitting a refund over payments', () => {
     expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
   })
 })
+
+describe('an offer code shrinks every stop alike for the terms (#275, D100)', () => {
+  it('half back at 10 days is half of what was paid, not of the full price', () => {
+    // Lines 1000.00, launch code 150.00 off: 850.00 paid in full. At 10 days half is kept: 425.00 back
+    const lines = [{ amountPesewas: 100_000, status: 'held', refundTiers: null }]
+    const p = planCancel({ ...base, lines, today: '2027-03-10', totalPesewas: 85_000, discountPesewas: 15_000, payments: [pay('1', 85_000, '2027-02-01T10:00:00Z')] })
+    expect(p.keptPesewas).toBe(42_500)
+    expect(p.refundPesewas).toBe(42_500)
+  })
+})
