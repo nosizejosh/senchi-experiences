@@ -41,8 +41,8 @@ export interface ListQuery {
   madeTo?: string
 }
 
-/** At most this many bookings are sorted by where they came from (a host's assistant bookings, not its whole history) */
-const CAME_LIMIT = 5000
+/** At most this many candidates are sorted by where they came from (made by an agent or tagged); past it the list says so */
+const CAME_LIMIT = 20_000
 
 /** Search and list: by code, the guest's name, phone or email; by status; upcoming (default), past or all */
 export async function listBookings(organizationId: string, query: ListQuery) {
@@ -69,6 +69,7 @@ export async function listBookings(organizationId: string, query: ListQuery) {
   if (query.madeTo) where.push(lt(booking.createdAt, dayAfter(query.madeTo)))
   const page = Math.max(1, Math.min(400, query.page ?? 1))
   const fields = {
+    id: booking.id,
     code: booking.code,
     status: booking.status,
     theme: themeNameSql,
@@ -91,14 +92,24 @@ export async function listBookings(organizationId: string, query: ListQuery) {
     return { ...rest, netPesewas: Number(r.netPesewas), came: aiWayOf(r) }
   }
   if (query.came || query.assistant) {
+    // A light scan of the candidates (made by an agent, or with a source tag): what aiWayOf() needs, no money,
+    // in the list's order; then only the page's rows are read in full
     where.push(or(eq(booking.createdVia, 'agent'), sql`${booking.source} is not null`)!)
-    const all = (await db.select(fields).from(booking).where(and(...where)).orderBy(...order).limit(CAME_LIMIT)).map(shape)
-    const matched = all.filter(r => r.came && (!query.came || query.came === 'ai' || r.came.way === query.came) && (!query.assistant || r.came.who === query.assistant))
-    return { bookings: matched.slice((page - 1) * PAGE, page * PAGE), total: matched.length, page, pageSize: PAGE }
+    const scan = await db.select({ id: booking.id, source: booking.source, agentName: booking.agentName, createdVia: booking.createdVia, status: booking.status })
+      .from(booking).where(and(...where)).orderBy(...order).limit(CAME_LIMIT + 1)
+    const truncated = scan.length > CAME_LIMIT
+    const matched = scan.slice(0, CAME_LIMIT).filter((r) => {
+      const c = aiWayOf(r)
+      return c && (!query.came || query.came === 'ai' || c.way === query.came) && (!query.assistant || c.who === query.assistant)
+    }).map(r => r.id)
+    const ids = matched.slice((page - 1) * PAGE, page * PAGE)
+    const rows = ids.length ? await db.select(fields).from(booking).where(inArray(booking.id, ids)) : []
+    const byId = new Map(rows.map(r => [r.id, r]))
+    return { bookings: ids.map(id => shape(byId.get(id)!)).map(({ id: _id, ...r }) => r), total: matched.length, page, pageSize: PAGE, truncated }
   }
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(booking).where(and(...where))
   const rows = await db.select(fields).from(booking).where(and(...where)).orderBy(...order).limit(PAGE).offset((page - 1) * PAGE)
-  return { bookings: rows.map(shape), total: n, page, pageSize: PAGE }
+  return { bookings: rows.map(shape).map(({ id: _id, ...r }) => r), total: n, page, pageSize: PAGE, truncated: false }
 }
 
 /** The host's active bookings, laid out as Today's lists */

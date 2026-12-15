@@ -52,6 +52,7 @@ const cameFilter = computed(() => came.value || assistant.value || madeFrom.valu
   : null)
 function clearCame() {
   came.value = assistant.value = madeFrom.value = madeTo.value = undefined
+  when.value = 'upcoming'
 }
 const search = refDebounced(q, 300)
 const query = computed(() => ({
@@ -67,7 +68,7 @@ const query = computed(() => ({
 watch([search, status, when, came, assistant, madeFrom], () => { page.value = 1 })
 watch(query, v => router.replace({ query: { status: v.status, when: v.when, page: v.page > 1 ? v.page : undefined, came: v.came, assistant: v.assistant, madeFrom: v.madeFrom, madeTo: v.madeTo } }))
 
-const { data, error, status: loading } = await useFetch<{ bookings: Row[], total: number, page: number, pageSize: number }>(() => `/api/host/${slug.value}/bookings`, { query })
+const { data, error, status: loading } = await useFetch<{ bookings: Row[], total: number, page: number, pageSize: number, truncated: boolean }>(() => `/api/host/${slug.value}/bookings`, { query })
 
 const STATUS_ITEMS = [
   { label: 'Any status', value: 'all' },
@@ -148,6 +149,7 @@ const columns: TableColumn<Row>[] = [
       <div v-if="cameFilter" class="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <UBadge color="primary" variant="subtle" size="lg" icon="i-lucide-bot">{{ cameFilter }}</UBadge>
         <UButton label="Show all bookings" color="neutral" variant="link" size="sm" icon="i-lucide-x" @click="clearCame" />
+        <span v-if="data?.truncated" class="w-full text-xs text-warning">Only the first 20,000 tagged bookings were looked through: narrow the dates to see them all.</span>
       </div>
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load bookings" :description="error.statusMessage || error.message" class="mb-4" />
       <UTable :data="data?.bookings ?? []" :columns="columns" :loading="loading === 'pending'" class="rounded-lg border border-default" :empty="search || cameFilter ? 'No booking matches.' : 'No bookings here yet.'" />
