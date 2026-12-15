@@ -6,6 +6,8 @@
  * env and payments say which environment this is and what kind of Paystack
  * key it holds (D132): `test`, `live`, `refused` (a live key outside
  * production, never used) or `none`. Never the key.
+ * seller says whether NUXT_PUBLIC_SELLER_NAME is set (`set` or `missing`, D141):
+ * unset, the guest pages and footer name no seller. Never the name's value.
  */
 import { isPgBossRunning } from '../plugins/pgboss'
 import { buildInfo } from '../utils/buildInfo'
@@ -34,6 +36,7 @@ export default defineEventHandler(async () => {
     worker: isPgBossRunning(),
     env: siteEnv(),
     payments: paystackKeyMode(config.paystackSecretKey as string | undefined),
+    seller: config.public.sellerName ? 'set' : 'missing',
     ...buildInfo()
   }
 })

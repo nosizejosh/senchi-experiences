@@ -815,6 +815,11 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D128 made the page a list of guests, but its menu label was the only part that said so; the address, title and shortcut still said Customers.
 - **Replaces:** D128's "address unchanged, `/admin/<host>/customers`".
 
+## 2026-12-15 — D141: The seller's name comes from NUXT_PUBLIC_SELLER_NAME alone, with no default in code
+- **Decision:** #389. `runtimeConfig.public.sellerName` is `NUXT_PUBLIC_SELLER_NAME` or empty: the `'82Brands, Accra'` default is gone, and the guest footer (written-in "82Brands, Accra") reads the setting like the terms, privacy, Book sheet, experience and booking pages. `tests/unit/platform/no-sender-in-code.test.ts` now also fails on a seller name written into any server, shared, config or page file, or a `NUXT_PUBLIC_SELLER_NAME || 'something'` fallback. The smoke test checks the footer shows the CI seller. Railway sets the variable on staging and production (Josh confirmed, 15 December); a local run without it shows an empty seller, and `/api/health` reports `"seller":"set"` or `"missing"` (never the name) so a missing one is seen at once. Not changed: the brand name `82Brands` in the public JSON-LD (`layers/catalogue/shared/utils/geo.ts`) and a sys-admin export line; they name the platform, not the seller string, and stay.
+- **Why:** D101 keeps the sender, seller and links out of code until the brand and domain are settled; the seller was the one left.
+- **Replaces:** The `NUXT_PUBLIC_SELLER_NAME` default of D6 and D62's wording ("82Brands, Accra" until set).
+
 ## 2026-12-15 — D143: Nuxt UI's warning colour is the design system's warning
 - **Decision:** #238. In light mode `app/assets/css/main.css` sets `--ui-warning: var(--ds-warning)`, so Nuxt UI's subtle and soft warning alerts and badges (the colour as text on its own 10% tint) use the design system's dark amber, not Nuxt UI's shade 500 (1.7:1). The design token `warning` goes from `#8a5a00` to `#865700` so the text passes AA (4.5:1) on its own tint over every back-office and partner surface (it was 4.47:1 on `surface-muted`). `tests/unit/themes/design-system.test.ts` holds both: the mapping and the ratios.
 - **Why:** The accessibility gate only covers guest pages, so back-office warning alerts failed contrast unnoticed.
