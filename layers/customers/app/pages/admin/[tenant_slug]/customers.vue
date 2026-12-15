@@ -18,6 +18,7 @@ interface Guest {
   paidPesewas: number
   nextTrip: string | null
   lastTrip: string | null
+  nextAsked: string | null
   lastBookedAt: string
 }
 
@@ -49,7 +50,7 @@ const { data, error, status } = await useFetch<{ guests: Guest[], total: number,
 const notHost = computed(() => error.value?.statusCode === 404)
 
 const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { maximumFractionDigits: 2 })}`
-const tripsText = (g: Guest) => [g.nextTrip ? `next ${g.nextTrip}` : '', g.lastTrip ? `last ${g.lastTrip}` : ''].filter(Boolean).join(' · ') || 'No trip yet'
+const tripsText = (g: Guest) => [g.nextTrip ? `next ${g.nextTrip}` : g.nextAsked ? `asked for ${g.nextAsked}, not booked yet` : '', g.lastTrip ? `last ${g.lastTrip}` : ''].filter(Boolean).join(' · ') || 'No trip yet'
 const bookingsText = (g: Guest) => `${g.bookings} ${g.bookings === 1 ? 'booking' : 'bookings'}${g.booked !== g.bookings ? `, ${g.booked} booked` : ''}`
 const whatsapp = (phone: string | null) => {
   const d = (phone ?? '').replace(/\D/g, '')
@@ -139,9 +140,9 @@ const columns: TableColumn<Guest>[] = [
           <UInput v-model="q" icon="i-lucide-search" placeholder="Name, phone or email" class="w-full sm:w-80" aria-label="Search guests" />
         </div>
         <UAlert v-if="error" color="error" variant="subtle" title="Could not load guests" :description="error.statusMessage || error.message" class="mb-4" />
-        <UTable :data="data?.guests ?? []" :columns="columns" :loading="status === 'pending'" class="rounded-lg border border-default" :empty="search ? 'No guest matches.' : 'No guests yet: they show here once someone books.'" />
-        <div v-if="data && data.total > 0" class="mt-3 flex items-center justify-between text-sm text-muted">
-          <span>{{ data.total }} {{ data.total === 1 ? 'guest' : 'guests' }}</span>
+        <UTable :data="data?.guests ?? []" :columns="columns" :loading="status === 'pending'" caption="Guests" class="rounded-lg border border-default" :empty="search ? 'No guest matches.' : 'No guests yet: they show here once someone books.'" />
+        <div v-if="data" class="mt-3 flex items-center justify-between text-sm text-muted">
+          <span aria-live="polite">{{ data.total }} {{ data.total === 1 ? 'guest' : 'guests' }}{{ search ? ' found' : '' }}</span>
           <UPagination v-if="data.total > data.pageSize" v-model:page="page" :total="data.total" :items-per-page="data.pageSize" />
         </div>
       </template>
