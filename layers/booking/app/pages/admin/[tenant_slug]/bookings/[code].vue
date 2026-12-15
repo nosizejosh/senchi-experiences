@@ -30,6 +30,7 @@ interface Staff {
   contact: { name: string, phone: string | null, email: string | null }
   createdVia: string
   agentName: string | null
+  quotedAt: string | null
   createdAt: string
   lines: Line[]
   payments: Payment[]
@@ -61,10 +62,13 @@ const quoting = computed(() => !!b.value?.canEdit && ['requested', 'quoted'].inc
 const answering = computed(() => !!b.value?.canEdit && ['awaiting_payment', 'awaiting_partner'].includes(b.value.status))
 const cancellable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
 const cancelOpen = ref(false)
+// A request, a quote, or a booked day not yet over can move to another day (#377, D145)
+const movable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
+const moveOpen = ref(false)
 
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -76,7 +80,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
+const DETAIL_KEY: Record<string, string | null> = { totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
@@ -178,7 +182,7 @@ async function copyLink() {
             variant="subtle"
             icon="i-lucide-calendar-x"
             title="The day has passed"
-            :description="`This ${b.status === 'quoted' ? 'quote' : 'request'} was for ${b.date}, so it can't be priced now. Cancel it, or ask the guest to plan a new day.`"
+            :description="`This ${b.status === 'quoted' ? 'quote' : 'request'} was for ${b.date}, so it can't be priced now. Change the date, or cancel it.`"
           />
           <AdminBookingQuote
             v-else-if="quoting"
@@ -253,10 +257,12 @@ async function copyLink() {
             <p v-if="b.policy" class="mt-3 border-t border-default pt-3 text-xs text-muted">{{ b.policy.name }}{{ b.policy.summary ? `: ${b.policy.summary}` : '' }}</p>
           </UCard>
 
+          <UButton v-if="movable" block color="neutral" variant="outline" icon="i-lucide-calendar-sync" label="Change the date" @click="moveOpen = true" />
           <UButton v-if="cancellable" block color="error" variant="outline" icon="i-lucide-ban" label="Cancel the booking" @click="cancelOpen = true" />
-          <p v-if="!b.canEdit" class="text-sm text-muted">You can see this booking. Owners and admins of this organisation can quote, answer for partners and cancel.</p>
+          <p v-if="!b.canEdit" class="text-sm text-muted">You can see this booking. Owners and admins of this organisation can quote, change the date, answer for partners and cancel.</p>
         </div>
       </div>
+      <AdminBookingMove v-if="b" v-model:open="moveOpen" :slug="slug" :code="b.code" :date="b.date" :staff-priced="['requested', 'quoted'].includes(b.status) || !!b.quotedAt" @done="refresh" />
       <AdminBookingCancel v-if="b" v-model:open="cancelOpen" :slug="slug" :code="b.code" @done="refresh" />
       <UModal v-model:open="declineOpen" :title="`Did the partner say no to ${declining?.label ?? 'this stop'}?`" description="A no cancels the whole booking.">
         <template #body>
