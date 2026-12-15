@@ -7,8 +7,10 @@ import {
   type DisburseInput,
   type DisburseResult,
   type PayoutAdapter,
-  type OtpResult
+  type OtpResult,
+  type TransferCheck
 } from '../types'
+import { paystackBase } from '../../../utils/paystack'
 
 /** Paystack mobile-money "bank" codes for Ghana. */
 const BANK_CODES: Record<string, string> = {
@@ -40,11 +42,13 @@ export function paystackReference(seed: string): string {
 }
 
 export function createPaystackPayoutAdapter(opts: { secretKey?: string }): PayoutAdapter {
+  // Paystack, or the smoke test's stand-in (test key and localhost only, #37)
+  const api = (path: string) => `${paystackBase(opts.secretKey ?? '')}${path}`
   async function createRecipient(input: CreateRecipientInput): Promise<CreateRecipientResult> {
     if (!opts.secretKey) throw new Error('Paystack secret key not configured')
 
     const data = await $fetch<{ status: boolean; message?: string; data: { recipient_code: string } }>(
-      'https://api.paystack.co/transferrecipient',
+      api('/transferrecipient'),
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
@@ -70,7 +74,7 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
 
     try {
       const data = await $fetch<{ status: boolean; message?: string; data: { transfer_code: string; status: string } }>(
-        'https://api.paystack.co/transfer',
+        api('/transfer'),
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
@@ -98,7 +102,27 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
         fee: 0
       }
     } catch (err: unknown) {
-      return { success: false, status: 'failed', providerTxId: null, provider: 'paystack', fee: 0, error: errorMessage(err) }
+      // A 4xx is Paystack saying no; no reply or a 5xx may mean the transfer went out (#46)
+      const code = (err as { statusCode?: number, response?: { status?: number } })?.response?.status ?? (err as { statusCode?: number })?.statusCode
+      const unclear = !code || code >= 500
+      return { success: false, status: 'failed', providerTxId: null, provider: 'paystack', fee: 0, error: errorMessage(err), ...(unclear ? { unclear: true } : {}) }
+    }
+  }
+
+  /** GET /transfer/verify/:reference (#46): the transfer as Paystack has it now */
+  async function verify(reference: string): Promise<TransferCheck> {
+    if (!opts.secretKey) throw new Error('Paystack secret key not configured')
+    try {
+      const data = await $fetch<{ status: boolean, data?: { status?: string, transfer_code?: string, amount?: number } }>(
+        api(`/transfer/verify/${encodeURIComponent(reference)}`),
+        { headers: { Authorization: `Bearer ${opts.secretKey}` } }
+      )
+      return { status: data.data?.status ?? 'unknown', transferCode: data.data?.transfer_code ?? null, amountPesewas: data.data?.amount ?? null }
+    }
+    catch (err: unknown) {
+      const code = (err as { response?: { status?: number } })?.response?.status
+      if (code === 404 || code === 400) return { status: 'not_found', transferCode: null, amountPesewas: null }
+      throw err
     }
   }
 
@@ -107,7 +131,7 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     if (!opts.secretKey) return { success: false, status: 'failed', error: 'Paystack secret key not configured' }
     try {
       const data = await $fetch<{ status: boolean; message?: string; data?: { status?: string } }>(
-        'https://api.paystack.co/transfer/finalize_transfer',
+        api('/transfer/finalize_transfer'),
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
@@ -126,7 +150,7 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     if (!opts.secretKey) return { success: false, status: 'failed', error: 'Paystack secret key not configured' }
     try {
       const data = await $fetch<{ status: boolean; message?: string }>(
-        'https://api.paystack.co/transfer/resend_otp',
+        api('/transfer/resend_otp'),
         {
           method: 'POST',
           headers: { Authorization: `Bearer ${opts.secretKey}`, 'Content-Type': 'application/json' },
@@ -140,5 +164,5 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     }
   }
 
-  return { generateReference: paystackReference, createRecipient, disburse, finalizeOtp, resendOtp }
+  return { generateReference: paystackReference, createRecipient, disburse, finalizeOtp, resendOtp, verify }
 }

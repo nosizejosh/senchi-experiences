@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { csvCell, daysBetween, listWeek, mondayOf, statementMonth, owedFor, partnerKeeps, partnerUnitPesewas, statementCsv, statementLines, type Statement } from '../../../layers/booking/shared/utils/payouts'
+import { pdfText, textPdf } from '../../../server/utils/simplePdf'
+
+describe('what a partner is paid per unit (#46, D124)', () => {
+  it('the net rate, or on commission the guest price less our share', () => {
+    expect(partnerUnitPesewas({ rateBasis: 'net_rate', netRatePesewas: 35000, guestPricePesewas: 42000, commissionPercent: null })).toBe(35000)
+    expect(partnerUnitPesewas({ rateBasis: 'commission', netRatePesewas: null, guestPricePesewas: 50000, commissionPercent: 15 })).toBe(42500)
+    expect(partnerUnitPesewas({ rateBasis: 'commission', netRatePesewas: null, guestPricePesewas: 33300, commissionPercent: 12 })).toBe(29304)
+    expect(partnerUnitPesewas({ rateBasis: 'net_rate', netRatePesewas: null, guestPricePesewas: 1, commissionPercent: null })).toBeNull()
+  })
+})
+
+describe('what the partner keeps when a guest cancels (D9)', () => {
+  it('nothing at 14 days or more, half at 7 to 13, all under 7', () => {
+    expect([20, 14, 13, 7, 6, 0].map(d => partnerKeeps(null, d))).toEqual([0, 0, 50, 50, 100, 100])
+  })
+  it('a product\'s own Schedule A row, in any order', () => {
+    const own = [{ minDaysBefore: 0, partnerKeepsPercent: 100 }, { minDaysBefore: 3, partnerKeepsPercent: 25 }]
+    expect([5, 3, 2].map(d => partnerKeeps(own, d))).toEqual([25, 25, 100])
+  })
+  it('a delivered stop owes units × rate; a late cancellation its share, to the pesewa', () => {
+    expect(owedFor('delivered', { units: 4, unitNetPesewas: 35000, onDate: '2027-03-06' })).toEqual({ amountPesewas: 140000, keepsPercent: 100 })
+    expect(owedFor('late_cancel', { units: 3, unitNetPesewas: 33333, onDate: '2027-03-06', cancelledOn: '2027-02-25' })).toEqual({ amountPesewas: 50000, keepsPercent: 50 })
+    expect(owedFor('late_cancel', { units: 2, unitNetPesewas: 35000, onDate: '2027-03-06', cancelledOn: '2027-02-01' })).toEqual({ amountPesewas: 0, keepsPercent: 0 })
+    expect(owedFor('late_cancel', { units: 2, unitNetPesewas: 35000, onDate: '2027-03-06', cancelledOn: '2027-03-05' })).toEqual({ amountPesewas: 70000, keepsPercent: 100 })
+    expect(owedFor('delivered', { units: 2, unitNetPesewas: null, onDate: '2027-03-06' })).toBeNull()
+  })
+})
+
+describe('the Monday list', () => {
+  it('belongs to this week\'s Monday and takes stops delivered up to yesterday (on Monday, last Sunday)', () => {
+    expect(listWeek('2027-03-08')).toEqual({ weekOf: '2027-03-08', upTo: '2027-03-07' })
+    expect(listWeek('2027-03-11')).toEqual({ weekOf: '2027-03-08', upTo: '2027-03-10' })
+    expect(listWeek('2027-03-14')).toEqual({ weekOf: '2027-03-08', upTo: '2027-03-13' })
+    expect(mondayOf('2027-01-03')).toBe('2026-12-28')
+    expect(daysBetween('2027-02-25', '2027-03-06')).toBe(9)
+  })
+  it('a month is its first and last day; nonsense is null', () => {
+    expect(statementMonth('2027-02')).toEqual({ from: '2027-02-01', to: '2027-02-28' })
+    expect(statementMonth('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' })
+    expect(statementMonth('2027-12')).toEqual({ from: '2027-12-01', to: '2027-12-31' })
+    expect(statementMonth('2027-13')).toBeNull()
+  })
+})
+
+describe('the statement', () => {
+  const st: Statement = {
+    host: 'Senchi Retreat',
+    partner: 'Dodi World',
+    from: '2027-03-01',
+    to: '2027-03-31',
+    rows: [
+      { onDate: '2027-03-06', bookingCode: 'SNCH-AB12CD', label: 'Lake cruise', kind: 'delivered', units: 4, unitNetPesewas: 35000, keepsPercent: 100, amountPesewas: 140000, payout: 'PO-20270308-01', status: 'paid', paidOn: '2027-03-09', reference: '58233671' },
+      { onDate: '2027-03-13', bookingCode: 'SNCH-EF34GH', label: '=SUM(A1)', kind: 'late_cancel', units: 2, unitNetPesewas: 35000, keepsPercent: 50, amountPesewas: 35000, payout: 'PO-20270315-01', status: 'owed', paidOn: null, reference: null }
+    ],
+    totals: { owedPesewas: 175000, paidPesewas: 140000, stillOwedPesewas: 35000 }
+  }
+  it('CSV: one row a stop in cedis, a formula made inert, then the totals', () => {
+    expect(statementCsv(st).split('\r\n')).toEqual([
+      'date,booking,stop,what,units,unit_rate_ghs,partner_keeps_percent,amount_ghs,payout,status,paid_on,reference',
+      '2027-03-06,SNCH-AB12CD,Lake cruise,Delivered,4,350.00,100,1400.00,PO-20270308-01,paid,2027-03-09,58233671',
+      '2027-03-13,SNCH-EF34GH,\'=SUM(A1),Late cancellation,2,350.00,50,350.00,PO-20270315-01,owed,,',
+      'total owed,,,,,,,1750.00',
+      'total paid,,,,,,,1400.00',
+      'still owed,,,,,,,350.00',
+      ''
+    ])
+    expect(csvCell('a, "b"')).toBe('"a, ""b"""')
+  })
+  it('PDF lines: the columns line up and the totals agree', () => {
+    const lines = statementLines(st)
+    expect(lines[0]).toBe('Partner: Dodi World')
+    const rows = lines.filter(l => l.startsWith('2027-03'))
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toContain('1,400.00  2027-03-09 58233671')
+    expect(rows[1]).toContain('(cancelled) =SUM(A1)')
+    expect(rows[1]).toContain('50%')
+    expect(rows[1]).toMatch(/350\.00 {2}not yet$/)
+    expect(new Set(rows.map(r => r.indexOf('  2027-03-09') > 0 ? r.indexOf('1,400.00') + 8 : r.indexOf('350.00  not') + 6)).size).toBe(1)
+    expect(lines.find(l => l.startsWith('Still owed'))).toMatch(/350\.00$/)
+  })
+})
+
+describe('the PDF', () => {
+  it('is a valid PDF whose cross-reference points at each object', () => {
+    const pdf = textPdf({ title: 'Payout statement, 2027-03', lines: Array.from({ length: 130 }, (_, i) => `Line ${i} (brackets) and \\ backslash`), footer: 'Dodi World' })
+    const s = pdf.toString('latin1')
+    expect(s.startsWith('%PDF-1.4')).toBe(true)
+    expect(s.trimEnd().endsWith('%%EOF')).toBe(true)
+    const start = Number(/startxref\n(\d+)/.exec(s)![1])
+    expect(s.slice(start, start + 4)).toBe('xref')
+    const offsets = [...s.slice(start).matchAll(/^(\d{10}) 00000 n $/gm)].map(m => Number(m[1]))
+    offsets.forEach((o, i) => expect(s.slice(o, o + String(i + 1).length + 6)).toBe(`${i + 1} 0 obj`))
+    expect(s).toContain('/Count 3')
+    expect(s).toContain('Line 129 \\(brackets\\) and \\\\ backslash')
+    expect(s).toContain('Page 3 of 3')
+  })
+  it('keeps to the standard fonts\' characters', () => {
+    expect(pdfText('GH₵1,400 · Kɔfi’s Café – Ɛ')).toBe('GHS 1,400 - Kofi\'s Cafe - E')
+  })
+})
