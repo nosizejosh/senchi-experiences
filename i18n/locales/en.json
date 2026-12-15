@@ -4,8 +4,14 @@
   },
   "nav": {
     "home": "Home",
+    "inbox": "Inbox",
+    "customers": "Customers",
     "settings": "Settings",
     "billing": "Billing"
+  },
+  "inbox": {
+    "all": "All",
+    "unread": "Unread"
   },
   "settings": {
     "general": "General",

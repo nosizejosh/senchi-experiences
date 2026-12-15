@@ -17,6 +17,8 @@ export default defineNuxtConfig({
     './layers/booking',
     './layers/payments',
     './layers/dashboard',
+    './layers/inbox',
+    './layers/customers',
     './layers/settings',
     './layers/system-maintenance',
     './layers/files',

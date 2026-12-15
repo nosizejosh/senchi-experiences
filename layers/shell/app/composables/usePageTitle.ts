@@ -20,6 +20,8 @@ const LABELS: Record<string, string> = {
   'notifications': 'Notifications',
   'roles': 'Roles & permissions',
   'security': 'Security',
+  'inbox': 'Inbox',
+  'customers': 'Customers',
   'files': 'Files',
   'catalogue': 'Catalogue'
 }

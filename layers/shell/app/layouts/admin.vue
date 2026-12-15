@@ -13,8 +13,6 @@ const tenantSlug = computed(() => route.params.tenant_slug || 'tenant_slug')
 // The menu follows the organisation in the URL (D25): System only in the
 // platform organisation (82Brands) for sys-admins; host tools only in hosts.
 const { profile: orgProfile } = useOrgProfile()
-// Keyboard shortcuts on every back-office page (g h, g s)
-useDashboard()
 // Browser tab follows the page (#77)
 usePageTitle()
 const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
@@ -36,6 +34,21 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: t('nav.inbox'),
+  icon: 'i-lucide-inbox',
+  to: `/admin/${tenantSlug.value}/inbox`,
+  badge: '4',
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: t('nav.customers'),
+  icon: 'i-lucide-users',
+  to: `/admin/${tenantSlug.value}/customers`,
   onSelect: () => {
     open.value = false
   }
@@ -190,5 +203,6 @@ const groups = computed(() => [{
 
     <slot />
 
+    <NotificationsSlideover />
   </UDashboardGroup>
 </template>
