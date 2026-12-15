@@ -24,6 +24,7 @@ export const COVERED = [
   'host/[slug]/bookings/[code]/cancel.get.ts',
   'host/[slug]/bookings/[code]/cancel.post.ts',
   'host/[slug]/today.get.ts',
+  'host/[slug]/home.get.ts',
   'host/[slug]/bookings/index.get.ts',
   'host/[slug]/bookings/[code]/index.get.ts',
   'org/profile.get.ts',

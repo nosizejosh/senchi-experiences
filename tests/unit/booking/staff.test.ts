@@ -3,7 +3,7 @@
  * are written out, not recomputed with the code under test.
  */
 import { describe, expect, it } from 'vitest'
-import { defaultValidUntil, guestWhatsApp, quotePrefill, safeDetails, staffCedis, staffSpan, todayLists, type TodayBooking } from '../../../layers/booking/shared/utils/staff'
+import { changePercent, defaultValidUntil, guestWhatsApp, previousRange, revenueBuckets, quotePrefill, safeDetails, staffCedis, staffSpan, todayLists, type TodayBooking } from '../../../layers/booking/shared/utils/staff'
 
 const NOW = new Date('2027-03-10T09:00:00Z')
 const base: TodayBooking = {
@@ -40,6 +40,11 @@ describe('Today (#45)', () => {
     ], NOW)
     expect(t.quotesOut.map(i => [i.code, i.title, i.late])).toEqual([['SNCH-QQQQQ1', 'lake-day-out · GH₵13,500.00', true], ['SNCH-QQQQQ2', 'lake-day-out · GH₵5,000.00', false]])
     expect(t.quotesOut[0]!.detail).toMatch(/last day to pay is today$/)
+  })
+
+  it('a quote past its last day, not yet let go by the sweep, says so', () => {
+    const t = todayLists([make({ code: 'SNCH-QQQQQ3', status: 'quoted', quoteValidUntil: '2027-03-09', totalPesewas: 500_000 })], NOW)
+    expect(t.quotesOut.map(i => [i.late, i.detail.split(' · ').pop()])).toEqual([[true, 'past its last day (2027-03-09); it\'s being let go']])
   })
 
   it('balances due within a week, the money left, red once past', () => {
@@ -106,5 +111,35 @@ describe('booking helpers (#45)', () => {
     expect(staffCedis(123_456)).toBe('GH₵1,234.56')
     expect(staffCedis(null)).toBe('—')
     expect([staffSpan(45), staffSpan(200), staffSpan(120), staffSpan(-30), staffSpan(4320)]).toEqual(['45 min', '3 h 20 min', '2 h', '30 min', '3 days'])
+  })
+
+  describe('Home figures (#45)', () => {
+    const pays = [
+      { paidAt: '2027-03-01T08:00:00Z', amountPesewas: 10000 },
+      { paidAt: '2027-03-01T23:59:00Z', amountPesewas: 5000 },
+      { paidAt: '2027-03-03T10:00:00Z', amountPesewas: 20000 },
+      { paidAt: '2027-03-09T10:00:00Z', amountPesewas: 1000 },
+      { paidAt: '2027-02-28T23:00:00Z', amountPesewas: 99999 }
+    ]
+    it('daily: every day, empty ones as 0, outside the range left out', () => {
+      expect(revenueBuckets(pays, '2027-03-01', '2027-03-04', 'daily')).toEqual([
+        { date: '2027-03-01', pesewas: 15000 }, { date: '2027-03-02', pesewas: 0 }, { date: '2027-03-03', pesewas: 20000 }, { date: '2027-03-04', pesewas: 0 }
+      ])
+    })
+    it('weekly: weeks start on Monday (1 March 2027 is a Monday)', () => {
+      expect(revenueBuckets(pays, '2027-02-27', '2027-03-10', 'weekly')).toEqual([
+        { date: '2027-02-22', pesewas: 99999 }, { date: '2027-03-01', pesewas: 35000 }, { date: '2027-03-08', pesewas: 1000 }
+      ])
+    })
+    it('monthly', () => {
+      expect(revenueBuckets(pays, '2027-02-01', '2027-03-31', 'monthly')).toEqual([
+        { date: '2027-02-01', pesewas: 99999 }, { date: '2027-03-01', pesewas: 36000 }
+      ])
+    })
+    it('the range before, and the change against it', () => {
+      expect(previousRange('2027-03-15', '2027-03-28')).toEqual({ from: '2027-03-01', to: '2027-03-14' })
+      expect(previousRange('2027-03-01', '2027-03-01')).toEqual({ from: '2027-02-28', to: '2027-02-28' })
+      expect([changePercent(15, 10), changePercent(5, 10), changePercent(3, 0), changePercent(0, 0)]).toEqual([50, -50, null, null])
+    })
   })
 })

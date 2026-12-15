@@ -13,7 +13,7 @@ export const BOOKED_STATUSES = new Set(['awaiting_partner', 'confirmed', 'balanc
 /** Staff words for a status, with a colour for the badge */
 export const STATUS_LABEL: Record<string, { label: string, color: 'neutral' | 'info' | 'warning' | 'success' | 'error' }> = {
   requested: { label: 'Wants a quote', color: 'warning' },
-  quoted: { label: 'Quote sent', color: 'info' },
+  quoted: { label: 'Quoted', color: 'info' },
   awaiting_payment: { label: 'Paying now', color: 'info' },
   awaiting_partner: { label: 'Waiting on a partner', color: 'warning' },
   confirmed: { label: 'Booked, balance to come', color: 'success' },
@@ -111,7 +111,7 @@ export function todayLists(bookings: TodayBooking[], now: Date): Today {
       out.quoteRequests.push({ code: b.code, title: b.themeName, detail: `${who} · ${waited < 1 ? 'asked just now' : `asked ${staffSpan(waited)} ago`}`, due: iso(b.createdAt), late: waited >= QUOTE_LATE_HOURS * 60 })
     }
     if (b.status === 'quoted' && b.quoteValidUntil) {
-      out.quotesOut.push({ code: b.code, title: `${b.themeName} · ${staffCedis(b.totalPesewas)}`, detail: `${who} · ${b.quoteValidUntil === today ? 'last day to pay is today' : `pay by ${b.quoteValidUntil}`}`, due: b.quoteValidUntil, late: b.quoteValidUntil <= today })
+      out.quotesOut.push({ code: b.code, title: `${b.themeName} · ${staffCedis(b.totalPesewas)}`, detail: `${who} · ${b.quoteValidUntil === today ? 'last day to pay is today' : b.quoteValidUntil < today ? `past its last day (${b.quoteValidUntil}); it's being let go` : `pay by ${b.quoteValidUntil}`}`, due: b.quoteValidUntil, late: b.quoteValidUntil <= today })
     }
     if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && b.totalPesewas != null) {
       const left = b.totalPesewas - b.netPesewas
@@ -179,4 +179,43 @@ export function safeDetails(details: string | null): Record<string, unknown> | n
 export function fetchProblem(e: unknown): { status: number | undefined, message: string } {
   const err = e as { statusCode?: number, data?: { statusMessage?: string }, statusMessage?: string, message?: string } | null
   return { status: err?.statusCode, message: err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? 'Something went wrong' }
+}
+
+/** Home's chart grouping (the period picker's values) */
+export type HomePeriod = 'daily' | 'weekly' | 'monthly'
+
+/** The day a payment falls in, by Ghana's clock (GMT all year) */
+const bucketStart = (day: string, period: HomePeriod): string => {
+  if (period === 'daily') return day
+  if (period === 'monthly') return `${day.slice(0, 7)}-01`
+  // Weeks start on Monday
+  const d = new Date(`${day}T00:00:00Z`)
+  return plusDays(day, -((d.getUTCDay() + 6) % 7))
+}
+
+/**
+ * Money collected per day, week or month from `from` to `to` (both included),
+ * every bucket present even when nothing came in, oldest first (#45).
+ */
+export function revenueBuckets(payments: Array<{ paidAt: string | Date, amountPesewas: number }>, from: string, to: string, period: HomePeriod): Array<{ date: string, pesewas: number }> {
+  const out = new Map<string, number>()
+  for (let day = from; day <= to; day = plusDays(day, 1)) out.set(bucketStart(day, period), 0)
+  for (const p of payments) {
+    const day = iso(p.paidAt).slice(0, 10)
+    if (day < from || day > to) continue
+    const key = bucketStart(day, period)
+    out.set(key, (out.get(key) ?? 0) + p.amountPesewas)
+  }
+  return [...out].map(([date, pesewas]) => ({ date, pesewas }))
+}
+
+/** The same number of days just before a range, for the cards' change against last time */
+export function previousRange(from: string, to: string): { from: string, to: string } {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1
+  return { from: plusDays(from, -days), to: plusDays(from, -1) }
+}
+
+/** Change against last time in whole percent; null when there was nothing to compare with */
+export function changePercent(now: number, before: number): number | null {
+  return before > 0 ? Math.round((now - before) / before * 100) : null
 }

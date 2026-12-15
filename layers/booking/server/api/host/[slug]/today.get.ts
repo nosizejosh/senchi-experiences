@@ -9,5 +9,6 @@ import { todayForHost } from '../../../utils/staffBookings'
  */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event)
+  setHeader(event, 'cache-control', 'private, no-store')
   return await todayForHost(access.org.id)
 })

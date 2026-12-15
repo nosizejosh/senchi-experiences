@@ -20,5 +20,6 @@ export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event)
   const parsed = query.safeParse(getQuery(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Search with q, status, when (upcoming, past or all) and page' })
+  setHeader(event, 'cache-control', 'private, no-store')
   return await listBookings(access.org.id, parsed.data)
 })

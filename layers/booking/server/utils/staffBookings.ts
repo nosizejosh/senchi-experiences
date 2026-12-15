@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
+import { auditLog, booking, bookingLine, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
-import { ACTIVE_STATUSES, guestWhatsApp, safeDetails, todayLists, type TodayBooking } from '../../shared/utils/staff'
+import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
 import { bookingView } from './bookingView'
 import { bookingToken } from './bookingLink'
 
@@ -90,7 +90,7 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     inArray(booking.status, [...ACTIVE_STATUSES]),
     // A request waits however old its day; anything else has a day still to come
     or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`)
-  )).limit(2000)
+  )).orderBy(asc(booking.onDate))
   const ids = rows.map(r => r.id)
   const lines = ids.length
     ? await db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, asked: bookingLine.asked, status: bookingLine.status, partnerDueAt: bookingLine.partnerDueAt, sortOrder: bookingLine.sortOrder })
@@ -126,11 +126,16 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
-  const message = link
-    ? (b.status === 'quoted'
-        ? `Hello ${b.contactName.split(' ')[0]}, here is your quote for ${b.onDate}. Pay the deposit by ${b.quoteValidUntil} to book it: ${link}`
-        : `Hello ${b.contactName.split(' ')[0]}, here is your booking ${b.code} for ${b.onDate}: ${link}`)
-    : null
+  // A request has no price yet: nothing to send until it's quoted. A quote inside the
+  // balance window, or under a 100% deposit, is paid in full (D57), so the words follow the money
+  const first = b.contactName.split(' ')[0]
+  const cedis = (p: number | null) => `GH₵${((p ?? 0) / 100).toLocaleString('en-GH', { maximumFractionDigits: 2 })}`
+  const inFull = view.depositPesewas != null && view.depositPesewas === view.totalPesewas
+  const message = !link || b.status === 'requested'
+    ? null
+    : b.status === 'quoted'
+      ? `Hello ${first}, here is your quote for ${b.onDate}: ${cedis(view.totalPesewas)}. ${inFull ? `Pay it in full by ${b.quoteValidUntil}` : `Pay the deposit of ${cedis(view.depositPesewas)} by ${b.quoteValidUntil}`} to book it: ${link}`
+      : `Hello ${first}, here is your booking ${b.code} for ${b.onDate}: ${link}`
   return {
     ...view,
     themeName: named?.name ?? b.themeSlug,
@@ -158,3 +163,52 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null
   }
 }
+
+const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+
+/**
+ * Home's figures for a host (#45, D104), `from` to `to` by Ghana's clock:
+ * bookings made (not counting places let go at checkout) and their guests,
+ * money collected from verified payments (Paystack said success; refunds
+ * aren't taken off), open money problems, a chart of what came in, and the
+ * latest bookings with the guest's name only. Each count has its change
+ * against the same number of days before.
+ */
+export async function homeForHost(organizationId: string, q: { from: string, to: string, period: HomePeriod }) {
+  const db = getAdminDB()
+  const made = async (from: string, to: string) => {
+    const [r] = await db.select({ n: sql<number>`count(*)::int`, guests: sql<number>`coalesce(sum(${booking.guests}), 0)::int` }).from(booking).where(and(
+      eq(booking.organizationId, organizationId), ne(booking.status, 'expired'),
+      gte(booking.createdAt, new Date(`${from}T00:00:00Z`)), lt(booking.createdAt, dayAfter(to))
+    ))
+    return r ?? { n: 0, guests: 0 }
+  }
+  const paid = (from: string, to: string) => db.select({ paidAt: payment.paidAt, amountPesewas: payment.amountPesewas })
+    .from(payment).innerJoin(booking, eq(booking.id, payment.bookingId))
+    .where(and(eq(booking.organizationId, organizationId), eq(payment.status, 'success'),
+      gte(payment.paidAt, new Date(`${from}T00:00:00Z`)), lt(payment.paidAt, dayAfter(to))))
+  const before = previousRange(q.from, q.to)
+  const [now, was, payments, paymentsBefore, attention, latest] = await Promise.all([
+    made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
+    db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${moneyAttention.amountPesewas}), 0)::int` })
+      .from(moneyAttention).innerJoin(booking, eq(booking.code, moneyAttention.bookingCode))
+      .where(and(eq(booking.organizationId, organizationId), eq(moneyAttention.status, 'open'))),
+    db.select({ code: booking.code, date: booking.onDate, status: booking.status, contactName: booking.contactName, totalPesewas: booking.totalPesewas, theme: themeNameSql, createdAt: booking.createdAt })
+      .from(booking).where(and(eq(booking.organizationId, organizationId), ne(booking.status, 'expired'),
+        gte(booking.createdAt, new Date(`${q.from}T00:00:00Z`)), lt(booking.createdAt, dayAfter(q.to))))
+      .orderBy(desc(booking.createdAt)).limit(10)
+  ])
+  const sum = (rows: Array<{ amountPesewas: number }>) => rows.reduce((n, r) => n + r.amountPesewas, 0)
+  const collected = sum(payments)
+  const collectedBefore = sum(paymentsBefore)
+  return {
+    from: q.from, to: q.to, period: q.period,
+    bookings: { value: now.n, change: changePercent(now.n, was.n) },
+    guests: { value: now.guests, change: changePercent(now.guests, was.guests) },
+    collected: { pesewas: collected, change: changePercent(collected, collectedBefore) },
+    attention: { count: attention[0]?.n ?? 0, pesewas: attention[0]?.pesewas ?? 0 },
+    series: revenueBuckets(payments.filter(p => p.paidAt).map(p => ({ paidAt: p.paidAt!, amountPesewas: p.amountPesewas })), q.from, q.to, q.period),
+    latest
+  }
+}
+
