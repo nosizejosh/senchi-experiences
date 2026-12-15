@@ -103,12 +103,15 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 
-## Starter pages still in the app (D): to replace or remove (#366)
+## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. #49 removed Home's sample charts (D1), Inbox (D2) and Customers (D3), and the profile page (D5) is now A14 (D108).
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
+| D1 | Home: stat cards, date range, revenue chart and latest orders, labelled "Sample data" until #45 puts our figures in | `/admin/[tenant_slug]` | — | loads<br>smoke: the starter's sample pages say so | — |
+| D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
+| D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
 | D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
 | D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
@@ -130,6 +133,9 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
+| D1 | Real figures in Home's interface | #45 |
+| D2 | Real messages in Inbox | #43 |
+| D3 | Customers as the guests list | #383 |
 | D4 | Starter page | #366 |
 | D6 | Starter page | #366 |
 | D7 | Starter page | #366 |

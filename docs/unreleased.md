@@ -12,5 +12,5 @@ How to write it:
 ## Unreleased
 
 **Back office** <!-- for: host, partner -->
-- Home no longer shows sample charts, and the sample Inbox and Customers pages are gone. Home now points to what you can use today; your bookings, payments and messages will show there.
+- Home, Inbox and Customers say **Sample data**: their figures, mail and names are made up until your bookings, payments and messages fill them.
 - Your profile has the menu bar and its **?** like every other page, and **Link Google** when Google sign-in is on.
