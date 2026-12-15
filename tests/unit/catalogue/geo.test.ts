@@ -72,6 +72,25 @@ describe('llms.txt', () => {
     expect(f).toContain('Included: Life jackets; Lunch')
     expect(f).toContain('Meeting point: Dodi jetty')
   })
+  it('each product carries its page\'s Questions, from its own facts (#391, D96)', () => {
+    const stay = { slug: 'senchi-f2', name: 'F2, a flat for two', kind: 'stay_night', description: null, partnerName: 'Senchi Retreat', partnerSlug: 'senchi', guestPricePesewas: 70400, priceBasis: 'night', durationMinutes: null, minGuests: 1, maxGuests: 2, minNights: 2, included: ['Breakfast'], excluded: ['Transfers'], photos: [], meetingPoint: null, bookingMode: 'on_request', updatedAt: '2026-11-29T08:00:00.000Z', ownTerms: [{ minDaysBefore: 3, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }], schedule: { rules: [], closedDates: [] } }
+    const cruise = { ...records.experiences[0]!, schedule: { rules: [{ daysOfWeek: [6], startTimes: ['10:00'], from: '2026-01-01', until: null }], closedDates: [] } }
+    const f = llmsFullTxt({ ...site, sellerName: '82Brands' }, { ...records, experiences: [cruise, stay] })
+    const cruisePart = f.slice(f.indexOf('### Dodi Island cruise'), f.indexOf('### F2'))
+    const stayPart = f.slice(f.indexOf('### F2'))
+    expect(cruisePart).toContain('#### Questions\n\n**How much is it?**\nGH₵411 a person.')
+    expect(cruisePart).toContain('**When does it run?**\nSaturdays at 10:00.')
+    expect(cruisePart).toContain('**How long does it take?**\nAbout 2 hours 30 minutes.')
+    expect(cruisePart).toContain('**Where do we meet?**\nDodi jetty.')
+    expect(cruisePart).toContain('**Who runs it?**\nDodi World runs it. It\'s sold by 82Brands.')
+    expect(cruisePart).toContain('Your occasion\'s terms may differ')
+    expect(stayPart).toContain('**How many people does it sleep?**\nUp to 2 people.')
+    expect(stayPart).toContain('**How many nights do we need to stay?**\nAt least 2 nights.')
+    expect(stayPart).toContain('**What isn\'t included?**\nTransfers.')
+    expect(stayPart).toContain('**Is it confirmed straight away?**\nNo: Senchi Retreat confirms it after you pay.')
+    expect(stayPart).not.toContain('Your occasion\'s terms may differ')
+    expect(stayPart).not.toContain('How long does it take?')
+  })
 })
 
 describe('JSON-LD', () => {

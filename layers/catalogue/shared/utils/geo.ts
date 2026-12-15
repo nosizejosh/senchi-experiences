@@ -6,6 +6,8 @@
  * rate, a placeholder partner or any guest data.
  */
 import { bookingModeLabel, formatCedis, priceBasisLabel } from './money'
+import { productFaqs, type FaqFacts } from './productFaqs'
+import type { RefundTier } from './cancellation'
 
 export interface GeoTheme {
   slug: string
@@ -40,6 +42,10 @@ export interface GeoExperience {
   meetingPoint: string | null
   bookingMode: string
   updatedAt: string
+  /** Its own cancellation terms as guest terms (D75); null when the booking's apply (optional for older fixtures) */
+  ownTerms?: RefundTier[] | null
+  /** When it runs, as its page shows it: rules still in force, closed days in the next 90 (optional for older fixtures) */
+  schedule?: FaqFacts['schedule']
 }
 
 export interface GeoPartner {
@@ -60,6 +66,8 @@ export interface GeoSite {
   appName: string
   bookingOpen: boolean
   bookingOpensText: string
+  /** The seller of record the product pages name (D6, D62); llms-full.txt's answers use it as the pages do */
+  sellerName?: string
 }
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
@@ -182,6 +190,10 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
       if (e.meetingPoint) lines.push(`Meeting point: ${md(e.meetingPoint)}`)
       if (e.description) lines.push('', md(e.description))
       if (e.included.length) lines.push('', `Included: ${e.included.map(md).join('; ')}`)
+      // The same questions and answers as the product's page (D96, #391), so an assistant needn't fetch each page
+      const faqs = productFaqs({ ...e, kind: e.kind ?? 'experience' }, site.sellerName ?? '')
+      if (faqs.length) lines.push('', '#### Questions')
+      for (const f of faqs) lines.push('', `**${md(f.q)}**`, md(f.a))
     }
   }
   lines.push('')
