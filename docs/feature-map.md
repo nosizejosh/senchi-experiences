@@ -69,11 +69,12 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H5 | Invite members, change their roles, remove them | `/admin/[tenant_slug]/settings/members` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | scripts/api-cross-tenant.mjs<br>tests/unit/organization.test.ts | — |
 | H6 | Change the organisation's name, logo and details | `/admin/[tenant_slug]/settings/organization`<br>`/admin/[tenant_slug]/settings/organizations` | [02 Organisation settings](manual/02-organisations.md#organisation-settings) | scripts/api-cross-tenant.mjs | — |
 | H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
-| H8 | See what needs doing today: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red | `/admin/[tenant_slug]/today` | [17 Today](manual/17-bookings.md#today) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office A |
+| H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office A |
 | H9 | Find a booking by code, name, phone or email; filter by status and upcoming or past | `/admin/[tenant_slug]/bookings` | [17 Finding a booking](manual/17-bookings.md#finding-a-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs | Back office B |
 | H10 | Open a booking: stops, the guest's contact, money, history; WhatsApp the guest or copy their link | `/admin/[tenant_slug]/bookings/[code]` | [17 One booking](manual/17-bookings.md#one-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office C |
 | H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
 | H12 | Record a partner's yes or no; cancel a booking with the refund its terms allow | `/admin/[tenant_slug]/bookings/[code]` | [17 Partner answers](manual/17-bookings.md#partner-answers)<br>[17 Cancelling](manual/17-bookings.md#cancelling) | scripts/partner-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/booking/cancel.test.ts | Back office E, F |
+| H13 | See Home's figures for chosen dates: bookings, guests, money collected and money that needs attention, a chart of what came in, and the latest bookings | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office G |
 
 ## Partners (P): members of a partner organisation
 
@@ -113,7 +114,6 @@ Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi 
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Home charts with sample numbers | `/admin/[tenant_slug]` | — | loads | — |
 | D2 | Inbox with sample mail | `/admin/[tenant_slug]/inbox` | — | loads | — |
 | D3 | Customers with a sample list | `/admin/[tenant_slug]/customers` | — | loads | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
@@ -137,7 +137,6 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
-| D1 | Starter page | #49 |
 | D2 | Starter page | #49 |
 | D3 | Starter page | #49 |
 | D4 | Starter page | #49 |

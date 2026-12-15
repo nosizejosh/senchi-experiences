@@ -12,7 +12,21 @@ const route = useRoute()
 const router = useRouter()
 const slug = computed(() => route.params.tenant_slug as string)
 
-const q = ref(String(route.query.q ?? ''))
+// The search words may be a guest's name, phone or email: they stay out of the address bar
+// and browser history, kept only for this tab (sessionStorage) so Back finds them again
+const SEARCH_KEY = 'senchi-bookings-search'
+const q = ref('')
+onMounted(() => {
+  try { q.value = sessionStorage.getItem(SEARCH_KEY) ?? '' }
+  catch { /* storage refused: start empty */ }
+})
+watch(q, (v) => {
+  try {
+    if (v) sessionStorage.setItem(SEARCH_KEY, v)
+    else sessionStorage.removeItem(SEARCH_KEY)
+  }
+  catch { /* storage refused: nothing kept */ }
+})
 const status = ref(String(route.query.status ?? 'all'))
 const when = ref(String(route.query.when ?? 'upcoming'))
 const page = ref(Number(route.query.page ?? 1) || 1)
@@ -24,7 +38,7 @@ const query = computed(() => ({
   page: page.value
 }))
 watch([search, status, when], () => { page.value = 1 })
-watch(query, v => router.replace({ query: { ...v, page: v.page > 1 ? v.page : undefined } }))
+watch(query, v => router.replace({ query: { status: v.status, when: v.when, page: v.page > 1 ? v.page : undefined } }))
 
 const { data, error, status: loading } = await useFetch<{ bookings: Row[], total: number, page: number, pageSize: number }>(() => `/api/host/${slug.value}/bookings`, { query })
 
@@ -91,7 +105,7 @@ const columns: TableColumn<Row>[] = [
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
-          <UButton :to="`/admin/${slug}/today`" icon="i-lucide-list-todo" color="neutral" variant="ghost" label="Today" />
+          <UButton :to="`/admin/${slug}`" icon="i-lucide-house" color="neutral" variant="ghost" label="Home" />
           <HelpButton />
         </template>
       </UDashboardNavbar>

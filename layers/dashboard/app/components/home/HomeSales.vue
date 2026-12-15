@@ -1,112 +1,61 @@
 <script setup lang="ts">
+/**
+ * The host's latest bookings in the chosen dates (#45, D104): code, day,
+ * status, the guest's name and the total. No phone or email here.
+ */
 import { h, resolveComponent } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
-import type { Period, Range, Sale } from '#layers/shell/types'
+import type { HomeFigures } from '#layers/shell/types'
 
-const props = defineProps<{
-  period: Period
-  range: Range
-}>()
+const props = defineProps<{ figures: HomeFigures }>()
+type Row = HomeFigures['latest'][number]
 
+const route = useRoute()
 const UBadge = resolveComponent('UBadge')
+const NuxtLink = resolveComponent('NuxtLink')
+const cedis = (p: number | null) => p == null ? '—' : `GH₵${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
-const sampleEmails = [
-  'james.anderson@example.com',
-  'mia.white@example.com',
-  'william.brown@example.com',
-  'emma.davis@example.com',
-  'ethan.harris@example.com'
-]
-
-const { data } = await useAsyncData('sales', async () => {
-  const sales: Sale[] = []
-  const currentDate = new Date()
-
-  for (let i = 0; i < 5; i++) {
-    const hoursAgo = randomInt(0, 48)
-    const date = new Date(currentDate.getTime() - hoursAgo * 3600000)
-
-    sales.push({
-      id: (4600 - i).toString(),
-      date: date.toISOString(),
-      status: randomFrom(['paid', 'failed', 'refunded']),
-      email: randomFrom(sampleEmails),
-      amount: randomInt(100, 1000)
-    })
-  }
-
-  return sales.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-}, {
-  watch: [() => props.period, () => props.range],
-  default: () => []
-})
-
-const columns: TableColumn<Sale>[] = [
+const columns: TableColumn<Row>[] = [
   {
-    accessorKey: 'id',
-    header: 'ID',
-    cell: ({ row }) => `#${row.getValue('id')}`
+    accessorKey: 'code',
+    header: 'Booking',
+    cell: ({ row }) => h(NuxtLink, { to: `/admin/${route.params.tenant_slug}/bookings/${row.original.code}`, class: 'font-medium text-highlighted hover:underline' }, () => row.original.code)
   },
-  {
-    accessorKey: 'date',
-    header: 'Date',
-    cell: ({ row }) => {
-      return new Date(row.getValue('date')).toLocaleString('en-US', {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      })
-    }
-  },
+  { accessorKey: 'date', header: 'Day', meta: { class: { th: 'hidden sm:table-cell', td: 'hidden sm:table-cell whitespace-nowrap' } } },
   {
     accessorKey: 'status',
     header: 'Status',
     cell: ({ row }) => {
-      const color = {
-        paid: 'success' as const,
-        failed: 'error' as const,
-        refunded: 'neutral' as const
-      }[row.getValue('status') as string]
-
-      return h(UBadge, { class: 'capitalize', variant: 'subtle', color }, () =>
-        row.getValue('status')
-      )
+      const s = STATUS_LABEL[row.original.status] ?? { label: row.original.status, color: 'neutral' as const }
+      return h(UBadge, { variant: 'subtle', color: s.color }, () => s.label)
     }
   },
+  { accessorKey: 'contactName', header: 'Guest', meta: { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell' } } },
   {
-    accessorKey: 'email',
-    header: 'Email'
-  },
-  {
-    accessorKey: 'amount',
+    accessorKey: 'totalPesewas',
     header: () => h('div', { class: 'text-right' }, 'Amount'),
-    cell: ({ row }) => {
-      const amount = Number.parseFloat(row.getValue('amount'))
-
-      const formatted = new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'EUR'
-      }).format(amount)
-
-      return h('div', { class: 'text-right font-medium' }, formatted)
-    }
+    cell: ({ row }) => h('div', { class: 'text-right font-medium tabular-nums whitespace-nowrap' }, cedis(row.original.totalPesewas))
   }
 ]
 </script>
 
 <template>
-  <UTable
-    :data="data"
-    :columns="columns"
-    class="shrink-0"
-    :ui="{
-      base: 'table-fixed border-separate border-spacing-0',
-      thead: '[&>tr]:bg-elevated/50 [&>tr]:after:content-none',
-      tbody: '[&>tr]:last:[&>td]:border-b-0',
-      th: 'first:rounded-l-lg last:rounded-r-lg border-y border-default first:border-l last:border-r',
-      td: 'border-b border-default'
-    }"
-  />
+  <div>
+    <h2 class="mb-2 text-sm font-semibold text-highlighted">
+      Latest bookings
+    </h2>
+    <UTable
+      :data="props.figures.latest"
+      :columns="columns"
+      empty="No bookings made in these dates."
+      class="shrink-0"
+      :ui="{
+        base: 'table-fixed border-separate border-spacing-0',
+        thead: '[&>tr]:bg-elevated/50 [&>tr]:after:content-none',
+        tbody: '[&>tr]:last:[&>td]:border-b-0',
+        th: 'first:rounded-l-lg last:rounded-r-lg border-y border-default first:border-l last:border-r',
+        td: 'border-b border-default'
+      }"
+    />
+  </div>
 </template>

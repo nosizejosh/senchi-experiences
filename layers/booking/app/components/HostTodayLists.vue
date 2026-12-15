@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Today (#45, D104): what needs action for this host, soonest first, late
- * items in red. Every row opens its booking. docs/manual/17-bookings.md
+ * Today's lists on a host's Home (#45, D104): what needs action, soonest
+ * first, late items in red. Every row opens its booking. Looks again every
+ * minute. docs/manual/17-bookings.md
  */
-import type { Today, TodayItem } from '../../../../shared/utils/staff'
+import type { Today, TodayItem } from '../../shared/utils/staff'
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -29,21 +30,14 @@ const sections = computed(() => {
 </script>
 
 <template>
-  <UDashboardPanel id="today">
-    <template #header>
-      <UDashboardNavbar title="Today">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-        <template #right>
-          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="ghost" aria-label="Refresh" :loading="status === 'pending'" @click="() => refresh()" />
-          <HelpButton />
-        </template>
-      </UDashboardNavbar>
-    </template>
-
-    <template #body>
-      <UAlert v-if="error" color="error" variant="subtle" title="Could not load Today" :description="error.statusMessage || error.message" class="mb-4" />
+  <section aria-labelledby="needs-doing">
+    <div class="mb-2 flex items-center gap-2">
+      <h2 id="needs-doing" class="text-sm font-semibold text-highlighted">
+        Needs doing
+      </h2>
+      <UButton icon="i-lucide-refresh-cw" color="neutral" variant="ghost" size="xs" aria-label="Refresh" :loading="status === 'pending'" @click="() => refresh()" />
+    </div>
+      <UAlert v-if="error" color="error" variant="subtle" title="Could not load what needs doing" :description="error.statusMessage || error.message" class="mb-4" />
       <template v-else-if="data">
         <p class="mb-4 text-sm" :class="data.late ? 'text-error font-medium' : 'text-muted'">
           {{ data.late ? `${data.late} ${data.late === 1 ? 'thing is' : 'things are'} late.` : 'Nothing is late.' }}
@@ -54,7 +48,7 @@ const sections = computed(() => {
             <template #header>
               <div class="flex items-center gap-2">
                 <UIcon :name="s.icon" class="size-5 text-muted" />
-                <h2 class="font-semibold text-highlighted">{{ s.title }}</h2>
+                <h3 class="font-semibold text-highlighted">{{ s.title }}</h3>
                 <UBadge v-if="s.items.length" color="neutral" variant="subtle" size="sm">{{ s.items.length }}</UBadge>
               </div>
             </template>
@@ -73,6 +67,5 @@ const sections = computed(() => {
           </UCard>
         </div>
       </template>
-    </template>
-  </UDashboardPanel>
+  </section>
 </template>
