@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
 import { bookingView } from './bookingView'
+import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
 
 /**
@@ -15,6 +16,8 @@ import { bookingToken } from './bookingLink'
 
 const PAGE = 25
 
+const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
+
 /** Money received per booking: paid less processed refunds */
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
@@ -24,7 +27,22 @@ const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
 const themeNameSql = sql<string>`coalesce((select t.name from theme t where t.slug = "booking"."theme_slug"), "booking"."theme_slug")`
 
-export interface ListQuery { q?: string, status?: string, when?: 'upcoming' | 'past' | 'all', page?: number }
+export interface ListQuery {
+  q?: string
+  status?: string
+  when?: 'upcoming' | 'past' | 'all'
+  page?: number
+  /** Through AI assistants (#431): made by one (API), sent by one (its link), or either */
+  came?: 'made' | 'sent' | 'ai'
+  /** One assistant, as Home's card names it: its tag (chatgpt.com) or the cleaned source tag */
+  assistant?: string
+  /** Made (created) on these Ghana days, as Home's dates count them */
+  madeFrom?: string
+  madeTo?: string
+}
+
+/** At most this many bookings are sorted by where they came from (a host's assistant bookings, not its whole history) */
+const CAME_LIMIT = 5000
 
 /** Search and list: by code, the guest's name, phone or email; by status; upcoming (default), past or all */
 export async function listBookings(organizationId: string, query: ListQuery) {
@@ -47,9 +65,10 @@ export async function listBookings(organizationId: string, query: ListQuery) {
   else if (query.status) where.push(eq(booking.status, query.status as never))
   if (query.when === 'past') where.push(sql`${booking.onDate} < ${today}`)
   else if (query.when !== 'all') where.push(sql`${booking.onDate} >= ${today}`)
+  if (query.madeFrom) where.push(gte(booking.createdAt, new Date(`${query.madeFrom}T00:00:00Z`)))
+  if (query.madeTo) where.push(lt(booking.createdAt, dayAfter(query.madeTo)))
   const page = Math.max(1, Math.min(400, query.page ?? 1))
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(booking).where(and(...where))
-  const rows = await db.select({
+  const fields = {
     code: booking.code,
     status: booking.status,
     theme: themeNameSql,
@@ -60,11 +79,26 @@ export async function listBookings(organizationId: string, query: ListQuery) {
     totalPesewas: booking.totalPesewas,
     netPesewas: netSql,
     createdVia: booking.createdVia,
-    createdAt: booking.createdAt
-  }).from(booking).where(and(...where))
-    .orderBy(query.when === 'past' ? desc(booking.onDate) : asc(booking.onDate), desc(booking.createdAt))
-    .limit(PAGE).offset((page - 1) * PAGE)
-  return { bookings: rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas) })), total: n, page, pageSize: PAGE }
+    createdAt: booking.createdAt,
+    source: booking.source,
+    agentName: booking.agentName
+  }
+  const order = [query.when === 'past' ? desc(booking.onDate) : asc(booking.onDate), desc(booking.createdAt)]
+  // Where it came from is worked out by aiWayOf(), the rule Home's card counts by (D113, D130), so the
+  // filter runs here: only bookings an agent made or that carry a source tag can match
+  const shape = (r: { source: string | null, agentName: string | null, createdVia: string, status: string, netPesewas: number } & Record<string, unknown>) => {
+    const { source: _s, agentName: _a, ...rest } = r
+    return { ...rest, netPesewas: Number(r.netPesewas), came: aiWayOf(r) }
+  }
+  if (query.came || query.assistant) {
+    where.push(or(eq(booking.createdVia, 'agent'), sql`${booking.source} is not null`)!)
+    const all = (await db.select(fields).from(booking).where(and(...where)).orderBy(...order).limit(CAME_LIMIT)).map(shape)
+    const matched = all.filter(r => r.came && (!query.came || query.came === 'ai' || r.came.way === query.came) && (!query.assistant || r.came.who === query.assistant))
+    return { bookings: matched.slice((page - 1) * PAGE, page * PAGE), total: matched.length, page, pageSize: PAGE }
+  }
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(booking).where(and(...where))
+  const rows = await db.select(fields).from(booking).where(and(...where)).orderBy(...order).limit(PAGE).offset((page - 1) * PAGE)
+  return { bookings: rows.map(shape), total: n, page, pageSize: PAGE }
 }
 
 /** The host's active bookings, laid out as Today's lists */
@@ -170,7 +204,6 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   }
 }
 
-const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
 
 /**
  * Home's figures for a host (#45, D104), `from` to `to` by Ghana's clock:
