@@ -820,6 +820,11 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D101 keeps the sender, seller and links out of code until the brand and domain are settled; the seller was the one left.
 - **Replaces:** The `NUXT_PUBLIC_SELLER_NAME` default of D6 and D62's wording ("82Brands, Accra" until set).
 
+## 2026-12-15 — D143: Nuxt UI's warning colour is the design system's warning
+- **Decision:** #238. In light mode `app/assets/css/main.css` sets `--ui-warning: var(--ds-warning)`, so Nuxt UI's subtle and soft warning alerts and badges (the colour as text on its own 10% tint) use the design system's dark amber, not Nuxt UI's shade 500 (1.7:1). The design token `warning` goes from `#8a5a00` to `#865700` so the text passes AA (4.5:1) on its own tint over every back-office and partner surface (it was 4.47:1 on `surface-muted`). `tests/unit/themes/design-system.test.ts` holds both: the mapping and the ratios.
+- **Why:** The accessibility gate only covers guest pages, so back-office warning alerts failed contrast unnoticed.
+- **Replaces:** D36's `warning` value `#8a5a00` (text on `surface` was 5.1:1; the change is a shade darker). Dark mode keeps Nuxt UI's palette until the design system has one. Axe on signed-in back-office pages stays a later issue: it needs a session in `scripts/axe-check.mjs`.
+
 ## 2026-12-15 — D154: llms-full.txt carries each product page's Questions
 - **Decision:** #391. Under each experience and stay, `llms-full.txt` adds `#### Questions` with the same questions and answers its page shows and marks up as FAQPage (`productFaqs()`, D96), so an assistant that reads the one file gets them without fetching every page. The facts come from the same places as the page: its own terms, its schedule (rules in force, closed days in the next 90) and the seller's name. `scripts/llms-check.mjs` in the smoke test compares every product's list with its page's.
 - **Why:** D34's answer-first content. D96 didn't require it; building the answers from the same function and checking them against the pages keeps the file from saying anything a page doesn't.
