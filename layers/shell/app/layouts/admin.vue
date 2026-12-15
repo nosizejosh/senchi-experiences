@@ -70,9 +70,9 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
-  label: t('nav.customers'),
+  label: t('nav.guests'),
   icon: 'i-lucide-users',
-  to: `/admin/${tenantSlug.value}/customers`,
+  to: `/admin/${tenantSlug.value}/guests`,
   onSelect: () => {
     open.value = false
   }
