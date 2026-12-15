@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+/**
+ * The back office's bookings (#45, D104), against a running server, its
+ * database and a stand-in Paystack (scripts/lib).
+ *
+ * - signed out, the three routes answer 401; a partner's member 404 (not a host);
+ * - Today lists a quote request, a quote out (red on its last day), a hold
+ *   at checkout, a balance due this week, a stop waiting on its partner with
+ *   the time left and tomorrow's trip, each in its own list;
+ * - the list finds a booking by code, name, phone and email, filters by
+ *   status and upcoming or past, and pages;
+ * - one booking shows the contact, the stops with their partner, payments,
+ *   money and the history; owners get the guest's link and a WhatsApp
+ *   message with it; a member reads it without either, and can't quote;
+ *   the page's tab title names the booking, never the guest (browser history);
+ * - nothing personal reaches the server log (checked by the smoke test).
+ *
+ * Usage: node scripts/back-office-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const member = person(H)
+const nobody = person(H)
+const RUN = randomUUID().slice(0, 6)
+const SLUG = `test-bo-check-${RUN}`
+const MEMBER_EMAIL = `bo-member-${RUN}@example.com`
+const MEMBER_PASSWORD = `Bo-Check-${RUN}-Passw0rd!`
+const codes = new Set()
+const eventKeys = []
+let productId = null
+let memberId = null
+let ip = 0
+
+async function book(body, contact) {
+  const r = await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), contact, acceptTerms: true, ...body }, `10.80.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  return r
+}
+async function payNow(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.81.0.${++ip}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  return handled(db, `charge.success:${id}`)
+}
+const today = () => admin('GET', '/api/host/senchi/today')
+const inList = (list, code) => list?.find(i => i.code === code)
+
+try {
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  productId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Back office check outing', 'per_person', 20000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, SLUG])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{09:00}', 40, current_date)`, [host, productId])
+
+  console.log('== signed out and a partner can\'t read bookings')
+  for (const path of ['/api/host/senchi/today', '/api/host/senchi/bookings', '/api/host/senchi/bookings/SNCH-AAAAAA']) {
+    r = await nobody('GET', path)
+    check(r.status === 401, `signed out ${path} → 401 (got ${r.status})`)
+  }
+  r = await admin('GET', '/api/host/dodi-world/today')
+  check(r.status === 404, `a partner organisation has no Today (got ${r.status})`)
+
+  console.log('== the bookings Today lists')
+  const request = (await book({ theme: 'team-day-out', date: inDays(30), guests: 20 }, { name: `Abena Request ${RUN}`, phone: '0241112233' })).json
+  const quoted = (await book({ theme: 'team-day-out', date: inDays(31), guests: 14 }, { name: `Kofi Quoted ${RUN}`, email: `kofi-${RUN}@example.com` })).json
+  r = await admin('POST', `/api/host/senchi/bookings/${quoted.code}/quote`, { lines: quoted.lines.map(l => ({ product: l.product, amountPesewas: 100_000 })), validUntil: inDays(0), note: 'Bus at 07:00' })
+  check(r.status === 200, `quoted with today as its last day (got ${r.status})`)
+  const holding = (await book({ theme: 'anniversary-or-birthday', date: inDays(20), guests: 2, stops: [SLUG] }, { name: `Esi Holding ${RUN}`, phone: '+233205556677' })).json
+  check(holding?.status === 'awaiting_payment', `a booking at checkout (${holding?.status})`)
+  const balance = (await book({ theme: 'anniversary-or-birthday', date: inDays(10), guests: 2, stops: [SLUG] }, { name: `Yaw Balance ${RUN}`, email: `yaw-${RUN}@example.com` })).json
+  const paidDeposit = await payNow(balance)
+  const tomorrow = (await book({ theme: 'anniversary-or-birthday', date: inDays(1), guests: 2, stops: [SLUG] }, { name: `Akua Tomorrow ${RUN}`, phone: '0207778899' })).json
+  await payNow(tomorrow)
+  const partner = (await book({ theme: 'anniversary-or-birthday', date: inDays(25), guests: 2, stops: [SLUG] }, { name: `Kwame Partner ${RUN}`, phone: '0201234567' })).json
+  await payNow(partner)
+  // Make its stop one the partner is asked about, with 90 minutes to answer (an overdue one
+  // would be cancelled by the minute sweep; red past the deadline is in the unit test)
+  await db.query(`UPDATE booking SET status = 'awaiting_partner' WHERE code = $1`, [partner.code])
+  await db.query(`UPDATE booking_line SET asked = true, status = 'requested', partner_due_at = now() + interval '90 minutes' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [partner.code])
+
+  r = await today()
+  const t = r.json
+  check(r.status === 200 && !!inList(t?.quoteRequests, request.code), `a quote request (got ${r.status})`)
+  check(inList(t?.quotesOut, quoted.code)?.late === true && /last day to pay is today/.test(inList(t.quotesOut, quoted.code).detail), 'a quote out on its last day, red')
+  check(/places let go in \d+ min/.test(inList(t?.holds, holding.code)?.detail ?? ''), `a hold at checkout with its minutes (${inList(t?.holds, holding.code)?.detail})`)
+  check(paidDeposit?.state === 'processed' && /left$/.test(inList(t?.balances, balance.code)?.title ?? '') && inList(t.balances, balance.code).late === false, `a balance due this week (${inList(t?.balances, balance.code)?.title})`)
+  check(inList(t?.trips, tomorrow.code)?.title === 'Tomorrow · Anniversary or birthday', `tomorrow's trip, by the occasion's name (${inList(t?.trips, tomorrow.code)?.title})`)
+  check(inList(t?.partners, partner.code)?.late === false && /1 h 29 min left|1 h 30 min left/.test(inList(t.partners, partner.code).detail), `a stop waiting on its partner, with the time left (${inList(t?.partners, partner.code)?.detail})`)
+  check(t?.late >= 1, `the late count includes the quote's last day (${t?.late})`)
+  check(!JSON.stringify(t).includes('0241112233') && !JSON.stringify(t).includes(`kofi-${RUN}@example.com`), 'Today carries names, never phones or emails')
+
+  console.log('== finding bookings')
+  const find = async (query, label, code, expect = true) => {
+    r = await admin('GET', `/api/host/senchi/bookings?when=all&${query}`)
+    const has = !!r.json?.bookings?.some(b => b.code === code)
+    check(r.status === 200 && has === expect, `${label} (got ${r.status}, ${r.json?.total})`)
+  }
+  await find(`q=${request.code}`, 'by code', request.code)
+  await find(`q=${encodeURIComponent(`abena request ${RUN}`)}`, 'by name, any case', request.code)
+  await find('q=0241112233', 'by phone as typed with a 0', request.code)
+  await find(`q=${encodeURIComponent(`yaw-${RUN}@`)}`, 'by part of the email', balance.code)
+  await find(`q=${RUN}&status=quoted`, 'by status', quoted.code)
+  await find(`q=${RUN}&status=quoted`, 'and only that status', request.code, false)
+  r = await admin('GET', `/api/host/senchi/bookings?q=${RUN}&when=past`)
+  check(r.status === 200 && r.json?.total === 0, `none of them is past (${r.json?.total})`)
+  r = await admin('GET', `/api/host/senchi/bookings?q=${RUN}`)
+  check(r.json?.total === 6 && r.json.bookings[0].date <= r.json.bookings[5].date && r.json.bookings[0].theme === 'Anniversary or birthday', `upcoming, soonest first, by occasion name (${r.json?.total}, ${r.json?.bookings?.[0]?.theme})`)
+  const row = r.json?.bookings?.find(b => b.code === balance.code)
+  check(row?.netPesewas > 0 && row.netPesewas < row.totalPesewas, `the list shows paid against the total (${row?.netPesewas} / ${row?.totalPesewas})`)
+  r = await admin('GET', '/api/host/senchi/bookings?status=nonsense')
+  check(r.status === 400, `an unknown status is refused (got ${r.status})`)
+  r = await admin('GET', '/api/host/senchi/bookings?q=%25')
+  check(r.status === 200, `a % in the search is taken as a character (got ${r.status})`)
+
+  console.log('== one booking, as the owner')
+  r = await admin('GET', `/api/host/senchi/bookings/${balance.code.toLowerCase()}`)
+  const d = r.json
+  check(r.status === 200 && d.contact?.email === `yaw-${RUN}@example.com` && d.contact.name === `Yaw Balance ${RUN}` && d.themeName === 'Anniversary or birthday', `the guest's contact and the occasion (got ${r.status})`)
+  check(d.lines?.[0]?.supplier === 'Senchi Retreat' && d.payments?.[0]?.status === 'success' && d.paidPesewas === d.payments[0].amountPesewas, 'its stops with who supplies them, the payment and the money')
+  check(d.history?.map(h => h.action).join() === 'booking.submitted,payment.checkout_started,booking.confirmed', `its history (${d.history?.map(h => h.action).join(' → ')})`)
+  check(d.canEdit === true && d.guestLink?.includes(`/booking/${balance.code}?token=`) && d.whatsapp === null, 'owners get the guest link; no WhatsApp without a phone')
+  r = await admin('GET', d.guestLink.replace(/^https?:\/\/[^/]+/, '').replace('/booking/', '/api/bookings/'))
+  check(r.status === 200 && r.json?.code === balance.code, `the link opens the guest's booking (got ${r.status})`)
+  r = await admin('GET', `/api/host/senchi/bookings/${quoted.code}`)
+  check(r.json?.whatsapp === null && r.json?.quoteNote === 'Bus at 07:00', 'a quote shows its note')
+  r = await admin('GET', `/api/host/senchi/bookings/${holding.code}`)
+  check(r.json?.whatsapp?.startsWith('https://wa.me/233205556677?text=') && decodeURIComponent(r.json.whatsapp).includes(r.json.guestLink), `WhatsApp to their number with the link (${r.json?.whatsapp?.slice(0, 40)})`)
+  r = await admin('GET', `/admin/senchi/bookings/${holding.code}`)
+  const title = r.text?.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
+  check(r.status === 200 && title.startsWith(`Booking ${holding.code}`) && !title.includes('Esi'), `the page's tab title has the code, not the guest's name (${title})`)
+  r = await admin('GET', '/api/host/senchi/bookings/SNCH-ZZZZZZ')
+  check(r.status === 404, `no such booking → 404 (got ${r.status})`)
+
+  console.log('== a member reads, without the link, and can\'t quote')
+  r = await admin('POST', '/api/auth/admin/create-user', { email: MEMBER_EMAIL, password: MEMBER_PASSWORD, name: 'Back office member', role: 'user' })
+  memberId = r.json?.user?.id
+  await db.query(`UPDATE "user" SET email_verified = true WHERE id = $1`, [memberId])
+  await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'member', now())`, [host, memberId])
+  await sleep(11_000) // the sign-in rate-limit window (#126)
+  r = await member('POST', '/api/auth/sign-in/email', { email: MEMBER_EMAIL, password: MEMBER_PASSWORD })
+  check(r.status === 200, `member signs in (got ${r.status})`)
+  r = await member('GET', `/api/host/senchi/bookings/${holding.code}`)
+  check(r.status === 200 && r.json?.canEdit === false && r.json?.guestLink === null && r.json?.whatsapp === null && r.json?.contact?.phone === '+233205556677', `reads it, no link or WhatsApp (got ${r.status})`)
+  r = await member('GET', '/api/host/senchi/today')
+  check(r.status === 200 && !!inList(r.json?.quoteRequests, request.code), `reads Today (got ${r.status})`)
+  r = await member('POST', `/api/host/senchi/bookings/${request.code}/quote`, { lines: request.lines.map(l => ({ product: l.product, amountPesewas: 1 })), validUntil: inDays(3) })
+  check(r.status === 403, `can't quote (got ${r.status})`)
+  r = await member('GET', '/api/host/dodi-world/today')
+  check(r.status === 403 || r.status === 404, `can't read another organisation (got ${r.status})`)
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  const ids = [...codes]
+  if (ids.length) {
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (productId) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  if (memberId) {
+    await db.query(`DELETE FROM member WHERE user_id = $1`, [memberId])
+    await db.query(`DELETE FROM session WHERE user_id = $1`, [memberId])
+    await db.query(`DELETE FROM account WHERE user_id = $1`, [memberId])
+    await db.query(`DELETE FROM "user" WHERE id = $1`, [memberId])
+  }
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} back office check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll back office checks passed')
