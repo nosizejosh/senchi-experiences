@@ -1,6 +1,6 @@
 /**
  * Security headers on every response (D27). The content security policy is
- * added to each HTML page by server/plugins/0.csp.ts (D109), because it lists
+ * added to each HTML page by server/plugins/zz.csp.ts (D109), because it lists
  * that page's inline scripts by hash.
  */
 export default defineEventHandler((event) => {

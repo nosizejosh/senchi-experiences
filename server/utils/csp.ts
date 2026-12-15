@@ -26,12 +26,15 @@ const DATA_TYPE = /^(application\/(ld\+)?json|text\/template|text\/x-template)$/
 /** sha256 of each inline script the browser would run, in page order, no repeats */
 export function inlineScriptHashes (html: string): string[] {
   const out = new Set<string>()
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+  // Attribute values may contain ">", so quoted values are skipped as a whole
+  for (const m of html.matchAll(/<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi)) {
     const attrs = m[1] ?? ''
     if (/\ssrc\s*=/i.test(attrs)) continue
     const type = attrs.match(/\stype\s*=\s*["']?([^"'\s>]+)/i)?.[1]
     if (type && DATA_TYPE.test(type)) continue
-    out.add(`'sha256-${createHash('sha256').update(m[2] ?? '', 'utf8').digest('base64')}'`)
+    // The HTML parser turns CR and CRLF into LF before the browser hashes the script
+    const text = (m[2] ?? '').replace(/\r\n?/g, '\n')
+    out.add(`'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`)
   }
   return [...out]
 }
@@ -57,7 +60,17 @@ export function buildCsp (scriptHashes: string[], reportUri = '/api/csp-report')
   ].join('; ')
 }
 
-/** The header to send for an HTML page, or null when the policy is off */
+/**
+ * The parts of Nuxt's render:html whose inline scripts are listed: what Nuxt
+ * and unhead put in <head> and after the app. Never the app's markup (`body`)
+ * or teleports (`bodyPrepend`), so a script that reached the rendered app is
+ * refused, not approved.
+ */
+export function policyScripts (html: { head: string[], bodyPrepend?: string[], body?: string[], bodyAppend: string[] }): string {
+  return [...html.head, ...html.bodyAppend].join('\n')
+}
+
+/** The header to send for an HTML page, or null when the policy is off. `scripts`: the page's head and after-app parts */
 export function cspHeader (html: string, mode: CspMode = cspMode()): { name: string, value: string } | null {
   if (mode === 'off') return null
   return {

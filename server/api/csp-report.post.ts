@@ -13,8 +13,12 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 204)
     return null
   }
-  const length = Number(getRequestHeader(event, 'content-length') ?? 0)
-  if (length > 8192) throw createError({ statusCode: 413, statusMessage: 'Report too large' })
+  // Browsers always send a length; anything without one, or too long, isn't read
+  const length = Number(getRequestHeader(event, 'content-length'))
+  if (!Number.isFinite(length) || length <= 0 || length > 8192) {
+    setResponseStatus(event, 204)
+    return null
+  }
   const raw = await readRawBody(event, 'utf8')
   if (raw && raw.length <= 8192) {
     try {

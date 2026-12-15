@@ -6,8 +6,15 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildCsp, cspHeader, cspMode, cspReportLine, inlineScriptHashes } from '../../../server/utils/csp'
+import { buildCsp, cspHeader, cspMode, cspReportLine, inlineScriptHashes, policyScripts } from '../../../server/utils/csp'
 
+// Reference values from `printf '%s' … | openssl dgst -sha256 -binary | openssl base64`, not from the code's own method
+const REF = {
+  importmap: `'sha256-kRZfkqclUhEFip42gbr/stwVDVjoXwkk1AR2183GZJI='`,
+  config: `'sha256-XNi83nT9tE7NLldz9YtI/A03rQdObZ2BvNQ0W9g109k='`,
+  pwa: `'sha256-hUmDl3yY/7GaaX+Zuy8aEy8IzxgpBs7xccqYHs2/7kQ='`,
+  twoLines: `'sha256-VcQgwPROpMbIRBS8FcCikjzisDrh6Qf7zyDRMdc1+v8='`
+}
 const sha = (s: string) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`
 const page = `<html><head>
 <script type="importmap">{"imports":{"#entry":"/_nuxt/a.js"}}</script>
@@ -20,11 +27,14 @@ const page = `<html><head>
 
 describe('content security policy (D109)', () => {
   it('hashes each inline script the browser runs, once, and skips src and data scripts', () => {
-    expect(inlineScriptHashes(page)).toEqual([
-      sha('{"imports":{"#entry":"/_nuxt/a.js"}}'),
-      sha('window.__NUXT__={};window.__NUXT__.config={public:{}}'),
-      sha('window.x=1')
-    ])
+    expect(inlineScriptHashes(page)).toEqual([REF.importmap, REF.config, REF.pwa])
+  })
+
+  it('reads attributes that contain ">", any case, and hashes CRLF as the browser does (LF)', () => {
+    expect(inlineScriptHashes('<script data-note="a>b">window.x=1</script>')).toEqual([REF.pwa])
+    expect(inlineScriptHashes('<SCRIPT>window.x=1</SCRIPT>')).toEqual([REF.pwa])
+    expect(inlineScriptHashes('<script>a=1\r\nb=2</script>')).toEqual([REF.twoLines])
+    expect(inlineScriptHashes('<script nomodule src="/_nuxt/x.js"></script><script type="text/template"><b>x</b></script>')).toEqual([])
   })
 
   it('allows scripts only from our origin and the listed hashes: no unsafe-inline, no eval', () => {
@@ -36,6 +46,18 @@ describe('content security policy (D109)', () => {
     expect(csp).toContain(`object-src 'none'`)
     expect(csp).toContain(`connect-src 'self'`)
     expect(csp).toContain(`img-src 'self' https: data: blob:`)
+  })
+
+  it('never approves a script inside the app markup or teleports', () => {
+    const html = {
+      head: ['<script type="importmap">{"imports":{"#entry":"/_nuxt/a.js"}}</script>'],
+      bodyPrepend: ['<div id="teleports"><script>stolen()</script></div>'],
+      body: ['<div id="__nuxt"><p>Partner text</p><script>window.x=1</script></div>'],
+      bodyAppend: ['<script>window.__NUXT__={};window.__NUXT__.config={public:{}}</script>']
+    }
+    const hashes = inlineScriptHashes(policyScripts(html))
+    expect(hashes).toEqual([REF.importmap, REF.config])
+    expect(hashes).not.toContain(REF.pwa)
   })
 
   it('a changed inline script no longer matches its hash', () => {
