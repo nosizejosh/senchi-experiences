@@ -632,6 +632,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
 
+      - name: Today items that turn red are told once (#397, D129)
+        run: |
+          NODE_ENV=test node scripts/late-alert-check.mjs
+          if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
+
       - name: Daily check with Paystack (#312)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
