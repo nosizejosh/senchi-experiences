@@ -50,6 +50,8 @@ jobs:
       NUXT_APP_URL: http://localhost:3000
       NUXT_APP_NAME: Senchi Experiences
       NUXT_APP_NOTIFY_EMAIL: ci@example.com
+      # Named on receipts (#41, D101); receipts aren't sent without it
+      NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
       NUXT_APP_CONTACT_EMAIL: ci@example.com
       NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
       NUXT_SUPER_ADMIN_EMAILS: admin@example.com
@@ -63,9 +65,9 @@ jobs:
       PORT: '3000'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -543,6 +545,12 @@ jobs:
             check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-mode="backoffice"' /tmp/body; sleep 1
           done
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
+          echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
+          for p in /api/customers /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
+          for p in /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          # A host's Home has real figures now (#45, D104): no sample label
+          check -b /tmp/cj $H/admin/senchi; [ "$code" = 200 ]
+          if grep -q 'data-sample-data' /tmp/body; then echo "Home still says sample data"; exit 1; fi
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
@@ -623,6 +631,16 @@ jobs:
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
 
+      - name: Offer codes and where guests came from (#275)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/promo-check.mjs http://localhost:3000
+
+      - name: Receipts after each payment and refund (#41)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
@@ -651,6 +669,10 @@ jobs:
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           node scripts/csp-check.mjs http://localhost:3000
+      - name: Back office in a real browser (#372, D111)
+        run: |
+          sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
+          node scripts/backoffice-check.mjs http://localhost:3000
 
       - name: Lighthouse gate on a phone profile (#115, D52)
         env:
@@ -673,7 +695,7 @@ jobs:
 
       - name: Lighthouse reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-reports
           path: .lighthouseci/reports
@@ -702,7 +724,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[01]|249999999|smoke@example\.com|payer@example\.com|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

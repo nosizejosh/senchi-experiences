@@ -100,3 +100,21 @@ K,K9,Audit log rows with no contact details,2,sysadmin
 K,K10,Signed out booking is refused until booking opens,1,sysadmin
 K,K11,The OpenAPI description shows the booking path,1,sysadmin
 K,K12,The assistant's token doesn't open the booking page's data,1,sysadmin
+L,L1,The launch code comes off a lake day-out quote,2,sysadmin
+L,L2,The launch code on a romantic weekend with a deposit,2,sysadmin
+L,L3,Another occasion says the code doesn't apply,1,sysadmin
+L,L4,An unknown code,1,sysadmin
+L,L5,Book with the code and link tags,2,sysadmin
+L,L6,One use fewer left,1,sysadmin
+L,L7,Personal data in tags isn't kept,2,sysadmin
+L,L8,The checkout asks for the discounted total,2,sysadmin
+L,L9,Audit log names the code and tags with no contact details,2,sysadmin
+L,L10,An expired hold gives its use back,16,sysadmin
+M,M1,A receipt after paying in full,4,sysadmin
+M,M2,The receipt's booking link opens the booking,1,sysadmin
+M,M3,A receipt after a deposit names what's left and when,4,sysadmin
+M,M4,A refund receipt,5,sysadmin
+M,M5,The booking's details (JSON) list its receipts,2,sysadmin
+M,M6,A guest not on the allowlist gets nothing on staging,4,sysadmin
+M,M7,A phone-only payer has no email receipt,3,sysadmin
+M,M8,One receipt per payment,1,sysadmin

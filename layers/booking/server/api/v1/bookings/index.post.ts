@@ -9,7 +9,8 @@ import { BookingError, submitBody, submitBooking } from '../../../utils/submitBo
 import { bookingView } from '../../../utils/bookingView'
 import { bookingStatusToken, bookingToken } from '../../../utils/bookingLink'
 
-const body = submitBody.omit({ idempotencyKey: true, acceptTerms: true }).extend({
+// Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
+const body = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })

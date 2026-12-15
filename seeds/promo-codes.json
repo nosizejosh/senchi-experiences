@@ -1,0 +1,14 @@
+{
+  "_about": "Offer codes (#275, D100). Platform content: upserted by code on every seed, so this file wins. amounts are pesewas off the whole total, by occasion (theme slug); an occasion not listed doesn't qualify. maxUses counts live, completed and guest-cancelled bookings; an expired hold, a quote request or a booking refunded in full gives its use back. Dates are Ghana dates, both included; null means open. The discount comes out of 82Brands' margin.",
+  "codes": [
+    {
+      "code": "LAUNCH",
+      "label": "Launch offer",
+      "amounts": { "lake-day-out": 15000, "romantic-weekend": 25000 },
+      "maxUses": 20,
+      "startsOn": null,
+      "endsOn": null,
+      "active": true
+    }
+  ]
+}

@@ -8,7 +8,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 - **Route:** the page's path as its file names it (`[slug]` for a part that changes); `GET /api/v1/…` for public API routes.
 - **Manual:** the page in `docs/manual/` (and section) a person reads; `—` when there is none yet.
 - **Check:** what runs on every ready pull request. `smoke: <words>` is the smoke-test step whose `echo "== …"` line starts with those words (`.github/workflows/smoke.yml`); `scripts/…` runs inside the smoke test; `tests/unit/…` runs in CI's unit tests. `loads` means the smoke test only proves the page renders (the "every back-office page renders" step): its behaviour is unchecked, so the row is in Gaps. `—` means nothing checks it.
-- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Back office** ([back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV)).
+- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Search** ([search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7)), **Back office** ([back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV)).
 
 ## Guests (G): the public site, no account
 
@@ -22,8 +22,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G6 | Build their own day from a mood, or from Tell me | `/plan` | — | smoke: build your own<br>tests/unit/catalogue/own-day.test.ts | Planner AH, AJ |
 | G7 | See what's paid when, the terms and the price in pounds, dollars or euros | `/plan/[theme]` | [11 Payment terms](manual/11-payment-terms.md) | smoke: the quote names its policy<br>smoke: the quote carries the terms<br>smoke: approximate pounds, dollars and euros<br>tests/unit/catalogue/quote-examples.test.ts | Planner AE, N |
 | G8 | Find a stay that fits the group and its nights | `/plan/[theme]` | — | smoke: stays that fit<br>smoke: a stay too small for the group<br>smoke: minimum nights by arrival day<br>tests/unit/catalogue/stay-suggest.test.ts | Planner R, T, P |
-| G9 | Read an experience's page: photos, who runs it, booking box | `/experiences/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners) | smoke: draft products and placeholder partners stay hidden<br>scripts/axe-check.mjs<br>tests/unit/catalogue/trust.test.ts | Planner L, M |
-| G10 | Read a stay's page and pick nights | `/stays/[slug]` | — | smoke: a stay's own page with its photos<br>smoke: a stay's page says the fewest nights | Planner W |
+| G9 | Read an experience's page: photos, who runs it, booking box, its questions | `/experiences/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners)<br>[08 Search engines and AI assistants](manual/08-guest-site.md#search-engines-and-ai-assistants) | smoke: draft products and placeholder partners stay hidden<br>scripts/axe-check.mjs<br>scripts/flow-check.mjs<br>tests/unit/catalogue/trust.test.ts<br>tests/unit/catalogue/product-faqs.test.ts<br>tests/unit/catalogue/geo.test.ts | Planner L, M; Search A, B |
+| G10 | Read a stay's page and pick nights, its questions | `/stays/[slug]` | — | smoke: a stay's own page with its photos<br>smoke: a stay's page says the fewest nights<br>scripts/flow-check.mjs<br>tests/unit/catalogue/product-faqs.test.ts | Planner W<br>Search A, B |
 | G11 | Read a partner's page | `/partners/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners) | smoke: draft products and placeholder partners stay hidden | Planner M |
 | G12 | Save things with hearts, in named lists, and share a list | `/saved` | — | smoke: a heart counts on the product<br>tests/unit/catalogue/savedLists.test.ts | Planner Y |
 | G13 | Take a plan with them: share, add to calendar, directions | `/plan/[theme]` | — | smoke: take a plan with you<br>tests/unit/catalogue/trip-share.test.ts | Planner AD, AG |
@@ -57,6 +57,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A11 | See that a page isn't theirs to open | `/403` | — | loads | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 | A13 | Read What's new: the release notes for them, with what's on the test site now, and for testers what to test again (#333) | `/admin/[tenant_slug]/whats-new`<br>`/lab/whats-new` | [16 What's new](manual/16-help.md#whats-new) | smoke: What's new: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/releases.test.ts | — |
+| A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
+| A15 | Send feedback: a tester goes to the Test Lab, anyone else emails 82Brands with the page in the subject; Documentation opens Help (#371) | `/admin/[tenant_slug]` | [16 Feedback](manual/16-help.md#feedback) | tests/unit/platform/starter-links.test.ts | — |
 
 ## Hosts (H): owners, admins and members of a host organisation
 
@@ -108,16 +110,15 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 
-## Starter pages still in the app (D): to replace or remove (#49)
+## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| D2 | Inbox with sample mail | `/admin/[tenant_slug]/inbox` | — | loads | — |
-| D3 | Customers with a sample list | `/admin/[tenant_slug]/customers` | — | loads | — |
+| D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
+| D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
-| D5 | Linked sign-in accounts (the starter's profile page) | `/admin/[tenant_slug]/profile` | — | loads | — |
 | D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
 | D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
 
@@ -131,15 +132,15 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | A9 | Saving a changed name, email or password; deleting an account | #339 |
 | A10 | Signing out ends the session | #339 |
 | A11 | Who is sent to /403, and when | #339 |
+| A14 | Linking Google (the smoke test runs without Google) | #367 |
 | H3 | Saving a partner's record from the page | #339 |
 | H7 | The roles page matches what the server allows | #339 |
 | S1 | Sorting and paging the audit log; the settings copy of it | #339 |
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
-| D2 | Starter page | #49 |
-| D3 | Starter page | #49 |
-| D4 | Starter page | #49 |
-| D5 | Starter page | #49 |
-| D6 | Starter page | #49 |
-| D7 | Starter page | #49 |
+| D2 | Real messages in Inbox | #43 |
+| D3 | Customers as the guests list | #383 |
+| D4 | Starter page | #366 |
+| D6 | Starter page | #366 |
+| D7 | Starter page | #366 |

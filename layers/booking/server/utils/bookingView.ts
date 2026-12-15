@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm'
-import { booking, bookingLine, organization, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
@@ -13,10 +13,11 @@ export async function bookingView(id: string) {
   const [b] = await db.select().from(booking).where(eq(booking.id, id)).limit(1)
   if (!b) return null
   const [host] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, b.organizationId)).limit(1)
-  const [lines, payments, refunds] = await Promise.all([
+  const [lines, payments, refunds, receipts] = await Promise.all([
     db.select().from(bookingLine).where(eq(bookingLine.bookingId, id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, id)).orderBy(asc(payment.createdAt)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, id))
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, id)),
+    db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
   return {
@@ -37,6 +38,13 @@ export async function bookingView(id: string) {
     guests: b.guests,
     currency: b.currency,
     totalPesewas: b.totalPesewas,
+    /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
+    promoCode: b.promoCode,
+    discountPesewas: b.discountPesewas,
+    /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
+    source: b.source,
+    medium: b.medium,
+    campaign: b.campaign,
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balanceDueDate,
@@ -66,6 +74,8 @@ export async function bookingView(id: string) {
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
+    receipts: receipts.map(r => ({ kind: r.kind, for: r.kind === 'payment' ? payments.find(p => p.id === r.subjectId)?.reference ?? null : payments.find(p => p.id === refunds.find(x => x.id === r.subjectId)?.paymentId)?.reference ?? null, channel: r.channel, status: r.status, sentAt: r.sentAt })),
     /** Each charge attempt with its own reference; no payer contact */
     payments: payments.map(p => ({
       reference: p.reference,

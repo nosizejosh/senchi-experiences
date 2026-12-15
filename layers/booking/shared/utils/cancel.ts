@@ -49,7 +49,7 @@ export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
  * refund, everything still refundable goes back. Stops a partner hasn't
  * confirmed, and ones already declined or cancelled, keep nothing.
  */
-export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[] }): CancelPlan {
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], totalPesewas?: number | null, discountPesewas?: number }): CancelPlan {
   const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
   const days = daysBetween(o.tripDate, o.today)
   const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
@@ -62,12 +62,19 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
     ? cancellationRefund({
         daysBefore: days,
         paidPesewas: paid,
-        lines: standing.map(l => ({ amountPesewas: l.amountPesewas, terms: l.refundTiers })),
+        // An offer code's discount (#275, D100) shrinks every stop alike, so the terms apply to what the guest paid
+        lines: standing.map(l => ({ amountPesewas: discounted(l.amountPesewas, o.totalPesewas, o.discountPesewas), terms: l.refundTiers })),
         // No snapshot at all: the launch terms, the default every occasion is sold under (D9)
         policy: o.policy?.length ? o.policy : LAUNCH_TERMS
       })
     : { keptPesewas: 0, refundPesewas: paid }
   return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
+}
+
+/** A line's share of what was paid after an offer code: its amount × total ÷ (total + discount), rounded down */
+function discounted(amount: number | null, total: number | null | undefined, discount: number | undefined) {
+  if (amount == null || !discount || total == null || total + discount <= 0) return amount
+  return Math.floor(amount * total / (total + discount))
 }
 
 /** Spreads a refund over payments, newest first, each up to what it still has, so at most one is refunded in part */

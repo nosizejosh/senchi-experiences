@@ -1,10 +1,11 @@
-import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { policyPreset, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import type { RefundTier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
+import { normaliseCode, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 
 /**
  * Prices an occasion's day from the database (D39, D41). Shared by the
@@ -23,7 +24,9 @@ export const planRequest = z.object({
     z.string().regex(/^[a-z0-9-]{2,80}$/),
     z.object({ product: z.string().regex(/^[a-z0-9-]{2,80}$/), day: z.number().int().min(0).max(30).optional(), guests: z.number().int().min(1).max(200).optional() })
   ])).min(1).max(12)
-    .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional()
+    .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional(),
+  /** An offer code as the guest typed it (#275, D100); one that doesn't apply prices the day without it */
+  code: z.string().max(40).optional()
 })
 export type PlanRequest = z.infer<typeof planRequest>
 
@@ -68,6 +71,8 @@ export interface PlannedDay {
   /** Published products by slug (the oldest with a slug, as the public pages show) */
   products: Map<string, PlannedProduct>
   today: string
+  /** The offer code's outcome (#275, D100); null when none was given */
+  promo: (PromoOutcome & { applied: boolean, message: string | null }) | null
 }
 
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
@@ -166,7 +171,18 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     throw createError({ statusCode: 400, statusMessage: 'When the group is shared between stays, the shares must add up to everyone.' })
   }
 
-  const quote = quoteDay(stops, { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today })
+  // An offer code (#275, D100): checked against its row and how many bookings already carry it
+  const code = input.code ? normaliseCode(input.code) : ''
+  const promo: PromoOutcome | null = input.code
+    ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
+    : null
+  const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
+  let quote = quoteDay(stops, terms)
+  // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
+  if (promo?.ok && quote.totalPesewas != null) {
+    const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
+    if (off > 0) quote = quoteDay(stops, { ...terms, discountPesewas: off })
+  }
 
   const products = new Map<string, PlannedProduct>()
   for (const [slug, p] of bySlug) {
@@ -192,6 +208,37 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     quote,
     stops,
     products,
-    today
+    today,
+    // Applied only when the code is good and the day is fully priced
+    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? null : promoMessage(promo.reason) }
   }
+}
+
+const LIVE_STATUSES = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed']
+
+/**
+ * How many bookings already carry a code: live ones (a hold waiting for
+ * payment counts until it runs out, sweep or not), completed ones, and ones
+ * the guest cancelled that kept something. A hold that ran out, a quote
+ * request, or a booking a partner turned down or that was refunded in full
+ * gives its use back (#275, D100).
+ */
+export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, code: string, excludeBookingId?: string) {
+  const r = await db.execute(sql`
+    select count(*)::int as n from booking
+    where promo_code = ${code}
+      and (status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)})
+        or (status = 'awaiting_payment' and hold_expires_at > now())
+        or (status = 'cancelled' and cancel_reason = 'guest'))
+      ${excludeBookingId ? sql`and id <> ${excludeBookingId}::uuid` : sql``}`)
+  return Number((r.rows[0] as { n: number }).n)
+}
+
+/** A code's outcome for an occasion today, from its row and its uses */
+export async function checkPromo(code: string, themeSlug: string, today: string): Promise<PromoOutcome> {
+  const db = getAdminDB()
+  const [row] = await db.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
+  // Uses are only counted for a code that could still apply
+  const uses = row ? await promoUses(db, code) : 0
+  return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
 }
