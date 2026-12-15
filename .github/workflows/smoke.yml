@@ -564,7 +564,10 @@ jobs:
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
           echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
           for p in /api/customers /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
-          for p in /admin/senchi /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          for p in /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          # A host's Home has real figures now (#45, D104): no sample label
+          check -b /tmp/cj $H/admin/senchi; [ "$code" = 200 ]
+          if grep -q 'data-sample-data' /tmp/body; then echo "Home still says sample data"; exit 1; fi
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
@@ -616,6 +619,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
+
+      - name: Back office Today, bookings list and one booking (#45)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
 
       - name: Daily check with Paystack (#312)
         run: |
@@ -733,7 +741,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

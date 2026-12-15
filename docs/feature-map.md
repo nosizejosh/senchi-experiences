@@ -8,7 +8,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 - **Route:** the page's path as its file names it (`[slug]` for a part that changes); `GET /api/v1/…` for public API routes.
 - **Manual:** the page in `docs/manual/` (and section) a person reads; `—` when there is none yet.
 - **Check:** what runs on every ready pull request. `smoke: <words>` is the smoke-test step whose `echo "== …"` line starts with those words (`.github/workflows/smoke.yml`); `scripts/…` runs inside the smoke test; `tests/unit/…` runs in CI's unit tests. `loads` means the smoke test only proves the page renders (the "every back-office page renders" step): its behaviour is unchecked, so the row is in Gaps. `—` means nothing checks it.
-- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Search** ([search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7)).
+- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Search** ([search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7)), **Back office** ([back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV)).
 
 ## Guests (G): the public site, no account
 
@@ -71,6 +71,12 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H5 | Invite members, change their roles, remove them | `/admin/[tenant_slug]/settings/members` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | scripts/api-cross-tenant.mjs<br>tests/unit/organization.test.ts | — |
 | H6 | Change the organisation's name, logo and details | `/admin/[tenant_slug]/settings/organization`<br>`/admin/[tenant_slug]/settings/organizations` | [02 Organisation settings](manual/02-organisations.md#organisation-settings) | scripts/api-cross-tenant.mjs | — |
 | H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
+| H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office A |
+| H9 | Find a booking by code, name, phone or email; filter by status and upcoming or past | `/admin/[tenant_slug]/bookings` | [17 Finding a booking](manual/17-bookings.md#finding-a-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs | Back office B |
+| H10 | Open a booking: stops, the guest's contact, money, history; WhatsApp the guest or copy their link | `/admin/[tenant_slug]/bookings/[code]` | [17 One booking](manual/17-bookings.md#one-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office C |
+| H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
+| H12 | Record a partner's yes or no; cancel a booking with the refund its terms allow | `/admin/[tenant_slug]/bookings/[code]` | [17 Partner answers](manual/17-bookings.md#partner-answers)<br>[17 Cancelling](manual/17-bookings.md#cancelling) | scripts/partner-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/booking/cancel.test.ts | Back office E, F |
+| H13 | See Home's figures for chosen dates: bookings, guests, money collected and money that needs attention, a chart of what came in, and the latest bookings | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office G |
 
 ## Partners (P): members of a partner organisation
 
@@ -111,7 +117,6 @@ Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi 
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Home: stat cards, date range, revenue chart and latest orders, labelled "Sample data" until #45 puts our figures in | `/admin/[tenant_slug]` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
@@ -135,7 +140,6 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
-| D1 | Real figures in Home's interface | #45 |
 | D2 | Real messages in Inbox | #43 |
 | D3 | Customers as the guests list | #383 |
 | D4 | Starter page | #366 |

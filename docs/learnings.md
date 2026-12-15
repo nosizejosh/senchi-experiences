@@ -196,6 +196,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A clip put under `public/media/` after the build answered with a redirect to the sign-in page, not the file (#113, found before merging) | Nitro serves only the public files that were there at build time; any other path goes to the app | Media files go in `public/media/<photoSet>/` in the same pull request as the seed that names them (`docs/code/37-motion-and-media.md`) | `cleanThemeMedia` only accepts `/media/` paths or https links; the docs say where the files go |
 | The trip hub's tab words sat at the top of their pill on phones (#382, found in #358's screenshots) | The tabs became links in #52 so an early tap works; a button centres its content and a link doesn't, so `min-height` left the words at the top | `.tab` centres its content with flex | `scripts/flow-check.mjs` measures each tab's words against its pill (red first: off by 12 px) |
 
+## The back office
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The bookings list showed GH₵0 paid on a booking whose deposit had been paid; the booking's own page was right (#45, found before opening the pull request) | The paid sum was a subquery written in Drizzle's `sql` with `${booking.id}`. Drizzle prints that as a bare `"id"`, so inside `from payment p` it meant the payment's own id and matched nothing | Spell the outer column out: `"booking"."id"` | `scripts/back-office-check.mjs` (the list shows paid against the total; it failed on the old code) |
+
 ## The Test Lab and the in-app manual
 
 | Symptom | Cause | Fix | Caught by |

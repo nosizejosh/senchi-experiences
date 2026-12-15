@@ -58,3 +58,16 @@ export interface Range {
   start: Date
   end: Date
 }
+
+/** A host's Home figures, from GET /api/host/:slug/home (#45, D104); amounts in pesewas */
+export interface HomeFigures {
+  from: string
+  to: string
+  period: Period
+  bookings: { value: number, change: number | null }
+  guests: { value: number, change: number | null }
+  collected: { pesewas: number, change: number | null }
+  attention: { count: number, pesewas: number }
+  series: Array<{ date: string, pesewas: number }>
+  latest: Array<{ code: string, date: string, status: string, contactName: string, totalPesewas: number | null, theme: string, createdAt: string }>
+}

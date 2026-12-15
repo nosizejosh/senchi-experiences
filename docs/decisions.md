@@ -599,6 +599,41 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Guests need proof of payment from the seller, and the brand and domain aren't settled (#40): settings change at go-live without a release. The outbox keeps staging from emailing real people.
 - **Replaces:** Nothing. Paystack's own receipt still goes to the address Paystack has (D69).
 
+## 2026-12-15 — D104: A host's Home is its Today; bookings are read through the host's own staff routes; members read, owners and admins act, and every refund needs two-step sign-in and every override a reason
+- **Decision:**
+    - **Home is Today**, as Josh asked on #45 (15 Dec), with real figures replacing the starter's samples:
+        - for the dates picked: bookings made (not counting places let go at checkout), their guests, money collected from payments Paystack confirmed (refunds not taken off) and open money-attention items, each with its change against the same number of days before;
+        - a chart of money collected per day, week (from Monday) or month;
+        - the ten latest bookings, with the guest's name only;
+        - **Needs doing**, six lists: stops waiting on a partner, quote requests, quotes out, balances due in the next 7 days, guests at checkout, and today's and tomorrow's trips.
+    - **What counts as late:** a partner's answer time has passed; a quote request is over 24 hours old; it's a quote's last day to pay, or later; a balance's due date has passed.
+    - **Other organisations' Home** says the figures belong to hosts.
+    - **Routes:**
+        - `GET /api/host/:slug/home` and `/today` serve Home;
+        - `GET /api/host/:slug/bookings` searches by code, name, part of the email or the phone's digits;
+        - `GET /api/host/:slug/bookings/:code` serves one booking: stops with their supplier, contact, payments and refunds, and the history in staff words.
+        - All are `private, no-store`.
+    - **Who sees and does what:**
+        - Every member of the host reads them, including the guest's contact, which they need to run the booking.
+        - Only owners, admins and sys-admins get the guest's signed link and a ready WhatsApp message, and only they act, through the existing quote (#39, D81), partner answer (#38, D80) and cancel (#323, D84) routes.
+    - **Changes to those routes:**
+        - answering **No** refunds in full, so it now needs two-step sign-in from everyone, not only sys-admins, and the page asks first, showing the refund;
+        - a quoted price that differs from where the stop started (its last quote, else its catalogue price for the group) needs a reason, audited as `booking.price_adjusted` with the old and new price;
+        - a full-refund cancellation sets the terms aside, so it needs a reason, audited as `booking.refund_override`.
+    - **Saving a quote sends nothing.** The guest sees it from their link, which staff send on WhatsApp (worded for a deposit or for paying in full) or copy.
+    - **Guest names stay out of browser history.** The search words aren't kept in the address bar (only in the tab, for Back), and a booking's tab title is its code.
+- **Why:**
+    - #45, the PRD's admin table (Today, Bookings, Quotes: "overrides need a reason and are logged", "adjust prices with a reason") and Josh's Home direction of 15 Dec.
+    - The guest's link opens their booking and its money, so it stays with the people who can act.
+    - A refund one click away for hosts needs the same two-step sign-in as cancelling (D61, D84).
+    - Keeping #45 to admin routes leaves booking changes to the booking server's owner.
+- **Replaces:** the starter's sample figures on Home and, there, D108's "Sample data" label (D1 in the feature map, #49); Inbox and Customers keep theirs. The PRD's Today row says overdue items "message Josh on WhatsApp". Until WhatsApp templates exist (#43), nothing sends: Today is the only signal, and the manual says to look at Home morning and evening (#397 asks whether an email should go out meanwhile).
+- **Left for later:**
+    - adding or removing stops, and changing group sizes, when quoting (#376);
+    - changing dates (#377);
+    - resending messages (#378);
+    - notes on a booking (#379).
+
 ## 2026-12-15 — D108: The starter's dashboard stays, labelled "Sample data" until it shows ours
 - **Decision (Josh, 15 Dec):** Home's interface (stat cards, date range, period picker, revenue chart, latest orders), Inbox and Customers stay. Each page that still shows the starter's made-up figures carries a visible "Sample data" label (`SampleDataBadge`), and so does the notifications panel, until it shows our data: Home's figures in cedis from our bookings and payments (#45), Inbox's messages (#43), Customers as the guests list from bookings (#383). The starter's mock API routes (`/api/customers`, `/api/mails`, `/api/members`, `/api/notifications`) now refuse signed-out requests (D27); each goes when its page switches to real data. The profile page gets the back-office navbar and its "?" (manual 01, "Your profile"), drops the broken Back button and the GitHub button (GitHub was never a sign-in provider), and offers Google only when Google sign-in is on (D27). Notification settings, the pricing and upgrade pages and the payment-customers migration stay until #366.
 - **Why:** #49, rewritten. The dashboard's layout is the one Josh wants for Today, so #45 fills it rather than rebuilding it; meanwhile the label stops hosts and testers taking made-up names and sales for real, and the sample API no longer answers anyone who asks.

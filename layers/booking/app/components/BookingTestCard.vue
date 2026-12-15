@@ -127,7 +127,7 @@ async function confirmCancel() {
   if (!result.value?.hostSlug || !cancelPreview.value) return
   cancelling.value = true
   try {
-    const r = await $fetch<{ refundPesewas: number, refundsStarted: string[], refundsNotStarted: string[] }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { method: 'POST', body: { why: cancelWhy.value, expectRefundPesewas: cancelPreview.value.refundPesewas } })
+    const r = await $fetch<{ refundPesewas: number, refundsStarted: string[], refundsNotStarted: string[] }>(`/api/host/${result.value.hostSlug}/bookings/${result.value.code}/cancel`, { method: 'POST', body: { why: cancelWhy.value, expectRefundPesewas: cancelPreview.value.refundPesewas, reason: cancelWhy.value === 'full_refund' ? 'Test booking from System → Payments' : undefined } })
     toast.add({ title: 'Cancelled', description: r.refundPesewas ? `Refund of ${cedis(r.refundPesewas)} started${r.refundsNotStarted.length ? `; not started for ${r.refundsNotStarted.join(', ')}` : ''}` : 'Nothing to refund', color: r.refundsNotStarted.length ? 'warning' : 'success' })
     cancelPreview.value = null
     await refresh()
