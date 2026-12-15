@@ -573,6 +573,14 @@ jobs:
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
 
+          echo "== error pages decode whether compressed or not, and say what happened (#396, D116)"
+          for enc in br gzip identity; do
+            for p in /no-such-page "/booking/SNCH-0000?t=not-a-real-link"; do
+              code=$(curl -s --compressed -H 'accept: text/html' -H "accept-encoding: $enc" -o /tmp/body -w '%{http_code}' "$H$p") || code="undecodable (curl $?)"
+              [ "$code" = 404 ] && grep -q 'Page not found' /tmp/body || { echo "error page $p ($enc): $code, $(wc -c < /tmp/body) bytes decoded"; exit 1; }
+            done
+          done
+
           echo "== content security policy on every page, compressed or not; reports logged without queries (#51, D109)"
           for p in / /plan/lake-day-out /signin /admin/senchi; do
             for enc in br identity; do
