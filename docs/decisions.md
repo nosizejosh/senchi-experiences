@@ -781,3 +781,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D136: Manual page numbers are checked: each used once, matching `order`
+- **Decision:** #436, a unit test (`tests/unit/docs/manual-numbers.test.ts`). Every `docs/manual/NN-*.md` prefix is used by one page only, and equals the page's `order` frontmatter. It fails with a sentence naming the pages.
+- **Why:** Two pages were both numbered 17 and nothing caught it (#432 renamed one). The numbers are the order in the app's Help (D92).
+- **Replaces:** Nothing.
