@@ -13,6 +13,7 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - A booking an AI assistant made: the booking page asks the person to tick the booking terms before Pay, then pays as usual (#358).
+- **Have an offer code?** in the Book sheet: LAUNCH takes GH₵150 off a Lake day-out and GH₵250 off a Romantic weekend, for the first 20 bookings. The sheet and the booking page show the day, the code's amount off and the total. Each booking also keeps the campaign link that first brought the guest, for 30 days, never personal data (#384).
 
 **Back office** <!-- for: host, partner -->
 - Home, Inbox and Customers say **Sample data**: their figures, mail and names are made up until your bookings, payments and messages fill them.
@@ -27,7 +28,7 @@ How to write it:
 
 **Booking and paying** <!-- for: everyone -->
 - A receipt by email after each payment and each refund: what was paid or refunded, the reference, what's left to pay and by when, and a link to the booking. Staging sends only to the team's addresses until messages go live (#41).
-- Every experience and stay page ends with **Questions**, answered from the page's own facts, and search engines and AI assistants get the same answers. Pages also tell search engines where they sit on the site, what a price is for and how to reach a person (#50).
+- Every experience and stay page ends with **Questions**, answered from the page's own facts, and search engines and AI assistants get the same answers. Pages also tell search engines where they sit on the site, and what a price is for (#50).
 
 **Retest**
 - [Senchi test plan: search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7): A, B
