@@ -24,7 +24,7 @@ const GUEST = [['/', 200], ['/lake-day-out', 200], ['/plan/lake-day-out', 200], 
   ['/signin', 200], ['/forgot-password', 200]]
 // Error pages, asked for uncompressed until #396 (compressed error pages can't be decoded)
 const ERRORS = [['/no-such-page', 404], ['/booking/SNCH-0000?t=not-a-real-link', 404]]
-const BACK_OFFICE = ['/admin/senchi', '/admin/senchi/catalogue', '/admin/82brands/settings', '/admin/82brands/settings/security', '/admin/82brands/system/payments', '/admin/82brands/system/test-lab', '/admin/82brands/help', '/admin/82brands/whats-new', '/admin/82brands/profile'].map(p => [p, 200])
+const BACK_OFFICE = ['/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/catalogue', '/admin/82brands/settings', '/admin/82brands/settings/security', '/admin/82brands/system/payments', '/admin/82brands/system/test-lab', '/admin/82brands/help', '/admin/82brands/whats-new', '/admin/82brands/profile'].map(p => [p, 200])
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 
