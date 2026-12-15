@@ -208,6 +208,21 @@ try {
   check(r.status === 403, `can't quote (got ${r.status})`)
   r = await member('POST', `/api/host/senchi/bookings/${request.code}/quote`, { lines: request.lines.map(l => ({ product: l.product, amountPesewas: 1 })), validUntil: inDays(3), remove: [request.lines[0].product] })
   check(r.status === 403, `can't take a stop off or add one (#376) (got ${r.status})`)
+
+  console.log('== staff notes: any member, in the history with who wrote it, never the guest (#379)')
+  r = await member('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'Organiser wants a vegetarian lunch for six.' })
+  check(r.status === 200, `a member adds a note (got ${r.status})`)
+  r = await member('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'Deposit card 4111 1111 1111 1111' })
+  check(r.status === 400 && /card numbers/.test(r.text), `a card number is refused (got ${r.status})`)
+  r = await member('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'Ghana Card GHA-123456789-0' })
+  check(r.status === 400 && /ID numbers/.test(r.text), `a Ghana Card number is refused (got ${r.status})`)
+  r = await admin('GET', `/api/host/senchi/bookings/${request.code}`)
+  const noted = r.json?.history?.find(h => h.action === 'note')
+  check(noted?.note === 'Organiser wants a vegetarian lunch for six.' && noted?.by === 'Back office member', `in the history with who wrote it (${noted?.by})`)
+  r = await admin('GET', `/api/bookings/${request.code}?token=${encodeURIComponent(request.token)}`)
+  check(r.status === 200 && !r.text.includes('vegetarian'), `the guest's page never has it (got ${r.status})`)
+  const audited = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%vegetarian%'`, [request.code])).rows[0].n
+  check(audited === 0, 'the note is not copied into the audit log')
   r = await member('GET', '/api/host/dodi-world/today')
   check(r.status === 403 || r.status === 404, `can't read another organisation (got ${r.status})`)
 
