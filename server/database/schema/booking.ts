@@ -456,6 +456,8 @@ export const payout = pgTable('payout', {
   transferCode: text('transfer_code'),
   /** Why the last transfer failed, in a sentence; never a phone or account number */
   failure: text('failure'),
+  /** When the last transfer was claimed (#46): a transfer Paystack doesn't know yet counts as nothing sent only 10 minutes after this */
+  sentAt: timestamp('sent_at', { withTimezone: true }),
   paidAt: timestamp('paid_at', { withTimezone: true }),
   paidBy: uuid('paid_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
