@@ -18,6 +18,7 @@ How to write it:
 **Back office** <!-- for: host, partner -->
 - Home, Inbox and Customers say **Sample data**: their figures, mail and names are made up until your bookings, payments and messages fill them.
 - Your profile has the menu bar and its **?** like every other page, and **Link Google** when Google sign-in is on.
+- Settings no longer has a Notifications tab: its switches saved nothing. Choosing how you're notified comes with messages.
 
 **Back office** <!-- for: tester, host, partner -->
 - **Documentation** opens this app's Help, and **Feedback** goes to the Test Lab for testers, or an email to 82Brands with the page you were on.

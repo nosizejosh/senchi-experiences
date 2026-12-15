@@ -673,3 +673,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
+
+## 2026-12-15 — D117: The starter's billing, notification-settings and migration pages are removed
+- **Decision (Josh, 15 Dec, after seeing each page):** `/pricing` and `/upgrade` (the starter's billing; billing doesn't apply), Settings → Notifications (its switches saved nothing and spoke of "updates about Nuxt UI") and System → Migration (an empty list of operations) are removed, with their menu entries, tabs and page titles. `server/utils/runtimeConfig.ts` keeps `/pricing` and `/upgrade` in its public pages list and its unused `subscriptionRequiredRedirect`: they do nothing without the pages, and that file is a one-way door (secrets and env, D88) not worth opening for a chore. Real notification choices come with messaging (#41, #44) as a page of their own. The smoke test checks all four answer 404. The starter's dashboard, Inbox and Customers stay, labelled, as in D108.
+- **Why:** #366. Pages that do nothing, or sell plans we don't have, mislead hosts, testers and anyone who finds them. Josh was shown each page he can see before it went; the billing pages could go without asking.
+- **Replaces:** The starter's pricing, upgrade, notification-settings and migration pages.
