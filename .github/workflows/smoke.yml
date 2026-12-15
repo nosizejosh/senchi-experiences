@@ -175,6 +175,16 @@ jobs:
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
+          echo "== System → AI and agents: assistants' visits and API calls are counted by month, with no address or user agent kept (#122, D113)"
+          check -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; [ "$code" = 200 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"claude.ai"}' $H/api/visits/ai; [ "$code" = 204 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"0244123456"}' $H/api/visits/ai; [ "$code" = 400 ]
+          sleep 1
+          check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'AI and agents' /tmp/body
+          check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]
+          jq -e '(.months | length) == 6 and ([.calls[] | select(.who == "chatgpt.com" and .kind == "api")] | length) == 1 and ([.visits[] | select(.who == "claude.ai" and .count >= 1)] | length) == 1' /tmp/body
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from ai_traffic where client !~ '^[a-z0-9._-]+$' or client like '%0244%'"); [ "$n" = 0 ]
+          check -X GET $H/api/admin/ai-traffic; [ "$code" = 401 ]
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
@@ -462,9 +472,10 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
