@@ -1,0 +1,36 @@
+/**
+ * Today items that turned red, each told once (#397, D129): a partner's
+ * answer, a quote request, a quote or a balance past its time. One row per
+ * thing that went late, so a run that finds it again sends nothing. The
+ * booking code and what is late only, never the guest's contact. Emailed to
+ * the attention addresses (D83) until WhatsApp alerts exist (#43).
+ */
+import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
+import { organization } from './organization'
+
+export const LATE_KINDS = ['partner', 'quote_request', 'quote', 'balance'] as const
+
+export const lateAlert = pgTable('late_alert', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host whose Today it is */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  /** What went late and when it was due, e.g. balance:SNCH-7KQ2MD:2027-01-02 */
+  itemKey: text('item_key').notNull(),
+  kind: text('kind', { enum: LATE_KINDS }).notNull(),
+  bookingCode: text('booking_code').notNull(),
+  /** What the email says is late: a stop, an occasion, a price, money left; no contact */
+  what: text('what').notNull(),
+  due: text('due').notNull(),
+  /** email (handed to Resend, or held by the outbox, D88) | none (no address or no email set up) */
+  notifiedVia: text('notified_via'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  notifyError: text('notify_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  uniqueIndex('late_alert_org_item_unique').on(t.organizationId, t.itemKey),
+  index('late_alert_unsent_idx').on(t.organizationId).where(sql`${t.notifiedAt} is null`),
+  check('late_alert_kind_check', sql`${t.kind} in ('partner', 'quote_request', 'quote', 'balance')`),
+  check('late_alert_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
+])

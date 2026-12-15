@@ -156,6 +156,8 @@ try {
     await client.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason) VALUES ($1, $2, $3, $4, 100, 'admin')`, [id(), org, bid, pay])
     // Receipts (#41)
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
+    // Today items that turned red (#397)
+    await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
   }
   for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
     const lineId = id()
@@ -200,7 +202,8 @@ try {
     ['booking_payer', 1, 1, 0, 0],
     ['payment', 1, 1, 0, 0],
     ['payment_refund', 1, 1, 0, 0],
-    ['receipt', 1, 1, 0, 0]
+    ['receipt', 1, 1, 0, 0],
+    ['late_alert', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
