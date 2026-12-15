@@ -73,6 +73,10 @@ jobs:
       NUXT_SMS_SENDER_ID: SenchiCI
       NUXT_SMS_API_BASE: http://localhost:4011
       NUXT_MESSAGES_ALLOWLIST: '+233240000099'
+      # Web push (#246, D149): stand-ins in the right shape so the reminder routes run their own checks; nothing is ever pushed in CI
+      NUXT_PUBLIC_PUSH_KEY: BCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStan
+      NUXT_PUSH_PRIVATE_KEY: ciSmokeStandInPrivateKeyciSmokeStandInPriva
+      NUXT_PUSH_SUBJECT: mailto:ci@example.com
       NUXT_APP_STORAGE: local
       PORT: '3000'
 
@@ -378,7 +382,7 @@ jobs:
           echo "== the guest's booking page: the signed link shows it, words not codes; a wrong link is 404 (#311)"
           d=$(date -u -d '+40 days' +%F)
           check -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"theme\":\"lake-day-out\",\"date\":\"$d\",\"guests\":2,\"idempotencyKey\":\"$(cat /proc/sys/kernel/random/uuid)\",\"contact\":{\"name\":\"Smoke\",\"email\":\"smoke@example.com\"},\"acceptTerms\":true}" $H/api/bookings; [ "$code" = 201 ]
-          bc=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).code'); bt=$(node -p 'encodeURIComponent(JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).token)')
+          bc=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).code'); bt=$(node -p 'encodeURIComponent(JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).token)'); btr=$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/body","utf8")).token')
           check "$H/booking/$bc?token=$bt"; [ "$code" = 200 ]; grep -q "Booking $bc" /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'smoke@example.com' /tmp/body
           check "$H/booking/$bc?token=nope"; [ "$code" = 404 ]
           echo "== the trip card: only for a booked trip, only with its own link (#287, D74)"
@@ -386,6 +390,15 @@ jobs:
           check "$H/api/bookings/$bc/trip?token=nope"; [ "$code" = 404 ]
           check "$H/api/trips/$bc.AAAAAAAAAAAAAAAAAAAAAA"; [ "$code" = 404 ]
           check "$H/t/$bc.AAAAAAAAAAAAAAAAAAAAAA"; [ "$code" = 404 ]
+          echo "== reminders on this phone: only with the booking's own link, from this site, to a push service, for a booked trip (#246, D149)"
+          pk=$(node -e "const e=require('crypto').createECDH('prime256v1');e.generateKeys();process.stdout.write(e.getPublicKey('base64url'))")
+          sub() { echo "{\"token\":\"$1\",\"subscription\":{\"endpoint\":\"$2\",\"keys\":{\"p256dh\":\"${3:-$pk}\",\"auth\":\"$(printf 'a%.0s' $(seq 22))\"}}}"; }
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d "$(sub nope-nope-nope https://fcm.googleapis.com/fcm/send/smoke)" $H/api/bookings/$bc/push; [ "$code" = 404 ]
+          check -X DELETE -H 'content-type: application/json' -d '{"token":"nope-nope-nope","endpoint":"https://fcm.googleapis.com/fcm/send/smoke"}' $H/api/bookings/$bc/push; [ "$code" = 404 ]
+          check -X POST -H 'content-type: application/json' -d "$(sub "$btr" https://fcm.googleapis.com/fcm/send/smoke)" $H/api/bookings/$bc/push; [ "$code" = 403 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d "$(sub "$btr" http://localhost:3000/api/admin/organizations)" $H/api/bookings/$bc/push; [ "$code" = 400 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d "$(sub "$btr" https://fcm.googleapis.com/fcm/send/smoke "$(printf 'B%.0s' $(seq 87))")" $H/api/bookings/$bc/push; [ "$code" = 400 ]  # not a real phone key
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d "$(sub "$btr" https://fcm.googleapis.com/fcm/send/smoke)" $H/api/bookings/$bc/push; [ "$code" = 409 ]  # held, not booked yet
           check "$H/plan/lake-day-out"; nogrep -q 'Who&#39;s booking' /tmp/body
 
           echo "== the chat start is server-rendered: the first question and its tiles (#111)"
