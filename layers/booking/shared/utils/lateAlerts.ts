@@ -19,19 +19,33 @@ export interface LateAlert {
   due: string
 }
 
-const LISTS: Array<[keyof Today, LateKind]> = [['partners', 'partner'], ['quoteRequests', 'quote_request'], ['quotesOut', 'quote'], ['balances', 'balance']]
+/**
+ * A partner's answer isn't here: when its deadline passes the partner sweep
+ * cancels the stop and already emails the attention addresses
+ * (partner_timeout, D83), so a second email would only repeat it. The
+ * `partner` kind stays for when WhatsApp alerts warn before the deadline (#43).
+ */
+const LISTS: Array<[keyof Today, LateKind]> = [['quoteRequests', 'quote_request'], ['quotesOut', 'quote'], ['balances', 'balance']]
 
 /** Today's red items as alerts, each keyed by what it is and when it was due */
 export function lateAlerts(today: Today): LateAlert[] {
   const out: LateAlert[] = []
   for (const [list, kind] of LISTS) {
     for (const i of (today[list] as TodayItem[]).filter(i => i.late)) {
-      // A quote request is late once; a quote, balance or partner's answer is late for its own date
-      const key = kind === 'quote_request' ? `${kind}:${i.code}` : kind === 'partner' ? `${kind}:${i.code}:${i.title}:${i.due}` : `${kind}:${i.code}:${i.due}`
+      // A quote request is late once; a quote or balance is late for its own date (a new date is a new alert)
+      const key = kind === 'quote_request' ? `${kind}:${i.code}` : `${kind}:${i.code}:${i.due}`
       out.push({ kind, key: key.slice(0, 200), code: i.code, what: i.title, due: i.due })
     }
   }
   return out
+}
+
+/**
+ * What to do with a host's untold alerts this run: send the ones still red,
+ * and mark the rest not sent (answered, paid or cancelled before they were told)
+ */
+export function sortUntold<T extends { id: string, itemKey: string }>(untold: T[], red: Set<string>): { send: T[], stale: T[] } {
+  return { send: untold.filter(w => red.has(w.itemKey)), stale: untold.filter(w => !red.has(w.itemKey)) }
 }
 
 const SAYS: Record<LateKind, string> = {
