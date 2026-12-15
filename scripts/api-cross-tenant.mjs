@@ -219,7 +219,8 @@ try {
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
 
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
-  r = await b.call('GET', `${base}/reports/monthly?from=2027-01&to=2027-02`); check(r.status === 200 && r.json?.rows?.every(x => x.takingsPesewas === 0), `host B's monthly totals: nothing of Senchi's (got ${r.status})`)
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
   for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }

@@ -100,6 +100,8 @@ try {
   // Someone else's booking where they paid a share (#98): payer 2 carries their phone
   const b3 = await book({ name: 'Their Friend', phone: OTHER })
   await db.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser, name, phone) SELECT gen_random_uuid(), organization_id, id, 2, false, 'Forget Me', $2 FROM booking WHERE code = $1`, [b3.code, '+233240000011'])
+  // Someone who paid a share of their own booking: forgetting them leaves this person's details alone
+  await db.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser, name, phone) SELECT gen_random_uuid(), organization_id, id, 2, false, 'Co Payer', '+233240000013' FROM booking WHERE code = $1`, [b1.code])
   let after = await report()
   const row = allRow(after)
   check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
@@ -147,6 +149,9 @@ try {
   const byPhone = r.json
   check(r.status === 200 && byPhone.bookings.map(b => b.code).sort().join() === [b1.code, b3.code].sort().join(), `by phone: their booking and the one they paid on (${byPhone?.bookings?.map(b => b.code)})`)
   check(byPhone.bookings.find(b => b.code === b3.code)?.organiser === false && byPhone.bookings.find(b => b.code === b1.code)?.organiser === true, 'organiser or payer, told apart')
+  const friendRow = byPhone.bookings.find(b => b.code === b3.code)
+  check(friendRow.contactName === null && friendRow.contactPhone === null && friendRow.termsAcceptedAt === null && !JSON.stringify(byPhone).includes('Their Friend') && !JSON.stringify(byPhone).includes('240000012'), 'the friend\'s booking shows none of the friend\'s details')
+  check(JSON.stringify(byPhone.alsoUsed) === JSON.stringify([EMAIL]), `the email on their own booking is offered to search too (${JSON.stringify(byPhone.alsoUsed)})`)
   check(byPhone.signups.length === 1 && byPhone.signups[0].consentOffers === true && byPhone.signups[0].consentAt, `the sign-up with its consent (${JSON.stringify(byPhone.signups[0])?.slice(0, 80)})`)
   r = await admin('POST', '/api/admin/guests/find', { q: EMAIL.toUpperCase() })
   check(r.status === 200 && r.json.bookings.map(b => b.code).sort().join() === [b1.code, b2.code].sort().join(), `by email, whatever its case: both their bookings (${r.json?.bookings?.map(b => b.code)})`)
@@ -162,6 +167,10 @@ try {
   const c1 = copy?.bookings?.find(b => b.code === b1.code)
   check(r.status === 200 && copy.bookings.length === 2 && c1.stops.length > 0 && c1.payments.some(p => p.status === 'success' && p.amountPesewas === paid1) && c1.contactEmail === EMAIL, `two bookings with their stops and payments (${copy?.bookings?.length})`)
   check(Array.isArray(copy.interestSignups) && /Paystack keeps its own record/.test(copy.about), 'the sign-ups, and a note on what Paystack and partners keep')
+  r = await admin('POST', '/api/admin/guests/export', { q: PHONE })
+  const c3 = r.json?.bookings?.find(b => b.code === b3.code)
+  check(c3 && c3.role !== 'organiser' && c3.contactPhone === undefined && c3.payers.length === 1 && c3.payers[0].phone === '+233240000011' && c3.payments.length === 0 && !JSON.stringify(r.json).includes('Their Friend') && !JSON.stringify(r.json).includes('240000012'), `on the friend's booking their copy holds only their own payer row (${JSON.stringify(c3)?.slice(0, 160)})`)
+  check(!JSON.stringify(r.json).includes('Co Payer') || JSON.stringify(r.json.bookings.find(b => b.code === b1.code)?.payers).includes('Co Payer'), 'a co-payer on their own booking shows only as one of its payers')
   let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at > now() - interval '10 minutes'`)).rows
   check(audit.some(a => a.action === 'guest.exported' && a.details.includes(b1.code)) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
 
@@ -169,7 +178,14 @@ try {
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 409 && r.text.includes(b1.code), `a booking still to come: refused, named (${r.status})`)
   // The trips happened
-  for (const b of [b1, b2, b3]) await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
+  // A booking whose day passed but with a stop still to come counts as still to come
+  await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b1.code])
+  r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
+  check(r.status === 409 && r.text.includes(b1.code), `a stop still to come keeps it live (${r.status})`)
+  for (const b of [b1, b2, b3]) {
+    await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
+    await db.query(`UPDATE booking_line SET on_date = current_date - 3 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  }
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 1, signups: 1 } })
   check(r.status === 409 && /changed/.test(r.text), `what matches changed: refused (${r.status})`)
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
@@ -186,8 +202,11 @@ try {
   check(f1.contact_name === 'Forgotten guest' && f1.contact_phone === null && f1.contact_email === null && f1.forgotten_at, `their booking: name, phone and email cleared, marked (${JSON.stringify(f1)})`)
   const f3 = rows.find(x => x.code === b3.code)
   check(f3.contact_name === 'Their Friend' && f3.contact_phone === '+233240000012' && f3.forgotten_at === null, 'the friend\'s booking keeps the friend\'s details')
-  const payer2 = (await db.query(`SELECT name, phone, email FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])).rows[0]
-  check(payer2.name === null && payer2.phone === null, 'only their payer row on it is cleared')
+  const payer2 = (await db.query(`SELECT name, phone, email, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])).rows[0]
+  check(payer2.name === null && payer2.phone === null && payer2.forgotten_at, 'only their payer row on it is cleared, and marked')
+  const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
+  check(coPayer.name === 'Co Payer' && coPayer.phone === '+233240000013' && coPayer.forgotten_at === null, 'someone who paid a share of their booking keeps their own details')
+  check((await db.query(`SELECT request_hash FROM booking WHERE code = $1`, [b1.code])).rows[0].request_hash === 'forgotten', 'the request hash made from their contact is gone too')
   const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
