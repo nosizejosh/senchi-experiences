@@ -53,6 +53,8 @@ If you need to know which env vars exist, read `.env.example`.
 
 **Amounts come from the server, never the request.** Guest unit prices come only from `guestPricePesewas()` (D35). Until slice 3 the payment test endpoints are admin-only (D23); guest checkout must compute the amount from the booking.
 
+**The content security policy forbids eval and other sites' scripts** (D109; `csp-check.mjs` in the smoke test). Import `z` from the shared util, never `zod`.
+
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
 **One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
@@ -143,6 +145,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
+| `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |
 | `NUXT_MESSAGES_LIVE`, `NUXT_MESSAGES_ALLOWLIST` | Email to anyone only when live; otherwise super-admins and the allowlist, the rest held in the outbox (D88) |
 | `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |

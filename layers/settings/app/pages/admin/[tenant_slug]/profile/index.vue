@@ -1,141 +1,105 @@
 <i18n src="./i18n.json"></i18n>
 
 <script setup lang="ts">
-definePageMeta({})
-
+/**
+ * Your profile (#49): who you're signed in as, this session, and linking
+ * Google when 82Brands has turned Google sign-in on (D27). The starter's
+ * GitHub button is gone: GitHub was never a sign-in provider here.
+ */
 const { user, session, client } = useAuth()
 const toast = useToast()
 const { t } = useI18n()
-const localePath = useLocalePath()
 const { data: accounts } = await useAsyncData('/accounts', () => client.listAccounts())
+const { data: platformInfo } = await useFetch<{ google: boolean }>('/api/platform/signup')
 
-function hasProvider(provider: string) {
-  return accounts.value?.data?.some(account => account.providerId === provider)
-}
+const hasGoogle = computed(() => accounts.value?.data?.some(a => a.providerId === 'google') ?? false)
+const isSysAdmin = computed(() => (user.value as { role?: string } | null)?.role === 'sys-admin')
 
-function formatDate(date: Date | string | undefined) {
+function formatDate (date: Date | string | undefined) {
   if (!date) return '-'
-  return new Date(date).toLocaleDateString()
+  return new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 const error = useRoute().query?.error
 onMounted(() => {
-  if (error) {
-    toast.add({
-      color: 'error',
-      title: `${error}`
-    })
-  }
+  if (error) toast.add({ color: 'error', title: `${error}` })
 })
 </script>
 
 <template>
-  <UContainer>
-    <div class="space-y-6 pt-6">
-      <!-- User Profile Section -->
-      <div class="bg-white dark:bg-neutral-800 rounded-lg p-6">
-        <div class="flex justify-between items-center mb-4">
+  <UDashboardPanel id="profile">
+    <template #header>
+      <UDashboardNavbar :title="t('profile.title')">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+        <template #right>
+          <HelpButton />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <div class="space-y-6 max-w-3xl">
+        <UPageCard variant="subtle">
           <div class="flex items-center gap-4">
-            <UAvatar
-              v-if="user?.image"
-              :src="user.image"
-              :alt="user?.name || ''"
-              size="lg"
-            />
-            <div>
-              <h1 class="text-2xl font-bold">
+            <UAvatar :src="user?.image || undefined" :alt="user?.name || ''" size="lg" />
+            <div class="min-w-0">
+              <h2 class="text-xl font-semibold text-highlighted truncate">
                 {{ user?.name || t('profile.anonymousUser') }}
-              </h1>
-              <p class="text-neutral-500 dark:text-neutral-400">
+              </h2>
+              <p class="text-muted break-all">
                 {{ user?.email }}
               </p>
+              <UBadge v-if="isSysAdmin" color="primary" variant="subtle" class="mt-1">
+                {{ t('profile.sysAdmin') }}
+              </UBadge>
             </div>
           </div>
-          <UButton
-            :to="localePath(`/${$route.params.tenant_slug}`)"
-            variant="outline"
-            color="neutral"
-            icon="i-lucide-arrow-left"
-          >
-            {{ t('profile.back') }}
-          </UButton>
-        </div>
+          <dl class="mt-4 grid gap-2 sm:grid-cols-2 text-sm">
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted">{{ t('profile.emailVerified') }}</dt>
+              <dd>
+                <UBadge :color="user?.emailVerified ? 'success' : 'warning'" variant="subtle">
+                  {{ user?.emailVerified ? t('profile.verified') : t('profile.notVerified') }}
+                </UBadge>
+              </dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted">{{ t('profile.created') }}</dt>
+              <dd>{{ formatDate(user?.createdAt) }}</dd>
+            </div>
+          </dl>
+        </UPageCard>
 
-        <div class="grid gap-4 md:grid-cols-2">
-          <div class="space-y-2">
-            <p class="flex justify-between">
-              <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.role') }}:</span>
-              <UBadge :color="user?.role === 'admin' ? 'primary' : 'neutral'">
-                {{ user?.role }}
-              </UBadge>
-            </p>
-            <p class="flex justify-between">
-              <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.emailVerified') }}:</span>
-              <UBadge :color="user?.emailVerified ? 'success' : 'warning'">
-                {{ user?.emailVerified ? t('profile.verified') : t('profile.notVerified') }}
-              </UBadge>
-            </p>
+        <UPageCard :title="t('profile.sessionInfo')" variant="subtle">
+          <dl class="grid gap-2 text-sm">
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted">{{ t('profile.expires') }}</dt>
+              <dd>{{ formatDate(session?.expiresAt) }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+              <dt class="text-muted">{{ t('profile.ipAddress') }}</dt>
+              <dd>{{ session?.ipAddress || '-' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('profile.userAgent') }}</dt>
+              <dd class="break-all">{{ session?.userAgent || '-' }}</dd>
+            </div>
+          </dl>
+        </UPageCard>
+
+        <UPageCard v-if="platformInfo?.google" :title="t('profile.connectedAccounts')" :description="t('profile.connectedText')" variant="subtle">
+          <div>
+            <UButton v-if="hasGoogle" color="neutral" variant="outline" icon="i-simple-icons-google" trailing-icon="i-lucide-check" disabled>
+              {{ t('profile.linkedGoogle') }}
+            </UButton>
+            <UButton v-else color="neutral" icon="i-simple-icons-google" @click="client.linkSocial({ provider: 'google' })">
+              {{ t('profile.linkGoogle') }}
+            </UButton>
           </div>
-          <div class="space-y-2">
-            <p class="flex justify-between">
-              <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.created') }}:</span>
-              <span>{{ formatDate(user?.createdAt) }}</span>
-            </p>
-            <p class="flex justify-between">
-              <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.lastUpdated') }}:</span>
-              <span>{{ formatDate(user?.updatedAt) }}</span>
-            </p>
-          </div>
-        </div>
+        </UPageCard>
       </div>
-
-      <!-- Session Information -->
-      <div class="bg-white dark:bg-neutral-800 rounded-lg p-6">
-        <h2 class="text-xl font-bold mb-4">
-          {{ t('profile.sessionInfo') }}
-        </h2>
-        <div class="space-y-2">
-          <p class="flex justify-between">
-            <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.ipAddress') }}:</span>
-            <span>{{ session?.ipAddress }}</span>
-          </p>
-          <p class="flex justify-between">
-            <span class="text-neutral-500 dark:text-neutral-400">{{ t('profile.expires') }}:</span>
-            <span>{{ formatDate(session?.expiresAt) }}</span>
-          </p>
-          <p class="text-neutral-500 dark:text-neutral-400">
-            {{ t('profile.userAgent') }}:
-          </p>
-          <p class="text-sm break-all">
-            {{ session?.userAgent }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Connected Accounts -->
-      <div class="bg-white dark:bg-neutral-800 rounded-lg p-6">
-        <h2 class="text-xl font-bold mb-4">
-          {{ t('profile.connectedAccounts') }}
-        </h2>
-        <div class="flex gap-2">
-          <UButton
-            v-if="hasProvider('github')"
-            color="neutral"
-            icon="i-simple-icons-github"
-            trailing-icon="i-lucide-check"
-          >
-            {{ t('profile.linkedGithub') }}
-          </UButton>
-          <UButton
-            v-else
-            color="neutral"
-            icon="i-simple-icons-github"
-            @click="client.linkSocial({ provider: 'github' })"
-          >
-            {{ t('profile.linkGithub') }}
-          </UButton>
-        </div>
-      </div>
-    </div>
-  </UContainer>
+    </template>
+  </UDashboardPanel>
 </template>

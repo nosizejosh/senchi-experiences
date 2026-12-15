@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+/**
+ * Back office in a real browser (#372, D111): colours come from the design
+ * system and stay light, even on a device set to dark, and the user menu
+ * offers no Theme or Appearance choices that would change nothing or mix
+ * Nuxt UI's dark colours with ours. Used by the smoke test; add back-office
+ * checks a page fetch can't see here.
+ *
+ *   NUXT_SUPER_ADMIN_EMAILS=… NUXT_SUPER_ADMIN_INITIAL_PASSWORD=… node scripts/backoffice-check.mjs [base-url]
+ *
+ * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
+ */
+import { readFileSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+
+const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
+const password = process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD
+const fails = []
+const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
+
+// The design system's back-office primary and page colours (D36), as the browser reports them
+const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
+const hex = s => s && s.toLowerCase()
+
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
+try {
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme })
+    const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: base } })
+    if (!signIn.ok()) { expect(false, `signed in as a sys-admin (${signIn.status()})`); continue }
+    const page = await ctx.newPage()
+    await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
+    await page.waitForTimeout(400)
+    const look = await page.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement)
+      return { dark: document.documentElement.classList.contains('dark'), primary: cs.getPropertyValue('--ui-primary').trim(), dsPrimary: cs.getPropertyValue('--ds-primary').trim(), bg: getComputedStyle(document.body).backgroundColor }
+    })
+    expect(!look.dark && !!look.dsPrimary && hex(look.primary) === hex(look.dsPrimary),
+      `device set to ${scheme}: back office stays light in the design system's colours (dark class: ${look.dark}, --ui-primary ${look.primary}, --ds-primary ${look.dsPrimary}, page ${look.bg})`)
+
+    if (scheme === 'light') {
+      await page.getByRole('button', { name: /admin/ }).last().click()
+      await page.waitForTimeout(400)
+      const items = await page.locator('[role^=menuitem]').allInnerTexts()
+      const offered = items.map(s => s.trim()).filter(s => /^(Theme|Appearance|Primary|Neutral|Light|Dark)$/.test(s))
+      expect(items.length > 0 && offered.length === 0, `the user menu offers no Theme or Appearance (${items.map(s => s.trim()).join(', ')})`)
+    }
+    await ctx.close()
+  }
+  expect(tokens && typeof tokens === 'object', 'read the design tokens')
+} finally {
+  await browser.close()
+}
+
+if (fails.length) { console.error(`\n${fails.length} back-office problem(s)`); process.exit(1) }
+console.log('\nThe back office keeps the design system\'s light colours, and the menu offers no choices that do nothing.')

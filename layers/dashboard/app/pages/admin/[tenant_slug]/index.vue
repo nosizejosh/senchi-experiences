@@ -50,6 +50,7 @@ const period = ref<Period>('daily')
           <UDropdownMenu :items="items">
             <UButton icon="i-lucide-plus" size="md" class="rounded-full" />
           </UDropdownMenu>
+          <SampleDataBadge />
           <HelpButton />
         </template>
       </UDashboardNavbar>
@@ -63,6 +64,7 @@ const period = ref<Period>('daily')
     </template>
 
     <template #body>
+      <SampleDataBadge strip class="-mx-4 -mt-4 sm:mx-0 sm:mt-0" />
       <HomeUsage />
       <HomeStats :period="period" :range="range" />
       <HomeChart :period="period" :range="range" />
