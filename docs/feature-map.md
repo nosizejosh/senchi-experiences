@@ -104,11 +104,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| S1 | Read the audit log | `/admin/[tenant_slug]/system`<br>`/admin/[tenant_slug]/settings/audit-log` | [06 Audit log](manual/06-audit-log.md) | smoke: a plain user gets 404 on System pages<br>loads | — |
+| S1 | Read the audit log | `/admin/[tenant_slug]/system`<br>`/admin/[tenant_slug]/settings/audit-log` | [06 Audit log](manual/06-audit-log.md) | smoke: a plain user gets 404 on System pages<br>smoke: System pages' data | — |
 | S2 | Add hosts and partners; decide requests to become a host | `/admin/[tenant_slug]/system/organizations` | [02 Adding a host or partner](manual/02-organisations.md#adding-a-host-or-partner-82brands) | smoke: organisation profile and System | — |
-| S3 | List, create and ban users, and set their platform role | `/admin/[tenant_slug]/system/users` | — | smoke: sys-admin can use the admin API<br>loads | — |
-| S4 | See who is a sys-admin and what each organisation role may do | `/admin/[tenant_slug]/system/access-control` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
-| S5 | Read database sizes and counts | `/admin/[tenant_slug]/system/db-stats` | — | loads | — |
+| S3 | List, create and ban users, and set their platform role | `/admin/[tenant_slug]/system/users` | — | smoke: sys-admin can use the admin API<br>smoke: System pages' data | — |
+| S4 | See who is a sys-admin and what each organisation role may do | `/admin/[tenant_slug]/system/access-control` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | smoke: System pages' data | — |
+| S5 | Read database sizes and counts | `/admin/[tenant_slug]/system/db-stats` | — | smoke: System pages' data | — |
 | S7 | Run Paystack: test checkout, refunds, partner payouts, notices, a test booking, and cancel it for the guest | `/admin/[tenant_slug]/system/payments` | [03 Payments console](manual/03-payments-console.md) | smoke: payment endpoints are admin-only<br>scripts/payment-check.mjs<br>scripts/two-factor-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/payments/paystack-webhook.test.ts<br>tests/unit/booking/cancel.test.ts | Booking A, B, C, D, E, J; Two-step D |
 | S8 | Check each theme's look and wording | `/admin/[tenant_slug]/system/themes` | [07 Themes](manual/07-themes.md) | smoke: themes are public<br>tests/unit/themes/theme-skin.test.ts | Theme editing A |
 | S15 | Edit a theme as a draft, preview it on a phone and publish it: wording, photos, look, bundle, add-ons, questions, status; history | `/admin/[tenant_slug]/system/themes/[slug]` | [07 Themes](manual/07-themes.md#edit-a-theme) | smoke: System → Themes<br>tests/unit/themes/theme-rules.test.ts | Theme editing A–G |
@@ -140,8 +140,4 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | A14 | Linking Google (the smoke test runs without Google) | #367 |
 | H3 | Saving a partner's record from the page | #339 |
 | H7 | The roles page matches what the server allows | #339 |
-| S1 | Sorting and paging the audit log; the settings copy of it | #339 |
-| S3 | Creating, banning and changing a user's role from the page | #339 |
-| S4 | Adding and removing sys-admins from the page | #339 |
-| S5 | The numbers shown | #339 |
 | D2 | Real messages in Inbox | #43 |
