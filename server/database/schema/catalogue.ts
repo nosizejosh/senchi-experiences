@@ -74,6 +74,36 @@ export const theme = pgTable('theme', {
   check('theme_booking_mode_check', sql`${t.bookingMode} is null or ${t.bookingMode} in ('instant', 'on_request', 'quote', 'mixed')`)
 ])
 
+/**
+ * A theme's unpublished edits from System → Themes (#124, D121): one draft per
+ * theme, the whole editable record. Guests never read it; only the server
+ * does (RLS on, no policy), so the public `theme` row stays what is live.
+ */
+export const themeDraft = pgTable('theme_draft', {
+  themeId: uuid('theme_id').primaryKey().references(() => theme.id, { onDelete: 'cascade' }),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+  updatedBy: uuid('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
+})
+
+/**
+ * Every version of a theme published from the back office (#124, D121), in
+ * order. A theme with any version is owned by the back office: the seed no
+ * longer overwrites it (D120). Server only (RLS on, no policy).
+ */
+export const themeVersion = pgTable('theme_version', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+  changes: jsonb('changes').$type<string[]>().notNull().default([]),
+  publishedBy: uuid('published_by').references(() => user.id, { onDelete: 'set null' }),
+  publishedAt: timestamp('published_at').defaultNow().notNull()
+}, t => [
+  unique('theme_version_theme_version_unique').on(t.themeId, t.version),
+  check('theme_version_version_check', sql`${t.version} >= 1`)
+])
+
 /** One refund step of a guest policy, longest notice first */
 export interface RefundTier {
   minDaysBefore: number
@@ -121,9 +151,11 @@ export const interestSignup = pgTable('interest_signup', {
   /** Also agreed to offers */
   consentOffers: boolean('consent_offers').notNull().default(false),
   source: text('source'),
-  createdAt: timestamp('created_at').defaultNow().notNull()
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  /** The person asked to be forgotten (#47, #348, D125): name, phone and email were cleared; the count by theme stays */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true })
 }, t => [
-  check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null`)
+  check('interest_signup_contact_check', sql`${t.phone} is not null or ${t.email} is not null or ${t.forgottenAt} is not null`)
 ])
 
 /**

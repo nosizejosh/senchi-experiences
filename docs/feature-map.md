@@ -8,7 +8,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 - **Route:** the page's path as its file names it (`[slug]` for a part that changes); `GET /api/v1/…` for public API routes.
 - **Manual:** the page in `docs/manual/` (and section) a person reads; `—` when there is none yet.
 - **Check:** what runs on every ready pull request. `smoke: <words>` is the smoke-test step whose `echo "== …"` line starts with those words (`.github/workflows/smoke.yml`); `scripts/…` runs inside the smoke test; `tests/unit/…` runs in CI's unit tests. `loads` means the smoke test only proves the page renders (the "every back-office page renders" step): its behaviour is unchecked, so the row is in Gaps. `—` means nothing checks it.
-- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)).
+- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Search** ([search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7)), **Back office** ([back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV)), **Payouts** ([payouts](https://claude.ai/artifact/C7tJF67dxgG1QGfqrFBptQ)), **Reports** ([reports and guest data](https://claude.ai/artifact/KZJijgZREiE4smhScYiRzj)), **Theme editing** ([theme editing](https://claude.ai/artifact/PBQTNxDtktfaot6KRUbXbx)).
 
 ## Guests (G): the public site, no account
 
@@ -22,8 +22,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G6 | Build their own day from a mood, or from Tell me | `/plan` | — | smoke: build your own<br>tests/unit/catalogue/own-day.test.ts | Planner AH, AJ |
 | G7 | See what's paid when, the terms and the price in pounds, dollars or euros | `/plan/[theme]` | [11 Payment terms](manual/11-payment-terms.md) | smoke: the quote names its policy<br>smoke: the quote carries the terms<br>smoke: approximate pounds, dollars and euros<br>tests/unit/catalogue/quote-examples.test.ts | Planner AE, N |
 | G8 | Find a stay that fits the group and its nights | `/plan/[theme]` | — | smoke: stays that fit<br>smoke: a stay too small for the group<br>smoke: minimum nights by arrival day<br>tests/unit/catalogue/stay-suggest.test.ts | Planner R, T, P |
-| G9 | Read an experience's page: photos, who runs it, booking box | `/experiences/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners) | smoke: draft products and placeholder partners stay hidden<br>scripts/axe-check.mjs<br>tests/unit/catalogue/trust.test.ts | Planner L, M |
-| G10 | Read a stay's page and pick nights | `/stays/[slug]` | — | smoke: a stay's own page with its photos<br>smoke: a stay's page says the fewest nights | Planner W |
+| G9 | Read an experience's page: photos, who runs it, booking box, its questions | `/experiences/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners)<br>[08 Search engines and AI assistants](manual/08-guest-site.md#search-engines-and-ai-assistants) | smoke: draft products and placeholder partners stay hidden<br>scripts/axe-check.mjs<br>scripts/flow-check.mjs<br>tests/unit/catalogue/trust.test.ts<br>tests/unit/catalogue/product-faqs.test.ts<br>tests/unit/catalogue/geo.test.ts | Planner L, M; Search A, B |
+| G10 | Read a stay's page and pick nights, its questions | `/stays/[slug]` | — | smoke: a stay's own page with its photos<br>smoke: a stay's page says the fewest nights<br>scripts/flow-check.mjs<br>tests/unit/catalogue/product-faqs.test.ts | Planner W<br>Search A, B |
 | G11 | Read a partner's page | `/partners/[slug]` | [08 Products and partners](manual/08-guest-site.md#products-and-partners) | smoke: draft products and placeholder partners stay hidden | Planner M |
 | G12 | Save things with hearts, in named lists, and share a list | `/saved` | — | smoke: a heart counts on the product<br>tests/unit/catalogue/savedLists.test.ts | Planner Y |
 | G13 | Take a plan with them: share, add to calendar, directions | `/plan/[theme]` | — | smoke: take a plan with you<br>tests/unit/catalogue/trip-share.test.ts | Planner AD, AG |
@@ -31,14 +31,14 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G15 | Install the guest app and get updates | `/` | [10 Installing](manual/10-guest-app.md#installing) | smoke: the installable app<br>tests/unit/pwa-options.test.ts | Planner X |
 | G16 | Ask a person on WhatsApp from any guest page | `/[theme]` | — | smoke: Ask a person on WhatsApp<br>tests/unit/themes/contact-whatsapp.test.ts | Planner K |
 | G17 | Leave their email for an occasion that isn't open yet | `/[theme]` | [08 Sign-ups](manual/08-guest-site.md#sign-ups) | smoke: interest sign-up | — |
-| G18 | Book a day: contact details and terms, a 15-minute hold, pay the deposit on Paystack | `/plan/[theme]` | [11 Payment terms](manual/11-payment-terms.md) | scripts/booking-check.mjs<br>scripts/payment-check.mjs<br>tests/unit/booking/guest-booking.test.ts<br>tests/unit/booking/holds.test.ts | Guest booking A, B, C, D, E |
-| G19 | Open their booking from its signed link and pay what's due | `/booking/[code]` | — | smoke: the guest's booking page<br>scripts/payment-check.mjs<br>tests/unit/booking/payments.test.ts | Guest booking B; Booking C |
+| G18 | Book a day: contact details and terms, a 15-minute hold, pay the deposit on Paystack, with an offer code | `/plan/[theme]` | [11 Payment terms](manual/11-payment-terms.md), [20 Offer codes](manual/20-offer-codes.md) | scripts/booking-check.mjs<br>scripts/payment-check.mjs<br>tests/unit/booking/guest-booking.test.ts<br>tests/unit/booking/holds.test.ts<br>scripts/flow-check.mjs<br>tests/unit/booking/came-from.test.ts | Guest booking A, B, C, D, E; Booking O |
+| G19 | Open their booking from its signed link and pay what's due; agree to the terms first on a booking an assistant made | `/booking/[code]` | [08 What guests see](manual/08-guest-site.md#what-guests-see) | smoke: the guest's booking page<br>scripts/payment-check.mjs<br>scripts/flow-check.mjs<br>tests/unit/booking/payments.test.ts | Guest booking B, K; Booking C, O |
 | G20 | Share a trip card with their group | `/t/[token]` | — | smoke: the trip card<br>tests/unit/booking/trip-card.test.ts | Guest booking F |
 | G21 | Read the privacy notice | `/privacy` | — | smoke: guest pages are public and server-rendered<br>scripts/axe-check.mjs | — |
 | G23 | Read the booking terms (a draft until the lawyer's text, #107) | `/terms` | — | scripts/axe-check.mjs | — |
 | G24 | Choose Data and motion for their phone (Light on data, Less motion, Buzz); see each occasion move its own way, a postcard grow into its page, and the booking confirmed once | `/` | [08 Motion, photos and Data and motion](manual/08-guest-site.md#motion-photos-and-data-and-motion) | scripts/flow-check.mjs<br>tests/unit/themes/motion.test.ts<br>tests/unit/themes/theme-media.test.ts | Motion A, B, D, E, F |
 | G22 | Agents and partner sites read occasions, experiences, partners, availability and the API description | `GET /api/v1/themes`<br>`GET /api/v1/themes/[slug]`<br>`GET /api/v1/experiences`<br>`GET /api/v1/experiences/[slug]`<br>`GET /api/v1/partners`<br>`GET /api/v1/partners/[slug]`<br>`GET /api/v1/availability`<br>`GET /api/v1/openapi.json` | — | smoke: public API v1<br>tests/unit/catalogue/api-v1.test.ts | Planner AA |
-| G24 | Agents book for a person: price a day, book it with a 15-minute hold, hand the person the payment link, read the status | `POST /api/v1/quotes`<br>`POST /api/v1/bookings`<br>`GET /api/v1/bookings/[code]` | — | scripts/agent-check.mjs<br>tests/unit/catalogue/api-v1.test.ts | Booking K |
+| G25 | Agents book for a person: price a day, book it with a 15-minute hold, hand the person the payment link, read the status | `POST /api/v1/quotes`<br>`POST /api/v1/bookings`<br>`GET /api/v1/bookings/[code]` | — | scripts/agent-check.mjs<br>tests/unit/catalogue/api-v1.test.ts | Booking K |
 
 ## Anyone with an account (A)
 
@@ -57,6 +57,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A11 | See that a page isn't theirs to open | `/403` | — | loads | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 | A13 | Read What's new: the release notes for them, with what's on the test site now, and for testers what to test again (#333) | `/admin/[tenant_slug]/whats-new`<br>`/lab/whats-new` | [16 What's new](manual/16-help.md#whats-new) | smoke: What's new: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/releases.test.ts | — |
+| A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
+| A15 | Send feedback: a tester goes to the Test Lab, anyone else emails 82Brands with the page in the subject; Documentation opens Help (#371) | `/admin/[tenant_slug]` | [16 Feedback](manual/16-help.md#feedback) | tests/unit/platform/starter-links.test.ts | — |
 
 ## Hosts (H): owners, admins and members of a host organisation
 
@@ -69,6 +71,18 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H5 | Invite members, change their roles, remove them | `/admin/[tenant_slug]/settings/members` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | scripts/api-cross-tenant.mjs<br>tests/unit/organization.test.ts | — |
 | H6 | Change the organisation's name, logo and details | `/admin/[tenant_slug]/settings/organization`<br>`/admin/[tenant_slug]/settings/organizations` | [02 Organisation settings](manual/02-organisations.md#organisation-settings) | scripts/api-cross-tenant.mjs | — |
 | H7 | Read what each role may do | `/admin/[tenant_slug]/settings/roles` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
+| H8 | See on Home what needs doing: partners to answer, quote requests, quotes out, balances due, guests at checkout, today's and tomorrow's trips; overdue in red, and emailed once when it turns red | `/admin/[tenant_slug]` | [17 Home: what needs doing](manual/17-bookings.md#home-what-needs-doing) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts<br>tests/unit/booking/late-alerts.test.ts<br>scripts/late-alert-check.mjs | Back office A |
+| H9 | Find a booking by code, name, phone or email; filter by status and upcoming or past | `/admin/[tenant_slug]/bookings` | [17 Finding a booking](manual/17-bookings.md#finding-a-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs | Back office B |
+| H10 | Open a booking: stops, the guest's contact, money, history; WhatsApp the guest or copy their link | `/admin/[tenant_slug]/bookings/[code]` | [17 One booking](manual/17-bookings.md#one-booking) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office C |
+| H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
+| H12 | Record a partner's yes or no; cancel a booking with the refund its terms allow | `/admin/[tenant_slug]/bookings/[code]` | [17 Partner answers](manual/17-bookings.md#partner-answers)<br>[17 Cancelling](manual/17-bookings.md#cancelling) | scripts/partner-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/booking/cancel.test.ts | Back office E, F |
+| H13 | See Home's figures for chosen dates: bookings, guests, money collected and money that needs attention, a chart of what came in, and the latest bookings | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office G |
+| H14 | See what each partner is owed: stops delivered and late cancellations, built every Monday or now; mark a payout paid with its mobile-money reference | `/admin/[tenant_slug]/payouts` | [18 What is owed](manual/18-payouts.md#what-is-owed-and-when)<br>[18 Paying by mobile money](manual/18-payouts.md#paying-by-mobile-money) | smoke: the payout list<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/payouts.test.ts | Payouts A, B, E |
+| H15 | Pay a partner now by Paystack transfer and approve it with Paystack's code; register their mobile money (sys-admins) | `/admin/[tenant_slug]/payouts` | [18 Pay now](manual/18-payouts.md#pay-now-by-paystack-transfer-82brands) | smoke: the payout list<br>tests/unit/payments/payouts.test.ts | Payouts C |
+| H16 | Download a partner's monthly statement as PDF or CSV | `/admin/[tenant_slug]/payouts` | [18 Monthly statement](manual/18-payouts.md#monthly-statement) | smoke: the payout list<br>tests/unit/booking/payouts.test.ts | Payouts D |
+| H17 | Read monthly totals by occasion (bookings, guests, takings, refunds, fees, partners owed and paid, kept) and download them as CSV for Money OS | `/admin/[tenant_slug]/reports` | [19 Monthly totals](manual/19-reports-and-guest-data.md#monthly-totals) | smoke: a guest's data and the monthly totals<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/totals.test.ts | Reports A |
+| H18 | See the host's guests from its bookings: name, phone, email, bookings, totals, next and last trip; open their bookings | `/admin/[tenant_slug]/customers` | [21 Guests](manual/21-guests.md) | tests/unit/customers/guests.test.ts<br>smoke: Guests from bookings<br>scripts/api-cross-tenant.mjs | Booking Q |
+| H19 | See on Home what AI assistants brought in the chosen dates: bookings they made and bookings their links sent, booked and their value, by assistant | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | smoke: Home's AI assistants card<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking S |
 
 ## Partners (P): members of a partner organisation
 
@@ -96,25 +110,22 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S4 | See who is a sys-admin and what each organisation role may do | `/admin/[tenant_slug]/system/access-control` | [00 People and roles](manual/00-roles-and-access.md#people-and-roles) | loads | — |
 | S5 | Read database sizes and counts | `/admin/[tenant_slug]/system/db-stats` | — | loads | — |
 | S7 | Run Paystack: test checkout, refunds, partner payouts, notices, a test booking, and cancel it for the guest | `/admin/[tenant_slug]/system/payments` | [03 Payments console](manual/03-payments-console.md) | smoke: payment endpoints are admin-only<br>scripts/payment-check.mjs<br>scripts/two-factor-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/payments/paystack-webhook.test.ts<br>tests/unit/booking/cancel.test.ts | Booking A, B, C, D, E, J; Two-step D |
-| S8 | Check each theme's look and wording | `/admin/[tenant_slug]/system/themes` | [07 Themes](manual/07-themes.md) | smoke: themes are public<br>tests/unit/themes/theme-skin.test.ts | — |
+| S8 | Check each theme's look and wording | `/admin/[tenant_slug]/system/themes` | [07 Themes](manual/07-themes.md) | smoke: themes are public<br>tests/unit/themes/theme-skin.test.ts | Theme editing A |
+| S15 | Edit a theme as a draft, preview it on a phone and publish it: wording, photos, look, bundle, add-ons, questions, status; history | `/admin/[tenant_slug]/system/themes/[slug]` | [07 Themes](manual/07-themes.md#edit-a-theme) | smoke: System → Themes<br>tests/unit/themes/theme-rules.test.ts | Theme editing A–G |
 | S9 | Tune the points the planner gives stays | `/admin/[tenant_slug]/system/suggestions` | [04 Platform switches](manual/04-platform-switches.md) | smoke: System → Suggestions | Planner U |
 | S10 | Run the Test Lab: testers, plans, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/plan-csv.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, D, F, H, I |
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
+| S13 | See what AI assistants bring by month: visits, API calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
+| S14 | Find what we hold for a phone number or email, give the guest a copy, or forget them (anonymised, never deleted) | `/admin/[tenant_slug]/system/guests` | [19 Guests and data](manual/19-reports-and-guest-data.md#guests-and-data-82brands) | smoke: a guest's data and the monthly totals<br>scripts/api-cross-tenant.mjs | Reports B, C |
 
-## Starter pages still in the app (D): to replace or remove (#49)
+## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Notification settings, the pricing and upgrade pages and the migration page were removed in #366 (D117). Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Home charts with sample numbers | `/admin/[tenant_slug]` | — | loads | — |
-| D2 | Inbox with sample mail | `/admin/[tenant_slug]/inbox` | — | loads | — |
-| D3 | Customers with a sample list | `/admin/[tenant_slug]/customers` | — | loads | — |
-| D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
-| D5 | Linked sign-in accounts (the starter's profile page) | `/admin/[tenant_slug]/profile` | — | loads | — |
-| D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
-| D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
+| D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
 
 ## Gaps
 
@@ -126,16 +137,11 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | A9 | Saving a changed name, email or password; deleting an account | #339 |
 | A10 | Signing out ends the session | #339 |
 | A11 | Who is sent to /403, and when | #339 |
+| A14 | Linking Google (the smoke test runs without Google) | #367 |
 | H3 | Saving a partner's record from the page | #339 |
 | H7 | The roles page matches what the server allows | #339 |
 | S1 | Sorting and paging the audit log; the settings copy of it | #339 |
 | S3 | Creating, banning and changing a user's role from the page | #339 |
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
-| D1 | Starter page | #49 |
-| D2 | Starter page | #49 |
-| D3 | Starter page | #49 |
-| D4 | Starter page | #49 |
-| D5 | Starter page | #49 |
-| D6 | Starter page | #49 |
-| D7 | Starter page | #49 |
+| D2 | Real messages in Inbox | #43 |

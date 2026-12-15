@@ -137,12 +137,12 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout)\.ts|api\/bookings\/\[code\]\/pay)/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout|payoutList)\.ts|api\/bookings\/\[code\]\/pay|api\/host\/\[slug\]\/payouts\/)/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox)\.ts$/],
-    lines: /resendInstance|emails\.send\(|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_/,
+    paths: [/^server\/utils\/(drivers|outbox|sms)\.ts$/],
+    lines: /resendInstance|emails\.send\(|sendSms\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {
@@ -153,13 +153,13 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
   },
   {
     door: 'Auth, permissions and RLS',
@@ -213,13 +213,21 @@ export function checkFreshReview ({ body, files, draft, doors }) {
   return []
 }
 
+/**
+ * Dependabot's own pull requests (D109): GitHub's account, not a branch name
+ * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
+ * sections and the fresh review are skipped (CI and the smoke test are their
+ * proof); a one-way door they touch is still labelled and must be named.
+ */
+export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabot\//.test(pr.head ?? '')
+
 export function checkPullRequest (pr) {
+  const body = isDependabot(pr)
+    ? [...checkDoors(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
   return [
     ...checkBase(pr),
-    ...checkTestPlanSections(pr),
-    ...checkProof(pr),
-    ...checkDoors(pr),
-    ...checkFreshReview(pr),
+    ...body,
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
   ]
 }
@@ -256,7 +264,8 @@ function main (argv) {
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
-  const errors = checkPullRequest({ body, files, draft, base, head, decisions, doors })
+  const author = arg('--author') ?? process.env.PR_AUTHOR
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

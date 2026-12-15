@@ -5,22 +5,17 @@ import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/serv
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
+import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
+import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
+import { promoMessage } from '../../../catalogue/shared/utils/promo'
+import { normalisePhone } from '../../../themes/shared/utils/contact'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
-export function normalisePhone(raw: string): string | null {
-  const s = raw.replace(/[\s().-]/g, '')
-  if (/^0\d{9}$/.test(s)) return `+233${s.slice(1)}`
-  if (/^233\d{9}$/.test(s)) return `+${s}`
-  if (/^\+\d{8,15}$/.test(s)) return s
-  return null
-}
-
 export const submitBody = planRequest.extend({
   /** The phone makes one per submission and resends it on retry (TRD Idempotency) */
   idempotencyKey: z.uuid(),
@@ -34,7 +29,9 @@ export const submitBody = planRequest.extend({
   /** Departure picked per stop, 'HH:MM', where a stop runs more than once a day */
   times: z.record(z.string().regex(/^[a-z0-9-]{2,80}$/), z.string().regex(/^\d{2}:\d{2}$/)).optional(),
   /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
-  expectedTotalPesewas: z.number().int().nonnegative().optional()
+  expectedTotalPesewas: z.number().int().nonnegative().optional(),
+  /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused */
+  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown() }).partial().optional()
 })
 export type SubmitBody = z.infer<typeof submitBody>
 
@@ -51,6 +48,8 @@ export interface SubmitResult {
   /** False when the idempotency key already had a booking (a retry) */
   created: boolean
   priceChanged: boolean
+  /** When an offer code was given (#275, D100): whether it came off, or why not, for the guest */
+  promo?: { code: string, applied: boolean, discountPesewas: number, message: string | null } | null
 }
 
 /**
@@ -65,15 +64,20 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, attribution, ...trip } = body as SubmitBody
+  // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
+  const from = cleanAttribution(attribution) ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
 
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
   if (existing) return replay(existing, hash)
 
-  const plan = await planDay(trip)
+  let plan = await planDay(trip)
+  // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
+  if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode) === 'requested') plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
+  const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas } : null
   if (!quote.bookable) {
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
       lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
@@ -99,6 +103,14 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
       const id = await db.transaction(async (tx) => {
         const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${HOLD_MINUTES}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
+        // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
+        if (promo) {
+          const [row] = (await tx.execute(sql`select max_uses, active from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean }>
+          if (!row?.active) throw new BookingError(409, `${promoMessage('unknown')} The price is without it now.`, { promo: 'unknown', code: promo.code })
+          if (await promoUses(tx, promo.code) >= row.max_uses) {
+            throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })
+          }
+        }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
           code: bookingCode(randomBytes(6)),
@@ -123,7 +135,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           termsAcceptedAt: who.via === 'agent' ? null : new Date(),
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
-          createdBy: who.userId ?? null
+          createdBy: who.userId ?? null,
+          promoCode: promo?.code ?? null,
+          discountPesewas: promo?.discountPesewas ?? 0,
+          source: from?.source ?? null,
+          medium: from?.medium ?? null,
+          campaign: from?.campaign ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
@@ -153,7 +170,10 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
-            refundTiers: p?.ownTerms ?? null
+            refundTiers: p?.ownTerms ?? null,
+            // What the partner is paid and keeps on a cancellation, copied like the price (T7, #46, D124)
+            unitNetPesewas: p?.unitNetPesewas ?? null,
+            partnerTerms: p?.partnerTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
@@ -191,8 +211,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         return b.id
       })
       const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
-      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via }) })
-      return { bookingId: id, created: true, priceChanged: expectedTotalPesewas != null && expectedTotalPesewas !== quote.totalPesewas }
+      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code, discountPesewas: promo.discountPesewas } : {}), ...(from ?? {}) }) })
+      return {
+        bookingId: id,
+        created: true,
+        priceChanged: expectedTotalPesewas != null && expectedTotalPesewas !== quote.totalPesewas,
+        promo: trip.code ? { code: plan.promo?.code ?? '', applied: !!promo, discountPesewas: promo?.discountPesewas ?? 0, message: promo ? null : plan.promo?.message ?? 'That code doesn\'t apply to a day the host prices; it can\'t come off a quote.' } : null
+      }
     }
     catch (err) {
       if (err instanceof KeyTaken) {

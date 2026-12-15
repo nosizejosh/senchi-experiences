@@ -11,7 +11,7 @@ Help is this manual inside the app. It shows only the pages for what you do here
 ## Opening it
 
 - Press **?** at the top of a page to open the part of the manual about that page.
-- In the back office, **Help** at the bottom of the menu opens the manual's home. In the Test Lab, press **?** at the top of /lab.
+- In the back office, **Help** at the bottom of the menu opens the manual's home, and so do **Documentation** in the menu under your name and in Settings. In the Test Lab, press **?** at the top of /lab.
 
 ## Finding something
 
@@ -25,6 +25,13 @@ Help is this manual inside the app. It shows only the pages for what you do here
 
 Testers: **Test again** at the top of an entry lists the test-plan sections that changed. Rounds for them follow.
 
+## Feedback
+
+**Feedback** at the bottom of the back office's menu:
+
+- if you are a tester, opens the Test Lab, where you report what you found against its test;
+- otherwise, opens an email to 82Brands with the page you were on in the subject. Write what you expected and what happened.
+
 ## Something doesn't match
 
-If something in the app works differently from what the manual says, tell 82Brands: the manual is updated with every change to the app.
+If something in the app works differently from what the manual says, use **Feedback**: the manual is updated with every change to the app.

@@ -1,0 +1,97 @@
+<script setup lang="ts">
+/**
+ * Cancel a booking from its page (#45, over #323's routes, D84): pick why,
+ * see what is kept and refunded from which payments, then confirm. The
+ * server checks the refund hasn't changed since the preview and needs
+ * two-step sign-in; owners and admins only.
+ */
+import { STATUS_LABEL, staffCedis, fetchProblem } from '../../shared/utils/staff'
+
+const props = defineProps<{ slug: string, code: string }>()
+const emit = defineEmits<{ done: [] }>()
+const open = defineModel<boolean>('open', { default: false })
+const toast = useToast()
+
+interface Plan { status: string, cancellable: boolean, daysBefore: number, termsApply: boolean, keptPesewas: number, refundPesewas: number, perPayment: Array<{ reference: string, amountPesewas: number }> }
+const why = ref<'guest' | 'full_refund'>('guest')
+const plan = ref<Plan | null>(null)
+const problem = ref<string | null>(null)
+const loading = ref(false)
+const cancelling = ref(false)
+// A full refund sets the terms aside: say why, for the history (D104)
+const reason = ref('')
+const needsReason = computed(() => why.value === 'full_refund' && reason.value.trim().length < 3)
+
+async function preview() {
+  loading.value = true
+  problem.value = null
+  try {
+    plan.value = await $fetch<Plan>(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { query: { why: why.value } })
+  }
+  catch (e) {
+    plan.value = null
+    problem.value = fetchProblem(e).message
+  }
+  finally {
+    loading.value = false
+  }
+}
+watch([open, why], ([o]) => { if (o) preview() })
+
+async function confirm() {
+  if (!plan.value) return
+  cancelling.value = true
+  try {
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/cancel`, { method: 'POST', body: { why: why.value, expectRefundPesewas: plan.value.refundPesewas, reason: why.value === 'full_refund' ? reason.value.trim() : undefined } })
+    toast.add({ title: 'Booking cancelled', description: plan.value.refundPesewas ? `${staffCedis(plan.value.refundPesewas)} is going back to the guest.` : 'Nothing to refund.', color: 'success' })
+    open.value = false
+    emit('done')
+  }
+  catch (e) {
+    const msg = fetchProblem(e).message
+    toast.add({ title: 'Not cancelled', description: fetchProblem(e).status === 409 ? `${msg} The amounts changed: look again.` : msg, color: 'error' })
+    if (fetchProblem(e).status === 409) preview()
+  }
+  finally {
+    cancelling.value = false
+  }
+}
+</script>
+
+<template>
+  <UModal v-model:open="open" title="Cancel this booking" :description="`Booking ${code}`">
+    <template #body>
+      <div class="space-y-4">
+        <URadioGroup
+          v-model="why"
+          :items="[
+            { label: 'The guest asked to cancel', description: 'The terms apply: what they keep depends on how close the day is', value: 'guest' },
+            { label: 'Full refund', description: 'Everything paid goes back, for example when a partner or the weather stops the day', value: 'full_refund' }
+          ]"
+        />
+        <UFormField v-if="why === 'full_refund'" label="Why does everything go back?" help="Kept in the booking's history" required>
+          <UInput v-model="reason" :maxlength="200" placeholder="For example: the boat operator cancelled for the weather" class="w-full" />
+        </UFormField>
+        <UAlert v-if="problem" color="error" variant="subtle" :description="problem" />
+        <div v-else-if="plan" class="rounded-md bg-elevated p-3 text-sm">
+          <p v-if="!plan.cancellable" class="text-error">This booking can't be cancelled: it's {{ (STATUS_LABEL[plan.status]?.label ?? plan.status).toLowerCase() }}.</p>
+          <template v-else>
+            <p class="font-medium text-highlighted">Refund {{ staffCedis(plan.refundPesewas) }} · kept {{ staffCedis(plan.keptPesewas) }}</p>
+            <p class="text-muted">{{ plan.daysBefore === 0 ? 'The trip is today' : `${plan.daysBefore} ${plan.daysBefore === 1 ? 'day' : 'days'} before the trip` }}{{ plan.termsApply ? '; the cancellation terms apply' : '; everything paid goes back' }}.</p>
+            <ul v-if="plan.perPayment.length" class="mt-2 list-disc pl-5 text-muted">
+              <li v-for="p in plan.perPayment" :key="p.reference">{{ staffCedis(p.amountPesewas) }} back on {{ p.reference }}</li>
+            </ul>
+          </template>
+        </div>
+        <p v-else-if="loading" class="text-sm text-muted">Working it out…</p>
+        <p class="text-xs text-muted">Cancelling needs two-step sign-in. Refunds go back through Paystack and can't be undone.</p>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton label="Keep the booking" color="neutral" variant="ghost" @click="open = false" />
+        <UButton label="Cancel the booking" color="error" :disabled="!plan?.cancellable || needsReason" :loading="cancelling" @click="confirm" />
+      </div>
+    </template>
+  </UModal>
+</template>

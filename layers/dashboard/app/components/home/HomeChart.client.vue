@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { eachDayOfInterval, eachWeekOfInterval, eachMonthOfInterval, format } from 'date-fns'
+/**
+ * Money collected per day, week or month for a host (#45, D104), from
+ * verified payments only, worked out on the server (GET /api/host/:slug/home).
+ */
+import { format } from 'date-fns'
 import { VisXYContainer, VisLine, VisAxis, VisArea, VisCrosshair, VisTooltip } from '@unovis/vue'
-import type { Period, Range } from '#layers/shell/types'
+import type { HomeFigures } from '#layers/shell/types'
 
 const cardRef = useTemplateRef<HTMLElement | null>('cardRef')
 
-const props = defineProps<{
-  period: Period
-  range: Range
-}>()
+const props = defineProps<{ figures: HomeFigures }>()
 
 type DataRecord = {
   date: Date
@@ -17,34 +18,22 @@ type DataRecord = {
 
 const { width } = useElementSize(cardRef)
 
-const data = ref<DataRecord[]>([])
-
-watch([() => props.period, () => props.range], () => {
-  const dates = ({
-    daily: eachDayOfInterval,
-    weekly: eachWeekOfInterval,
-    monthly: eachMonthOfInterval
-  } as Record<Period, typeof eachDayOfInterval>)[props.period](props.range)
-
-  const min = 1000
-  const max = 10000
-
-  data.value = dates.map(date => ({ date, amount: Math.floor(Math.random() * (max - min + 1)) + min }))
-}, { immediate: true })
+// Cedis, from the server's pesewas
+const data = computed<DataRecord[]>(() => props.figures.series.map(s => ({ date: new Date(`${s.date}T00:00:00Z`), amount: s.pesewas / 100 })))
 
 const x = (_: DataRecord, i: number) => i
 const y = (d: DataRecord) => d.amount
 
 const total = computed(() => data.value.reduce((acc: number, { amount }) => acc + amount, 0))
 
-const formatNumber = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format
+const formatNumber = (n: number) => `GH₵${n.toLocaleString('en-GH', { maximumFractionDigits: 0 })}`
 
 const formatDate = (date: Date): string => {
   return ({
     daily: format(date, 'd MMM'),
-    weekly: format(date, 'd MMM'),
+    weekly: `week of ${format(date, 'd MMM')}`,
     monthly: format(date, 'MMM yyy')
-  })[props.period]
+  })[props.figures.period]
 }
 
 const xTicks = (i: number) => {
@@ -63,7 +52,7 @@ const template = (d: DataRecord) => `${formatDate(d.date)}: ${formatNumber(d.amo
     <template #header>
       <div>
         <p class="text-xs text-muted uppercase mb-1.5">
-          Revenue
+          Money collected
         </p>
         <p class="text-3xl text-highlighted font-semibold">
           {{ formatNumber(total) }}

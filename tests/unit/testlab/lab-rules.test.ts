@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { LAB_CELLS, cellsForAccess, fitsCell, canCover, labCell } from '../../../layers/testlab/shared/utils/labMatrix'
-import { DEFAULT_LAB_PAY, maxVerifiedMinutes, monthPay, cedis } from '../../../layers/testlab/shared/utils/labPay'
+import { DEFAULT_LAB_PAY, maxVerifiedMinutes, monthPay } from '../../../layers/testlab/shared/utils/labPay'
+import { cedis } from '../../../layers/booking/shared/utils/receipt'
 
 describe('device and network matrix (D64)', () => {
   it('phones for guest tests, the laptop for back office, nobody for sys-admin', () => {

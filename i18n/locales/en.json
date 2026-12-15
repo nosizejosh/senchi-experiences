@@ -5,7 +5,7 @@
   "nav": {
     "home": "Home",
     "inbox": "Inbox",
-    "customers": "Customers",
+    "customers": "Guests",
     "settings": "Settings",
     "billing": "Billing"
   },
@@ -19,7 +19,6 @@
     "organization": "Organization",
     "organizations": "Organizations",
     "members": "Members",
-    "notifications": "Notifications",
     "security": "Security",
     "roles": "Roles & Permissions",
     "documentation": "Documentation"
@@ -28,16 +27,9 @@
     "profile": "Profile",
     "billing": "Billing",
     "settings": "Settings",
-    "theme": "Theme",
-    "appearance": "Appearance",
     "language": "Language",
     "documentation": "Documentation",
-    "github": "GitHub repository",
-    "logout": "Log out",
-    "light": "Light",
-    "dark": "Dark",
-    "primary": "Primary",
-    "neutral": "Neutral"
+    "logout": "Log out"
   },
   "common": {
     "save": "Save",

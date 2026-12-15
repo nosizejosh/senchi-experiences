@@ -91,7 +91,7 @@ try {
   check(r.status === 200 && r.json?.result === 'quote sent' && v.status === 'quoted', `quoted (${r.json?.result})`)
   check(v.totalPesewas === 1_350_000 && v.depositPesewas === 675_000 && v.balancePesewas === 675_000 && v.balanceDueDate === inDays(33), `GH₵13,500.00: 50% now (6,750.00), the rest by ${v.balanceDueDate}`)
   check(v.quoteValidUntil === validUntil && v.quoteNote?.startsWith('Bus from') && v.lines.every(l => l.status === 'quoted'), 'its last day, its note, every stop quoted')
-  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] + (i === 2 ? 50000 : 0) })), validUntil })
+  r = await quote(t, { lines: stops.map((p, i) => ({ product: p, amountPesewas: prices[i] + (i === 2 ? 50000 : 0), ...(i === 2 ? { reason: 'Boat operator raised the group rate' } : {}) })), validUntil })
   v = await view(t)
   check(r.json?.result === 'quote updated' && v.totalPesewas === 1_400_000 && v.depositPesewas === 700_000, `sent again: GH₵14,000.00, deposit 7,000.00 (${r.json?.result})`)
 
@@ -128,8 +128,8 @@ try {
   check(r.status === 409 && /ran out/.test(r.text), `after its last day it can't be paid (got ${r.status})`)
   for (let i = 0; i < 25 && (await view(w)).status !== 'expired'; i++) await sleep(3000)
   check((await view(w)).status === 'expired', 'and the sweep marks it expired')
-  const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 ORDER BY created_at`, [t.code])).rows.map(x => x.action)
-  check(audit.join() === 'booking.submitted,booking.quoted,booking.requoted,payment.checkout_started,booking.confirmed,payment.checkout_started,booking.paid', `audited (${audit.join(' → ')})`)
+  const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 ORDER BY created_at, id`, [t.code])).rows.map(x => x.action)
+  check(audit.join() === 'booking.submitted,booking.quoted,booking.requoted,booking.price_adjusted,payment.checkout_started,booking.confirmed,payment.checkout_started,booking.paid', `audited (${audit.join(' → ')})`)
 }
 catch (err) {
   console.error(err)

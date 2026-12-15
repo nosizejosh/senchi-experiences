@@ -31,6 +31,30 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
+  // Home is the host's Today (#45, D104); then every booking
+  label: 'Bookings',
+  icon: 'i-lucide-calendar-check',
+  to: `/admin/${tenantSlug.value}/bookings`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  // What each partner is owed, paid and their statements (#46, D124)
+  label: 'Payouts',
+  icon: 'i-lucide-hand-coins',
+  to: `/admin/${tenantSlug.value}/payouts`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  // Monthly totals by occasion for Money OS (#47, D125)
+  label: 'Reports',
+  icon: 'i-lucide-chart-column',
+  to: `/admin/${tenantSlug.value}/reports`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,
@@ -81,13 +105,6 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
-    label: t('settings.notifications'),
-    icon: 'i-lucide-bell',
-    to: `/admin/${tenantSlug.value}/settings/notifications`,
-    onSelect: () => {
-      open.value = false
-    }
-  }, {
     // Password and two-step sign-in (#48)
     label: t('settings.security'),
     icon: 'i-lucide-lock',
@@ -120,10 +137,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       }))
     : [])
 ], [{
+  // Feedback stays in our app (#371): a tester reports in the Test Lab, everyone
+  // else emails NUXT_APP_CONTACT_EMAIL with the page in the subject. Who is a
+  // tester is asked only when it's clicked, so no page pays for it.
   label: 'Feedback',
   icon: 'i-lucide-message-circle',
-  to: 'https://github.com/nuxt-ui-templates/dashboard',
-  target: '_blank'
+  onSelect: () => {
+    open.value = false
+    void sendFeedback()
+  }
 }, {
   // Release notes (#333)
   label: 'What\'s new',
@@ -146,17 +168,15 @@ const groups = computed(() => [{
   id: 'links',
   label: 'Go to',
   items: links.value.flat()
-}, {
-  id: 'code',
-  label: 'Code',
-  items: [{
-    id: 'source',
-    label: 'View page source',
-    icon: 'i-simple-icons-github',
-    to: `https://github.com/nuxt-ui-templates/dashboard/blob/main/app/pages${route.path === '/' ? '/index' : route.path}.vue`,
-    target: '_blank'
-  }]
 }])
+
+const config = useRuntimeConfig()
+async function sendFeedback () {
+  const tester = await $fetch('/api/lab/me').then(() => true, () => false)
+  const href = feedbackHref({ tester, contactEmail: config.public.appContactEmail as string, path: route.path, helpPath: `/admin/${tenantSlug.value}/help` })
+  if (href.startsWith('mailto:')) window.location.href = href
+  else await navigateTo(href)
+}
 
 </script>
 

@@ -121,6 +121,9 @@ describe('one-way doors (D88, #329)', () => {
     expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
+    expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
+    const r = 'layers/booking/server/utils/receipts.ts'
+    expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
@@ -181,5 +184,23 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [] })).toEqual([])
     expect(checkFreshReview({ body: feature, files: code, draft: true })).toEqual([])
     expect(checkFreshReview({ body: feature, files: ['docs/x.md'], draft: false })).toEqual([])
+  })
+})
+
+describe('Dependabot pull requests (D109, #51)', () => {
+  const pr = { body: 'Bumps the minor-and-patch group with 3 updates', files: ['package.json', 'package-lock.json'], draft: false, base: 'develop', author: 'dependabot[bot]', head: 'dependabot/npm_and_yarn/develop/minor-and-patch-1a2b' }
+
+  it('skip the description rules, but not the base branch or the decision log', () => {
+    expect(checkPullRequest(pr)).toEqual([])
+    expect(checkPullRequest({ ...pr, base: 'master' })).toEqual([expect.stringMatching(/change the base to develop/)])
+  })
+
+  it('a person\'s branch named dependabot/… gets no exemption', () => {
+    expect(checkPullRequest({ ...pr, author: 'nosizejosh' }).length).toBeGreaterThan(0)
+    expect(checkPullRequest({ ...pr, author: undefined }).length).toBeGreaterThan(0)
+  })
+
+  it('a one-way door Dependabot touches must still be named', () => {
+    expect(checkPullRequest({ ...pr, files: ['.github/workflows/migrate.yml'], doors: ['Secrets and env'] })).toEqual([expect.stringMatching(/opens a one-way door/)])
   })
 })

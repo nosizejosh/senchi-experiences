@@ -48,7 +48,10 @@ const slug = computed(() => String(route.params.theme))
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
-const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
+// System → Themes opens /<slug>?preview=draft to see unpublished edits (#124): a sys-admin-only API, never indexed
+const draftPreview = route.query.preview === 'draft'
+const { data: theme, error } = await useFetch<ThemePage>(() => draftPreview ? `/api/admin/themes/${slug.value}/page` : `/api/themes/${slug.value}`)
+if (draftPreview) useSeoMeta({ robots: 'noindex, nofollow' })
 if (error.value || !theme.value) {
   throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 }
@@ -105,12 +108,17 @@ useHead(() => ({
   titleTemplate: null,
   // The hero photo is the first thing drawn: open its host's connection early (#113)
   link: heroPhoto.value && /^https:/.test(heroPhoto.value.src) ? [{ rel: 'preconnect', href: new URL(heroPhoto.value.src).origin }] : [],
-  script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }))
+  // The day's stops as its itinerary (#50); a stop with a partner shown is published and has its own page
+  // A draft preview carries no structured data (code/22, code/24)
+  script: draftPreview ? [] : ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }, t.value.bundle.map(b => ({ slug: b.product, name: b.label, published: !!b.partnerSlug }))))
 }))
 </script>
 
 <template>
   <article v-if="theme" class="mx-auto max-w-3xl px-4">
+    <p v-if="draftPreview" class="mt-3 rounded-ds-m border border-ds-line bg-ds-surface-muted px-4 py-3 text-sm text-ds-ink">
+      <strong>Draft preview.</strong> Only sys-admins see these edits until they're published in System → Themes.
+    </p>
     <div class="flex items-center justify-between gap-3 pt-3">
       <nav class="text-sm text-theme-muted" aria-label="Breadcrumb">
         <NuxtLink to="/" class="hover:text-theme-ink">Occasions</NuxtLink>

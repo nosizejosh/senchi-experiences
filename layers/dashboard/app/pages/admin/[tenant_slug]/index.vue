@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { sub } from 'date-fns'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { Period, Range } from '#layers/shell/types'
+import type { HomeFigures, Period, Range } from '#layers/shell/types'
 
 const { t } = useI18n()
 const { isNotificationsSlideoverOpen } = useDashboard()
@@ -12,10 +12,6 @@ const items = computed(() => [[{
   label: t('home.newMail'),
   icon: 'i-lucide-send',
   to: `/admin/${tenantSlug}/inbox`
-}, {
-  label: t('home.newCustomer'),
-  icon: 'i-lucide-user-plus',
-  to: `/admin/${tenantSlug}/customers`
 }]] satisfies DropdownMenuItem[][])
 
 const range = shallowRef<Range>({
@@ -23,6 +19,16 @@ const range = shallowRef<Range>({
   end: new Date()
 })
 const period = ref<Period>('daily')
+
+// A host's Home is its Today (#45, D104): real figures, worked out on the server
+// Other organisations get 404 here (requireHostAccess), which just means "not a host"
+const ghanaDay = (d: Date) => d.toISOString().slice(0, 10)
+const { data: figures, error: homeError } = await useFetch<HomeFigures>(() => `/api/host/${tenantSlug}/home`, {
+  query: computed(() => ({ from: ghanaDay(range.value.start), to: ghanaDay(range.value.end), period: period.value }))
+})
+const { profile } = useOrgProfile()
+const isHost = computed(() => profile.value ? profile.value.isHost : !!figures.value)
+const figuresError = computed(() => homeError.value && homeError.value.statusCode !== 404 ? homeError.value : null)
 </script>
 
 <template>
@@ -56,17 +62,28 @@ const period = ref<Period>('daily')
 
       <UDashboardToolbar>
         <template #left>
-          <HomeDateRangePicker v-model="range" class="-ms-1" />
-          <HomePeriodSelect v-model="period" :range="range" />
+          <template v-if="isHost">
+            <HomeDateRangePicker v-model="range" class="-ms-1" />
+            <HomePeriodSelect v-model="period" :range="range" />
+          </template>
         </template>
       </UDashboardToolbar>
     </template>
 
     <template #body>
-      <HomeUsage />
-      <HomeStats :period="period" :range="range" />
-      <HomeChart :period="period" :range="range" />
-      <HomeSales :period="period" :range="range" />
+      <template v-if="isHost">
+        <UAlert v-if="figuresError" color="error" variant="subtle" title="Could not load the figures" :description="figuresError.statusMessage || figuresError.message" />
+        <HomeStats v-if="figures" :figures="figures" />
+        <HostTodayLists />
+        <HomeChart v-if="figures" :figures="figures" />
+        <HomeAssistants :range="range" />
+        <HomeSales v-if="figures" :figures="figures" />
+      </template>
+      <UCard v-else>
+        <p class="text-sm text-muted">
+          Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages.
+        </p>
+      </UCard>
     </template>
   </UDashboardPanel>
 </template>

@@ -17,15 +17,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
+
+      - name: No high or critical advisories in what the server runs (#51, D109)
+        # Production dependencies only; development tools are Dependabot's job. A
+        # finding with no fix yet: an override in package.json, or a dated D-entry
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint (#85; errors fail, and warnings may not rise above the ceiling in package.json, #262, D87)
         run: npm run lint

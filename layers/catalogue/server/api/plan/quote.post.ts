@@ -16,7 +16,9 @@ import { PLAN_REQUEST_HELP, planDay, planRequest } from '../../utils/planQuote'
  * products only: a draft or placeholder stop is "to confirm" with no price,
  * and the response never carries net rates, markups or partner contacts.
  * Nothing is held or booked here. The pricing itself is `planDay()`, which
- * booking submit (#35) uses too.
+ * booking submit (#35) uses too. `code` is an offer code (#275, D100): when it
+ * applies, `discountPesewas` comes off the total and the deposit follows;
+ * `promo` says whether it applied, how many uses are left, or why not.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`quote:${clientIp(event)}`, 60, 60_000)) {
@@ -25,8 +27,8 @@ export default defineEventHandler(async (event) => {
   const parsed = planRequest.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
 
-  const { theme, policy, quote, products } = await planDay(parsed.data)
+  const { theme, policy, quote, products, promo } = await planDay(parsed.data)
   setHeader(event, 'cache-control', 'no-store')
   // The terms the money follows (#32): deposit and when the balance is due
-  return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, label: l.label, refundTiers: products.get(l.product)!.ownTerms! }] : []), ...quote }
+  return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, label: l.label, refundTiers: products.get(l.product)!.ownTerms! }] : []), ...quote, promo: promo && (promo.ok ? { code: promo.code, label: promo.label, applied: promo.applied, discountPesewas: quote.discountPesewas, left: promo.left, message: promo.message } : { code: promo.code, applied: false, reason: promo.reason, message: promo.message }) }
 })

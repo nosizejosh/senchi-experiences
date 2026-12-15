@@ -19,9 +19,9 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
-const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/access-control', '/admin/82brands/system/migration',
+const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/access-control',
   '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/customers', '/admin/senchi/catalogue', '/admin/senchi/files', '/admin/senchi/profile',
-  '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/notifications', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/audit-log',
+  '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/audit-log',
   '/admin/82brands/help', '/admin/82brands/help/payments-console', '/admin/senchi/help/catalogue', '/admin/82brands/whats-new', '/admin/senchi/whats-new']
 const pages = process.env.PAGES ? process.env.PAGES.split(',').map(p => p.trim()).filter(Boolean) : allPages
 const shots = process.env.SHOTS

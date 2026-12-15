@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { SYSTEM_GROUPS, systemGroupFor } from '../../layers/shared/app/utils/systemPages'
@@ -8,7 +8,9 @@ import { SYSTEM_GROUPS, systemGroupFor } from '../../layers/shared/app/utils/sys
 const root = join(__dirname, '../../layers')
 const files = readdirSync(root).flatMap((layer) => {
   try {
-    return readdirSync(join(root, layer, 'app/pages/admin/[tenant_slug]/system')).filter(f => f.endsWith('.vue')).map(f => f.replace(/\.vue$/, ''))
+    const dir = join(root, layer, 'app/pages/admin/[tenant_slug]/system')
+    // A page is a .vue file, or a folder with its own index.vue (themes/ holds the list and each theme's editor, #124)
+    return readdirSync(dir).filter(f => f.endsWith('.vue') || existsSync(join(dir, f, 'index.vue'))).map(f => f.replace(/\.vue$/, ''))
   }
   catch { return [] }
 })

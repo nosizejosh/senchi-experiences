@@ -1,0 +1,102 @@
+---
+title: "Bookings: Home, finding a booking, quotes and cancelling"
+order: 17
+audience: [host]
+---
+
+# 17 Bookings: Home, finding a booking, quotes and cancelling
+
+**Who:** everyone in a host organisation (Senchi Retreat) can read bookings and see the guest's name, phone and email. Only owners and admins can quote, answer for a partner, cancel, copy the guest's link or WhatsApp the guest; anything that refunds a guest also needs two-step sign-in (Settings → Security). Members see the same pages without those buttons. Sys-admins can do everything.
+
+Back office → **Home** and **Bookings** (#45, D104).
+
+Guests' phone numbers and emails are for contacting them about their booking. Don't copy them anywhere else; they never go into the logs.
+
+## Home's figures
+
+Pick the dates at the top (the last 14 days to start) and, for a longer stretch, days, weeks or months. Each card compares with the same number of days just before; no badge means there was nothing to compare with.
+
+- **Bookings:** bookings made in those dates. Places let go at checkout aren't counted.
+- **Guests:** the people on those bookings.
+- **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
+- **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
+- **The chart:** money collected per day, week or month, adding up to the card.
+- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates".
+- **Latest bookings:** the newest ten made in those dates, with the guest's name but no phone or email. Tap a code to open it.
+
+### Visits and API calls on Home <!-- for: sys-admin -->
+
+Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](22-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
+
+## Home: what needs doing
+
+Under the cards, **Needs doing** lists what needs action, in six boxes. Each row opens the booking. Anything overdue is **red** and counted at the top. The lists look again every minute; the refresh button does it now.
+
+- **Waiting on a partner:** a stop the guest paid for that the partner hasn't confirmed, with the time left to answer. Partners have 4 hours between 07:00 and 20:00; anything asked later waits until 10:00 the next morning (D8). When the time runs out, the site treats it as a no by itself; answer before then (see [Partner answers](#partner-answers)).
+- **Quote requests:** groups of more than 10 and team days out, waiting for you to price them. Red after 24 hours.
+- **Quotes out:** quotes saved but not paid. Red on the last day to pay; after it, "past its last day" until the site lets it go.
+- **Balances due this week:** booked with a deposit, with the balance due in the next 7 days. Red once the due date has passed.
+- **Paying now:** guests at Paystack checkout, with the minutes before their places are let go.
+- **Today and tomorrow:** trips that are booked for today or tomorrow.
+
+When a quote request, quote or balance turns red, 82Brands is emailed once, within a minute or two: the booking code, what is late and when it was due, with a link to the booking (D129). The email goes to the same addresses as money that needs attention, and never names the guest. A partner who doesn't answer in time is emailed by the partner deadline itself, when the stop is cancelled. WhatsApp alerts to you replace it later (#43); until then, a look at Home morning and evening still helps.
+
+## Finding a booking
+
+**Bookings** lists upcoming bookings, soonest first, 25 to a page.
+- **Search** by booking code, the guest's name, part of their email, or their phone number as they'd type it (024…, +233…).
+- **Status** narrows to one stage, or **Still open** for everything not yet done, cancelled, refunded or let go.
+- **When:** upcoming (the default), past, or all.
+
+Status and dates stay in the address, so a link to the list can be shared. The search words don't: they may be a guest's name, phone or email, which shouldn't sit in browser history. The browser tab keeps them until it's closed, so Back finds your search again.
+
+Each row shows the date, guests, status, the total and what's been paid so far.
+
+## One booking
+
+- **Stops:** each stop, who supplies it, its price and its state.
+- **Guest:** name, phone (tap to call) and email. Owners and admins also get:
+  - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
+  - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
+- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds.
+- **History:** every step, with who did it and when.
+
+## Quotes
+
+A quote request (status **Wants a quote**) shows **Build the quote**.
+1. Enter each stop's price in cedis. A stop you've already priced starts at your last price; one with a catalogue price starts at that price for the group; group-priced stops start empty. Use 0 for a stop that's included.
+2. If you change a price from where it started, say why in the box that appears under it ("the boat operator raised the group rate"). It's kept in the booking's history with the old and new price.
+3. Set **Pay by**. It's a week from today unless the trip comes sooner, and never later than the trip.
+4. Add a **Note for the guest** if you like, for example "Bus leaves at 07:00".
+5. Check the total, the deposit and the balance underneath, then tap **Save the quote**.
+
+Saving sends nothing: the guest sees the quote from their link. Tap **Send the quote on WhatsApp** (or **Copy their link** for email). The message says what to pay: the deposit, or the whole amount when the trip is too close for a balance. While the quote is unpaid you can change it and **Save changes**; the guest's link shows the new prices.
+
+A request whose day has passed can't be priced: the page says so. Cancel it, or ask the guest to plan a new day.
+
+The quote prices the stops the guest asked for, at the group size they asked for. To add or remove a stop or change the numbers, ask the guest to change their plan and send it again (#376).
+
+## Partner answers
+
+A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Tap the one the partner told you.
+- **Yes** confirms that stop. Once every stop is confirmed, so is the booking.
+- **No** cancels the whole booking and refunds the guest in full. A box shows the refund and asks you to confirm. Ring the guest first: they may rather swap the stop, and only a new plan can do that.
+
+Answering **No** refunds the guest, so it needs two-step sign-in, as cancelling does (Settings → Security).
+
+## Cancelling
+
+**Cancel the booking** asks why:
+- **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm.
+- **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
+
+The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. Cancelling needs two-step sign-in. It can't be undone.
+
+## Not here yet
+
+These are planned but not built yet:
+- changing dates (#377);
+- resending messages (#378);
+- notes on a booking (#379).
+
+Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.

@@ -9,6 +9,7 @@
  *    Pay (money and each payment), Group (Plan it with your group, #287) and Help
  *    (Ask a person on WhatsApp, the terms). Tabs on phones; all at once on laptops.
  * Messages show only what exists today: no thread until WhatsApp updates arrive (#43).
+ * A booking an assistant made shows the terms tick above Pay until the person agrees (#358, D85).
  * It never decides anything itself: Pay asks the server for a checkout, and only the
  * server marks anything paid. No contact details are shown or kept here.
  * docs/code/34-bookings.md, "Trip hub".
@@ -29,8 +30,8 @@ interface View {
   balancePesewas: number | null
   balanceDueDate: string | null
   holdExpiresAt: string | null
-  policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null } | null
-  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string }>
+  policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
+  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
@@ -38,6 +39,11 @@ interface View {
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   quoteNote?: string | null
+  /** False for a booking an assistant made until the person agrees here (#358, D85) */
+  termsAccepted?: boolean
+  /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
+  promoCode?: string | null
+  discountPesewas?: number
 }
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
@@ -100,7 +106,8 @@ const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paid
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
-const terms = computed(() => termsLine(v.value.policy?.refundTiers))
+// The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
+const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
 const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
 const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
@@ -190,19 +197,52 @@ onBeforeUnmount(() => {
   clearTimeout(poll)
 })
 
+/*
+ * A booking an assistant made (#358, D85): the person agrees to the terms here before
+ * their first payment. The tick shows when the booking says the terms aren't agreed yet,
+ * or when the server answers that they're needed; Pay sends acceptTerms with the token.
+ */
+const serverWantsTerms = ref(false)
+const needsTerms = computed(() => v.value.termsAccepted === false || serverWantsTerms.value)
+const agreed = ref(false)
+const tickNext = ref<{ focus: () => void } | null>(null)
+const tickPanel = ref<{ focus: () => void } | null>(null)
+// One row per stop, though a stop on two days of a trip has a line for each
+const ownTerms = computed(() => [...new Map(v.value.lines.filter(l => l.refundTiers?.length).map(l => [l.product, { product: l.product, label: l.label, line: termsLine(l.refundTiers) }])).values()])
+const termsProblem = ref<string | null>(null)
+const focusTick = () => nextTick(() => (tickNext.value ?? tickPanel.value)?.focus())
+
 const paying = ref(false)
 const payProblem = ref<string | null>(null)
-async function pay() {
-  paying.value = true
+// Which Pay was tapped, so its message shows beside it even if the page changes underneath
+const payFrom = ref<'next' | 'panel'>('next')
+async function pay(from: 'next' | 'panel' = 'next') {
+  payFrom.value = from
   payProblem.value = null
+  termsProblem.value = null
+  if (needsTerms.value && !agreed.value) {
+    termsProblem.value = 'Tick the box to agree to the booking terms.'
+    focusTick()
+    return
+  }
+  paying.value = true
   try {
-    const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${code}/pay`, { method: 'POST', body: { token } })
+    const body = needsTerms.value ? { token, acceptTerms: true as const } : { token }
+    const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${code}/pay`, { method: 'POST', body })
     window.location.assign(r.authorizationUrl)
   }
   catch (e) {
-    const err = e as { data?: { statusMessage?: string }, statusCode?: number }
-    payProblem.value = err.statusCode ? (err.data?.statusMessage ?? 'I couldn\'t open the payment just now.') : 'No signal. Try again when you\'re back online.'
+    const err = e as { data?: { statusMessage?: string, data?: { needsTerms?: boolean } }, statusCode?: number }
     paying.value = false
+    // The terms are needed after all (another tab, an older page): show the tick, not an error
+    if (err.statusCode === 409 && err.data?.data?.needsTerms) {
+      serverWantsTerms.value = true
+      agreed.value = false
+      termsProblem.value = 'Tick the box to agree to the booking terms.'
+      focusTick()
+      return
+    }
+    payProblem.value = err.statusCode ? (err.data?.statusMessage ?? 'I couldn\'t open the payment just now.') : 'No signal. Try again when you\'re back online.'
     await refresh()
   }
 }
@@ -253,10 +293,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 id="next-h" class="mt-1 text-lg font-extrabold leading-snug" aria-live="polite">{{ next.title }}</h2>
         <p v-if="next.line" class="mt-0.5 text-sm">{{ next.line }}</p>
         <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
-        <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
+        <TermsAgree v-if="next.action === 'pay' && canPay && needsTerms" ref="tickNext" v-model="agreed" id-for="agree-next" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
+        <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
-        <p v-if="payProblem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
+        <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
       </section>
 
       <!-- Tabs, on phones and tablets -->
@@ -307,12 +348,19 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <section id="panel-pay" role="tabpanel" aria-labelledby="tab-pay" class="panel" :class="{ 'is-active': tab === 'pay' }">
         <h2 class="panel-h">Pay</h2>
         <div class="card space-y-1 text-sm">
+          <!-- An offer code (#384): the day, the code's amount off, then the total they add up to -->
+          <template v-if="v.totalPesewas != null && v.discountPesewas">
+            <p class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
+            <p class="row"><span>Code {{ v.promoCode }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+          </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
-          <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay">{{ payLabel }}</button>
+          <TermsAgree v-if="canPay && next.action !== 'pay' && needsTerms" ref="tickPanel" v-model="agreed" id-for="agree-panel" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
+          <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('panel')">{{ payLabel }}</button>
+          <p v-if="payProblem && payFrom === 'panel'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
           <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
             <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
@@ -355,7 +403,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .next { padding: 1rem; border: 2px solid var(--theme-accent); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
 .next-label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
 .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: var(--ds-surface-muted); }
-.tab { min-height: 2.75rem; border-radius: 999px; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
+.tab { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; border-radius: 999px; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
 .tab[aria-selected="true"] { background: var(--ds-surface-raised); font-weight: 800; box-shadow: 0 1px 4px rgb(0 0 0 / 0.08); }
 .tab:focus-visible { outline: 2px solid var(--ds-focus); outline-offset: 2px; }
 .panel { margin-top: 0.75rem; }

@@ -1,14 +1,17 @@
+import { promoUses } from '../../../catalogue/server/utils/planQuote'
 import { eq, sql } from 'drizzle-orm'
 import { booking, bookingLine, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney } from '../../shared/utils/payments'
 import { outcomeOfCharge, statusAfterRefund } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
 import { refundPayment, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
+import { queueReceipt } from './receipts'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -69,9 +72,10 @@ async function processOnce(eventId: string): Promise<string> {
     if (note === 'not ours') state = 'ignored'
   }
   else {
-    // Partner payouts: recorded on the payout list in slice 4 (D12)
-    console.log(`[payments] ${e.eventType}: reference=${e.reference} amount=${e.amountPesewas} ${e.currency}`)
-    note = 'payout notice kept for the payout list'
+    // Partner payouts (#46, D124): checked with Paystack, then the payout is marked paid or owed again
+    const code = typeof (e.data as { transferCode?: unknown }).transferCode === 'string' ? (e.data as { transferCode: string }).transferCode : null
+    note = await settleTransfer(e.reference, code)
+    if (note === 'not ours') state = 'ignored'
   }
   await db.update(paymentEvent).set({ state, note, processedAt: new Date() }).where(eq(paymentEvent.id, e.id))
   return note
@@ -114,7 +118,10 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     const money = bookingMoney(payments, refunds)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
     const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
-    const placesTaken = takingPlaces ? await takePlaces(tx, b.id) : true
+    // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
+    // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
+    const codeFree = b.status === 'expired' && b.promoCode ? await promoStillFree(tx, b.promoCode, b.id) : true
+    const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
     const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
 
     if (outcome.kind === 'refund') {
@@ -151,6 +158,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
   // Outside the transaction: Paystack is called, and the payment is already committed as paid.
   // Also runs on a retry ('already applied'), so a refund that failed to start is started again
   const back = await refundIfOwed(p.id)
+  // The guest's receipt, once Paystack has confirmed the money (#41, D101); sent once whatever the retries
+  if (result.note === 'already applied' || ('code' in result && result.code && !('audit' in result && result.audit))) await queueReceipt('payment', p.id)
   return back ? `${result.note}; refund of ${back.reason} started` : result.note
 }
 
@@ -231,7 +240,7 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
   if (!r) return 'not ours'
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
-    await tx.update(paymentRefund).set({ status }).where(eq(paymentRefund.id, r.id))
+    await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
     const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
@@ -240,7 +249,14 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
     return { code: b!.code, from: b!.status, to: next }
   })
   await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId, amountPesewas: r.amountPesewas }) })
+  if (status === 'processed') await queueReceipt('refund', r.id)
   if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${paystackRefundId}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${paystackRefundId} failed. The guest hasn't got this money back yet.` })
   if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
   return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
+}
+
+/** Whether a code has a use left for this booking, counted under a lock on the code's row (#275, D100) */
+async function promoStillFree(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], code: string, bookingId: string) {
+  const [row] = (await tx.execute(sql`select max_uses from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number }>
+  return !!row && await promoUses(tx, code, bookingId) < row.max_uses
 }
