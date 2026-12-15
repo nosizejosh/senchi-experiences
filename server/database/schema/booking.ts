@@ -371,7 +371,8 @@ export const paymentRefund = pgTable('payment_refund', {
  * (`amounts`, pesewas per theme slug; occasions not listed don't qualify), for
  * at most `max_uses` bookings while it is active and inside its dates. The
  * discount comes out of 82Brands' margin: booking lines and partners' rates
- * are untouched. Server only (RLS on, no policy).
+ * are untouched. `min_spend` sets the day's total, by occasion, below which
+ * the code doesn't apply (#445, D126). Server only (RLS on, no policy).
  */
 export const promoCode = pgTable('promo_code', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -379,6 +380,8 @@ export const promoCode = pgTable('promo_code', {
   code: text('code').notNull().unique(),
   label: text('label').notNull(),
   amounts: jsonb('amounts').$type<Record<string, number>>().notNull(),
+  /** The day's total before the code, in pesewas, below which it doesn't apply, by occasion; {} for none (#445, D126) */
+  minSpend: jsonb('min_spend').$type<Record<string, number>>().notNull().default({}),
   maxUses: integer('max_uses').notNull(),
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
