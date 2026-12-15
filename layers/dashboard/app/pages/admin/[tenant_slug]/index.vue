@@ -12,10 +12,6 @@ const items = computed(() => [[{
   label: t('home.newMail'),
   icon: 'i-lucide-send',
   to: `/admin/${tenantSlug}/inbox`
-}, {
-  label: t('home.newCustomer'),
-  icon: 'i-lucide-user-plus',
-  to: `/admin/${tenantSlug}/customers`
 }]] satisfies DropdownMenuItem[][])
 
 const range = shallowRef<Range>({
