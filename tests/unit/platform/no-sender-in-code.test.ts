@@ -51,8 +51,10 @@ describe('no sender, seller or domain written into code (#41, D101)', () => {
   it('no seller name or fallback for it in code, pages or config (#389)', () => {
     // The seller comes from NUXT_PUBLIC_SELLER_NAME alone: no name of ours written into a file, and no `|| 'something'` after the variable
     const everything = [...all, ...['app', 'layers'].flatMap(files).filter(f => /(^|\/)app\//.test(f) || f.startsWith('app/'))]
+    expect(everything).toContain('layers/themes/app/layouts/guest.vue')
+    expect(everything).toContain('app/pages/privacy.vue')
     const found = [...new Set(everything)].flatMap(f => readFileSync(join(root, f), 'utf8').split('\n')
-      .filter(l => /82Brands,\s*Accra/i.test(l) || /SELLER_NAME[^\n]*(\|\||\?\?)\s*['"`][^'"`]/.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`))
+      .filter(l => /82Brands,\s*Accra/i.test(l) || /(SELLER_NAME|sellerName)[^\n]*(\|\||\?\?)\s*['"`][^'"`]/i.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`))
     expect(found).toEqual([])
   })
   it('no link to any host but a known third party\'s, so our own domain is never in code', () => {
