@@ -551,7 +551,7 @@ jobs:
           echo "== content security policy on every page, compressed or not; reports logged without queries (#51, D109)"
           for p in / /plan/lake-day-out /signin /admin/senchi; do
             for enc in br identity; do
-              curl -s $(case $p in /admin/*) echo -b /tmp/cj;; esac) -D /tmp/h -o /dev/null -H "accept-encoding: $enc" $H$p  # signed out for guest pages, or /signin redirects
+              code=$(curl -s $(case $p in /admin/*) echo -b /tmp/cj;; esac) -D /tmp/h -o /dev/null -w '%{http_code}' -H "accept-encoding: $enc" $H$p); [ "$code" = 200 ]  # the cookie only for the back office
               grep -i '^content-security-policy:' /tmp/h | grep -q "script-src 'self' 'sha256-" || { echo "no policy on $p ($enc)"; exit 1; }
               grep -i '^content-security-policy:' /tmp/h | grep -q "frame-ancestors 'none'"
               nogrep -iE "^content-security-policy:.*script-src[^;]*(unsafe-inline|unsafe-eval)" /tmp/h
