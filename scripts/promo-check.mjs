@@ -4,8 +4,8 @@
  * server, its database and a stand-in Paystack (scripts/lib).
  *
  * - the quote takes a code's amount off the total and the deposit follows;
- *   an occasion it doesn't list, an unknown code and a used-up code say why
- *   and price without it;
+ *   an occasion it doesn't list, an unknown code, a used-up code and a day
+ *   below the code's minimum spend (#445) say why and price without it;
  * - booking with the code stores it and its discount, and the checkout asks
  *   for the discounted deposit; the code's last use goes to one booking only,
  *   even when two arrive at once; an expired hold gives its use back;
@@ -78,6 +78,26 @@ try {
   check(r.json?.discountPesewas === 0 && r.json?.promo?.reason === 'not_this_occasion' && /another kind of trip/.test(r.json?.promo?.message), `another occasion: not applied, says why (${r.json?.promo?.reason})`)
   r = await quote({ code: 'NOSUCHCODE' })
   check(r.json?.totalPesewas === 80000 && r.json?.promo?.reason === 'unknown', `an unknown code: priced without it (${r.json?.promo?.reason})`)
+  // A minimum spend (#445, D126): compared with the day's total before the code, for its occasion only
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 90000 })])
+  r = await quote({ code: CODE })
+  check(r.json?.totalPesewas === 80000 && r.json?.discountPesewas === 0 && r.json?.promo?.applied === false && r.json?.promo?.reason === 'below_minimum' && /GH₵900 or more/.test(r.json?.promo?.message ?? ''), `below its minimum of 900.00: 800.00 with nothing off, says the minimum (got ${r.json?.totalPesewas}, ${JSON.stringify(r.json?.promo)})`)
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 80000 })])
+  r = await quote({ code: CODE })
+  check(r.json?.totalPesewas === 65000 && r.json?.promo?.applied === true, `at its minimum of 800.00 the code applies (got ${r.json?.totalPesewas})`)
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'romantic-weekend': 900000 })])
+  r = await quote({ code: CODE })
+  check(r.json?.totalPesewas === 65000 && r.json?.promo?.applied === true, `another occasion's minimum doesn't touch this one (got ${r.json?.totalPesewas})`)
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 90000 })])
+  r = await book({ code: CODE })
+  check(r.status === 201 && r.json?.discountPesewas === 0 && r.json?.promoCode === null && r.json?.promo?.applied === false && /GH₵900 or more/.test(r.json?.promo?.message ?? ''), `booking below the minimum goes ahead at full price and says why (${r.status} ${r.json?.totalPesewas})`)
+  // That booking doesn't carry the code, so both uses are still free; it is cancelled with the rest at the end
+  await db.query(`UPDATE booking SET status = 'expired' WHERE code = $1`, [r.json?.code])
+  // A day the host prices keeps its own message, even above a minimum it doesn't reach: spending more wouldn't help (D126)
+  await db.query(`UPDATE promo_code SET min_spend = $2 WHERE code = $1`, [CODE, JSON.stringify({ 'lake-day-out': 900000 })])
+  r = await quote({ guests: 11, code: CODE })
+  check(r.json?.discountPesewas === 0 && /host prices this day/.test(r.json?.promo?.message ?? ''), `a group of 11 below the minimum: the host-prices message, not the minimum (${JSON.stringify(r.json?.promo)})`)
+  await db.query(`UPDATE promo_code SET min_spend = '{}' WHERE code = $1`, [CODE])
   // A group of 11 books as a request the host prices (QUOTE_ABOVE_GUESTS), so the quote takes nothing off either (#408)
   r = await quote({ guests: 11, code: CODE })
   check(r.json?.totalPesewas === 440000 && r.json?.discountPesewas === 0 && r.json?.promo?.applied === false && /host prices this day/.test(r.json?.promo?.message ?? ''), `a group of 11: 11 × 400.00 = 4,400.00 with nothing off, and says why (got ${r.json?.totalPesewas}, ${JSON.stringify(r.json?.promo)})`)

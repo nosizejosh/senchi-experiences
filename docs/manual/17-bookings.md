@@ -26,7 +26,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 
 ### Visits and API calls on Home <!-- for: sys-admin -->
 
-Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](21-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
+Sys-admins also get **Visits and API calls** on the From AI assistants card. It opens System → [AI and agents](22-ai-and-agents.md): visits and API calls are counted for the whole platform, not per host (D113).
 
 ## Home: what needs doing
 

@@ -62,6 +62,13 @@ This switch affects payouts only. Guest payments (step 2) work the same with it 
 
 **If it fails:** card 4 shows Paystack's message, e.g. transfers not enabled on the account.
 
+**Pay now from the payout list (#46, D124).** With the switch on, the same test key pays a partner's payout from **Back office → Payouts**:
+1. In **Partner mobile money for pay now**, register the partner with MTN and `0551234987` (once).
+2. On an owed payout, **Pay now** → **Send the transfer**. Test mode usually approves it at once; if a code box appears, type Paystack's code.
+3. **Check with Paystack** turns it **Paid**. Step by step: Senchi test plan: payouts, section C; how it works: [`manual/18-payouts.md`](manual/18-payouts.md).
+
+Switch it back to `false` afterwards, as in step 4.
+
 ## 5. Health
 
 Open `https://senchi-experiences-production.up.railway.app/api/health` in the browser: `"db":true` and `"worker":true`.
