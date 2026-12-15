@@ -77,6 +77,8 @@ export interface QuoteInput {
   balanceDaysBefore?: number | null
   /** Today in Ghana, YYYY-MM-DD: a balance that would be due by today means paying in full now (D57) */
   today?: string
+  /** An offer code's amount off the whole total (#275, D100); never more than the total */
+  discountPesewas?: number
 }
 
 export interface QuoteLine {
@@ -103,7 +105,9 @@ export interface Quote {
   lines: QuoteLine[]
   /** Sum of the priced lines */
   pricedTotalPesewas: number
-  /** Only when every line is priced */
+  /** Taken off the priced lines by an offer code (#275, D100); 0 without one or while a line has no price */
+  discountPesewas: number
+  /** Only when every line is priced: the lines, less any discount */
   totalPesewas: number | null
   perPersonPesewas: number | null
   /** Paid at booking: the policy's deposit, or everything when there is no balance to wait for (D57) */
@@ -217,7 +221,9 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   })
   const pricedTotalPesewas = lines.reduce((n, l) => n + (l.amountPesewas ?? 0), 0)
   const complete = lines.length > 0 && lines.every(l => l.amountPesewas != null)
-  const totalPesewas = complete ? pricedTotalPesewas : null
+  // The deposit and balance follow what the guest pays, after any offer code
+  const discountPesewas = complete ? Math.min(pricedTotalPesewas, Math.max(0, Math.floor(input.discountPesewas ?? 0))) : 0
+  const totalPesewas = complete ? pricedTotalPesewas - discountPesewas : null
   const pay = splitPayment(totalPesewas, input)
   return {
     date: input.date,
@@ -225,6 +231,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     nights,
     lines,
     pricedTotalPesewas,
+    discountPesewas,
     totalPesewas,
     perPersonPesewas: totalPesewas == null ? null : Math.ceil(totalPesewas / guests),
     ...pay,

@@ -14,7 +14,8 @@ export default defineEventHandler(async (event) => {
     setResponseHeader(event, 'Retry-After', 60)
     throw createError({ statusCode: 429, statusMessage: 'Too many quotes from this address. Wait a minute and try again.' })
   }
-  const parsed = planRequest.safeParse(await readBody(event).catch(() => null))
+  // Offer codes are for the guest site; the v1 spec doesn't carry them (#275)
+  const parsed = planRequest.omit({ code: true }).safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
   const { theme, policy, quote, products } = await planDay(parsed.data)
   setHeader(event, 'cache-control', 'no-store')

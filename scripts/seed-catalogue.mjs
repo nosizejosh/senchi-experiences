@@ -4,6 +4,8 @@
  *
  * - seeds/themes.json and seeds/policy-presets.json are platform content kept
  *   in the repository: upserted by slug, so the repository wins.
+ * - seeds/promo-codes.json: offer codes (#275, D100), platform content too,
+ *   upserted by code.
  * - seeds/partners.json creates Senchi Retreat (if missing), the launch
  *   partners, their profiles, partnerships and draft products, but only what
  *   does not exist yet. Once seeded, partners and products belong to the
@@ -34,6 +36,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = name => JSON.parse(readFileSync(join(root, 'seeds', name), 'utf8'))
 const themes = read('themes.json').themes
 const presets = read('policy-presets.json').presets
+// Offer codes (#275, D100): platform content like themes
+const promoCodes = (() => { try { return read('promo-codes.json').codes } catch { return [] } })()
 const catalogue = read('partners.json')
 // Stock photos for testing (#193); the file goes when real photos come in (#50)
 const stock = (() => { try { return read('stock-photos.json') } catch { return null } })()
@@ -47,7 +51,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
+const count = { themes: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -87,6 +91,18 @@ try {
       [randomUUID(), p.slug, p.name, p.depositPercent, p.balanceDaysBefore, json(p.refundTiers), p.freeDateChanges, p.usesPartnerTerms, json(p.wording)]
     )
     count.presets++
+  }
+
+  for (const c of promoCodes) {
+    await client.query(
+      `INSERT INTO promo_code (id, code, label, amounts, max_uses, starts_on, ends_on, active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (code) DO UPDATE SET
+         label = EXCLUDED.label, amounts = EXCLUDED.amounts, max_uses = EXCLUDED.max_uses,
+         starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, active = EXCLUDED.active, updated_at = now()`,
+      [randomUUID(), c.code, c.label, json(c.amounts), c.maxUses, c.startsOn ?? null, c.endsOn ?? null, c.active !== false]
+    )
+    count.codes++
   }
 
   /**
@@ -275,5 +291,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes and ${count.presets} presets upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded: ${count.themes} themes, ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }

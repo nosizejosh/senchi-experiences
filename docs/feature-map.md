@@ -58,6 +58,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 | A13 | Read What's new: the release notes for them, with what's on the test site now, and for testers what to test again (#333) | `/admin/[tenant_slug]/whats-new`<br>`/lab/whats-new` | [16 What's new](manual/16-help.md#whats-new) | smoke: What's new: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/releases.test.ts | — |
 | A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
+| A15 | Send feedback: a tester goes to the Test Lab, anyone else emails 82Brands with the page in the subject; Documentation opens Help (#371) | `/admin/[tenant_slug]` | [16 Feedback](manual/16-help.md#feedback) | tests/unit/platform/starter-links.test.ts | — |
 
 ## Hosts (H): owners, admins and members of a host organisation
 
