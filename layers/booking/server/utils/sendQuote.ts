@@ -22,7 +22,7 @@ export const quoteBody = z.object({
   add: z.array(z.object({
     product: z.string().regex(/^[a-z0-9-]{2,80}$/),
     day: z.number().int().min(0).max(30).optional()
-  })).max(12).optional(),
+  })).max(12).refine(a => new Set(a.map(x => x.product)).size === a.length, 'each stop once').optional(),
   /** Stops to take off before quoting (#376, D144); at least one stop stays */
   remove: z.array(z.string().regex(/^[a-z0-9-]{2,80}$/)).max(20).optional()
 })
@@ -126,9 +126,12 @@ async function changeStops(tx: Tx, b: typeof booking.$inferSelect, all: Array<ty
     await tx.update(bookingLine).set({ status: 'cancelled', amountPesewas: null, unitPricePesewas: null, asked: false, partnerDueAt: null })
       .where(inArray(bookingLine.id, goneLines.map(l => l.id)))
   }
+  // One line per stop: a stop taken off earlier and added back takes its old line again, so a slug never has two rows
   const next = Math.max(-1, ...all.map(l => l.sortOrder)) + 1
-  if (added.length) {
-    await tx.insert(bookingLine).values(added.map((a, i) => ({ ...a, organizationId: b.organizationId, bookingId: b.id, sortOrder: next + i })))
+  for (const [i, a] of added.entries()) {
+    const before = all.find(l => l.productSlug === a.productSlug)
+    if (before) await tx.update(bookingLine).set({ ...a, sortOrder: next + i, answeredAt: null, answeredBy: null, declineReason: null, partnerDueAt: null }).where(eq(bookingLine.id, before.id))
+    else await tx.insert(bookingLine).values({ ...a, organizationId: b.organizationId, bookingId: b.id, sortOrder: next + i })
   }
   return { added: added.map(a => a.label), removed: goneLines.map(l => l.label) }
 }
