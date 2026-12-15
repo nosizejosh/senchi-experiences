@@ -24,7 +24,7 @@ CHROME_PATH=/usr/bin/google-chrome node scripts/axe-check.mjs
 CHROME_PATH=/usr/bin/google-chrome npx lhci autorun --config=./lighthouserc.cjs
 ```
 
-`LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience).
+`LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
 
 ## Compression
 
