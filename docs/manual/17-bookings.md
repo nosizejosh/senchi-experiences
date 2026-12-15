@@ -74,7 +74,15 @@ Saving sends nothing: the guest sees the quote from their link. Tap **Send the q
 
 A request whose day has passed can't be priced: the page says so. Cancel it, or ask the guest to plan a new day.
 
-The quote prices the stops the guest asked for, at the group size they asked for. To add or remove a stop or change the numbers, ask the guest to change their plan and send it again (#376).
+### Adding or taking off a stop
+
+Before you save, you can change which stops the quote has:
+
+1. Tap **Add a stop**, pick one of your published stops and, on a trip of more than a day, its day. It joins the list marked **New**, with its catalogue price shown as a guide. Enter its price: a new stop needs no reason.
+2. Tap the bin beside a stop to take it off. It's crossed out and **Comes off when saved**; tap the arrow to keep it after all. At least one stop must stay: to drop the whole day, cancel the booking.
+3. Save as usual. The stops change only when the quote is saved, together with the prices, and each change is in the history (**Stop added**, **Stop taken off**).
+
+Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
 
 ## Partner answers
 

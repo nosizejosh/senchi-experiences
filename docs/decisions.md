@@ -781,3 +781,14 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D144: Stops are added and taken off in the quote, from the host's own published catalogue, and saved with it
+- **Decision:** #376, from D104's list. The quote builder on a request or an unpaid quote gets **Add a stop** and a take-off button on each stop.
+  - **Saved with the quote, never alone.** `POST /api/host/:slug/bookings/:code/quote` takes `add: [{ product, day? }]` and `remove: [product]` beside the prices; `lines` prices every stop left, the added ones included. Nothing changes until the quote is saved, in one transaction under the booking's lock, so a guest never sees a day with stops changed and prices not.
+  - **What can be added:** the host's own published products (D24: `product.organization_id` is the host), each once, on a day of the trip (day 0 to the trip's nights). The quote engine lays it out for the group like a guest's stop (units, catalogue price, D35, D39), and the line copies the product's own terms and the partner's rate like submit (D75, D124). Its first price needs no reason: there was none before it. Draft products can't be added; a guest's request still can't name one either.
+  - **What can be taken off:** any stop on the booking, keeping at least one (to drop the whole day, cancel). Its line is deleted. A request or quote holds no places and has no payouts, so nothing else moves; a line that somehow holds a place is refused rather than leaving its slot counted.
+  - **The guest's link** is the booking's own and keeps working; their page shows the new stops once saved.
+  - **History:** `booking.stop_added` and `booking.stop_removed` with the stop's name, by the person who saved, besides the existing `booking.quoted`/`requoted` and `price_adjusted`.
+  - **Group sizes** (D104 listed them with #376) stay as the guest asked; changing them is still a new plan from the guest.
+- **Why:** #376. Hosts arranging a team day often swap a stop on the phone with the organiser; making the guest replan for that loses the request's history.
+- **Replaces:** the manual's "ask the guest to change their plan" for adding or removing stops (D104's left-for-later item).
