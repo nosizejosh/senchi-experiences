@@ -18,6 +18,7 @@ export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Give the phone number or email and what the search showed' })
+  setHeader(event, 'cache-control', 'private, no-store')
   try {
     return await forgetGuest(b.data.q, b.data.expect, user.id)
   }

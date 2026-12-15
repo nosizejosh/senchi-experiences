@@ -9,8 +9,9 @@ import { totalsRows, type TotalsCell } from '../../shared/utils/totals'
  *
  * - bookings and guests: bookings made that month that took a payment;
  * - takings: payments Paystack confirmed that month;
- * - refunds: refunds Paystack paid out that month;
- * - partners owed: payout stops whose trip day fell that month (#46);
+ * - refunds: refunds Paystack paid out that month (`processed_at`, set once);
+ * - partners owed: stops on a payout whose trip day fell that month (#46):
+ *   the Monday list adds a month's last days on the following Monday;
  * - partners paid: payout stops on payouts paid that month.
  *
  * The month is Accra's (GMT). Fees and what we kept are worked out from
@@ -33,7 +34,7 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
       group by 1, 2),
     refunded as (
-      select to_char(r.updated_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(r.amount_pesewas)::bigint as pesewas
+      select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(r.amount_pesewas)::bigint as pesewas
       from payment_refund r join booking b on b.id = r.booking_id
       where r.organization_id = ${orgId}::uuid and r.status = 'processed'
       group by 1, 2),

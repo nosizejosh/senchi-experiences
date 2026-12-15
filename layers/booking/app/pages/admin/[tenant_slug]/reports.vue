@@ -29,7 +29,7 @@ const COLS: Array<{ key: keyof Row, label: string, money: boolean }> = [
   { key: 'takingsPesewas', label: 'Takings', money: true },
   { key: 'refundsPesewas', label: 'Refunds', money: true },
   { key: 'feesPesewas', label: 'Paystack fees (est.)', money: true },
-  { key: 'partnersOwedPesewas', label: 'Partners owed', money: true },
+  { key: 'partnersOwedPesewas', label: 'Partners owed (on payouts)', money: true },
   { key: 'keptPesewas', label: 'Kept', money: true },
   { key: 'partnersPaidPesewas', label: 'Partners paid', money: true }
 ]
@@ -95,7 +95,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
         </table>
       </div>
       <p class="mt-3 text-xs text-muted">
-        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops whose trip day fell that month. Kept: takings less refunds, the fee estimate and partners owed. Partners paid: payouts paid that month.
+        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Kept: takings less refunds, the fee estimate and partners owed. Partners paid: payouts paid that month.
       </p>
     </template>
   </UDashboardPanel>

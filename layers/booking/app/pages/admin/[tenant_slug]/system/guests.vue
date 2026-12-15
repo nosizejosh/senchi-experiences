@@ -8,7 +8,7 @@
  */
 interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
 interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, source: string | null, createdAt: string }
-interface Found { bookings: GuestBooking[], signups: Signup[], fields: string[] }
+interface Found { bookings: GuestBooking[], signups: Signup[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
 const q = ref('')
@@ -21,7 +21,8 @@ const problem = (e: unknown) => {
   return `${err?.data?.statusMessage ?? err?.statusMessage ?? err?.message ?? 'Something went wrong'}${live?.length ? ` (${live.join(', ')})` : ''}`
 }
 
-async function search() {
+async function search(also?: string) {
+  if (also) q.value = also
   busy.value = 'find'
   found.value = null
   try {
@@ -59,12 +60,15 @@ async function exportCopy() {
 }
 
 const confirming = ref(false)
+// Other numbers and emails on the bookings and sign-ups just forgotten: search them too
+const leftover = ref<string[]>([])
 const typed = ref('')
 async function forget() {
   busy.value = 'forget'
   try {
-    const r = await $fetch<{ bookings: string[], signups: number }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length } } })
-    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings and ${r.signups} sign-ups no longer carry their details.` })
+    const r = await $fetch<{ bookings: string[], signups: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length } } })
+    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings and ${r.signups} sign-ups no longer carry this.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
+    leftover.value = r.alsoUsed
     confirming.value = false
     found.value = null
     q.value = ''
@@ -86,16 +90,23 @@ async function forget() {
         Guests and data
       </h1>
       <p class="max-w-3xl text-sm text-muted">
-        When a guest asks what we hold about them, or asks to be forgotten. Search by the phone number or email they booked or signed up with. Forgetting clears their name, phone and email everywhere and keeps the bookings, payments and partner records without them.
+        When a guest asks what we hold about them, or asks to be forgotten. Search each phone number and email they booked or signed up with. Forgetting clears their name, phone and email from what that search finds, and keeps the bookings, payments and partner records without them.
       </p>
     </div>
 
-    <form class="flex flex-wrap items-end gap-2" @submit.prevent="search">
+    <form class="flex flex-wrap items-end gap-2" @submit.prevent="search()">
       <UFormField label="Phone number or email" name="guest">
         <UInput v-model="q" autocomplete="off" class="w-72" placeholder="024 123 4567 or name@example.com" />
       </UFormField>
       <UButton type="submit" label="Find" icon="i-lucide-search" :loading="busy === 'find'" :disabled="q.trim().length < 5" />
     </form>
+
+    <p v-if="leftover.length" class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+      They also used
+      <template v-for="(x, i) in leftover" :key="x">
+        <button type="button" class="font-medium underline" @click="search(x); leftover = leftover.filter(y => y !== x)">{{ x }}</button>{{ i < leftover.length - 1 ? ', ' : '' }}
+      </template>: search each and forget it too.
+    </p>
 
     <p v-if="nothing" class="rounded-lg border border-default p-4 text-sm text-muted">
       Nothing matches that phone number or email.
@@ -110,7 +121,7 @@ async function forget() {
           <li v-for="b in found.bookings" :key="b.code" class="flex flex-wrap justify-between gap-2 p-3">
             <span class="min-w-0">
               <span class="font-medium text-highlighted">{{ b.code }}</span> · {{ b.host }} · {{ b.theme }} · {{ b.date }} · {{ b.status }}<span v-if="b.live" class="font-medium text-warning"> · still to come</span>
-              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''}` : 'As a payer on someone else\'s booking' }} · terms {{ b.termsAcceptedAt ? b.termsAcceptedAt.slice(0, 10) : 'not agreed' }}</span>
+              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? b.termsAcceptedAt.slice(0, 10) : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
             </span>
           </li>
         </ul>
@@ -125,17 +136,20 @@ async function forget() {
           </li>
         </ul>
       </section>
+      <p v-if="found.alsoUsed.length" class="text-sm text-muted">
+        Their bookings and sign-ups also carry {{ found.alsoUsed.join(', ') }}. Forgetting clears those on what this search found; search each too, for bookings or sign-ups that carry only that.
+      </p>
       <div class="flex flex-wrap gap-2">
         <UButton label="Download their copy" icon="i-lucide-download" color="neutral" variant="outline" :loading="busy === 'export'" @click="exportCopy" />
         <UButton label="Forget this guest" icon="i-lucide-eraser" color="error" variant="soft" :disabled="live.length > 0" @click="typed = ''; confirming = true" />
-        <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled.</span>
+        <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come or has a refund on its way ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled and refunded.</span>
       </div>
     </template>
 
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>
         <p class="mb-2 text-sm">
-          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
+          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
         </p>
         <UFormField label="Type FORGET to go ahead" name="typed">
           <UInput v-model="typed" autocomplete="off" class="w-40" />
