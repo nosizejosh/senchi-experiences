@@ -24,8 +24,13 @@
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+
+// The wording versions the server stores (#439, D133), read from their one home
+const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/booking/shared/utils/wording.ts', import.meta.url), 'utf8')
+  .matchAll(/export const (BOOKING_TERMS_VERSION|PRIVACY_VERSION|OFFERS_CONSENT) = '([^']+)'/g)].map(m => [m[1], m[2]]))
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -153,6 +158,18 @@ try {
   check(friendRow.contactName === null && friendRow.contactPhone === null && friendRow.termsAcceptedAt === null && !JSON.stringify(byPhone).includes('Their Friend') && !JSON.stringify(byPhone).includes('240000012'), 'the friend\'s booking shows none of the friend\'s details')
   check(JSON.stringify(byPhone.alsoUsed) === JSON.stringify([EMAIL]), `the email on their own booking is offered to search too (${JSON.stringify(byPhone.alsoUsed)})`)
   check(byPhone.signups.length === 1 && byPhone.signups[0].consentOffers === true && byPhone.signups[0].consentAt, `the sign-up with its consent (${JSON.stringify(byPhone.signups[0])?.slice(0, 80)})`)
+  // #439, D133: the words agreed and their version
+  const su0 = byPhone.signups[0]
+  check(WORDING.BOOKING_TERMS_VERSION && WORDING.PRIVACY_VERSION && WORDING.OFFERS_CONSENT, `the versions read from wording.ts (${JSON.stringify(WORDING)})`)
+  check(byPhone.bookings.find(b => b.code === b1.code)?.termsVersion === WORDING.BOOKING_TERMS_VERSION, `their booking keeps the version of the terms they agreed (${byPhone.bookings.find(b => b.code === b1.code)?.termsVersion})`)
+  check(friendRow.termsVersion === null, 'the friend\'s booking shows no terms of theirs, version included')
+  const [said, offers] = String(su0.consentWording ?? '').split('\n')
+  check(said?.length > 20 && offers === WORDING.OFFERS_CONSENT && su0.consentVersion === WORDING.PRIVACY_VERSION && !su0.consentWording.includes('240000011'), `the sign-up keeps the sentence ticked, the offers sentence and the privacy version (${JSON.stringify([su0.consentWording, su0.consentVersion])})`)
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: 'Words this page never showed.' })
+  check(r.status === 409 && /changed/.test(r.text), `a sign-up sent with other words than the page's: refused, reload (${r.status})`)
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: said })
+  const su19 = (await db.query(`SELECT consent_wording, consent_version FROM interest_signup WHERE phone = '+233240000019'`)).rows[0]
+  check(r.status === 200 && su19?.consent_wording === said && su19?.consent_version === WORDING.PRIVACY_VERSION, `the page's own words: stored as sent, no offers line (${r.status}, ${JSON.stringify(su19)})`)
   r = await admin('POST', '/api/admin/guests/find', { q: EMAIL.toUpperCase() })
   check(r.status === 200 && r.json.bookings.map(b => b.code).sort().join() === [b1.code, b2.code].sort().join(), `by email, whatever its case: both their bookings (${r.json?.bookings?.map(b => b.code)})`)
   check((await admin('POST', '/api/admin/guests/find', { q: 'not a phone' })).status === 400, 'neither a phone nor an email: 400')
@@ -236,7 +253,7 @@ finally {
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
-  if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone = '+233240000011' OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
+  if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone IN ('+233240000011', '+233240000019') OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
   for (const id of userIds) {
