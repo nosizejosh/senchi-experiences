@@ -6,8 +6,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { handleMcpMessage, headerValue, LEGACY_VERSIONS, type McpServer, RPC, SUPPORTED_VERSIONS } from '../../../layers/booking/server/mcp/protocol'
-import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences, v1InputSchema } from '../../../layers/booking/server/mcp/tools'
+import { handleMcpMessage, headerValue, LEGACY_VERSIONS, mcpErrorLine, MODERN_VERSIONS, type McpServer, RPC, SUPPORTED_VERSIONS } from '../../../layers/booking/server/mcp/protocol'
+import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
 
 type Ctx = { calls: string[] }
 const tools = mcpTools()
@@ -93,6 +93,20 @@ describe('modern clients (2026-07-28: _meta and headers on every request)', () =
     expect(r.status).toBe(400)
     expect(body(r).error).toEqual({ code: -32022, message: 'Unsupported protocol version', data: { supported: SUPPORTED_VERSIONS, requested: '2099-01-01' } })
   })
+  it('ping went in 2026-07-28: 404 for modern clients, answered for legacy ones', async () => {
+    const r = await handleMcpMessage(server(), rpc('ping', { _meta: modernMeta }), modernHeaders('ping'), ctx())
+    expect([r.status, body(r).error!.code]).toEqual([404, RPC.methodNotFound])
+    expect(body(await handleMcpMessage(server(), rpc('ping'), {}, ctx())).result).toEqual({})
+  })
+  it('a 2026-07-28 header without _meta is a header mismatch', async () => {
+    const r = await handleMcpMessage(server(), rpc('tools/list'), modernHeaders('tools/list'), ctx())
+    expect([r.status, body(r).error!.code]).toEqual([400, RPC.headerMismatch])
+  })
+  it('an older version in _meta is told only the modern ones go there', async () => {
+    const meta = { ...modernMeta, 'io.modelcontextprotocol/protocolVersion': '2025-11-25' }
+    const r = await handleMcpMessage(server(), rpc('tools/list', { _meta: meta }), { 'mcp-protocol-version': '2025-11-25', 'mcp-method': 'tools/list' }, ctx())
+    expect([r.status, body(r).error!.data]).toEqual([400, { supported: MODERN_VERSIONS, requested: '2025-11-25' }])
+  })
   it('an unknown method is 404 with Method not found', async () => {
     const r = await handleMcpMessage(server(), rpc('resources/list', { _meta: modernMeta }), modernHeaders('resources/list'), ctx())
     expect([r.status, body(r).error!.code]).toEqual([404, RPC.methodNotFound])
@@ -100,10 +114,19 @@ describe('modern clients (2026-07-28: _meta and headers on every request)', () =
 })
 
 describe('messages and tool errors', () => {
-  it('not JSON, a batch, or not JSON-RPC 2.0 is 400', async () => {
+  it('not JSON, a batch from a client after 2025-03-26, or not JSON-RPC 2.0 is 400', async () => {
     expect(body(await handleMcpMessage(server(), undefined, {}, ctx())).error!.code).toBe(RPC.parse)
-    expect(body(await handleMcpMessage(server(), [rpc('tools/list')], {}, ctx())).error!.code).toBe(RPC.invalidRequest)
+    expect(body(await handleMcpMessage(server(), [rpc('tools/list')], { 'mcp-protocol-version': '2025-06-18' }, ctx())).error!.code).toBe(RPC.invalidRequest)
+    expect(body(await handleMcpMessage(server(), [], {}, ctx())).error!.code).toBe(RPC.invalidRequest)
     expect((await handleMcpMessage(server(), { id: 1, method: 'tools/list' }, {}, ctx())).status).toBe(400)
+  })
+  it('a 2025-03-26 client (no version header) may batch: one answer per request, none for notices', async () => {
+    const c = ctx()
+    const r = await handleMcpMessage(server(), [rpc('tools/list', undefined, 1), { jsonrpc: '2.0', method: 'notifications/initialized' }, rpc('tools/call', { name: 'get_occasion', arguments: { slug: 'x' } }, 2)], {}, c)
+    expect(r.status).toBe(200)
+    expect((r.body as Array<{ id: number }>).map(a => a.id)).toEqual([1, 2])
+    expect(c.calls).toEqual(['get_occasion'])
+    expect(await handleMcpMessage(server(), [{ jsonrpc: '2.0', method: 'notifications/initialized' }], {}, ctx())).toEqual({ status: 202 })
   })
   it('an unknown tool is invalid params, and isn\'t counted', async () => {
     const c = ctx()
@@ -117,6 +140,11 @@ describe('messages and tool errors', () => {
     expect(r.status).toBe(200)
     expect(body(r).result).toEqual({ content: [{ type: 'text', text: 'That day is full. (409)' }], structuredContent: { error: { statusCode: 409, message: 'That day is full.', data: { full: ['boat'] } } }, isError: true })
   })
+  it('a limit reached says when to try again', async () => {
+    const limited = server(async () => { throw Object.assign(new Error('x'), { statusCode: 429, statusMessage: 'Too many quotes from this address. Wait a minute and try again.' }) })
+    const r = await handleMcpMessage(limited, rpc('tools/call', { name: 'build_quote', arguments: {} }), {}, ctx())
+    expect(body(r).result!.structuredContent).toEqual({ error: { statusCode: 429, message: 'Too many quotes from this address. Wait a minute and try again.', retryAfterSeconds: 60 } })
+  })
   it('anything else is an apology that names nothing, and is reported once', async () => {
     const seen: string[] = []
     const broken = { ...server(async () => { throw new Error('connect ECONNREFUSED 10.0.0.1:5432') }), onError: (n: string) => seen.push(n) }
@@ -124,6 +152,10 @@ describe('messages and tool errors', () => {
     expect(body(r).result!.isError).toBe(true)
     expect(JSON.stringify(body(r))).not.toContain('ECONNREFUSED')
     expect(seen).toEqual(['list_occasions'])
+  })
+  it('the log line for a broken tool keeps only the error\'s first line, never what follows', () => {
+    const e = new Error('insert into booking failed\nDETAIL: Key (phone)=(+233240000007) already exists')
+    expect(mcpErrorLine('hold_and_get_payment_link', e)).toBe('[mcp] hold_and_get_payment_link failed: insert into booking failed')
   })
   it('the Base64 sentinel decodes, and plain values stay as sent', () => {
     expect(headerValue('=?base64?SGVsbG8sIOS4lueVjA==?=')).toBe('Hello, 世界')
@@ -144,7 +176,9 @@ describe('the tools', () => {
     }
   })
   it('build_quote takes v1\'s QuoteRequest, and the hold its BookingRequest plus the key', () => {
-    expect(tools.find(t => t.name === 'build_quote')!.inputSchema).toEqual(v1InputSchema('QuoteRequest'))
+    const quote = tools.find(t => t.name === 'build_quote')!.inputSchema as { properties: Record<string, { type?: unknown }>, required: string[], additionalProperties: boolean }
+    expect(Object.keys(quote.properties)).toEqual(['theme', 'date', 'guests', 'nights', 'stops'])
+    expect([quote.required, quote.properties.guests!.type, quote.additionalProperties]).toEqual([['theme', 'date', 'guests'], 'integer', false])
     const hold = tools.find(t => t.name === 'hold_and_get_payment_link')!.inputSchema as { properties: Record<string, unknown>, required: string[] }
     expect(Object.keys(hold.properties)).toEqual(['theme', 'date', 'guests', 'nights', 'stops', 'contact', 'agent', 'times', 'expectedTotalPesewas', 'idempotencyKey'])
     expect(hold.required).toEqual(['theme', 'date', 'guests', 'contact', 'agent', 'idempotencyKey'])

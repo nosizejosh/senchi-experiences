@@ -35,11 +35,14 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 429)
     return { jsonrpc: '2.0', id: null, error: { code: RPC.tooMany, message: 'More than 120 requests a minute from this address. Wait a minute and try again.' } }
   }
-  const raw = await readRawBody(event, 'utf8').catch(() => undefined)
-  if (raw && raw.length > MAX_BODY) {
+  const tooLarge = () => {
     setResponseStatus(event, 413)
     return { jsonrpc: '2.0', id: null, error: { code: RPC.invalidRequest, message: 'The message is too large: keep it under 64 KB.' } }
   }
+  // Refused before reading when the length says so; counted in bytes after
+  if (Number(getRequestHeader(event, 'content-length') ?? 0) > MAX_BODY) return tooLarge()
+  const raw = await readRawBody(event, 'utf8').catch(() => undefined)
+  if (raw && Buffer.byteLength(raw) > MAX_BODY) return tooLarge()
   let body: unknown
   try {
     body = raw ? JSON.parse(raw) : undefined
@@ -47,11 +50,15 @@ export default defineEventHandler(async (event) => {
   catch {
     body = undefined
   }
+  const site = geoSite(event).origin
+  // Any site may call, with no credentials. A browser request from another site never counts as a signed-in sys-admin
+  const fromElsewhere = !!getRequestHeader(event, 'origin') && getRequestHeader(event, 'origin') !== site
   const ctx: McpContext = {
     ip,
-    origin: geoSite(event).origin,
+    origin: site,
     userAgent: getRequestHeader(event, 'user-agent'),
     isAdmin: async () => {
+      if (fromElsewhere) return false
       const session = await getAuthSession(event).catch(() => null)
       return !!session?.user && isSystemAdmin((session.user as { role?: string }).role)
     }

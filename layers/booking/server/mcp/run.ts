@@ -2,7 +2,7 @@ import { createError } from 'h3'
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
 import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from './tools'
-import type { McpServer } from './protocol'
+import { mcpErrorLine, type McpServer } from './protocol'
 
 /** Who is calling, as the route knows it: never stored */
 export interface McpContext {
@@ -39,8 +39,9 @@ async function call(name: string, args: Record<string, unknown>, ctx: McpContext
       return agentQuote(args, ctx.ip, ctx.origin)
     case 'hold_and_get_payment_link': {
       const { idempotencyKey, ...raw } = args
-      const r = await agentBook({ raw, key: typeof idempotencyKey === 'string' ? idempotencyKey : '', ip: ctx.ip, admin: await ctx.isAdmin() }, ctx.origin)
-      return { ...r.booking, retried: !r.created }
+      const r = await agentBook({ raw, key: typeof idempotencyKey === 'string' ? idempotencyKey : '', ip: ctx.ip, admin: await ctx.isAdmin(), keyName: 'idempotencyKey (8 to 100 characters)' }, ctx.origin)
+      // A tool has no 200 or 201, and a day the host prices holds nothing: say both plainly
+      return { ...r.booking, held: r.booking.status === 'awaiting_payment', retried: !r.created }
     }
     case 'get_booking_status':
       return agentBookingStatus(args.code, args.token, ctx.origin)
@@ -60,6 +61,6 @@ export function senchiMcp(): McpServer<McpContext> {
     tools,
     call,
     // The tool's name and the error's first line only: never arguments, which can carry a person's contact
-    onError: (name, e) => console.error(`[mcp] ${name} failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
+    onError: (name, e) => console.error(mcpErrorLine(name, e))
   }
 }

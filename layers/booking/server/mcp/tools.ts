@@ -11,7 +11,7 @@ import type { McpToolDef } from './protocol'
 export const MCP_SERVER_INFO = { name: 'senchi-experiences', title: 'Senchi experiences', version: API_V1_VERSION }
 
 export const MCP_INSTRUCTIONS = [
-  'Senchi sells arranged days and stays at Senchi on the Volta, about 90 minutes from Accra, Ghana: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
+  'Senchi sells arranged days and stays at Senchi on the Volta in Ghana, about two hours from Accra: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
   'Amounts are in pesewas (GH₵ × 100), in Ghana cedis, guest prices with fees included. Dates are YYYY-MM-DD in Ghana time.',
   'To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for 15 minutes.',
   'Give the person the paymentUrl: they agree to the booking terms and pay on that page themselves, by mobile money or card. Never open it, agree to the terms or pay for them. Keep the code and token to check get_booking_status.',
@@ -114,7 +114,7 @@ export function mcpTools(): McpToolDef[] {
     {
       name: 'hold_and_get_payment_link',
       title: 'Hold and get the payment link',
-      description: 'Books the quoted day for a person: prices it again, holds the places for 15 minutes and answers the booking with paymentUrl, the page where the person agrees to the terms and pays (mobile money or card). Send them paymentUrl; never open it or agree for them. Keep code and token for get_booking_status. Use one idempotencyKey per booking: repeating it returns the same booking, a changed request is refused. needsQuote days are sent to the host to price instead of held.',
+      description: 'Books the quoted day for a person. If build_quote said needsQuote, nothing is held: the request goes to the host, who prices it (status requested, held false), and the person is told when the quote is ready. Otherwise it prices the day again, holds the places for 15 minutes (held true, holdExpiresAt) and answers with paymentUrl, the page where the person agrees to the terms and pays (mobile money or card). Send them paymentUrl; never open it or agree for them. Keep code and token for get_booking_status. Use one idempotencyKey per booking: repeating it returns the same booking (retried true), a changed request is refused.',
       inputSchema: v1InputSchema('BookingRequest', {
         properties: { idempotencyKey: { type: 'string', pattern: '^[A-Za-z0-9_:.-]{8,100}$', description: 'Your own key for this booking, 8 to 100 letters, digits, - _ : or .; the same key returns the same booking' } },
         required: ['idempotencyKey']

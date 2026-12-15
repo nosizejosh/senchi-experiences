@@ -64,15 +64,18 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
  * server, places held for 15 minutes, the terms left for the person to agree
  * on the page in `paymentUrl`. Booking open (or `admin`, a signed-in
  * sys-admin) first, then 10 a minute per address. `created` is false for a
- * retry with the same key from the same agent. Never the contact back.
+ * retry with the same key from the same agent. `keyName` names the key in
+ * the refusal (the MCP tool's argument; v1's header by default). Never the
+ * contact back.
  */
-export async function agentBook(input: { raw: unknown, key: string, ip: string, admin: boolean }, origin: string) {
+export async function agentBook(input: { raw: unknown, key: string, ip: string, admin: boolean, keyName?: string }, origin: string) {
   const config = useRuntimeConfig()
   if (!config.public.bookingOpen && !input.admin) {
     throw createError({ statusCode: 403, statusMessage: `Booking opens in ${config.public.bookingOpensText}.` })
   }
   if (!allowRequest(`agent-booking:${input.ip}`, 10, 60_000)) throw tooMany('More than 10 bookings a minute from this address. Wait a minute and try again.')
-  if (!AGENT_KEY.test(input.key)) throw createError({ statusCode: 400, statusMessage: 'Send an Idempotency-Key header: 8 to 100 letters, digits, - _ : or ., one per booking.' })
+  // The key is a header on /api/v1 and an argument over MCP: the sentence names the one the caller can send
+  if (!AGENT_KEY.test(input.key)) throw createError({ statusCode: 400, statusMessage: `Send ${input.keyName ?? 'an Idempotency-Key header'}: 8 to 100 letters, digits, - _ : or ., one per booking.` })
   const parsed = bookBody.safeParse(input.raw)
   if (!parsed.success) {
     const path = parsed.error.issues[0]?.path[0]

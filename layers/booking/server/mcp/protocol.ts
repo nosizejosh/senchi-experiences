@@ -85,7 +85,17 @@ export function headerValue(raw: string | undefined): string | undefined {
 /** One message, as the route hands it over: the parsed body (or `undefined` when it wasn't JSON) and the request's headers, lower-cased */
 export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, body: unknown, headers: Record<string, string | undefined>, ctx: Ctx): Promise<McpHttpResponse> {
   if (body === undefined) return { status: 400, body: fail(null, RPC.parse, 'The body is not JSON. Send one JSON-RPC 2.0 message.') }
-  if (Array.isArray(body)) return { status: 400, body: fail(null, RPC.invalidRequest, 'Send one JSON-RPC message per request; batches are not supported.') }
+  if (Array.isArray(body)) {
+    // 2025-03-26 allowed batches and its clients send no version header; later revisions dropped them
+    if (headers['mcp-protocol-version'] || !body.length || body.length > 20) return { status: 400, body: fail(null, RPC.invalidRequest, 'Send one JSON-RPC message per request; batches are only for 2025-03-26 clients, at most 20 messages.') }
+    const answers: unknown[] = []
+    for (const m of body) {
+      if (Array.isArray(m)) { answers.push(fail(null, RPC.invalidRequest, 'A batch can\'t hold a batch.')); continue }
+      const r = await handleMcpMessage(server, m, headers, ctx)
+      if (r.body !== undefined) answers.push(r.body)
+    }
+    return answers.length ? { status: 200, body: answers } : { status: 202 }
+  }
   if (!isObject(body) || body.jsonrpc !== '2.0') return { status: 400, body: fail(null, RPC.invalidRequest, 'Send a JSON-RPC 2.0 message: {"jsonrpc":"2.0","id":1,"method":"tools/list"}.') }
 
   // A notification (no id), or a response to us (we never ask): accepted, nothing to say
@@ -108,7 +118,9 @@ export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, body: unknow
       return { status: 400, body: fail(id, RPC.headerMismatch, `Header mismatch: MCP-Protocol-Version ${headerVersion ? `'${headerVersion}'` : 'is missing; it'} must match _meta's '${modernVersion}'.`) }
     }
     if (!(MODERN_VERSIONS as readonly string[]).includes(modernVersion)) {
-      return { status: 400, body: fail(id, RPC.unsupportedVersion, 'Unsupported protocol version', { supported: SUPPORTED_VERSIONS, requested: modernVersion }) }
+      // Versions before 2026-07-28 aren't sent in _meta (they start with initialize), so naming one there gets the modern list
+      const supported = (LEGACY_VERSIONS as readonly string[]).includes(modernVersion) ? MODERN_VERSIONS : SUPPORTED_VERSIONS
+      return { status: 400, body: fail(id, RPC.unsupportedVersion, 'Unsupported protocol version', { supported, requested: modernVersion }) }
     }
     if (headers['mcp-method'] !== method) {
       return { status: 400, body: fail(id, RPC.headerMismatch, `Header mismatch: Mcp-Method ${headers['mcp-method'] ? `'${headers['mcp-method']}'` : 'is missing; it'} must match the method '${method}'.`) }
@@ -117,6 +129,10 @@ export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, body: unknow
       const name = headerValue(headers['mcp-name'])
       if (name !== params.name) return { status: 400, body: fail(id, RPC.headerMismatch, `Header mismatch: Mcp-Name ${name ? `'${name}'` : 'is missing; it'} must match the tool's name.`) }
     }
+  }
+  else if (headerVersion && (MODERN_VERSIONS as readonly string[]).includes(headerVersion)) {
+    // A 2026-07-28 header must match _meta, and this request has none
+    return { status: 400, body: fail(id, RPC.headerMismatch, `Header mismatch: MCP-Protocol-Version '${headerVersion}' needs io.modelcontextprotocol/protocolVersion in params._meta.`) }
   }
   else if (headerVersion && method !== 'initialize' && !SUPPORTED_VERSIONS.includes(headerVersion)) {
     // A legacy client names its negotiated version in the header (2025-06-18 on); one we don't speak is 400
@@ -136,6 +152,8 @@ export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, body: unknow
     case 'server/discover':
       return done({ supportedVersions: SUPPORTED_VERSIONS, capabilities, instructions: server.instructions, ttlMs: 3_600_000, cacheScope: 'public' })
     case 'ping':
+      // 2026-07-28 removed ping
+      if (modern) break
       return done({})
     case 'tools/list':
       return done(modern ? { tools: server.tools, ttlMs: 3_600_000, cacheScope: 'public' } : { tools: server.tools })
@@ -147,10 +165,15 @@ export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, body: unknow
       server.onToolCall?.(tool.name, ctx)
       return done(await runTool(server, tool.name, (params.arguments ?? {}) as Record<string, unknown>, ctx))
     }
-    default:
-      // Modern servers answer an unknown method with 404 so clients can tell it from a missing endpoint
-      return { status: modern ? 404 : 200, body: fail(id, RPC.methodNotFound, `Method not found: ${method.slice(0, 60)}`) }
   }
+  // Modern servers answer an unknown method with 404 so clients can tell it from a missing endpoint
+  return { status: modern ? 404 : 200, body: fail(id, RPC.methodNotFound, `Method not found: ${method.slice(0, 60)}`) }
+}
+
+/** The log line for a tool that broke: its name and the error's first line, never the arguments or what follows (a stack, a query's values) */
+export function mcpErrorLine(name: string, e: unknown): string {
+  const first = String((e as Error)?.message ?? e).split('\n')[0] ?? ''
+  return `[mcp] ${name.slice(0, 60)} failed: ${first.slice(0, 160)}`
 }
 
 /**
@@ -169,7 +192,7 @@ async function runTool<Ctx>(server: McpServer<Ctx>, name: string, args: Record<s
     const status = typeof f.statusCode === 'number' ? f.statusCode : 500
     const known = status >= 400 && status < 500
     const message = known ? String(f.statusMessage || f.message || 'Refused') : 'Something went wrong on our side. Try again in a minute.'
-    const error = { statusCode: status, message, ...(known && isObject(f.data) ? { data: f.data } : {}) }
+    const error = { statusCode: status, message, ...(status === 429 ? { retryAfterSeconds: 60 } : {}), ...(known && isObject(f.data) ? { data: f.data } : {}) }
     if (!known) server.onError?.(name, e)
     return { content: [{ type: 'text', text: `${message} (${status})` }], structuredContent: { error }, isError: true }
   }

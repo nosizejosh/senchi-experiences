@@ -54,7 +54,8 @@ async function mcp(method, params, { modern = false, ip = '10.90.0.1', headers =
     p = { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': MODERN, 'io.modelcontextprotocol/clientInfo': { name: 'mcp-check', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {} } }
     Object.assign(h, { 'mcp-protocol-version': MODERN, 'mcp-method': method, ...(method === 'tools/call' ? { 'mcp-name': params.name } : {}) }, headers)
   }
-  if (signedIn && cookie) h.cookie = cookie
+  // A signed-in sys-admin's client is not a browser on another site: no Origin (one from another site drops the session)
+  if (signedIn && cookie) { h.cookie = cookie; delete h.origin; Object.assign(h, headers) }
   const body = id === null ? { jsonrpc: '2.0', method, ...(p ? { params: p } : {}) } : { jsonrpc: '2.0', id, method, ...(p ? { params: p } : {}) }
   const res = await fetch(`${H}/mcp`, { method: 'POST', headers: h, body: JSON.stringify(body) })
   const text = await res.text()
@@ -118,6 +119,11 @@ try {
   check(!/netRate|markup|organizationId|"id"/.test(JSON.stringify(t.out)), 'no private fields')
   t = await tool('check_availability', { product: STOP, date: inDays(33), days: 2, guests: 3 })
   check(t.out?.days?.length === 2 && t.out.days[0].availability === 'open' && t.out.days[0].amountPesewas === 75000, `availability: open, 3 × 250.00 (got ${t.out?.days?.[0]?.availability} ${t.out?.days?.[0]?.amountPesewas})`)
+  const v1a = await (await fetch(`${H}/api/v1/availability?product=${STOP}&date=${inDays(33)}&days=2&guests=3`, { headers: { 'x-forwarded-for': '10.90.1.2' } })).json()
+  check(JSON.stringify(t.out) === JSON.stringify(v1a), 'check_availability answers exactly what GET /api/v1/availability does')
+  t = await tool('list_occasions', {})
+  const v1t = await (await fetch(`${H}/api/v1/themes`, { headers: { 'x-forwarded-for': '10.90.1.3' } })).json()
+  check(JSON.stringify(t.out?.occasions) === JSON.stringify(v1t.themes), 'list_occasions answers what GET /api/v1/themes does')
   t = await tool('check_availability', { product: STOP })
   check(t.isError === true && /Give product/.test(t.text), 'availability without a date → the API\'s sentence')
 
@@ -132,12 +138,14 @@ try {
     const res = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
     if (res.status !== 200) throw new Error(`admin sign-in returned ${res.status}`)
     cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
+    t = await tool('hold_and_get_payment_link', { ...trip(), idempotencyKey: randomUUID() }, { ip: '10.90.2.9', signedIn: true, headers: { origin: 'https://agent.example' } })
+    check(t.isError === true && t.out?.error?.statusCode === 403, 'the sys-admin\'s session from another site\'s page doesn\'t count: still 403')
     t = await tool('hold_and_get_payment_link', { ...trip(), idempotencyKey: key }, { ip: '10.90.2.1', signedIn: true })
   }
   const b = t.out
   if (b?.code) codes.add(b.code)
   const hold = Date.parse(b?.holdExpiresAt)
-  check(t.isError === false && b?.status === 'awaiting_payment' && b.totalPesewas === 50000 && hold > Date.now() + 14 * 60_000 && hold < Date.now() + 16 * 60_000 && b.retried === false, `held until ${b?.holdExpiresAt}, 500.00, awaiting payment`)
+  check(t.isError === false && b?.status === 'awaiting_payment' && b.totalPesewas === 50000 && hold > Date.now() + 14 * 60_000 && hold < Date.now() + 16 * 60_000 && b.held === true && b.retried === false, `held until ${b?.holdExpiresAt}, 500.00, awaiting payment`)
   check(/\/booking\/SNCH-[A-Z0-9]{6}\?token=/.test(b?.paymentUrl) && b?.token && new URL(b.paymentUrl).searchParams.get('token') !== b.token, 'the person\'s page link, and a separate status token for the agent')
   check(!/MCP check guest|mcp-check@|0240000007|\+233240000007|"contact"/.test(t.text), 'no contact details back')
   const row = (await db.query(`SELECT created_via, agent_name, terms_accepted_at FROM booking WHERE code = $1`, [b?.code])).rows[0]
@@ -147,9 +155,13 @@ try {
   t = await tool('hold_and_get_payment_link', { ...trip({ guests: 3 }), idempotencyKey: key }, { ip: '10.90.2.3', signedIn: true })
   check(t.isError === true && t.out?.error?.statusCode === 409, `the key with a changed request is refused, 409 (got ${t.out?.error?.statusCode})`)
   t = await tool('hold_and_get_payment_link', { ...trip(), idempotencyKey: 'short' }, { ip: '10.90.2.4', signedIn: true })
-  check(t.isError === true && /Idempotency-Key/.test(t.text), 'a key that is too short → the API\'s sentence')
+  check(t.isError === true && /Send idempotencyKey/.test(t.text) && !/header/.test(t.text), 'a key that is too short → the sentence names the argument, not a header')
   t = await tool('hold_and_get_payment_link', { ...trip({ contact: { name: 'No way to reach' } }), idempotencyKey: randomUUID() }, { ip: '10.90.2.5', signedIn: true })
   check(t.isError === true && /phone number or email/.test(t.text), 'no phone or email → the API\'s sentence')
+
+  t = await tool('hold_and_get_payment_link', { ...trip({ theme: 'team-day-out', guests: 25, stops: undefined }), idempotencyKey: randomUUID() }, { ip: '10.90.2.6', signedIn: true })
+  if (t.out?.code) codes.add(t.out.code)
+  check(t.isError === false && t.out?.status === 'requested' && t.out?.held === false && t.out?.holdExpiresAt === null, `a day the host prices: requested, held false (got ${t.out?.status}, held ${t.out?.held})`)
 
   console.log('== status by code and token')
   t = await tool('get_booking_status', { code: b.code, token: b.token })
@@ -164,6 +176,8 @@ try {
   check(r.json?.error?.code === -32602, `an unknown tool → invalid params (got ${r.json?.error?.code})`)
   let res = await fetch(`${H}/mcp`)
   check(res.status === 405 && res.headers.get('allow') === 'POST, OPTIONS', `GET /mcp → 405, Allow POST (got ${res.status})`)
+  res = await fetch(`${H}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.90.3.2' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { pad: 'x'.repeat(70_000) } }) })
+  check(res.status === 413, `a message over 64 KB → 413 (got ${res.status})`)
   res = await fetch(`${H}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.90.3.1' }, body: '{not json' })
   check(res.status === 400 && (await res.json())?.error?.code === -32700, `a body that isn't JSON → 400 parse error (got ${res.status})`)
   res = await fetch(`${H}/mcp`, { method: 'OPTIONS', headers: { 'origin': 'https://agent.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type, mcp-protocol-version, mcp-method, mcp-name' } })
