@@ -101,7 +101,7 @@ async function save() {
             <li v-for="s in preview.stops" :key="s.label">{{ s.label }}: {{ s.from }} → {{ s.to }}</li>
           </ul>
         </div>
-        <UFormField v-if="preview" label="Why the day changes" help="Kept in the booking's history" required>
+        <UFormField v-if="preview" label="Why the day changes" help="Kept in the booking's history: no phone numbers or card details" required>
           <UInput v-model="reason" :maxlength="200" placeholder="For example: the guest's flight moved" class="w-full" />
         </UFormField>
         <UCheckbox v-if="preview?.needsPartners" v-model="partnersAgreed" label="I've agreed the new day with every partner on this booking" />

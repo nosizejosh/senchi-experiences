@@ -119,13 +119,20 @@ export async function moveBooking(organizationId: string, code: string, input: M
     const [b] = await tx.select().from(booking).where(eq(booking.id, b0.id)).limit(1)
     // Anything that changed since the plan (a payment, a partner, another move) means planning again
     if (b!.status !== b0.status || b!.onDate !== b0.onDate || b!.totalPesewas !== b0.totalPesewas) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
+    // A payment or refund that landed since the preview changes what's paid: plan again rather than save stale money
+    const [pays, refs] = await Promise.all([
+      tx.select().from(payment).where(eq(payment.bookingId, b!.id)),
+      tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
+    ])
+    const m = bookingMoney(pays, refs)
+    if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
     if (plan) await movePlaces(tx, b!.id, lines, plan, delta)
     const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [l.product, l])) : null
     for (const l of lines) {
       const p = priced?.get(l.productSlug)
       await tx.update(bookingLine).set({
-        onDate: addDaysIso(l.onDate, delta),
+        onDate: addDaysIso(input.date, l.day),
         ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas } : {})
       }).where(eq(bookingLine.id, l.id))
     }
@@ -188,13 +195,17 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
   const dates = [...new Set(needs.flatMap(n => n.dates))]
   const pids = [...productIds.values()]
   const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
+  if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
   const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
   await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
   const rows = (await tx.execute(sql`
     select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
     from slot s where s.id in (${sql.join(fresh.map(s => sql`${s.id}::uuid`), sql`, `)})`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
-  const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
+  const own = new Map<string, number>()
+  for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
+  const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
   const fit = allocate(needs, productIds, locked)
   if (!fit.ok) {
     const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => l.label)
