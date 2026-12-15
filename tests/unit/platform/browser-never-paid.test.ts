@@ -11,9 +11,7 @@ import { describe, expect, it } from 'vitest'
 const root = join(__dirname, '../../..')
 
 /** Files exempt by name, each with its reason. Keep this short. */
-const EXEMPT: Record<string, string> = {
-  'layers/dashboard/app/components/home/HomeSales.vue': 'the starter\'s sample sales table: random rows drawn on the page, never sent'
-}
+const EXEMPT: Record<string, string> = {}
 
 // status: 'paid' · state = "confirmed" · paymentStatus: x ? 'paid' : … · paid: true · isPaid = true
 const WRITE = /\b(?:status|state|paymentStatus|bookingStatus)\s*(?::|=(?!=))(?:\s*[^=,;\n][^,;\n]*)?['"`](?:paid|confirmed)['"`]|\b(?:paid|isPaid|confirmed)\s*(?::|=(?!=))\s*true\b/
