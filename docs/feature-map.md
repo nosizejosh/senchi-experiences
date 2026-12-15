@@ -117,7 +117,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S10 | Run the Test Lab: testers, plans, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/plan-csv.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, D, F, H, I |
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
-| S13 | See what AI assistants bring by month: visits, API calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
+| S13 | See what AI assistants bring by month: visits, API and MCP calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
 | S14 | Find what we hold for a phone number or email, give the guest a copy, or forget them (anonymised, never deleted) | `/admin/[tenant_slug]/system/guests` | [19 Guests and data](manual/19-reports-and-guest-data.md#guests-and-data-82brands) | smoke: a guest's data and the monthly totals<br>scripts/api-cross-tenant.mjs | Reports B, C |
 
 ## Starter pages still in the app (D): sample data until real, or to remove
