@@ -36,7 +36,7 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
     <p>Your booking page opens from a private link, with no account. It shows your booking and what's paid, but never your name or contact details, and search engines don't list it. If you use <strong>Plan it with your group</strong>, the trip card you share shows the occasion, the date, the day's stops and where to meet, and no names, numbers, prices or payments.</p>
 
     <h2 class="font-heading text-xl">How long we keep it</h2>
-    <p>We keep your name, phone number and email for 24 months after your last trip or sign-up with us, then remove them at our next monthly clear-out. The bookings and payments stay without them, as the law on accounts requires. If you book or sign up again, the 24 months start again from then. You can ask us to remove them sooner (below).</p>
+    <p>We keep your name, phone number and email for 24 months after your last trip or sign-up with us, then remove them at our next monthly clear-out. The bookings and payments stay without them, as the law on accounts requires. If you book or sign up again, the 24 months start again from then, and we keep them while a trip is still to come or we still owe you a refund. You can ask us to remove them sooner (below).</p>
 
     <h2 class="font-heading text-xl">Your choices</h2>
     <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>
