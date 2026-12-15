@@ -13,6 +13,9 @@ B,B5,Their copy needs two-step sign-in,2,sysadmin
 B,B6,Download their copy,3,sysadmin
 B,B7,The export in the audit log,1,sysadmin
 B,B8,A member can't open it,1,sysadmin
+B,B9,A booking keeps its terms version,3,sysadmin
+B,B10,A sign-up keeps the sentence ticked and its version,3,sysadmin
+B,B11,Older records say not recorded,1,sysadmin
 C,C1,Not while a trip is still to come,2,sysadmin
 C,C2,Type FORGET to go ahead,2,sysadmin
 C,C3,Forget by email,1,sysadmin
