@@ -8,7 +8,8 @@
  *
  * Shared by the app and the server; tests in tests/unit/themes/theme-rules.test.ts.
  */
-import { z } from 'zod'
+// Through the shared util, which turns Zod's eval probe off for the content security policy (D109)
+import { z } from '../../../shared/app/utils/zod'
 import { cleanThemeMedia } from './themeMedia'
 import { contrastRatio, type ThemeTokens } from './themeSkin'
 
@@ -73,6 +74,58 @@ export const themeRecordSchema = z.object({
 
 export type ThemeRecord = z.infer<typeof themeRecordSchema>
 export type BundleItem = z.infer<typeof bundleItemSchema>
+
+/** The theme table's columns the editor reads and writes (server/database/schema/catalogue.ts) */
+export interface ThemeRowFields {
+  name: string
+  status: string
+  sortOrder: number
+  bookingMode: string | null
+  policyPresetSlug: string | null
+  groupSize: unknown
+  defaultBundle: unknown
+  addOns: string[] | null
+  upsell: unknown
+  tokens: unknown
+  photoSet: string | null
+  content: unknown
+}
+
+/** The editable record of a live theme row */
+export function rowToRecord(row: ThemeRowFields): ThemeRecord {
+  return {
+    name: row.name,
+    status: row.status as ThemeRecord['status'],
+    order: row.sortOrder,
+    booking: (row.bookingMode ?? null) as ThemeRecord['booking'],
+    policyPreset: row.policyPresetSlug ?? null,
+    groupSize: (row.groupSize ?? null) as ThemeRecord['groupSize'],
+    defaultBundle: (row.defaultBundle ?? []) as ThemeRecord['defaultBundle'],
+    addOns: row.addOns ?? [],
+    upsell: (row.upsell ?? null) as ThemeRecord['upsell'],
+    tokens: row.tokens as ThemeRecord['tokens'],
+    photoSet: row.photoSet ?? null,
+    content: (row.content ?? {}) as ThemeRecord['content']
+  }
+}
+
+/** The columns a published record writes onto the theme row */
+export function recordToRow(r: ThemeRecord) {
+  return {
+    name: r.name,
+    status: r.status,
+    sortOrder: r.order,
+    bookingMode: r.booking,
+    policyPresetSlug: r.policyPreset,
+    groupSize: r.groupSize,
+    defaultBundle: r.defaultBundle as unknown as Array<Record<string, string>>,
+    addOns: r.addOns,
+    upsell: r.upsell,
+    tokens: r.tokens as unknown as Record<string, string>,
+    photoSet: r.photoSet,
+    content: r.content as Record<string, unknown>
+  }
+}
 
 export interface ThemeProblem {
   /** Which editor section it belongs to */

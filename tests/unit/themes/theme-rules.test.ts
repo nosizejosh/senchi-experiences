@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import seed from '../../../seeds/themes.json'
-import { bookableBlockers, canonical, contrastPairs, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
+import { bookableBlockers, canonical, contrastPairs, rowToRecord, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
 
 /**
  * System → Themes (#124, D121): the rules a theme must pass before it is
@@ -10,11 +10,15 @@ import { bookableBlockers, canonical, contrastPairs, statusOrBundleChanged, THEM
  * repository to.
  */
 
-/** A seed record as the seed loader writes it, then as the editor reads it (rowToRecord) */
+/** A seed record as the seed loader writes the row (scripts/seed-catalogue.mjs), read back by the editor's own rowToRecord() */
 type SeedTheme = Record<string, unknown> & { slug: string }
 function toRecord(t: SeedTheme): ThemeRecord {
-  const { slug: _s, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...content } = t
-  return { name, status, order, booking: booking ?? null, policyPreset: policyPreset ?? null, groupSize: groupSize ?? null, defaultBundle: defaultBundle ?? [], addOns: addOns ?? [], upsell: upsell ?? null, tokens, photoSet: photoSet ?? null, content } as unknown as ThemeRecord
+  const { slug: _s, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
+  return rowToRecord({
+    name: name as string, status: status as string, sortOrder: (order as number) ?? 0, bookingMode: (booking as string) ?? null,
+    policyPresetSlug: (policyPreset as string) ?? null, groupSize: groupSize ?? null, defaultBundle: defaultBundle ?? [], addOns: (addOns as string[]) ?? [],
+    upsell: upsell ?? null, tokens: tokens ?? {}, photoSet: (photoSet as string) ?? null, content: own
+  })
 }
 const themes = (seed as unknown as { themes: SeedTheme[] }).themes
 const seeded = (slug: string) => structuredClone(toRecord(themes.find(t => t.slug === slug)!))
