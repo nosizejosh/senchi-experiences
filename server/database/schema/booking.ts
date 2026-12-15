@@ -120,6 +120,8 @@ export const booking = pgTable('booking', {
 }, t => [
   unique('booking_id_org_unique').on(t.id, t.organizationId),
   index('booking_status_hold_idx').on(t.status, t.holdExpiresAt),
+  // The host's bookings, for its guests list (#424)
+  index('booking_organization_idx').on(t.organizationId),
   check('booking_status_check', sql`${t.status} in ('requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired')`),
   check('booking_money_check', sql`coalesce(${t.totalPesewas}, 0) >= 0 and coalesce(${t.depositPesewas}, 0) >= 0 and coalesce(${t.balancePesewas}, 0) >= 0`),
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
@@ -360,6 +362,8 @@ export const paymentRefund = pgTable('payment_refund', {
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('restrict'),
   index('payment_refund_payment_idx').on(t.paymentId),
+  // Refunds per booking, for the guests list's money in (#424)
+  index('payment_refund_booking_idx').on(t.bookingId),
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
   check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)

@@ -12,7 +12,10 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
+// It has no URL argument: it works through the local server's database jobs.
+requireFreshBuild('http://localhost:3000')
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
   process.exit(2)

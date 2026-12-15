@@ -11,6 +11,7 @@ import {
   type TransferCheck
 } from '../types'
 import { paystackBase } from '../../../utils/paystack'
+import { LIVE_KEY_REFUSED, paystackKeyMode } from '../../../utils/liveKeys'
 
 /** Paystack mobile-money "bank" codes for Ghana. */
 const BANK_CODES: Record<string, string> = {
@@ -70,6 +71,10 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     assertPositiveInteger(input.amountPesewas)
     if (!opts.secretKey) {
       return { success: false, status: 'failed', providerTxId: null, provider: 'paystack', fee: 0, error: 'Paystack secret key not configured' }
+    }
+    // A live key outside production (D132) is a clear no: nothing is sent, so never "unclear"
+    if (paystackKeyMode(opts.secretKey) === 'refused') {
+      return { success: false, status: 'failed', providerTxId: null, provider: 'paystack', fee: 0, error: LIVE_KEY_REFUSED }
     }
 
     try {

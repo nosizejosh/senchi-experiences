@@ -1,5 +1,5 @@
 {
-  "id": "4f93f7d3-1dd1-4257-904f-52eae778ebcb",
+  "id": "9483188b-d78b-436a-b1c5-864f789190f3",
   "prevId": "b97f58b6-26b8-4590-a987-37b60e32d04f",
   "version": "7",
   "dialect": "postgresql",
@@ -4611,6 +4611,21 @@
           "method": "btree",
           "with": {}
         },
+        "booking_organization_idx": {
+          "name": "booking_organization_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "booking_promo_idx": {
           "name": "booking_promo_idx",
           "columns": [
@@ -5706,6 +5721,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "payment_refund_booking_idx": {
+          "name": "payment_refund_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6312,265 +6342,6 @@
         "promo_code_max_uses_check": {
           "name": "promo_code_max_uses_check",
           "value": "\"promo_code\".\"max_uses\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.push_reminder": {
-      "name": "push_reminder",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'sending'"
-        },
-        "sent": {
-          "name": "sent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "push_reminder_organization_id_organization_id_fk": {
-          "name": "push_reminder_organization_id_organization_id_fk",
-          "tableFrom": "push_reminder",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "push_reminder_booking_same_org_fk": {
-          "name": "push_reminder_booking_same_org_fk",
-          "tableFrom": "push_reminder",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "push_reminder_booking_kind_due_unique": {
-          "name": "push_reminder_booking_kind_due_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "booking_id",
-            "kind",
-            "due_on"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "push_reminder_kind_check": {
-          "name": "push_reminder_kind_check",
-          "value": "\"push_reminder\".\"kind\" in ('trip', 'balance')"
-        },
-        "push_reminder_status_check": {
-          "name": "push_reminder_status_check",
-          "value": "\"push_reminder\".\"status\" in ('sending', 'sent', 'held', 'none', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.push_subscription": {
-      "name": "push_subscription",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "endpoint": {
-          "name": "endpoint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "p256dh": {
-          "name": "p256dh",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_why": {
-          "name": "ended_why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "push_subscription_booking_idx": {
-          "name": "push_subscription_booking_idx",
-          "columns": [
-            {
-              "expression": "booking_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_subscription_organization_id_organization_id_fk": {
-          "name": "push_subscription_organization_id_organization_id_fk",
-          "tableFrom": "push_subscription",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "push_subscription_booking_same_org_fk": {
-          "name": "push_subscription_booking_same_org_fk",
-          "tableFrom": "push_subscription",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "push_subscription_booking_endpoint_unique": {
-          "name": "push_subscription_booking_endpoint_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "booking_id",
-            "endpoint"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "push_subscription_ended_why_check": {
-          "name": "push_subscription_ended_why_check",
-          "value": "\"push_subscription\".\"ended_why\" is null or \"push_subscription\".\"ended_why\" in ('gone', 'off', 'forgotten')"
         }
       },
       "isRLSEnabled": false
