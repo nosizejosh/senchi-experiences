@@ -1,3 +1,4 @@
+import { requireAuth } from '~~/server/utils/auth'
 import { sub } from 'date-fns'
 
 const notifications = [{
@@ -251,6 +252,8 @@ const notifications = [{
   date: sub(new Date(), { days: 22 }).toISOString()
 }]
 
-export default eventHandler(async () => {
+// The starter's made-up data behind a "Sample data" page (#49, D108): signed-in only (D27)
+export default eventHandler(async (event) => {
+  await requireAuth(event)
   return notifications
 })

@@ -69,9 +69,11 @@ const isMobile = breakpoints.smaller('lg')
           :content="false"
           size="xs"
         />
+        <SampleDataBadge />
         <HelpButton />
       </template>
     </UDashboardNavbar>
+    <SampleDataBadge strip />
     <InboxList v-model="selectedMail" :mails="filteredMails" />
   </UDashboardPanel>
 

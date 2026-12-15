@@ -11,6 +11,7 @@ const { data: notifications } = await useFetch<Notification[]>('/api/notificatio
   <USlideover
     v-model:open="isNotificationsSlideoverOpen"
     title="Notifications"
+    description="Sample data: made-up notifications from the starter template, not yours."
   >
     <template #body>
       <NuxtLink

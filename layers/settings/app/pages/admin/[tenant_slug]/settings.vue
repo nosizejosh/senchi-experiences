@@ -32,10 +32,10 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   icon: 'i-lucide-shield-check',
   to: `/admin/${tenantSlug}/settings/roles`
 }], [{
+  // Our in-app manual (D92), not the starter's (#371)
   label: t('settings.documentation'),
   icon: 'i-lucide-book-open',
-  to: 'https://ui.nuxt.com/docs/getting-started/installation/nuxt',
-  target: '_blank'
+  to: `/admin/${tenantSlug}/help`
 }]])
 </script>
 

@@ -217,12 +217,14 @@ const pagination = ref({
 
         <template #right>
           <CustomersAddModal />
+          <SampleDataBadge />
           <HelpButton />
         </template>
       </UDashboardNavbar>
     </template>
 
     <template #body>
+      <SampleDataBadge strip class="-mx-4 -mt-4 sm:mx-0 sm:mt-0" />
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <UInput
           v-model="email"

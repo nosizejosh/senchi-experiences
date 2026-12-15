@@ -1,3 +1,4 @@
+import { requireAuth } from '~~/server/utils/auth'
 import type { User } from '#layers/admin/types'
 
 const customers: User[] = [{
@@ -182,6 +183,8 @@ const customers: User[] = [{
   location: 'London, UK'
 }]
 
-export default eventHandler(async () => {
+// The starter's made-up data behind a "Sample data" page (#49, D108): signed-in only (D27)
+export default eventHandler(async (event) => {
+  await requireAuth(event)
   return customers
 })
