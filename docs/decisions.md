@@ -826,6 +826,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Shown** in the booking's history to staff, in time order, as **Note**, with who wrote it. Never in the guest's view, the guest's emails, the audit log or the server log.
   - **Forgetting a guest (D125)** clears the words of the notes on their own bookings ("Cleared when the guest asked to be forgotten."); the row, who wrote it and when stay. A forgotten guest's booking takes no new notes.
   - **Not editable or deletable** for now: a note is a record, like the history around it. A wrong note is corrected by another.
-  - **Open (Josh, with the lawyer):** whether staff notes belong in a guest's copy of their data (D125). They are left out for now.
+  - **The check is a guard, not a guarantee:** it catches card numbers in any grouping (also right after a phone number or a date) and ID numbers with the GHA prefix or named as passport, Ghana Card, voter's ID or driver's licence; staff are told not to write them.
+  - **Open (Josh, with the lawyer):** whether staff notes belong in a guest's copy of their data (D125), and whether forgetting someone who only paid a share of another person's booking should clear notes on that booking (today only the organiser's own bookings are cleared). Both left as they are for now.
 - **Why:** #379 and the PRD's admin table ("add notes"): what the organiser asked for on the phone, what the driver needs to know, kept where the booking is.
 - **Replaces:** D104's left-for-later item (the last one).

@@ -119,7 +119,7 @@ The page asks first, showing where it goes. Until messages go live, the outbox h
 Anyone in your organisation can add a note under a booking's **History**: what the organiser asked for on the phone, what the driver should know. Type it in **Add a note** and tap **Add note**. It shows in the history as **Note**, with your name and the time.
 
 - Guests never see notes, and partners don't either.
-- Don't write card numbers or Ghana Card, passport or other ID numbers: the note is refused and says why. Phone numbers are fine.
+- Don't write card numbers or Ghana Card, passport or other ID numbers. The page refuses the ones it recognises and says why, but it can't catch every way of writing them, so leave them out yourself. Phone numbers are fine.
 - Notes can't be edited or removed. To correct one, add another.
 - If a guest asks to be forgotten, the words of the notes on their bookings are cleared.
 
