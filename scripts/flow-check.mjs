@@ -3,7 +3,9 @@
  * Guest flow checks in a real browser (#257): small things a guest does
  * that a page fetch can't see. Used by the smoke test; runs locally against
  * any base URL. Add a check here when a flow bug gets past the smoke test.
- * Also: motion moods, the postcard-to-page transition and Data and motion (#113).
+ * Also: motion moods, the postcard-to-page transition and Data and motion (#113),
+ * and the public pages' structured data (#50): every JSON-LD block parses, each
+ * page has its types, and every FAQ question and answer is on the page itself.
  *
  *   node scripts/flow-check.mjs [base-url]   (default http://localhost:3000)
  *
@@ -182,6 +184,68 @@ try {
   expect(await page.evaluate(() => document.documentElement.hasAttribute('data-light') && document.documentElement.hasAttribute('data-less-motion')), 'Data and motion: the choices are still there after a reload, drawn by the server')
   await ctx.clearCookies()
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
+}
+catch (e) {
+  fails.push(String(e?.message ?? e).split('\n')[0])
+  console.log('FAIL', fails.at(-1))
+}
+
+/*
+ * Structured data on the public pages (#50, D96): read from the server's HTML, as search
+ * engines and assistants read it. Every block parses; each page carries its types; and
+ * every question and answer in a FAQPage is also on the page, as search engines require.
+ */
+async function structuredData() {
+  const graphOf = async (path) => {
+    const html = await (await fetch(`${base}${path}`)).text()
+    const blocks = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1])
+    let parsed = []
+    try {
+      parsed = blocks.map(b => JSON.parse(b))
+    }
+    catch {
+      return { ok: false, nodes: [], text: '' }
+    }
+    const text = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, '\'').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ')
+    return { ok: parsed.length > 0 && parsed.every(p => p['@context'] === 'https://schema.org'), nodes: parsed.flatMap(p => p['@graph'] ?? []), text }
+  }
+  const types = nodes => nodes.flatMap(n => [n['@type']].flat())
+  const faqOnPage = (g) => {
+    const faq = g.nodes.find(n => n['@type'] === 'FAQPage')
+    const missing = (faq?.mainEntity ?? []).filter(q => !g.text.includes(q.name) || !g.text.includes(q.acceptedAnswer?.text))
+    return { count: faq?.mainEntity?.length ?? 0, missing: missing.map(q => q.name) }
+  }
+
+  const home = await graphOf('/')
+  const agency = home.nodes.find(n => n['@type'] === 'TravelAgency')
+  expect(home.ok && /^https?:\/\/.+\/icons\/icon-512\.png$/.test(agency?.logo ?? '') && /^\+\d{9,15}$/.test(agency?.contactPoint?.telephone ?? ''), `home: the agency has its logo and a WhatsApp contact point (${agency?.contactPoint?.telephone ?? 'none'})`)
+
+  const lake = await graphOf('/lake-day-out')
+  const trip = lake.nodes.find(n => n['@type'] === 'TouristTrip')
+  const lakeFaq = faqOnPage(lake)
+  expect(lake.ok && trip?.itinerary?.itemListElement?.length > 0 && types(lake.nodes).includes('BreadcrumbList'), `/lake-day-out: a trip with its ${trip?.itinerary?.itemListElement?.length ?? 0} stops as its itinerary, and breadcrumbs`)
+  expect(lakeFaq.count > 0 && lakeFaq.missing.length === 0, `/lake-day-out: all ${lakeFaq.count} FAQ questions and answers are on the page${lakeFaq.missing.length ? ` (missing: ${lakeFaq.missing.join(' | ')})` : ''}`)
+
+  const stays = await (await fetch(`${base}/api/experiences`)).json()
+  const stay = (Array.isArray(stays) ? stays : []).find(x => x.kind === 'stay_night')
+  if (!stay) {
+    console.log('skip a stay\'s structured data: no published stay')
+    return
+  }
+  const room = await graphOf(`/experiences/${stay.slug}`)
+  const product = room.nodes.find(n => types([n]).includes('Product'))
+  const roomFaq = faqOnPage(room)
+  expect(room.ok && types([product ?? {}]).includes('Accommodation') && product?.offers?.priceSpecification?.unitText === 'night' && types(room.nodes).includes('BreadcrumbList'), `/experiences/${stay.slug}: a place to sleep, priced a night, with breadcrumbs`)
+  expect(roomFaq.count >= 5 && roomFaq.missing.length === 0, `/experiences/${stay.slug}: all ${roomFaq.count} questions and answers are on the page${roomFaq.missing.length ? ` (missing: ${roomFaq.missing.join(' | ')})` : ''}`)
+  const partnerSlug = (await (await fetch(`${base}/api/experiences/${stay.slug}`)).json()).partnerSlug
+  if (partnerSlug) {
+    const partner = await graphOf(`/partners/${partnerSlug}`)
+    expect(partner.ok && types(partner.nodes).includes('LocalBusiness') && types(partner.nodes).includes('BreadcrumbList'), `/partners/${partnerSlug}: the partner and its breadcrumbs`)
+  }
+}
+try {
+  await structuredData()
 }
 catch (e) {
   fails.push(String(e?.message ?? e).split('\n')[0])
