@@ -1,0 +1,48 @@
+---
+title: "Payouts: paying partners and their statements"
+order: 18
+audience: [host]
+---
+
+# 18 Payouts: paying partners and their statements
+
+**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer or register a partner's mobile money. Partners don't see this page yet.
+
+Back office → **Payouts** (#46, D124).
+
+## What is owed, and when
+
+Every **Monday at 06:07** the list builds itself: every stop delivered up to the Sunday just gone, and every late cancellation, joins the partner's open payout. A partner has one open payout at a time; whatever comes in later joins it until it's paid. **Build the list now** does the same at any time (taking stops up to yesterday) and moves no money.
+
+A partner is owed for:
+
+- **A stop delivered:** a stop on a booked trip (paid, or deposit in) once its day has come. They get units × their rate: the net rate, or on a commission deal the guest price less our commission. The rate is the one on the day the guest booked, so a new rate card never changes what was sold.
+- **A late cancellation:** when a guest cancels a stop the partner had committed to (instant, or they said yes), the partner keeps their share for the notice given: nothing at 14 days or more, half at 7 to 13 days, all under 7 (the agreement's scale, or the product's own Schedule A row). Nothing is owed when you gave a full refund because the partner or the weather stopped the day, or when the partner said no.
+
+Your own stops (Senchi's own) never appear. A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
+
+Tap **See the stops** on a payout for each booking, stop, units, rate and amount. "Today's rate" means the stop was booked before rates were copied onto bookings, so today's product rate was used.
+
+## Paying by mobile money
+
+1. Send the amount shown to the partner's mobile money yourself.
+2. Tap **Mark paid** and type the transaction reference from the send (4 to 40 letters, digits, dots or dashes).
+
+If the list changed since you opened the page, it refuses and asks you to look again. A paid payout moves to **Paid** with its date and reference.
+
+## Pay now by Paystack transfer (82Brands) <!-- for: sys-admin -->
+
+This is only for sys-admins, and only when transfers are switched on (`NUXT_PAYOUTS_ENABLED`). Otherwise the page says so and you pay by hand.
+
+1. **Register the partner's mobile money** once, in the card at the bottom: the name on the account, the number and the network. The number goes to Paystack; we keep only Paystack's code for it.
+2. Tap **Pay now** and confirm the amount. Paystack takes it from the 82Brands balance and texts you a code.
+3. Type the code and tap **Approve the transfer**. **Send a new code** asks Paystack for another.
+
+The payout turns **Paid** when Paystack's own record says the money went.
+
+- **Failed: still owed:** Paystack said no (for example, the balance was too low) or the transfer was reversed. Pay it again, or by hand.
+- **Sending** with "No clear answer": Paystack didn't answer, so the money may or may not have gone. Don't pay by hand. Tap **Check with Paystack**; it never sends twice by itself.
+
+## Monthly statement
+
+Pick the partner and the month, then **PDF** or **CSV**. It lists each stop whose day was in that month: booking code, stop, units, rate, the share kept for a late cancellation, the amount, which payout it's on, and when and how it was paid. Then it gives the totals: owed, paid and still owed. It has no guest names or numbers, so you can send it to the partner as it is.
