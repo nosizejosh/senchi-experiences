@@ -537,12 +537,15 @@ jobs:
           # Proves only that each page renders signed in; the feature map lists what it does as a gap until a check covers it
           sleep 11  # session checks are rate-limited (D21): one page a second stays under it
           par=$(curl -s -b /tmp/cj $H/api/host/senchi/partners | jq -r '.partners[0].partnershipId'); [ -n "$par" ]
-          for p in /admin/senchi /admin/senchi/inbox /admin/senchi/customers /admin/senchi/catalogue/partners/$par \
+          for p in /admin/senchi /admin/senchi/catalogue/partners/$par \
                    /admin/82brands/settings /admin/82brands/settings/roles /admin/82brands/settings/notifications /admin/82brands/settings/audit-log /admin/82brands/profile \
                    /admin/82brands/system /admin/82brands/system/users /admin/82brands/system/access-control /admin/82brands/system/db-stats /admin/82brands/system/migration; do
             check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-mode="backoffice"' /tmp/body; sleep 1
           done
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
+          echo "== the starter's sample pages and their made-up data are gone (#49, D108)"
+          for p in /admin/senchi/inbox /admin/senchi/customers /api/customers /api/mails /api/members /api/notifications; do check -b /tmp/cj $H$p; [ "$code" = 404 ]; done
+          check -b /tmp/cj $H/admin/senchi; nogrep -qE 'HomeSales|Alex Smith|Anthony Fu|New customer' /tmp/body
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
