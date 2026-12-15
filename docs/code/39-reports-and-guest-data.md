@@ -38,8 +38,15 @@ Migration 0037 lets the contact checks pass for a forgotten row; 0038 adds `book
 | `POST /api/admin/guests/export` `{ q }` | sys-admin with two-step sign-in |
 | `POST /api/admin/guests/forget` `{ q, expect: { bookings, signups } }` | sys-admin with two-step sign-in |
 
+**Retention (#433, D134).** `retentionSweep()` in `guestData.ts`, run by the singleton queue `guests.retention` on the 1st of each month at 03:23 Accra time (`layers/booking/server/plugins/retention.ts`, `missed: 'once'`). It lists every phone and email (lower case) on an unforgotten booking whose last day, a payer row on such a booking, or a sign-up, is before the cutoff (`retentionCutoff()`: today less `GUEST_RETENTION_MONTHS` = 24, `layers/booking/shared/utils/retention.ts`), at most 500 a run. For each it runs `matches()`, and `matches()` again for each of its `alsoUsed`; it forgets only when none of them is live and every trip's last day and sign-up is before the cutoff (`oldEnough()`), through the same `anonymise()` as a request, audited with `user_id` null and `reason: 'retention'`. A guest with both a phone and an email is counted once. Past 200 rows for one contact it skips them (`keptTooMany`). It logs counts only.
+
+| Route | Who |
+| --- | --- |
+| `GET /api/admin/guests/retention` | sys-admin: a dry run, counts only, nothing changes (the page's line) |
+| `POST /api/admin/guests/retention` `{ confirm: true }` | sys-admin with two-step sign-in: runs it now |
+
 They are POSTs, so a phone or email never sits in an address. The page is System → Guests and data (`layers/booking/app/pages/admin/[tenant_slug]/system/guests.vue`). A receipt for a forgotten booking finds no address and is `no_address`.
 
 ## Checks
 
-`tests/unit/booking/totals.test.ts`; `scripts/guest-data-check.mjs` (smoke step "A guest's data, forgetting a guest, and the monthly totals"); `scripts/api-cross-tenant.mjs` (another host's totals 403, guest routes 403 to hosts).
+`tests/unit/booking/totals.test.ts`; `scripts/guest-data-check.mjs` (smoke step "A guest's data, forgetting a guest, and the monthly totals"); `scripts/api-cross-tenant.mjs` (another host's totals 403, guest routes 403 to hosts); `tests/unit/booking/retention.test.ts` and `scripts/retention-check.mjs` (smoke step "Guests forgotten after 24 months unless they come back").
