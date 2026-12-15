@@ -48,7 +48,10 @@ const slug = computed(() => String(route.params.theme))
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
-const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
+// System → Themes opens /<slug>?preview=draft to see unpublished edits (#124): a sys-admin-only API, never indexed
+const draftPreview = route.query.preview === 'draft'
+const { data: theme, error } = await useFetch<ThemePage>(() => draftPreview ? `/api/admin/themes/${slug.value}/page` : `/api/themes/${slug.value}`)
+if (draftPreview) useSeoMeta({ robots: 'noindex, nofollow' })
 if (error.value || !theme.value) {
   throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 }
