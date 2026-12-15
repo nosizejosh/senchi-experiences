@@ -77,6 +77,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | H11 | Quote a group or team day out: price each stop, set the pay-by date, add a note, send it | `/admin/[tenant_slug]/bookings/[code]` | [17 Quotes](manual/17-bookings.md#quotes) | scripts/quote-check.mjs<br>scripts/back-office-check.mjs | Back office D |
 | H12 | Record a partner's yes or no; cancel a booking with the refund its terms allow | `/admin/[tenant_slug]/bookings/[code]` | [17 Partner answers](manual/17-bookings.md#partner-answers)<br>[17 Cancelling](manual/17-bookings.md#cancelling) | scripts/partner-check.mjs<br>scripts/cancel-check.mjs<br>tests/unit/booking/cancel.test.ts | Back office E, F |
 | H13 | See Home's figures for chosen dates: bookings, guests, money collected and money that needs attention, a chart of what came in, and the latest bookings | `/admin/[tenant_slug]` | [17 Home's figures](manual/17-bookings.md#homes-figures) | scripts/back-office-check.mjs<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/staff.test.ts | Back office G |
+| H14 | See the host's guests from its bookings: name, phone, email, bookings, totals, next and last trip; open their bookings | `/admin/[tenant_slug]/customers` | [18 Guests](manual/18-guests.md) | tests/unit/customers/guests.test.ts<br>smoke: Guests from bookings<br>scripts/api-cross-tenant.mjs | Booking Q |
 
 ## Partners (P): members of a partner organisation
 
@@ -113,12 +114,11 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 
-Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Home, Inbox and Customers keep their interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
+Pages NuxtLayersStarter brought with it that show sample data or nothing Senchi uses. They stay listed so the coverage test sees them. Inbox keeps its interface with a "Sample data" label until they show our data (D108); the profile page (D5) is now A14.
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
 | D2 | Inbox with sample mail, labelled "Sample data" until messages arrive (#43) | `/admin/[tenant_slug]/inbox` | — | loads<br>smoke: the starter's sample pages say so | — |
-| D3 | Customers with a sample list, labelled "Sample data" until it becomes the guests list (#383) | `/admin/[tenant_slug]/customers` | — | loads<br>smoke: the starter's sample pages say so | — |
 | D4 | Notification settings that change nothing | `/admin/[tenant_slug]/settings/notifications` | — | loads | — |
 | D6 | The starter's pricing and upgrade pages (billing was removed) | `/pricing`<br>`/upgrade` | — | — | — |
 | D7 | Move the starter's payment customers (billing was removed) | `/admin/[tenant_slug]/system/migration` | — | loads | — |
@@ -141,7 +141,6 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 | S4 | Adding and removing sys-admins from the page | #339 |
 | S5 | The numbers shown | #339 |
 | D2 | Real messages in Inbox | #43 |
-| D3 | Customers as the guests list | #383 |
 | D4 | Starter page | #366 |
 | D6 | Starter page | #366 |
 | D7 | Starter page | #366 |

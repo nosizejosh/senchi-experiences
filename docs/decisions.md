@@ -678,3 +678,12 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
+## 2026-12-15 — D128: Customers becomes Guests, worked out from the host's bookings
+- **Decision:** #383. The back office's **Customers** page (address unchanged, `/admin/<host>/customers`) is now **Guests**: one line per guest, worked out from the host's bookings when the page loads (`GET /api/host/:slug/guests`), with no table of its own.
+  - **One guest** is one phone number as stored (+233…), or one email (small letters) for bookings with no phone. Places let go at checkout (`expired`) aren't bookings and don't count. The name, phone and email shown are the latest booking's, an earlier booking filling a blank.
+  - **Each line:** how to reach them (WhatsApp and email links), bookings (and how many are booked: paid at least the deposit and not cancelled or refunded), money in (paid less refunds) and booked total, the next trip still to come and the last one before today. **Bookings** opens the bookings list for all dates searched by their phone (or email), the search kept out of the address bar as that list does.
+  - **Who sees it:** the host's members and sys-admins (`requireHostAccess`); another organisation gets "Guests show here in a host organisation". The search words stay in the tab (sessionStorage) and are never logged.
+  - **Gone:** the "Sample data" label, the starter's Add and Delete buttons and its mock `GET /api/customers` (D108), and Home's "New customer" menu item. Exporting and deleting a guest's data is #47's.
+- **Why:** The guests are already in the bookings; a second copy would drift and is another place to delete from when a guest asks (#47).
+- **Replaces:** D108's sample Customers page.
+
