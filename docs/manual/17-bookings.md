@@ -21,7 +21,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 - **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
-- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates".
+- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates". Tap a number, or an assistant's name, to see those bookings in **Bookings** (#431).
 - **Latest bookings:** the newest ten made in those dates, with the guest's name but no phone or email. Tap a code to open it.
 
 ### Visits and API calls on Home <!-- for: sys-admin -->
@@ -50,7 +50,11 @@ When a quote request, quote or balance turns red, 82Brands is emailed once, with
 
 Status and dates stay in the address, so a link to the list can be shared. The search words don't: they may be a guest's name, phone or email, which shouldn't sit in browser history. The browser tab keeps them until it's closed, so Back finds your search again.
 
-Each row shows the date, guests, status, the total and what's been paid so far.
+Each row shows the date, guests, status, the total and what's been paid so far, and, when an AI assistant brought the booking, **made by** or **sent by** and the assistant's name.
+
+### Bookings from AI assistants
+
+Opening Bookings from Home's **From AI assistants** card shows only the bookings that number counts: made by assistants or sent by them (or by one assistant, if you tapped its name), made in Home's dates, for any trip date. The filter shows above the list; **Show all bookings** clears it. The list and the card count the same way, so their numbers agree. The name an agent gave itself is never shown.
 
 ## One booking
 

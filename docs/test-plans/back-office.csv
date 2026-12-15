@@ -98,3 +98,8 @@ K,K2,A card number or Ghana Card number is refused,2,backoffice
 K,K3,Notes and the history in time order,2,backoffice
 K,K4,The guest's page and emails never show notes,3,backoffice
 K,K5,Forgetting the guest clears the note's words,5,sysadmin
+L,L1,Tap Made by assistants on Home,3,backoffice
+L,L2,Tap Sent by assistants and one assistant's name,3,backoffice
+L,L3,The list and the card agree for other dates,3,backoffice
+L,L4,Show all bookings clears the filter,1,backoffice
+L,L5,A member opens the same lists,2,backoffice
