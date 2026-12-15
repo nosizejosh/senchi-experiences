@@ -170,24 +170,28 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/system/themes/lake-day-out; [ "$code" = 200 ]
           check -b /tmp/cj $H/api/admin/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.version == 0 and .draft == null and .live.status == "bookable"' /tmp/body
           ver=$(jq '.version' /tmp/body); jq '{record: (.live | .content.tagline = "A day on the Volta, home in Accra by dark.")}' /tmp/body > /tmp/draft.json
-          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]; at=$(jq -r '.draftUpdatedAt' /tmp/body)
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; nogrep -q 'home in Accra by dark' /tmp/body   # a draft never reaches guests
           check $H/api/admin/themes/lake-day-out/page; [ "$code" = 401 ]
           check -b /tmp/cj $H/api/admin/themes/lake-day-out/page; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body
-          check -b /tmp/cj "$H/lake-day-out?preview=draft"; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body; grep -q 'noindex' /tmp/body
+          check -b /tmp/cj "$H/lake-day-out?preview=draft"; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body; grep -q 'noindex' /tmp/body; grep -q 'Draft preview' /tmp/body; nogrep -q 'application/ld+json' /tmp/body
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/themes/lake-day-out/publish; [ "$code" = 400 ]   # not confirmed
-          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"confirm":true,"version":7}' $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the version reviewed
-          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":7,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the version reviewed
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"2020-01-01T00:00:00.000Z\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 409 ]   # not the draft reviewed
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body   # the cache was cleared
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'theme.publish'"); [ "$n" = 1 ]
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
-          check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body
+          check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body; cp /tmp/body /tmp/live.json
           jq '{record: (.live | .defaultBundle = .defaultBundle[1:])}' /tmp/body > /tmp/draft.json   # a changed bundle on a bookable theme must be all published
-          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]
-          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"confirm":true,"version":1}' $H/api/admin/themes/lake-day-out/publish; [ "$code" = 422 ]; jq -e '.data.blockers | length > 0' /tmp/body
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]; at=$(jq -r '.draftUpdatedAt' /tmp/body)
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":1,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 422 ]; jq -e '.data.blockers | length > 0' /tmp/body
           jq '.record.tokens.accent = "#2F9BD8"' /tmp/draft.json > /tmp/draft2.json
-          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft2.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]
-          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"confirm":true,"version":1}' $H/api/admin/themes/lake-day-out/publish; [ "$code" = 422 ]; jq -e '.data.problems | map(.section) | index("look") != null' /tmp/body
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft2.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]; at=$(jq -r '.draftUpdatedAt' /tmp/body)
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":1,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 422 ]; jq -e '.data.problems | map(.section) | index("look") != null' /tmp/body
+          jq '.record.tokens.accent = "#0B5E94" | .record.defaultBundle = $b | .record.policyPreset = "no-such-preset"' --argjson b "$(jq '.live.defaultBundle' /tmp/live.json)" /tmp/draft.json > /tmp/draft3.json   # a bookable theme needs a policy that exists
+          check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft3.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]; at=$(jq -r '.draftUpdatedAt' /tmp/body)
+          check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":1,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 422 ]; jq -e '.data.blockers[0].reason == "no such policy preset"' /tmp/body
           check -b /tmp/cj -X DELETE -H "origin: $H" $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{"record":{"name":"x"}}' $H/api/admin/themes/lake-day-out/draft; [ "$code" = 400 ]
           echo "== System → Suggestions: read, try, save and audit the points (#216)"
