@@ -114,7 +114,7 @@ M,M1,A receipt after paying in full,4,sysadmin
 M,M2,The receipt's booking link opens the booking,1,sysadmin
 M,M3,A receipt after a deposit names what's left and when,4,sysadmin
 M,M4,A refund receipt,5,sysadmin
-M,M5,The booking lists its receipts,2,sysadmin
+M,M5,The booking's details (JSON) list its receipts,2,sysadmin
 M,M6,A guest not on the allowlist gets nothing on staging,4,sysadmin
 M,M7,A phone-only payer has no email receipt,3,sysadmin
 M,M8,One receipt per payment,1,sysadmin
