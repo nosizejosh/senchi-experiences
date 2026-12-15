@@ -744,6 +744,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
 
+      - name: Sending a booking's quote or booking again, through the outbox (#378)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/message-check.mjs http://localhost:3000
+
       - name: The payout list, paying partners and their statements (#46)
         run: |
           echo "== the payout list, paying partners and their statements"
