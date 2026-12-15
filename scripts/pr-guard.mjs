@@ -137,7 +137,7 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout)\.ts|api\/bookings\/\[code\]\/pay)/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout|payoutList)\.ts|api\/bookings\/\[code\]\/pay|api\/host\/\[slug\]\/payouts\/)/]
   },
   {
     door: 'Messages to real people',
@@ -153,7 +153,7 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },

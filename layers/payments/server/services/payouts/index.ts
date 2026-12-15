@@ -70,6 +70,13 @@ export function createPayoutService(config: PayoutConfig) {
       return adapterFor(input.country).disburse(input)
     },
 
+    /** The transfer with our reference, as the provider has it now (#46). Read-only, so it works with payouts off too */
+    async verify(country: string, reference: string) {
+      const adapter = adapterFor(country)
+      if (!adapter.verify) throw new Error('This payout provider cannot be asked about a transfer')
+      return adapter.verify(reference)
+    },
+
     /** Approve a transfer held for an OTP (D25). */
     async finalizeOtp(country: string, transferCode: string, otp: string) {
       if (!config.enabled) return { success: false, status: 'disabled', error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }

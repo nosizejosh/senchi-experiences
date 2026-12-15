@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { monthSpan, totalsCsv, totalsRows, type TotalsCell } from '../../../layers/booking/shared/utils/totals'
+
+const cell = (o: Partial<TotalsCell> & Pick<TotalsCell, 'month' | 'theme'>): TotalsCell => ({ bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0, ...o })
+
+describe('monthly totals (#47, D125)', () => {
+  const rows = totalsRows(['2027-02', '2027-03'], [
+    cell({ month: '2027-03', theme: 'lake-day-out', bookings: 2, guests: 4, takingsPesewas: 300_000, partnersOwedPesewas: 140_000, partnersPaidPesewas: 70_000 }),
+    cell({ month: '2027-03', theme: 'anniversary-or-birthday', bookings: 1, guests: 2, takingsPesewas: 115_800, refundsPesewas: 50_000, partnersOwedPesewas: 35_000 })
+  ])
+
+  it('each month starts with its total, even an empty one, then each occasion in order', () => {
+    expect(rows.map(r => `${r.month} ${r.theme}`)).toEqual(['2027-02 all', '2027-03 all', '2027-03 anniversary-or-birthday', '2027-03 lake-day-out'])
+    expect(rows[0]).toMatchObject({ bookings: 0, takingsPesewas: 0, feesPesewas: 0, keptPesewas: 0 })
+  })
+
+  it('fees are 1.95% of takings; kept is takings less refunds, fees and partners owed', () => {
+    const lake = rows.find(r => r.theme === 'lake-day-out')!
+    expect(lake.feesPesewas).toBe(5850)
+    expect(lake.keptPesewas).toBe(300_000 - 5850 - 140_000)
+    const anniversary = rows.find(r => r.theme === 'anniversary-or-birthday')!
+    expect(anniversary.feesPesewas).toBe(2258)
+    expect(anniversary.keptPesewas).toBe(115_800 - 50_000 - 2258 - 35_000)
+    const all = rows.find(r => r.month === '2027-03' && r.theme === 'all')!
+    expect(all).toMatchObject({ bookings: 3, guests: 6, takingsPesewas: 415_800, refundsPesewas: 50_000, feesPesewas: 8108, partnersOwedPesewas: 175_000, partnersPaidPesewas: 70_000, keptPesewas: 182_692 })
+  })
+
+  it('the CSV has one row per month and occasion, in cedis', () => {
+    expect(totalsCsv(rows).split('\r\n')).toEqual([
+      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs',
+      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00',
+      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00',
+      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00',
+      ''
+    ])
+  })
+
+  it('a span is YYYY-MM to YYYY-MM, in order, at most 24 months', () => {
+    expect(monthSpan('2027-01', '2027-03')).toEqual({ from: '2027-01', to: '2027-03' })
+    expect(monthSpan('2026-01', '2027-12')).toEqual({ from: '2026-01', to: '2027-12' })
+    expect(monthSpan('2026-01', '2028-01')).toBeNull()
+    expect(monthSpan('2027-03', '2027-01')).toBeNull()
+    expect(monthSpan('2027-13', '2027-14')).toBeNull()
+  })
+})

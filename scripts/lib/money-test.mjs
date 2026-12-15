@@ -23,10 +23,14 @@ export function checker() {
 /**
  * Paystack as the checks need it. `charges` (reference → { amount, status,
  * id, paidAt? }) is what verify and the transaction list answer; `refunds`
- * and `inits` record what the server asked for.
+ * and `inits` record what the server asked for. Transfers (#46): `recipients`
+ * and `transfers` (reference → { amount, status, code, recipient }) record pay
+ * now; `transferMode` says how a new transfer answers: 'otp' (Paystack holds
+ * it for the code, as with approval on), 'success', 'refuse' (a 400) or
+ * 'silent' (no answer: the check must not send again blind). The code is 123456.
  */
 export async function fakePaystack(sk) {
-  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
+  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], recipients: [], transfers: new Map(), transferMode: 'otp', otpResends: 0, nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', c => { body += c })
@@ -63,6 +67,41 @@ export async function fakePaystack(sk) {
         const b = JSON.parse(body)
         state.inits.push(b)
         return send(200, { status: true, message: 'Authorization URL created', data: { authorization_url: `https://checkout.paystack.test/${b.reference}`, access_code: `ac_${b.reference}`, reference: b.reference } })
+      }
+      if (url.pathname === '/transferrecipient' && req.method === 'POST') {
+        const b = JSON.parse(body)
+        const code = `RCP_${state.nextId++}`
+        state.recipients.push({ code, ...b })
+        return send(201, { status: true, message: 'Transfer recipient created successfully', data: { recipient_code: code, type: b.type } })
+      }
+      if (url.pathname === '/transfer' && req.method === 'POST') {
+        const b = JSON.parse(body)
+        if (state.transferMode === 'silent') {
+          state.transfers.set(b.reference, { amount: b.amount, status: 'success', code: `TRF_${state.nextId++}`, recipient: b.recipient })
+          return req.socket.destroy()
+        }
+        if (state.transferMode === 'refuse') return send(400, { status: false, message: 'Your balance is not enough to fulfil this request' })
+        const t = { amount: b.amount, status: state.transferMode, code: `TRF_${state.nextId++}`, recipient: b.recipient }
+        state.transfers.set(b.reference, t)
+        return send(200, { status: true, message: 'Transfer requires OTP to continue', data: { transfer_code: t.code, status: t.status, amount: b.amount, reference: b.reference } })
+      }
+      if (url.pathname === '/transfer/finalize_transfer' && req.method === 'POST') {
+        const b = JSON.parse(body)
+        const t = [...state.transfers.values()].find(x => x.code === b.transfer_code)
+        if (!t || t.status !== 'otp') return send(400, { status: false, message: 'Transfer is not currently awaiting OTP' })
+        if (b.otp !== '123456') return send(400, { status: false, message: 'Invalid OTP' })
+        t.status = 'success'
+        return send(200, { status: true, message: 'Transfer has been queued', data: { transfer_code: t.code, status: 'success' } })
+      }
+      if (url.pathname === '/transfer/resend_otp' && req.method === 'POST') {
+        state.otpResends++
+        return send(200, { status: true, message: 'OTP has been resent' })
+      }
+      const tv = /^\/transfer\/verify\/(.+)$/.exec(url.pathname)
+      if (tv) {
+        const t = state.transfers.get(decodeURIComponent(tv[1]))
+        if (!t) return send(404, { status: false, message: 'Transfer not found' })
+        return send(200, { status: true, message: 'Transfer retrieved', data: { status: t.status, transfer_code: t.code, amount: t.amount, reference: decodeURIComponent(tv[1]) } })
       }
       send(404, { status: false, message: 'Not found' })
     })

@@ -50,4 +50,3 @@ export function monthPay(reports: Array<{ testerId: string, verifiedMinutes: num
   return { lines, totalPesewas, overCap: totalPesewas > s.monthlyCapPesewas }
 }
 
-export const cedis = (pesewas: number) => `GH₵${(pesewas / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

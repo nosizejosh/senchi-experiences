@@ -4,7 +4,8 @@
  * list from accepted reports, with a CSV for paying by mobile money. Rates
  * are estimates from Finance until Josh agrees them.
  */
-import { cedis, type LabPaySettings } from '../../../shared/utils/labPay'
+import type { LabPaySettings } from '../../../shared/utils/labPay'
+import { cedis } from '../../../../booking/shared/utils/receipt'
 
 interface Line { testerId: string, name?: string, momoName?: string | null, momoNumber?: string | null, momoNetwork?: string | null, verifiedMinutes: number, newIssues: number, basePesewas: number, bonusPesewas: number, totalPesewas: number, overHours: boolean }
 interface Pay { month: string, lines: Line[], totalPesewas: number, overCap: boolean, settings: LabPaySettings }

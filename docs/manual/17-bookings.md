@@ -94,4 +94,4 @@ These are planned but not built yet:
 - resending messages (#378);
 - notes on a booking (#379).
 
-Partner payouts and monthly statements are #46. Guest data and reports are #47.
+Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.
