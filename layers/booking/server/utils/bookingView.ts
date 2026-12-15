@@ -50,7 +50,7 @@ export async function bookingView(id: string) {
     balanceDueDate: b.balanceDueDate,
     /** Pay before this, or the held places are let go */
     holdExpiresAt: b.status === 'awaiting_payment' ? b.holdExpiresAt : null,
-    policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore, refundTiers: b.policy.refundTiers, summary: b.policy.wording?.summary ?? null } : null,
+    policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore, refundTiers: b.policy.refundTiers, summary: b.policy.wording?.summary ?? null, cancellation: b.policy.wording?.cancellation ?? null } : null,
     lines: lines.map(l => ({
       product: l.productSlug,
       label: l.label,
