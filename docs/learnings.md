@@ -94,7 +94,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 
 ## Checking UI changes
 
-Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a single page, build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
+Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It also lists any section with text squeezed to under 4px or clipped by `overflow: hidden` (#437): Home's AI assistants card once rendered at zero height and the sweep said "none" (a flex child needs `shrink-0` when its parent column is taller than the page). For a single page, build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
 
 ## Security (D27)
 

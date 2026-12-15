@@ -781,3 +781,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D137: The UI sweep reports sections squeezed to nothing or clipped
+- **Decision:** #437, `scripts/ui-sweep.mjs`. Besides unreachable content, each page's output lists (and the sweep fails on) any element with text that renders under 4px high while its content is taller (squeezed), and any `overflow: hidden` box whose content is taller than the box (clipped; `line-clamp` text is left alone). Only the outermost element of each is named, with its tag, first classes and first words.
+- **Why:** Home's From AI assistants card (#409) rendered at zero height in a flex column and the sweep still said "unreachable content on: none"; only a screenshot caught it.
+- **Replaces:** Nothing. Collapsed or hidden elements (`hidden`, `aria-hidden`, closed `details`, dialogs) are skipped; a deliberate clip that trips it should be fixed or the box given room, not the check loosened.
