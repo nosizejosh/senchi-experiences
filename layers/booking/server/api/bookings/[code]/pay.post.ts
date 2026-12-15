@@ -9,6 +9,7 @@ import { checkBookingToken } from '../../../utils/bookingLink'
 import { BookingError } from '../../../utils/submitBooking'
 import { startCheckout } from '../../../utils/startCheckout'
 import { isSafeReturn } from '../../../../shared/utils/payments'
+import { BOOKING_TERMS_VERSION } from '../../../../shared/utils/wording'
 import { paystackError } from '../../../../../payments/server/utils/paystackError'
 
 const body = z.object({
@@ -64,8 +65,8 @@ export default defineEventHandler(async (event) => {
     const checkout = await startCheckout(code, { payer: parsed.data.payer, callbackUrl: `${base}${returnTo}` })
     // Recorded once the checkout opened, so an ended booking never shows terms agreed
     if (agreeing) {
-      const set = await db.update(booking).set({ termsAcceptedAt: new Date() }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
-      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: checkout.reference }) })
+      const set = await db.update(booking).set({ termsAcceptedAt: new Date(), termsVersion: BOOKING_TERMS_VERSION }).where(and(eq(booking.id, b.id), isNull(booking.termsAcceptedAt))).returning({ id: booking.id })
+      if (set.length) await logAuditEvent({ category: 'booking', action: 'booking.terms_accepted', targetType: 'booking', targetId: code, details: JSON.stringify({ via: 'booking page', reference: checkout.reference, version: BOOKING_TERMS_VERSION }) })
     }
     return checkout
   }

@@ -6,6 +6,7 @@
  * Plain form elements, not Nuxt UI's, so the occasion pages stay light
  * (#239): labels, hints and errors are tied to their fields for screen readers.
  */
+import { interestConsentSentence, OFFERS_CONSENT } from '../../../booking/shared/utils/wording'
 const props = defineProps<{
   themeSlug: string
   themeName: string
@@ -19,8 +20,9 @@ const form = reactive({ name: '', phone: '', email: '', consent: false, offers: 
 const state = ref<'idle' | 'sending' | 'done'>('idle')
 const error = ref<string | null>(null)
 
+// The same sentence POST /api/interest works out and stores (#439, D133)
 const consentSentence = computed(() => props.consentText
-  || `Message me on WhatsApp or by email when ${props.themeName} can be booked. I can stop these messages at any time.`)
+  || interestConsentSentence({ name: props.themeName, status: '', content: null }))
 
 const phoneOk = computed(() => !form.phone || normalisePhone(form.phone) !== null)
 const emailOk = computed(() => !form.email || isEmail(form.email.trim()))
@@ -33,7 +35,7 @@ async function send() {
   try {
     await $fetch('/api/interest', {
       method: 'POST',
-      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, website: form.website }
+      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, wording: consentSentence.value, website: form.website }
     })
     state.value = 'done'
   } catch (e: any) {
@@ -87,7 +89,7 @@ async function send() {
       </label>
       <label class="tick-row">
         <input v-model="form.offers" type="checkbox" class="tick">
-        <span class="text-sm">Also send me occasional offers. (Optional)</span>
+        <span class="text-sm">{{ OFFERS_CONSENT }}</span>
       </label>
       <p class="text-xs text-theme-muted">
         I use your details only for this. See the <NuxtLink to="/privacy" class="underline">privacy notice</NuxtLink>.

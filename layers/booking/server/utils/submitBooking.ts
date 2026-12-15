@@ -14,6 +14,7 @@ import { requestHash } from './bookingLink'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
+import { BOOKING_TERMS_VERSION } from '../../shared/utils/wording'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -133,6 +134,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           contactEmail: body.contact.email?.toLowerCase() ?? null,
           // An agent's human agrees to the terms on the booking page before paying (D85)
           termsAcceptedAt: who.via === 'agent' ? null : new Date(),
+          termsVersion: who.via === 'agent' ? null : BOOKING_TERMS_VERSION,
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null,

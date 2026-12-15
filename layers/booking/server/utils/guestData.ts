@@ -57,6 +57,7 @@ async function matches(key: Key) {
     contactPhone: booking.contactPhone,
     contactEmail: booking.contactEmail,
     termsAcceptedAt: booking.termsAcceptedAt,
+    termsVersion: booking.termsVersion,
     createdVia: booking.createdVia,
     createdAt: booking.createdAt,
     totalPesewas: booking.totalPesewas,
@@ -75,6 +76,8 @@ async function matches(key: Key) {
     email: interestSignup.email,
     consentAt: interestSignup.consentAt,
     consentOffers: interestSignup.consentOffers,
+    consentWording: interestSignup.consentWording,
+    consentVersion: interestSignup.consentVersion,
     source: interestSignup.source,
     createdAt: interestSignup.createdAt
   }).from(interestSignup).innerJoin(theme, eq(theme.id, interestSignup.themeId))
@@ -85,8 +88,8 @@ async function matches(key: Key) {
     const isOrganiser = Boolean(b.organiser)
     // Someone else's booking: the organiser's details and the terms they agreed are not this person's
     const contact = isOrganiser
-      ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAcceptedAt: b.termsAcceptedAt }
-      : { contactName: null, contactPhone: null, contactEmail: null, termsAcceptedAt: null }
+      ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAcceptedAt: b.termsAcceptedAt, termsVersion: b.termsVersion }
+      : { contactName: null, contactPhone: null, contactEmail: null, termsAcceptedAt: null, termsVersion: null }
     return { ...b, ...contact, organiser: isOrganiser, payerIds: b.payerIds ?? [], live: (LIVE.includes(b.status) && b.lastDay >= today) || Boolean(b.refundPending) }
   })
   // The other phone numbers and emails on their own bookings and sign-ups: they may need forgetting too
@@ -150,7 +153,7 @@ export async function exportGuest(q: string, by: string) {
         status: b.status,
         madeAt: b.createdAt,
         role: b.organiser ? 'organiser' : 'a payer on someone else\'s booking',
-        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt } : {}),
+        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsVersion ?? 'not recorded (agreed before 15 December 2026, #439)' } : {}),
         stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, ...l }) => l),
         payers: payers.filter(p => p.bookingId === b.id && mine(p.id)).map(({ id: _i, bookingId: _b, ...p }) => p),
         payments: pays.map(({ id: _i, bookingId: _b, payerId: _p, ...p }) => p),
