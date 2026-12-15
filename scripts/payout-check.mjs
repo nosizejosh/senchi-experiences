@@ -191,7 +191,7 @@ try {
   r = await staff.member.call('GET', `/api/host/senchi/payouts/statement?partner=${partnerId}&month=${month}&format=csv`)
   const csv = r.text.split('\r\n')
   const csvRow = csv.find(l => l.includes(b1.code))
-  check(r.status === 200 && csvRow === `${delivered},${b1.code},Payout check stop,Delivered,2,200.00,100,400.00,${po.code},owed,,`, `CSV row for the delivered stop (${csvRow})`)
+  check(r.status === 200 && csvRow === `${delivered},${b1.code},Payout check stop,Delivered,2,200.00,100,400.00,${po.code},owed,,,`, `CSV row for the delivered stop (${csvRow})`)
   check(!r.text.includes(GUEST) && !r.text.includes('0000007'), 'no guest name or phone in the CSV')
   const pdf = await fetch(`${H}/api/host/senchi/payouts/statement?partner=${partnerId}&month=${month}&format=pdf`, { headers: { cookie: '' } })
   check(pdf.status === 401, `signed out: the statement is 401 (got ${pdf.status})`)
@@ -216,7 +216,7 @@ try {
   const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1`, [po.code])).rows.map(x => x.action)
   check(audit.includes('payout.marked_paid'), `audited (${audit.join(', ')})`)
   r = await admin('GET', `/api/host/senchi/payouts/statement?partner=${partnerId}&month=${month}&format=csv`)
-  check(r.text.split('\r\n').find(l => l.includes(b1.code))?.endsWith(`,paid,${today},MM58233671`), 'the statement shows it paid, with the reference')
+  check(r.text.split('\r\n').find(l => l.includes(b1.code))?.endsWith(`,paid,${today},mobile money,MM58233671`), 'the statement shows it paid by mobile money, with the reference')
 
   /** A new delivered stop, built onto a new open payout */
   async function owedAgain(guests = 1) {
@@ -247,6 +247,19 @@ try {
     check(!stored.includes('240000005'), 'the number is in no row and no audit entry')
     r = await staff.owner.call('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: p2.amount_pesewas })
     check(r.status === 403, `a host owner can't send money from Paystack (403, got ${r.status})`)
+    await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+    for (const [path, body] of [[`/send`, { expectPesewas: p2.amount_pesewas }], [`/otp`, { otp: '123456' }]]) {
+      r = await admin('POST', `/api/host/senchi/payouts/${p2.id}${path}`, body)
+      check(r.status === 403 && /Two-step/.test(r.text), `a sys-admin without two-step sign-in can't ${path.slice(1)} (got ${r.status})`)
+    }
+    r = await admin('POST', '/api/host/senchi/payouts/recipients', { partnerId, name: 'Payout Check Partner', phone: MOMO, network: 'MTN' })
+    check(r.status === 403 && /Two-step/.test(r.text), `nor register mobile money (got ${r.status})`)
+    await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+    // D12's cap: above GH₵20,000 pay now refuses and says pay by hand
+    await db.query(`UPDATE payout SET amount_pesewas = 2000100 WHERE id = $1`, [p2.id])
+    r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: 2000100 })
+    check(r.status === 409 && /GH₵20,000/.test(r.text) && paystack.state.transfers.size === 0, `above GH₵20,000 pay now refuses and nothing goes to Paystack (got ${r.status})`)
+    await db.query(`UPDATE payout SET amount_pesewas = $2 WHERE id = $1`, [p2.id, p2.amount_pesewas])
     r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: p2.amount_pesewas + 1 })
     check(r.status === 409 && (await db.query(`SELECT status FROM payout WHERE id = $1`, [p2.id])).rows[0].status === 'owed', `another amount sends nothing (409, got ${r.status})`)
     r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: p2.amount_pesewas })
@@ -278,6 +291,8 @@ try {
     ev = await handled(db, `transfer.reversed:${rid}`, 80)
     row = (await db.query(`SELECT status, failure FROM payout WHERE id = $1`, [p2.id])).rows[0]
     check(row.status === 'failed' && /reversed/.test(row.failure ?? ''), `failed: owed again (${row.status}: ${row.failure})`)
+    const raised = (await db.query(`SELECT kind FROM money_attention WHERE reference = (SELECT code FROM payout WHERE id = $1)`, [p2.id])).rows.map(x => x.kind)
+    check(raised.includes('payout_problem'), `Josh is told (${raised.join(', ')})`)
     const forged = paystack.state.nextId++
     await notify(H, sk, 'transfer.success', { id: forged, reference: pay2ref, amount: p2.amount_pesewas, currency: 'GHS', status: 'success' })
     eventKeys.push(`transfer.success:${forged}`)
@@ -289,6 +304,14 @@ try {
     r = await admin('POST', `/api/host/senchi/payouts/${p2.id}/send`, { expectPesewas: p2.amount_pesewas })
     row = (await db.query(`SELECT status, failure FROM payout WHERE id = $1`, [p2.id])).rows[0]
     check(r.status === 200 && row.status === 'failed' && /Paystack said no/.test(row.failure ?? ''), `failed with Paystack's reason (${row.status}: ${row.failure})`)
+    // The first attempt's transfer turns up after a new attempt was made: Josh is told, nothing changes
+    const oldRef = pay2ref
+    const late = paystack.state.nextId++
+    await notify(H, sk, 'transfer.success', { id: late, reference: oldRef, amount: p2.amount_pesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`transfer.success:${late}`)
+    ev = await handled(db, `transfer.success:${late}`, 80)
+    check(/earlier transfer; raised|matches no payout; raised/.test(ev?.note ?? '') && (await db.query(`SELECT status FROM payout WHERE id = $1`, [p2.id])).rows[0].status === 'failed', `a notice for the earlier attempt is raised for Josh, not applied (${ev?.note})`)
+
 
     console.log('== no answer from Paystack: it stays sending, never sent again blind, until a check finds it')
     paystack.state.transferMode = 'silent'
@@ -302,6 +325,17 @@ try {
     row = (await db.query(`SELECT status FROM payout WHERE id = $1`, [p2.id])).rows[0]
     check(r.status === 200 && row.status === 'paid', `the check finds it went out: paid (${r.status} ${row.status})`)
     paystack.state.transferMode = 'otp'
+
+    console.log('== a send that never reached Paystack (the server stopped): owed again only after 10 minutes')
+    const p3 = await owedAgain()
+    const ghost = `snch_po_ghost_${suffix}`
+    await db.query(`UPDATE payout SET status = 'sending', method = 'paystack', reference = $2, sent_at = now() WHERE id = $1`, [p3.id, ghost])
+    r = await staff.owner.call('POST', `/api/host/senchi/payouts/${p3.id}/check`)
+    check(r.status === 200 && (await db.query(`SELECT status FROM payout WHERE id = $1`, [p3.id])).rows[0].status === 'sending', `just sent and unknown to Paystack: still sending, it may be on its way (${r.json?.status})`)
+    await db.query(`UPDATE payout SET sent_at = now() - interval '11 minutes' WHERE id = $1`, [p3.id])
+    r = await staff.owner.call('POST', `/api/host/senchi/payouts/${p3.id}/check`)
+    row = (await db.query(`SELECT status, failure FROM payout WHERE id = $1`, [p3.id])).rows[0]
+    check(row.status === 'failed' && /nothing went out/.test(row.failure ?? ''), `after 10 minutes Paystack still has none: owed again (${row.status}: ${row.failure})`)
   }
 }
 catch (err) {
@@ -311,6 +345,7 @@ catch (err) {
 finally {
   const ids = [...codes]
   if (partnerId) {
+    await db.query(`DELETE FROM money_attention WHERE kind = 'payout_problem' AND (reference IN (SELECT code FROM payout WHERE partner_organization_id = $1) OR reference LIKE 'snch_po_%')`, [partnerId])
     await db.query(`DELETE FROM payout_item WHERE payout_id IN (SELECT id FROM payout WHERE partner_organization_id = $1)`, [partnerId])
     await db.query(`DELETE FROM payout WHERE partner_organization_id = $1`, [partnerId])
   }

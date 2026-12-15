@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { csvCell, daysBetween, listWeek, mondayOf, statementMonth, owedFor, partnerKeeps, partnerUnitPesewas, statementCsv, statementLines, type Statement } from '../../../layers/booking/shared/utils/payouts'
+import { PDF_LINE, csvCell, daysBetween, listWeek, mondayOf, statementMonth, owedFor, partnerKeeps, partnerUnitPesewas, statementCsv, statementLines, type Statement } from '../../../layers/booking/shared/utils/payouts'
 import { pdfText, textPdf } from '../../../server/utils/simplePdf'
 
 describe('what a partner is paid per unit (#46, D124)', () => {
@@ -51,16 +51,16 @@ describe('the statement', () => {
     from: '2027-03-01',
     to: '2027-03-31',
     rows: [
-      { onDate: '2027-03-06', bookingCode: 'SNCH-AB12CD', label: 'Lake cruise', kind: 'delivered', units: 4, unitNetPesewas: 35000, keepsPercent: 100, amountPesewas: 140000, payout: 'PO-20270308-01', status: 'paid', paidOn: '2027-03-09', reference: '58233671' },
-      { onDate: '2027-03-13', bookingCode: 'SNCH-EF34GH', label: '=SUM(A1)', kind: 'late_cancel', units: 2, unitNetPesewas: 35000, keepsPercent: 50, amountPesewas: 35000, payout: 'PO-20270315-01', status: 'owed', paidOn: null, reference: null }
+      { onDate: '2027-03-06', bookingCode: 'SNCH-AB12CD', label: 'Lake cruise', kind: 'delivered', units: 4, unitNetPesewas: 35000, keepsPercent: 100, amountPesewas: 140000, payout: 'PO-20270308-01', status: 'paid', paidOn: '2027-03-09', method: 'manual', reference: '58233671' },
+      { onDate: '2027-03-13', bookingCode: 'SNCH-EF34GH', label: '=SUM(A1)', kind: 'late_cancel', units: 2, unitNetPesewas: 35000, keepsPercent: 50, amountPesewas: 35000, payout: 'PO-20270315-01', status: 'owed', paidOn: null, method: null, reference: null }
     ],
     totals: { owedPesewas: 175000, paidPesewas: 140000, stillOwedPesewas: 35000 }
   }
-  it('CSV: one row a stop in cedis, a formula made inert, then the totals', () => {
+  it('CSV: one row a stop in cedis, how it was paid, a formula made inert, then the totals', () => {
     expect(statementCsv(st).split('\r\n')).toEqual([
-      'date,booking,stop,what,units,unit_rate_ghs,partner_keeps_percent,amount_ghs,payout,status,paid_on,reference',
-      '2027-03-06,SNCH-AB12CD,Lake cruise,Delivered,4,350.00,100,1400.00,PO-20270308-01,paid,2027-03-09,58233671',
-      '2027-03-13,SNCH-EF34GH,\'=SUM(A1),Late cancellation,2,350.00,50,350.00,PO-20270315-01,owed,,',
+      'date,booking,stop,what,units,unit_rate_ghs,partner_keeps_percent,amount_ghs,payout,status,paid_on,paid_by,reference',
+      '2027-03-06,SNCH-AB12CD,Lake cruise,Delivered,4,350.00,100,1400.00,PO-20270308-01,paid,2027-03-09,mobile money,58233671',
+      '2027-03-13,SNCH-EF34GH,\'=SUM(A1),Late cancellation,2,350.00,50,350.00,PO-20270315-01,owed,,,',
       'total owed,,,,,,,1750.00',
       'total paid,,,,,,,1400.00',
       'still owed,,,,,,,350.00',
@@ -68,17 +68,25 @@ describe('the statement', () => {
     ])
     expect(csvCell('a, "b"')).toBe('"a, ""b"""')
   })
-  it('PDF lines: the columns line up and the totals agree', () => {
-    const lines = statementLines(st)
+  it('PDF lines: a stop, then how it was paid; the amounts line up and every line fits the page', () => {
+    const lines = statementLines({ ...st, rows: [...st.rows, { ...st.rows[0]!, label: 'A very long stop name that goes on and on', bookingCode: 'SNCH-ZZ99ZZ', method: 'paystack', reference: 'snch_po_po-20270308-01_1a2b3c4d' }] })
     expect(lines[0]).toBe('Partner: Dodi World')
-    const rows = lines.filter(l => l.startsWith('2027-03'))
-    expect(rows).toHaveLength(2)
-    expect(rows[0]).toContain('1,400.00  2027-03-09 58233671')
-    expect(rows[1]).toContain('(cancelled) =SUM(A1)')
-    expect(rows[1]).toContain('50%')
-    expect(rows[1]).toMatch(/350\.00 {2}not yet$/)
-    expect(new Set(rows.map(r => r.indexOf('  2027-03-09') > 0 ? r.indexOf('1,400.00') + 8 : r.indexOf('350.00  not') + 6)).size).toBe(1)
+    const i = lines.findIndex(l => l.startsWith('2027-03-06 SNCH-AB12CD'))
+    expect(lines[i]).toMatch(/Lake cruise +4 +350\.00 +100% +1,400\.00$/)
+    expect(lines.slice(i + 1, i + 3)).toEqual(['           PO-20270308-01: paid 2027-03-09 by mobile money', '           ref 58233671'])
+    const j = lines.findIndex(l => l.includes('SNCH-EF34GH'))
+    expect(lines[j]).toContain('(cancelled) =SUM(A1)')
+    expect(lines[j]).toMatch(/50% +350\.00$/)
+    expect(lines[j + 1]).toBe('           PO-20270315-01: not paid yet')
+    const k = lines.findIndex(l => l.includes('SNCH-ZZ99ZZ'))
+    expect(lines.slice(k + 1, k + 3)).toEqual(['           PO-20270308-01: paid 2027-03-09 by Paystack transfer', '           ref snch_po_po-20270308-01_1a2b3c4d'])
+    // Amounts end in the same column; totals too
+    const ends = lines.filter(l => /\d\.\d\d$/.test(l)).map(l => l.length)
+    expect(new Set(ends).size).toBe(1)
     expect(lines.find(l => l.startsWith('Still owed'))).toMatch(/350\.00$/)
+    // Courier 8.5 pt is 5.1 pt a letter: 98 letters fit between A4's 42 pt margins
+    expect(PDF_LINE * 5.1).toBeLessThanOrEqual(595.28 - 2 * 42)
+    expect(Math.max(...lines.map(l => l.length))).toBeLessThanOrEqual(PDF_LINE)
   })
 })
 
