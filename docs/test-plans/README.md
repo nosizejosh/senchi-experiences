@@ -4,6 +4,7 @@ Each Senchi test plan is a Claude Doc ("Senchi test plan: <area>") that Josh rea
 
 - **Format:** `section,number,title,minutes,access`, one line per test, as in `manual/12-test-lab.md`. The title is a short name; the steps and the expected result stay in the Claude Doc.
 - **Who writes it:** the pull request that adds or changes a plan's tests updates its CSV here in the same pull request (CLAUDE.md rule 12), with section letters and test numbers matching the doc and never reused.
+- **Picking a section letter:** read the plan doc's headings first, not only this CSV. Another chat's open pull request may already have written its section into the doc (#415: section N of the booking plan was the SMS receipts' before its CSV lines were merged, so #384 took O).
 - **Loading:** after merging, a sys-admin opens System → Test Lab → Test plans, presses **Load again** beside the plan (or types its name the first time), pastes the whole file and loads it. Tests no longer listed are retired, not deleted.
 - **Minutes:** the time a careful tester needs, including setting up; pay counts at most 1.5 times this (D64).
 - **Access:** `guest` (the public site), `backoffice` (a test account in a test host organisation, or the tester's own /lab), `sysadmin` (stays with Josh; never assigned to testers).
