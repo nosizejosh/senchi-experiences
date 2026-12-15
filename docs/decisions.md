@@ -781,3 +781,25 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
 - **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 22: two pages were numbered 17, and 18 to 21 are Payouts, Reports, Offer codes and Guests.
+
+## 2026-12-15 — D149: Reminders on the guest's phone by web push, asked for only on a tap, with a service worker of their own
+- **Decision:** #246. On their booking page (The day), a guest with a booked trip still to come can tap **Remind me on this phone**.
+  - **Asking (D37).** The browser's notification permission is asked only on that tap. Reminders are never needed to book or pay, and WhatsApp and email stay the main messages (D10).
+  - **Where it shows.** The button shows only where the phone can do it: a browser with push, an iPhone app added to the Home Screen (iOS 16.4+), and a key set on the server. In an iPhone Safari tab it says to add the app first. Blocked notifications show how to allow them.
+  - **What is kept.** The browser's push subscription is stored per booking in `push_subscription` (endpoint and keys; RLS on with no member policy, so only the server reads it), at most 6 phones per booking. The phone keeps which booking codes it turned on in `localStorage`. **Turn off** ends that booking's row only.
+  - **What it sends.** `push.reminders`, hourly at seven past from 08:00 to 20:00 Ghana time, sends two reminders, each once per booking, kind and date (`push_reminder`, claimed like a receipt):
+    - **trip:** two days before (or the day before, if turned on later).
+    - **balance:** from two days before the balance date to the date, while money is left on a confirmed booking.
+    The text names the occasion, the day, the code and the money left, never the guest. Tapping it opens the booking's signed link.
+  - **Outbox (D88).** Held unless messages are live or the booking's email or phone is on the allowlist. A phone the push service says is gone (404, 410) is ended. One audit row per reminder (category `messages`, action `push_trip` or `push_balance`), with no address or endpoint.
+  - **Routes.** `POST` and `DELETE /api/bookings/:code/push` take the booking page's signed token. POST needs this site's Origin, the key pair set, a known push service over https (anything else would let our server be made to call any address), a real P-256 phone key, and a booked trip.
+  - **Settings, read at send time.** `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY`, `NUXT_PUSH_SUBJECT`. Sending uses `web-push` (4.0) in `server/utils/push.ts`, the only file that may import it (one-way-doors test).
+  - **A worker of its own.** The push handler is `/push/sw.js`, a second service worker scoped to `/push/`, where no page lives. `@vite-pwa/nuxt` 2's generateSW has no `importScripts`, and a worker of its own leaves the app's worker, its caches, its updates and the kill switch (D50) exactly as they were.
+  - **Forgetting a guest (D125)** ends their bookings' subscriptions and clears the endpoint and keys.
+- **Why:** #96 and #246: a guest who installed the app can get a nudge before the day and before the balance without waiting for WhatsApp's approval (#29), at no cost per message.
+- **Replaces:** The guest-app doc's "Web push and background sync are Phase 1 (#246)".
+
+## 2026-12-15 — D150: Background sync: a sign-up or a save sent with no signal is kept on the phone and sent when it returns; nothing with money or a hold is ever queued
+- **Decision:** #246. The app's service worker (Workbox) keeps a `POST` to `/api/interest` or `/api/saves` that fails for want of a network in IndexedDB (`senchi-sends`, up to 24 hours) and sends it when the signal returns. Chrome, Edge and Samsung Internet use the browser's sync event; Safari and Firefox send it the next time the site or app is opened. Only these two: the sign-up skips a repeat of the same contact for the same occasion, and a save is a count, so a replay is safe. The sign-up form says "No signal, so I've kept it on this phone" instead of an error when the worker has it. Bookings, payments, quotes, reminders and anything signed in are never queued. The guest must see them go through or try again, because a hold lasts 15 minutes, a price can change, and money must never move later by itself (`tests/unit/pwa-options.test.ts` checks the list).
+- **Why:** #246's "submissions that were queued offline go out when the signal returns". On a weak signal by the lake a sign-up would otherwise be lost with an error.
+- **Replaces:** Nothing; the TRD's "no sync engine in Phase 0" (T9) still holds for plans, which stay on the phone.
