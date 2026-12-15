@@ -201,3 +201,20 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Tokens:** `bookingToken()` opens the booking page and pays; `bookingStatusToken()` (`layers/booking/server/utils/bookingLink.ts`) only reads `GET /api/v1/bookings/{code}`. The agent gets the page link once, in the create answer, and the status token to keep.
 - **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`) and the request's Origin is this site (403 otherwise); after `startCheckout()` succeeds it sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, so the booking page can show the tick for agent bookings (the guest screens' part, #358).
 - **Tests:** `scripts/agent-check.mjs`; mappers in `tests/unit/catalogue/api-v1.test.ts`.
+
+## The back office: Today and bookings (#45, D104)
+
+Staff read bookings through `layers/booking/server/api/host/[slug]/`:
+- `today.get.ts` returns `todayForHost()`;
+- `bookings/index.get.ts` returns `listBookings()`;
+- `bookings/[code]/index.get.ts` returns `staffBooking()`.
+
+All three are in `layers/booking/server/utils/staffBookings.ts` and use `requireHostAccess(event)` (any member). The lists themselves (what is late, what's in which list, sorting) are pure, in `layers/booking/shared/utils/staff.ts`, tested by `tests/unit/booking/staff.test.ts`.
+
+- **Paid** in the list and Today is one SQL expression (`netSql`): successful payments less processed refunds. It spells out `"booking"."id"`, because Drizzle prints `${booking.id}` as a bare `"id"`, which inside a subquery means the payment's own id (`docs/learnings.md`).
+- **Search** matches code, name and email with `ILIKE` (with `%`, `_` and `\` escaped), and the phone by its digits once at least 6 are typed (a leading 0 dropped, so 024… finds +23324…).
+- **The guest's link and WhatsApp** (`guestLink`, `whatsapp`) are only filled for `canEdit` (owners, admins, sys-admins). They use `bookingToken()`, like the guest's own page.
+- **History** comes from `audit_log` rows for the booking, with the person's name. `safeDetails()` drops any detail key that could hold contact details before it reaches the browser.
+- **Pages:** `today.vue`, `bookings/index.vue`, `bookings/[code].vue` under `layers/booking/app/pages/admin/[tenant_slug]/`, with `AdminBookingQuote` and `AdminBookingCancel`. They call the existing quote, answer and cancel routes; the server works out every amount.
+- **Checks:** `scripts/back-office-check.mjs` (the smoke test's "Back office" step) and the host-B checks in `scripts/api-cross-tenant.mjs`.
+

@@ -187,6 +187,12 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | A first visit to any guest page set a year-long `senchi_prefs` cookie before the guest chose anything, against D59 (#113, found by the fresh review) | `useCookie` with a `default` writes the default back on the server | Read the cookie once with `readonly`, write it only when a switch is flipped | `scripts/flow-check.mjs`: a first visit sets no Data and motion cookie |
 | A clip put under `public/media/` after the build answered with a redirect to the sign-in page, not the file (#113, found before merging) | Nitro serves only the public files that were there at build time; any other path goes to the app | Media files go in `public/media/<photoSet>/` in the same pull request as the seed that names them (`docs/code/37-motion-and-media.md`) | `cleanThemeMedia` only accepts `/media/` paths or https links; the docs say where the files go |
 
+## The back office
+
+| Symptom | Cause | Fix | Caught by |
+|---|---|---|---|
+| The bookings list showed GH₵0 paid on a booking whose deposit had been paid; the booking's own page was right (#45, found before opening the pull request) | The paid sum was a subquery written in Drizzle's `sql` with `${booking.id}`. Drizzle prints that as a bare `"id"`, so inside `from payment p` it meant the payment's own id and matched nothing | Spell the outer column out: `"booking"."id"` | `scripts/back-office-check.mjs` (the list shows paid against the total; it failed on the old code) |
+
 ## The Test Lab and the in-app manual
 
 | Symptom | Cause | Fix | Caught by |

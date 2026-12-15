@@ -10,3 +10,13 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Back office: bookings** <!-- for: host -->
+
+- **Today** lists what needs doing: stops waiting on a partner with the time left, quote requests, quotes out, balances due this week, guests at checkout, and today's and tomorrow's trips. Anything overdue turns red.
+- **Bookings** finds a booking by code, name, phone or email, by status, and upcoming or past.
+- A booking's page shows its stops, the guest's contact, money and history. Owners and admins can quote a group, record a partner's yes or no (a no asks first, showing the refund), cancel with the refund the terms allow, WhatsApp the guest or copy their link. Members read without these.
+
+**Retest**
+
+- [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F (new)
