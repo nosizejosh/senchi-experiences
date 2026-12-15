@@ -8,8 +8,6 @@ defineProps<{
 const { t } = useI18n()
 // The site's language lives outside vue-i18n so guest pages can read it too (D58)
 const locale = useSiteLocale()
-const colorMode = useColorMode()
-const appConfig = useAppConfig()
 const route = useRoute()
 const localePath = useLocalePath()
 const auth = useAuth()
@@ -21,9 +19,6 @@ async function handleLogout() {
 }
 
 const availableLocales = computed(() => SITE_LOCALES)
-
-const colors = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose']
-const neutrals = ['slate', 'gray', 'zinc', 'neutral', 'stone']
 
 function getInitials(name: string | null | undefined): string {
   if (!name || !name.trim()) return ''
@@ -60,78 +55,10 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
   label: t('user.settings'),
   icon: 'i-lucide-settings',
   to: `/admin/${tenantSlug.value}/settings`
-}], [{
-  label: t('user.theme'),
-  icon: 'i-lucide-palette',
-  children: [{
-    label: t('user.primary'),
-    slot: 'chip',
-    chip: appConfig.ui.colors.primary,
-    content: {
-      align: 'center',
-      collisionPadding: 16
-    },
-    children: colors.map(color => ({
-      label: color,
-      chip: color,
-      slot: 'chip',
-      checked: appConfig.ui.colors.primary === color,
-      type: 'checkbox',
-      onSelect: (e) => {
-        e.preventDefault()
-
-        appConfig.ui.colors.primary = color
-      }
-    }))
-  }, {
-    label: t('user.neutral'),
-    slot: 'chip',
-    chip: appConfig.ui.colors.neutral === 'neutral' ? 'old-neutral' : appConfig.ui.colors.neutral,
-    content: {
-      align: 'end',
-      collisionPadding: 16
-    },
-    children: neutrals.map(color => ({
-      label: color,
-      chip: color === 'neutral' ? 'old-neutral' : color,
-      slot: 'chip',
-      type: 'checkbox',
-      checked: appConfig.ui.colors.neutral === color,
-      onSelect: (e) => {
-        e.preventDefault()
-
-        appConfig.ui.colors.neutral = color
-      }
-    }))
-  }]
-}, {
-  label: t('user.appearance'),
-  icon: 'i-lucide-sun-moon',
-  children: [{
-    label: t('user.light'),
-    icon: 'i-lucide-sun',
-    type: 'checkbox',
-    checked: colorMode.value === 'light',
-    onSelect(e: Event) {
-      e.preventDefault()
-
-      colorMode.preference = 'light'
-    }
-  }, {
-    label: t('user.dark'),
-    icon: 'i-lucide-moon',
-    type: 'checkbox',
-    checked: colorMode.value === 'dark',
-    onUpdateChecked(checked: boolean) {
-      if (checked) {
-        colorMode.preference = 'dark'
-      }
-    },
-    onSelect(e: Event) {
-      e.preventDefault()
-    }
-  }]
-}, ...(availableLocales.value.length > 1 ? [{
+},
+  // No Theme or Appearance choices: colours come from the design system (D36),
+  // and the back office is light only until it has a dark theme (#143, D111)
+  ...(availableLocales.value.length > 1 ? [{
   // Shown again when there's more than one language (#130; English only in Phase 0, D53)
   label: t('user.language'),
   icon: 'i-lucide-languages',
@@ -183,16 +110,5 @@ const items = computed<DropdownMenuItem[][]>(() => ([[{
       }"
     />
 
-    <template #chip-leading="{ item }">
-      <div class="inline-flex items-center justify-center shrink-0 size-5">
-        <span
-          class="rounded-full ring ring-bg bg-(--chip-light) dark:bg-(--chip-dark) size-2"
-          :style="{
-            '--chip-light': `var(--color-${(item as any).chip}-500)`,
-            '--chip-dark': `var(--color-${(item as any).chip}-400)`
-          }"
-        />
-      </div>
-    </template>
   </UDropdownMenu>
 </template>
