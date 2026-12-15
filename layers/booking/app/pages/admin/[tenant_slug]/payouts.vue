@@ -9,7 +9,7 @@
 import { staffCedis, fetchProblem } from '../../../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
 interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean }
 
@@ -22,6 +22,10 @@ const open = computed(() => (data.value?.payouts ?? []).filter(p => p.status !==
 const paid = computed(() => (data.value?.payouts ?? []).filter(p => p.status === 'paid'))
 const owedTotal = computed(() => open.value.reduce((n, p) => n + p.amountPesewas, 0))
 const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
+// The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
+const today = new Date().toISOString().slice(0, 10)
+const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.oldestOn}T00:00:00Z`)) / 86_400_000) : 0
+const late = computed(() => open.value.filter(p => waited(p) > 7).length)
 const busy = ref('')
 
 async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
@@ -101,7 +105,7 @@ const otp = reactive<Record<string, string>>({})
 const approve = (p: Payout) => act(p.id, 'Code accepted', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { otp: (otp[p.id] ?? '').trim() } }))
 const resend = (p: Payout) => act(p.id, 'Paystack is sending a new code', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { resend: true } }))
 const check = (p: Payout) => act(p.id, 'Checked with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/check`, { method: 'POST' }))
-const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0
+const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && p.amountPesewas <= 2_000_000
 
 // Statements
 const lastMonth = () => {
@@ -148,7 +152,10 @@ async function register() {
             {{ staffCedis(owedTotal) }}
           </p>
           <p class="text-sm text-muted">
-            owed to {{ open.length }} {{ open.length === 1 ? 'partner payout' : 'partner payouts' }}. Partners are paid within 7 days of the service. The list builds itself every Monday morning.
+            owed to {{ open.length }} {{ open.length === 1 ? 'partner payout' : 'partner payouts' }}. The aim is to pay partners within 7 days of the service; the list builds itself every Monday morning.
+          </p>
+          <p v-if="late" class="text-sm font-medium text-error">
+            {{ late }} {{ late === 1 ? 'payout has' : 'payouts have' }} a stop waiting more than 7 days.
           </p>
         </div>
 
@@ -190,7 +197,9 @@ async function register() {
                   {{ p.partner }}
                 </p>
                 <p class="text-xs text-muted">
-                  {{ p.code }} · from the week of {{ p.weekOf }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}
+                  {{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}<template v-if="p.oldestOn">
+                    · <span :class="waited(p) > 7 ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
+                  </template>
                 </p>
               </div>
               <div class="flex items-center gap-3">
@@ -204,7 +213,7 @@ async function register() {
               {{ p.failure }}
             </p>
             <div v-if="p.status === 'awaiting_otp' && data.canTransfer" class="mt-3 flex flex-wrap items-end gap-2">
-              <UFormField label="Code Paystack texted you" :name="`otp-${p.id}`">
+              <UFormField label="Code Paystack texted the business owner" :name="`otp-${p.id}`">
                 <UInput v-model="otp[p.id]" inputmode="numeric" autocomplete="one-time-code" maxlength="8" class="w-40" />
               </UFormField>
               <UButton label="Approve the transfer" :disabled="!/^\d{4,8}$/.test((otp[p.id] ?? '').trim())" :loading="busy === p.id" @click="approve(p)" />
@@ -333,7 +342,7 @@ async function register() {
       <UModal :open="!!sending" :title="`Pay ${sending?.partner} ${staffCedis(sending?.amountPesewas)} now?`" description="A Paystack transfer to their registered mobile money." @update:open="v => { if (!v) sending = null }">
         <template #body>
           <p class="text-sm">
-            Paystack takes the money from the 82Brands balance and texts you a code to approve it. Once the partner has it, it can't be called back.
+            Paystack takes the money from the 82Brands balance and texts the business owner a code to approve it. Once the partner has it, it can't be called back. Above GH₵20,000, pay by hand.
           </p>
         </template>
         <template #footer>

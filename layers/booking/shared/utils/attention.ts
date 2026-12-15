@@ -14,7 +14,8 @@ const TITLES: Record<string, string> = {
   refund_not_started: 'A refund didn\'t start',
   refund_failed: 'Paystack couldn\'t complete a refund',
   reconciliation_problem: 'The daily check with Paystack found a problem',
-  reconciliation_failed: 'The daily check with Paystack didn\'t run'
+  reconciliation_failed: 'The daily check with Paystack didn\'t run',
+  payout_problem: 'A partner payout needs a look'
 }
 
 /** What to do next, per kind */
@@ -28,7 +29,8 @@ const NEXT: Record<string, string> = {
   refund_not_started: 'Refund the payment from System → Payments, card 3.',
   refund_failed: 'Check the refund in Paystack and retry it from System → Payments, card 3.',
   reconciliation_problem: 'Open System → Payments, card 7, for the details.',
-  reconciliation_failed: 'Run the day again from System → Payments, card 7.'
+  reconciliation_failed: 'Run the day again from System → Payments, card 7.',
+  payout_problem: 'Open Back office → Payouts and check the transfer in Paystack before paying anything again.'
 }
 
 export const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

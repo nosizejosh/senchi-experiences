@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { safeSubject } from '~~/server/utils/outbox'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
+import { raiseAttention } from './attention'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 
@@ -64,7 +65,7 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
       and (
         (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status in ('held', 'accepted', 'quoted') and l.on_date <= ${upTo}::date)
         or (b.status = 'cancelled' and b.cancel_reason = 'guest'
-          and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null)
+          and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null
           and exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success'))
       )
     order by l.on_date, b.code`)
@@ -169,7 +170,8 @@ export async function listPayouts(orgId: string) {
     partnerId: payout.partnerOrganizationId,
     partner: organization.name,
     canTransfer: sql<boolean>`${partnerProfile.payoutRecipientRef} is not null`,
-    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id})`
+    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id})`,
+    oldestOn: sql<string | null>`(select min(on_date)::text from payout_item i where i.payout_id = ${payout.id})`
   }).from(payout)
     .innerJoin(organization, eq(organization.id, payout.partnerOrganizationId))
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, payout.partnerOrganizationId))
@@ -194,6 +196,9 @@ export async function payoutItems(orgId: string, payoutId: string) {
     rateFromToday: payoutItem.rateFromToday
   }).from(payoutItem).where(and(eq(payoutItem.organizationId, orgId), eq(payoutItem.payoutId, payoutId))).orderBy(payoutItem.onDate, payoutItem.bookingCode)
 }
+
+/** D12's safety limit for one transfer: GH₵20,000. Above it, pay by hand (or in parts by hand) */
+export const TRANSFER_CAP_PESEWAS = 2_000_000
 
 export class PayoutError extends Error {
   constructor(public statusCode: number, message: string, public data?: Record<string, unknown>) { super(message) }
@@ -234,12 +239,13 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   const service = usePayoutService()
   if (!service.enabled) throw new PayoutError(409, 'Payouts are switched off (NUXT_PAYOUTS_ENABLED). Pay by mobile money and mark it paid.')
   const p = await oneOf(orgId, id)
+  if (p.amountPesewas > TRANSFER_CAP_PESEWAS) throw new PayoutError(409, 'Pay now stops at GH₵20,000 a transfer (D12). Pay this one by mobile money and mark it paid.')
   const [profile] = await getAdminDB().select({ ref: partnerProfile.payoutRecipientRef, name: organization.name }).from(organization)
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, organization.id)).where(eq(organization.id, p.partnerOrganizationId)).limit(1)
   if (!profile?.ref) throw new PayoutError(409, 'This partner has no mobile-money account registered for transfers yet.')
   // Paystack's reference for this attempt: a new one after a failure, the same one if it is checked again
   const reference = service.generateReference('GH', p.code)
-  const [claimed] = await getAdminDB().update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by })
+  const [claimed] = await getAdminDB().update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
     .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), eq(payout.amountPesewas, o.expectPesewas), sql`${payout.amountPesewas} > 0`))
     .returning({ id: payout.id })
   if (!claimed) throw new PayoutError(409, p.amountPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
@@ -255,7 +261,9 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
     status = 'failed'
     failure = `Paystack said no: ${safeSubject(r.error ?? 'no reason given')}`
   }
-  await getAdminDB().update(payout).set({ status, transferCode: r.providerTxId, failure }).where(eq(payout.id, id))
+  // Only while it is still this attempt, still sending: a notice or a check that settled it first wins
+  await getAdminDB().update(payout).set({ status, transferCode: r.providerTxId, failure })
+    .where(and(eq(payout.id, id), eq(payout.status, 'sending'), eq(payout.reference, reference)))
   await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.sent', targetType: 'payout', targetId: p.code, status: status === 'failed' ? 'failure' : 'pending', details: JSON.stringify({ amountPesewas: p.amountPesewas, reference, status, transferCode: r.providerTxId, failure }) })
   return { code: p.code, status, failure }
 }
@@ -291,7 +299,8 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
   if (t.status === 'success' && t.amountPesewas === p.amountPesewas) next = { status: 'paid', failure: null, paidAt: new Date() }
   else if (t.status === 'success') next = { status: 'sending', failure: `Paystack sent ${t.amountPesewas} pesewas, not ${p.amountPesewas}. Look at it in Paystack.` }
   else if (t.status === 'failed' || t.status === 'reversed' || t.status === 'abandoned' || t.status === 'rejected') next = { status: 'failed', failure: `Paystack says the transfer ${t.status}. It is owed again.` }
-  else if (t.status === 'not_found' && p.status === 'sending' && (p.failure?.startsWith('No clear answer') || !p.transferCode)) next = { status: 'failed', failure: 'Paystack has no transfer with this reference: nothing went out. It is owed again.' }
+  // Paystack has never heard of it: nothing went out, but only once the send has had 10 minutes to arrive (a slow send may still be on its way)
+  else if (t.status === 'not_found' && p.status === 'sending' && p.sentAt && Date.now() - p.sentAt.getTime() > 10 * 60_000) next = { status: 'failed', failure: 'Paystack has no transfer with this reference: nothing went out. It is owed again.' }
   else if (t.status === 'otp' && p.status === 'sending') next = { status: 'awaiting_otp', failure: null }
   if (next && (next.status !== p.status || next.failure !== p.failure)) {
     // A reversal after it was paid makes it owed again; anything else only moves forward from sending or the code
@@ -299,6 +308,9 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
     const [moved] = await db.update(payout).set({ status: next.status, failure: next.failure, transferCode: t.transferCode ?? p.transferCode, ...(next.paidAt ? { paidAt: next.paidAt } : {}) })
       .where(and(eq(payout.id, p.id), inArray(payout.status, from))).returning({ status: payout.status })
     if (moved) {
+      if (next.status === 'failed' || (next.status === 'sending' && next.failure)) {
+        await raiseAttention({ kind: 'payout_problem', key: `payout_problem:${p.code}:${t.status}:${p.reference}`, reference: p.code, amountPesewas: p.amountPesewas, detail: next.failure ?? 'A payout transfer needs a look.' })
+      }
       await logAuditEvent({ userId: by ?? undefined, category: 'payment', action: `payout.${next.status}`, targetType: 'payout', targetId: p.code, status: next.status === 'failed' ? 'failure' : 'success', details: JSON.stringify({ amountPesewas: p.amountPesewas, paystack: t.status, failure: next.failure }) })
       return { code: p.code, status: next.status, failure: next.failure }
     }
@@ -309,9 +321,20 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
 /** Paystack's transfer notice (transfer.success, failed or reversed): checked with Paystack, never taken on its word */
 export async function settleTransfer(reference: string | null, transferCode: string | null): Promise<string> {
   const db = getAdminDB()
-  const [p] = await db.select({ id: payout.id }).from(payout)
+  const [p] = await db.select({ id: payout.id, code: payout.code, method: payout.method, reference: payout.reference, amountPesewas: payout.amountPesewas }).from(payout)
     .where(reference ? eq(payout.reference, reference) : transferCode ? eq(payout.transferCode, transferCode) : sql`false`).limit(1)
-  if (!p) return 'not ours'
+  if (!p) {
+    // One of our payout references that no payout carries now: a transfer from an earlier attempt. Paid twice? Josh looks
+    if (reference?.startsWith('snch_po_')) {
+      await raiseAttention({ kind: 'payout_problem', key: `payout_unknown:${reference}`, reference, detail: `Paystack sent a notice for payout transfer ${reference}, which no payout carries now (an earlier attempt). Check in Paystack whether the partner was paid twice.` })
+      return 'payout reference matches no payout; raised'
+    }
+    return 'not ours'
+  }
+  if (p.method !== 'paystack' || p.reference !== reference) {
+    await raiseAttention({ kind: 'payout_problem', key: `payout_hand:${reference ?? transferCode}`, reference: p.code, amountPesewas: p.amountPesewas, detail: `Paystack sent a notice for a transfer on ${p.code}, which is now marked paid by hand or sent again. Check in Paystack whether the partner was paid twice.` })
+    return `payout ${p.code}: notice for an earlier transfer; raised`
+  }
   const r = await checkPayout(null, p.id)
   return `payout ${r.code} ${r.status}`
 }
@@ -359,6 +382,7 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
     payout: payout.code,
     status: payout.status,
     paidAt: payout.paidAt,
+    method: payout.method,
     reference: payout.reference
   }).from(payoutItem).innerJoin(payout, eq(payout.id, payoutItem.payoutId))
     .where(and(eq(payoutItem.organizationId, orgId), eq(payout.partnerOrganizationId, partnerId), sql`${payoutItem.onDate} between ${range.from}::date and ${range.to}::date`))
@@ -369,7 +393,17 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
     host: names.host ?? '',
     partner: names.partner,
     ...range,
-    rows: rows.map(r => ({ ...r, paidOn: r.status === 'paid' && r.paidAt ? accraDate(r.paidAt) : null, reference: r.status === 'paid' ? r.reference : null })),
+    rows: rows.map(r => ({ ...r, paidOn: r.status === 'paid' && r.paidAt ? accraDate(r.paidAt) : null, method: r.status === 'paid' ? r.method : null, reference: r.status === 'paid' ? r.reference : null })),
     totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid }
   }
+}
+
+/** Pay-now transfers still `sending` 30 minutes after they were claimed: Josh looks (the five-minute payments sweep calls this) */
+export async function sweepStuckPayouts() {
+  const stuck = await getAdminDB().select({ code: payout.code, amountPesewas: payout.amountPesewas, reference: payout.reference }).from(payout)
+    .where(and(eq(payout.status, 'sending'), sql`${payout.sentAt} < now() - interval '30 minutes'`)).limit(50)
+  for (const s of stuck) {
+    await raiseAttention({ kind: 'payout_problem', key: `payout_stuck:${s.reference}`, reference: s.code, amountPesewas: s.amountPesewas, detail: `Payout ${s.code} has been sending for over 30 minutes. Tap Check with Paystack on Back office → Payouts; don't pay it again by hand until Paystack says it failed.` })
+  }
+  return stuck.length
 }

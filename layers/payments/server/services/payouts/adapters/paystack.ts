@@ -85,7 +85,9 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
             reason: input.reason.slice(0, 100),
             reference: input.reference,
             currency: input.currency
-          }
+          },
+          // No answer in 30 seconds is an unclear answer, not a hang: the payout stays sending until a check
+          timeout: 30_000
         }
       )
 
@@ -121,7 +123,8 @@ export function createPaystackPayoutAdapter(opts: { secretKey?: string }): Payou
     }
     catch (err: unknown) {
       const code = (err as { response?: { status?: number } })?.response?.status
-      if (code === 404 || code === 400) return { status: 'not_found', transferCode: null, amountPesewas: null }
+      // Paystack answers an unknown reference with 404 ("Transfer not found")
+      if (code === 404) return { status: 'not_found', transferCode: null, amountPesewas: null }
       throw err
     }
   }

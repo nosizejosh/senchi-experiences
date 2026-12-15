@@ -113,17 +113,18 @@ export interface Statement {
   partner: string
   from: string
   to: string
-  rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, reference: string | null }[]
+  rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null }[]
   totals: { owedPesewas: number, paidPesewas: number, stillOwedPesewas: number }
 }
 
 const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation' } as Record<string, string>
+const HOW = { manual: 'mobile money', paystack: 'Paystack transfer' } as Record<string, string>
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
 export function statementCsv(st: Statement): string {
   const lines = [
-    csvRow(['date', 'booking', 'stop', 'what', 'units', 'unit_rate_ghs', 'partner_keeps_percent', 'amount_ghs', 'payout', 'status', 'paid_on', 'reference']),
-    ...st.rows.map(r => csvRow([r.onDate, r.bookingCode, r.label, KIND[r.kind] ?? r.kind, r.units, plainCedis(r.unitNetPesewas), r.keepsPercent, plainCedis(r.amountPesewas), r.payout, r.status, r.paidOn ?? '', r.reference ?? ''])),
+    csvRow(['date', 'booking', 'stop', 'what', 'units', 'unit_rate_ghs', 'partner_keeps_percent', 'amount_ghs', 'payout', 'status', 'paid_on', 'paid_by', 'reference']),
+    ...st.rows.map(r => csvRow([r.onDate, r.bookingCode, r.label, KIND[r.kind] ?? r.kind, r.units, plainCedis(r.unitNetPesewas), r.keepsPercent, plainCedis(r.amountPesewas), r.payout, r.status, r.paidOn ?? '', r.paidOn ? HOW[r.method ?? ''] ?? '' : '', r.reference ?? ''])),
     csvRow(['total owed', '', '', '', '', '', '', plainCedis(st.totals.owedPesewas)]),
     csvRow(['total paid', '', '', '', '', '', '', plainCedis(st.totals.paidPesewas)]),
     csvRow(['still owed', '', '', '', '', '', '', plainCedis(st.totals.stillOwedPesewas)])
@@ -133,11 +134,19 @@ export function statementCsv(st: Statement): string {
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}~` : s).padEnd(n)
 
-/** The statement as fixed-width lines for the PDF */
+/** The widest line the PDF's A4 page holds in Courier 8.5 pt between its margins */
+export const PDF_LINE = 98
+
+/** The statement as fixed-width lines for the PDF: each stop on one line, how it was paid on the next, then its reference */
 export function statementLines(st: Statement): string[] {
-  const head = `${'Date'.padEnd(11)}${'Booking'.padEnd(13)}${'Stop'.padEnd(30)}${'Units'.padStart(6)}${'Rate'.padStart(11)}${'Keeps'.padStart(7)}${'Amount GHS'.padStart(13)}  Paid`
-  const rows = st.rows.map(r => `${r.onDate.padEnd(11)}${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)} ${String(r.units).padStart(5)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}  ${r.paidOn ? `${r.paidOn} ${r.reference ?? ''}` : 'not yet'}`)
+  const head = `${'Date'.padEnd(11)}${'Booking'.padEnd(13)}${'Stop'.padEnd(30)}${'Units'.padStart(6)}${'Rate'.padStart(11)}${'Keeps'.padStart(7)}${'Amount GHS'.padStart(13)}`
+  const rows = st.rows.flatMap(r => [
+    `${r.onDate.padEnd(11)}${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)} ${String(r.units).padStart(6)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}`,
+    `${' '.repeat(11)}${r.payout}: ${r.paidOn ? `paid ${r.paidOn} by ${HOW[r.method ?? ''] ?? 'hand'}` : 'not paid yet'}`,
+    ...(r.paidOn && r.reference ? [`${' '.repeat(11)}ref ${r.reference}`.slice(0, PDF_LINE)] : [])
+  ])
   const rule = '-'.repeat(head.length)
+  const total = (label: string, p: number) => `${label.padEnd(head.length - 13)}${grouped(p).padStart(13)}`
   return [
     `Partner: ${st.partner}`,
     `From: ${st.host}`,
@@ -147,10 +156,12 @@ export function statementLines(st: Statement): string[] {
     rule,
     ...(rows.length ? rows : ['No stops on a payout this month.']),
     rule,
-    `${'Owed for the month'.padEnd(78)}${grouped(st.totals.owedPesewas).padStart(13)}`,
-    `${'Paid'.padEnd(78)}${grouped(st.totals.paidPesewas).padStart(13)}`,
-    `${'Still owed'.padEnd(78)}${grouped(st.totals.stillOwedPesewas).padStart(13)}`,
+    total('Owed for the month', st.totals.owedPesewas),
+    total('Paid', st.totals.paidPesewas),
+    total('Still owed', st.totals.stillOwedPesewas),
     '',
+    'Each stop is dated by its trip day, a late cancellation too. It counts once it is on a payout:',
+    'the list is built every Monday, so the month\'s last days may join after it ends.',
     'Late cancellation: the share of the stop the partner keeps under the agreement.',
     'Amounts in Ghana cedis.'
   ]
