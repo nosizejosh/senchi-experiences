@@ -12,6 +12,10 @@ describe('what a staff note may hold (#379, D147)', () => {
       expect(noteProblem(`Card ${n} for the deposit`)).toMatch(/card numbers/)
     }
   })
+  it('finds a card typed straight after a phone number or a date', () => {
+    expect(noteProblem('Call 024 555 1234 4111 1111 1111 1111')).toMatch(/card numbers/)
+    expect(noteProblem('Paid 2026-12-15 4111-1111-1111-1111')).toMatch(/card numbers/)
+  })
   it('lets through a long number that fails the card check', () => {
     expect(noteProblem('Paystack ref 1234567890123456')).toBeNull()
   })

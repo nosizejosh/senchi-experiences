@@ -21,6 +21,29 @@ function luhn(digits: string): boolean {
 }
 
 /**
+ * A card number anywhere in the text: digits in groups split by spaces or
+ * dashes, where one group, or several groups in a row, make 13 to 19 digits
+ * that pass the card check. Groups, not single digits, are joined, so a card
+ * typed after a phone number or a date ("024 555 1234 4111 1111 1111 1111")
+ * is still found, while long references aren't cut into many chances to
+ * pass by luck.
+ */
+export function hasCardNumber(text: string): boolean {
+  for (const run of text.matchAll(/\d+(?:[ -]\d+)*/g)) {
+    const groups = run[0].split(/[ -]/)
+    for (let i = 0; i < groups.length; i++) {
+      let digits = ''
+      for (let j = i; j < groups.length; j++) {
+        digits += groups[j]
+        if (digits.length > 19) break
+        if (digits.length >= 13 && luhn(digits)) return true
+      }
+    }
+  }
+  return false
+}
+
+/**
  * Why a note can't be saved, in staff words, or null. Refuses an empty or
  * over-long note, a card number (13 to 19 digits, with spaces or dashes,
  * passing the card check) and a Ghana Card number (GHA-123456789-0). Phone
@@ -31,10 +54,7 @@ export function noteProblem(text: string): string | null {
   if (!t) return 'Write the note first.'
   if (t.length > NOTE_MAX) return `Keep a note under ${NOTE_MAX} characters.`
   if (/\bGHA[-\s]?\d{9}[-\s]?\d\b/i.test(t)) return 'Notes can\'t hold Ghana Card or other ID numbers. Leave the number out.'
-  for (const m of t.matchAll(/(?:\d[ -]?){13,19}/g)) {
-    const digits = m[0].replace(/\D/g, '')
-    if (digits.length >= 13 && digits.length <= 19 && luhn(digits)) return 'Notes can\'t hold card numbers. Leave the number out.'
-  }
+  if (hasCardNumber(t)) return 'Notes can\'t hold card numbers. Leave the number out.'
   if (/\b(passport|ghana card|voter'?s? id|driver'?s? licen[cs]e)\b[^\n]{0,20}\b[A-Z]{0,3}\d{6,}\b/i.test(t)) return 'Notes can\'t hold Ghana Card or other ID numbers. Leave the number out.'
   return null
 }
