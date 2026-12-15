@@ -24,13 +24,13 @@ The editor works on a `ThemeRecord`: `name`, `status` (`bookable`, `interest`, `
 | `GET /api/admin/themes/:slug` | `live`, `draft`, each bundle and add-on product's state (`published`, `draft`, `missing`), policy presets, fonts, the last 20 versions |
 | `PUT /api/admin/themes/:slug/draft` | `{ record }` saves the draft (400 if the shape is wrong; rule problems are allowed in a draft). `{ fromVersion }` copies a published version into the draft |
 | `DELETE /api/admin/themes/:slug/draft` | Discards the draft |
-| `POST /api/admin/themes/:slug/publish` | `{ confirm: true, version }`. 400 unconfirmed; 409 no draft, no changes, or someone published since `version`; 422 with `problems` or `blockers`. Otherwise one transaction: new `theme_version`, theme row written, draft cleared; then the cached theme page and list are dropped and the audit log gets `theme.publish` with the changes. A one-way door (D88) |
+| `POST /api/admin/themes/:slug/publish` | `{ confirm: true, version, draftUpdatedAt }`. 400 unconfirmed; 409 no draft, no changes, someone published since `version`, or the draft was saved after `draftUpdatedAt`; 422 with `problems` or `blockers` (unpublished bundle items, a policy preset that doesn't exist). Otherwise one transaction with the theme row locked (both checks again inside it): new `theme_version`, theme row written, draft cleared; then the cached theme page, list and `geo-records` (sitemap, `llms.txt`) are dropped and the audit log gets `theme.publish` with the changes. A one-way door (D88) |
 | `GET /api/admin/themes/:slug/page` | The theme page's data from the draft (or live), as guests would get it. Never cached. Read by `/<slug>?preview=draft` |
 | `GET /api/admin/theme-products?q=` | Up to 12 products from every host whose name or address matches: name, kind, supplier, status, booking mode. No rates |
 
 ## Rules
 
-`themeProblems()` returns problems grouped by editor section; publishing needs none. Shape and lengths; the four colour pairs at 4.5:1; a self-hosted heading font (any body font, D54); no prices in copy; a theme's `wording.avoid` words and `upsell.practicalOnly` extras; hero media that `cleanThemeMedia()` keeps; what each status needs. On the server, `blockersFor()` adds D121's bookable rule: when the result is bookable and the status or bundle changes, every bundle product must be published somewhere.
+`themeProblems()` returns problems grouped by editor section; publishing needs none. Shape and lengths; the four colour pairs at 4.5:1; a self-hosted heading font (any body font, D54); no prices in copy; a theme's `wording.avoid` words and `upsell.practicalOnly` extras; hero media that `cleanThemeMedia()` keeps; what each status needs. On the server, `blockersFor()` adds D121's bookable rule: a bookable theme's policy preset must exist, and when the status or bundle changes, every bundle product must be published somewhere. Products are matched by slug in any host, as the public theme page resolves them; a product unpublished later in Catalogue doesn't change the theme's status (its stop shows without a price, as today).
 
 ## Seed (D120)
 
@@ -38,7 +38,7 @@ The theme upsert in `scripts/seed-catalogue.mjs` has `WHERE NOT EXISTS (SELECT 1
 
 ## Preview (D122)
 
-The phone frame is drawn with `<ThemeScope>` from the record on screen (Draft or Live). The full page opens at `/<slug>?preview=draft`; the guest page switches its fetch to the admin route for that query only and adds `noindex`. Pages can't be framed (D27, D109), so there is no iframe.
+The phone frame is drawn with `<ThemeScope>` from the record on screen (Draft or Live). The full page opens at `/<slug>?preview=draft`; the guest page switches its fetch to the admin route for that query only, adds `noindex`, shows a "Draft preview" note and leaves out the structured data. (`?preview=1` stays the convention for draft products and partners; a theme's draft is a different thing, a copy of a live record.) Pages can't be framed (D27, D109), so there is no iframe.
 
 ## Checks
 

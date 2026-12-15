@@ -45,6 +45,8 @@ F,F5,Two tabs: stale publish refused,4,sysadmin
 F,F6,History lists versions,4,sysadmin
 F,F7,Copy an old version into the draft,4,sysadmin
 F,F8,Nothing to publish,4,sysadmin
+F,F9,Draft changed after the review opened,4,sysadmin
+F,F10,Sitemap and llms.txt follow a publish,2,sysadmin
 G,G1,Seed keeps a published theme,3,sysadmin
 G,G2,Unpublished theme still from the seed,3,sysadmin
 G,G3,Plain user gets 404 on the editor,3,sysadmin
