@@ -1,10 +1,10 @@
 /**
  * The guest message dispatcher (#401, D148): WhatsApp first once it exists,
- * email as the copy, SMS only when nothing else got through; once per
+ * SMS when WhatsApp didn't reach the phone, the email as the copy; once per
  * channel; an audit row per attempt with no address or text.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { channelsFor, MessageRetry, notifyGuest, reached, type GuestMessage } from '../../../server/utils/notify'
+import { channelsFor, MessageRetry, notifyGuest, payerContact, reached, type GuestMessage } from '../../../server/utils/notify'
 
 const email = vi.fn()
 const sms = vi.fn()
@@ -33,7 +33,12 @@ const content: GuestMessage['content'] = {
   email: () => ({ subject: 'Receipt: GH₵100.00 paid for SNCH-1', text: 'Paid', from: 'Site <n@site.test>', idempotencyKey: 'receipt-payment-1' }),
   sms: () => ({ text: 'GHS 100.00 paid for SNCH-1', label: 'Receipt for SNCH-1' })
 }
-const msg = (to: GuestMessage['to'], l = ledger()) => ({ m: { kind: 'payment_receipt' as const, booking: { id: 'b-1', code: 'SNCH-1' }, to, content, ledger: l }, l })
+type To = { email: string | null, phone: string | null }
+/** A message to a second payer (their own details); the organiser case is tested through payerContact */
+const msg = (to: To, l = ledger()) => ({
+  m: { kind: 'payment_receipt' as const, booking: { id: 'b-1', code: 'SNCH-1', contactEmail: 'organiser@gmail.com', contactPhone: '+233240000777' }, payer: { isOrganiser: false, ...to }, content, ledger: l } as GuestMessage,
+  l
+})
 
 const SENT = { data: { id: 're_1' }, error: null }
 const HELD = { data: { id: 'outbox' }, error: null }
@@ -45,11 +50,16 @@ beforeEach(() => {
 })
 
 describe('which channels a message tries (#401)', () => {
-  it('WhatsApp only once it is ready and there is a phone; email as the copy; SMS last', () => {
-    expect(channelsFor({ email: 'a@b.test', phone: '+233240000001' })).toEqual(['email', 'sms'])
-    expect(channelsFor({ email: 'a@b.test', phone: '+233240000001' }, true)).toEqual(['whatsapp', 'email', 'sms'])
-    expect(channelsFor({ email: 'a@b.test', phone: null }, true)).toEqual(['email'])
+  it('no WhatsApp until #43; SMS to the phone, then the email as the copy', () => {
+    expect(channelsFor({ email: 'a@b.test', phone: '+233240000001' })).toEqual(['sms', 'email'])
+    expect(channelsFor({ email: 'a@b.test', phone: null })).toEqual(['email'])
+    expect(channelsFor({ email: null, phone: '+233240000001' })).toEqual(['sms'])
     expect(channelsFor({ email: null, phone: null })).toEqual([])
+  })
+  it('the organiser is reached on the booking\'s contact, any other payer on their own details', () => {
+    const b = { id: 'b', code: 'C', contactEmail: 'org@gmail.com', contactPhone: '+233240000777' }
+    expect(payerContact(b, { isOrganiser: true, email: 'stale@gmail.com', phone: null })).toEqual({ email: 'org@gmail.com', phone: '+233240000777' })
+    expect(payerContact(b, { isOrganiser: false, email: 'p2@gmail.com', phone: '' })).toEqual({ email: 'p2@gmail.com', phone: null })
   })
   it('sent, unclear, held and being sent count as reached; nothing else does', () => {
     expect(['sent', 'unclear', 'held', 'sending'].every(o => reached(o as never))).toBe(true)
@@ -75,34 +85,44 @@ describe('notifyGuest (#401, D148)', () => {
     expect(l.rows.sms?.status).toBe('sent')
   })
 
-  it('both, and the email went (or was held by the outbox): no SMS', async () => {
-    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }).m)).outcomes.sms).toBeUndefined()
-    email.mockResolvedValue(HELD)
+  it('both, with WhatsApp off: an SMS to the phone and the email as the copy, SMS first', async () => {
+    const order: string[] = []
+    sms.mockImplementation(async () => { order.push('sms'); return { status: 'sent', id: 'ark-1' } })
+    email.mockImplementation(async () => { order.push('email'); return SENT })
     const r = await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }).m)
-    expect(r.outcomes).toEqual({ whatsapp: 'skipped', email: 'held' })
-    expect(sms).not.toHaveBeenCalled()
+    expect(r.outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'sent' })
+    expect(order).toEqual(['sms', 'email'])
   })
 
-  it('both, and email isn\'t set up: SMS carries it', async () => {
+  it('both, and email isn\'t set up: the SMS still goes, the email is not_configured', async () => {
     email.mockResolvedValue({ data: null, error: { name: 'missing_api_key', message: 'no key' } })
     const { m, l } = msg({ email: 'g@gmail.com', phone: '+233240000001' })
-    expect((await notifyGuest(m)).outcomes).toEqual({ whatsapp: 'skipped', email: 'not_configured', sms: 'sent' })
+    expect((await notifyGuest(m)).outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'not_configured' })
     expect(l.rows.email).toMatchObject({ status: 'not_configured', error: 'NUXT_RESEND_API_KEY not set' })
   })
 
-  it('both, and the email is refused: SMS goes now, the job retries only the email', async () => {
+  it('both, and the email is refused: the SMS went, the job retries only the email', async () => {
     email.mockResolvedValueOnce({ data: null, error: { name: 'validation_error', message: 'Bad from for g@gmail.com' } })
     const l = ledger()
     await expect(notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)).rejects.toBeInstanceOf(MessageRetry)
     expect(l.rows.email).toMatchObject({ status: 'failed', error: 'Bad from for [email]' })
     expect(l.rows.sms?.status).toBe('sent')
     const r = await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)
-    expect(r.outcomes).toEqual({ whatsapp: 'skipped', email: 'sent' })
+    expect(r.outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'sent' })
     expect(sms).toHaveBeenCalledTimes(1)
     expect(email).toHaveBeenCalledTimes(2)
   })
 
-  it('a refused SMS with no email is retried; an unclear one counts as sent and is never resent', async () => {
+  it('a held SMS is final: the email copy still goes, and a retry sends no second SMS', async () => {
+    sms.mockResolvedValue({ status: 'held', error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' })
+    const l = ledger()
+    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)).outcomes).toEqual({ whatsapp: 'skipped', sms: 'held', email: 'sent' })
+    await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)
+    expect(sms).toHaveBeenCalledTimes(1)
+    expect(email).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refused SMS is retried; an unclear one counts as sent and is never resent', async () => {
     sms.mockResolvedValueOnce({ status: 'failed', error: 'Arkesel refused (402): no credit' })
     const l = ledger()
     await expect(notifyGuest(msg({ email: null, phone: '+233240000001' }, l).m)).rejects.toThrow('sms failed')
@@ -113,19 +133,27 @@ describe('notifyGuest (#401, D148)', () => {
     expect(sms).toHaveBeenCalledTimes(2)
   })
 
-  it('a send that throws may have gone: unclear, stored as sent, never resent', async () => {
-    email.mockRejectedValueOnce(new Error('socket hang up'))
+  it('an email send that throws is failed and retried (the idempotency key guards a repeat); a text that throws is unclear, never resent', async () => {
+    email.mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND for g@gmail.com'))
     const l = ledger()
-    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)).outcomes).toEqual({ whatsapp: 'skipped', email: 'unclear' })
-    expect(sms).not.toHaveBeenCalled()
-    expect(l.rows.email?.status).toBe('sent')
+    await expect(notifyGuest(msg({ email: 'g@gmail.com', phone: null }, l).m)).rejects.toBeInstanceOf(MessageRetry)
+    expect(l.rows.email).toMatchObject({ status: 'failed', error: 'getaddrinfo ENOTFOUND for [email]' })
+    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: null }, l).m)).outcomes).toEqual({ email: 'sent' })
+    expect(email).toHaveBeenCalledTimes(2)
+    sms.mockRejectedValueOnce(new Error('socket hang up'))
+    const t = ledger()
+    expect((await notifyGuest(msg({ email: null, phone: '+233240000001' }, t).m)).outcomes.sms).toBe('unclear')
+    expect(t.rows.sms?.status).toBe('sent')
+    await notifyGuest(msg({ email: null, phone: '+233240000001' }, t).m)
+    expect(sms).toHaveBeenCalledTimes(1)
   })
 
   it('once per channel: a repeat, or one another job is sending, sends nothing and writes no audit row', async () => {
-    const l = ledger({ email: 'sent' })
-    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: null }, l).m)).outcomes).toEqual({ email: 'sent' })
-    const busy = ledger({ email: 'sending' })
-    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, busy).m)).outcomes).toEqual({ whatsapp: 'skipped', email: 'sending' })
+    const l = ledger({ email: 'sent', sms: 'sent' })
+    expect((await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, l).m)).outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'sent' })
+    const busy = ledger({ email: 'sending', sms: 'sending' })
+    await expect(notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }, busy).m)).rejects.toThrow('sms sending, email sending; another job has it, looking again later')
+    expect(busy.rows).toEqual({ email: { status: 'sending' }, sms: { status: 'sending' } })
     expect(email).not.toHaveBeenCalled()
     expect(sms).not.toHaveBeenCalled()
     expect(audits).toEqual([])
@@ -139,10 +167,10 @@ describe('notifyGuest (#401, D148)', () => {
     expect(audits).toHaveLength(1)
   })
 
-  it('settings missing: not_configured with their names, and the next channel tries', async () => {
+  it('settings missing: not_configured with their names, and nothing sent on that channel', async () => {
     const { m, l } = msg({ email: 'g@gmail.com', phone: '+233240000001' })
     m.content = { ...content, email: () => ({ missing: ['NUXT_APP_NOTIFY_EMAIL'] }) }
-    expect((await notifyGuest(m)).outcomes).toEqual({ whatsapp: 'skipped', email: 'not_configured', sms: 'sent' })
+    expect((await notifyGuest(m)).outcomes).toEqual({ whatsapp: 'skipped', sms: 'sent', email: 'not_configured' })
     expect(l.rows.email?.error).toBe('Not set: NUXT_APP_NOTIFY_EMAIL')
     expect(email).not.toHaveBeenCalled()
   })
@@ -151,12 +179,28 @@ describe('notifyGuest (#401, D148)', () => {
     email.mockResolvedValue({ data: null, error: { name: 'x', message: 'Refused g@gmail.com' } })
     await notifyGuest(msg({ email: 'g@gmail.com', phone: '+233240000001' }).m).catch(() => {})
     expect(audits.map(a => [a.category, a.action, a.targetType, a.targetId, a.status])).toEqual([
-      ['messages', 'payment_receipt', 'booking', 'b-1', 'failure'],
-      ['messages', 'payment_receipt', 'booking', 'b-1', 'success']
+      ['messages', 'payment_receipt', 'booking', 'b-1', 'success'],
+      ['messages', 'payment_receipt', 'booking', 'b-1', 'failure']
     ])
     const all = JSON.stringify(audits)
     expect(all).not.toMatch(/gmail|233240000001|GHS 100|Paid/)
-    expect(JSON.parse(String(audits[1]!.details))).toEqual({ code: 'SNCH-1', channel: 'sms', outcome: 'sent' })
+    expect(JSON.parse(String(audits[0]!.details))).toEqual({ code: 'SNCH-1', channel: 'sms', outcome: 'sent' })
+    expect(JSON.parse(String(audits[1]!.details))).toEqual({ code: 'SNCH-1', channel: 'email', outcome: 'failed', error: 'Refused [email]' })
+  })
+
+  it('a message that can\'t be written is failed and retried, never recorded as sent', async () => {
+    const t = msg({ email: null, phone: '+233240000001' })
+    t.m.content = { ...content, sms: () => { throw new Error('bad date') } }
+    await expect(notifyGuest(t.m)).rejects.toBeInstanceOf(MessageRetry)
+    expect(t.l.rows.sms?.status).toBe('failed')
+    expect(sms).not.toHaveBeenCalled()
+    const { m, l } = msg({ email: 'g@gmail.com', phone: null })
+    m.content = { ...content, email: () => { throw new Error('Cannot read properties of null (reading amountPesewas)') } }
+    await expect(notifyGuest(m)).rejects.toBeInstanceOf(MessageRetry)
+    expect(l.rows.email).toMatchObject({ status: 'failed', error: 'Could not write the message: Cannot read properties of null (reading amountPesewas)' })
+    expect(email).not.toHaveBeenCalled()
+    m.content = content
+    expect((await notifyGuest(m)).outcomes).toEqual({ email: 'sent' })
   })
 
   it('a held message is audited as held, not sent (D88)', async () => {

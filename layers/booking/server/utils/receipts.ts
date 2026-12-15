@@ -1,7 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { notifyGuest, payerContact, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney } from '../../shared/utils/payments'
@@ -61,9 +61,8 @@ export function receiptLedger(organizationId: string, bookingId: string, kind: R
 /**
  * Sends one receipt (#41, D101) to the payer who paid (the organiser is
  * payer 1; their email and phone are the booking's contact) through the
- * guest message dispatcher (#401, D148): email as the copy, SMS when the
- * email didn't get through or there is none (D102), WhatsApp first once it
- * exists. Each channel is recorded once in `receipt`: a repeat does nothing.
+ * guest message dispatcher (#401, D148): WhatsApp to the phone once it
+ * exists, SMS to the phone until then (D102), and the email as the copy. Each channel is recorded once in `receipt`: a repeat does nothing.
  * Logs carry the booking code, kind and outcome only.
  */
 export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string> {
@@ -77,8 +76,8 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   const [payer] = await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
   if (!b || !payer) return 'nothing to send: no booking'
   const s = receiptSettings()
-  const email = (payer.isOrganiser ? b.contactEmail : payer.email) || null
-  const phone = (payer.isOrganiser ? b.contactPhone : payer.phone) || null
+  const msgBooking = { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }
+  const { email, phone } = payerContact(msgBooking, payer)
 
   // SMS needs every setting but the sender email; email needs them all
   const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
@@ -87,8 +86,8 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
 
   const { summary } = await notifyGuest({
     kind: kind === 'payment' ? 'payment_receipt' : 'refund_receipt',
-    booking: { id: b.id, code: b.code },
-    to: { email, phone },
+    booking: msgBooking,
+    payer: { isOrganiser: payer.isOrganiser, email: payer.email, phone: payer.phone },
     ledger: receiptLedger(b.organizationId, b.id, kind, id),
     content: {
       email: () => s.missing.length || !input
