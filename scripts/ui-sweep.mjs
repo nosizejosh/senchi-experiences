@@ -6,6 +6,11 @@
  *   node scripts/ui-sweep.mjs <email> <password>            # laptop 1280x700
  *   VP=phone node scripts/ui-sweep.mjs <email> <password>   # phone 390x800
  *
+ * It also reports sections that are squeezed or clipped (#437, D137): an element
+ * with text whose rendered height is under 4px though its content is taller
+ * (a flex child that shrank to nothing), or one with overflow hidden whose
+ * content is taller than the box. Both fail the sweep.
+ *
  * For Proof (D86, D89, the verify skill): PAGES=/a,/b sweeps only those pages
  * (guest pages too), SHOTS=<dir> saves a screenshot of each as it first
  * appears, and leaving out the email and password sweeps signed out.
@@ -31,6 +36,7 @@ const vp = process.env.VP === 'phone' ? { width: 390, height: 800 } : { width: 1
 const page = await browser.newPage({ viewport: vp })
 if (email && password) await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: H } })
 const bad = []
+const flat = []
 for (const p of pages) {
   await page.goto(H + p, { waitUntil: 'networkidle' }); await page.waitForTimeout(700)
   if (shots) await page.screenshot({ path: `${shots}/${process.env.VP === 'phone' ? 'phone' : 'laptop'}${p.replace(/[^a-z0-9]+/gi, '-').replace(/-$/, '') || '-home'}.png` })
@@ -56,12 +62,29 @@ for (const p of pages) {
         maxBottom = Math.max(maxBottom, b.bottom)
       }
     }
-    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
+    // #437: squeezed to nothing, or clipped. Only the outermost element of each is reported.
+    const hiddenAway = el => !!el.closest('[aria-hidden=true],[hidden],[inert],[role=dialog],details:not([open])')
+    const label = el => `<${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}> "${(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30)}"`
+    const found = { squeezed: [], clipped: [] }
+    for (const el of main.querySelectorAll('*')) {
+      const cs = getComputedStyle(el)
+      if (cs.display === 'none' || cs.display === 'contents' || cs.visibility === 'hidden' || hiddenAway(el)) continue
+      if (!(el.textContent || '').trim()) continue
+      const h = el.getBoundingClientRect().height
+      if (h < 4 && el.scrollHeight >= 12) found.squeezed.push(el)
+      else if (/^(hidden|clip)$/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && el.clientHeight >= 4 && cs.webkitLineClamp === 'none') found.clipped.push(el)
+    }
+    const outer = list => list.filter(el => !list.some(o => o !== el && o.contains(el))).map(label)
+    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title, squeezed: outer(found.squeezed), clipped: outer(found.clipped) }
   })
   const ok = r.maxBottom <= r.vh + 2
   if (!ok) bad.push(p)
+  for (const [kind, list] of [['SQUEEZED', r.squeezed], ['CLIPPED', r.clipped]]) {
+    for (const l of list) { console.log(`${kind.padEnd(8)} ${p} ${l}`); flat.push(`${p} ${kind.toLowerCase()}`) }
+  }
   console.log(`${ok ? 'ok ' : 'CUT'} ${p.padEnd(34)} bottom ${String(r.maxBottom).padStart(5)} / ${r.vh} | tab: ${r.title}`)
 }
 console.log('unreachable content on:', bad.length ? bad.join(' ') : 'none')
-process.exitCode = bad.length ? 1 : 0
+console.log('squeezed or clipped sections:', flat.length ? flat.join(', ') : 'none')
+process.exitCode = bad.length || flat.length ? 1 : 0
 await browser.close()
