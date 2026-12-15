@@ -825,7 +825,8 @@ jobs:
           ai() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'perplexity.ai'"; }
           p0=$(ai)
           for i in 1 2 3; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; Perplexity-User/1.0)' $H/api/v1/themes; done
-          pkill -f '.output/server/index.mjs'; sleep 2
+          pkill -f '.output/server/index.mjs'
+          for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done  # the write runs as it shuts down
           p1=$(ai); echo "perplexity.ai API calls across the restart: $p0 -> $p1"; [ $((p1 - p0)) = 3 ]
           NODE_ENV=production nohup node .output/server/index.mjs >> server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf $H/api/health > /dev/null && break; sleep 2; done
