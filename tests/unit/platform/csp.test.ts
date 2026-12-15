@@ -100,7 +100,9 @@ describe('nothing in the browser needs eval (D109)', () => {
     }
   }
   walk(join(root, 'app'))
-  for (const l of readdirSync(join(root, 'layers'))) walk(join(root, 'layers', l, 'app'))
+  // app/ and shared/: shared utils ship to the browser too (#124's theme rules did)
+  for (const l of readdirSync(join(root, 'layers'))) { walk(join(root, 'layers', l, 'app')); walk(join(root, 'layers', l, 'shared')) }
+  walk(join(root, 'shared'))
   const rel = (f: string) => relative(root, f).replaceAll('\\', '/')
 
   it('Zod is imported only through layers/shared/app/utils/zod.ts, which turns its eval probe off', () => {

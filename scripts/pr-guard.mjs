@@ -159,7 +159,7 @@ export const DOORS = [
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
   },
   {
     door: 'Auth, permissions and RLS',

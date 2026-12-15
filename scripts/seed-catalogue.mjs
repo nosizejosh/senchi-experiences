@@ -51,14 +51,15 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
 try {
   await client.query('BEGIN')
 
-  // Platform content: the repository wins
+  // Platform content: the repository wins, except for a theme published from
+  // System → Themes (#124, D120): once it has a version there, the back office owns it
   const stockLive = stock && new Date().toISOString().slice(0, 10) < stock.stockUntil
   for (const t of themes) {
     const { slug, name, status, order, booking, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
@@ -66,7 +67,7 @@ try {
     // stockUntil; content is rewritten from the repository on every seed, so it goes by itself after that
     const stockHero = stockLive && !own.media?.photo ? stock.themeHeroes?.[slug] : null
     const content = stockHero ? { ...own, media: { ...(own.media ?? {}), photo: stockHero } } : own
-    await client.query(
+    const upsert = await client.query(
       `INSERT INTO theme (id, slug, name, status, sort_order, booking_mode, policy_preset_slug, group_size, default_bundle, add_ons, upsell, tokens, photo_set, content)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (slug) DO UPDATE SET
@@ -74,11 +75,14 @@ try {
          booking_mode = EXCLUDED.booking_mode, policy_preset_slug = EXCLUDED.policy_preset_slug,
          group_size = EXCLUDED.group_size, default_bundle = EXCLUDED.default_bundle, add_ons = EXCLUDED.add_ons,
          upsell = EXCLUDED.upsell, tokens = EXCLUDED.tokens, photo_set = EXCLUDED.photo_set,
-         content = EXCLUDED.content, updated_at = now()`,
+         content = EXCLUDED.content, updated_at = now()
+       WHERE NOT EXISTS (SELECT 1 FROM theme_version v WHERE v.theme_id = theme.id)
+       RETURNING id`,
       [randomUUID(), slug, name, status, order ?? 0, booking ?? null, policyPreset ?? null, json(groupSize),
         json(defaultBundle ?? []), json(addOns ?? []), json(upsell), json(tokens ?? {}), photoSet ?? null, json(content)]
     )
-    count.themes++
+    if (upsert.rowCount) count.themes++
+    else count.themesKept++
   }
   for (const p of presets) {
     await client.query(
@@ -291,5 +295,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes, ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }
