@@ -184,7 +184,7 @@ try {
   rows = (await receiptForChannel('payment', p4, 'sms'))
   const m4 = sms.find(m => m.message.includes(b4.code))
   check(rows.length === 1 && rows[0].status === 'sent' && rows[0].provider_id === `ark-${sms.indexOf(m4) + 1}`, `the allowlisted SMS is sent, with Arkesel's id (${rows[0]?.status}: ${rows[0]?.error ?? rows[0]?.provider_id})`)
-  check(m4?.path === '/api/v2/sms/send' && JSON.stringify(m4?.recipients) === '["233240000099"]' && /^[A-Za-z0-9]{3,11}$/.test(m4?.sender ?? ''), `to 233240000099 from the sender ID (${m4?.path} ${JSON.stringify(m4?.recipients)} ${m4?.sender})`)
+  check(m4?.path === '/api/v2/sms/send' && JSON.stringify(m4?.recipients) === '["233240000099"]' && /^[A-Za-z0-9]{3,11}$/.test(m4?.sender ?? ''), `to the allowlisted number from the sender ID (${m4?.path} ${m4?.sender})`)
   check(/GHS [\d,]+\.\d\d paid for /.test(m4?.message ?? '') && m4.message.includes(`/booking/${b4.code}?token=`) && /^[\x20-\x7E]+$/.test(m4.message) && m4.message.length <= 306, `plain characters, the amount, the link, two parts at most (${m4?.message.length} characters)`)
   const n4 = sms.length
   const pay4 = (await db.query(`SELECT reference, amount_pesewas FROM payment WHERE id = $1`, [p4])).rows[0]
