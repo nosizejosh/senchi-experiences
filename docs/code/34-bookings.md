@@ -201,3 +201,14 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Tokens:** `bookingToken()` opens the booking page and pays; `bookingStatusToken()` (`layers/booking/server/utils/bookingLink.ts`) only reads `GET /api/v1/bookings/{code}`. The agent gets the page link once, in the create answer, and the status token to keep.
 - **Consent:** `POST /api/bookings/:code/pay` refuses a booking with no terms agreed unless the body has `acceptTerms: true` (409 `{ needsTerms: true }`) and the request's Origin is this site (403 otherwise); after `startCheckout()` succeeds it sets `terms_accepted_at` and audits `booking.terms_accepted`. `bookingView()` gives `termsAccepted`, so the booking page can show the tick for agent bookings (the guest screens' part, #358).
 - **Tests:** `scripts/agent-check.mjs`; mappers in `tests/unit/catalogue/api-v1.test.ts`.
+
+## Offer codes and where guests came from (#275, D100)
+
+- **Codes:** `promo_code` (platform table, RLS on with no policy; migration 0032), loaded from `seeds/promo-codes.json` by `scripts/seed-catalogue.mjs`. `promoOutcome()` and `normaliseCode()` in `layers/catalogue/shared/utils/promo.ts` (pure); `checkPromo()` and `promoUses()` in `planQuote.ts`.
+- **Pricing:** `planRequest.code` → `planDay()` → `quoteDay(…, { discountPesewas })`: `Quote.discountPesewas` comes off `totalPesewas`; deposit and balance are split from the discounted total. `POST /api/plan/quote` answers `promo`: `{ code, label, applied, discountPesewas, left }`, or `{ code, applied: false, reason, message }` (reasons: unknown, not_this_occasion, not_yet, ended, used_up).
+- **Submit:** `submitBooking()` drops the code for a quote-path day, locks the code's row inside the booking transaction, recounts its uses and stores `promo_code` and `discount_pesewas`; answers `promo` (applied, or the message why not). 409 `{ promo: 'used_up' }` when another booking took the last use in between. `booking.submitted` in the audit log names the code, discount and tags.
+- **Attribution:** `layers/booking/shared/utils/attribution.ts`: `readAttribution(query)` for the guest screens (utm tags, or `?ref=<partner>`), `cleanAttribution()` on the server. The submit body's `attribution: { source, medium, campaign }`; stored as `booking.source`, `medium`, `campaign` (a check keeps them to `[a-z0-9._-]{0,60}`).
+- **Booking view:** `promoCode`, `discountPesewas`, `source`, `medium`, `campaign`; the lines add up to `totalPesewas + discountPesewas`.
+- **Cancelling:** `planCancel({ totalPesewas, discountPesewas })` scales each stop by total ÷ (total + discount) before the terms.
+- **Tests:** `tests/unit/catalogue/promo.test.ts`, `tests/unit/booking/attribution.test.ts`, `tests/unit/booking/cancel.test.ts`; smoke step "Offer codes and where guests came from (#275)": `scripts/promo-check.mjs`.
+
