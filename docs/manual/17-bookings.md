@@ -72,7 +72,7 @@ A quote request (status **Wants a quote**) shows **Build the quote**.
 
 Saving sends nothing: the guest sees the quote from their link. Tap **Send the quote on WhatsApp** (or **Copy their link** for email). The message says what to pay: the deposit, or the whole amount when the trip is too close for a balance. While the quote is unpaid you can change it and **Save changes**; the guest's link shows the new prices.
 
-A request whose day has passed can't be priced: the page says so. Cancel it, or ask the guest to plan a new day.
+A request whose day has passed can't be priced: the page says so. Change the date, or cancel it.
 
 ### Adding or taking off a stop
 
@@ -83,6 +83,26 @@ Before you save, you can change which stops the quote has:
 3. Save as usual. The stops change only when the quote is saved, together with the prices, and each change is in the history (**Stop added**, **Stop taken off**).
 
 Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
+
+## Changing the date
+
+Owners and admins can move a request, a quote or a booked day (paid in part or in full) to another day:
+
+1. On the booking, tap **Change the date** and pick the new first day. Every stop keeps its day of the trip.
+2. Read what the server works out: the new total, what's paid (it stays paid), what's left and by when, and each stop's new date.
+   - If you priced the booking (a quote), its prices stay.
+   - If the guest booked at catalogue prices, the new day is priced from the catalogue (a peak weekend may cost more). Tick **Keep today's price** to keep it as it is.
+3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
+4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
+
+Then tell the guest: **WhatsApp the guest** or **Copy their link**. Their booking page already shows the new day.
+
+It refuses:
+- a booking the guest is paying right now (wait for the payment or the 15 minutes), or one waiting on a partner's answer;
+- a new day where a stop is closed or full: nothing changes;
+- a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
+
+Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
 
 ## Partner answers
 
@@ -103,7 +123,6 @@ The refund goes back to the card or mobile money it came from. If the amount cha
 ## Not here yet
 
 These are planned but not built yet:
-- changing dates (#377);
 - resending messages (#378);
 - notes on a booking (#379).
 

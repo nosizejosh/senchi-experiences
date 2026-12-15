@@ -75,3 +75,14 @@ H,H5,Add a stop on a later day of a stay,3,backoffice
 H,H6,Change the stops of a quote already sent,4,backoffice
 H,H7,The guest's link shows the new stops,2,backoffice
 H,H8,A member can't change stops,1,backoffice
+I,I1,Move a booked day: preview then move,5,backoffice
+I,I2,The new day costs more: balance grows,4,backoffice
+I,I3,Keep today's price,3,backoffice
+I,I4,A cheaper day than what's paid is refused,3,backoffice
+I,I5,A full or closed new day changes nothing,4,backoffice
+I,I6,Move a quote: prices stay and pay-by follows,3,backoffice
+I,I7,Move a request whose day has passed,3,backoffice
+I,I8,Partner stops need the partners' yes,3,backoffice
+I,I9,Being paid or waiting on a partner can't move,3,backoffice
+I,I10,The guest's page shows the new day,2,backoffice
+I,I11,A member can't change the date,1,backoffice
