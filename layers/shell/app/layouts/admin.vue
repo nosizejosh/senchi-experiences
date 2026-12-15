@@ -31,6 +31,21 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, ...(isHostOrg.value ? [{
+  // What needs action, then every booking (#45)
+  label: 'Today',
+  icon: 'i-lucide-list-todo',
+  to: `/admin/${tenantSlug.value}/today`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  label: 'Bookings',
+  icon: 'i-lucide-calendar-check',
+  to: `/admin/${tenantSlug.value}/bookings`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   label: 'Catalogue',
   icon: 'i-lucide-package',
   to: `/admin/${tenantSlug.value}/catalogue`,
