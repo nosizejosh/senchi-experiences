@@ -141,6 +141,7 @@ try {
     if (res.status !== 200) throw new Error(`admin sign-in returned ${res.status}`)
     cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
     t = await tool('hold_and_get_payment_link', { ...trip(), idempotencyKey: randomUUID() }, { ip: '10.90.2.9', signedIn: true, headers: { origin: 'https://agent.example' } })
+    if (t.out?.code) codes.add(t.out.code) // removed at the end even if the check below fails
     check(t.isError === true && t.out?.error?.statusCode === 403, 'the sys-admin\'s session from another site\'s page doesn\'t count: still 403')
     t = await tool('hold_and_get_payment_link', { ...trip(), idempotencyKey: key }, { ip: '10.90.2.1', signedIn: true })
   }
