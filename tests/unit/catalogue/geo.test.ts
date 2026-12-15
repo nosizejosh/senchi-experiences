@@ -4,7 +4,7 @@
  * AI crawlers without opening the back office.
  */
 import { describe, expect, it } from 'vitest'
-import { AI_CRAWLERS, experienceLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
+import { AI_CRAWLERS, breadcrumbLd, experienceLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
 
 const site: GeoSite = { origin: 'https://example.test/', appName: 'Senchi Experiences', bookingOpen: false, bookingOpensText: 'February 2027' }
 
@@ -82,8 +82,9 @@ describe('JSON-LD', () => {
   })
   it('makes a trip and its FAQ for a theme', () => {
     const g = themeLd(site, records.themes[0]!)
-    expect(g.map(n => n['@type'])).toEqual(['TouristTrip', 'FAQPage'])
-    expect(themeLd(site, records.themes[1]!).length).toBe(1)
+    expect(g.map(n => n['@type'])).toEqual(['TouristTrip', 'FAQPage', 'BreadcrumbList'])
+    // No FAQs: the trip and where it sits
+    expect(themeLd(site, records.themes[1]!).map(n => n['@type'])).toEqual(['TouristTrip', 'BreadcrumbList'])
   })
   it('gives an experience an offer only when it has a guest price', () => {
     const [n] = experienceLd(site, records.experiences[0]!)
@@ -105,5 +106,58 @@ describe('JSON-LD', () => {
   })
   it('adds nothing for an empty graph', () => {
     expect(ldScript([])).toEqual([])
+  })
+})
+
+describe('structured data for search (#50, D96)', () => {
+  it('gives the agency a logo and an address, and no phone until the business line (#189)', () => {
+    const agency = organizationLd(site)[1]!
+    expect(agency).toMatchObject({ logo: 'https://example.test/icons/icon-512.png', address: { addressLocality: 'Accra', addressCountry: 'GH' } })
+    expect(JSON.stringify(organizationLd(site))).not.toMatch(/telephone|contactPoint/)
+  })
+  it('numbers breadcrumbs from the home page with absolute addresses', () => {
+    expect(breadcrumbLd(site, [{ name: 'Lake day-out', path: '/lake-day-out' }])).toEqual({
+      '@type': 'BreadcrumbList',
+      'itemListElement': [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Home', 'item': 'https://example.test/' },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Lake day-out', 'item': 'https://example.test/lake-day-out' }
+      ]
+    })
+  })
+  it('lists an occasion\'s stops in order, linking only the published ones', () => {
+    const [trip] = themeLd(site, records.themes[0]!, [{ slug: 'transfer', name: 'Transfer from Accra', published: false }, { slug: 'dodi-island-cruise', name: 'Island cruise', published: true }])
+    expect(trip!.itinerary).toEqual({
+      '@type': 'ItemList',
+      'numberOfItems': 2,
+      'itemListElement': [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Transfer from Accra' },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Island cruise', 'url': 'https://example.test/experiences/dodi-island-cruise' }
+      ]
+    })
+    expect(themeLd(site, records.themes[0]!)[0]!.itinerary).toBeUndefined()
+  })
+  it('says what an experience\'s price is for, and where it sits under its partner', () => {
+    const g = experienceLd(site, records.experiences[0]!, [{ q: 'Who runs it?', a: 'Dodi World runs it.' }])
+    expect(g.map(n => n['@type'])).toEqual([['Product', 'TouristTrip'], 'FAQPage', 'BreadcrumbList'])
+    expect((g[0]!.offers as Record<string, unknown>).priceSpecification).toEqual({ '@type': 'UnitPriceSpecification', 'price': '411.00', 'priceCurrency': 'GHS', 'unitText': 'person' })
+    expect(JSON.stringify(g[2])).toContain('"name":"Dodi World","item":"https://example.test/partners/dodi-world"')
+  })
+  it('makes a stay a place to sleep, priced a night, under Stays', () => {
+    const g = experienceLd(site, { ...records.experiences[0]!, kind: 'stay_night', priceBasis: 'night', maxGuests: 2 })
+    expect(g[0]!['@type']).toEqual(['Product', 'Accommodation'])
+    expect(g[0]!.provider).toBeUndefined()
+    expect(g[0]!.occupancy).toEqual({ '@type': 'QuantitativeValue', 'maxValue': 2, 'unitText': 'people' })
+    expect(g[0]!.timeRequired).toBeUndefined()
+    expect((g[0]!.offers as { priceSpecification: { unitText: string } }).priceSpecification.unitText).toBe('night')
+    expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/?start=stays"')
+  })
+  it('types a meal, a transfer or an add-on as a product, and one with no price as a service', () => {
+    const meal = experienceLd(site, { ...records.experiences[0]!, kind: 'meal' })[0]!
+    expect(meal['@type']).toBe('Product')
+    expect(meal.provider).toBeUndefined()
+    const unpriced = experienceLd(site, { ...records.experiences[0]!, kind: 'transfer', guestPricePesewas: null })[0]!
+    expect(unpriced['@type']).toBe('Service')
+    expect(unpriced.offers).toBeUndefined()
+    expect(experienceLd(site, { ...records.experiences[0]!, guestPricePesewas: null })[0]!['@type']).toBe('TouristTrip')
   })
 })

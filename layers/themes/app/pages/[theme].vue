@@ -105,7 +105,8 @@ useHead(() => ({
   titleTemplate: null,
   // The hero photo is the first thing drawn: open its host's connection early (#113)
   link: heroPhoto.value && /^https:/.test(heroPhoto.value.src) ? [{ rel: 'preconnect', href: new URL(heroPhoto.value.src).origin }] : [],
-  script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }))
+  // The day's stops as its itinerary (#50); a stop with a partner shown is published and has its own page
+  script: ldScript(themeLd(site, { slug: t.value.slug, name: t.value.name, tagline: t.value.content.tagline ?? null, summary: t.value.content.summary ?? null, faqs: faqs.value }, t.value.bundle.map(b => ({ slug: b.product, name: b.label, published: !!b.partnerSlug }))))
 }))
 </script>
 
