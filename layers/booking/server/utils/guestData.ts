@@ -3,6 +3,7 @@ import { auditLog, booking, bookingLine, bookingPayer, interestSignup, organizat
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
+import { GUEST_RETENTION_MONTHS, oldEnough, retentionCutoff } from '../../shared/utils/retention'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -185,6 +186,16 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   if (!m.bookings.length && !m.signups.length) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
+  await anonymise(m, { userId: by, reason: 'request' })
+  return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, alsoUsed: m.alsoUsed }
+}
+
+/**
+ * Anonymises what one search found, in one transaction with its audit entry
+ * (#348, D125): on request from System → Guests and data, or by the monthly
+ * retention job (#433, D134, no user). Never deletes a row.
+ */
+async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: string | null, reason: 'request' | 'retention' }) {
   // Their own bookings are anonymised with the organiser's payer row; other people who paid a share keep theirs.
   // On someone else's booking only their own payer row is cleared
   const own = m.bookings.filter(b => b.organiser).map(b => b.id)
@@ -200,7 +211,69 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
       await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(interestSignup.id, m.signups.map(s => s.id)))
     }
     // Audited in the same transaction: no guest is forgotten without its entry
-    await tx.insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, fields: FORGOTTEN_FIELDS }) })
+    await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, fields: FORGOTTEN_FIELDS }) })
   })
-  return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, alsoUsed: m.alsoUsed }
+}
+
+export const RETENTION_QUEUE = 'guests.retention'
+
+/**
+ * The monthly retention job (#433, D134): forgets every guest whose last
+ * trip and last sign-up are more than GUEST_RETENTION_MONTHS ago, the same
+ * way a request does (anonymise, never delete), unless they booked or signed
+ * up again under that phone number or email, or under another one on their
+ * own bookings. Never logs a phone number or email; one audit entry per
+ * guest, with no user and the reason "retention". A dry run counts what it
+ * would do and changes nothing (System → Guests and data shows it).
+ */
+export async function retentionSweep(opts: { today?: string, limit?: number, dryRun?: boolean } = {}) {
+  const { today = new Date().toISOString().slice(0, 10), limit = 500, dryRun = false } = opts
+  const cutoff = retentionCutoff(today)
+  const db = getAdminDB()
+  // Every phone and email on a booking, a payer row or a sign-up old enough to look at
+  const lastDay = sql`greatest(b.on_date + coalesce(b.nights, 0), (select max(l.on_date) from booking_line l where l.booking_id = b.id))`
+  const keys = (await db.execute(sql`
+    select distinct k from (
+      select b.contact_phone as k from booking b where b.forgotten_at is null and ${lastDay} < ${cutoff}::date
+      union select lower(b.contact_email) from booking b where b.forgotten_at is null and ${lastDay} < ${cutoff}::date
+      union select p.phone from booking_payer p join booking b on b.id = p.booking_id where p.forgotten_at is null and ${lastDay} < ${cutoff}::date
+      union select lower(p.email) from booking_payer p join booking b on b.id = p.booking_id where p.forgotten_at is null and ${lastDay} < ${cutoff}::date
+      union select s.phone from interest_signup s where s.forgotten_at is null and s.consent_at < ${cutoff}::date
+      union select lower(s.email) from interest_signup s where s.forgotten_at is null and s.consent_at < ${cutoff}::date
+    ) keys where k is not null limit ${limit}`)).rows.map(r => String((r as { k: string }).k))
+  const out = { cutoff, dryRun, months: GUEST_RETENTION_MONTHS, looked: 0, forgotten: 0, bookings: 0, signups: 0, keptBookedAgain: 0, keptLive: 0, keptTooMany: 0 }
+  const activity = (m: Awaited<ReturnType<typeof matches>>) => ({
+    lastDays: m.bookings.map(b => b.lastDay),
+    signupDays: m.signups.map(s => new Date(s.consentAt).toISOString().slice(0, 10)),
+    live: m.bookings.some(b => b.live)
+  })
+  // One guest often has a phone and an email: count them once, in a dry run too
+  const seen = new Set<string>()
+  for (const k of keys) {
+    const key = guestKey(k)
+    if (!key) continue
+    out.looked++
+    try {
+      const m = await matches(key)
+      if (!m.bookings.length && !m.signups.length) continue
+      const ids = [...m.bookings.map(b => `b:${b.id}`), ...m.signups.map(x => `s:${x.id}`)]
+      if (ids.every(id => seen.has(id))) continue
+      // Their other numbers and emails: booking again under any of them keeps this one too
+      const others = await Promise.all(m.alsoUsed.map(a => guestKey(a)).filter((x): x is Key => !!x).map(x => matches(x)))
+      const all = [m, ...others].map(activity)
+      const merged = { lastDays: all.flatMap(a => a.lastDays), signupDays: all.flatMap(a => a.signupDays), live: all.some(a => a.live) }
+      ids.forEach(id => seen.add(id))
+      if (merged.live) { out.keptLive++; continue }
+      if (!oldEnough(merged, cutoff)) { out.keptBookedAgain++; continue }
+      if (!dryRun) await anonymise(m, { userId: null, reason: 'retention' })
+      out.forgotten++
+      out.bookings += m.bookings.length
+      out.signups += m.signups.length
+    }
+    catch (err) {
+      if (err instanceof GuestDataError && err.statusCode === 409) { out.keptTooMany++; continue }
+      throw err
+    }
+  }
+  return out
 }
