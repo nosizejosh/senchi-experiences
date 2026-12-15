@@ -799,3 +799,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** #437, `scripts/ui-sweep.mjs`. Besides unreachable content, each page's output lists (and the sweep fails on) any element with text that renders under 4px high while its content is taller (squeezed), and any `overflow: hidden` box whose content is taller than the box (clipped; `line-clamp` text is left alone). Only the outermost element of each is named, with its tag, first classes and first words.
 - **Why:** Home's From AI assistants card (#409) rendered at zero height in a flex column and the sweep still said "unreachable content on: none"; only a screenshot caught it.
 - **Replaces:** Nothing. Collapsed or hidden elements (`hidden`, `aria-hidden`, closed `details`, dialogs) are skipped; a deliberate clip that trips it should be fixed or the box given room, not the check loosened.
+
+## 2026-12-15 — D138: Check scripts refuse to run against a stale local build
+- **Decision:** #442. A shared helper, `scripts/lib/fresh-build.mjs`, is called first by every `*-check.mjs`. Against localhost it stops with "the build is older than <file>: run npm run build" when the newest source file is more than a second newer than `.output/nitro.json`'s date. Other hosts, a dev server (no `.output`) and CI are untouched; `FRESH_BUILD_SKIP=1` turns it off. `tests/unit/platform/fresh-build.test.ts` fails a check script that doesn't call it.
+- **Why:** During #46 a check ran against a build older than the code just changed (`listWeek`) and the failure looked like a code bug until the rebuild.
+- **Replaces:** Nothing.
