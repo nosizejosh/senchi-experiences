@@ -48,13 +48,13 @@ onMounted(() => {
               <h2 class="text-xl font-semibold text-highlighted truncate">
                 {{ user?.name || t('profile.anonymousUser') }}
               </h2>
-              <p class="text-muted truncate">
+              <p class="text-muted break-all">
                 {{ user?.email }}
               </p>
+              <UBadge v-if="isSysAdmin" color="primary" variant="subtle" class="mt-1">
+                {{ t('profile.sysAdmin') }}
+              </UBadge>
             </div>
-            <UBadge v-if="isSysAdmin" color="primary" variant="subtle" class="ms-auto">
-              {{ t('profile.sysAdmin') }}
-            </UBadge>
           </div>
           <dl class="mt-4 grid gap-2 sm:grid-cols-2 text-sm">
             <div class="flex justify-between gap-4">
