@@ -129,3 +129,10 @@ O,O8,LAUNCH on an occasion it isn't for,2,sysadmin
 O,O9,A later campaign link doesn't replace the first,2,sysadmin
 O,O10,A partner's link and no link,3,sysadmin
 O,O11,A reload keeps the code,2,sysadmin
+P,P1,A link from ChatGPT is kept as source chatgpt.com medium ai,2,sysadmin
+P,P2,The visit is counted,1,sysadmin
+P,P3,Once a tab,2,sysadmin
+P,P4,API calls by assistant,3,sysadmin
+P,P5,A booking an assistant made,6,sysadmin
+P,P6,A booking from an assistant's link,6,sysadmin
+P,P7,Hidden from everyone but sys-admins,2,sysadmin

@@ -628,3 +628,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** The launch offer has to be usable by guests, and Growth needs to know which links and ads bring bookings. First touch, because the launch campaigns are what bring people to a site they don't know yet; 30 days, so a link from last season doesn't claim this season's booking.
 - **Replaces:** Nothing; D100 left the guest screens to #384.
 
+## 2026-12-15 — D113: AI assistants are measured by month: visits they send, API calls they make, bookings they make or send
+- **Decision:** #122 (part of #116), a System page for sys-admins, **System → AI and agents** (`/admin/<platform>/system/ai-traffic`).
+  - **Visits.** When a guest's first page in a tab came from an assistant (the link's `utm_source`, such as ChatGPT's `chatgpt.com`, or the page before: chatgpt.com, claude.ai, perplexity.ai, gemini.google.com, copilot.microsoft.com, meta.ai, deepseek.com), the browser sends the assistant's name once a tab to `POST /api/visits/ai`, and the server adds one to that month's count. With no tags of its own, the visit's source is the assistant and its medium `ai`, kept on the phone like any tagged link (D112), so a booking that follows says where it came from.
+  - **API calls.** Every call to `/api/v1` adds one to the month's count for the assistant its user agent names (ChatGPT-User, OAI-SearchBot, Claude-User, PerplexityBot and the like), or `other`. The MCP server isn't built yet; its calls will use the same count (`mcp`).
+  - **Bookings.** Read from the bookings themselves, by month: the ones an assistant made through the API (medium `agent` or an assistant's name, D85) and the ones a guest made after arriving from an assistant (a known assistant as source). Each shows bookings, booked (paid at least the deposit and not undone) and the booked value.
+  - **What is kept.** A month, a kind (visit, api, mcp), an assistant's name and a number, in `ai_traffic` (platform table, RLS on with no policy). No address, user agent, page, booking code or person. The privacy notice says so.
+  - **Where it shows.** A System page, so the Home dashboard's rebuild (#45) isn't touched; a card on Home can come later (#409).
+- **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
+- **Replaces:** Nothing.
+
