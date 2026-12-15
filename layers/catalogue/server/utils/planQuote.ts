@@ -196,8 +196,9 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
   const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
-  // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126)
-  if (promo) promo = promoAtTotal(promo, quote.totalPesewas)
+  // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
+  // a day the host prices keeps its own message, since spending more wouldn't help
+  if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
   // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
   if (promo?.ok && quote.totalPesewas != null && !hostPrices) {
     const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
