@@ -12,10 +12,6 @@ const items = computed(() => [[{
   label: t('home.newMail'),
   icon: 'i-lucide-send',
   to: `/admin/${tenantSlug}/inbox`
-}, {
-  label: t('home.newCustomer'),
-  icon: 'i-lucide-user-plus',
-  to: `/admin/${tenantSlug}/customers`
 }]] satisfies DropdownMenuItem[][])
 
 const range = shallowRef<Range>({
@@ -80,6 +76,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <HomeStats v-if="figures" :figures="figures" />
         <HostTodayLists />
         <HomeChart v-if="figures" :figures="figures" />
+        <HomeAssistants :range="range" />
         <HomeSales v-if="figures" :figures="figures" />
       </template>
       <UCard v-else>

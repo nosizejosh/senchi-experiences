@@ -42,7 +42,7 @@ The menu follows the organisation in the address bar:
 | You are in | Menu |
 | --- | --- |
 | 82Brands, as a sys-admin | Home, Settings, **System maintenance**, **System configuration** |
-| A host (e.g. Senchi Retreat) | Home, Inbox, Customers, Settings (catalogue, bookings and payouts arrive in slices 1 to 4) |
+| A host (e.g. Senchi Retreat) | Home, Bookings, Payouts ([18 Payouts](18-payouts.md)), Catalogue, Inbox, Guests ([21 Guests](21-guests.md)), Settings |
 | A partner-only organisation | Home, Settings (partner screens come in Phase 1) |
 
 ### The System area <!-- for: sys-admin -->

@@ -13,16 +13,9 @@ import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingSta
 import { requestHash } from './bookingLink'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
+import { normalisePhone } from '../../../themes/shared/utils/contact'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
-export function normalisePhone(raw: string): string | null {
-  const s = raw.replace(/[\s().-]/g, '')
-  if (/^0\d{9}$/.test(s)) return `+233${s.slice(1)}`
-  if (/^233\d{9}$/.test(s)) return `+${s}`
-  if (/^\+\d{8,15}$/.test(s)) return s
-  return null
-}
-
 export const submitBody = planRequest.extend({
   /** The phone makes one per submission and resends it on retry (TRD Idempotency) */
   idempotencyKey: z.uuid(),
@@ -177,7 +170,10 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
-            refundTiers: p?.ownTerms ?? null
+            refundTiers: p?.ownTerms ?? null,
+            // What the partner is paid and keeps on a cancellation, copied like the price (T7, #46, D124)
+            unitNetPesewas: p?.unitNetPesewas ?? null,
+            partnerTerms: p?.partnerTerms ?? null
           }
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
