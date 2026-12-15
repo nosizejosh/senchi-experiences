@@ -789,6 +789,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Cost:** about US$31 to 33 a month (about GH₵400 to 420): Railway usage for one more service, plus Supabase Pro at US$25. Estimates, from 82Brands profit; posted to Finance before the environment is created.
 - **Why:** Real guests' money and data must never share a database, a secret or a key with testers (D64, D118). Two conditions, one set by Josh and one by Railway from the branch, mean one copied variable can't let staging take real money; staging's Railway name is `production` (D118), so names are never trusted. Supabase Pro gives production daily backups and no pausing; a separate organisation keeps staging free.
 - **Replaces:** The TRD's "Preview" environment per pull request (CI's smoke test does that job) and its staging "always-on copy of main" (staging follows `develop`, D118). `.env.example`'s "test key until slice 5" note.
+
 ## 2026-12-15 — D136: Manual page numbers are checked: each used once, matching `order`
 - **Decision:** #436, a unit test (`tests/unit/docs/manual-numbers.test.ts`). Every `docs/manual/NN-*.md` prefix is used by one page only, and equals the page's `order` frontmatter. It fails with a sentence naming the pages.
 - **Why:** Two pages were both numbered 17 and nothing caught it (#432 renamed one). The numbers are the order in the app's Help (D92).
