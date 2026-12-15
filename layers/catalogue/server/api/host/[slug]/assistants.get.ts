@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireHostAccess } from '../../../utils/hostCatalogue'
 import { AI_NAMES, aiTotals, type ReportBooking } from '../../../../shared/utils/aiTraffic'
 
+const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000)
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const query = z.object({ from: day, to: day })
   .refine(q => q.from <= q.to && Date.parse(`${q.to}T00:00:00Z`) - Date.parse(`${q.from}T00:00:00Z`) <= 400 * 86_400_000)
@@ -24,7 +25,7 @@ export default defineEventHandler(async (event) => {
     select '' as month, source, medium, created_via as "createdVia", agent_name as "agentName", status, total_pesewas as "totalPesewas"
     from booking
     where organization_id = ${access.org.id}
-      and created_at >= ${from}::date and created_at < (${to}::date + 1)
+      and created_at >= ${new Date(`${from}T00:00:00Z`)} and created_at < ${dayAfter(to)}
       and (created_via = 'agent' or source is not null)`)).rows as unknown as ReportBooking[]
   setHeader(event, 'cache-control', 'private, no-store')
   return { from, to, names: AI_NAMES, ...aiTotals(rows) }

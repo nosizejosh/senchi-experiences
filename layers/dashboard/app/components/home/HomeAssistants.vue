@@ -25,7 +25,7 @@ const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { maximum
 const name = (who: string) => data.value?.names[who] ?? who
 const ways = computed(() => data.value
   ? [
-      { key: 'made', title: 'Made by assistants', hint: 'Booked through the public API for a person, who agreed and paid on the booking page', way: data.value.made },
+      { key: 'made', title: 'Made by assistants', hint: 'Made through the public API for a person, who agrees to the terms and pays on the booking page', way: data.value.made },
       { key: 'sent', title: 'Sent by assistants', hint: 'Guests who came from an assistant\'s link and booked on the site', way: data.value.sent }
     ]
   : [])
@@ -56,7 +56,7 @@ const none = computed(() => !!data.value && !data.value.made.bookings && !data.v
         </p>
         <p class="mt-1 flex flex-wrap items-baseline gap-x-2">
           <span class="text-2xl font-semibold text-highlighted tabular-nums">{{ w.way.bookings }}</span>
-          <span class="text-sm text-muted">{{ w.way.bookings === 1 ? 'booking' : 'bookings' }} · {{ w.way.booked }} booked · {{ cedis(w.way.bookedPesewas) }}</span>
+          <span class="text-sm text-muted">{{ w.way.bookings === 1 ? 'booking' : 'bookings' }} · {{ w.way.booked }} booked, worth {{ cedis(w.way.bookedPesewas) }}</span>
         </p>
         <p class="text-xs text-muted">
           {{ w.hint }}
@@ -64,7 +64,7 @@ const none = computed(() => !!data.value && !data.value.made.bookings && !data.v
         <ul v-if="w.way.by.length" class="mt-2 space-y-1 text-sm">
           <li v-for="b in w.way.by.slice(0, 4)" :key="b.who" class="flex justify-between gap-3">
             <span>{{ name(b.who) }}</span>
-            <span class="tabular-nums text-muted">{{ b.bookings }} · {{ cedis(b.bookedPesewas) }}</span>
+            <span class="tabular-nums text-muted">{{ b.bookings }} · {{ b.booked }} booked · {{ cedis(b.bookedPesewas) }}</span>
           </li>
         </ul>
       </div>
