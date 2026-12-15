@@ -630,6 +630,11 @@ jobs:
       - name: Guest flows in a real browser (#257)
         run: node scripts/flow-check.mjs http://localhost:3000
 
+      - name: Back office in a real browser (#372, D111)
+        run: |
+          sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
+          node scripts/backoffice-check.mjs http://localhost:3000
+
       - name: Lighthouse gate on a phone profile (#115, D52)
         env:
           CHROME_PATH: /usr/bin/google-chrome
