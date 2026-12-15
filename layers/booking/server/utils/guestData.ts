@@ -28,6 +28,9 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
   return phone ? { phone } : null
 }
 
+/** A booking or sign-up from before wording versions were kept (#439, D133) */
+const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
+
 /** The fields forgetting clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email']
 
@@ -153,7 +156,7 @@ export async function exportGuest(q: string, by: string) {
         status: b.status,
         madeAt: b.createdAt,
         role: b.organiser ? 'organiser' : 'a payer on someone else\'s booking',
-        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsVersion ?? 'not recorded (agreed before 15 December 2026, #439)' } : {}),
+        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsAcceptedAt ? (b.termsVersion ?? NOT_RECORDED) : null } : {}),
         stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, ...l }) => l),
         payers: payers.filter(p => p.bookingId === b.id && mine(p.id)).map(({ id: _i, bookingId: _b, ...p }) => p),
         payments: pays.map(({ id: _i, bookingId: _b, payerId: _p, ...p }) => p),
@@ -161,7 +164,7 @@ export async function exportGuest(q: string, by: string) {
         receipts: b.organiser ? receipts.filter(r => r.bookingId === b.id).map(({ bookingId: _b, ...r }) => r) : []
       }
     }),
-    interestSignups: m.signups.map(({ id: _id, ...s }) => s)
+    interestSignups: m.signups.map(({ id: _id, ...s }) => ({ ...s, consentWording: s.consentWording ?? NOT_RECORDED, consentVersion: s.consentVersion ?? NOT_RECORDED }))
   }
   await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || 'signups only', details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length }) })
   return out

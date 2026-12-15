@@ -10,10 +10,14 @@
  *   (`consent_wording`, it can differ by occasion) and `consent_version`,
  *   which covers the privacy notice (/privacy) and the offers sentence.
  *
- * Change the words of /terms or /privacy, or a sentence below, and
- * tests/unit/booking/wording.test.ts fails until the matching version here
- * gets a new date (and the test its new fingerprint). The words of any
- * version are in this repository's history at the commit that set it.
+ * A version is its kind, the date its words last changed and the first 8
+ * characters of their fingerprint. Change the words of /terms or /privacy,
+ * the words around a tick (TermsAgree.vue, InterestSignup.vue) or a sentence
+ * below, and tests/unit/themes/wording.test.ts fails until the version here
+ * is the one it prints, so new words always get a new version. The words of
+ * any version are in this repository's history at the commit that set it.
+ * The terms version is sent with the tick and checked by the server, so a
+ * page opened before a release can't agree to words it never showed.
  */
 
 /** The sentence beside the terms tick on the Book sheet and the booking page */
@@ -22,11 +26,14 @@ export const AGREE_TERMS = 'I agree to the booking terms'
 /** The optional offers tick on a "Tell me when" sign-up */
 export const OFFERS_CONSENT = 'Also send me occasional offers. (Optional)'
 
-/** Version of /terms with AGREE_TERMS */
-export const BOOKING_TERMS_VERSION = 'terms-2026-12-15'
+/** Version of /terms with AGREE_TERMS and the words around the tick on the booking page (TermsAgree.vue) */
+export const BOOKING_TERMS_VERSION = 'terms-2026-12-15-0ea526d5'
 
-/** Version of /privacy with OFFERS_CONSENT */
-export const PRIVACY_VERSION = 'privacy-2026-12-15'
+/** Said when a page sends an older version than the server's (a release came in between) */
+export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
+
+/** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
+export const PRIVACY_VERSION = 'privacy-2026-12-15-3c0accd7'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list

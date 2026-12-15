@@ -133,7 +133,7 @@ async function forget() {
         <ul v-if="found.signups.length" class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="s in found.signups" :key="s.theme + s.createdAt" class="p-3">
             <span class="font-medium text-highlighted">{{ s.theme }}</span> · agreed to be contacted {{ s.consentAt.slice(0, 10) }}{{ s.consentOffers ? ', and to offers' : '' }}<span v-if="s.source"> · from {{ s.source }}</span>
-            <span class="block text-xs text-muted">{{ s.consentWording ? `“${s.consentWording.replace(/\n/g, ' ')}” · ${s.consentVersion}` : 'Words not recorded (signed up before 15 December 2026)' }}</span>
+            <span class="block text-xs text-muted">{{ s.consentWording ? `“${s.consentWording.replace(/\n/g, ' ')}” · ${s.consentVersion}` : 'Words not recorded (made before wording versions were kept)' }}</span>
           </li>
         </ul>
       </section>

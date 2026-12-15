@@ -6,7 +6,7 @@
  * Plain form elements, not Nuxt UI's, so the occasion pages stay light
  * (#239): labels, hints and errors are tied to their fields for screen readers.
  */
-import { interestConsentSentence, OFFERS_CONSENT } from '../../../booking/shared/utils/wording'
+import { interestConsentSentence, OFFERS_CONSENT } from '../../shared/utils/wording'
 const props = defineProps<{
   themeSlug: string
   themeName: string

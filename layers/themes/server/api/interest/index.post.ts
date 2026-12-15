@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { interestSignup, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../../booking/shared/utils/wording'
+import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
 
 /**
  * POST /api/interest — public (#26, D2). A guest asks to hear when a theme

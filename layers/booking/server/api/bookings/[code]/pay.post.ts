@@ -9,7 +9,7 @@ import { checkBookingToken } from '../../../utils/bookingLink'
 import { BookingError } from '../../../utils/submitBooking'
 import { startCheckout } from '../../../utils/startCheckout'
 import { isSafeReturn } from '../../../../shared/utils/payments'
-import { BOOKING_TERMS_VERSION } from '../../../../shared/utils/wording'
+import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
 import { paystackError } from '../../../../../payments/server/utils/paystackError'
 
 const body = z.object({
@@ -19,7 +19,9 @@ const body = z.object({
   /** A path on this site to come back to after paying */
   returnTo: z.string().max(300).optional(),
   /** The person agreed to the booking terms on this page: needed once for a booking an agent made (D85) */
-  acceptTerms: z.literal(true).optional()
+  acceptTerms: z.literal(true).optional(),
+  /** The version of the terms the page showed with the tick (#439, D133) */
+  termsVersion: z.string().max(40).optional()
 })
 
 /**
@@ -50,6 +52,7 @@ export default defineEventHandler(async (event) => {
   const agreeing = !b.termsAcceptedAt
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
+    if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== BOOKING_TERMS_VERSION) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })
     const site = geoSite(event).origin
     if (getHeader(event, 'origin') !== site || getHeader(event, 'sec-fetch-site') === 'cross-site') {
       throw createError({ statusCode: 403, statusMessage: 'The booking terms are agreed on the booking page.', data: { needsTerms: true } })

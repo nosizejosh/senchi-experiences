@@ -2,21 +2,17 @@
  * #439, D133: a guest's agreement is stored with the version of the words
  * they saw. A version stays true only if its words never change under it, so
  * this test fingerprints the words and fails when they change without a new
- * version in layers/booking/shared/utils/wording.ts.
+ * version in layers/themes/shared/utils/wording.ts. A version ends with the
+ * first 8 characters of its words' fingerprint, so new words always make a
+ * new version: a stored version can never come to mean other words.
  *
- * Changed /terms, /privacy or a sentence on purpose? Give the matching
- * version a new date (or a letter after it for a second change that day),
- * then put the fingerprint the failure prints in FINGERPRINTS below.
+ * Changed /terms, /privacy, the words around a tick or a sentence on purpose?
+ * Set the version the failure prints (today's date and the new fingerprint).
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { AGREE_TERMS, BOOKING_TERMS_VERSION, interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../layers/booking/shared/utils/wording'
-
-const FINGERPRINTS: Record<string, string> = {
-  'terms-2026-12-15': 'ee728e57111328c5',
-  'privacy-2026-12-15': 'c9afbc5147fe13cd'
-}
+import { AGREE_TERMS, BOOKING_TERMS_VERSION, interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../layers/themes/shared/utils/wording'
 
 /** The words a page shows: its template, without tags, attributes or spacing */
 function pageWords(file: string): string {
@@ -26,21 +22,22 @@ function pageWords(file: string): string {
 }
 const fingerprint = (...parts: string[]) => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
 
+const today = () => new Date().toISOString().slice(0, 10)
+
 describe('wording versions (#439, D133)', () => {
-  it('the booking terms version covers /terms and the tick\'s sentence', () => {
-    const now = fingerprint(pageWords('app/pages/terms.vue'), AGREE_TERMS)
-    expect(now, `The booking terms' words changed: give BOOKING_TERMS_VERSION a new date and set its fingerprint to ${now}`).toBe(FINGERPRINTS[BOOKING_TERMS_VERSION])
+  it('the booking terms version names the words of /terms, the tick and the booking page\'s terms box', () => {
+    const now = fingerprint(pageWords('app/pages/terms.vue'), AGREE_TERMS, pageWords('layers/booking/app/components/TermsAgree.vue')).slice(0, 8)
+    expect(BOOKING_TERMS_VERSION.slice(-8), `The booking terms' words changed: set BOOKING_TERMS_VERSION to 'terms-${today()}-${now}'`).toBe(now)
   })
 
-  it('the privacy version covers /privacy, the offers sentence and the standard consent sentence', () => {
-    const now = fingerprint(pageWords('app/pages/privacy.vue'), OFFERS_CONSENT, interestConsentSentence({ name: 'NAME', status: 'bookable' }))
-    expect(now, `The privacy notice's words changed: give PRIVACY_VERSION a new date and set its fingerprint to ${now}`).toBe(FINGERPRINTS[PRIVACY_VERSION])
+  it('the privacy version names the words of /privacy, the sign-up form and its sentences', () => {
+    const now = fingerprint(pageWords('app/pages/privacy.vue'), OFFERS_CONSENT, interestConsentSentence({ name: 'NAME', status: 'bookable' }), pageWords('layers/themes/app/components/InterestSignup.vue')).slice(0, 8)
+    expect(PRIVACY_VERSION.slice(-8), `The privacy notice's words changed: set PRIVACY_VERSION to 'privacy-${today()}-${now}'`).toBe(now)
   })
 
-  it('versions are dated and every published one keeps its fingerprint', () => {
-    expect(BOOKING_TERMS_VERSION).toMatch(/^terms-\d{4}-\d{2}-\d{2}[a-z]?$/)
-    expect(PRIVACY_VERSION).toMatch(/^privacy-\d{4}-\d{2}-\d{2}[a-z]?$/)
-    for (const v of Object.values(FINGERPRINTS)) expect(v).toMatch(/^[0-9a-f]{16}$/)
+  it('a version is a kind, the date its words changed and their fingerprint', () => {
+    expect(BOOKING_TERMS_VERSION).toMatch(/^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/)
+    expect(PRIVACY_VERSION).toMatch(/^privacy-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/)
   })
 })
 

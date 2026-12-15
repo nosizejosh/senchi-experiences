@@ -29,7 +29,7 @@ import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 
 // The wording versions the server stores (#439, D133), read from their one home
-const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/booking/shared/utils/wording.ts', import.meta.url), 'utf8')
+const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/themes/shared/utils/wording.ts', import.meta.url), 'utf8')
   .matchAll(/export const (BOOKING_TERMS_VERSION|PRIVACY_VERSION|OFFERS_CONSENT) = '([^']+)'/g)].map(m => [m[1], m[2]]))
 
 if (process.env.NODE_ENV === 'production') {
@@ -163,7 +163,14 @@ try {
   check(WORDING.BOOKING_TERMS_VERSION && WORDING.PRIVACY_VERSION && WORDING.OFFERS_CONSENT, `the versions read from wording.ts (${JSON.stringify(WORDING)})`)
   check(byPhone.bookings.find(b => b.code === b1.code)?.termsVersion === WORDING.BOOKING_TERMS_VERSION, `their booking keeps the version of the terms they agreed (${byPhone.bookings.find(b => b.code === b1.code)?.termsVersion})`)
   check(friendRow.termsVersion === null, 'the friend\'s booking shows no terms of theirs, version included')
+  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(33), guests: 2, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Old Page', phone: '024 000 0018' }, acceptTerms: true, termsVersion: 'terms-2000-01-01-00000000' }, `10.80.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 409 && /terms changed/.test(r.text) && !r.json?.code, `a Book sheet opened before the terms changed: refused, reload (${r.status})`)
   const [said, offers] = String(su0.consentWording ?? '').split('\n')
+  // The occasion page shows that very sentence: page and server work it out alike, or every real sign-up would be refused
+  const page = await anon('GET', `/${theme.slug}`)
+  const shown = page.text.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+  check(page.status === 200 && said?.length > 20 && shown.includes(said), `the occasion page /${theme.slug} shows the sentence stored (${page.status})`)
   check(said?.length > 20 && offers === WORDING.OFFERS_CONSENT && su0.consentVersion === WORDING.PRIVACY_VERSION && !su0.consentWording.includes('240000011'), `the sign-up keeps the sentence ticked, the offers sentence and the privacy version (${JSON.stringify([su0.consentWording, su0.consentVersion])})`)
   r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: 'Words this page never showed.' })
   check(r.status === 409 && /changed/.test(r.text), `a sign-up sent with other words than the page's: refused, reload (${r.status})`)

@@ -5,7 +5,7 @@
  * payment, as they would in the Book sheet. The booking's own terms line,
  * each stop with its own terms, the full terms and who sells it.
  */
-import { AGREE_TERMS } from '../../shared/utils/wording'
+import { AGREE_TERMS } from '../../../themes/shared/utils/wording'
 defineProps<{
   /** The booking's cancellation terms in one line (termsLine) */
   terms: string

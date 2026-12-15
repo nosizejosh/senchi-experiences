@@ -13,7 +13,7 @@
  * and the total, and the booking carries the code and where the guest came
  * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
-import { AGREE_TERMS } from '../../shared/utils/wording'
+import { AGREE_TERMS, BOOKING_TERMS_VERSION } from '../../../themes/shared/utils/wording'
 interface SheetQuote {
   totalPesewas: number | null
   pricedTotalPesewas: number
@@ -208,6 +208,7 @@ async function submit() {
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
+    termsVersion: BOOKING_TERMS_VERSION,
     ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
     ...(applied.value ? { code: applied.value.code } : {})
   }

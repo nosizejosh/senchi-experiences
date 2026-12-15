@@ -145,6 +145,8 @@ try {
   check(r.status === 403 && paystack.state.inits.length === 0, `the terms ticked from anywhere but the booking page → 403, Paystack not asked (got ${r.status})`)
   r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: pageToken }, '10.81.0.1')
   check(r.status === 409 && r.json?.data?.needsTerms === true && paystack.state.inits.length === 0, `paying before agreeing → 409 needsTerms, Paystack not asked (got ${r.status})`)
+  r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: pageToken, acceptTerms: true, termsVersion: 'terms-2000-01-01-00000000' }, '10.81.0.3')
+  check(r.status === 409 && r.json?.data?.termsChanged === true && paystack.state.inits.length === 0, `a booking page opened before the terms changed: refused, reload, Paystack not asked (#439, got ${r.status})`)
   r = await stranger('POST', `/api/bookings/${b.code}/pay`, { token: pageToken, acceptTerms: true }, '10.81.0.2')
   check(r.status === 200 && r.json?.amountPesewas === 60000 && /checkout/.test(r.json?.authorizationUrl), `with the terms agreed: Paystack checkout for 600.00 (got ${r.status})`)
   const agreedRow = (await db.query(`SELECT terms_accepted_at, terms_version FROM booking WHERE code = $1`, [b.code])).rows[0]
@@ -152,7 +154,7 @@ try {
   const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'booking.terms_accepted' AND target_id = $1`, [b.code])).rows[0]?.n
   check(agreed && audit === 1, `the agreement is recorded once (${agreed ? 'at ' + new Date(agreed).toISOString() : 'missing'}, ${audit} audit row)`)
   // #439, D133: with the version of the terms agreed on the booking page
-  check(/^terms-\d{4}-\d{2}-\d{2}[a-z]?$/.test(agreedRow?.terms_version ?? ''), `with the terms' version (${agreedRow?.terms_version})`)
+  check(/^terms-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(agreedRow?.terms_version ?? ''), `with the terms' version (${agreedRow?.terms_version})`)
   const id = paystack.state.nextId++
   paystack.state.charges.set(r.json.reference, { amount: 60000, status: 'success', id })
   const sent = await notify(H, sk, 'charge.success', { id, reference: r.json.reference, amount: 60000, currency: 'GHS', status: 'success' })
