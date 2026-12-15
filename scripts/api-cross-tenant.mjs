@@ -218,6 +218,12 @@ try {
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
 
+  r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/reports/monthly?from=2027-01&to=2027-02`); check(r.status === 200 && r.json?.rows?.every(x => x.takingsPesewas === 0), `host B's monthly totals: nothing of Senchi's (got ${r.status})`)
+  for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
+    r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
+  }
+
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/host-request', { slug: 'senchi' }); check(r.status === 403, `POST a host request for Senchi → 403 (got ${r.status})`)

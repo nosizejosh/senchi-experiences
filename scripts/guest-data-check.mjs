@@ -1,0 +1,242 @@
+#!/usr/bin/env node
+/**
+ * A guest's data and the monthly totals (#47, #348, D125), against a running
+ * server, its database and a stand-in Paystack (scripts/lib).
+ *
+ * - find by phone or email: sys-admins only (signed out 401, a host owner
+ *   403); bookings as organiser and as a payer on someone else's booking,
+ *   and interest sign-ups with their consent;
+ * - their copy: a sys-admin with two-step sign-in; it holds each booking's
+ *   stops, payments and receipts, and the sign-ups; audited with codes only;
+ * - forget: refused without two-step sign-in, while a booking is still to
+ *   come, and when what matches changed; then the name, phone, email and
+ *   staff note are cleared from their bookings, their payer row on someone
+ *   else's booking only, and their sign-ups; the bookings, payments and
+ *   counts stay; nothing is deleted; the audit carries no contact; a second
+ *   search finds nothing;
+ * - monthly totals: bookings, guests and takings rise by what was paid, the
+ *   month's `all` row adds its occasions up, the CSV matches, members read,
+ *   signed out 401, another host 403.
+ *
+ * Usage: node scripts/guest-data-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const suffix = randomUUID().slice(0, 6)
+const PHONE = '024 000 0011'
+const EMAIL = `forget-me-${suffix}@example.test`
+const OTHER = '024 000 0012'
+const STOP = `test-guest-data-${suffix}`
+const productIds = []
+const codes = new Set()
+const eventKeys = []
+const userIds = []
+let twoFactorUser = null
+let signupTheme = null
+let ip = 0
+const month = new Date().toISOString().slice(0, 7)
+
+async function book(contact, { date = inDays(30), guests = 2 } = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [STOP], idempotencyKey: randomUUID(), contact, acceptTerms: true }, `10.80.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
+  return r.json
+}
+async function payNow(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.81.0.${++ip}`)
+  if (c.status !== 200) throw new Error(`checkout returned ${c.status}: ${c.text.slice(0, 200)}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+  return c.json.amountPesewas
+}
+const report = (who = admin, slug = 'senchi', format = 'json') => who('GET', `/api/host/${slug}/reports/monthly?from=${month}&to=${month}&format=${format}`)
+const allRow = r => r.json?.rows?.find(x => x.month === month && x.theme === 'all')
+
+try {
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  // One instant stop of the host's own at 250.00 a person, so a booking can be paid at once
+  const pid = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Guest data check stop', 'per_person', 25000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, STOP])).rows[0].id
+  productIds.push(pid)
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 40, current_date)`, [host, pid])
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const adminId = (await db.query(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).rows[0].id
+
+  console.log('== monthly totals rise by what was paid')
+  const before = allRow(await report())
+  check(before && Number.isInteger(before.takingsPesewas), `this month has an all row (${JSON.stringify(before)?.slice(0, 120)})`)
+  const b1 = await book({ name: 'Forget Me', phone: PHONE, email: EMAIL })
+  const paid1 = await payNow(b1)
+  const b2 = await book({ name: 'Forget Me', email: EMAIL }, { date: inDays(45), guests: 3 })
+  const paid2 = await payNow(b2)
+  // Someone else's booking where they paid a share (#98): payer 2 carries their phone
+  const b3 = await book({ name: 'Their Friend', phone: OTHER })
+  await db.query(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser, name, phone) SELECT gen_random_uuid(), organization_id, id, 2, false, 'Forget Me', $2 FROM booking WHERE code = $1`, [b3.code, '+233240000011'])
+  let after = await report()
+  const row = allRow(after)
+  check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
+  const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
+  // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
+  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
+  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas, `fees 1.95% of takings; kept = takings − refunds − fees − partners owed (${row.feesPesewas}, ${row.keptPesewas})`)
+  r = await report(admin, 'senchi', 'csv')
+  const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
+  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)}`, `the CSV's all row matches (${line})`)
+  check(!r.text.includes('Forget Me') && !r.text.includes('0000011') && !r.text.includes(EMAIL), 'the totals carry no guest details')
+  const anon = person(H)
+  check((await report(anon)).status === 401, 'signed out: the totals are 401')
+  check((await admin('GET', `/api/host/senchi/reports/monthly?from=${month}&to=2020-01`)).status === 400, 'a span that runs backwards is 400')
+
+  // A member of Senchi (reads totals) and an owner of another host
+  const staff = {}
+  const otherHost = randomUUID()
+  await db.query(`INSERT INTO organization (id, name, slug, is_host) VALUES ($1, $2, $3, true)`, [otherHost, `Guest data host ${suffix}`, `gd-host-${suffix}`])
+  for (const [role, org] of [['member', host], ['owner', otherHost]]) {
+    const email = `gd-${role}-${suffix}@example.com`
+    const password = `Gd-${suffix}-Passw0rd!`
+    r = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Guest data ${role}`, role: 'user' })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const id = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])).rows[0].id
+    userIds.push(id)
+    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), org, id, role])
+    staff[role] = person(H)
+    r = await staff[role]('POST', '/api/auth/sign-in/email', { email, password }, `10.82.0.${role === 'member' ? 1 : 2}`)
+    if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
+  }
+  check((await report(staff.member)).status === 200, 'a member reads the totals')
+  check((await report(staff.owner)).status === 403, 'another host\'s owner can\'t read Senchi\'s (403)')
+  r = await report(staff.owner, `gd-host-${suffix}`)
+  check(r.status === 200 && allRow(r)?.takingsPesewas === 0, 'another host reads its own: nothing of Senchi\'s')
+
+  console.log('== finding what we hold: sys-admins only')
+  const theme = (await db.query(`SELECT id, slug FROM theme WHERE status <> 'hidden' ORDER BY slug LIMIT 1`)).rows[0]
+  signupTheme = theme.id
+  r = await anon('POST', '/api/interest', { theme: theme.slug, name: 'Forget Me', phone: PHONE, consent: true, offers: true })
+  check(r.status === 200 || r.status === 201, `an interest sign-up with the same phone (got ${r.status})`)
+  check((await anon('POST', '/api/admin/guests/find', { q: PHONE })).status === 401, 'signed out: find is 401')
+  check((await staff.member('POST', '/api/admin/guests/find', { q: PHONE })).status === 403, 'a host member: find is 403')
+  r = await admin('POST', '/api/admin/guests/find', { q: PHONE })
+  const byPhone = r.json
+  check(r.status === 200 && byPhone.bookings.map(b => b.code).sort().join() === [b1.code, b3.code].sort().join(), `by phone: their booking and the one they paid on (${byPhone?.bookings?.map(b => b.code)})`)
+  check(byPhone.bookings.find(b => b.code === b3.code)?.organiser === false && byPhone.bookings.find(b => b.code === b1.code)?.organiser === true, 'organiser or payer, told apart')
+  check(byPhone.signups.length === 1 && byPhone.signups[0].consentOffers === true && byPhone.signups[0].consentAt, `the sign-up with its consent (${JSON.stringify(byPhone.signups[0])?.slice(0, 80)})`)
+  r = await admin('POST', '/api/admin/guests/find', { q: EMAIL.toUpperCase() })
+  check(r.status === 200 && r.json.bookings.map(b => b.code).sort().join() === [b1.code, b2.code].sort().join(), `by email, whatever its case: both their bookings (${r.json?.bookings?.map(b => b.code)})`)
+  check((await admin('POST', '/api/admin/guests/find', { q: 'not a phone' })).status === 400, 'neither a phone nor an email: 400')
+
+  console.log('== their copy: two-step sign-in, everything we hold, audited with codes only')
+  r = await admin('POST', '/api/admin/guests/export', { q: EMAIL })
+  check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in, no copy (got ${r.status})`)
+  twoFactorUser = adminId
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+  r = await admin('POST', '/api/admin/guests/export', { q: EMAIL })
+  const copy = r.json
+  const c1 = copy?.bookings?.find(b => b.code === b1.code)
+  check(r.status === 200 && copy.bookings.length === 2 && c1.stops.length > 0 && c1.payments.some(p => p.status === 'success' && p.amountPesewas === paid1) && c1.contactEmail === EMAIL, `two bookings with their stops and payments (${copy?.bookings?.length})`)
+  check(Array.isArray(copy.interestSignups) && /Paystack keeps its own record/.test(copy.about), 'the sign-ups, and a note on what Paystack and partners keep')
+  let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at > now() - interval '10 minutes'`)).rows
+  check(audit.some(a => a.action === 'guest.exported' && a.details.includes(b1.code)) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
+
+  console.log('== forgetting: not while a trip is still to come, not if what matches changed')
+  r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
+  check(r.status === 409 && r.text.includes(b1.code), `a booking still to come: refused, named (${r.status})`)
+  // The trips happened
+  for (const b of [b1, b2, b3]) await db.query(`UPDATE booking SET on_date = current_date - 3 WHERE code = $1`, [b.code])
+  r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 1, signups: 1 } })
+  check(r.status === 409 && /changed/.test(r.text), `what matches changed: refused (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
+  check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in: refused (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+  const paymentsBefore = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
+
+  console.log('== forgetting by phone, then by email')
+  r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
+  check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
+  const rows = (await db.query(`SELECT code, contact_name, contact_phone, contact_email, quote_note, forgotten_at FROM booking WHERE code = ANY($1) ORDER BY code`, [[b1.code, b2.code, b3.code]])).rows
+  const f1 = rows.find(x => x.code === b1.code)
+  check(f1.contact_name === 'Forgotten guest' && f1.contact_phone === null && f1.contact_email === null && f1.forgotten_at, `their booking: name, phone and email cleared, marked (${JSON.stringify(f1)})`)
+  const f3 = rows.find(x => x.code === b3.code)
+  check(f3.contact_name === 'Their Friend' && f3.contact_phone === '+233240000012' && f3.forgotten_at === null, 'the friend\'s booking keeps the friend\'s details')
+  const payer2 = (await db.query(`SELECT name, phone, email FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code])).rows[0]
+  check(payer2.name === null && payer2.phone === null, 'only their payer row on it is cleared')
+  const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
+  check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
+  const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
+  check(paymentsAfter.n === paymentsBefore.n && paymentsAfter.s === paymentsBefore.s && rows.length === 3, 'every booking and payment is still there')
+  r = await admin('POST', '/api/admin/guests/find', { q: PHONE })
+  check(r.status === 200 && r.json.bookings.length === 0 && r.json.signups.length === 0, 'searching the phone again finds nothing')
+  r = await admin('POST', '/api/admin/guests/find', { q: EMAIL })
+  check(r.json?.bookings?.length === 1 && r.json.bookings[0].code === b2.code, 'the email still finds the booking that had only the email')
+  r = await admin('POST', '/api/admin/guests/forget', { q: EMAIL, expect: { bookings: 1, signups: 0 } })
+  const f2 = (await db.query(`SELECT contact_email, forgotten_at FROM booking WHERE code = $1`, [b2.code])).rows[0]
+  check(r.status === 200 && f2.contact_email === null && f2.forgotten_at, 'forgotten by email too')
+  after = allRow(await report())
+  check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
+  audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => a.details).join(' ')
+  check(audit.includes(b1.code) && audit.includes('booking.contact_phone') && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the audit names the codes and the fields cleared, never the contact')
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err))
+}
+finally {
+  const ids = [...codes]
+  if (ids.length) {
+    await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone = '+233240000011' OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
+  for (const id of userIds) {
+    await db.query(`DELETE FROM member WHERE user_id = $1`, [id])
+    await db.query(`DELETE FROM session WHERE user_id = $1`, [id]).catch(() => {})
+    await db.query(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
+  }
+  await db.query(`DELETE FROM organization WHERE slug = $1`, [`gd-host-${suffix}`]).catch(() => {})
+  for (const id of productIds) {
+    await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [id])
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [id])
+    await db.query(`DELETE FROM product WHERE id = $1`, [id])
+  }
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} guest data check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll guest data checks passed')
