@@ -1,4 +1,6 @@
 import { createError } from 'h3'
+import { aiCaller } from '../../../catalogue/shared/utils/aiTraffic'
+import { countAi } from '../../../catalogue/server/utils/countAi'
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
 import { MCP_INSTRUCTIONS, MCP_SERVER_INFO, mcpTools, searchExperiences } from './tools'
@@ -60,6 +62,8 @@ export function senchiMcp(): McpServer<McpContext> {
     instructions: MCP_INSTRUCTIONS,
     tools,
     call,
+    // One a tool call, under the assistant its user agent names, like /api/v1's calls (#413, D113); the call doesn't wait for it
+    onToolCall: (_name, ctx) => void countAi('mcp', aiCaller(ctx.userAgent)),
     // The tool's name and the error's first line only: never arguments, which can carry a person's contact
     onError: (name, e) => console.error(mcpErrorLine(name, e))
   }

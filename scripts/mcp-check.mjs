@@ -12,6 +12,8 @@
  *   the contact back, is the same booking for the same key and refused for a
  *   changed request; get_booking_status needs the token;
  * - refusals come back as tool errors with the API's sentence;
+ * - each tool call counts once in ai_traffic as `mcp` under the assistant its
+ *   user agent names, never as `api` (#413);
  * - GET is 405, the preflight allows the MCP headers, and the 120-a-minute
  *   budget is shared with /api/v1.
  *
@@ -173,6 +175,20 @@ try {
   check(t.isError === true && t.out?.error?.statusCode === 404, 'the page\'s token doesn\'t read the status → 404')
   t = await tool('get_booking_status', { code: b.code, token: 'wrong.token' })
   check(t.isError === true && t.out?.error?.statusCode === 404, 'a wrong token → 404')
+
+  console.log('== each tool call counts once under its assistant, as mcp, never as api (#413, D113)')
+  const month = `${new Date().toISOString().slice(0, 7)}-01`
+  const count = async kind => Number((await db.query(`SELECT count FROM ai_traffic WHERE month = $1 AND kind = $2 AND client = 'claude.ai'`, [month, kind])).rows[0]?.count ?? 0)
+  const [mcp0, api0] = [await count('mcp'), await count('api')]
+  await tool('list_occasions', {}, { ip: '10.90.4.1' })
+  await tool('get_experience', { slug: STOP }, { ip: '10.90.4.1', modern: true })
+  await mcp('tools/list', undefined, { ip: '10.90.4.1' })
+  await mcp('tools/call', { name: 'no_such_tool', arguments: {} }, { ip: '10.90.4.1' })
+  let mcp1 = await count('mcp')
+  for (let i = 0; i < 25 && mcp1 < mcp0 + 2; i++) { await new Promise(res => setTimeout(res, 200)); mcp1 = await count('mcp') }
+  await new Promise(res => setTimeout(res, 300))
+  mcp1 = await count('mcp')
+  check(mcp1 === mcp0 + 2 && await count('api') === api0, `two tool calls from Claude-User: mcp +${mcp1 - mcp0} (2), api +${await count('api') - api0} (0); listing and an unknown tool count nothing`)
 
   console.log('== unknown tools, methods, preflight, the shared budget')
   r = await mcp('tools/call', { name: 'cancel_booking', arguments: {} })
