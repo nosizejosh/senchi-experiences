@@ -26,7 +26,7 @@ export function checker() {
  * and `inits` record what the server asked for.
  */
 export async function fakePaystack(sk) {
-  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], nextId: 9_100_000 }
+  const state = { charges: new Map(), refunds: [], inits: [], listCalls: [], nextId: 30_000_000 + Math.floor(Math.random() * 1_000_000) * 10 }
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', c => { body += c })

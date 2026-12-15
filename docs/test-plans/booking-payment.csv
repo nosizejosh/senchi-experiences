@@ -118,3 +118,21 @@ M,M5,The booking's details (JSON) list its receipts,2,sysadmin
 M,M6,A guest not on the allowlist gets nothing on staging,4,sysadmin
 M,M7,A phone-only payer has no email receipt,3,sysadmin
 M,M8,One receipt per payment,1,sysadmin
+O,O1,A campaign link is kept on the phone,4,sysadmin
+O,O2,A wrong code says so and changes nothing,2,sysadmin
+O,O3,LAUNCH on a Lake day-out stay,2,sysadmin
+O,O4,Remove the code,1,sysadmin
+O,O5,Close and open the sheet: the code stays,1,sysadmin
+O,O6,Book with LAUNCH: Paystack and the booking page,6,sysadmin
+O,O7,LAUNCH on a Romantic weekend: deposit and balance,3,sysadmin
+O,O8,LAUNCH on an occasion it isn't for,2,sysadmin
+O,O9,A later campaign link doesn't replace the first,2,sysadmin
+O,O10,A partner's link and no link,3,sysadmin
+O,O11,A reload keeps the code,2,sysadmin
+P,P1,A link from ChatGPT is kept as source chatgpt.com medium ai,2,sysadmin
+P,P2,The visit is counted,1,sysadmin
+P,P3,Once a tab,2,sysadmin
+P,P4,API calls by assistant,3,sysadmin
+P,P5,A booking an assistant made,6,sysadmin
+P,P6,A booking from an assistant's link,6,sysadmin
+P,P7,Hidden from everyone but sys-admins,2,sysadmin

@@ -78,6 +78,9 @@ try {
   check(r.json?.discountPesewas === 0 && r.json?.promo?.reason === 'not_this_occasion' && /another kind of trip/.test(r.json?.promo?.message), `another occasion: not applied, says why (${r.json?.promo?.reason})`)
   r = await quote({ code: 'NOSUCHCODE' })
   check(r.json?.totalPesewas === 80000 && r.json?.promo?.reason === 'unknown', `an unknown code: priced without it (${r.json?.promo?.reason})`)
+  // A group of 11 books as a request the host prices (QUOTE_ABOVE_GUESTS), so the quote takes nothing off either (#408)
+  r = await quote({ guests: 11, code: CODE })
+  check(r.json?.totalPesewas === 440000 && r.json?.discountPesewas === 0 && r.json?.promo?.applied === false && /host prices this day/.test(r.json?.promo?.message ?? ''), `a group of 11: 11 × 400.00 = 4,400.00 with nothing off, and says why (got ${r.json?.totalPesewas}, ${JSON.stringify(r.json?.promo)})`)
 
   console.log('== booking with the code stores it; the checkout asks for the discounted deposit; link tags are kept clean')
   r = await book({ code: CODE, expectedTotalPesewas: 65000, attribution: { source: 'Instagram', medium: 'paid social', campaign: 'launch-2026-12', extra: 'x' } })

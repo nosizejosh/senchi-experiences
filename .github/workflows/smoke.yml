@@ -175,6 +175,22 @@ jobs:
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" -d "$(echo "$W" | jq -c '.tight = 2')" $H/api/admin/suggestions; [ "$code" = 200 ]  # back to the default for the checks below
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'suggestions.weights.update'"); [ "$n" -ge 1 ]
           check -X GET $H/api/admin/suggestions; [ "$code" = 401 ]
+          echo "== System → AI and agents: assistants' visits and API calls are counted by month, with no address or user agent kept (#122, D113)"
+          check -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; [ "$code" = 200 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"claude.ai"}' $H/api/visits/ai; [ "$code" = 204 ]
+          check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"0244123456"}' $H/api/visits/ai; [ "$code" = 400 ]
+          sleep 1
+          check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'Visits from assistants' /tmp/body
+          check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]
+          jq -e '(.months | length) == 6 and ([.calls[] | select(.who == "chatgpt.com" and .kind == "api")] | length) == 1 and ([.visits[] | select(.who == "claude.ai" and .count >= 1)] | length) == 1' /tmp/body
+          cols=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'ai_traffic'"); echo "ai_traffic: $cols"; [ "$cols" = "client,count,id,kind,month,updated_at" ]
+          nogrep -q 'ChatGPT-User' server.log
+          # 10 a minute per address: two used above, so 8 of the next 10 count and 2 are dropped (still 204)
+          v0=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'")
+          for i in $(seq 1 10); do check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"claude.ai"}' $H/api/visits/ai; [ "$code" = 204 ]; done
+          sleep 1; v1=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'"); echo "claude.ai visits: $v0 -> $v1"; [ $((v1 - v0)) = 8 ]
+          check -X GET $H/api/admin/ai-traffic; [ "$code" = 401 ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system/ai-traffic); echo "signed-out AI and agents -> $loc"; echo "$loc" | grep -q '/signin'
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
@@ -462,9 +478,10 @@ jobs:
           check -c /tmp/cjp -H 'content-type: application/json' -H "origin: $H" \
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
-          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
+          for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
@@ -547,7 +564,10 @@ jobs:
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
           echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
           for p in /api/customers /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
-          for p in /admin/senchi /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          for p in /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          # A host's Home has real figures now (#45, D104): no sample label
+          check -b /tmp/cj $H/admin/senchi; [ "$code" = 200 ]
+          if grep -q 'data-sample-data' /tmp/body; then echo "Home still says sample data"; exit 1; fi
 
           echo "== security headers"
           curl -sI $H/ > /tmp/h
@@ -599,6 +619,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
+
+      - name: Back office Today, bookings list and one booking (#45)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
 
       - name: Daily check with Paystack (#312)
         run: |
@@ -716,7 +741,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

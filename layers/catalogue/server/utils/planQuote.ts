@@ -6,6 +6,10 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from '../../shared/utils/quote'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { normaliseCode, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
+import { startingStatus } from '../../../booking/shared/utils/holds'
+
+/** Why a good code doesn't come off a day the host prices (#408) */
+export const HOST_PRICES_CODE = 'Your host prices this day for your group, so a code can\'t come off it.'
 
 /**
  * Prices an occasion's day from the database (D39, D41). Shared by the
@@ -178,8 +182,11 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     : null
   const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
   let quote = quoteDay(stops, terms)
+  // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
+  // the same rule submit holds places by, so the quote never shows money off that the booking won't give
+  const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
   // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
-  if (promo?.ok && quote.totalPesewas != null) {
+  if (promo?.ok && quote.totalPesewas != null && !hostPrices) {
     const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
     if (off > 0) quote = quoteDay(stops, { ...terms, discountPesewas: off })
   }
@@ -210,7 +217,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     products,
     today,
     // Applied only when the code is good and the day is fully priced
-    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? null : promoMessage(promo.reason) }
+    promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason) }
   }
 }
 
