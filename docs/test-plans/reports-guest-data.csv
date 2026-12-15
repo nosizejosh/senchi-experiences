@@ -1,0 +1,23 @@
+section,number,title,minutes,access
+A,A1,This month's totals rise by what was paid,4,sysadmin
+A,A2,Fees and kept add up,3,sysadmin
+A,A3,The CSV for Money OS,3,sysadmin
+A,A4,Up to 24 months,1,sysadmin
+A,A5,From after To,1,sysadmin
+A,A6,The menu and Help,1,sysadmin
+B,B1,Find by phone; nothing in the address bar,3,sysadmin
+B,B2,The same phone typed +233,1,sysadmin
+B,B3,Find by email in capitals,1,sysadmin
+B,B4,Neither a phone nor an email,1,sysadmin
+B,B5,Their copy needs two-step sign-in,2,sysadmin
+B,B6,Download their copy,3,sysadmin
+B,B7,The export in the audit log,1,sysadmin
+B,B8,A member can't open it,1,sysadmin
+C,C1,Not while a trip is still to come,2,sysadmin
+C,C2,Type FORGET to go ahead,2,sysadmin
+C,C3,Forget by email,1,sysadmin
+C,C4,The booking keeps everything but the guest,2,sysadmin
+C,C5,Searching again,2,sysadmin
+C,C6,Forget the sign-up by phone,2,sysadmin
+C,C7,The totals don't change,1,sysadmin
+C,C8,The forget in the audit log,1,sysadmin

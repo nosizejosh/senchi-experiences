@@ -691,3 +691,26 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   Every change is audited. A partner's monthly statement (`GET /api/host/:slug/payouts/statement`) is a CSV and a PDF of each stop on a payout whose trip day falls in the month (a late cancellation too): booking code, stop, units, rate, the share kept, the amount, the payout and when and how it was paid, with no guest details. The page shows how long each payout's oldest stop has waited, red past 7 days (the PRD's aim). The PDF is written by hand in Courier (`server/utils/simplePdf.ts`), so no PDF library ships. Payouts belong to the host, readable by its members. The partner sees none until partners have logins (#64). The payout adapter uses the stand-in Paystack under the same rule as collections (`paystackBase()`: a test key and localhost only), so the smoke test runs with payouts on and proves pay now end to end.
 - **Why:** PRD Payouts: "each Monday, a list of what each partner is owed for last week's services and late guest cancellations; mark paid with the mobile-money reference; a monthly statement per partner", and partners paid within 7 days of the service. Copying the rate keeps a payout from changing when a rate card does. Keeping one open payout per partner means a late addition never makes a second bill. The checks before and after a transfer follow the rule that only the server, after asking Paystack, says money moved.
 - **Replaces:** D12's "Phase 0 pays partners by hand from the weekly payout list" gains a pay-now button behind the same switch. The `transfer.*` notices, until now only logged, settle payouts. CI's `NUXT_PAYOUTS_ENABLED` is now `true` (stand-in Paystack only).
+
+## 2026-12-15 — D125: Monthly totals by occasion for Money OS; a guest's data found, copied or forgotten by anonymising, never deleting
+- **Decision:** #47 and #348 (PRD Reports, Guests and data; TRD Data protection).
+  - **Monthly totals.** Back office → Reports and `GET /api/host/:slug/reports/monthly?from=&to=&format=json|csv` (the host's members; at most 24 months) give, per month and occasion plus an `all` row:
+    - bookings and guests: bookings made that month that took a payment;
+    - takings: payments confirmed that month;
+    - refunds: refunds paid out that month;
+    - Paystack fees: an estimate, 1.95% of takings;
+    - partners owed: payout stops whose trip day fell that month (#46);
+    - kept: takings less refunds, fees and partners owed;
+    - partners paid: payout stops paid that month.
+    
+    Counts and cedis only, never a guest's details. Finance copies the CSV into Money OS `hub/experiences`; the site doesn't write to the hub itself yet (the project's rule: once the site is live).
+  - **A guest's data.** System → Guests and data, for sys-admins only. `POST /api/admin/guests/find` takes a phone number (as +233…) or email (any case) in a request body, so it never sits in an address, a history or an access log. It lists the bookings that carry it, as organiser or as another payer, and the interest sign-ups with their consent. `POST …/export` gives a JSON copy of everything we hold: each booking with its stops, payers, payments, refunds and receipts, and the sign-ups. It notes what Paystack and partners keep.
+  - **Forgetting** (`POST …/forget`, D88's "anonymise or mark, never remove") runs in one transaction:
+    - their own bookings: the name becomes "Forgotten guest", and phone, email and the quote note are cleared, with `booking.forgotten_at` set;
+    - someone else's booking: only their payer row is cleared;
+    - their interest sign-ups: name, phone and email are cleared, with `interest_signup.forgotten_at` set.
+    
+    Bookings, payments, refunds, payouts, consent dates and counts stay, as the law requires. The contact checks on both tables now allow a forgotten row. Forgetting is refused while a booking is still to come (409, naming it) and when what matches changed since the search (409).
+  - **Who may.** Export and forget need two-step sign-in (D61). Each is audited with the booking codes, and forget also with the fields it cleared, never the phone or email.
+- **Why:** PRD: "Monthly totals by theme: bookings, takings, margin, partner payouts owed, refunds; export as CSV" and "Find a guest; export or delete their data on request; see consent history. Deletion keeps the financial records the law requires, without personal details". #348: guest data is never hard-deleted. 82Brands, the seller of record, answers these requests, so they sit with its sys-admins. Refusing while a trip is still to come keeps a way to reach the guest about it.
+- **Replaces:** Nothing. The TRD's proposed 24-month automatic removal of personal fields waits for the accountant (#433). The Customers page stays the starter's sample data.
