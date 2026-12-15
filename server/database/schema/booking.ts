@@ -100,6 +100,12 @@ export const booking = pgTable('booking', {
   cancelReason: text('cancel_reason'),
   /** When it was cancelled (#323, D84): money paid before this follows the cancellation's refund, money after it goes back in full */
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
+  promoCode: text('promo_code'),
+  discountPesewas: integer('discount_pesewas').notNull().default(0),
+  source: text('source'),
+  medium: text('medium'),
+  campaign: text('campaign'),
   /** Quote path (#39, D81): the last day the quote can be paid, the guest-facing note, and who sent it */
   quoteValidUntil: date('quote_valid_until'),
   quoteNote: text('quote_note'),
@@ -117,6 +123,9 @@ export const booking = pgTable('booking', {
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
   check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
+  check('booking_discount_check', sql`${t.discountPesewas} >= 0 and (${t.discountPesewas} = 0 or ${t.promoCode} is not null)`),
+  check('booking_attribution_check', sql`coalesce(${t.source}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.medium}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.campaign}, '') ~ '^[a-z0-9._-]{0,60}$'`),
+  index('booking_promo_idx').on(t.promoCode).where(sql`${t.promoCode} is not null`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
@@ -338,4 +347,29 @@ export const paymentRefund = pgTable('payment_refund', {
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
   check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)
+])
+
+/**
+ * Offer codes (#275, D100): platform content, like themes, loaded from
+ * seeds/promo-codes.json. A code takes a fixed amount off an occasion's total
+ * (`amounts`, pesewas per theme slug; occasions not listed don't qualify), for
+ * at most `max_uses` bookings while it is active and inside its dates. The
+ * discount comes out of 82Brands' margin: booking lines and partners' rates
+ * are untouched. Server only (RLS on, no policy).
+ */
+export const promoCode = pgTable('promo_code', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** Upper case, as typed by guests: letters and digits */
+  code: text('code').notNull().unique(),
+  label: text('label').notNull(),
+  amounts: jsonb('amounts').$type<Record<string, number>>().notNull(),
+  maxUses: integer('max_uses').notNull(),
+  startsOn: date('starts_on'),
+  endsOn: date('ends_on'),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('promo_code_code_check', sql`${t.code} ~ '^[A-Z0-9]{3,24}$'`),
+  check('promo_code_max_uses_check', sql`${t.maxUses} >= 0`)
 ])
