@@ -16,7 +16,7 @@ const props = defineProps<{
 }>()
 
 const form = reactive({ name: '', phone: '', email: '', consent: false, offers: false, website: '' })
-const state = ref<'idle' | 'sending' | 'done'>('idle')
+const state = ref<'idle' | 'sending' | 'done' | 'queued'>('idle')
 const error = ref<string | null>(null)
 
 const consentSentence = computed(() => props.consentText
@@ -37,6 +37,11 @@ async function send() {
     })
     state.value = 'done'
   } catch (e: any) {
+    // No signal, and the app's worker has it: it keeps the sign-up and sends it when the signal returns (D150)
+    if (!e?.response && !navigator.onLine && navigator.serviceWorker?.controller) {
+      state.value = 'queued'
+      return
+    }
     error.value = e?.data?.statusMessage || e?.statusMessage || 'That did not go through. Please try again.'
     state.value = 'idle'
   }
@@ -45,7 +50,15 @@ async function send() {
 
 <template>
   <div class="rounded-theme border border-theme-border bg-theme-surface p-4 sm:p-5">
-    <div v-if="state === 'done'" role="status" class="space-y-1">
+    <div v-if="state === 'queued'" role="status" class="space-y-1">
+      <p class="font-heading text-lg">
+        No signal, so I've kept it on this phone.
+      </p>
+      <p class="text-sm text-theme-muted">
+        I'll send your sign-up for {{ themeName }} as soon as you're back online, within a day. Opening the site again helps it go.
+      </p>
+    </div>
+    <div v-else-if="state === 'done'" role="status" class="space-y-1">
       <p class="font-heading text-lg">
         Thank you. You're on the list.
       </p>

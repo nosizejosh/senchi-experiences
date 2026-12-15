@@ -13,12 +13,20 @@
  *   Refresh on "A new version is ready" (AppUpdate), so nothing reloads
  *   under them mid-plan.
  * - Not named pwa.config.ts: the PWA module would load that file by itself.
+ * - Reminders (#246, D149) have a worker of their own, /push/sw.js, scoped
+ *   to /push/, so this one is unchanged by them. Background sync (D150): an interest sign-up
+ *   or a save sent with no signal is kept on the phone and sent when the
+ *   signal returns. Bookings, payments and anything with money or a hold are
+ *   never queued: a guest must see those go through, or try again.
  * - NUXT_PWA_SELF_DESTROY=true at build is the kill switch if a release goes
  *   wrong: the module is turned off and /sw.js becomes a worker that empties
  *   its caches, unregisters and reloads open pages (server/sw-self-destroy.ts).
  *   The module's own selfDestroying option is gone in v2, so it's ours.
  */
 export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
+
+/** The only requests the worker keeps and sends later when there is no signal (D150) */
+export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
 
 export const pwaOptions = {
   registerType: 'prompt' as const,
@@ -57,6 +65,14 @@ export const pwaOptions = {
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [
+      {
+        // Sent with no signal: kept on the phone (IndexedDB) and sent when it returns, for a day (D150).
+        // Only these two: the sign-up skips a repeat, and a save is a count. Never a booking or a payment
+        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && BACKGROUND_SYNC_PATHS.includes(url.pathname),
+        method: 'POST' as const,
+        handler: 'NetworkOnly' as const,
+        options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }
+      },
       {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
