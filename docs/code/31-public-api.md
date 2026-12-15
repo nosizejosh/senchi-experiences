@@ -26,10 +26,12 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 | --- | --- |
 | `layers/catalogue/shared/utils/apiV1.ts` | Every response shape, as mappers that copy named fields only (`v1ThemeSummary`, `v1ThemeDetail`, `v1Experience`, `v1ExperienceDetail`, `v1Partner`, `v1AvailabilityDay`), `V1_PATHS`, and `openApiSpec(origin)`. A column added to a table never reaches the API until it's added here and to the spec |
 | `layers/catalogue/server/middleware/api-v1.ts` | For paths under `/api/v1` only: CORS (`Access-Control-Allow-Origin: *`, no credentials, `Idempotency-Key` allowed), `X-API-Version`, OPTIONS → 204, any method but POST on `/quotes` and `/bookings` and GET elsewhere → 405, and 120 requests a minute per address (`allowRequest('api-v1:<ip>', …)`, its own window, so the site isn't affected) → 429 with `Retry-After: 60` |
+| `layers/catalogue/server/utils/v1Read.ts` | What the reads answer, shared with the MCP server (#120, D152): `v1Themes`, `v1ThemeBySlug`, `v1Experiences`, `v1ExperienceBySlug`, `v1Availability`. Each throws the API's own 400 or 404; the routes add the cache headers |
+| `layers/booking/server/utils/agentPath.ts` | The agent path's rules, shared with the MCP server: `agentQuote` (60 a minute), `agentBook` (booking open or a sys-admin, 10 a minute, the key, the body), `agentBookingStatus`, `agentKey`. A 429 gets `Retry-After: 60` from the route |
 | `layers/catalogue/server/api/v1/themes/*`, `partners/*`, `experiences/index.get.ts` | Lists read `loadGeoRecords()` (the same published records as the sitemap and llms.txt, cached 10 minutes) |
 | `layers/catalogue/server/api/v1/themes/[slug].get.ts`, `experiences/[slug].get.ts` | Call the site's own public endpoints (`/api/themes/:slug`, `/api/experiences/:slug`) in-process without cookies, so a sys-admin preview can never come through, and map the result. A response flagged `draft` is 404 as a second guard |
-| `layers/catalogue/server/api/v1/availability.get.ts` | Loads the oldest published product with the slug (the one the pages show), its schedule rules and exceptions over the range, and runs `quoteDay()` once per day with that product as the only stop. Same date rules as the quote engine: Ghana time (UTC), from today to 18 months ahead |
-| `layers/booking/server/api/v1/quotes.post.ts`, `bookings/index.post.ts`, `bookings/[code].get.ts` | The agent path (#119, D85): `planDay()` and `submitBooking(…, { via: 'agent', agent })`, mapped by `v1Quote()` and `v1Booking()`. `agentKey()` turns the header into the booking's uuid key under an agent-only namespace. `v1Booking(view, { page?, status }, origin, { priceChanged? })`. The person's consent is taken by `POST /api/bookings/:code/pay` (`acceptTerms`, once, from this site's page only) |
+| `layers/catalogue/server/api/v1/availability.get.ts` | `v1Availability()`: loads the oldest published product with the slug (the one the pages show), its schedule rules and exceptions over the range, and runs `quoteDay()` once per day with that product as the only stop. Same date rules as the quote engine: Ghana time (UTC), from today to 18 months ahead |
+| `layers/booking/server/api/v1/quotes.post.ts`, `bookings/index.post.ts`, `bookings/[code].get.ts` | The agent path (#119, D85), through `agentPath.ts`: `planDay()` and `submitBooking(…, { via: 'agent', agent })`, mapped by `v1Quote()` and `v1Booking()`. `agentKey()` turns the header into the booking's uuid key under an agent-only namespace. `v1Booking(view, { page?, status }, origin, { priceChanged? })`. The person's consent is taken by `POST /api/bookings/:code/pay` (`acceptTerms`, once, from this site's page only) |
 | `tests/unit/catalogue/api-v1.test.ts` | Mappers drop private fields even when the input carries them; every `V1_PATHS` entry has a route file; every `$ref` in the spec resolves; each operation documents 429 |
 
 ## Rules for changing it
@@ -47,6 +49,27 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 - `GET /api/admin/ai-traffic?months=6` (sys-admins): `{ months, names, visits, calls, bookings }`; the page is `system/ai-traffic.vue`.
 - Checks: `tests/unit/catalogue/ai-traffic.test.ts`; smoke "System → AI and agents"; `scripts/flow-check.mjs` "a guest from chatgpt.com".
 
+## The MCP server (#120, D152)
+
+`/mcp` serves the same API as tools an assistant can call (Claude, ChatGPT and others add it by its address; no key).
+
+| Tool | Does what | Same as |
+| --- | --- | --- |
+| `list_occasions` | Every occasion that isn't hidden | `GET /themes` |
+| `get_occasion` `{ slug }` | One occasion: policy, stops, FAQs | `GET /themes/{slug}` |
+| `search_experiences` `{ query?, kind?, partner?, limit? }` | Published products; every word of `query` in the name, description, partner or kind; at most 20 (up to 50) | `GET /experiences?kind=`, filtered |
+| `get_experience` `{ slug }` | One product with its schedule and trust | `GET /experiences/{slug}` |
+| `check_availability` `{ product, date, days?, guests?, nights? }` | Day by day, with the group's price | `GET /availability` |
+| `build_quote` | v1's `QuoteRequest` | `POST /quotes` |
+| `hold_and_get_payment_link` | v1's `BookingRequest` plus `idempotencyKey`; answers the booking with `paymentUrl` and the status `token`, plus `retried` | `POST /bookings` |
+| `get_booking_status` `{ code, token }` | The booking's status | `GET /bookings/{code}?token=` |
+
+- **One set of rules.** Each tool calls the function its v1 route calls (`v1Read.ts`, `agentPath.ts`, by `server/mcp/run.ts`), so prices, holds, the booking-open gate, limits and errors are v1's. The 120 requests a minute per address are shared with `/api/v1` (`api-v1:<ip>`). A refusal (4xx) comes back as a tool result with `isError: true`, the API's sentence as text and `{ error: { statusCode, message, data? } }` as `structuredContent`; anything else is an apology, logged as `[mcp] <tool> failed: <first line>` with no arguments.
+- **Protocol** (`server/mcp/protocol.ts`, pure). JSON-RPC 2.0, one message per POST, one JSON answer; notifications get 202. Stateless and dual-era: a request with `io.modelcontextprotocol/protocolVersion` in `_meta` is 2026-07-28 (its `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`, `Mcp-Name` headers must match the body: 400 with -32020; an unknown version is 400 with -32022 and `{ supported, requested }`; an unknown method 404 with -32601; results carry `resultType` and `serverInfo` in `_meta`; `server/discover` answers). Anything else is 2025-03-26 to 2025-11-25: `initialize` answers the version asked for (else 2025-11-25) and no `Mcp-Session-Id`. Batches are refused. GET and DELETE are 405, OPTIONS 204, CORS `*` without credentials; bodies over 64 KB are 413.
+- **Arguments** come from v1's OpenAPI description (`v1InputSchema()` in `server/mcp/tools.ts`, `$ref`s written out and `allOf` merged), so a field added to v1's request reaches the tool too. Tool order is fixed (clients cache the list).
+- **Checks.** `tests/unit/booking/mcp.test.ts` (both eras, headers, errors, schemas); `scripts/mcp-check.mjs` in the smoke test (each tool against the server, the hold and its key, status tokens, 405, preflight, the shared budget).
+- **Not yet:** the listing in the MCP registry, which needs the site's own domain (#460); counting calls by assistant (#413).
+
 ## Not yet
 
-An MCP server (#120) and agent-payment protocols (#121). The agent path's smoke check is `scripts/agent-check.mjs` ("Agent booking path through the public API (#119)").
+Agent-payment protocols (#121). The agent path's smoke check is `scripts/agent-check.mjs` ("Agent booking path through the public API (#119)").
