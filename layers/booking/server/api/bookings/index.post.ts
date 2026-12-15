@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
     const view = (await bookingView(r.bookingId))!
     setHeader(event, 'cache-control', 'no-store')
     setResponseStatus(event, r.created ? 201 : 200)
-    return { ...view, token: bookingToken(r.bookingId, view.date), priceChanged: r.priceChanged, promo: r.promo ?? null }
+    return { ...view, token: bookingToken(r.bookingId, view.date), priceChanged: r.priceChanged, promo: r.promo ?? (view.promoCode ? { code: view.promoCode, applied: true, discountPesewas: view.discountPesewas, message: null } : null) }
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

@@ -1,3 +1,4 @@
+import { promoUses } from '../../../catalogue/server/utils/planQuote'
 import { eq, sql } from 'drizzle-orm'
 import { booking, bookingLine, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
@@ -114,7 +115,10 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
     const money = bookingMoney(payments, refunds)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
     const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
-    const placesTaken = takingPlaces ? await takePlaces(tx, b.id) : true
+    // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
+    // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
+    const codeFree = b.status === 'expired' && b.promoCode ? await promoStillFree(tx, b.promoCode, b.id) : true
+    const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
     const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
 
     if (outcome.kind === 'refund') {
@@ -243,4 +247,10 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
   if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${paystackRefundId}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${paystackRefundId} failed. The guest hasn't got this money back yet.` })
   if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
   return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
+}
+
+/** Whether a code has a use left for this booking, counted under a lock on the code's row (#275, D100) */
+async function promoStillFree(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], code: string, bookingId: string) {
+  const [row] = (await tx.execute(sql`select max_uses from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number }>
+  return !!row && await promoUses(tx, code, bookingId) < row.max_uses
 }

@@ -22,6 +22,8 @@ describe('where a guest came from (#275, D100)', () => {
     expect(cleanTag('024 000 0000')).toBeNull()
     expect(cleanTag('call-+233-24-000-0000')).toBeNull()
     expect(cleanAttribution({ source: 'ama@example.com', campaign: '0240000000' })).toBeNull()
+    // However it is written (fresh review of #275)
+    for (const phone of ['(024) 000 0000', '024 - 000 - 0000', '+233 (24) 000-0000', '024/000/0000', '024.000.0000']) expect(cleanTag(phone), phone).toBeNull()
   })
   it('keeps dates and short numbers in a campaign', () => {
     expect(cleanTag('launch-2026-12-15')).toBe('launch-2026-12-15')

@@ -19,8 +19,9 @@ export interface Attribution {
 export function cleanTag(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const s = raw.trim()
-  // An email address, or nine or more digits in a row (a phone number, even with spaces or dashes): personal, so dropped
-  if (!s || s.length > 120 || s.includes('@') || /(?:\d[\s().+-]?){9,}/.test(s)) return null
+  // An email address, or nine or more digits once spaces and punctuation are taken out (a phone number however it is
+  // written): personal, so dropped. A date in a campaign (2026-12-15) keeps its eight digits; longer runs of digits go too
+  if (!s || s.length > 120 || s.includes('@') || /\d{9,}/.test(s.replace(/[^0-9a-z]/gi, ''))) return null
   const tag = s.toLowerCase().replace(/[\s+]+/g, '-').replace(/[^a-z0-9._-]/g, '').replace(/-{2,}/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60)
   return tag || null
 }

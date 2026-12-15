@@ -11,7 +11,8 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
-import { cleanAttribution } from '../../shared/utils/attribution'
+import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
+import { promoMessage } from '../../../catalogue/shared/utils/promo'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export function normalisePhone(raw: string): string | null {
@@ -71,7 +72,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, attribution, ...trip } = body as SubmitBody
-  const from = cleanAttribution(attribution)
+  // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
+  const from = cleanAttribution(attribution) ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
 
   const db = getAdminDB()
@@ -110,8 +112,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         const holdUntil = new Date(until)
         // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
         if (promo) {
-          const [row] = (await tx.execute(sql`select max_uses from promo_code where code = ${promo.code} and active for update`)).rows as Array<{ max_uses: number }>
-          if (!row || await promoUses(tx, promo.code) >= row.max_uses) {
+          const [row] = (await tx.execute(sql`select max_uses, active from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean }>
+          if (!row?.active) throw new BookingError(409, `${promoMessage('unknown')} The price is without it now.`, { promo: 'unknown', code: promo.code })
+          if (await promoUses(tx, promo.code) >= row.max_uses) {
             throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })
           }
         }

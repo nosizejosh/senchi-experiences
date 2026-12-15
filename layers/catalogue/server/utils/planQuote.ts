@@ -176,7 +176,13 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   const promo: PromoOutcome | null = input.code
     ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
     : null
-  const quote = quoteDay(stops, { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today, discountPesewas: promo?.ok ? promo.amountPesewas : 0 })
+  const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
+  let quote = quoteDay(stops, terms)
+  // The code's full amount, as advertised (#275, D100); a guest always pays at least a cedi, so a booking always has something to charge
+  if (promo?.ok && quote.totalPesewas != null) {
+    const off = Math.max(0, Math.min(promo.amountPesewas, quote.totalPesewas - 100))
+    if (off > 0) quote = quoteDay(stops, { ...terms, discountPesewas: off })
+  }
 
   const products = new Map<string, PlannedProduct>()
   for (const [slug, p] of bySlug) {
@@ -208,19 +214,22 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   }
 }
 
-const LIVE_STATUSES = ['awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed']
+const LIVE_STATUSES = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed']
 
 /**
  * How many bookings already carry a code: live ones (a hold waiting for
- * payment counts while it lasts), completed ones, and ones the guest
- * cancelled. A hold that expired, a quote request, or a booking a partner
- * turned down or that was refunded in full gives its use back (#275, D100).
+ * payment counts until it runs out, sweep or not), completed ones, and ones
+ * the guest cancelled that kept something. A hold that ran out, a quote
+ * request, or a booking a partner turned down or that was refunded in full
+ * gives its use back (#275, D100).
  */
 export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute'>, code: string, excludeBookingId?: string) {
   const r = await db.execute(sql`
     select count(*)::int as n from booking
     where promo_code = ${code}
-      and (status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)}) or (status = 'cancelled' and cancel_reason = 'guest'))
+      and (status in (${sql.join(LIVE_STATUSES.map(s => sql`${s}`), sql`, `)})
+        or (status = 'awaiting_payment' and hold_expires_at > now())
+        or (status = 'cancelled' and cancel_reason = 'guest'))
       ${excludeBookingId ? sql`and id <> ${excludeBookingId}::uuid` : sql``}`)
   return Number((r.rows[0] as { n: number }).n)
 }
@@ -229,6 +238,7 @@ export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute
 export async function checkPromo(code: string, themeSlug: string, today: string): Promise<PromoOutcome> {
   const db = getAdminDB()
   const [row] = await db.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
+  // Uses are only counted for a code that could still apply
   const uses = row ? await promoUses(db, code) : 0
   return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
 }
