@@ -34,7 +34,12 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
 16. [Your pay](manual/15-lab-pay.md) (testers)
 17. [Using Help and What's new](manual/16-help.md)
-18. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+18. [AI and agents: what assistants send and book](manual/17-ai-and-agents.md)
+19. [Bookings: Home, finding a booking, quotes and cancelling](manual/17-bookings.md) (hosts)
+20. [Payouts: paying partners, pay now, statements](manual/18-payouts.md) (hosts)
+21. [Reports and guest data: monthly totals, a guest's copy, forgetting a guest](manual/19-reports-and-guest-data.md) (hosts)
+22. [Offer codes: the launch code, minimum spend, changing a code](manual/20-offer-codes.md)
+23. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
