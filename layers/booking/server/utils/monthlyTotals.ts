@@ -1,0 +1,73 @@
+import { sql } from 'drizzle-orm'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { totalsRows, type TotalsCell } from '../../shared/utils/totals'
+
+/**
+ * Monthly totals by occasion (#47, D125; PRD Reports): counts and cedis
+ * only, never a guest's details, for Finance to copy into Money OS
+ * (`hub/experiences`). Each figure is dated the way Finance reads it:
+ *
+ * - bookings and guests: bookings made that month that took a payment;
+ * - takings: payments Paystack confirmed that month;
+ * - refunds: refunds Paystack paid out that month;
+ * - partners owed: payout stops whose trip day fell that month (#46);
+ * - partners paid: payout stops on payouts paid that month.
+ *
+ * The month is Accra's (GMT). Fees and what we kept are worked out from
+ * these in `totalsRows()`.
+ */
+export async function monthlyTotals(orgId: string, range: { from: string, to: string }) {
+  const db = getAdminDB()
+  const from = `${range.from}-01`
+  const to = `${range.to}-01`
+  const r = await db.execute(sql`
+    with months as (select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m),
+    made as (
+      select to_char(b.created_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, count(*)::int as bookings, sum(b.guests)::int as guests
+      from booking b where b.organization_id = ${orgId}::uuid
+        and exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
+      group by 1, 2),
+    taken as (
+      select to_char(p.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(p.amount_pesewas)::bigint as pesewas
+      from payment p join booking b on b.id = p.booking_id
+      where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
+      group by 1, 2),
+    refunded as (
+      select to_char(r.updated_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(r.amount_pesewas)::bigint as pesewas
+      from payment_refund r join booking b on b.id = r.booking_id
+      where r.organization_id = ${orgId}::uuid and r.status = 'processed'
+      group by 1, 2),
+    owed as (
+      select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
+      from payout_item i join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
+      where i.organization_id = ${orgId}::uuid
+      group by 1, 2),
+    paid as (
+      select to_char(po.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
+      from payout_item i join payout po on po.id = i.payout_id join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
+      where i.organization_id = ${orgId}::uuid and po.status = 'paid'
+      group by 1, 2),
+    keys as (
+      select month, theme from made union select month, theme from taken union select month, theme from refunded
+      union select month, theme from owed union select month, theme from paid)
+    select k.month, k.theme,
+      coalesce(made.bookings, 0) as bookings, coalesce(made.guests, 0) as guests,
+      coalesce(taken.pesewas, 0) as takings, coalesce(refunded.pesewas, 0) as refunds,
+      coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid
+    from keys k join months using (month)
+      left join made using (month, theme) left join taken using (month, theme) left join refunded using (month, theme)
+      left join owed using (month, theme) left join paid using (month, theme)
+    order by k.month, k.theme`)
+  const cells: TotalsCell[] = (r.rows as Record<string, unknown>[]).map(x => ({
+    month: String(x.month),
+    theme: String(x.theme),
+    bookings: Number(x.bookings),
+    guests: Number(x.guests),
+    takingsPesewas: Number(x.takings),
+    refundsPesewas: Number(x.refunds),
+    partnersOwedPesewas: Number(x.owed),
+    partnersPaidPesewas: Number(x.paid)
+  }))
+  const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
+  return totalsRows(months, cells)
+}
