@@ -215,3 +215,10 @@ The booking page (`layers/booking/app/pages/booking/[code].vue`) is the trip hub
 - **Guest half:** #384 (the code box, reading the link tags, the discount line on the booking page).
 - **Tests:** `tests/unit/catalogue/promo.test.ts`, `tests/unit/booking/attribution.test.ts`, `tests/unit/booking/cancel.test.ts`; smoke step "Offer codes and where guests came from (#275)": `scripts/promo-check.mjs`.
 
+## Receipts (#41, D101)
+
+- **When:** `settleCharge()` queues `queueReceipt('payment', paymentId)` once the payment is applied (also on an 'already applied' retry); `settleRefund()` queues `queueReceipt('refund', refundId)` when Paystack processed it. Job `receipts.send` (`layers/booking/server/plugins/receipts.ts`).
+- **Sending:** `sendReceipt()` in `layers/booking/server/utils/receipts.ts`. It claims the `receipt` row (unique kind, subject and channel; migration 0033; RLS select for the host's members), finds the payer's email (the organiser's is on the booking) and reads `receiptSettings()`. It builds the message with `receiptMessage()` (`layers/booking/shared/utils/receipt.ts`, pure) and sends through `resendInstance`. Status: sent (with the provider's id), held (the outbox kept it back), no_address, not_configured (which settings are missing, or no Resend key), failed (the job retries).
+- **Booking view:** `receipts: [{ kind, for (the payment's reference), channel, status, sentAt }]`.
+- **Tests:** `tests/unit/booking/receipt.test.ts` (the text), `tests/unit/platform/no-sender-in-code.test.ts`; smoke step "Receipts after each payment and refund (#41)": `scripts/receipt-check.mjs`. The smoke environment sets `NUXT_PUBLIC_SELLER_NAME`.
+
