@@ -191,7 +191,11 @@ describe('paystackBase (#37)', () => {
       expect(paystackBase('sk_test_x')).toBe('https://api.paystack.co')
       process.env.NUXT_PAYSTACK_API_BASE = 'http://localhost:4010'
       expect(paystackBase('sk_test_x')).toBe('http://localhost:4010')
-      expect(paystackBase('sk_live_x')).toBe('https://api.paystack.co')
+      // A live key never uses the stand-in (in production; elsewhere it is refused, D132)
+      const env = { ...process.env }
+      Object.assign(process.env, { RAILWAY_ENVIRONMENT_ID: 'e1', RAILWAY_GIT_BRANCH: 'master', NUXT_SITE_ENV: 'production' })
+      try { expect(paystackBase('sk_live_x')).toBe('https://api.paystack.co') }
+      finally { for (const k of ['RAILWAY_ENVIRONMENT_ID', 'RAILWAY_GIT_BRANCH', 'NUXT_SITE_ENV']) { if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k] } }
       process.env.NUXT_PAYSTACK_API_BASE = 'http://evil.example.com:80'
       expect(paystackBase('sk_test_x')).toBe('https://api.paystack.co')
     }
