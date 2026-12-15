@@ -678,3 +678,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D34 makes the site agent-ready; this says whether it pays: how many guests assistants send, which ones use the API, and what they book. Counting in the browser once a tab, and by user agent on the API, keeps it cheap and keeps people out of it.
 - **Replaces:** Nothing.
 
+
+## 2026-12-15 — D118: The environment that follows develop stays as staging, for testers
+- **Decision:** #284. The Railway environment that deploys `develop` (today the only one, at https://senchi-experiences-production.up.railway.app, with its own Supabase project) is staging, before and after go-live. It runs Paystack test keys only and messages held by the outbox; testers' addresses go on `NUXT_MESSAGES_ALLOWLIST`. The Test Lab and its testers' records stay in it, so testers keep their accounts and never sign in to production. Production is a new environment at go-live (#419, with #53): it deploys `master`, with its own Supabase project, migration job, live keys and the brand domain, plus a hard block on live keys outside it. Josh's browser steps and the running cost are in `docs/code/38-staging.md`. Staging's cost, estimated at US$5 to US$7 a month for Railway once production shares the plan (Supabase free), comes from 82Brands profit.
+- **Why:** Testers must not book on production once it takes real money (D64). Making the existing environment the staging one moves no data and no testers, and needs no code. A new staging environment would have meant moving the Test Lab and starting again.
+- **Replaces:** The plan in #284 to create a separate staging environment, and "the single Railway environment is staging until go-live" (D28) as a temporary arrangement.
