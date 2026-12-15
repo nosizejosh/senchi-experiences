@@ -17,6 +17,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Audit log', icon: 'i-lucide-scroll-text', path: '' },
       { label: 'Database stats', icon: 'i-lucide-database', path: 'db-stats' },
       { label: 'AI and agents', icon: 'i-lucide-bot', path: 'ai-traffic' },
+      { label: 'Guests and data', icon: 'i-lucide-user-search', path: 'guests' },
       { label: 'Users', icon: 'i-lucide-users', path: 'users' },
       { label: 'Access control', icon: 'i-lucide-shield-check', path: 'access-control' },
       { label: 'Migration', icon: 'i-lucide-database-backup', path: 'migration' }
