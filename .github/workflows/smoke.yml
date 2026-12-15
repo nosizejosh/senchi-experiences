@@ -275,6 +275,8 @@ jobs:
           done
           check $H/no-such-occasion; [ "$code" = 404 ]
           check $H/privacy; [ "$code" = 200 ]
+          # The seller named in the footer comes from NUXT_PUBLIC_SELLER_NAME alone, with no default in code (#389, D141)
+          grep -q '82Brands (CI)\. Trips at Senchi' /tmp/body
           check $H/robots.txt; grep -q 'Disallow: /admin' /tmp/body
           echo "== search and AI discovery from published records only (#27, #117)"
           grep -q 'User-agent: GPTBot' /tmp/body; grep -q 'User-agent: ClaudeBot' /tmp/body; grep -q '^Sitemap: http.*/sitemap.xml' /tmp/body
