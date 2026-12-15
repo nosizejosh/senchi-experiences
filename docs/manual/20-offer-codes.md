@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 20 Offer codes
 
-Who this is for: 82Brands staff, Growth and Finance. The rules are decisions D100 and D126 in `docs/decisions.md`. Josh confirmed them on 15 December 2026.
+Who this is for: 82Brands staff. Growth and Finance can read it in the repository, `docs/manual/20-offer-codes.md`. The rules are decisions D100 and D126 in `docs/decisions.md`. Josh confirmed them on 15 December 2026.
 
 ## The launch code
 
@@ -17,7 +17,7 @@ Who this is for: 82Brands staff, Growth and Finance. The rules are decisions D10
 
 - **The full amount comes off**, as advertised. It isn't reduced to what 82Brands keeps on the day. The 20 bookings limit the cost to at most GH₵5,000, and it comes out of 82Brands' margin. Partners are paid their full rate.
 - **"A weekend" means Romantic weekend only.** The code doesn't apply to Funeral weekend, Business trip, A stay by the Volta or any other occasion. Ads and posts should say "Romantic weekend".
-- **A minimum spend** can be set for each occasion. Finance sets LAUNCH's figures once partners' written rates are in. Until then there is none.
+- **A minimum spend** can be set for each occasion. It must be more than the amount off. Finance sets LAUNCH's figures once partners' written rates are in. Until then there is none.
 
 ## What the guest sees
 
@@ -38,7 +38,7 @@ When the code doesn't apply, the price stays without it and the guest is told wh
 
 Example of a minimum (from the same check): with a GH₵900 minimum on Lake day-out, the GH₵800 day above stays at **GH₵800**. At a GH₵800 minimum, the code applies and it's GH₵650. The minimum is compared with the day's total **before** the code.
 
-**What counts as a use:** a booking waiting for payment (until its 15-minute hold runs out), a confirmed, paid or completed one, and one the guest cancelled that kept something. An expired hold, a request the host prices, a booking a partner turned down, or one refunded in full gives its use back. A booking made below the minimum doesn't carry the code and uses nothing.
+**What counts as a use:** a booking waiting for payment (until its 15-minute hold runs out), any booking paid or partly paid and not undone (waiting for a partner, confirmed, balance due, paid, completed), and one the guest cancelled that kept something. An expired hold, a request the host prices, a booking a partner turned down, or one refunded in full gives its use back. A booking made below the minimum doesn't carry the code and uses nothing.
 
 ## How to change a code
 
