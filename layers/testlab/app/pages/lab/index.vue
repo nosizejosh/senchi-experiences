@@ -4,7 +4,7 @@
  * then their rounds (#280), what they've earned (#280) and their devices and
  * MoMo details (#279). The server refuses this page to non-testers (404).
  */
-import { cedis } from '../../../shared/utils/labPay'
+import { cedis } from '../../../../booking/shared/utils/receipt'
 
 interface Device { kind: string, model: string, os?: string, browsers?: string[] }
 interface Me {

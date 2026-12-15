@@ -110,7 +110,7 @@ export const paymentReconciliation = pgTable('payment_reconciliation', {
 export const ATTENTION_KINDS = [
   'payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed',
   'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed',
-  'reconciliation_problem', 'reconciliation_failed'
+  'reconciliation_problem', 'reconciliation_failed', 'payout_problem'
 ] as const
 
 /**
@@ -142,5 +142,5 @@ export const moneyAttention = pgTable('money_attention', {
 }, t => [
   index('money_attention_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`),
   check('money_attention_status_check', sql`${t.status} in ('open', 'resolved')`),
-  check('money_attention_kind_check', sql`${t.kind} in ('payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed', 'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed', 'reconciliation_problem', 'reconciliation_failed')`)
+  check('money_attention_kind_check', sql`${t.kind} in ('payment_refunded', 'payment_mismatch', 'notice_mismatch', 'notice_failed', 'partner_declined', 'partner_timeout', 'refund_not_started', 'refund_failed', 'reconciliation_problem', 'reconciliation_failed', 'payout_problem')`)
 ])

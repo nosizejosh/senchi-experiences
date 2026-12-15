@@ -1,0 +1,65 @@
+/**
+ * Monthly totals by occasion (#47, D125): the sums Finance copies into Money
+ * OS, kept pure so they are unit-tested. Integer pesewas; no guest details.
+ */
+import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
+import { csvRow, plainCedis } from './payouts'
+
+export interface TotalsCell {
+  month: string
+  theme: string
+  bookings: number
+  guests: number
+  takingsPesewas: number
+  refundsPesewas: number
+  partnersOwedPesewas: number
+  partnersPaidPesewas: number
+}
+
+export interface TotalsRow extends TotalsCell {
+  /** Paystack's fee on what came in (1.95% in Ghana): an estimate until the settlement statement */
+  feesPesewas: number
+  /** Takings less refunds, fees and what partners are owed for that month's trips */
+  keptPesewas: number
+}
+
+const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
+  month: a.month,
+  theme: a.theme,
+  bookings: a.bookings + b.bookings,
+  guests: a.guests + b.guests,
+  takingsPesewas: a.takingsPesewas + b.takingsPesewas,
+  refundsPesewas: a.refundsPesewas + b.refundsPesewas,
+  partnersOwedPesewas: a.partnersOwedPesewas + b.partnersOwedPesewas,
+  partnersPaidPesewas: a.partnersPaidPesewas + b.partnersPaidPesewas
+})
+const zero = (month: string, theme: string): TotalsCell => ({ month, theme, bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0 })
+const finish = (c: TotalsCell): TotalsRow => {
+  const feesPesewas = Math.round(c.takingsPesewas * PAYSTACK_FEE_GH)
+  return { ...c, feesPesewas, keptPesewas: c.takingsPesewas - c.refundsPesewas - feesPesewas - c.partnersOwedPesewas }
+}
+
+/** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
+export function totalsRows(months: string[], cells: TotalsCell[]): TotalsRow[] {
+  return months.flatMap((month) => {
+    const mine = cells.filter(c => c.month === month).sort((a, b) => a.theme.localeCompare(b.theme))
+    return [finish({ ...mine.reduce(add, zero(month, 'all')), month, theme: 'all' }), ...mine.map(finish)]
+  })
+}
+
+/** Months from YYYY-MM to YYYY-MM, at most 24; null when they make no sense */
+export function monthSpan(from: string, to: string): { from: string, to: string } | null {
+  const ok = /^\d{4}-(0[1-9]|1[0-2])$/
+  if (!ok.test(from) || !ok.test(to) || from > to) return null
+  const [fy, fm] = from.split('-').map(Number)
+  const [ty, tm] = to.split('-').map(Number)
+  return (ty! - fy!) * 12 + (tm! - fm!) < 24 ? { from, to } : null
+}
+
+/** The totals as CSV for Money OS: one row per month and occasion, `all` the month's total, amounts in cedis */
+export function totalsCsv(rows: TotalsRow[]): string {
+  return [
+    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs']),
+    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas)]))
+  ].join('\r\n') + '\r\n'
+}
