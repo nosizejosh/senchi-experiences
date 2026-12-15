@@ -137,13 +137,10 @@ export interface AiBookingRow {
 export function aiBookings(rows: ReportBooking[]): AiBookingRow[] {
   const out = new Map<string, AiBookingRow>()
   for (const b of rows) {
-    // A hold that ran out isn't a booking: the guest or agent tries again with a new one
-    if (b.status === 'expired') continue
-    const made = b.createdVia === 'agent'
-    const assistant = aiAssistant(b.source) ?? (made ? aiAssistant(b.agentName) ?? aiNamed(String(b.agentName ?? '')) : null)
-    if (!made && !assistant) continue
-    // Shown: an assistant's name, else the booking's cleaned source tag (no email or phone survives cleanTag)
-    const who = assistant ?? (cleanTag(b.source) || 'other')
+    const came = aiWayOf(b)
+    if (!came) continue
+    const made = came.way === 'made'
+    const who = came.who
     const key = `${made ? 'made' : 'sent'}|${who}|${b.month}`
     const r = out.get(key) ?? { way: made ? 'made' : 'sent', who, month: b.month, bookings: 0, booked: 0, bookedPesewas: 0 }
     r.bookings++
@@ -154,6 +151,23 @@ export function aiBookings(rows: ReportBooking[]): AiBookingRow[] {
     out.set(key, r)
   }
   return [...out.values()].sort((a, b) => a.way.localeCompare(b.way) || a.who.localeCompare(b.who) || a.month.localeCompare(b.month))
+}
+
+/**
+ * How a booking came through an assistant, or null (#431): `made` when an
+ * agent made it through the API (D85), `sent` when the guest arrived from an
+ * assistant's link (D113); `who` is the assistant, else the cleaned source
+ * tag. A hold that ran out is no booking. One rule for Home's card, System →
+ * AI and agents and the Bookings filter, so they never disagree.
+ */
+export function aiWayOf(b: Pick<ReportBooking, 'source' | 'createdVia' | 'agentName' | 'status'>): { way: 'made' | 'sent', who: string } | null {
+  // A hold that ran out isn't a booking: the guest or agent tries again with a new one
+  if (b.status === 'expired') return null
+  const made = b.createdVia === 'agent'
+  const assistant = aiAssistant(b.source) ?? (made ? aiAssistant(b.agentName) ?? aiNamed(String(b.agentName ?? '')) : null)
+  if (!made && !assistant) return null
+  // Shown: an assistant's name, else the booking's cleaned source tag (no email or phone survives cleanTag)
+  return { way: made ? 'made' : 'sent', who: assistant ?? (cleanTag(b.source) || 'other') }
 }
 
 export interface AiWay { bookings: number, booked: number, bookedPesewas: number, by: Array<{ who: string, bookings: number, booked: number, bookedPesewas: number }> }
