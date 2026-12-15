@@ -180,11 +180,17 @@ jobs:
           check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"claude.ai"}' $H/api/visits/ai; [ "$code" = 204 ]
           check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"0244123456"}' $H/api/visits/ai; [ "$code" = 400 ]
           sleep 1
-          check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'AI and agents' /tmp/body
+          check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'Visits from assistants' /tmp/body
           check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]
           jq -e '(.months | length) == 6 and ([.calls[] | select(.who == "chatgpt.com" and .kind == "api")] | length) == 1 and ([.visits[] | select(.who == "claude.ai" and .count >= 1)] | length) == 1' /tmp/body
-          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from ai_traffic where client !~ '^[a-z0-9._-]+$' or client like '%0244%'"); [ "$n" = 0 ]
+          cols=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'ai_traffic'"); echo "ai_traffic: $cols"; [ "$cols" = "client,count,id,kind,month,updated_at" ]
+          nogrep -q 'ChatGPT-User' server.log
+          # 10 a minute per address: two used above, so 8 of the next 10 count and 2 are dropped (still 204)
+          v0=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'")
+          for i in $(seq 1 10); do check -X POST -H 'content-type: application/json' -H "origin: $H" -d '{"assistant":"claude.ai"}' $H/api/visits/ai; [ "$code" = 204 ]; done
+          sleep 1; v1=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'"); echo "claude.ai visits: $v0 -> $v1"; [ $((v1 - v0)) = 8 ]
           check -X GET $H/api/admin/ai-traffic; [ "$code" = 401 ]
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system/ai-traffic); echo "signed-out AI and agents -> $loc"; echo "$loc" | grep -q '/signin'
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
