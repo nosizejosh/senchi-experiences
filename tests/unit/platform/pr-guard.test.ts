@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -184,6 +184,41 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [] })).toEqual([])
     expect(checkFreshReview({ body: feature, files: code, draft: true })).toEqual([])
     expect(checkFreshReview({ body: feature, files: ['docs/x.md'], draft: false })).toEqual([])
+  })
+})
+
+describe('What\'s new before ready (D93, #357)', () => {
+  const planned = filled.replace('- Plan:', '- Plan: Senchi test plan: the planner (link)').replace('- Changed sections:', '- Changed sections: C (C4)')
+  const page = ['layers/booking/app/pages/booking/[code].vue', 'tests/unit/booking/x.test.ts', 'docs/decisions.md']
+
+  it('fails a ready pull request that changes a page and names a plan but leaves docs/unreleased.md alone', () => {
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*docs\/unreleased\.md is unchanged/)])
+    for (const f of ['app/components/BookSheet.vue', 'layers/themes/app/layouts/guest.vue', 'layers/booking/server/api/bookings/index.post.ts', 'server/routes/robots.txt.ts']) {
+      expect(checkUnreleased({ body: planned, files: [f, 'docs/decisions.md'], draft: false }), f).toHaveLength(1)
+    }
+  })
+
+  it('passes when docs/unreleased.md changed, or the line says no person-facing change', () => {
+    expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased.md'], draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned.replace("- What's new:", "- What's new: no person-facing change"), files: page, draft: false })).toEqual([])
+  })
+
+  it('does not count the template\'s own hint as an answer', () => {
+    expect(planned).toContain('no person-facing change')
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toHaveLength(1)
+  })
+
+  it('skips plan "none", other files, drafts and docs-only', () => {
+    expect(checkUnreleased({ body: filled.replace('- Plan:', '- Plan: none'), files: page, draft: false })).toEqual([])
+    expect(checkUnreleased({ body: filled, files: page, draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: ['scripts/pr-guard.mjs', 'tests/unit/booking/x.test.ts', 'layers/booking/server/utils/quote.ts', 'docs/decisions.md'], draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: page, draft: true })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: ['docs/manual/21-guests.md'], draft: false })).toEqual([])
+  })
+
+  it('runs with the other rules', () => {
+    const body = planned.replace('- Commands run, with their result lines:', '- Commands run, with their result lines: 3 passed').replace('- Red first:', '- Red first: no new check').replace('- Screenshots:', '- Screenshots: no UI change').replace('- Test plan on the production build:', '- Test plan on the production build: none')
+    expect(checkPullRequest({ body, files: page, draft: false, base: 'develop', head: 'feature/1-x', doors: [] }).join('\n')).toMatch(/unreleased/)
   })
 })
 
