@@ -302,7 +302,7 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
         variant="subtle"
         icon="i-lucide-triangle-alert"
         title="Guests can book this, but part of its bundle isn't on sale"
-        :description="`${liveUnready.map(b => `${b.label} (${STATE_LABEL[stateOf(b.product)].toLowerCase()})`).join(', ')}: guests see ${liveUnready.length === 1 ? 'that stop' : 'those stops'} without a price. Publish ${liveUnready.length === 1 ? 'it' : 'them'} in Catalogue, or take ${liveUnready.length === 1 ? 'it' : 'them'} out of the default bundle and publish the theme.`"
+        :description="`${liveUnready.map(b => `${b.label}${productState(b.product) === 'missing' ? ' (in no catalogue)' : ''}`).join(', ')} ${liveUnready.length === 1 ? 'isn\'t' : 'aren\'t'} on sale in Catalogue: guests see ${liveUnready.length === 1 ? 'that stop' : 'those stops'} without a price. Publish ${liveUnready.length === 1 ? 'it' : 'them'} in Catalogue, or take ${liveUnready.length === 1 ? 'it' : 'them'} out of the default bundle and publish the theme.`"
       />
 
       <!-- Header -->

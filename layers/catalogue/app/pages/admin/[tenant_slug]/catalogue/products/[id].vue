@@ -451,7 +451,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UButton v-if="status !== 'published'" block :loading="saving" :disabled="blockers.length > 0" label="Save and publish" @click="save({ status: 'published' })" />
               <UButton v-else block color="warning" variant="outline" :loading="saving" label="Unpublish" @click="save({ status: 'unpublished' })" />
             </div>
-            <p v-if="status === 'published' && data?.bookableThemes?.length" class="mt-2 text-sm text-warning">
+            <p v-if="canEdit && status === 'published' && data?.bookableThemes?.length" class="mt-2 text-sm text-warning">
               In the bundle of {{ data.bookableThemes.map(t => t.name).join(', ') }}, which guests can book. Unpublishing leaves that stop without a price there until it's published again; 82Brands sees it flagged in System → Themes.
             </p>
           </UCard>

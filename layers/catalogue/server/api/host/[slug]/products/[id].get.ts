@@ -32,6 +32,6 @@ export default defineEventHandler(async (event) => {
     rules,
     exceptions,
     /** Unpublishing it leaves these bookable occasions with an unpriced stop (#428, D135) */
-    bookableThemes: await bookableThemesWith(p.slug)
+    bookableThemes: await bookableThemesWith(p.slug, p.id)
   }
 })

@@ -79,7 +79,7 @@ const muted = (t: ThemeTokens) => themeCssVars(t)['--theme-muted'] as string
           </div>
         </div>
         <p v-if="t.unpublishedBundle.length" class="rounded-theme bg-theme-surface p-3 text-sm text-theme-ink">
-          Bookable, but guests see {{ t.unpublishedBundle.map(b => b.label).join(', ') }} without a price: publish {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} in Catalogue, or take {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} out of the bundle here.
+          Bookable, but guests see {{ t.unpublishedBundle.map(b => b.label).join(', ') }} without a price: publish {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} in Catalogue, or take {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} out of the bundle in the editor.
         </p>
 
         <p v-if="t.tagline" class="text-base">

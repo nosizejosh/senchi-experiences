@@ -103,6 +103,6 @@ export default defineEventHandler(async (event) => {
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
   // Taken off sale while a bookable theme still names it: said back, the theme is flagged in System → Themes (#428, D135)
-  const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug) : []
+  const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug, p.id) : []
   return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status, bookableThemes }
 })

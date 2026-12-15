@@ -64,7 +64,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
-| H1 | Add products, set prices, photos and schedules, and publish | `/admin/[tenant_slug]/catalogue`<br>`/admin/[tenant_slug]/catalogue/products/[id]` | [09 Products](manual/09-catalogue.md#products) | smoke: catalogue admin<br>smoke: product photos by link<br>smoke: one schedule rule per weekday<br>smoke: slots<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/pricing.test.ts | Planner L |
+| H1 | Add products, set prices, photos and schedules, and publish; told which bookable occasions lose a priced stop when one is unpublished | `/admin/[tenant_slug]/catalogue`<br>`/admin/[tenant_slug]/catalogue/products/[id]` | [09 Products](manual/09-catalogue.md#products) | smoke: catalogue admin<br>smoke: a bookable theme's bundle item off sale<br>smoke: product photos by link<br>smoke: one schedule rule per weekday<br>smoke: slots<br>scripts/api-cross-tenant.mjs<br>tests/unit/catalogue/pricing.test.ts | Planner L<br>Theme editing H |
 | H2 | Enter a product's own cancellation terms | `/admin/[tenant_slug]/catalogue/products/[id]` | [09 Products](manual/09-catalogue.md#products) | smoke: the quote carries the terms<br>tests/unit/catalogue/cancellation.test.ts | Guest booking G |
 | H3 | Add partners and keep their records | `/admin/[tenant_slug]/catalogue/partners/[id]` | [09 Partners](manual/09-catalogue.md#partners) | scripts/api-cross-tenant.mjs<br>loads | — |
 | H4 | See 30 days of saves on their products | `/admin/[tenant_slug]/catalogue` | — | smoke: a heart counts on the product | Planner Y |
