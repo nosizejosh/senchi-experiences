@@ -110,11 +110,10 @@ describe('JSON-LD', () => {
 })
 
 describe('structured data for search (#50, D96)', () => {
-  it('gives the agency a logo, an address and, with a number, a person on WhatsApp', () => {
-    const plain = organizationLd(site)[1]!
-    expect(plain).toMatchObject({ logo: 'https://example.test/icons/icon-512.png', address: { addressLocality: 'Accra', addressCountry: 'GH' } })
-    expect(plain.contactPoint).toBeUndefined()
-    expect(organizationLd({ ...site, whatsapp: '+233242706972' })[1]!.contactPoint).toEqual({ '@type': 'ContactPoint', 'contactType': 'customer service', 'telephone': '+233242706972', 'availableLanguage': 'English', 'areaServed': 'GH' })
+  it('gives the agency a logo and an address, and no phone until the business line (#189)', () => {
+    const agency = organizationLd(site)[1]!
+    expect(agency).toMatchObject({ logo: 'https://example.test/icons/icon-512.png', address: { addressLocality: 'Accra', addressCountry: 'GH' } })
+    expect(JSON.stringify(organizationLd(site))).not.toMatch(/telephone|contactPoint/)
   })
   it('numbers breadcrumbs from the home page with absolute addresses', () => {
     expect(breadcrumbLd(site, [{ name: 'Lake day-out', path: '/lake-day-out' }])).toEqual({
@@ -146,9 +145,19 @@ describe('structured data for search (#50, D96)', () => {
   it('makes a stay a place to sleep, priced a night, under Stays', () => {
     const g = experienceLd(site, { ...records.experiences[0]!, kind: 'stay_night', priceBasis: 'night', maxGuests: 2 })
     expect(g[0]!['@type']).toEqual(['Product', 'Accommodation'])
+    expect(g[0]!.provider).toBeUndefined()
     expect(g[0]!.occupancy).toEqual({ '@type': 'QuantitativeValue', 'maxValue': 2, 'unitText': 'people' })
     expect(g[0]!.timeRequired).toBeUndefined()
     expect((g[0]!.offers as { priceSpecification: { unitText: string } }).priceSpecification.unitText).toBe('night')
     expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/?start=stays"')
+  })
+  it('types a meal, a transfer or an add-on as a product, and one with no price as a service', () => {
+    const meal = experienceLd(site, { ...records.experiences[0]!, kind: 'meal' })[0]!
+    expect(meal['@type']).toBe('Product')
+    expect(meal.provider).toBeUndefined()
+    const unpriced = experienceLd(site, { ...records.experiences[0]!, kind: 'transfer', guestPricePesewas: null })[0]!
+    expect(unpriced['@type']).toBe('Service')
+    expect(unpriced.offers).toBeUndefined()
+    expect(experienceLd(site, { ...records.experiences[0]!, guestPricePesewas: null })[0]!['@type']).toBe('TouristTrip')
   })
 })

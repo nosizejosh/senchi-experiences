@@ -147,7 +147,7 @@ useHead(() => ({
     </p>
 
     <!-- Questions (#50): answers from this page's facts, drawn on the server and never hydrated -->
-    <LazyProductQuestions hydrate-never :faqs="faqs" />
+    <LazyExperienceQuestions hydrate-never :faqs="faqs" />
     </div>
 
     <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->

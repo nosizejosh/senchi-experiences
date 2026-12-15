@@ -60,8 +60,6 @@ export interface GeoSite {
   appName: string
   bookingOpen: boolean
   bookingOpensText: string
-  /** The WhatsApp line a person answers, in +233… form (#50: the agency's contact point); optional */
-  whatsapp?: string | null
 }
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
@@ -202,7 +200,6 @@ export function organizationLd(site: GeoSite): Ld[] {
     'name': site.appName,
     'url': home,
     'logo': url(site, '/icons/icon-512.png'),
-    'image': url(site, '/icons/icon-512.png'),
     'description': `Experiences at Senchi on the Volta in Ghana: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
     'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' },
     'areaServed': { '@type': 'Country', 'name': 'Ghana' },
@@ -210,10 +207,10 @@ export function organizationLd(site: GeoSite): Ld[] {
     'paymentAccepted': 'Mobile money, card',
     'parentOrganization': { '@id': `${home}#82brands` }
   }
-  // A person answers on WhatsApp (#189); search engines and assistants can say how to reach one
-  if (site.whatsapp) agency.contactPoint = { '@type': 'ContactPoint', 'contactType': 'customer service', 'telephone': site.whatsapp, 'availableLanguage': 'English', 'areaServed': 'GH' }
+  // No contactPoint yet: the WhatsApp number is Josh's placeholder until the business line (#189),
+  // and search engines keep a published number long after it changes
   return [
-    { '@type': 'Organization', '@id': `${home}#82brands`, 'name': '82Brands', 'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' } },
+    { '@type': 'Organization', '@id': `${home}#82brands`, 'name': '82Brands' },
     agency,
     { '@type': 'WebSite', '@id': `${home}#site`, 'name': site.appName, 'url': home, 'publisher': { '@id': `${home}#agency` } }
   ]
@@ -261,14 +258,22 @@ export function experienceLd(
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
   const stay = e.kind === 'stay_night'
+  // What the page is (#50, D96): a stay is a place to sleep, an experience or day pass a trip,
+  // a meal, transfer or add-on a plain product or service. Product only with a price, as search
+  // engines want an offer on every Product
+  const trip = !e.kind || e.kind === 'experience' || e.kind === 'day_pass'
+  const priced = !!e.guestPricePesewas
+  const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
+  const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
+  const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
-    // A stay is a place to sleep (#50), not a trip
-    '@type': stay ? ['Product', 'Accommodation'] : ['Product', 'TouristTrip'],
+    '@type': types.length === 1 ? types[0] : types,
     'name': e.name,
     'url': page,
     'description': e.description ?? undefined,
-    'brand': { '@type': 'Organization', 'name': e.partnerName, 'url': partnerUrl(site, e.partnerSlug) },
-    'provider': { '@type': 'LocalBusiness', 'name': e.partnerName, 'url': partnerUrl(site, e.partnerSlug) }
+    // brand on a Product or Service, provider on a trip or service: each where schema.org defines it
+    ...(priced || kind === 'Service' ? { brand: { '@type': 'Organization', ...partner } } : {}),
+    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner } } : {})
   }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
