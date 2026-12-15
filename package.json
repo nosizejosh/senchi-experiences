@@ -80,6 +80,8 @@
     "node": "22.x"
   },
   "overrides": {
-    "tar": "^8.1.8"
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.1.8"
+    }
   }
 }
