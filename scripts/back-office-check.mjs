@@ -221,6 +221,8 @@ try {
   check(noted?.note === 'Organiser wants a vegetarian lunch for six.' && noted?.by === 'Back office member', `in the history with who wrote it (${noted?.by})`)
   r = await admin('GET', `/api/bookings/${request.code}?token=${encodeURIComponent(request.token)}`)
   check(r.status === 200 && !r.text.includes('vegetarian'), `the guest's page never has it (got ${r.status})`)
+  r = await person(H)('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'signed out' })
+  check(r.status === 401 || r.status === 403, `signed out can't add a note (got ${r.status})`)
   const audited = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%vegetarian%'`, [request.code])).rows[0].n
   check(audited === 0, 'the note is not copied into the audit log')
   r = await member('GET', '/api/host/dodi-world/today')
