@@ -57,3 +57,11 @@ Changing your password signs you out on every other device; this one stays signe
 ## Forgotten password
 
 `/forgot-password` sends a reset link to your email.
+
+## Your profile
+
+Open it from the menu under your name → **Profile**. It shows the name and email you sign in with, whether the email is verified, when your account was made and, for 82Brands staff, the system admin badge. **This session** shows when this sign-in ends by itself, and the browser and network it came from: if you don't recognise them, change your password in Settings → Security, which signs you out everywhere else.
+
+When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. The Google address must be one that was invited.
+
+To change your name, photo, email or password, use Settings.
