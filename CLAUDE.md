@@ -5,6 +5,7 @@ Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 liv
 ## Commands
 
 ```bash
+npm ci --legacy-peer-deps   # install as CI does; plain `npm ci` fails on the lockfile
 npm run dev          # dev server
 npm run build        # production build (must pass before merging)
 npm run lint         # ESLint: errors fail, and warnings may not rise above the ceiling in package.json (#262); lower it as they go
@@ -25,7 +26,7 @@ npm run db:migrate   # apply drizzle migrations
 6. Migrations apply to Supabase automatically when `develop` changes (`migrate.yml`, D29); never ask Josh to run them. Migrations must keep the old code working (add, don't rename); the migration guard fails drops, renames, retypes and truncates. After `db:generate`, run all migrations on an empty database before opening the pull request.
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
 8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.
-9. **Work is tracked in GitHub Issues (D26).** Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
+9. **Work is tracked in GitHub Issues (D26).** In a Claude Code session `gh issue view` and other GraphQL calls are refused: read with `gh api repos/nosizejosh/senchi-experiences/issues/<n>`. Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
 10. **Docs follow the code.** `docs/README.md` is the index. A pull request that changes how something works for a user updates its `docs/manual/` page and its row in `docs/feature-map.md` (D90: every page and `/api/v1` route has a row; a unit test checks it). Manual pages start with `title`, `order` and `audience` frontmatter and are the app's Help (D92, `docs/code/36-in-app-manual.md`); a new back-office page gets `<HelpButton />` in its navbar; one that changes how the code works updates `docs/code/15`–`17` (or adds a numbered file). Explanations go in docs, not only in chat or PR descriptions.
 11. **Security baseline (D27): read `docs/code/16-security-baseline.md` before adding any route or page.** Every API route authorises on the server first; restricted pages are refused by the server; never expose `account`, `session`, `jwks` or `verification`; add signed-out and wrong-role checks to the smoke test.
 12. **Test plans for Josh.** When a pull request gives Josh something to try, write a Claude Doc named "Senchi test plan: <area>" with numbered sections (0 for the test data to set up, then A, B, C…) and numbered tests (A1, A2…), each with what to do and the exact expected result. Cover every scenario: each occasion or role, failure and empty paths, saving and reloads, back office changes mid-flow, and whole journeys across screens. Work the expected results out by running the code (layouts, prices, parsers), never by hand; that is how flow bugs surface before Josh tests. Link the plan in the pull request and in `senchi-brief.md`'s Working documents. Josh reports failures by number. Every pull request fills in the template's **Test plan sections** (the plan, its new sections and its changed sections, or "none"; the docs guard checks it): paid testers' rounds are assigned from it (D64). Keep section letters and test numbers stable once published; add new tests at the end of a section. Keep the plan's tests as `docs/test-plans/<area>.csv` (`section,number,title,minutes,access`) in the same pull request, so the Test Lab can load them (`docs/test-plans/README.md`).
@@ -87,7 +88,7 @@ nuxt.config.ts extends: [
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
-  layers/customers,      # guest CRM (rename pending: guests)
+  layers/customers,      # the Guests page and list (the folder keeps its old name; address /guests, D140)
   layers/settings,       # user/org settings
   layers/system-maintenance,
   layers/files,          # S3/R2 file manager
@@ -142,7 +143,8 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 
 | Key | Purpose |
 |-----|---------|
-| `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key |
+| `NUXT_PAYSTACK_SECRET_KEY` | Paystack secret key; a live key works only in production (D132) |
+| `NUXT_SITE_ENV` | `production` on production's Railway environment only; with Railway's `master` branch it lets a live key work (D132, `docs/code/42-production.md`) |
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
 | `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |

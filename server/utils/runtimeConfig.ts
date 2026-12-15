@@ -71,8 +71,8 @@ export const generateRuntimeConfig = () => ({
     bookingOpensText: process.env.NUXT_PUBLIC_BOOKING_OPENS_TEXT || 'February 2027',
     /** Support WhatsApp number, digits with country code (PRD: site configuration). Josh's number is a placeholder until the business line exists (#189) */
     supportWhatsapp: process.env.NUXT_PUBLIC_SUPPORT_WHATSAPP || '233242706972',
-    /** Who sells site bookings, named on the Book sheet, booking pages and receipts (D6, D62) */
-    sellerName: process.env.NUXT_PUBLIC_SELLER_NAME || '82Brands, Accra',
+    /** Who sells site bookings, named on the Book sheet, booking pages, the footer and receipts (D6, D62). Set in Railway; there is no default (D141) */
+    sellerName: process.env.NUXT_PUBLIC_SELLER_NAME || '',
     
     auth: {
       redirectUserTo: '/admin',

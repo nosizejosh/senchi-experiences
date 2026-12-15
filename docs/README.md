@@ -73,5 +73,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [39 Reports and guest data: monthly totals by occasion, finding, copying and forgetting a guest](code/39-reports-and-guest-data.md)
 - [40 Staging: where testers test, what it runs on, its cost and Josh's set-up steps](code/40-staging.md)
 - [41 Theme editor: drafts, checks, publishing, history, the preview, and the seed leaving edited themes alone](code/41-theme-editor.md)
+- [42 Production: where real guests book, how the code tells it from staging, the live-key block, its cost and Josh's set-up steps](code/42-production.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
