@@ -144,3 +144,6 @@ P,P4,API calls by assistant,3,sysadmin
 P,P5,A booking an assistant made,6,sysadmin
 P,P6,A booking from an assistant's link,6,sysadmin
 P,P7,Hidden from everyone but sys-admins,2,sysadmin
+R,R1,A quote request left a day is emailed once,10,sysadmin
+R,R2,A quote at its last day is emailed within two minutes,8,sysadmin
+R,R3,The emails never name the guest,2,sysadmin

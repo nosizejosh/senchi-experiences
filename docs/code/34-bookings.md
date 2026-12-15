@@ -259,3 +259,11 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
     - `scripts/cancel-check.mjs`: the full-refund reason;
     - `scripts/quote-check.mjs`: a requote with a reason;
     - the host-B checks in `scripts/api-cross-tenant.mjs`.
+
+## Late alerts (#397, D129)
+
+- `layers/booking/shared/utils/lateAlerts.ts`: `lateAlerts(today)` turns Today's red items (partners, quote requests, quotes out, balances) into alerts keyed `kind:code[:what]:due`, from each item's code, title and due only (never `detail`, which names the guest); `lateAlertMessage()` writes the one email per host.
+- `layers/booking/server/utils/lateAlerts.ts`: `runLateAlerts()` inserts each host's alerts into `late_alert` (unique per host and key; RLS: members read), then `tellHost()` sends the untold ones in one email to `attentionRecipients()` through `resendInstance` (the outbox, D88) with an idempotency key, marking them `email`, or `none` without an address or email key; a refused send keeps them for the next run.
+- `layers/booking/server/plugins/lateAlerts.ts`: queue `today.late`, every minute.
+- Checks: `tests/unit/booking/late-alerts.test.ts`; `scripts/late-alert-check.mjs` in the smoke test (raised once, told, not again, nothing about the guest); `scripts/rls-cross-tenant.mjs` (`late_alert`).
+
