@@ -116,8 +116,16 @@ M,M3,A receipt after a deposit names what's left and when,4,sysadmin
 M,M4,A refund receipt,5,sysadmin
 M,M5,The booking's details (JSON) list its receipts,2,sysadmin
 M,M6,A guest not on the allowlist gets nothing on staging,4,sysadmin
-M,M7,A phone-only payer has no email receipt,3,sysadmin
+M,M7,A phone-only payer gets no email receipt (SMS instead: section N),3,sysadmin
 M,M8,One receipt per payment,1,sysadmin
+N,N1,An allowlisted Ghana number gets the receipt by SMS,4,sysadmin
+N,N2,A number not on the allowlist gets nothing on staging,3,sysadmin
+N,N3,A refund receipt by SMS,4,sysadmin
+N,N4,One SMS per payment however often Paystack tells us,2,sysadmin
+N,N5,Without the SMS settings nothing is sent,3,sysadmin
+N,N6,A number outside Ghana gets no SMS yet,3,sysadmin
+N,N7,A payer with both email and phone gets the email only,3,sysadmin
+N,N8,A Telecel or AirtelTigo number and +233 0… typing,4,sysadmin
 O,O1,A campaign link is kept on the phone,4,sysadmin
 O,O2,A wrong code says so and changes nothing,2,sysadmin
 O,O3,LAUNCH on a Lake day-out stay,2,sysadmin

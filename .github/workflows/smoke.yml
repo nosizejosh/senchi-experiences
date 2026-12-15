@@ -61,6 +61,13 @@ jobs:
       # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
       NUXT_PAYSTACK_API_BASE: http://localhost:4010
       NUXT_PAYOUTS_ENABLED: 'false'
+      # SMS for Ghana (#44, D102): a stand-in Arkesel that scripts/receipt-check.mjs runs on this port;
+      # the base is honoured only on localhost while messages aren't live. The allowlisted number is the check's
+      NUXT_SMS_PROVIDER: arkesel
+      NUXT_SMS_API_KEY: ci-sms-dummy
+      NUXT_SMS_SENDER_ID: SenchiCI
+      NUXT_SMS_API_BASE: http://localhost:4011
+      NUXT_MESSAGES_ALLOWLIST: '+233240000099'
       NUXT_APP_STORAGE: local
       PORT: '3000'
 
@@ -661,7 +668,7 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/promo-check.mjs http://localhost:3000
 
-      - name: Receipts after each payment and refund (#41)
+      - name: Receipts by email and SMS after each payment and refund (#41, #44)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
@@ -749,7 +756,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99)|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

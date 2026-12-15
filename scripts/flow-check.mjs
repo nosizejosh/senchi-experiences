@@ -371,6 +371,10 @@ async function agentTerms() {
     expect(offCentre.length === 4 && offCentre.every(d => d <= 3), `the trip hub's tab words sit in the middle of their pills (off by ${offCentre.join(', ')} px)`)
     const tick = p.getByRole('checkbox', { name: /I agree to the booking terms/ })
     expect(await tick.isVisible() && await p.getByText('Terms check boat has its own terms').isVisible(), 'the payment link shows the terms tick, with the stop\'s own terms')
+    // The same words the Book sheet shows for this day (#374): the policy's own wording, from the quote
+    const sheetTerms = (await (await fetch(`${base}/api/plan/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: trip.theme, date: trip.date, guests: trip.guests, stops: trip.stops }) })).json()).policy?.cancellation
+    const tickWords = (await tick.evaluate(el => el.closest('label')?.textContent ?? '')).replace(/\s+/g, ' ').trim()
+    expect(!!sheetTerms && tickWords === `I agree to the booking terms: ${sheetTerms}`, `the tick shows the Book sheet's own terms words (got "${tickWords}", sheet "${sheetTerms}")`)
     const payBtn = p.getByRole('button', { name: /^Pay / })
     await payBtn.click()
     await p.waitForTimeout(300)

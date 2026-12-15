@@ -123,7 +123,9 @@ const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paym
 const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup|theme)"?\\b`, 'i')
 
 export const findSenders = (files: { file: string, text: string }[]) =>
-  files.filter(f => f.file !== 'server/utils/drivers.ts' && SENDER.test(f.text)).map(f => f.file)
+  files.filter(f => !SENDER_FILES.includes(f.file) && SENDER.test(f.text)).map(f => f.file)
+/** The only files that talk to a message provider: email (Resend) and SMS (D102); each goes through the outbox */
+export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts']
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -134,9 +136,10 @@ describe('hard blocks in the code (D88)', () => {
     expect(files.length).toBeGreaterThan(100)
   })
 
-  it('only server/utils/drivers.ts talks to a message provider, and it goes through the outbox', () => {
+  it('only the email driver and server/utils/sms.ts talk to a message provider, and both go through the outbox', () => {
     expect(findSenders(files)).toEqual([])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
+    expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
     expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
   })
 

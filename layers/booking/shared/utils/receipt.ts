@@ -96,3 +96,32 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     : `Refund: ${cedis(r.amountPesewas)} for ${r.code}`
   return { subject, text: lines.join('\n') }
 }
+
+/** GHS 1,234.50: plain characters, so an SMS stays in the cheap 160-character encoding (GH₵ would cut it to 70) */
+export function ghs(pesewas: number): string {
+  return cedis(pesewas).replace('GH₵', 'GHS ').replace('−', '-')
+}
+
+/**
+ * The receipt as an SMS (#44, D102) for a payer with no email: the
+ * essentials and the link, no guest names. `sendSms()`'s caller passes it
+ * through `gsmText()`; with a real link it is about 250–300 characters, two parts.
+ */
+export function receiptSms(r: ReceiptInput): string {
+  const net = r.paidPesewas - r.refundedPesewas
+  let body: string
+  if (r.kind === 'refund') {
+    body = `Refund of ${ghs(r.amountPesewas)} for ${r.code} is on its way to the account that paid ${r.reference}. It can take a few working days.`
+  }
+  else {
+    body = `${ghs(r.amountPesewas)} paid for ${r.code}, ref ${r.reference}.`
+    if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
+    else if (r.totalPesewas != null) {
+      const left = r.totalPesewas - net
+      body += ` Paid ${ghs(net)} of ${ghs(r.totalPesewas)}.`
+      if (left > 0 && r.balanceDueDate) body += ` ${ghs(left)} due by ${ghanaDate(r.balanceDueDate)}.`
+    }
+  }
+  // Names come from settings: capped, so a long one can't push the receipt past two parts
+  return `${r.appName.slice(0, 30)}: ${body} Sold by ${r.sellerName.slice(0, 40)}. ${r.link}`
+}
