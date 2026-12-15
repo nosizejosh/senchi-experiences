@@ -41,7 +41,7 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 
 ## Measuring assistants (#122, D113)
 
-- `layers/catalogue/shared/utils/aiTraffic.ts`: `aiAssistant()` (a tag or host to an assistant's tag), `aiReferral()` (utm_source first, else `document.referrer`), `aiCaller()` (user agent), `aiBookings()` (bookings made or sent by assistants, by month), `lastMonths()`, `monthOf()`.
+- `layers/catalogue/shared/utils/aiTraffic.ts`: `aiAssistant()` (a tag or host to an assistant's tag), `aiReferral()` (utm_source first, else `document.referrer`), `aiCaller()` (user agent; training crawlers are `crawler`), `aiBookings()` (by month: `created_via` agent, or a known assistant as source; expired holds left out; shown by assistant or cleaned source, never the agent's free-text name), `lastMonths()`, `monthOf()`.
 - `countAi(kind, client)` (`layers/catalogue/server/utils/countAi.ts`) upserts `ai_traffic` (month, kind, client) +1 and never throws. The `/api/v1` middleware calls it for every allowed call without waiting.
 - `POST /api/visits/ai { assistant }`: public, one of `AI_ASSISTANTS` or 400, 10 a minute per address (more are dropped with 204), reads nothing else. The guest layout's `rememberCameFrom()` sends it with `navigator.sendBeacon` once a tab (`sessionStorage` `senchi:ai-visit`), and `withAssistant()` makes an untagged visit's source the assistant with medium `ai`.
 - `GET /api/admin/ai-traffic?months=6` (sys-admins): `{ months, names, visits, calls, bookings }`; the page is `system/ai-traffic.vue`.
