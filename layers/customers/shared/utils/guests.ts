@@ -8,7 +8,7 @@
 export const GUEST_BOOKED = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'] as const
 
 /** One guest's key: the phone as stored (+233…), else the email in small letters; null with neither */
-export function guestKey(phone: string | null | undefined, email: string | null | undefined): string | null {
+export function guestGroupKey(phone: string | null | undefined, email: string | null | undefined): string | null {
   const p = String(phone ?? '').replace(/[^\d+]/g, '')
   // As normalisePhone keeps them: + and 8 to 15 digits
   if (p.replace(/\D/g, '').length >= 8) return `p:${p}`
@@ -62,7 +62,7 @@ export function guestsFrom(rows: GuestBookingRow[], today: string): Guest[] {
   const byKey = new Map<string, GuestBookingRow[]>()
   for (const r of rows) {
     if (r.status === 'expired') continue
-    const k = guestKey(r.contactPhone, r.contactEmail)
+    const k = guestGroupKey(r.contactPhone, r.contactEmail)
     if (!k) continue
     const list = byKey.get(k)
     if (list) list.push(r)

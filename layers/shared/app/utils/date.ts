@@ -9,7 +9,7 @@ export const getTimeZone = () => {
   return timezone
 }
 
-export const formatDate = (date: Date | undefined) => {
+export const formatDateTime = (date: Date | undefined) => {
   if (!date) {
     return ''
   }

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { guestKey, guestMatches, guestsFrom, type GuestBookingRow } from '../../../layers/customers/shared/utils/guests'
+import { guestGroupKey, guestMatches, guestsFrom, type GuestBookingRow } from '../../../layers/customers/shared/utils/guests'
 
 const row = (o: Partial<GuestBookingRow>): GuestBookingRow => ({ code: 'SNCH-X', status: 'paid', onDate: '2027-01-09', createdAt: '2026-12-01T10:00:00Z', contactName: 'Ama Owusu', contactPhone: '+233241234567', contactEmail: null, totalPesewas: 41100, netPesewas: 41100, ...o })
 
 describe('the host\'s guests, from its bookings (#383, D128)', () => {
   it('keys a guest by phone, else email in small letters, else none', () => {
-    expect(guestKey('+233 24 123 4567', 'a@b.com')).toBe('p:+233241234567')
-    expect(guestKey(null, ' Ama@Example.com ')).toBe('e:ama@example.com')
-    expect(guestKey('024', null)).toBeNull()
-    expect(guestKey(null, null)).toBeNull()
+    expect(guestGroupKey('+233 24 123 4567', 'a@b.com')).toBe('p:+233241234567')
+    expect(guestGroupKey(null, ' Ama@Example.com ')).toBe('e:ama@example.com')
+    expect(guestGroupKey('024', null)).toBeNull()
+    expect(guestGroupKey(null, null)).toBeNull()
   })
   it('puts one person\'s bookings together, with totals, the next trip and the last one', () => {
     const g = guestsFrom([
@@ -31,7 +31,7 @@ describe('the host\'s guests, from its bookings (#383, D128)', () => {
     expect(g.map(x => [x.key, x.name, x.phone, x.bookings, x.booked, x.nextTrip, x.nextAsked])).toEqual([['p:+233241234567', 'Esi Boateng', '+233241234567', 2, 1, '2027-01-09', null]])
   })
   it('keeps an 8-digit international number, as bookings store it', () => {
-    expect(guestKey('+44123456', null)).toBe('p:+44123456')
+    expect(guestGroupKey('+44123456', null)).toBe('p:+44123456')
   })
   it('finds a guest by name, email or a phone typed any way', () => {
     const [ama] = guestsFrom([row({})], '2026-12-15')
