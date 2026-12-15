@@ -1,9 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { resendInstance } from '~~/server/utils/drivers'
-import { safeSubject } from '~~/server/utils/outbox'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { gsmText } from '~~/server/utils/sms'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
@@ -29,12 +28,43 @@ export async function queueReceipt(kind: ReceiptKind, id: string): Promise<void>
 }
 
 /**
- * Sends one receipt, once (#41, D101): to the payer who paid (the organiser
- * is payer 1; their email is on the booking), through the outbox (D88), so
- * until sending is live only the allowlist gets it and the rest is `held`.
- * A payer with no email gets it by SMS (#44, D102). Recorded in `receipt` by
- * kind, subject and channel: a repeat does nothing.
- * Logs carry the booking code and kind only.
+ * The receipt table as the dispatcher's ledger (#401, D148): one row per
+ * receipt and channel. A channel is claimed atomically: a new row, or one
+ * that failed, wasn't configured, or was left sending for 10 minutes (a
+ * crash). Two jobs at once (a retried notice, two servers during a deploy)
+ * can't both send on it.
+ */
+export function receiptLedger(organizationId: string, bookingId: string, kind: ReceiptKind, subjectId: string): Ledger {
+  const db = getAdminDB()
+  return {
+    async claim(channel) {
+      const [fresh] = await db.insert(receipt).values({ organizationId, bookingId, kind, subjectId, channel })
+        .onConflictDoNothing({ target: [receipt.kind, receipt.subjectId, receipt.channel] }).returning({ id: receipt.id })
+      if (fresh) return { claimed: true }
+      const again = (await db.execute(sql`
+        update receipt set status = 'sending', error = null, updated_at = now()
+        where kind = ${kind} and subject_id = ${subjectId}::uuid and channel = ${channel}
+          and (status in ('failed', 'not_configured') or (status = 'sending' and updated_at < now() - interval '10 minutes'))
+        returning id`)).rows[0]
+      if (again) return { claimed: true }
+      const [now] = await db.select({ status: receipt.status }).from(receipt)
+        .where(and(eq(receipt.kind, kind), eq(receipt.subjectId, subjectId), eq(receipt.channel, channel))).limit(1)
+      return { claimed: false, status: now?.status ?? 'sending' }
+    },
+    async mark(channel, status, extra = {}) {
+      await db.update(receipt).set({ status, ...extra })
+        .where(and(eq(receipt.kind, kind), eq(receipt.subjectId, subjectId), eq(receipt.channel, channel)))
+    }
+  }
+}
+
+/**
+ * Sends one receipt (#41, D101) to the payer who paid (the organiser is
+ * payer 1; their email and phone are the booking's contact) through the
+ * guest message dispatcher (#401, D148): email as the copy, SMS when the
+ * email didn't get through or there is none (D102), WhatsApp first once it
+ * exists. Each channel is recorded once in `receipt`: a repeat does nothing.
+ * Logs carry the booking code, kind and outcome only.
  */
 export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string> {
   const db = getAdminDB()
@@ -47,37 +77,40 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   const [payer] = await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
   if (!b || !payer) return 'nothing to send: no booking'
   const s = receiptSettings()
-  // Email when the payer gave one; otherwise SMS to their phone (#44, D102); a payer with neither gets none
-  const email = payer.isOrganiser ? b.contactEmail : payer.email
-  const phone = payer.isOrganiser ? b.contactPhone : payer.phone
-  // A receipt already started keeps its channel, so a detail changed between retries can't send it twice
-  const [earlier] = await db.select({ channel: receipt.channel }).from(receipt).where(and(eq(receipt.kind, kind), eq(receipt.subjectId, id))).limit(1)
-  const channel: 'email' | 'sms' = (earlier?.channel as 'email' | 'sms' | undefined) ?? (email || !phone ? 'email' : 'sms')
+  const email = (payer.isOrganiser ? b.contactEmail : payer.email) || null
+  const phone = (payer.isOrganiser ? b.contactPhone : payer.phone) || null
 
-  // Claimed atomically: a new row, or one that failed, wasn't configured, or was left sending for 10 minutes (a crash).
-  // Two jobs at once (a retried notice, two servers during a deploy) can't both send
-  const [fresh] = await db.insert(receipt).values({ organizationId: b.organizationId, bookingId: b.id, kind, subjectId: id, channel })
-    .onConflictDoNothing({ target: [receipt.kind, receipt.subjectId, receipt.channel] }).returning({ id: receipt.id })
-  const claimed = fresh ?? (await db.execute(sql`
-    update receipt set status = 'sending', error = null, updated_at = now()
-    where kind = ${kind} and subject_id = ${id}::uuid and channel = ${channel}
-      and (status in ('failed', 'not_configured') or (status = 'sending' and updated_at < now() - interval '10 minutes'))
-    returning id`)).rows[0] as { id: string } | undefined
-  if (!claimed) return 'already sent, held or being sent'
-  const mark = (status: string, extra: Partial<typeof receipt.$inferInsert> = {}) =>
-    db.update(receipt).set({ status, ...extra }).where(eq(receipt.id, claimed.id))
+  // SMS needs every setting but the sender email; email needs them all
+  const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
+  const input = !smsMissing.length && (email || phone) ? await receiptInput(kind, b, pay, refund, s) : null
+  const label = `${kind === 'payment' ? 'Receipt' : 'Refund'} for ${b.code}`
 
-  if (!email && !phone) {
-    await mark('no_address', { error: 'The payer gave no email or phone' })
-    return 'no email or phone for this payer'
-  }
-  // SMS needs everything but the sender email
-  const missing = channel === 'email' ? s.missing : s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
-  if (missing.length) {
-    await mark('not_configured', { error: `Not set: ${missing.join(', ')}` })
-    return `not sent: ${missing.join(', ')} not set`
-  }
+  const { summary } = await notifyGuest({
+    kind: kind === 'payment' ? 'payment_receipt' : 'refund_receipt',
+    booking: { id: b.id, code: b.code },
+    to: { email, phone },
+    ledger: receiptLedger(b.organizationId, b.id, kind, id),
+    content: {
+      email: () => s.missing.length || !input
+        ? { missing: s.missing }
+        : { ...receiptMessage(input), from: `${s.appName} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
+      sms: () => smsMissing.length || !input
+        ? { missing: smsMissing }
+        : { text: gsmText(receiptSms(input)), label }
+    }
+  })
+  return summary
+}
 
+/** What a receipt says: this payment or refund, and the booking's money after it */
+async function receiptInput(
+  kind: ReceiptKind,
+  b: typeof booking.$inferSelect,
+  pay: typeof payment.$inferSelect,
+  refund: typeof paymentRefund.$inferSelect | null,
+  s: ReturnType<typeof receiptSettings>
+): Promise<ReceiptInput> {
+  const db = getAdminDB()
   const [payments, refunds] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, b.id)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
@@ -85,7 +118,7 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   const money = bookingMoney(payments, refunds)
   // This payment is going straight back: the booking had ended, or it was more than the booking needed (D71)
   const goingBack = kind === 'payment' ? refunds.find(r => r.paymentId === pay.id && r.status !== 'failed' && (r.reason === 'late_payment' || r.reason === 'overpaid'))?.reason ?? null : null
-  const input: ReceiptInput = {
+  return {
     kind,
     appName: s.appName,
     sellerName: s.sellerName,
@@ -102,42 +135,4 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null
   }
-
-  if (channel === 'sms') {
-    if (!phone) {
-      await mark('no_address', { error: 'The payer gave no phone' })
-      return 'no phone for this payer'
-    }
-    const r = await sendSms(phone, gsmText(receiptSms(input)), `${kind === 'payment' ? 'Receipt' : 'Refund'} for ${b.code}`)
-    if (r.status === 'failed') {
-      // A clear refusal: nothing went out, so the job retries
-      await mark('failed', { error: r.error })
-      throw new Error(`SMS refused for ${b.code}: ${r.error}`)
-    }
-    // An unclear answer counts as sent and is never resent: a second text is worse than a missing one
-    if (r.status === 'unclear') await mark('sent', { sentAt: new Date(), error: r.error })
-    else await mark(r.status, r.status === 'sent' ? { providerId: r.id ?? null, sentAt: new Date(), error: null } : { error: r.error })
-    return `${r.status} by SMS for ${b.code}`
-  }
-
-  const msg = receiptMessage(input)
-  // Resend drops a repeat of the same key, as a last guard behind the claim
-  const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: email!, subject: msg.subject, text: msg.text }, { idempotencyKey: `receipt-${kind}-${id}` })
-  if (res.error) {
-    if ((res.error as { name?: string }).name === 'missing_api_key') {
-      await mark('not_configured', { error: 'NUXT_RESEND_API_KEY not set' })
-      return 'not sent: email is not configured'
-    }
-    // The provider's words, without any address or number it might echo back
-    const why = safeSubject(String(res.error.message))
-    await mark('failed', { error: why })
-    throw new Error(`Email refused for ${b.code}: ${why}`)
-  }
-  // The outbox kept it back: sending isn't live and the address isn't on the allowlist (D88)
-  if (res.data?.id === 'outbox') {
-    await mark('held', { error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' })
-    return `held for ${b.code}`
-  }
-  await mark('sent', { providerId: res.data?.id ?? null, sentAt: new Date(), error: null })
-  return `sent for ${b.code}`
 }
