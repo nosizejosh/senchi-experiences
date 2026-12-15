@@ -70,13 +70,15 @@ useSeoMeta({
   description: () => e.value.description || `${e.value.name}, run by ${e.value.partnerName} at Senchi and the Volta.`,
   robots: () => (e.value.draft ? 'noindex, nofollow' : 'index, follow')
 })
+// Questions and answers from the product's own facts (#50, D96): shown on the page and given to search as a FAQPage
+const faqs = computed(() => productFaqs(e.value, seller))
 // Never for a draft; the offer only once the pricing engine has set a guest price (#117)
 const site = useGeoSite()
 useHead(() => ({
   titleTemplate: null,
   // One address per product for search engines, the one the sitemap and JSON-LD use
   link: [{ rel: 'canonical', href: experienceUrl(site, e.value.slug) }],
-  script: e.value.draft ? [] : ldScript(experienceLd(site, e.value))
+  script: e.value.draft ? [] : ldScript(experienceLd(site, e.value, faqs.value))
 }))
 </script>
 
@@ -143,6 +145,9 @@ useHead(() => ({
     <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
       Book at least {{ e.noticeHours }} hours ahead.
     </p>
+
+    <!-- Questions (#50): answers from this page's facts, drawn on the server and never hydrated -->
+    <LazyExperienceQuestions hydrate-never :faqs="faqs" />
     </div>
 
     <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->
