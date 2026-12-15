@@ -684,5 +684,6 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **This host only.** `GET /api/host/:slug/assistants?from=&to=` (the host's members or a sys-admin, at most 400 days, `no-store`) returns counts and totals: no booking codes, names or contacts.
   - **Visits and API calls stay platform-wide** on the System page: they aren't kept per host (D113). A sys-admin gets a link to it from the card.
   - **Every role sees it.** It shows money already on Home's other cards, so members see it too.
+  - **No link for hosts yet.** #409 asked for a link to more, but nothing shows a host's bookings by where they came from; a Bookings filter by source is #431. Dates are Ghana days as UTC instants, like Home's other cards.
 - **Why:** #122's figures answer whether being agent-ready pays; the host should see that where they already look, without a System login.
-- **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 19 (two pages were numbered 17).
+- **Replaces:** D113's "a card on Home can come later". The AI and agents manual page becomes 19: two pages were numbered 17, and 18 is the Guests page (#383).
