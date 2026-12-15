@@ -34,7 +34,12 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 15. [Reporting a test, and a failure with evidence](manual/14-lab-reporting.md) (testers)
 16. [Your pay](manual/15-lab-pay.md) (testers)
 17. [Using Help and What's new](manual/16-help.md)
-18. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+18. [AI and agents: what assistants send and book](manual/17-ai-and-agents.md)
+19. [Bookings: Home, finding a booking, quotes and cancelling](manual/17-bookings.md) (hosts)
+20. [Payouts: paying partners, pay now, statements](manual/18-payouts.md) (hosts)
+21. [Reports and guest data: monthly totals, a guest's copy, forgetting a guest](manual/19-reports-and-guest-data.md) (hosts)
+22. [Offer codes: the launch code, minimum spend, changing a code](manual/20-offer-codes.md)
+23. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
@@ -64,6 +69,8 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [35 One-way doors: what can't be undone, its hard block, its check, and Josh's review](code/35-one-way-doors.md)
 - [36 In-app manual and What's new: Help from docs/manual, audiences, the ? button, release notes](code/36-in-app-manual.md)
 - [37 Motion and media: motion moods, the postcard-to-page transition, hero photos and clips, Data and motion](code/37-motion-and-media.md)
-- [38 Staging: where testers test, what it runs on, its cost and Josh's set-up steps](code/38-staging.md)
+- [38 Payouts: the Monday list, paying partners by hand or Paystack transfer, monthly statements](code/38-payouts.md)
+- [39 Reports and guest data: monthly totals by occasion, finding, copying and forgetting a guest](code/39-reports-and-guest-data.md)
+- [40 Staging: where testers test, what it runs on, its cost and Josh's set-up steps](code/40-staging.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

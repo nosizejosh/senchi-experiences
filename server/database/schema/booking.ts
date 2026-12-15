@@ -31,12 +31,14 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import type { RefundTier } from './catalogue'
 
@@ -89,6 +91,8 @@ export const booking = pgTable('booking', {
   contactName: text('contact_name').notNull(),
   contactPhone: text('contact_phone'),
   contactEmail: text('contact_email'),
+  /** The guest asked to be forgotten (#47, #348, D125): name, phone, email and notes were cleared; money and partner records stay */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
@@ -119,7 +123,7 @@ export const booking = pgTable('booking', {
   check('booking_status_check', sql`${t.status} in ('requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired')`),
   check('booking_money_check', sql`coalesce(${t.totalPesewas}, 0) >= 0 and coalesce(${t.depositPesewas}, 0) >= 0 and coalesce(${t.balancePesewas}, 0) >= 0`),
   check('booking_guests_check', sql`${t.guests} between 1 and 200 and (${t.nights} is null or ${t.nights} between 1 and 30)`),
-  check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null`),
+  check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null or ${t.forgottenAt} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
   check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
@@ -171,6 +175,13 @@ export const bookingLine = pgTable('booking_line', {
   declineReason: text('decline_reason'),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
+  /**
+   * What the partner is paid per unit, copied at submit like the price (T7, #46, D124): the net rate, or the
+   * guest price less our commission. Null for the host's own products and for lines booked before #46
+   */
+  unitNetPesewas: integer('unit_net_pesewas'),
+  /** What the partner keeps when the guest cancels, copied at submit (D9 scale or the product's Schedule A row, #46) */
+  partnerTerms: jsonb('partner_terms').$type<CancellationTier[]>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_line_id_org_unique').on(t.id, t.organizationId),
@@ -189,7 +200,8 @@ export const bookingLine = pgTable('booking_line', {
   check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
   index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
-  check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`)
+  check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
+  check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`)
 ])
 
 /**
@@ -249,6 +261,8 @@ export const bookingPayer = pgTable('booking_payer', {
   phone: text('phone'),
   email: text('email'),
   /** What this payer owes; null = whatever the booking still needs (one payer) */
+  /** This payer asked to be forgotten (#47, #348, D125): name, phone and email were cleared */
+  forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   sharePesewas: integer('share_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
@@ -329,6 +343,8 @@ export const paymentRefund = pgTable('payment_refund', {
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
+  /** When Paystack paid it out (#47): the month the totals count it in, set once */
+  processedAt: timestamp('processed_at', { withTimezone: true }),
   requestedBy: uuid('requested_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -355,7 +371,8 @@ export const paymentRefund = pgTable('payment_refund', {
  * (`amounts`, pesewas per theme slug; occasions not listed don't qualify), for
  * at most `max_uses` bookings while it is active and inside its dates. The
  * discount comes out of 82Brands' margin: booking lines and partners' rates
- * are untouched. Server only (RLS on, no policy).
+ * are untouched. `min_spend` sets the day's total, by occasion, below which
+ * the code doesn't apply (#445, D126). Server only (RLS on, no policy).
  */
 export const promoCode = pgTable('promo_code', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -363,6 +380,8 @@ export const promoCode = pgTable('promo_code', {
   code: text('code').notNull().unique(),
   label: text('label').notNull(),
   amounts: jsonb('amounts').$type<Record<string, number>>().notNull(),
+  /** The day's total before the code, in pesewas, below which it doesn't apply, by occasion; {} for none (#445, D126) */
+  minSpend: jsonb('min_spend').$type<Record<string, number>>().notNull().default({}),
   maxUses: integer('max_uses').notNull(),
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
@@ -414,3 +433,94 @@ export const receipt = pgTable('receipt', {
   check('receipt_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])
 
+
+/**
+ * Payout (#46, D124): what a host owes one partner, built each Monday from
+ * delivered stops and late guest cancellations (PRD Payouts, TRD Partner
+ * payouts). A partner has at most one open (`owed`) payout per host: new
+ * items join it until it is paid. Paid by hand with the mobile-money
+ * reference, or by Paystack transfer (pay now) behind NUXT_PAYOUTS_ENABLED.
+ */
+export const payout = pgTable('payout', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host that owes it */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  partnerOrganizationId: uuid('partner_organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** PO-<yyyymmdd>-<n>: the Monday of the list it was first on, then a number */
+  code: text('code').notNull().unique(),
+  /** The Monday of the list it was first on */
+  weekOf: date('week_of').notNull(),
+  /** owed | sending (a transfer is out) | awaiting_otp (Paystack holds it for the code, D25) | paid | failed (the transfer failed or was reversed; owed again) */
+  status: text('status').notNull().default('owed'),
+  amountPesewas: integer('amount_pesewas').notNull().default(0),
+  /** manual (mobile money by hand) | paystack (pay now) */
+  method: text('method'),
+  /** The mobile-money reference typed by hand, or our Paystack transfer reference */
+  reference: text('reference'),
+  /** Paystack's transfer code (TRF_…), for the OTP and the webhook */
+  transferCode: text('transfer_code'),
+  /** Why the last transfer failed, in a sentence; never a phone or account number */
+  failure: text('failure'),
+  /** When the last transfer was claimed (#46): a transfer Paystack doesn't know yet counts as nothing sent only 10 minutes after this */
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  paidBy: uuid('paid_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('payout_id_org_unique').on(t.id, t.organizationId),
+  // One open payout per partner per host: new items join it
+  uniqueIndex('payout_one_open_idx').on(t.organizationId, t.partnerOrganizationId).where(sql`${t.status} = 'owed'`),
+  index('payout_org_idx').on(t.organizationId, t.weekOf),
+  uniqueIndex('payout_transfer_idx').on(t.transferCode).where(sql`${t.transferCode} is not null`),
+  check('payout_status_check', sql`${t.status} in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')`),
+  check('payout_method_check', sql`${t.method} is null or ${t.method} in ('manual', 'paystack')`),
+  check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
+  check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
+])
+
+/**
+ * One stop on a payout (#46): a delivered stop, or what the partner keeps
+ * of a late guest cancellation (D9, D84). A booking line is paid once.
+ * Copies what the statement shows, so it never changes after the list is built.
+ */
+export const payoutItem = pgTable('payout_item', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  payoutId: uuid('payout_id').notNull(),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  /** delivered | late_cancel */
+  kind: text('kind').notNull(),
+  bookingCode: text('booking_code').notNull(),
+  label: text('label').notNull(),
+  onDate: date('on_date').notNull(),
+  units: integer('units').notNull(),
+  unitNetPesewas: integer('unit_net_pesewas').notNull(),
+  /** Late cancellations: the share the partner keeps */
+  keepsPercent: smallint('keeps_percent').notNull().default(100),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** The line had no rate copied at submit (booked before #46): today's product rate was used */
+  rateFromToday: boolean('rate_from_today').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('payout_item_line_unique').on(t.bookingLineId),
+  index('payout_item_payout_idx').on(t.payoutId),
+  foreignKey({
+    name: 'payout_item_payout_same_org_fk',
+    columns: [t.payoutId, t.organizationId],
+    foreignColumns: [payout.id, payout.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'payout_item_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('restrict'),
+  check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
+  check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+])

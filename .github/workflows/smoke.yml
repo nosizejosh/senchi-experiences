@@ -11,6 +11,9 @@ name: Smoke test
 # Runs on pull requests that are ready for review (not drafts) and change
 # more than docs, and on releases to master; not again when a pull request
 # merges into develop (D68). A newer push cancels the run it replaces.
+# Draft and ready runs sit in different groups (#434): a draft push's run
+# always skips, and in the same group it cancelled the ready run started
+# a second earlier, so the smoke test silently never ran.
 on:
   pull_request:
     branches: [master, develop]
@@ -20,7 +23,7 @@ on:
     branches: [master]
 
 concurrency:
-  group: smoke-${{ github.event.pull_request.number || github.ref }}
+  group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +63,9 @@ jobs:
       NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
       # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
       NUXT_PAYSTACK_API_BASE: http://localhost:4010
-      NUXT_PAYOUTS_ENABLED: 'false'
+      # On here so pay now is proven (#46): the payout adapter talks only to the stand-in Paystack on
+      # localhost, which paystackBase() allows with a test key alone; a live key always reaches Paystack
+      NUXT_PAYOUTS_ENABLED: 'true'
       # SMS for Ghana (#44, D102): a stand-in Arkesel that scripts/receipt-check.mjs runs on this port;
       # the base is honoured only on localhost while messages aren't live. The allowlisted number is the check's
       NUXT_SMS_PROVIDER: arkesel
@@ -198,6 +203,14 @@ jobs:
           sleep 1; v1=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'visit' and client = 'claude.ai'"); echo "claude.ai visits: $v0 -> $v1"; [ $((v1 - v0)) = 8 ]
           check -X GET $H/api/admin/ai-traffic; [ "$code" = 401 ]
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/admin/82brands/system/ai-traffic); echo "signed-out AI and agents -> $loc"; echo "$loc" | grep -q '/signin'
+          echo "== Home's AI assistants card: this host's bookings in Home's dates, counts only (#409, D130)"
+          F=$(date -u -d '-30 days' +%F); T=$(date -u +%F)
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=$F&to=$T"; [ "$code" = 200 ]
+          jq -e '(.made.bookings | type) == "number" and (.sent.by | type) == "array" and .names["chatgpt.com"] == "ChatGPT"' /tmp/body
+          nogrep -q 'SNCH-' /tmp/body; nogrep -q '@' /tmp/body
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=$T&to=$F"; [ "$code" = 400 ]
+          check -b /tmp/cj "$H/api/host/senchi/assistants?from=2020-01-01&to=$T"; [ "$code" = 400 ]
+          check "$H/api/host/senchi/assistants?from=$F&to=$T"; [ "$code" = 401 ]
 
           echo "== every page inlines only the font faces English text needs (#248)"
           check $H/lake-day-out; n=$(grep -o '@font-face' /tmp/body | wc -l); echo "font faces inlined: $n"; [ "$n" -le 30 ]; nogrep -q 'U+400-45F' /tmp/body
@@ -489,6 +502,8 @@ jobs:
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
+          check -b /tmp/cjp $H/api/host/senchi/guests; [ "$code" = 403 ]
+          check -b /tmp/cjp "$H/api/host/senchi/assistants?from=2026-01-01&to=2026-01-31"; [ "$code" = 403 ]
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
@@ -564,14 +579,24 @@ jobs:
           sleep 11  # session checks are rate-limited (D21): one page a second stays under it
           par=$(curl -s -b /tmp/cj $H/api/host/senchi/partners | jq -r '.partners[0].partnershipId'); [ -n "$par" ]
           for p in /admin/senchi /admin/senchi/inbox /admin/senchi/customers /admin/senchi/catalogue/partners/$par \
-                   /admin/82brands/settings /admin/82brands/settings/roles /admin/82brands/settings/notifications /admin/82brands/settings/audit-log /admin/82brands/profile \
-                   /admin/82brands/system /admin/82brands/system/users /admin/82brands/system/access-control /admin/82brands/system/db-stats /admin/82brands/system/migration; do
+                   /admin/82brands/settings /admin/82brands/settings/roles /admin/82brands/settings/audit-log /admin/82brands/profile \
+                   /admin/82brands/system /admin/82brands/system/users /admin/82brands/system/access-control /admin/82brands/system/db-stats; do
             check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-mode="backoffice"' /tmp/body; sleep 1
           done
           for p in /forgot-password /reset-password /logout /403; do check $H$p; [ "$code" = 200 ]; grep -q 'BackofficeShell' /tmp/body; done
+          echo "== the starter's billing, notification-settings and migration pages are gone (#366, D117)"
+          for p in /pricing /upgrade; do check $H$p; [ "$code" = 404 ]; done
+          for p in /admin/senchi/settings/notifications /admin/82brands/system/migration; do check -b /tmp/cj $H$p; [ "$code" = 404 ]; done
           echo "== the starter's sample pages say so, and their made-up data needs a sign-in (#49, D108)"
-          for p in /api/customers /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
-          for p in /admin/senchi/inbox /admin/senchi/customers; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          for p in /api/mails /api/members /api/notifications; do check $H$p; [ "$code" = 401 ]; check -b /tmp/cj $H$p; [ "$code" = 200 ]; done
+          for p in /admin/senchi/inbox; do check -b /tmp/cj $H$p; [ "$code" = 200 ]; grep -q 'data-sample-data' /tmp/body; done
+          echo "== Guests from bookings, not sample data; the starter's /api/customers is gone (#383, D128)"
+          check -b /tmp/cj $H/api/customers; [ "$code" = 404 ]
+          check -b /tmp/cj $H/admin/senchi/customers; [ "$code" = 200 ]; nogrep -q 'data-sample-data' /tmp/body; grep -q 'Everyone who has booked' /tmp/body
+          check $H/api/host/senchi/guests; [ "$code" = 401 ]
+          check -b /tmp/cj "$H/api/host/senchi/guests?q=smoke%40example.com"; [ "$code" = 200 ]; jq -e '.total >= 1 and .guests[0].email == "smoke@example.com" and .pageSize == 25 and (.guests[0] | has("seen") | not)' /tmp/body
+          check -b /tmp/cj "$H/api/host/senchi/guests?page=0"; [ "$code" = 400 ]
+          check -b /tmp/cj $H/api/host/82brands/guests; [ "$code" = 404 ]
           # A host's Home has real figures now (#45, D104): no sample label
           check -b /tmp/cj $H/admin/senchi; [ "$code" = 200 ]
           if grep -q 'data-sample-data' /tmp/body; then echo "Home still says sample data"; exit 1; fi
@@ -579,6 +604,14 @@ jobs:
           echo "== security headers"
           curl -sI $H/ > /tmp/h
           for hdr in strict-transport-security x-content-type-options x-frame-options referrer-policy; do grep -qi "^$hdr:" /tmp/h || { echo "missing $hdr"; exit 1; }; done
+
+          echo "== error pages decode whether compressed or not, and say what happened (#396, D116)"
+          for enc in br gzip identity; do
+            for p in /no-such-page "/booking/SNCH-0000?t=not-a-real-link"; do
+              code=$(curl -s --compressed -H 'accept: text/html' -H "accept-encoding: $enc" -o /tmp/body -w '%{http_code}' "$H$p") || code="undecodable (curl $?)"
+              [ "$code" = 404 ] && grep -q 'Page not found' /tmp/body || { echo "error page $p ($enc): $code, $(wc -c < /tmp/body) bytes decoded"; exit 1; }
+            done
+          done
 
           echo "== content security policy on every page, compressed or not; reports logged without queries (#51, D109)"
           for p in / /plan/lake-day-out /signin /admin/senchi; do
@@ -632,6 +665,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
 
+      - name: Today items that turn red are told once (#397, D129)
+        run: |
+          NODE_ENV=test node scripts/late-alert-check.mjs
+          if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
+
       - name: Daily check with Paystack (#312)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -664,6 +702,18 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
+
+      - name: The payout list, paying partners and their statements (#46)
+        run: |
+          echo "== the payout list, paying partners and their statements"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
+
+      - name: A guest's data, forgetting a guest, and the monthly totals (#47)
+        run: |
+          echo "== a guest's data and the monthly totals"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |
@@ -748,7 +798,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99)|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

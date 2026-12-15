@@ -14,15 +14,13 @@ const LABELS: Record<string, string> = {
   'suggestions': 'Suggestions',
   'themes': 'Themes',
   'access-control': 'Access control',
-  'migration': 'Migration',
   'settings': 'Settings',
   'profile': 'Profile',
   'members': 'Members',
-  'notifications': 'Notifications',
   'roles': 'Roles & permissions',
   'security': 'Security',
   'inbox': 'Inbox',
-  'customers': 'Customers',
+  'customers': 'Guests',
   'files': 'Files',
   'catalogue': 'Catalogue'
 }

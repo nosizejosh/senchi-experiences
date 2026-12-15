@@ -128,7 +128,7 @@ try {
   check(r.status === 409 && /ran out/.test(r.text), `after its last day it can't be paid (got ${r.status})`)
   for (let i = 0; i < 25 && (await view(w)).status !== 'expired'; i++) await sleep(3000)
   check((await view(w)).status === 'expired', 'and the sweep marks it expired')
-  const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 ORDER BY created_at`, [t.code])).rows.map(x => x.action)
+  const audit = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 ORDER BY created_at, id`, [t.code])).rows.map(x => x.action)
   check(audit.join() === 'booking.submitted,booking.quoted,booking.requoted,booking.price_adjusted,payment.checkout_started,booking.confirmed,payment.checkout_started,booking.paid', `audited (${audit.join(' → ')})`)
 }
 catch (err) {
