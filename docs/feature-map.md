@@ -117,7 +117,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 | S13 | See what AI assistants bring by month: visits, API calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
-| S14 | Find what we hold for a phone number or email, give the guest a copy, or forget them (anonymised, never deleted); guests forgotten by themselves 24 months after their last trip or sign-up | `/admin/[tenant_slug]/system/guests` | [19 Guests and data](manual/19-reports-and-guest-data.md#guests-and-data-82brands) | smoke: a guest's data and the monthly totals<br>smoke: guests forgotten after 24 months<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/retention.test.ts | Reports B, C |
+| S14 | Find what we hold for a phone number or email, give the guest a copy, or forget them (anonymised, never deleted); guests forgotten by themselves 24 months after their last trip or sign-up | `/admin/[tenant_slug]/system/guests` | [19 Guests and data](manual/19-reports-and-guest-data.md#guests-and-data-82brands) | smoke: a guest's data and the monthly totals<br>smoke: the monthly retention job<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/retention.test.ts | Reports B, C |
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 
