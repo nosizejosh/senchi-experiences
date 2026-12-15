@@ -2,7 +2,9 @@ import { and, asc, eq } from 'drizzle-orm'
 import { organization, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
-/** GET /api/host/:slug/products/:id — one product with its schedule and publishing checks (#28) */
+import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
+
+/** GET /api/host/:slug/products/:id — one product with its schedule and publishing checks (#28), and the bookable themes whose bundle names it (#428) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
   const id = routeId(event)
@@ -28,6 +30,8 @@ export default defineEventHandler(async (event) => {
     margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }),
     blockers: publishBlockers({ ...p, partnershipStatus: deal?.status ?? null }),
     rules,
-    exceptions
+    exceptions,
+    /** Unpublishing it leaves these bookable occasions with an unpriced stop (#428, D135) */
+    bookableThemes: await bookableThemesWith(p.slug)
   }
 })
