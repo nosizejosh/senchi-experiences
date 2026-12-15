@@ -88,7 +88,7 @@ nuxt.config.ts extends: [
   layers/payments,       # Paystack hosted checkout
   layers/dashboard,      # admin/app shell
   layers/inbox,          # messaging
-  layers/customers,      # guest CRM (rename pending: guests)
+  layers/customers,      # the Guests page and list (the folder keeps its old name; address /guests, D140)
   layers/settings,       # user/org settings
   layers/system-maintenance,
   layers/files,          # S3/R2 file manager

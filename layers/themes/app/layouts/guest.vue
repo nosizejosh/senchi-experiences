@@ -7,6 +7,7 @@
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
+const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 
@@ -75,7 +76,7 @@ onNuxtReady(() => { toastWanted.value = true })
     <footer class="border-t border-theme-border mt-12">
       <div class="mx-auto max-w-5xl px-4 py-8 text-sm text-theme-muted flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <p>
-          © {{ year }} 82Brands, Accra. Trips at Senchi and the Volta, run by licensed local partners.
+          © {{ year }} {{ seller }}. Trips at Senchi and the Volta, run by licensed local partners.
           <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
         <nav class="flex flex-wrap gap-x-4 gap-y-2">
