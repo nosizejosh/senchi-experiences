@@ -227,6 +227,10 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'Visits from assistants' /tmp/body
           check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]
           jq -e '(.months | length) == 6 and ([.calls[] | select(.who == "chatgpt.com" and .kind == "api")] | length) == 1 and ([.visits[] | select(.who == "claude.ai" and .count >= 1)] | length) == 1' /tmp/body
+          # Calls are counted in memory and written once a minute, or when this page reads them (#414, D153)
+          cg() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'chatgpt.com'"; }
+          c0=$(cg); for i in 1 2 3 4; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; done
+          check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]; c1=$(cg); echo "chatgpt.com API calls: $c0 -> $c1"; [ $((c1 - c0)) = 4 ]
           cols=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'ai_traffic'"); echo "ai_traffic: $cols"; [ "$cols" = "client,count,id,kind,month,updated_at" ]
           nogrep -q 'ChatGPT-User' server.log
           # 10 a minute per address: two used above, so 8 of the next 10 count and 2 are dropped (still 204)
@@ -817,7 +821,12 @@ jobs:
         run: |
           set -e
           H=http://localhost:3000
+          # API calls are counted in memory and written once a minute and on shutdown (#414, D153): a restart loses none
+          ai() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'perplexity.ai'"; }
+          p0=$(ai)
+          for i in 1 2 3; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; Perplexity-User/1.0)' $H/api/v1/themes; done
           pkill -f '.output/server/index.mjs'; sleep 2
+          p1=$(ai); echo "perplexity.ai API calls across the restart: $p0 -> $p1"; [ $((p1 - p0)) = 3 ]
           NODE_ENV=production nohup node .output/server/index.mjs >> server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf $H/api/health > /dev/null && break; sleep 2; done
           curl -s -b /tmp/cj $H/api/auth/get-session > /tmp/body
