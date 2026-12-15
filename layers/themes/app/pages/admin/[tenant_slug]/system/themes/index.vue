@@ -1,31 +1,27 @@
 <script setup lang="ts">
 /**
- * System → Themes (#25): every bookable and interest-list theme re-skinned
- * with its own tokens, so 82Brands can check the look before guest pages use
- * it. Sys-admins only (server middleware refuses everyone else, D27). The
- * data is the public /api/themes list.
+ * System → Themes (#25, #124): every theme, hidden ones too, re-skinned with
+ * its own tokens, with whether it has unpublished edits. Each card opens the
+ * editor. Sys-admins only (server middleware refuses everyone else, D27).
  */
 interface ThemeCard {
   slug: string
   name: string
-  status: 'bookable' | 'interest'
-  bookingMode: string | null
+  status: 'bookable' | 'interest' | 'hidden'
+  order: number
   tokens: ThemeTokens
   tagline: string | null
-  summary: string | null
+  hasDraft: boolean
+  version: number | null
 }
 
-const { data: themes, status, error, refresh } = await useFetch<ThemeCard[]>('/api/themes', { default: () => [] })
+const route = useRoute()
+const { data: themes, status, error, refresh } = await useFetch<ThemeCard[]>('/api/admin/themes', { default: () => [] })
+const STATUS: Record<ThemeCard['status'], string> = { bookable: 'Bookable', interest: 'Interest list', hidden: 'Hidden' }
 
 const ratio = (a: string, b: string) => contrastRatio(a, b).toFixed(1)
 const muted = (t: ThemeTokens) => themeCssVars(t)['--theme-muted'] as string
 
-const BOOKING: Record<string, string> = {
-  instant: 'Instant',
-  on_request: 'On request',
-  quote: 'Quote',
-  mixed: 'Instant and on request'
-}
 </script>
 
 <template>
@@ -37,7 +33,8 @@ const BOOKING: Record<string, string> = {
         </h1>
         <p class="text-sm text-muted max-w-2xl">
           Each card is drawn with that theme's own colours, fonts and corners, the way its guest pages will look.
-          The wording and looks come from <code>seeds/themes.json</code>; change them there by pull request.
+          Open a theme to edit its wording, photos, look, bundle, add-ons and status. Edits wait in a draft until you publish them.
+          A theme you haven't published here still comes from <code>seeds/themes.json</code>.
           Contrast figures are WCAG ratios; 4.5 or more passes AA.
         </p>
       </div>
@@ -67,30 +64,30 @@ const BOOKING: Record<string, string> = {
           <h2 class="font-heading text-2xl leading-tight text-theme-ink">
             {{ t.name }}
           </h2>
-          <UBadge :color="t.status === 'bookable' ? 'primary' : 'neutral'" variant="subtle" class="shrink-0">
-            {{ t.status === 'bookable' ? 'Bookable' : 'Interest list' }}
-          </UBadge>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <UBadge :color="t.status === 'bookable' ? 'primary' : 'neutral'" variant="subtle">
+              {{ STATUS[t.status] }}
+            </UBadge>
+            <UBadge v-if="t.hasDraft" color="warning" variant="subtle">
+              Unpublished edits
+            </UBadge>
+          </div>
         </div>
 
         <p v-if="t.tagline" class="text-base">
           {{ t.tagline }}
         </p>
-        <p v-if="t.summary" class="text-sm text-theme-muted line-clamp-3">
-          {{ t.summary }}
-        </p>
-
         <div class="rounded-theme bg-theme-surface p-3 text-sm space-y-1">
-          <p class="font-heading text-lg">
-            {{ t.status === 'bookable' ? (BOOKING[t.bookingMode ?? ''] ?? 'Booking') : 'Tell me when it opens' }}
-          </p>
           <p class="text-theme-muted">
             {{ t.tokens.headingFont }} / {{ t.tokens.bodyFont }} · corners {{ t.tokens.radius }}
+          </p>
+          <p class="text-theme-muted">
+            {{ t.version ? `Version ${t.version}, published here` : 'From the seed file' }}
           </p>
         </div>
 
         <div class="flex flex-wrap gap-2 mt-auto">
-          <UButton :label="t.status === 'bookable' ? 'Plan this trip' : 'Join the list'" />
-          <UButton label="See what's included" variant="outline" />
+          <UButton :to="`/admin/${route.params.tenant_slug}/system/themes/${t.slug}`" label="Edit" icon="i-lucide-pencil" />
         </div>
 
         <dl class="grid grid-cols-3 gap-2 text-xs text-theme-muted">
