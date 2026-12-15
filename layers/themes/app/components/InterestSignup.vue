@@ -33,12 +33,14 @@ async function send() {
   try {
     await $fetch('/api/interest', {
       method: 'POST',
-      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, website: form.website }
+      // When they agreed: a sign-up kept on the phone may reach us up to a day later (D150)
+      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, website: form.website, agreedAt: new Date().toISOString() }
     })
     state.value = 'done'
   } catch (e: any) {
-    // No signal, and the app's worker has it: it keeps the sign-up and sends it when the signal returns (D150)
-    if (!e?.response && !navigator.onLine && navigator.serviceWorker?.controller) {
+    // No answer at all (no signal, or a signal too weak to carry it) and the app's worker has it:
+    // it keeps the sign-up and sends it when the signal returns (D150). A phone on a weak signal still says it is online
+    if (!e?.response && navigator.serviceWorker?.controller) {
       state.value = 'queued'
       return
     }

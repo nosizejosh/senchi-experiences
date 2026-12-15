@@ -19,7 +19,7 @@ vi.mock('web-push', () => {
   }
 })
 
-const { pushAllowed, pushEndpointAllowed, pushHeldLine, pushSettings, sendPush } = await import('../../../server/utils/push')
+const { pushAllowed, pushEndpointAllowed, pushHeldLine, pushSettings, sameSite, sendPush } = await import('../../../server/utils/push')
 const { WebPushError } = await import('web-push') as unknown as { WebPushError: new (m: string, s: number) => Error }
 
 // A real key pair's shape: 65-byte public, 32-byte private, base64url
@@ -104,5 +104,19 @@ describe('sendPush', () => {
   it('not set up: failed with the names, and nothing is called', async () => {
     expect(await sendPush(sub, msg, {})).toMatchObject({ status: 'failed', error: expect.stringContaining('Not set: NUXT_PUBLIC_PUSH_KEY') })
     expect(calls).toEqual([])
+  })
+})
+
+describe('who may turn reminders on: this site only (#246)', () => {
+  it('the site\'s address, or https on the host the request came to', () => {
+    expect(sameSite('https://senchi.test', 'https://senchi.test', 'senchi.test')).toBe(true)
+    expect(sameSite('https://www.senchi.test', 'https://senchi.test', 'www.senchi.test')).toBe(true)
+    expect(sameSite('http://localhost:3000', 'http://localhost:3000', 'localhost:3000')).toBe(true)
+  })
+  it('refuses no Origin, another site, or plain http on a public host', () => {
+    expect(sameSite(undefined, 'https://senchi.test', 'senchi.test')).toBe(false)
+    expect(sameSite('https://evil.test', 'https://senchi.test', 'senchi.test')).toBe(false)
+    expect(sameSite('http://www.senchi.test', 'https://senchi.test', 'www.senchi.test')).toBe(false)
+    expect(sameSite('null', 'https://senchi.test', 'senchi.test')).toBe(false)
   })
 })

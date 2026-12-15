@@ -45,6 +45,8 @@ describe('pwa-options (#33, D50)', () => {
   })
   it('never queues a booking, a payment, a quote, reminders or anything signed in: the guest sees those go through or tries again', () => {
     expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/saves'])
+    for (const p of BACKGROUND_SYNC_PATHS) expect(rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match)
+      .toSatisfy((m: Match) => m({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }))
     const sync = rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match
     for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/savesx']) {
       expect(sync({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }), p).toBe(false)
@@ -52,5 +54,14 @@ describe('pwa-options (#33, D50)', () => {
   })
   it('leaves reminders to their own worker at /push/, where no page lives (#246)', () => {
     expect(JSON.stringify(pwaOptions)).not.toContain('push')
+  })
+
+  it('every urlPattern works on its own: the worker gets only its source text, so nothing from this file is in scope (#246)', () => {
+    // generateSW writes each function into sw.js as text; a constant it names is undefined there
+    for (const r of rules) {
+      if (typeof r.urlPattern !== 'function') continue
+      const alone = new Function(`return (${r.urlPattern.toString()})`)() as Match
+      expect(() => alone({ request: { mode: 'navigate', method: 'POST' }, url: new URL('https://senchi.test/api/interest'), sameOrigin: true }), r.urlPattern.toString().slice(0, 60)).not.toThrow()
+    }
   })
 })

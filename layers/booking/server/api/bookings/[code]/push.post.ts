@@ -3,7 +3,7 @@ import { and, count, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, pushSubscription } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { pushEndpointAllowed, pushSettings } from '~~/server/utils/push'
+import { pushEndpointAllowed, pushSettings, sameSite } from '~~/server/utils/push'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { TRIP_STATUSES } from '../../../../shared/utils/tripCard'
@@ -54,8 +54,9 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [b] = await db.select({ id: booking.id, organizationId: booking.organizationId, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkBookingToken(b.id, parsed.data.token)) throw notFound()
-  // A browser can't fake its Origin: a subscription sent from anywhere else (a server, another site) is refused
-  if (getHeader(event, 'origin') !== geoSite(event).origin || getHeader(event, 'sec-fetch-site') === 'cross-site') {
+  // A browser can't fake its Origin: a subscription sent from anywhere else (a server, another site) is refused.
+  // The site's own address, or the host this request came to (www, the Railway address)
+  if (!sameSite(getHeader(event, 'origin'), geoSite(event).origin, getRequestHost(event, { xForwardedHost: true })) || getHeader(event, 'sec-fetch-site') === 'cross-site') {
     throw createError({ statusCode: 403, statusMessage: 'Reminders are turned on from the booking page.' })
   }
   if (pushSettings().missing.length) throw createError({ statusCode: 503, statusMessage: 'Reminders on this phone aren\'t available yet.' })

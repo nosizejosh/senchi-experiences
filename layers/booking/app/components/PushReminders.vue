@@ -44,9 +44,20 @@ async function pushWorker() {
   const reg = await navigator.serviceWorker.register(PUSH_SW, { scope: PUSH_SCOPE })
   if (reg.active) return reg
   const w = reg.installing ?? reg.waiting
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     if (!w) return resolve()
-    w.addEventListener('statechange', () => { if (w.state === 'activated') resolve() })
+    // Never stuck on "One moment…": a worker that fails to install, or takes over 15 seconds, is an error
+    const timer = setTimeout(() => reject(new Error('The reminders worker did not start')), 15_000)
+    w.addEventListener('statechange', () => {
+      if (w.state === 'activated') {
+        clearTimeout(timer)
+        resolve()
+      }
+      else if (w.state === 'redundant') {
+        clearTimeout(timer)
+        reject(new Error('The reminders worker did not install'))
+      }
+    })
   })
   return reg
 }
@@ -82,8 +93,24 @@ onMounted(async () => {
     return
   }
   try {
-    // On for this booking on this phone: permission, a push address, and this booking turned on here
-    state.value = Notification.permission === 'granted' && await current() && onList().includes(props.code) ? 'on' : 'off'
+    // On for this booking on this phone: permission, a push address, and this booking turned on here.
+    // Told to the server again quietly (no prompt), so a phone it had ended shows Remind me, not Turn off
+    const sub = Notification.permission === 'granted' && onList().includes(props.code) ? await current() : null
+    if (!sub) {
+      state.value = 'off'
+      return
+    }
+    state.value = 'on'
+    try {
+      await $fetch(`/api/bookings/${props.code}/push`, { method: 'POST', body: { token: props.token, subscription: sub.toJSON() } })
+    }
+    catch (e: unknown) {
+      // No answer (offline): leave it as it was. The server refused it: it won't be sent, so show off
+      if ((e as { response?: unknown })?.response) {
+        remember(false)
+        state.value = 'off'
+      }
+    }
   }
   catch {
     state.value = 'off'

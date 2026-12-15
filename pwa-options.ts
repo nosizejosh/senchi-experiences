@@ -25,7 +25,11 @@
  */
 export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
 
-/** The only requests the worker keeps and sends later when there is no signal (D150) */
+/**
+ * The only requests the worker keeps and sends later when there is no signal (D150).
+ * The rule below repeats this as a literal: sw.js gets each urlPattern as text, so a
+ * name from this file would be undefined there (the test checks every pattern alone)
+ */
 export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
 
 export const pwaOptions = {
@@ -68,7 +72,7 @@ export const pwaOptions = {
       {
         // Sent with no signal: kept on the phone (IndexedDB) and sent when it returns, for a day (D150).
         // Only these two: the sign-up skips a repeat, and a save is a count. Never a booking or a payment
-        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && BACKGROUND_SYNC_PATHS.includes(url.pathname),
+        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && /^\/api\/(?:interest|saves)$/.test(url.pathname),
         method: 'POST' as const,
         handler: 'NetworkOnly' as const,
         options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }

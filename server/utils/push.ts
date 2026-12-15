@@ -101,3 +101,16 @@ export async function sendPush (sub: PushSubscriptionKeys, msg: PushMessage, env
     return { status: 'failed', error: safeSubject(`Push refused${code}: ${(err as Error).message}`.replace(/https?:\/\/\S+/g, '[endpoint]')) }
   }
 }
+
+/** The Origin is the site's address, or https on the host this request came to */
+export function sameSite(origin: string | undefined, site: string, host: string) {
+  if (!origin) return false
+  if (origin === site) return true
+  try {
+    const o = new URL(origin)
+    return o.host === host && (o.protocol === 'https:' || /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(o.host))
+  }
+  catch {
+    return false
+  }
+}
