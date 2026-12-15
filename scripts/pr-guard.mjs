@@ -213,13 +213,16 @@ export function checkFreshReview ({ body, files, draft, doors }) {
   return []
 }
 
+/** Dependabot's pull requests (D109): no description of ours to check; CI and the smoke test are their proof */
+export const isDependabot = head => /^dependabot\//.test(head ?? '')
+
 export function checkPullRequest (pr) {
+  const body = isDependabot(pr.head)
+    ? []
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
   return [
     ...checkBase(pr),
-    ...checkTestPlanSections(pr),
-    ...checkProof(pr),
-    ...checkDoors(pr),
-    ...checkFreshReview(pr),
+    ...body,
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
   ]
 }

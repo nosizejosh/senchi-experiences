@@ -183,3 +183,12 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: feature, files: ['docs/x.md'], draft: false })).toEqual([])
   })
 })
+
+describe('Dependabot pull requests (D109, #51)', () => {
+  it('skip the description rules, but not the base branch or the decision log', () => {
+    const pr = { body: 'Bumps the minor-and-patch group with 3 updates', files: ['package.json', 'package-lock.json'], draft: false, base: 'develop' }
+    expect(checkPullRequest({ ...pr, head: 'dependabot/npm_and_yarn/develop/minor-and-patch-1a2b' })).toEqual([])
+    expect(checkPullRequest({ ...pr, head: 'feature/51-x' }).length).toBeGreaterThan(0)
+    expect(checkPullRequest({ ...pr, base: 'master', head: 'dependabot/npm_and_yarn/x' })).toEqual([expect.stringMatching(/change the base to develop/)])
+  })
+})
