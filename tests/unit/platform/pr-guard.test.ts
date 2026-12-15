@@ -127,6 +127,8 @@ describe('one-way doors (D88, #329)', () => {
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
+    // The MCP server and the cores it shares with /api/v1 (#120, D152)
+    for (const f of ['layers/booking/server/routes/mcp.ts', 'layers/booking/server/mcp/tools.ts', 'layers/booking/server/utils/agentPath.ts', 'layers/catalogue/server/utils/v1Read.ts', 'layers/booking/server/api/v1/quotes.post.ts']) expect(doorsOpened([f])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
