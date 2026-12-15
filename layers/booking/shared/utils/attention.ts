@@ -1,3 +1,4 @@
+import { cedis } from './receipt'
 /**
  * The message Josh gets when money needs attention (#313, D83). Pure and
  * unit-tested (tests/unit/booking/attention.test.ts). Booking code,
@@ -33,7 +34,6 @@ const NEXT: Record<string, string> = {
   payout_problem: 'Open Back office → Payouts and check the transfer in Paystack before paying anything again.'
 }
 
-export const cedis = (p: number) => `GH₵${(p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export function attentionMessage(a: { kind: string, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
   const title = TITLES[a.kind] ?? 'Money needs attention'
