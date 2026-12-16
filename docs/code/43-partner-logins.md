@@ -18,11 +18,11 @@ Migration `0046_partner_logins.sql` only adds.
 
 ## What a partner sees
 
-`partnerStops()` reads lines they supply on another organisation's bookings, leaving out bookings that aren't real yet (`requested`, `quoted`, `awaiting_payment`, `expired`). `partnerTripState()` (`layers/booking/shared/utils/partnerPortal.ts`) gives each one its state or hides it. Each stop carries the code, host, label, day, time, units, `unitNetPesewas`, `toPartnerPesewas` (`toPartnerPesewas()`), the booking mode, `partnerDueAt` and the state: no contact, no guest price, no margin.
+`partnerStops()` reads lines they supply on another organisation's bookings, leaving out bookings that aren't real yet (`requested`, `quoted`, `awaiting_payment`, `expired`) and cancelled or refunded ones with no successful payment. `partnerTripState()` (`layers/booking/shared/utils/partnerPortal.ts`) gives each one its state or hides it. Each stop carries the code, host, label, day, time, units, `unitNetPesewas`, `toPartnerPesewas` (`toPartnerPesewas()`), the booking mode, `partnerDueAt` and the state: no contact, no guest price, no margin.
 
 | Route | What |
 | --- | --- |
-| `GET /api/partner/:slug/home` | `asks` (to answer, soonest deadline first), `comingUp` (booked or said yes in the next 7 days), `owedPesewas` (payouts not paid), `canAnswer` |
+| `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (payouts not paid), `canAnswer` |
 | `GET /api/partner/:slug/trips?when=upcoming\|past` | Stops from today on (up to 300), or before today, newest first (100) |
 | `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement |
 | `GET /api/partner/:slug/statement?host=&month=&format=` | `partnerStatement(host, partner, month)` (D124) as CSV or PDF; 404 for a host they don't supply |
@@ -30,7 +30,7 @@ Migration `0046_partner_logins.sql` only adds.
 
 ## Answering
 
-The route finds the line by id among the partner's own (`partnerLine()`; 404 otherwise), refuses a line already answered or a booking not `awaiting_partner` (409), then calls `answerLine()` (`partnerAnswers.ts`) with `supplierOrganizationId`, `lineId` and `partnerReason`. `answerLine()` checks the supplier and the `awaiting_partner` status again under the booking's lock, so a partner can't answer before payment even in a race. Yes and no then work exactly as staff's (D80): a no cancels the booking, gives its places back and refunds every payment in full after the commit. The audit row says `by: partner` and the reason. No two-step sign-in for a partner's no (D168).
+The route finds the line by id among the partner's own (`partnerLine()`; 404 otherwise), refuses a line already answered or a booking not `awaiting_partner` (409), then calls `answerLine()` (`partnerAnswers.ts`) with `supplierOrganizationId`, `lineId` and `partnerReason`. `answerLine()` checks the supplier, the `awaiting_partner` status and the deadline again under the booking's lock, so a partner can't answer before payment or after the deadline even in a race (409). Answers and the timeout job find the line by id; a lookup by product (the host's route) takes the line still waiting first (#506). Yes and no then work exactly as staff's (D80): a no cancels the booking, gives its places back and refunds every payment in full after the commit. The audit row says `by: partner` and the reason. No two-step sign-in for a partner's no (D168).
 
 ## The notice
 
@@ -39,12 +39,12 @@ The route finds the line by id among the partner's own (`partnerLine()`; 404 oth
 - **Email** to the partner's owners' and admins' addresses through `resendInstance` (outbox, D88), idempotency key `partner-ask-<line id>`. Not sent without `NUXT_APP_NOTIFY_EMAIL`, `NUXT_APP_NAME`, `NUXT_PUBLIC_SELLER_NAME` and `NUXT_APP_URL` (`receiptSettings()`).
 - **SMS** to `partner_profile.whatsapp_contact` through `sendSms()` (outbox, D102), in GSM characters (`gsmText()`).
 
-The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their Home, and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. Nothing is retried: Today lists the ask for staff (D104).
+The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their To answer page (`/admin/<partner>/partner`), and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. Nothing is retried: Today lists the ask for staff (D104).
 
 ## Pages
 
-`layers/booking/app/components/PartnerHome.vue` (Home and To answer), `layers/booking/app/pages/admin/[tenant_slug]/partner/{index,trips,money}.vue`. The dashboard's Home shows `PartnerHome` for a partner-only organisation. The menu (`layers/shell/app/layouts/admin.vue`) shows Trips and Your money for a partner, plus To answer when the organisation is a host too. Home refetches every minute and the countdown moves every 30 seconds.
+`layers/booking/app/components/PartnerHome.vue` (Home and To answer), `layers/booking/app/pages/admin/[tenant_slug]/partner/{index,trips,money}.vue`. The dashboard's Home shows `PartnerHome` for a partner-only organisation. The menu (`layers/shell/app/layouts/admin.vue`) shows Trips and Your money for a partner, plus To answer when the organisation is a host too; pages under `/admin/<org>/partner` are in partner mode either way. Home refetches every minute and the countdown moves every 30 seconds; once an ask's time is up its buttons go.
 
 ## Checks
 
-`tests/unit/booking/partner-portal.test.ts` (states, amounts, the deadline in words, the reasons against the migration, the notice and its SMS length); `scripts/partner-portal-check.mjs` (smoke step "partner logins": signed out, a member, the ask and what it hides, the notice once, yes, no with its reason and confirm, before payment, Trips, Your money, statements, the pages); `scripts/api-cross-tenant.mjs` (another organisation's partner pages are 403; a partner answering another partner's stop is 404).
+`tests/unit/booking/partner-portal.test.ts` (states, amounts, the deadline in words, the reasons against the migration, the notice and its SMS length); `scripts/partner-portal-check.mjs` (smoke step "partner logins": signed out, a member, the ask and what it hides, the notice once and held, yes, no with its reason and confirm, before payment and cancelled unpaid, after the deadline, the same stop on two days, Trips, Your money, statements, the pages); `scripts/api-cross-tenant.mjs` (another organisation's partner pages are 403; a partner answering another partner's stop is 404).

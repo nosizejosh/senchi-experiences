@@ -6,6 +6,7 @@ A,A4,The audit row for the notice names no address,3,sysadmin
 A,A5,The partner is told once,3,sysadmin
 A,A6,A member sees the ask without buttons,3,backoffice
 A,A7,The countdown moves and turns amber,4,backoffice
+A,A8,After the time is up the buttons go and it counts as no,10,backoffice
 B,B1,Yes confirms with a thank-you,3,backoffice
 B,B2,The booking is confirmed in the back office,2,backoffice
 B,B3,The guest's booking page says confirmed,2,backoffice
@@ -17,6 +18,7 @@ C,C4,The booking is cancelled and refunded; the audit has the reason,4,sysadmin
 C,C5,The guest's booking page says refunded,2,backoffice
 D,D1,An unpaid booking is not shown,4,backoffice
 D,D2,Staff answer first: the card leaves the partner's Home,5,backoffice
+D,D3,An unpaid booking cancelled for the guest is never shown,5,backoffice
 E,E1,Trips coming up: each stop and its badge,4,backoffice
 E,E2,Trips past,2,backoffice
 E,E3,No guest details in Trips,1,backoffice
