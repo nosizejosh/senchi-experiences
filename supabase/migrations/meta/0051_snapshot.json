@@ -1,5 +1,5 @@
 {
-  "id": "ef4eeb26-2b76-49b3-92fa-9560f52baac3",
+  "id": "3fb4d49e-b55b-4713-bb12-4d446d6c76aa",
   "prevId": "ecf3437e-9133-4c0e-98ee-a3ff87b92395",
   "version": "7",
   "dialect": "postgresql",
@@ -4810,12 +4810,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "surprise": {
-          "name": "surprise",
-          "type": "boolean",
+        "group_plan_id": {
+          "name": "group_plan_id",
+          "type": "uuid",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": false
         },
         "discount_pesewas": {
           "name": "discount_pesewas",
@@ -4933,6 +4932,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "booking_group_plan_idx": {
+          "name": "booking_group_plan_idx",
+          "columns": [
+            {
+              "expression": "group_plan_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"booking\".\"group_plan_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -4968,6 +4983,19 @@
           "tableTo": "user",
           "columnsFrom": [
             "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "booking_group_plan_id_group_plan_id_fk": {
+          "name": "booking_group_plan_id_group_plan_id_fk",
+          "tableFrom": "booking",
+          "tableTo": "group_plan",
+          "columnsFrom": [
+            "group_plan_id"
           ],
           "columnsTo": [
             "id"

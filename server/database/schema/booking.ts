@@ -40,6 +40,7 @@ import { user } from './auth'
 import { organization } from './organization'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
+import { groupPlan } from './group'
 import type { RefundTier } from './catalogue'
 
 /** TRD booking states */
@@ -108,8 +109,12 @@ export const booking = pgTable('booking', {
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
-  /** Booked from a surprise plan (#134, D180): partners are told not to contact the guest of honour */
-  surprise: boolean('surprise').notNull().default(false),
+  /**
+   * The shared plan it was booked from (#134, D180). Whether the booking is a
+   * surprise is read from the plan each time, so a plan made a surprise after
+   * booking (or no longer one) says so everywhere.
+   */
+  groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'set null' }),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
   source: text('source'),
   medium: text('medium'),
@@ -136,6 +141,7 @@ export const booking = pgTable('booking', {
   check('booking_discount_check', sql`${t.discountPesewas} >= 0 and (${t.discountPesewas} = 0 or ${t.promoCode} is not null)`),
   check('booking_attribution_check', sql`coalesce(${t.source}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.medium}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.campaign}, '') ~ '^[a-z0-9._-]{0,60}$'`),
   index('booking_promo_idx').on(t.promoCode).where(sql`${t.promoCode} is not null`),
+  index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
