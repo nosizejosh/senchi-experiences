@@ -140,7 +140,8 @@ try {
   const audits = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.ask_told' AND target_id = $1`, [b1.code])).rows
   check(!!told && audits.length === 1, `told once (notified ${told ? 'yes' : 'no'}, ${audits.length} audit row)`)
   const d = JSON.parse(audits[0]?.details ?? '{}')
-  check(['held', 'not_configured'].includes(d.sms) && !!d.email && !/@|\+233|0205550101/.test(audits[0]?.details ?? ''), `the SMS held by the outbox, the email ${d.email}; no address in the audit (${audits[0]?.details})`)
+  // CI sets up both email and a stand-in SMS, and neither the owner nor the business number is on the allowlist: both must be held
+  check(d.sms === 'held' && d.email === 'held' && !/@|\+233|0205550101/.test(audits[0]?.details ?? ''), `the SMS and the email held by the outbox; no address in the audit (${audits[0]?.details})`)
 
   console.log('== yes confirms; a stop is answered once')
   r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
@@ -176,6 +177,35 @@ try {
   check(!r.text.includes(b3.code), 'not on Home before payment')
   r = await owner('POST', `${P}/lines/${l3.id}/answer`, { answer: 'accept' })
   check(r.status === 409 && /hasn't paid/.test(r.text), `answering it → 409 (got ${r.status})`)
+  // Cancelled before it was ever paid: still never shown (D169)
+  await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest' WHERE code = $1`, [b3.code])
+  r = await owner('GET', `${P}/trips?when=upcoming`)
+  check(r.status === 200 && !r.text.includes(b3.code), 'an unpaid booking the guest cancelled is not in Trips')
+
+  console.log('== after the deadline a partner\'s yes is too late')
+  const b4 = await book(2)
+  await payNow(b4)
+  const l4 = await lineOf(b4)
+  await db.query(`UPDATE booking_line SET partner_due_at = now() + interval '2 seconds' WHERE id = $1`, [l4.id])
+  await sleep(3000)
+  r = await owner('GET', `${P}/home`)
+  check(!r.json.asks.some(a => a.code === b4.code), 'past its deadline, the ask leaves Home')
+  r = await owner('POST', `${P}/lines/${l4.id}/answer`, { answer: 'accept' })
+  check(r.status === 409 && (await view(b4)).status !== 'confirmed', `a yes after the deadline → 409, not confirmed (got ${r.status}: ${r.json?.statusMessage})`)
+
+  console.log('== the same stop on two days: each answered and timed out on its own (#506, up to 75 s)')
+  const b5 = await book(2)
+  await payNow(b5)
+  const l5 = await lineOf(b5)
+  const twin = randomUUID()
+  await db.query(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, day, on_date, status, asked, partner_due_at, units, unit_label, unit_net_pesewas)
+    SELECT $2, organization_id, booking_id, product_id, supplier_organization_id, product_slug, label, booking_mode, 1, 1, on_date + 1, 'requested', true, partner_due_at, units, unit_label, unit_net_pesewas FROM booking_line WHERE id = $1`, [l5.id, twin])
+  r = await owner('POST', `${P}/lines/${l5.id}/answer`, { answer: 'accept' })
+  check(r.status === 200 && r.json?.result === 'line accepted' && (await view(b5)).status === 'awaiting_partner', `day 1's yes leaves day 2 waiting (${r.json?.result})`)
+  await db.query(`UPDATE booking_line SET partner_due_at = now() - interval '1 minute' WHERE id = $1`, [twin])
+  let v5 = await view(b5)
+  for (let i = 0; i < 25 && v5.status !== 'cancelled'; i++) { await sleep(3000); v5 = await view(b5) }
+  check(v5.status === 'cancelled' && v5.cancelReason === 'partner_timeout', `day 2 times out on its own: cancelled, partner_timeout (got ${v5.status} ${v5.cancelReason})`)
 
   console.log('== Trips and Your money')
   r = await owner('GET', `${P}/trips?when=upcoming`)
