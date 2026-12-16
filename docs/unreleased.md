@@ -23,6 +23,10 @@ How to write it:
 **Platform**
 - **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
 - **System → AI and agents:** Calls also count each tool an assistant uses through the MCP server, under the same assistants (#413).
+- Reminders on guests' phones need `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY` and `NUXT_PUSH_SUBJECT` in Railway (make the pair once: `npx web-push generate-vapid-keys`); staging pushes only to bookings whose email or phone is on the allowlist (#246, D149).
+- **System → Guests and data** shows which version of the booking terms each booking agreed to, and the exact sentence and privacy-notice version each "Tell me when" sign-up ticked; a guest's copy includes them (#439, D133).
+- **Guests are forgotten after 24 months by themselves:** on the 1st of each month, anyone whose last trip and sign-up were more than 24 months ago, unless they came back; System → Guests and data says how many are that old now. The privacy notice says so (#433, D134).
+- **System → Themes** marks a bookable theme whose bundle has products not on sale in Catalogue, and names them; the editor warns at the top. In Catalogue, a product in a bookable occasion's bundle says so before and after **Unpublish**. The theme stays bookable: nothing changes by itself (#428, D135).
 
 **Back office: bookings** <!-- for: host -->
 - Building a quote, owners and admins can **Add a stop** from their published catalogue (on a day of the trip) and take stops off; the change is saved with the quote and shown in the history (#376).
@@ -33,8 +37,15 @@ How to write it:
 
 **Booking and paying** <!-- for: everyone -->
 - A payer who gave a Ghana mobile number gets the receipt by SMS, and by email too when they gave one (#401, D148).
+- **Remind me on this phone** on the booking page: a notification two days before the trip and before a balance is due, asked for only when tapped. Android and laptops; iPhone once the app is on the Home Screen (#246, D149).
+- Joining an occasion's list or saving something with no signal is kept on the phone and sent when the signal returns (#246, D150).
+
+**The guest site** <!-- for: tester, host -->
+- `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
 
 **Retest**
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt): A (new), B (new)
 - [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
+- [Senchi test plan: reminders and offline](https://claude.ai/artifact/Vr2XymZFNgThqH4XyzPnAt): A, B, C, D (new)
+- [Senchi test plan: search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7): C (new)

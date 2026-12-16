@@ -75,7 +75,7 @@ export function safeSubject (subject: string) {
   return subject.replace(/[\r\n\t]+/g, ' ').replace(/\S+@\S+/g, '[email]').replace(/\+?\d[\d -]{5,}\d/g, '[number]').replace(/"/g, "'").slice(0, 80)
 }
 
-export function outboxLine (channel: 'email' | 'whatsapp' | 'sms', recipients: string[], subject?: string) {
+export function outboxLine (channel: 'email' | 'whatsapp' | 'sms' | 'push', recipients: string[], subject?: string) {
   const tags = recipients.map(r => recipientTag(r)).join(',')
   return `[outbox] ${channel} held, not sent (NUXT_MESSAGES_LIVE is off and ${recipients.length === 1 ? 'the recipient is' : 'recipients are'} not on NUXT_MESSAGES_ALLOWLIST): to=${tags}${subject ? ` subject="${safeSubject(subject)}"` : ''}`
 }

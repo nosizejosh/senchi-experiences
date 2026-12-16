@@ -73,6 +73,8 @@ export const generateRuntimeConfig = () => ({
     supportWhatsapp: process.env.NUXT_PUBLIC_SUPPORT_WHATSAPP || '233242706972',
     /** Who sells site bookings, named on the Book sheet, booking pages, the footer and receipts (D6, D62). Set in Railway; there is no default (D141) */
     sellerName: process.env.NUXT_PUBLIC_SELLER_NAME || '',
+    /** Web push's public key (VAPID, #246, D149): the browser needs it to subscribe; empty hides "Remind me on this phone" */
+    pushKey: process.env.NUXT_PUBLIC_PUSH_KEY || '',
     
     auth: {
       redirectUserTo: '/admin',

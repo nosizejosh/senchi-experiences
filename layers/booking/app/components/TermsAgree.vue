@@ -5,6 +5,7 @@
  * payment, as they would in the Book sheet. The booking's own terms line,
  * each stop with its own terms, the full terms and who sells it.
  */
+import { AGREE_TERMS } from '../../../themes/shared/utils/wording'
 defineProps<{
   /** The booking's cancellation terms in one line (termsLine) */
   terms: string
@@ -30,7 +31,7 @@ defineExpose({ focus: () => box.value?.focus() })
     </p>
     <label class="agree mt-2.5" :for="idFor">
       <input :id="idFor" ref="box" v-model="agreed" type="checkbox" :disabled="disabled" :aria-invalid="problem ? 'true' : undefined" :aria-describedby="problem ? `${idFor}-problem` : undefined">
-      <span>I agree to the booking terms<template v-if="terms">: {{ terms }}</template></span>
+      <span>{{ AGREE_TERMS }}<template v-if="terms">: {{ terms }}</template></span>
     </label>
     <p v-if="problem" :id="`${idFor}-problem`" class="indent mt-1.5 text-sm font-semibold text-ds-danger">
       {{ problem }}

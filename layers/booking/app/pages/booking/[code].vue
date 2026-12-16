@@ -15,6 +15,7 @@
  * docs/code/34-bookings.md, "Trip hub".
  */
 import type { TripStop } from '../../../shared/utils/tripCard'
+import { BOOKING_TERMS_VERSION } from '../../../../themes/shared/utils/wording'
 
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -66,6 +67,8 @@ const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
 
 /* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
+/** Reminders on this phone (#246): a booked trip that hasn't happened */
+const remindable = computed(() => !!v.value && TRIP_STATUSES.has(v.value.status) && v.value.status !== 'completed' && v.value.date >= new Date().toISOString().slice(0, 10))
 const CELEBRATED = 'senchi:celebrated'
 const celebrating = ref(false)
 const buzz = useBuzz()
@@ -227,7 +230,7 @@ async function pay(from: 'next' | 'panel' = 'next') {
   }
   paying.value = true
   try {
-    const body = needsTerms.value ? { token, acceptTerms: true as const } : { token }
+    const body = needsTerms.value ? { token, acceptTerms: true as const, termsVersion: BOOKING_TERMS_VERSION } : { token }
     const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${code}/pay`, { method: 'POST', body })
     window.location.assign(r.authorizationUrl)
   }
@@ -340,6 +343,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
           <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
+          <LazyPushReminders v-if="remindable" :code="v.code" :token="token" />
         </div>
       </section>
     </div>

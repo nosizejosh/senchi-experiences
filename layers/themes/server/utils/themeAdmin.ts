@@ -1,10 +1,10 @@
-import { desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne } from 'drizzle-orm'
 import { policyPreset, product, theme, themeDraft, themeVersion } from '~~/server/database/schema'
 import type { H3Event } from 'h3'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireAuth } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { bookableBlockers, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
+import { bookableBlockers, rowToRecord, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
 
 /**
  * System → Themes editing (#124, D120–D122). The live theme is the `theme`
@@ -90,4 +90,38 @@ export async function clearThemeCaches(slug: string) {
   await Promise.all(keys
     .filter(k => k.startsWith(page) || k.startsWith('nitro:handlers:themes-list:') || k.startsWith('nitro:functions:geo-records'))
     .map(k => storage.removeItem(k)))
+}
+
+/**
+ * Bookable themes that lost a bundle product after they were published
+ * (#428, D135): D121's check runs only when a theme is published, so a
+ * product unpublished later in Catalogue leaves its theme bookable with
+ * that stop unpriced. Flagged, never changed: System → Themes shows it, and
+ * Catalogue warns before a product in a bookable bundle is unpublished.
+ */
+export async function bookableThemesMissingProducts() {
+  const rows = await getAdminDB().select().from(theme).where(eq(theme.status, 'bookable'))
+  // A record has no slug: keep the row's beside it
+  const records = rows.map(row => ({ slug: row.slug, record: rowToRecord(row) }))
+  const { known, published } = await bundleStates(records.flatMap(r => r.record.defaultBundle.map(b => b.product)))
+  const out: Record<string, BundleBlocker[]> = {}
+  for (const { slug, record } of records) {
+    const missing = bookableBlockers(record, published, known)
+    if (missing.length) out[slug] = missing
+  }
+  return out
+}
+
+/**
+ * The bookable themes whose default bundle names this product and would lose
+ * its price without it (#428, D135): none while another host's product with
+ * the same address is on sale, since stops are matched by address (D121).
+ */
+export async function bookableThemesWith(productSlug: string, exceptId: string) {
+  const db = getAdminDB()
+  const [other] = await db.select({ id: product.id }).from(product)
+    .where(and(eq(product.slug, productSlug), eq(product.status, 'published'), ne(product.id, exceptId))).limit(1)
+  if (other) return []
+  const rows = await db.select({ slug: theme.slug, name: theme.name, bundle: theme.defaultBundle }).from(theme).where(eq(theme.status, 'bookable'))
+  return rows.filter(t => (t.bundle ?? []).some(b => b.product === productSlug)).map(({ slug, name }) => ({ slug, name }))
 }
