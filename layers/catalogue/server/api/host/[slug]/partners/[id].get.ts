@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
-/** GET /api/host/:slug/partners/:id — one partnership: terms, partner profile, products (#28) */
+/** GET /api/host/:slug/partners/:id — one partnership: terms, partner profile, products (#28), licences and checks (#136) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
   const id = routeId(event)
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const [partner] = await db.select({ id: organization.id, name: organization.name, slug: organization.slug })
     .from(organization).where(eq(organization.id, deal.partnerOrganizationId)).limit(1)
   const [profile] = await db.select().from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).limit(1)
-  const products = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, netRatePesewas: product.netRatePesewas, guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate })
+  const products = await db.select({ id: product.id, name: product.name, slug: product.slug, status: product.status, netRatePesewas: product.netRatePesewas, guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate, requiredChecks: product.requiredChecks })
     .from(product).where(and(eq(product.organizationId, org.id), eq(product.partnershipId, deal.id))).orderBy(product.name)
 
   return {
@@ -32,6 +32,9 @@ export default defineEventHandler(async (event) => {
       signedOn: deal.signedOn
     },
     profile: profile ?? null,
-    products
+    products,
+    // Licences and checks this host keeps for the partner (#136, D166), archived ones too
+    checks: (await partnerCheckList(org.id, deal.partnerOrganizationId)).map(c => ({ ...c, status: c.archivedAt ? 'archived' : checkStatus(c.expiresOn, ghanaToday()) })),
+    checkKinds: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, needsFile: CHECK_KINDS[k].needsFile, line: CHECK_KINDS[k].line }))
   }
 })

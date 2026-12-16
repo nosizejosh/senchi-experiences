@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
-/** GET /api/host/:slug/partners — the host's partners with their agreement status (#28) */
+/** GET /api/host/:slug/partners — the host's partners with their agreement status (#28) and checks running out (#136) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
   const db = getAdminDB()
@@ -14,8 +14,6 @@ export default defineEventHandler(async (event) => {
       slug: organization.slug,
       partnerType: partnerProfile.partnerType,
       profileStatus: partnerProfile.status,
-      licenceExpiresOn: partnerProfile.licenceExpiresOn,
-      insuranceExpiresOn: partnerProfile.insuranceExpiresOn,
       ratesAreEstimates: partnership.ratesAreEstimates,
       ratesFixedUntil: partnership.ratesFixedUntil,
       rateBasis: partnership.rateBasis,
@@ -27,5 +25,14 @@ export default defineEventHandler(async (event) => {
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, organization.id))
     .where(and(eq(partnership.hostOrganizationId, org.id)))
     .orderBy(organization.name)
-  return { canEdit, partners: rows }
+  // Licences and checks that ran out or run out within 30 days (#136, D167)
+  const kept = await keptChecks(org.id, rows.map(r => r.partnerId))
+  const today = ghanaToday()
+  return {
+    canEdit,
+    partners: rows.map((r) => {
+      const statuses = [...latestByKind(kept.get(r.partnerId) ?? []).values()].map(d => checkStatus(d, today))
+      return { ...r, checksExpired: statuses.filter(s => s === 'expired').length, checksExpiring: statuses.filter(s => s === 'expiring').length }
+    })
+  }
 })

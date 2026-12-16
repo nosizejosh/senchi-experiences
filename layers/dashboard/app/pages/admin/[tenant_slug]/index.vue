@@ -28,6 +28,8 @@ const { data: figures, error: homeError } = await useFetch<HomeFigures>(() => `/
 })
 const { profile } = useOrgProfile()
 const isHost = computed(() => profile.value ? profile.value.isHost : !!figures.value)
+// A partner-only organisation's Home is its partner Home (#64, D169)
+const partnerOnly = computed(() => !!profile.value?.isPartner && !profile.value.isHost && !profile.value.isPlatform)
 const figuresError = computed(() => homeError.value && homeError.value.statusCode !== 404 ? homeError.value : null)
 </script>
 
@@ -40,7 +42,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         </template>
 
         <template #right>
-          <UTooltip text="Notifications" :shortcuts="['N']">
+          <UTooltip v-if="!partnerOnly" text="Notifications" :shortcuts="['N']">
             <UButton
               color="neutral"
               variant="ghost"
@@ -53,14 +55,14 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
             </UButton>
           </UTooltip>
 
-          <UDropdownMenu :items="items">
+          <UDropdownMenu v-if="!partnerOnly" :items="items">
             <UButton icon="i-lucide-plus" size="md" class="rounded-full" />
           </UDropdownMenu>
           <HelpButton />
         </template>
       </UDashboardNavbar>
 
-      <UDashboardToolbar>
+      <UDashboardToolbar v-if="!partnerOnly">
         <template #left>
           <template v-if="isHost">
             <HomeDateRangePicker v-model="range" class="-ms-1" />
@@ -75,10 +77,12 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <UAlert v-if="figuresError" color="error" variant="subtle" title="Could not load the figures" :description="figuresError.statusMessage || figuresError.message" />
         <HomeStats v-if="figures" :figures="figures" />
         <HostTodayLists />
+        <HostChecksDue />
         <HomeChart v-if="figures" :figures="figures" />
         <HomeAssistants :range="range" />
         <HomeSales v-if="figures" :figures="figures" />
       </template>
+      <PartnerHome v-else-if="partnerOnly" :slug="String(tenantSlug)" />
       <UCard v-else>
         <p class="text-sm text-muted">
           Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages.

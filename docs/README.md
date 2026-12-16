@@ -39,7 +39,8 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 20. [Payouts: paying partners, pay now, statements](manual/18-payouts.md) (hosts)
 21. [Reports and guest data: monthly totals, a guest's copy, forgetting a guest](manual/19-reports-and-guest-data.md) (hosts)
 22. [Offer codes: the launch code, minimum spend, changing a code](manual/20-offer-codes.md)
-23. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+23. [Files: your organisation's documents and photos](manual/24-files.md) (owners and admins)
+24. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
@@ -74,5 +75,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [40 Staging: where testers test, what it runs on, its cost and Josh's set-up steps](code/40-staging.md)
 - [41 Theme editor: drafts, checks, publishing, history, the preview, and the seed leaving edited themes alone](code/41-theme-editor.md)
 - [42 Production: where real guests book, how the code tells it from staging, the live-key block, its cost and Josh's set-up steps](code/42-production.md)
+- [43 Partner logins: who answers, what partners see, the notice, the routes and pages](code/43-partner-logins.md)
+- [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
