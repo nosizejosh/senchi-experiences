@@ -15,11 +15,13 @@ interface Exception { id: string, onDate: string, closed: boolean, capacity: num
 interface Detail {
   canEdit: boolean
   product: Record<string, any>
-  supplier: { name: string, slug: string }
+  supplier: { name: string, slug: string, partnerType: string | null }
   partnership: { id: string, rateBasis: string, commissionPercent: number | null, status: string } | null
   rateBasis: string
   margin: number | null
   blockers: string[]
+  /** The partner's checks this host keeps, per kind (#136) */
+  checks: Array<{ kind: string, label: string, expiresOn: string | null, status: 'valid' | 'expiring' | 'expired' | 'missing' }>
   rules: Rule[]
   exceptions: Exception[]
 }
@@ -33,7 +35,8 @@ const f = reactive({
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  needsLicence: false, rateInWriting: false, termsOnFile: false, licenceOnFile: false
+  needsLicence: false, rateInWriting: false, termsOnFile: false,
+  requiredChecks: [] as string[]
 })
 function load() {
   const p = data.value?.product
@@ -46,7 +49,8 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile, licenceOnFile: p.licenceOnFile
+    needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
+    requiredChecks: [...(p.requiredChecks ?? [])]
   })
 }
 watch(data, load, { immediate: true })
@@ -91,16 +95,30 @@ const tested = computed(() => data.value?.product.testedOn as string | null)
 
 const saving = ref(false)
 // Live from the form; the server checks again when publishing
-const blockers = computed(() => publishBlockers({
-  rateInWriting: f.rateInWriting,
-  termsOnFile: f.termsOnFile,
-  testedOn: tested.value,
-  guestPricePesewas: previewPrice.value,
-  needsLicence: f.needsLicence,
-  licenceOnFile: f.licenceOnFile,
-  rateIsEstimate: f.rateIsEstimate,
-  partnershipStatus: data.value?.partnership?.status ?? null
-}))
+const blockers = computed(() => [
+  ...publishBlockers({
+    rateInWriting: f.rateInWriting,
+    termsOnFile: f.termsOnFile,
+    testedOn: tested.value,
+    guestPricePesewas: previewPrice.value,
+    needsLicence: f.needsLicence,
+    licenceOnFile: true,
+    rateIsEstimate: f.rateIsEstimate,
+    partnershipStatus: data.value?.partnership?.status ?? null
+  }),
+  // The partner's checks (#136, D166): what this product requires must be on file and in date
+  ...checkBlockers({ needsLicence: f.needsLicence, requiredChecks: f.requiredChecks }, (data.value?.checks ?? []).filter(x => x.expiresOn).map(x => ({ kind: x.kind, expiresOn: x.expiresOn! })), new Date().toISOString().slice(0, 10))
+])
+// A water or tour product starts with what D7 asks: insurance and a licence (a boat's registration and life jackets on a cruise)
+watch(() => f.needsLicence, (on) => {
+  if (!on || f.requiredChecks.length || !data.value?.partnership) return
+  f.requiredChecks = data.value.supplier.partnerType === 'cruise' ? ['boat_registration', 'life_jackets', 'insurance'] : ['gta_licence', 'insurance']
+})
+const CHECK_COLOR: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = { valid: 'success', expiring: 'warning', expired: 'error', missing: 'neutral' }
+const CHECK_WORD: Record<string, string> = { valid: 'In date', expiring: 'Runs out soon', expired: 'Ran out', missing: 'Not on file' }
+function toggleCheck(kind: string, on: boolean) {
+  f.requiredChecks = on ? [...new Set([...f.requiredChecks, kind])] : f.requiredChecks.filter(k => k !== kind)
+}
 const lines = (s: string) => s.split('\n').map(l => l.trim()).filter(Boolean)
 
 // Own cancellation terms (D62, #273): the partner's Schedule A row, what the partner keeps by days before.
@@ -124,7 +142,7 @@ async function save(extra: Record<string, unknown> = {}) {
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
+        needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...extra
       }
@@ -436,7 +454,17 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UCheckbox v-model="f.rateInWriting" label="Partner's rate is in writing" />
               <UCheckbox v-model="f.termsOnFile" label="Partner's terms are on file" />
               <UCheckbox v-model="f.needsLicence" label="Water or tour product (needs a licence)" />
-              <UCheckbox v-if="f.needsLicence" v-model="f.licenceOnFile" label="Operator's licence and insurance on file" />
+              <!-- The partner's checks it needs in date (#136, D166); the partner's page keeps them -->
+              <div v-if="data.partnership" class="rounded-md border border-default p-3">
+                <p class="text-sm font-medium">Checks this needs</p>
+                <p class="mb-2 text-xs text-muted">It can't be published, and comes off sale, while one is missing or has run out. Record them on <NuxtLink :to="`/admin/${slug}/catalogue/partners/${data.partnership.id}#checks`" class="text-primary hover:underline">the partner's page</NuxtLink>.</p>
+                <ul class="space-y-1.5">
+                  <li v-for="c in data.checks" :key="c.kind" class="flex flex-col gap-1">
+                    <UCheckbox :model-value="f.requiredChecks.includes(c.kind)" :label="c.label" @update:model-value="(v: boolean | 'indeterminate') => toggleCheck(c.kind, v === true)" />
+                    <UBadge :color="CHECK_COLOR[c.status]" variant="subtle" size="sm" class="ml-6 self-start">{{ CHECK_WORD[c.status] }}<template v-if="c.expiresOn && c.status !== 'missing'"> · {{ c.expiresOn }}</template></UBadge>
+                  </li>
+                </ul>
+              </div>
               <div class="flex items-center justify-between gap-2 text-sm">
                 <span>{{ tested ? `Tested in person on ${tested}` : 'Not tested in person yet' }}</span>
                 <UButton v-if="canEdit" size="xs" :color="tested ? 'neutral' : 'primary'" variant="outline" :label="tested ? 'Clear' : 'Mark tested today'" @click="save({ tested: !tested })" />

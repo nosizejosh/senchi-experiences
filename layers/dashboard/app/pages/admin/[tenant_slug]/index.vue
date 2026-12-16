@@ -75,6 +75,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <UAlert v-if="figuresError" color="error" variant="subtle" title="Could not load the figures" :description="figuresError.statusMessage || figuresError.message" />
         <HomeStats v-if="figures" :figures="figures" />
         <HostTodayLists />
+        <HostChecksDue />
         <HomeChart v-if="figures" :figures="figures" />
         <HomeAssistants :range="range" />
         <HomeSales v-if="figures" :figures="figures" />

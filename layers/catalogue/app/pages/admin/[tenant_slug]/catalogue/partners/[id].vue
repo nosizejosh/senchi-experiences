@@ -15,8 +15,11 @@ interface Detail {
   partner: { id: string, name: string, slug: string }
   agreement: { rateBasis: string, commissionPercent: number | null, ratesFixedUntil: string | null, confirmationWindowHours: number, cancellationScale: Tier[], guestDataDays: number, ratesAreEstimates: boolean, status: string, signedOn: string | null }
   profile: { partnerType: string, whatsappContact: string | null, licenceExpiresOn: string | null, insuranceExpiresOn: string | null, payoutMethod: string | null, payoutRecipientRef: string | null, status: string } | null
-  products: { id: string, name: string, status: string, netRatePesewas: number | null, guestPricePesewas: number | null, rateIsEstimate: boolean }[]
+  products: { id: string, name: string, status: string, netRatePesewas: number | null, guestPricePesewas: number | null, rateIsEstimate: boolean, requiredChecks: string[] }[]
+  checks: PartnerCheckRow[]
+  checkKinds: { kind: string, label: string, needsFile: boolean, line: string }[]
 }
+interface PartnerCheckRow { id: string, kind: string, checkedOn: string, expiresOn: string, note: string | null, fileId: string | null, fileName: string | null, checkedBy: string | null, archivedAt: string | null, status: 'valid' | 'expiring' | 'expired' | 'archived' }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/partners/${id.value}`)
 useHead({ title: computed(() => data.value ? `${data.value.partner.name} · Catalogue` : 'Partner') })
@@ -26,7 +29,7 @@ const f = reactive({
   rateBasis: 'net_rate', commissionPercent: null as number | null, ratesFixedUntil: '', confirmationWindowHours: 4,
   guestDataDays: 30, ratesAreEstimates: true, status: 'active', signedOn: '',
   scale: [] as Tier[],
-  partnerType: 'other', whatsappContact: '', licenceExpiresOn: '', insuranceExpiresOn: '', payoutMethod: '' as string, payoutRecipientRef: '', profileStatus: 'onboarding'
+  partnerType: 'other', whatsappContact: '', payoutMethod: 'none' as string, payoutRecipientRef: '', profileStatus: 'onboarding'
 })
 watch(data, (d) => {
   if (!d) return
@@ -37,8 +40,7 @@ watch(data, (d) => {
     ratesAreEstimates: d.agreement.ratesAreEstimates, status: d.agreement.status, signedOn: d.agreement.signedOn ?? '',
     scale: d.agreement.cancellationScale.map(t => ({ ...t })),
     partnerType: d.profile?.partnerType ?? 'other', whatsappContact: d.profile?.whatsappContact ?? '',
-    licenceExpiresOn: d.profile?.licenceExpiresOn ?? '', insuranceExpiresOn: d.profile?.insuranceExpiresOn ?? '',
-    payoutMethod: d.profile?.payoutMethod ?? '', payoutRecipientRef: d.profile?.payoutRecipientRef ?? '', profileStatus: d.profile?.status ?? 'onboarding'
+    payoutMethod: d.profile?.payoutMethod ?? 'none', payoutRecipientRef: d.profile?.payoutRecipientRef ?? '', profileStatus: d.profile?.status ?? 'onboarding'
   })
 }, { immediate: true })
 
@@ -59,8 +61,7 @@ async function save() {
         },
         profile: {
           partnerType: f.partnerType, whatsappContact: f.whatsappContact || null,
-          licenceExpiresOn: f.licenceExpiresOn || null, insuranceExpiresOn: f.insuranceExpiresOn || null,
-          payoutMethod: f.payoutMethod || null, payoutRecipientRef: f.payoutRecipientRef || null, status: f.profileStatus
+          payoutMethod: f.payoutMethod === 'none' ? null : f.payoutMethod, payoutRecipientRef: f.payoutRecipientRef || null, status: f.profileStatus
         }
       }
     })
@@ -78,6 +79,55 @@ const TYPE_ITEMS = [
   { label: 'Boat cruises', value: 'cruise' }, { label: 'Restaurant', value: 'restaurant' }, { label: 'Resort', value: 'resort' },
   { label: 'Lodge', value: 'lodge' }, { label: 'Driver / transport', value: 'driver' }, { label: 'Private cook', value: 'cook' }, { label: 'Other', value: 'other' }
 ]
+// Licences and checks (#136, D166): what guests are told comes from each kind's own sentence
+const today = new Date().toISOString().slice(0, 10)
+const yearOn = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}`
+const NO_FILE = 'none'
+const c = reactive({ kind: '', checkedOn: today, expiresOn: yearOn(today), fileId: NO_FILE as string, note: '' })
+const kindItems = computed(() => (data.value?.checkKinds ?? []).map(k => ({ label: k.label, value: k.kind })))
+const chosenKind = computed(() => data.value?.checkKinds.find(k => k.kind === c.kind))
+const { data: orgFiles } = await useFetch<{ files: { id: string, name: string }[] }>('/api/org/files', { query: { slug }, immediate: !!data.value?.canEdit, default: () => ({ files: [] }) })
+const fileItems = computed(() => [{ label: 'No document', value: NO_FILE }, ...(orgFiles.value?.files ?? []).map(x => ({ label: x.name, value: x.id }))])
+const current = computed(() => (data.value?.checks ?? []).filter(x => x.status !== 'archived'))
+const archived = computed(() => (data.value?.checks ?? []).filter(x => x.status === 'archived'))
+const kindLabel = (k: string) => data.value?.checkKinds.find(x => x.kind === k)?.label ?? k
+const STATUS: Record<string, { label: string, color: 'success' | 'warning' | 'error' | 'neutral' }> = {
+  valid: { label: 'In date', color: 'success' }, expiring: { label: 'Runs out soon', color: 'warning' }, expired: { label: 'Ran out', color: 'error' }, archived: { label: 'Archived', color: 'neutral' }
+}
+const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const fileUrl = (id: string) => `/api/org/files/${id}?slug=${encodeURIComponent(slug.value)}`
+const adding = ref(false)
+async function addCheck() {
+  adding.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/partners/${id.value}/checks`, {
+      method: 'POST',
+      body: { kind: c.kind, checkedOn: c.checkedOn, expiresOn: c.expiresOn, fileId: c.fileId === NO_FILE ? null : c.fileId, note: c.note.trim() || null }
+    })
+    toast.add({ title: `${kindLabel(c.kind)} recorded`, color: 'success' })
+    Object.assign(c, { kind: '', checkedOn: today, expiresOn: yearOn(today), fileId: NO_FILE, note: '' })
+    await refresh()
+  } catch (caught) {
+    toast.add({ title: 'Could not record the check', description: asApiError(caught).statusMessage, color: 'error' })
+  } finally {
+    adding.value = false
+  }
+}
+const archiving = ref<PartnerCheckRow | null>(null)
+const archiveOpen = computed({ get: () => !!archiving.value, set: (v) => { if (!v) archiving.value = null } })
+async function archiveCheck() {
+  const row = archiving.value
+  if (!row) return
+  try {
+    const res = await $fetch<{ unpublished: string[] }>(`/api/host/${slug.value}/partners/${id.value}/checks/${row.id}`, { method: 'DELETE' })
+    archiving.value = null
+    toast.add({ title: 'Check archived', description: res.unpublished.length ? `Taken off sale: ${res.unpublished.join(', ')}` : undefined, color: res.unpublished.length ? 'warning' : 'success' })
+    await refresh()
+  } catch (caught) {
+    toast.add({ title: 'Could not archive it', description: asApiError(caught).statusMessage, color: 'error' })
+  }
+}
+
 const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.scale.filter(s => s.minDaysBefore > 0).map(s => s.minDaysBefore))} days` : `${t.minDaysBefore}+ days`
 </script>
 
@@ -136,7 +186,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
           <UCard>
             <template #header>
               <h2 class="font-semibold">Partner details</h2>
-              <p class="text-sm text-muted">Business contacts only. Upload the licence and insurance in Files.</p>
+              <p class="text-sm text-muted">Business contacts only. Licences and insurance go under Licences and checks.</p>
             </template>
             <fieldset :disabled="!canEdit" class="space-y-4">
               <div class="grid gap-3 sm:grid-cols-2">
@@ -146,13 +196,59 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
                 </UFormField>
                 <UFormField label="WhatsApp for notices" hint="Their business number"><UInput v-model="f.whatsappContact" type="tel" class="w-full" placeholder="024 123 4567" /></UFormField>
                 <UFormField label="Payout method">
-                  <USelect v-model="f.payoutMethod" :items="[{ label: 'Not set', value: '' }, { label: 'Mobile money', value: 'mobile_money' }, { label: 'Bank', value: 'bank' }]" class="w-full" />
+                  <!-- Nuxt UI's Select refuses an empty value (#512): 'none' stands for not set -->
+                  <USelect v-model="f.payoutMethod" :items="[{ label: 'Not set', value: 'none' }, { label: 'Mobile money', value: 'mobile_money' }, { label: 'Bank', value: 'bank' }]" class="w-full" />
                 </UFormField>
                 <UFormField label="Paystack recipient code" hint="RCP_… from System → Payments"><UInput v-model="f.payoutRecipientRef" class="w-full" /></UFormField>
-                <UFormField label="Licence expires"><UInput v-model="f.licenceExpiresOn" type="date" class="w-full" /></UFormField>
-                <UFormField label="Insurance expires"><UInput v-model="f.insuranceExpiresOn" type="date" class="w-full" /></UFormField>
               </div>
             </fieldset>
+          </UCard>
+
+          <!-- Licences and checks (#136, D166) -->
+          <UCard id="checks">
+            <template #header>
+              <h2 class="font-semibold">Licences and checks</h2>
+              <p class="text-sm text-muted">What you've seen for this partner, with when it runs out. Guests see each one's own sentence while it's in date; a product that needs one stops selling once it runs out.</p>
+            </template>
+            <ul v-if="current.length" class="divide-y divide-default">
+              <li v-for="x in current" :key="x.id" class="flex items-start gap-3 py-2.5">
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium">{{ kindLabel(x.kind) }}</p>
+                  <p class="text-sm text-muted">
+                    Checked {{ shortDay(x.checkedOn) }}<template v-if="x.checkedBy"> by {{ x.checkedBy }}</template> · runs out {{ shortDay(x.expiresOn) }}
+                  </p>
+                  <p v-if="x.fileId" class="text-sm"><a :href="fileUrl(x.fileId)" target="_blank" rel="noopener" class="text-primary hover:underline">{{ x.fileName ?? 'Document' }}</a></p>
+                  <p v-if="x.note" class="text-sm text-muted">{{ x.note }}</p>
+                </div>
+                <UBadge :color="STATUS[x.status]!.color" variant="subtle" size="sm">{{ STATUS[x.status]!.label }}</UBadge>
+                <UButton v-if="canEdit" icon="i-lucide-archive" color="neutral" variant="ghost" size="xs" :aria-label="`Archive ${kindLabel(x.kind)}`" @click="archiving = x" />
+              </li>
+            </ul>
+            <p v-else class="text-sm text-muted">None recorded yet.</p>
+
+            <form v-if="canEdit" class="mt-4 space-y-3 border-t border-default pt-4" @submit.prevent="addCheck">
+              <p class="text-sm font-medium">Record a check</p>
+              <UFormField label="What"><USelect v-model="c.kind" :items="kindItems" placeholder="Choose" class="w-full" /></UFormField>
+              <p v-if="chosenKind" class="text-xs text-muted">Guests will read: "{{ chosenKind.line }}"</p>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Checked on"><UInput v-model="c.checkedOn" type="date" :max="today" class="w-full" /></UFormField>
+                <UFormField label="Runs out on" :hint="chosenKind && !chosenKind.needsFile ? 'When to check again' : undefined"><UInput v-model="c.expiresOn" type="date" :min="c.checkedOn" class="w-full" /></UFormField>
+              </div>
+              <UFormField :label="chosenKind?.needsFile ? 'Document (from Files)' : 'Document (optional)'" :hint="!orgFiles?.files.length ? 'Add it in Files first' : undefined">
+                <USelect v-model="c.fileId" :items="fileItems" class="w-full" />
+              </UFormField>
+              <UFormField label="Note (staff only)" hint="No ID or card numbers">
+                <UInput v-model="c.note" maxlength="300" class="w-full" />
+              </UFormField>
+              <UButton type="submit" :loading="adding" :disabled="!c.kind || !c.checkedOn || !c.expiresOn || (chosenKind?.needsFile && c.fileId === NO_FILE)" label="Record" />
+            </form>
+
+            <details v-if="archived.length" class="mt-4 text-sm">
+              <summary class="cursor-pointer text-muted">Archived ({{ archived.length }})</summary>
+              <ul class="mt-2 space-y-1 text-muted">
+                <li v-for="x in archived" :key="x.id">{{ kindLabel(x.kind) }}: checked {{ shortDay(x.checkedOn) }}, ran to {{ shortDay(x.expiresOn) }}</li>
+              </ul>
+            </details>
           </UCard>
 
           <UCard>
@@ -174,4 +270,13 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
       </div>
     </template>
   </UDashboardPanel>
+
+  <UModal v-model:open="archiveOpen" title="Archive this check?" description="It stays in the history but no longer counts. A product that needs it comes off sale now.">
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton label="Keep it" color="neutral" variant="ghost" @click="archiving = null" />
+        <UButton label="Archive" color="error" @click="archiveCheck" />
+      </div>
+    </template>
+  </UModal>
 </template>
