@@ -31,7 +31,7 @@
   },
   "guest-help": {
     "name": "Senchi test plan: guest help",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "C1", "C2"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "C1", "C2", "A5", "A6"],
     "retired": []
   },
   "help-whats-new": {

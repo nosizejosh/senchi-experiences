@@ -26,7 +26,7 @@ Tests for guest help (#334, D183): /help, its search, and one page per answer. R
 **Steps:**
 1. Search for `refund`, then for `zebra`.
 
-**Expected:** `refund`: "5 answers for "refund"" with four under Cancelling and changes and Do I get a receipt? under Paying, and **All help**. `zebra`: "Nothing for "zebra" yet. Try another word, or tap Ask a person at the top." The address shows `?q=refund`.
+**Expected:** `refund`: "5 answers for "refund"" with four under Cancelling and changes and Do I get a receipt? under Paying, and **All help**. `zebra`: "Nothing for "zebra" yet. Try another word, or ask a person on WhatsApp." The address shows `?q=refund`.
 
 ### A4. Search with JavaScript off · 2 min · guest
 **Steps:**
@@ -34,13 +34,25 @@ Tests for guest help (#334, D183): /help, its search, and one page per answer. R
 
 **Expected:** the results show as in A3 (the Kotoka and Where is Senchi? answers), with JavaScript off.
 
+### A5. Help from any page · 1 min · guest
+**Steps:**
+1. On the home page, scroll to the bottom and tap **Help** (beside Privacy and Terms).
+
+**Expected:** `/help` opens.
+
+### A6. A search too short to search · 1 min · guest
+**Steps:**
+1. Search for `a`.
+
+**Expected:** the whole help list with the four topic cards, and no "answers for" line.
+
 ## B. One answer
 
 ### B1. An answer's page · 3 min · guest
 **Steps:**
 1. On `/help`, tap **Can I get my money back if I cancel?**
 
-**Expected:** "Help › Cancelling and changes" at the top, the question as the heading, then the answer in larger type first ("Usually, yes: … no refund within 7 days."), then "Some occasions and some stops have their own terms…" and "Money goes back to the card or mobile money you paid with." Under **Also asked**: How do I cancel?, Can I change my date instead?, What if the weather stops an activity?, What if a partner cancels?
+**Expected:** "Help › Cancelling and changes" at the top, the question as the heading, then the answer in larger type first ("Usually, yes: … no refund within 7 days."), then "Some occasions and some stops have their own terms…" and "Money goes back to the card or mobile money you paid with." Under **Also asked**: How do I cancel?, Can I change my date instead?, What if the weather stops an activity?, What if a partner cancels? At the bottom, **All help** and "Not answered? Ask a person on WhatsApp." (the link opens WhatsApp).
 
 ### B2. Moving between answers · 2 min · guest
 **Steps:**

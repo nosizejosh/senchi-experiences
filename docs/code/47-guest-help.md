@@ -20,4 +20,4 @@ A guest page in `docs/manual/` has `audience: [guest]` and a `blurb:` (the topic
 ## Checks
 
 - Unit: `tests/unit/manual/guest-help.test.ts` (topics, guest pages only, answer-first lengths, filled facts, deposits match the presets, links, search, `everyone`); `tests/unit/guest/guest-weight.test.ts` covers the help pages.
-- Smoke: "guest help" (pages, search, FAQPage, canonical, 404s, no staff page through the API, sitemap, llms.txt); `scripts/llms-check.mjs` checks each help answer in llms-full.txt is its page's FAQPage answer; axe and Lighthouse on `/help`, `/help?q=refund` and one answer.
+- Smoke: "guest help" (pages, search, FAQPage, canonical, 404s, no staff page through the API, sitemap, llms.txt); `scripts/llms-check.mjs` checks each help answer in llms-full.txt is its page's FAQPage answer; axe on `/help`, `/help?q=refund` and one answer; Lighthouse on `/help` and one answer (a search is noindex).
