@@ -889,12 +889,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
 
+      - name: llms-full.txt answers each product's questions as its page does (#391)
+        # Before the MCP check (#542): its test product is published, then deleted, and the 10-minute
+        # public records cache can keep it, so after it the llms check could list a product whose page is gone
+        run: node scripts/llms-check.mjs http://localhost:3000
+
       - name: The MCP server, its tools and v1's rules (#120)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
-      - name: llms-full.txt answers each product's questions as its page does (#391)
-        run: node scripts/llms-check.mjs http://localhost:3000
 
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
