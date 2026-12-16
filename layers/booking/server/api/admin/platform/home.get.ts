@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../../../../../shared/app/utils/zod'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { homeForPlatform } from '../../../utils/platformHome'
 

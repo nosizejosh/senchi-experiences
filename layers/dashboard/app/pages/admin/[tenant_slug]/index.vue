@@ -75,7 +75,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
 
       <UDashboardToolbar v-if="!partnerOnly">
         <template #left>
-          <template v-if="isHost || (isPlatform && !platformRefused)">
+          <template v-if="isHost || (isPlatform && (platformFigures || platformFailed))">
             <HomeDateRangePicker v-model="range" class="-ms-1" />
             <HomePeriodSelect v-model="period" :range="range" />
           </template>

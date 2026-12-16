@@ -264,11 +264,32 @@ try {
   check(r.status === 403 && !r.text.includes(made.bookingCode), `82Brands' platform Home as a host owner → 403 (got ${r.status})`)
   r = await person().call('GET', `/api/admin/platform/home?${phQuery}`)
   check(r.status === 401, `82Brands' platform Home signed out → 401 (got ${r.status})`)
-  r = await admin.call('GET', `/api/admin/platform/home?${phQuery}`)
-  check(r.status === 200 && r.json?.collected?.pesewas >= 0 && r.json?.margin?.pesewas >= 0 && Array.isArray(r.json?.latest) && r.json.latest.every(x => x.hostSlug && !('contactName' in x) && !('contactPhone' in x) && !('contactEmail' in x)) && !r.text.includes('XT guest') && !r.text.includes('+233200000000'),
-    `82Brands' platform Home as a sys-admin → figures across hosts, no guest details (got ${r.status})`)
   r = await admin.call('GET', '/api/admin/platform/home?from=2026-12-31&to=2026-01-01')
   check(r.status === 400, `82Brands' platform Home with the dates the wrong way round → 400 (got ${r.status})`)
+  // Figures, worked out by hand: a paid partner booking (GH₵500 in), GH₵1,200 of stops at 4 × GH₵220 to the partner,
+  // GH₵100 off with an offer code: margin 120000 - 4 × 22000 - 10000 = 22000 pesewas. Read as a change on what's there already
+  const homeBefore = (await admin.call('GET', `/api/admin/platform/home?${phQuery}`)).json
+  made.marginBookingId = randomUUID()
+  const marginCode = `XM-${suffix.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, 'A').padEnd(6, 'A').slice(0, 6)}`
+  await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at, promo_code, discount_pesewas, total_pesewas)
+           VALUES ($1, $2, $3, $4, 'x', 'xt', 'paid', '2031-01-07', 4, 'XM guest', '+233200000001', now(), 'XMCODE', 10000, 110000)`, [made.marginBookingId, senchi.id, marginCode, randomUUID()])
+  const marginPartner = (await one(`SELECT partner_organization_id AS id FROM partnership WHERE host_organization_id = $1 LIMIT 1`, [senchi.id])).id
+  await q(`INSERT INTO booking_line (id, organization_id, booking_id, supplier_organization_id, product_slug, label, booking_mode, sort_order, on_date, status, units, amount_pesewas, unit_net_pesewas)
+           VALUES ($1, $2, $3, $4, 'xm-stop', 'XM stop', 'instant', 0, '2031-01-07', 'accepted', 4, 120000, 22000)`, [randomUUID(), senchi.id, made.marginBookingId, marginPartner])
+  const marginPayer = randomUUID()
+  await q(`INSERT INTO booking_payer (id, organization_id, booking_id, number, is_organiser) VALUES ($1, $2, $3, 1, true)`, [marginPayer, senchi.id, made.marginBookingId])
+  await q(`INSERT INTO payment (id, organization_id, booking_id, payer_id, purpose, attempt, reference, amount_pesewas, status, paystack_transaction_id, paid_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'deposit', 1, $4, 50000, 'success', 7, now())`, [senchi.id, made.marginBookingId, marginPayer, `${marginCode}-1`])
+  r = await admin.call('GET', `/api/admin/platform/home?${phQuery}`)
+  const homeAfter = r.json
+  check(r.status === 200 && homeAfter?.bookings?.value === homeBefore.bookings.value + 1 && homeAfter.collected.pesewas === homeBefore.collected.pesewas + 50000 && homeAfter.margin.pesewas === homeBefore.margin.pesewas + 22000,
+    `82Brands' platform Home as a sys-admin: one paid partner booking adds 1 booking, GH₵500 collected and GH₵220 margin, after the offer code (got ${r.status}, ${JSON.stringify(homeAfter && { b: homeAfter.bookings.value - homeBefore.bookings.value, c: homeAfter.collected.pesewas - homeBefore.collected.pesewas, m: homeAfter.margin.pesewas - homeBefore.margin.pesewas })})`)
+  check(homeAfter?.latest?.some(x => x.code === marginCode && x.hostSlug === 'senchi' && x.totalPesewas === 110000) && homeAfter.latest.every(x => x.hostSlug && !('contactName' in x) && !('contactPhone' in x) && !('contactEmail' in x)) && !r.text.includes('XM guest') && !r.text.includes('XT guest') && !r.text.includes('+233200000001'),
+    `and the table lists it under its host, with no guest details (got ${homeAfter?.latest?.length} rows)`)
+  check(homeAfter?.series?.reduce((n, d) => n + d.collectedPesewas, 0) === homeAfter?.collected.pesewas && homeAfter.series.reduce((n, d) => n + d.marginPesewas, 0) === homeAfter.margin.pesewas, `and the chart adds up to the cards`)
+  await q(`DELETE FROM payment WHERE booking_id = $1`, [made.marginBookingId])
+  await q(`DELETE FROM booking WHERE id = $1`, [made.marginBookingId])
+  made.marginBookingId = null
 
   console.log(`== partner logins (#64): another organisation's partner pages and stops`)
   const sPartnerOrg = await one(`SELECT id, slug FROM organization WHERE id = $1`, [sPartner])
@@ -351,6 +372,7 @@ try {
   if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
+  if (made.marginBookingId) { await q(`DELETE FROM payment WHERE booking_id = $1`, [made.marginBookingId]); await q(`DELETE FROM booking WHERE id = $1`, [made.marginBookingId]) }
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])

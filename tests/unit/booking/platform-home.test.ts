@@ -43,6 +43,16 @@ describe('margin on a booking', () => {
     for (const status of ['cancelled', 'refunded', 'expired']) expect(bookingMarginPesewas(status, [partnerStop])).toBe(0)
   })
 
+  it('takes the offer code off: it comes out of 82Brands’ margin, not the partner’s rate', () => {
+    // GH₵320 on the stop, GH₵100 off for the guest: GH₵220 kept
+    expect(bookingMarginPesewas('paid', [partnerStop], 10_000)).toBe(22_000)
+  })
+
+  it('can go below zero: a code on a stay of the host’s own earns no margin to take it from', () => {
+    const own: MarginLine = { supplierOrganizationId: null, status: 'accepted', units: 1, amountPesewas: 60_000, unitNetPesewas: null }
+    expect(bookingMarginPesewas('paid', [own], 5_000)).toBe(-5_000)
+  })
+
   it('is nothing with no stops', () => {
     expect(bookingMarginPesewas('paid', [])).toBe(0)
   })

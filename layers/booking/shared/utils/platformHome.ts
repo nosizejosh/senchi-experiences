@@ -27,8 +27,14 @@ export function lineMarginPesewas(l: MarginLine): number {
   return Math.max(0, l.amountPesewas - l.units * l.unitNetPesewas)
 }
 
-/** Margin on a booking: its stops added up. A cancelled, refunded or let-go booking keeps none (its money went back). */
-export function bookingMarginPesewas(status: string, lines: MarginLine[]): number {
+/**
+ * Margin on a booking: its stops added up, less the offer code's amount off,
+ * which comes out of 82Brands' margin and never the partner's rate (#275,
+ * D100). That can leave a booking below zero (a code on a stay of the host's
+ * own, which earns no margin): the loss is real and is shown. A cancelled,
+ * refunded or let-go booking keeps none (its money went back).
+ */
+export function bookingMarginPesewas(status: string, lines: MarginLine[], discountPesewas = 0): number {
   if (status === 'cancelled' || status === 'refunded' || status === 'expired') return 0
-  return lines.reduce((n, l) => n + lineMarginPesewas(l), 0)
+  return lines.reduce((n, l) => n + lineMarginPesewas(l), 0) - discountPesewas
 }

@@ -19,7 +19,7 @@ const stats = computed(() => {
   return [
     { title: 'Bookings', icon: 'i-lucide-calendar-check', value: String(f.bookings.value), change: f.bookings.change, to: undefined, hint: 'Made in these dates, across all hosts; places let go at checkout not counted' },
     { title: 'Money collected', icon: 'i-lucide-banknote', value: cedis(f.collected.pesewas), change: f.collected.change, to: `${system}/payments`, hint: 'Payments Paystack confirmed, all hosts; refunds are not taken off' },
-    { title: 'Our margin', icon: 'i-lucide-percent', value: cedis(f.margin.pesewas), change: f.margin.change, to: undefined, hint: "Guest price less partner net, before Paystack fees" },
+    { title: 'Our margin', icon: 'i-lucide-percent', value: cedis(f.margin.pesewas), change: f.margin.change, to: undefined, hint: "Guest price less partner net and offer codes, before Paystack fees" },
     { title: 'Payouts due', icon: 'i-lucide-hand-coins', value: cedis(f.payoutsDue.pesewas), change: null, to: undefined, hint: f.payoutsDue.count ? `${f.payoutsDue.count} payout${f.payoutsDue.count === 1 ? '' : 's'} to partners not yet paid` : 'Nothing owed' },
     { title: 'Money needs attention', icon: 'i-lucide-triangle-alert', value: String(f.attention.count), change: null, to: `${system}/payments`, hint: f.attention.count ? `${cedis(f.attention.pesewas)} on these bookings` : 'Nothing open' }
   ]

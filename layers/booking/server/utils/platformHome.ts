@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm'
-import { booking, bookingLine, moneyAttention, organization, payment, payout, payoutItem } from '~~/server/database/schema'
+import { booking, bookingLine, moneyAttention, organization, payment, payout } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMarginPesewas, type MarginLine } from '../../shared/utils/platformHome'
 import { changePercent, previousRange, revenueBuckets, type HomePeriod } from '../../shared/utils/staff'
@@ -17,7 +17,8 @@ const OWED = ['owed', 'sending', 'awaiting_otp', 'failed']
  *
  * Dates follow the host Home: bookings by the day they were made, money by
  * the day Paystack confirmed it. Margin is dated like money: the day the
- * booking's first payment was confirmed. It is before Paystack's fees.
+ * booking's first payment was confirmed. It is before Paystack's fees and
+ * after any offer code's amount off.
  */
 export async function homeForPlatform(q: { from: string, to: string, period: HomePeriod }) {
   const db = getAdminDB()
@@ -38,24 +39,23 @@ export async function homeForPlatform(q: { from: string, to: string, period: Hom
     if (!firsts.length) return [] as Array<{ paidAt: Date, amountPesewas: number }>
     const ids = firsts.map(f => f.bookingId)
     const [bookings, lines] = await Promise.all([
-      db.select({ id: booking.id, status: booking.status }).from(booking).where(inArray(booking.id, ids)),
+      db.select({ id: booking.id, status: booking.status, discountPesewas: booking.discountPesewas }).from(booking).where(inArray(booking.id, ids)),
       db.select({
         bookingId: bookingLine.bookingId, supplierOrganizationId: bookingLine.supplierOrganizationId, status: bookingLine.status,
         units: bookingLine.units, amountPesewas: bookingLine.amountPesewas, unitNetPesewas: bookingLine.unitNetPesewas
       }).from(bookingLine).where(inArray(bookingLine.bookingId, ids))
     ])
-    const status = new Map(bookings.map(b => [b.id, b.status]))
+    const status = new Map(bookings.map(b => [b.id, b]))
     const byBooking = new Map<string, MarginLine[]>()
     for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
-    return firsts.map(f => ({ paidAt: new Date(f.paidAt), amountPesewas: bookingMarginPesewas(status.get(f.bookingId) ?? 'expired', byBooking.get(f.bookingId) ?? []) }))
+    return firsts.map(f => ({ paidAt: new Date(f.paidAt), amountPesewas: bookingMarginPesewas(status.get(f.bookingId)?.status ?? 'expired', byBooking.get(f.bookingId) ?? [], status.get(f.bookingId)?.discountPesewas ?? 0) }))
   }
   const before = previousRange(q.from, q.to)
   const [now, was, payments, paymentsBefore, margin, marginBefore, due, attention, latest] = await Promise.all([
     made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
     margins(q.from, q.to), margins(before.from, before.to),
-    db.select({ n: sql<number>`count(distinct ${payout.id})::int`, pesewas: sql<number>`coalesce(sum(${payoutItem.amountPesewas}), 0)::int` })
-      .from(payout).leftJoin(payoutItem, eq(payoutItem.payoutId, payout.id))
-      .where(inArray(payout.status, OWED)),
+    db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${payout.amountPesewas}), 0)::int` })
+      .from(payout).where(inArray(payout.status, OWED)),
     db.select({ n: sql<number>`count(*)::int`, pesewas: sql<number>`coalesce(sum(${moneyAttention.amountPesewas}), 0)::int` })
       .from(moneyAttention).where(eq(moneyAttention.status, 'open')),
     db.select({
