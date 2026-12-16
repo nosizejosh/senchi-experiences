@@ -1,0 +1,60 @@
+import { desc, eq, sql } from 'drizzle-orm'
+import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { settingsDiff, settingsProblems, withDefaults, type CodeSettings } from '../../shared/utils/codes'
+import { BookingError } from './submitBooking'
+
+export const CODES_KEY = 'codes'
+
+/** The gift card, referral and affiliate settings (D170, D171), over their first values */
+export async function getCodeSettings(): Promise<{ settings: CodeSettings, updatedAt: string | null }> {
+  const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, CODES_KEY)).limit(1)
+  return { settings: withDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
+}
+
+/**
+ * Saves the settings (D170, D171): a sys-admin with two-step sign-in (the
+ * route checks), a reason, every value inside its bounds (422 with each
+ * problem), and `basedOn` the version they read (409 if someone saved
+ * since). One save at a time; the change and its reason go to the history
+ * and the audit log. Changes apply forward only: cards and bookings copy
+ * the terms they were made under.
+ */
+export async function saveCodeSettings(next: CodeSettings, opts: { userId: string, reason: string, basedOn: string | null }) {
+  const problems = settingsProblems(next)
+  if (problems.length) throw new BookingError(422, problems.map(p => `${p.field}: ${p.message}`).join('; '))
+  const reason = opts.reason.trim()
+  if (reason.length < 3 || reason.length > 300) throw new BookingError(400, 'Say why, in a few words (up to 300 characters).')
+  const db = getAdminDB()
+  const out = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('platform_setting:codes'))`)
+    const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, CODES_KEY)).limit(1)
+    const current = row ? row.updatedAt.toISOString() : null
+    if (current !== opts.basedOn) throw new BookingError(409, 'Someone saved the settings since you opened them. Open them again to see their change.')
+    const before = withDefaults(row?.value)
+    const changes = settingsDiff(before, next)
+    if (!changes.length) throw new BookingError(400, 'Nothing changed.')
+    const now = new Date()
+    if (row) await tx.update(platformSetting).set({ value: next, updatedBy: opts.userId, updatedAt: now }).where(eq(platformSetting.key, CODES_KEY))
+    else await tx.insert(platformSetting).values({ key: CODES_KEY, value: next, updatedBy: opts.userId, updatedAt: now })
+    await tx.insert(settingChange).values({ key: CODES_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
+    return { changes, updatedAt: now.toISOString() }
+  })
+  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'codes.settings_changed', targetType: 'platform_setting', targetId: CODES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  return out
+}
+
+/** The last changes, newest first, with who made them and why */
+export async function codeSettingsHistory(limit = 50) {
+  const rows = await getAdminDB().select({ id: settingChange.id, before: settingChange.before, after: settingChange.after, reason: settingChange.reason, createdAt: settingChange.createdAt, by: userTable.name })
+    .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
+    .where(eq(settingChange.key, CODES_KEY)).orderBy(desc(settingChange.createdAt)).limit(limit)
+  return rows.map(r => ({
+    id: r.id,
+    at: r.createdAt.toISOString(),
+    by: r.by ?? 'Someone',
+    reason: r.reason,
+    changes: settingsDiff(withDefaults(r.before), withDefaults(r.after))
+  }))
+}
