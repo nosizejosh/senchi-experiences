@@ -13,11 +13,16 @@
  *   voting closes), add a suggestion, take back a comment, make an organiser,
  *   and replace the plan only from the revision they started on (409 after);
  * - `?since=` answers { same } when nothing changed; a member who leaves is
- *   forgotten and their token stops working;
+ *   forgotten, their token stops working and their votes stop counting; a
+ *   plan whose organisers have all left makes the next joiner one;
+ * - the text names the occasion from the database, never words from the
+ *   request; a number outside Ghana can't take over a member while the
+ *   code is on; "00233…" is a Ghana number;
+ * - the nightly job forgets everyone 60 days after the trip;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
- * Writes the group's page address to .group-page for the axe and Lighthouse
- * steps, and removes the group at the end unless KEEP_GROUP=1.
+ * Writes a second group's page address to .group-page for the axe and
+ * Lighthouse steps; removes it at the end unless KEEP_GROUP=1.
  *
  * Usage: SERVER_LOG=server.log node scripts/group-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL and the catalogue seeds; the server needs
@@ -26,9 +31,11 @@
  * NUXT_MESSAGES_ALLOWLIST, and NUXT_GROUP_JOIN_CODE unset or true.
  * Refuses to run when NODE_ENV=production.
  */
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -81,6 +88,7 @@ const started = new Date()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 let groupCode = null
+let pageCode = null
 try {
   // A plan the planner could make: the lake day-out's published stops, a month ahead, for 6
   const exp = (await call('GET', '/api/experiences')).json
@@ -90,22 +98,25 @@ try {
   const stops = theme.bundle.slice(0, 3).map(b => ({ product: b.product, label: b.label }))
   check(stops.length >= 2, `the lake day-out has stops to share (${stops.length})`)
   const plan = { theme: 'lake-day-out', name: 'Kojo\'s 30th', date: day, guests: 6, stops }
-  // Something on sale to suggest: an experience, meal or day pass not in the plan (skipped when the catalogue has none)
-  const extra = exp.find(e => !stops.some(s => s.product === e.slug) && e.kind !== 'stay_night')
-  if (!extra) console.log('skip suggestions: nothing on sale besides stays')
+  // Something on sale to suggest: an experience, meal or day pass not in the plan, else a stay
+  const extra = exp.find(e => !stops.some(s => s.product === e.slug) && e.kind !== 'stay_night') ?? exp.find(e => !stops.some(s => s.product === e.slug))
+  check(!!extra, `something on sale to suggest (${extra?.slug})`)
 
   console.log('== starting a plan needs the SMS code (D161)')
-  let r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', name: 'Kojo\'s 30th' })
-  check(r.status === 200 && r.json?.sent === true, `a code is texted to an allowlisted Ghana mobile (${r.status} ${r.text.slice(0, 80)})`)
+  let r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', name: 'Visit http://x.example' })
+  check(r.status === 400 && !sms.length, `a code with no occasion or group is refused, and nothing is texted (${r.status})`)
+  r = await call('POST', '/api/groups/codes', { phone: '00233 24 000 0099', theme: 'lake-day-out', name: 'Visit http://x.example' })
+  check(r.status === 200 && r.json?.sent === true, `a code is texted to an allowlisted Ghana mobile written 00233… (${r.status} ${r.text.slice(0, 80)})`)
   const smsCode = lastCode()
   check(/^\d{6}$/.test(smsCode ?? '') && sms.at(-1)?.recipients?.[0] === '233240000099', 'the text carries a 6-digit code, to that number')
+  check(sms.at(-1)?.message === `${smsCode} is your code to plan a Lake day-out together. It works for 10 minutes.` && !sms.at(-1).message.includes('http'), `the words are the site's, not the request's: "${sms.at(-1)?.message}"`)
   r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099', code: smsCode === '000000' ? '111111' : '000000' })
   check(r.status === 403, `a wrong code is refused (${r.status})`)
   r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099' })
   check(r.status === 403, `no code is refused while the switch is on (${r.status})`)
   r = await call('POST', '/api/groups', { plan: { ...plan, stops: [{ product: 'not-a-product', label: 'x' }] }, firstName: 'Ama', phone: '024 000 0099', code: smsCode })
   check(r.status >= 400 && r.status < 500, `a plan the quote engine refuses is never stored (${r.status})`)
-  r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', name: 'Kojo\'s 30th' })
+  r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', theme: 'lake-day-out' })
   const code2 = lastCode()
   r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099', code: code2 })
   check(r.status === 201 && /^[a-hjkmnp-z2-9]{12}$/.test(r.json?.code ?? '') && r.json?.token?.length >= 40, `the right code shares the plan (${r.status})`)
@@ -128,7 +139,7 @@ try {
   check(r.status === 200 && r.text.includes('Join to vote and comment') && r.text.includes('noindex') && noPhone(r.text), 'the page is server-rendered, not indexed, with no phone')
 
   console.log('== joining')
-  r = await call('POST', '/api/groups/codes', { phone: '024 000 0098', name: 'x' })
+  r = await call('POST', '/api/groups/codes', { phone: '024 000 0098', group: groupCode })
   check(r.status === 200 && r.json?.sent === false && r.json.why === 'held', `a number the outbox holds gets no code (${r.text.slice(0, 60)})`)
   r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Esi', phone: '024 000 0098' })
   check(r.status === 403, `so it can't join without one (${r.status})`)
@@ -139,6 +150,8 @@ try {
   check(r.status === 400, `a bad number is 400 (${r.status})`)
   r = await call('GET', `/api/groups/${groupCode}`, undefined, kwame)
   check(r.json.me?.firstName === 'Kwame' && r.json.me.organiser === false && noPhone(r.text), 'with the token, "me" is Kwame, a member, and still no phones')
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Not Kwame', phone: '+44 7700 900123' })
+  check(r.status === 409, `with the code on, someone else typing Kwame's number can't take his place (${r.status})`)
 
   console.log('== who may do what')
   r = await act(groupCode, undefined, { do: 'vote', question: '00000000-0000-7000-8000-000000000000', option: 'either' })
@@ -202,7 +215,7 @@ try {
   view = (await call('GET', `/api/groups/${groupCode}`)).json
   check(r.status === 200 && view.guests === 8, `from the current revision it's saved: 8 people (${r.status})`)
   r = await act(groupCode, ama, { do: 'plan', version: view.planRev, plan: { ...view.plan, theme: 'funeral-weekend' } })
-  check(r.status === 400 || r.status === 404 || r.status === 409, `a plan can't change its occasion (${r.status})`)
+  check(r.status === 400 && r.json?.statusMessage === 'A group plan keeps its occasion.', `a plan can't change its occasion (${r.status} ${r.json?.statusMessage})`)
 
   console.log('== organisers and leaving')
   const kwameId = view.members.find(m => m.firstName === 'Kwame').id
@@ -215,17 +228,55 @@ try {
   check(r.status === 401, `his token stops working (${r.status})`)
   const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]
   check(row.first_name === 'Guest' && row.phone === null && row.token_hash === null, 'his name and number are forgotten')
+  view = (await call('GET', `/api/groups/${groupCode}`)).json
+  check(view.questions.every(x => x.options.every(o => !o.voters.includes(kwameId))), 'his votes no longer count')
+  r = await act(groupCode, ama, { do: 'leave' })
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Abena', phone: '+44 7700 900124' })
+  view = (await call('GET', `/api/groups/${groupCode}`, undefined, r.json?.token)).json
+  check(view.me?.firstName === 'Abena' && view.me.organiser && view.members.length === 1, 'every organiser gone: the next to join organises')
+
+  console.log('== forgetting 60 days after the trip')
+  const nightly = new PgBoss({ connectionString: url })
+  nightly.on('error', () => {})
+  await nightly.start()
+  await db.query("UPDATE group_plan SET ends_on = current_date - 61 WHERE code = $1", [groupCode])
+  await nightly.send('groups.forget', {})
+  let gone = false
+  for (let i = 0; i < 30 && !gone; i++) {
+    await new Promise(res => setTimeout(res, 1000))
+    gone = (await db.query('SELECT forgotten_at FROM group_plan WHERE code = $1', [groupCode])).rows[0]?.forgotten_at != null
+  }
+  await nightly.stop({ graceful: false })
+  const left = (await db.query("SELECT count(*)::int AS n FROM group_member m JOIN group_plan g ON g.id = m.group_id WHERE g.code = $1 AND (m.first_name <> 'Guest' OR m.phone IS NOT NULL OR m.token_hash IS NOT NULL)", [groupCode])).rows[0].n
+  const said = (await db.query("SELECT count(*)::int AS n FROM group_comment c JOIN group_plan g ON g.id = c.group_id WHERE g.code = $1 AND c.body <> ''", [groupCode])).rows[0].n
+  check(gone && left === 0 && said === 0, `the nightly job forgot everyone and every comment (forgotten ${gone}, names or numbers left ${left}, comments left ${said})`)
+  r = await call('GET', `/api/groups/${groupCode}`)
+  check(r.status === 404, `a forgotten plan's link is 404 (${r.status})`)
   const codes = (await db.query('SELECT phone_hash, code_hash FROM group_join_code')).rows
   check(codes.every(x => /^[0-9a-f]{64}$/.test(x.phone_hash) && /^[0-9a-f]{64}$/.test(x.code_hash)), 'codes are kept as hashes only')
 
+  // A plan for the axe and Lighthouse steps, with a question, votes and a comment on it (a number outside Ghana needs no code)
+  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '+44 7700 900200' })
+  pageCode = r.json?.code
+  const org = r.json?.token
+  await act(pageCode, org, { do: 'ask', stop: cruise, kind: 'time', times: ['10:00', '14:00'] })
+  const pq = (await call('GET', `/api/groups/${pageCode}`)).json.questions[0]
+  const friend = (await call('POST', `/api/groups/${pageCode}/join`, { firstName: 'Kojo', phone: '+44 7700 900201' })).json?.token
+  await act(pageCode, friend, { do: 'vote', question: pq.id, option: 't1400' })
+  await act(pageCode, friend, { do: 'comment', target: `question:${pq.id}`, body: 'Later please' })
+  check(r.status === 201 && (await call('GET', `/g/${pageCode}`)).status === 200, 'a plan for the page checks')
+  writeFileSync('.group-page', `/g/${pageCode}\n`)
+
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!['447700900123', '0240000099', '233240000099'].some(p => log.includes(p)) && log.includes(`[groups] new group ${groupCode}`), 'the server log names the group and no phone')
+    const tag = createHash('sha256').update(`group-log:${groupCode}`).digest('hex').slice(0, 8)
+    check(!['447700900123', '0240000099', '233240000099'].some(p => log.includes(p)) && log.includes(`[groups] new group ${tag}`) && !log.split('\n').some(l => l.includes('[groups]') && l.includes(groupCode)), 'the server log has no phone, and its group lines a tag, not the code')
   }
-  writeFileSync('.group-page', `/g/${groupCode}\n`)
 }
 finally {
-  if (groupCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
+  // The check's own groups only; the page's group stays for axe and Lighthouse with KEEP_GROUP=1
+  if (groupCode) await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
+  if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
   await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
   await db.end()
   arkesel.close()
