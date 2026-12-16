@@ -105,6 +105,12 @@ The email (Resend) and SMS (Arkesel) keys stay the same: they belong to 82Brands
 20. Set `NUXT_MESSAGES_LIVE` and `NUXT_PUBLIC_BOOKING_OPEN` to `true` on production.
 21. Check `/api/health` on production shows `"payments":"live"`. Then follow #53's real payment and refund test, and `35-one-way-doors.md`'s go-live check (reset your password from an address not on the allowlist).
 
+**H. When Cloudflare goes in front (with the domain, #460; D172)**
+
+22. Make a secret: in PowerShell, `-join ((1..40) | % { '{0:x}' -f (Get-Random -Max 16) })`. Put it in production's Railway variables as `NUXT_CF_EDGE_SECRET`, and nowhere else.
+23. In Cloudflare, for the site's domain: **Rules → Overview → Create rule → Request Header Transform Rule**. Name it "Senchi edge key", apply it to **All incoming requests**, choose **Set static**, header name `X-Senchi-Edge`, value the same secret. Deploy.
+24. Until both are set, rate limits count Cloudflare's own address rather than the guest's (guests at one Cloudflare edge share a limit). Nothing can be bypassed either way.
+
 ## Rules
 
 - Live keys go only on production. If staging's health ever shows `"payments":"refused"`, a live key was put there: remove it and tell the Site chat.

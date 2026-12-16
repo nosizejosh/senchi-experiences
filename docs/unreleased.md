@@ -12,6 +12,7 @@ How to write it:
 ## Unreleased
 
 **Back office** <!-- for: host -->
+- **Settings → Profile** now saves only what it keeps: your name (2 to 80 characters) and your password. The email you sign in with is shown with how to change it (ask 82Brands). The photo picker, Username and Bio are gone (a picked photo was lost when you closed the tab, and Bio was never saved), and so is **Delete account**, which did nothing; ask 82Brands to turn an account off (#472, D175).
 - Customers is now **Guests** everywhere: the menu, the page title, the shortcut (**g** then **g**) and the address (`/guests`). An old link to `/customers` still takes you there (#421).
 
 **AI assistants** <!-- for: tester, host -->
@@ -22,11 +23,16 @@ How to write it:
 
 **Platform**
 - **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
+- Rate limits, sign-in's included, now count a request under the address Railway saw, and take Cloudflare's guest address only from Cloudflare: a request sent straight to Railway can no longer dodge them by changing its headers (#359, D172). When Cloudflare goes in front, set `NUXT_CF_EDGE_SECRET` and the zone's header rule (production guide, step H).
+- Organisation files need a private Supabase Storage bucket and its S3 keys in Railway before **Add a file** works there: `NUXT_APP_STORAGE=s3` and the `NUXT_S3_…` variables (steps in `docs/code/10-file-management.md`); until then it says storage isn't set up (#267, D165).
 - **System → AI and agents:** Calls also count each tool an assistant uses through the MCP server, under the same assistants (#413).
 - Reminders on guests' phones need `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY` and `NUXT_PUSH_SUBJECT` in Railway (make the pair once: `npx web-push generate-vapid-keys`); staging pushes only to bookings whose email or phone is on the allowlist (#246, D149).
 - **System → Guests and data** shows which version of the booking terms each booking agreed to, and the exact sentence and privacy-notice version each "Tell me when" sign-up ticked; a guest's copy includes them (#439, D133).
 - **Guests are forgotten after 24 months by themselves:** on the 1st of each month, anyone whose last trip and sign-up were more than 24 months ago, unless they came back; System → Guests and data says how many are that old now. The privacy notice says so (#433, D134).
 - **System → Themes** marks a bookable theme whose bundle has products not on sale in Catalogue, and names them; the editor warns at the top. In Catalogue, a product in a bookable occasion's bundle says so before and after **Unpublish**. The theme stays bookable: nothing changes by itself (#428, D135).
+
+**Files** <!-- for: host, partner -->
+- **Files** is back in the menu for owners and admins: your organisation's own private store for partners' agreements, licences, insurance and photos. Add a PDF or photo (up to 10 MB), open it, or remove it from the list (archived, not destroyed). Members, other organisations and guests can't see it (#267, D164).
 
 **Back office: bookings** <!-- for: host -->
 - Building a quote, owners and admins can **Add a stop** from their published catalogue (on a day of the trip) and take stops off; the change is saved with the quote and shown in the history (#376).
@@ -43,23 +49,18 @@ How to write it:
 **The guest site** <!-- for: tester, host -->
 - **Plan it together:** under the day in the planner, share the plan with a group at its own link. Friends join with a first name and phone number (a texted code for Ghana numbers), answer the open questions as quick this-or-that cards, vote on the day, comment on any stop and suggest things; organisers ask about a stop (what time, this or something else, keep or skip), settle it, add suggestions, make others organisers, and change or book the plan in the planner. Nobody sees anyone's number (#99, D160, D161).
 - `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
+- A "Tell me when" sign-up kept on the phone with no signal is no longer lost if the occasion's words are changed before the signal returns: it is kept with the words the guest saw (#493, D174).
 
 **Partners** <!-- for: partner, host -->
 - **Partner logins:** a partner's owners and admins sign in and answer the stops they're asked to confirm. A guest who has paid shows on the partner's **Home** with the time to answer by and what they're paid; **Yes, we can** confirms it in one tap, **No, we can't** asks why and confirms first, because it cancels and refunds the guest's booking. Partners are told by SMS to their business WhatsApp number and by email, once. **Trips** lists their stops by day; **Your money** shows what they're owed, their payouts and a statement per month. They never see the guest's name, number or price (#64).
 
 **Retest**
-<<<<<<< HEAD
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new)
-- [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt): A (new), B (new)
-- [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
-- [Senchi test plan: reminders and offline](https://claude.ai/artifact/Vr2XymZFNgThqH4XyzPnAt): A, B, C, D (new)
-- [Senchi test plan: search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7): C (new)
-=======
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
 - [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
+- [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): 0 (new), A (new), B (new), C (new), D (new), E (new), F (new), G (new)
->>>>>>> origin/develop

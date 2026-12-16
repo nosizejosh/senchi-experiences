@@ -56,7 +56,11 @@ export const COVERED = [
   'org/members/[memberId].patch.ts',
   'org/members/[memberId].delete.ts',
   'org/invitations/[id].delete.ts',
-  'org/invitations/[id]/accept.post.ts'
+  'org/invitations/[id]/accept.post.ts',
+  'org/files/index.get.ts',
+  'org/files/index.post.ts',
+  'org/files/[id].get.ts',
+  'org/files/[id].delete.ts'
 ]
 
 /**

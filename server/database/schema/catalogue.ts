@@ -142,7 +142,7 @@ export const policyPreset = pgTable('policy_preset', {
  */
 export const interestSignup = pgTable('interest_signup', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
-  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'cascade' }),
+  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'restrict' }),
   name: text('name'),
   phone: text('phone'),
   email: text('email'),

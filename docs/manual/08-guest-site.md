@@ -60,7 +60,7 @@ A guest can share their plan with a group (#99, D160). Under the day in the plan
 
 ## Sign-ups
 
-A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.
+A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.
 
 ## Products and partners
 

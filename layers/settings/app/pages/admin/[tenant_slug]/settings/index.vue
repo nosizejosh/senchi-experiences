@@ -3,44 +3,30 @@ import type { FormError, FormSubmitEvent } from '@nuxt/ui'
 
 const auth = useAuth()
 const toast = useToast()
-const fileRef = ref<HTMLInputElement>()
 const loading = ref(false)
 
 // ── Profile ───────────────────────────────────────────────────────────────────
+// Only the name is saved here (#472, D175). The email you sign in with and
+// closing an account go through 82Brands; a photo upload waits for #501.
 
 const profileSchema = z.object({
-  name: z.string().min(2, 'Too short'),
-  email: z.string().email('Invalid email'),
-  username: z.string().min(2, 'Too short'),
-  avatar: z.string().optional(),
-  bio: z.string().optional()
+  name: z.string().trim().min(2, 'Too short').max(80, 'Too long')
 })
 
 type ProfileSchema = z.output<typeof profileSchema>
 
-const profile = reactive<Partial<ProfileSchema>>({
-  name: undefined,
-  email: undefined,
-  username: undefined,
-  avatar: undefined,
-  bio: undefined
-})
+const profile = reactive<Partial<ProfileSchema>>({ name: undefined })
+const email = computed(() => auth.user.value?.email ?? '')
 
 watch(() => auth.user.value, (u) => {
   if (!u) return
   profile.name = u.name || ''
-  profile.email = u.email || ''
-  profile.username = (u.email || '').split('@')[0] || ''
-  profile.avatar = (u as any).image || undefined
 }, { immediate: true })
 
 async function onSubmit(event: FormSubmitEvent<ProfileSchema>): Promise<void> {
   loading.value = true
   try {
-    const { error } = await (auth.client as any).updateUser({
-      name: event.data.name,
-      image: event.data.avatar || undefined
-    })
+    const { error } = await (auth.client as any).updateUser({ name: event.data.name })
     if (error) {
       toast.add({ title: 'Failed to update profile', description: error.message, color: 'error' })
     } else {
@@ -53,14 +39,6 @@ async function onSubmit(event: FormSubmitEvent<ProfileSchema>): Promise<void> {
     loading.value = false
   }
 }
-
-function onFileChange(e: Event): void {
-  const input = e.target as HTMLInputElement
-  if (!input.files?.length) return
-  profile.avatar = URL.createObjectURL(input.files[0]!)
-}
-
-function onFileClick(): void { fileRef.value?.click() }
 
 // ── Password ──────────────────────────────────────────────────────────────────
 
@@ -119,7 +97,7 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
   >
     <UPageCard
       title="Profile"
-      description="These informations will be displayed publicly."
+      description="Your name shows to your team in the back office and in the history of what you change."
       variant="naked"
       orientation="horizontal"
       class="mb-4"
@@ -138,87 +116,26 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
       <UFormField
         name="name"
         label="Name"
-        description="Will appear on receipts, invoices, and other communication."
         required
         class="flex max-sm:flex-col justify-between items-start gap-4"
       >
         <UInput
           v-model="profile.name"
-          autocomplete="off"
+          autocomplete="name"
         />
       </UFormField>
       <USeparator />
       <UFormField
-        name="email"
         label="Email"
-        description="Used to sign in, for email receipts and product updates."
-        required
+        description="You sign in with it, and receive sign-in and password emails there. To change it, ask 82Brands."
         class="flex max-sm:flex-col justify-between items-start gap-4"
       >
-        <template #hint>
-          <span class="text-xs text-muted">Email changes require verification</span>
-        </template>
         <UInput
-          v-model="profile.email"
+          :model-value="email"
           type="email"
-          autocomplete="off"
           disabled
-        />
-      </UFormField>
-      <USeparator />
-      <UFormField
-        name="username"
-        label="Username"
-        description="Your unique username for logging in and your profile URL."
-        required
-        class="flex max-sm:flex-col justify-between items-start gap-4"
-      >
-        <UInput
-          v-model="profile.username"
-          autocomplete="off"
-          disabled
-        />
-      </UFormField>
-      <USeparator />
-      <UFormField
-        name="avatar"
-        label="Avatar"
-        description="JPG, GIF or PNG. 1MB Max."
-        class="flex max-sm:flex-col justify-between sm:items-center gap-4"
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <UAvatar
-            :src="profile.avatar"
-            :alt="profile.name"
-            size="lg"
-          />
-          <UButton
-            label="Choose"
-            color="neutral"
-            @click="onFileClick"
-          />
-          <input
-            ref="fileRef"
-            type="file"
-            class="hidden"
-            accept=".jpg, .jpeg, .png, .gif"
-            @change="onFileChange"
-          >
-        </div>
-      </UFormField>
-      <USeparator />
-      <UFormField
-        name="bio"
-        label="Bio"
-        description="Brief description for your profile. URLs are hyperlinked."
-        class="flex max-sm:flex-col justify-between items-start gap-4"
-        :ui="{ container: 'w-full' }"
-      >
-        <UTextarea
-          v-model="profile.bio"
-          :rows="5"
-          autoresize
-          class="w-full"
+          aria-label="Email"
+          class="w-full sm:w-72"
         />
       </UFormField>
     </UPageCard>
@@ -250,14 +167,10 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
     </UForm>
   </UPageCard>
 
-  <!-- ── Account ─────────────────────────────────────────────────────────────── -->
+  <!-- ── Account (#472, D175): no self-service delete; Better-Auth's account delete stays off ── -->
   <UPageCard
-    title="Account"
-    description="No longer want to use our service? You can delete your account here. This action is not reversible. All information related to this account will be deleted permanently."
-    class="bg-gradient-to-tl from-error/10 from-5% to-default"
-  >
-    <template #footer>
-      <UButton label="Delete account" color="error" />
-    </template>
-  </UPageCard>
+    title="Closing your account"
+    description="To close your account, ask 82Brands to turn it off. An owner or admin of your organisation can also take you out of it under Settings → Members. What you did stays in your organisation's history."
+    variant="subtle"
+  />
 </template>

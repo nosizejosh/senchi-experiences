@@ -21,6 +21,8 @@ const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 // an organisation that is a host too gets "To answer" beside its host pages
 const isPartnerOrg = computed(() => !!orgProfile.value?.isPartner)
 const partnerOnly = computed(() => isPartnerOrg.value && !isHostOrg.value && !orgProfile.value?.isPlatform)
+// Files: the organisation's owners and admins, and sys-admins (#267, D164)
+const canUseFiles = computed(() => canUseOrgFiles(orgProfile.value?.myRole, (user.value as { role?: string } | null)?.role === 'sys-admin'))
 // Design system mode (D36): partner colours for a partner-only organisation,
 // back office for hosts and the platform (an organisation that is both is a host), except on its partner pages (#64, D169)
 const onPartnerPage = computed(() => /^\/admin\/[^/]+\/partner(\/|$)/.test(route.path))
@@ -102,6 +104,13 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('nav.guests'),
   icon: 'i-lucide-users',
   to: `/admin/${tenantSlug.value}/guests`,
+  onSelect: () => {
+    open.value = false
+  }
+}] : []), ...(canUseFiles.value ? [{
+  label: 'Files',
+  icon: 'i-lucide-folder-lock',
+  to: `/admin/${tenantSlug.value}/files`,
   onSelect: () => {
     open.value = false
   }

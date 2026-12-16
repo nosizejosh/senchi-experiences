@@ -131,6 +131,15 @@ try {
      VALUES ($1, 'a.pdf', 'a.pdf', 'application/pdf', 'document', 1, 'rls/a.pdf', 'local', $2)`,
     [id(), uA]
   )
+  // Organisation stores (#267): B's and P's files are read through membership. One in B's store
+  // was uploaded by A's member (as if they had left B): uploading it gives no read
+  for (const [org, by] of [[B, null], [P, null], [B, uA]]) {
+    await client.query(
+      `INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider, uploaded_by)
+       VALUES ($1, $2, 'licence.pdf', 'l.pdf', 'application/pdf', 'application', 1, 'rls/l.pdf', 'local', $3)`,
+      [id(), org, by]
+    )
+  }
   await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
 
   // Bookings (#35): A's booking has its own stop and one P supplies; B has its own
@@ -211,7 +220,9 @@ try {
     ['member', 1, 1, 1, 0],
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
-    ['file', 1, 0, 0, 0],
+    // A's own legacy upload (no organisation), not the one A's member put in B's store;
+    // B's two and P's one, by membership (#267)
+    ['file', 1, 2, 1, 0],
     ['audit_log', 1, 0, 0, 0],
     // The partner sees the line it supplies, never the booking (guest contact) or its holds
     ['booking', 1, 1, 0, 0],
@@ -285,6 +296,20 @@ try {
   await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${uB}@example.invalid`])
   check(await visible('invitation', uB) === 0, 'invitation: someone else\'s email sees none of it')
   await client.query('ROLLBACK TO SAVEPOINT inv')
+
+  // Through RLS, no one puts a file into another organisation's store, even as its uploader (#267)
+  for (const [org, label] of [[B, 'host B\'s store'], [null, 'no organisation (their own upload)']]) {
+    await client.query('SAVEPOINT fileput')
+    let ok
+    try {
+      await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uA])
+      await client.query('SET LOCAL ROLE authenticated')
+      await client.query(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider, uploaded_by)
+        VALUES ($1, $2, 'x.pdf', 'x.pdf', 'application/pdf', 'application', 1, 'rls/x.pdf', 'local', $3)`, [id(), org, uA])
+      ok = true
+    } catch { ok = false } finally { await client.query('ROLLBACK TO SAVEPOINT fileput') }
+    check(org ? !ok : ok, `host A's member inserting a file into ${label} is ${org ? 'refused' : 'allowed'}`)
+  }
 
   // The database refuses rows that mix organisations
   check(await refused(

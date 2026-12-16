@@ -22,6 +22,8 @@ export interface StorageProvider {
   delete: (path: string) => Promise<void>
   getUrl: (path: string) => string
   exists: (path: string) => Promise<boolean>
+  /** The stored bytes, for serving a private file through the app (#267, D165); null when missing */
+  read: (path: string) => Promise<Uint8Array | null>
 }
 
 /**

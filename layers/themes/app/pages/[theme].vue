@@ -41,6 +41,8 @@ interface ThemePage {
     seo?: { title?: string, description?: string }
     interest?: { cta?: string, consentText?: string }
   }
+  /** The server's signature over the sign-up sentence shown (#493, D174) */
+  consentToken?: string | null
 }
 
 const route = useRoute()
@@ -193,7 +195,7 @@ useHead(() => ({
           {{ isInterest ? 'Leave a WhatsApp number or email and I\'ll message you once.' : 'Join the list and I\'ll message you when you can book.' }}
         </p>
         <!-- Hydrated normally: a form typed into before hydration would show text its model never saw (#239) -->
-        <InterestSignup :theme-slug="t.slug" :theme-name="t.name" :cta="signupCta" :consent-text="signupConsent" />
+        <InterestSignup :theme-slug="t.slug" :theme-name="t.name" :cta="signupCta" :consent-text="signupConsent" :consent-token="t.consentToken ?? undefined" />
       </template>
       <template v-else>
         <h2 id="signup-h" class="sr-only">

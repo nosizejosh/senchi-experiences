@@ -41,6 +41,15 @@ export class LocalStorageProvider implements StorageProvider {
     return `${this.publicPath}/${path}`
   }
 
+  async read(path: string): Promise<Uint8Array | null> {
+    try {
+      return new Uint8Array(await fs.readFile(join(this.uploadDir, path)))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  }
+
   async exists(path: string): Promise<boolean> {
     try {
       const filePath = join(this.uploadDir, path)
