@@ -133,8 +133,7 @@ const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC
 const clockNote = ref<string | null>(null)
 onMounted(() => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const h = hoursFromGhana(zone, new Date(`${v.value.date}T12:00:00Z`))
-  clockNote.value = h ? `${clockWords('Your clock', h)!.replace('Your clock is', 'Where you are, it is')} on the day.` : null
+  clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
 })
 const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
