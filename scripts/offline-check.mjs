@@ -6,6 +6,11 @@
  * production build, with the service worker on. Used by the smoke test;
  * runs locally against any base URL.
  *
+ * The offline page (#235, D185): a guest page that was never opened shows "No
+ * signal right now", lists the saved plan and the pages kept, opens them, and
+ * Try again loads the real page when the signal returns; with nothing kept it
+ * says so.
+ *
  * Booking screens on a weak or no signal (#52), signed in as the sys-admin
  * (NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, as in the
  * smoke test; skipped without them): Book with no signal books nothing and
@@ -19,6 +24,7 @@
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
  */
 import { chromium } from 'playwright-core'
+import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
@@ -74,6 +80,7 @@ try {
   expect(!(await page.locator('p[role="status"]').first().isVisible().catch(() => false)) || !(await page.locator('p[role="status"]').first().innerText()).includes('offline'), 'the offline note goes away')
   expect(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 
+  await offlinePageChecks()
   await bookingChecks()
 }
 catch (e) {
@@ -82,6 +89,74 @@ catch (e) {
 }
 finally {
   await browser.close()
+}
+
+/** A page that was never opened, with no signal (#235, D185); see the header */
+async function offlinePageChecks() {
+  const NEVER = '/terms'
+  const csp = []
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()) })
+  await ctx.setOffline(true)
+  await page.goto(base + NEVER, { waitUntil: 'load' })
+  await page.getByRole('heading', { name: 'No signal right now.' }).waitFor({ timeout: 10000 })
+  expect(true, 'a page never opened, with no signal: "No signal right now."')
+  expect(await page.getByText('Here\'s what\'s saved on your phone.').isVisible(), 'it says "Here\'s what\'s saved on your phone."')
+  const planLink = page.locator('#plan-list a[href="' + PLAN + '"]')
+  await planLink.waitFor({ timeout: 5000 })
+  expect(await page.getByRole('heading', { name: 'Your plans' }).isVisible() && await planLink.count() === 1, 'the saved plan is listed under Your plans, linking to its page')
+  expect(/\d+ people/.test(await planLink.innerText()), `the plan shows its group (${(await planLink.innerText()).replace(/\s+/g, ' ')})`)
+  const kept = page.locator('#page-list a[href="' + PLAN + '"]')
+  expect(await kept.count() === 1, 'the planner page is listed under Pages I kept')
+  expect(await page.locator('#page-list a[href="/offline.htm"]').count() === 0, 'the offline page does not list itself')
+
+  // Accessible with plans and pages listed (WCAG 2.1 A and AA, as scripts/axe-check.mjs)
+  const axe = async () => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
+  let bad = await axe()
+  expect(bad.length === 0, `the offline page with plans and pages listed has no axe problems${bad.length ? `: ${bad.map(v => v.id).join(', ')}` : ''}`)
+
+  // Try again with no signal stays here; the saved plan opens from the phone
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('heading', { name: 'No signal right now.' }).waitFor({ timeout: 10000 })
+  expect(page.url().endsWith(NEVER), 'Try again with no signal stays on the offline page')
+  await planLink.click()
+  await page.waitForSelector('[aria-label="One more person"]', { timeout: 10000 })
+  expect(page.url().endsWith(PLAN), 'the saved plan opens with no signal')
+
+  // Signal back: Try again loads the page that was asked for
+  await ctx.setOffline(false)
+  await page.goto(base + NEVER, { waitUntil: 'networkidle' })
+  expect(!(await page.getByRole('heading', { name: 'No signal right now.' }).count()), 'with a signal the real page loads, not the offline page')
+  await ctx.setOffline(true)
+  await page.goto(base + '/privacy', { waitUntil: 'load' })
+  await page.getByRole('heading', { name: 'No signal right now.' }).waitFor({ timeout: 10000 })
+  await ctx.setOffline(false)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.waitForURL(u => u.pathname === '/privacy', { timeout: 10000 })
+  await page.waitForLoadState('networkidle')
+  expect(!(await page.getByRole('heading', { name: 'No signal right now.' }).count()), 'Try again with the signal back loads the page that was asked for')
+
+  // The back office and sign-in are never kept and have no fallback: the browser's own message
+  await ctx.setOffline(true)
+  for (const path of ['/signin', '/admin']) {
+    const failed = await page.goto(base + path, { waitUntil: 'load' }).then(() => false, () => true)
+    expect(failed && !(await page.getByRole('heading', { name: 'No signal right now.' }).count()), `${path} with no signal gets the browser's own message, not the offline page`)
+  }
+  await ctx.setOffline(false)
+  await page.goto(base + '/terms', { waitUntil: 'networkidle' })
+
+  // Nothing kept: it says so
+  await page.evaluate(() => caches.delete('senchi-pages'))
+  await page.evaluate(() => new Promise(r => { const q = indexedDB.deleteDatabase('senchi-planner'); q.onsuccess = q.onerror = q.onblocked = () => r() }))
+  await ctx.setOffline(true)
+  await page.goto(base + '/terms', { waitUntil: 'load' })
+  await page.getByRole('heading', { name: 'No signal right now.' }).waitFor({ timeout: 10000 })
+  await page.waitForTimeout(300)
+  bad = await axe()
+  expect(bad.length === 0, `the offline page with nothing kept has no axe problems${bad.length ? `: ${bad.map(v => v.id).join(', ')}` : ''}`)
+  expect(await page.locator('#empty').isVisible() && !(await page.locator('#plans').isVisible()) && !(await page.locator('#pages').isVisible()), 'with nothing kept: "Nothing saved yet"')
+  await ctx.setOffline(false)
+  expect(csp.length === 0, `the offline page breaks no content security rule${csp.length ? `: ${csp[0]}` : ''}`)
+  expect(errors.length === 0, `no page errors on the offline page${errors.length ? `: ${errors.join(' | ')}` : ''}`)
 }
 
 /** Booking screens on a weak or no signal (#52); see the header */
