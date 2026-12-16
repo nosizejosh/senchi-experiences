@@ -6,10 +6,12 @@ import { BookingError } from '../../../utils/submitBooking'
 const body = z.object({
   slug: z.string().trim().toLowerCase().max(41),
   name: z.string().trim().min(1).max(80),
-  partnerOrganizationId: z.string().uuid().nullable().default(null),
+  /** A partner organisation (D24), or null for a person; left out keeps what's on file */
+  partnerOrganizationId: z.string().uuid().nullable().optional(),
   shareKind: z.enum(['margin_percent', 'fixed']).nullable().default(null),
   shareValue: z.number().int().nullable().default(null),
-  payoutRecipientRef: z.string().trim().max(60).nullable().default(null),
+  /** Paystack's recipient code; left out or empty keeps the one on file */
+  payoutRecipientRef: z.string().trim().max(60).nullable().optional(),
   active: z.boolean().default(true),
   reason: z.string().trim().min(3).max(300)
 })

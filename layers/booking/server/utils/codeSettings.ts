@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm'
+import { desc, eq, like, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -49,6 +49,25 @@ export async function saveCodeSettings(next: CodeSettings, opts: { userId: strin
   cached = null
   await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'codes.settings_changed', targetType: 'platform_setting', targetId: CODES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
   return out
+}
+
+/**
+ * Offer code and affiliate changes (D171), newest first: which code or
+ * affiliate, who, why, and each field that changed. Never a payout recipient
+ * code, only that it changed.
+ */
+export async function codeChangeHistory(prefix: 'promo:' | 'affiliate:', limit = 50) {
+  const rows = await getAdminDB().select({ id: settingChange.id, key: settingChange.key, before: settingChange.before, after: settingChange.after, reason: settingChange.reason, createdAt: settingChange.createdAt, by: userTable.name })
+    .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
+    .where(like(settingChange.key, `${prefix}%`)).orderBy(desc(settingChange.createdAt)).limit(limit)
+  const skip = new Set(['id', 'createdAt', 'updatedAt', 'editedAt', 'created_at', 'updated_at', 'edited_at'])
+  return rows.map((r) => {
+    const before = (r.before ?? {}) as Record<string, unknown>
+    const after = (r.after ?? {}) as Record<string, unknown>
+    const changes = Object.keys(after).filter(k => !skip.has(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]))
+      .map(k => ({ field: k, before: k === 'payoutRecipientRef' ? (before[k] ? 'on file' : null) : before[k] ?? null, after: k === 'payoutRecipientRef' ? (after[k] ? 'changed' : null) : after[k] }))
+    return { id: r.id, what: String(after.code ?? after.slug ?? after.name ?? r.key.split(':')[1]), at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, added: !r.before, changes }
+  })
 }
 
 /** The last changes, newest first, with who made them and why */

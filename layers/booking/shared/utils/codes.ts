@@ -235,19 +235,20 @@ export const SPEND_MESSAGE: Record<SpendRefusal, string> = {
 export const cardPays = (balancePesewas: number, duePesewas: number) => Math.max(0, Math.min(balancePesewas, duePesewas))
 
 /** Whether a card not used at all can still go back to the buyer (D170) */
-export function buyerRefundable(card: { status: string, source: string, amountPesewas: number, balancePesewas: number, refundUntil: string | null }, today: string) {
-  return card.status === 'active' && card.source === 'sale' && card.balancePesewas === card.amountPesewas && !!card.refundUntil && today <= card.refundUntil
+export function buyerRefundable(card: { status: string, source: string, amountPesewas: number, balancePesewas: number, refundUntil: string | null, used: boolean }, today: string) {
+  return card.status === 'active' && card.source === 'sale' && !card.used && card.balancePesewas === card.amountPesewas && !!card.refundUntil && today <= card.refundUntil
 }
 
 // ---------------------------------------------------------------------------
 // Affiliates (D171)
 // ---------------------------------------------------------------------------
 
-/** What an affiliate earns on a booking: their own share or the setting's, never below 0 or above the margin */
+/** What an affiliate earns on a booking under the terms it copied: a share of margin (rounded down), or the fixed amount */
 export function affiliateShare(marginPesewas: number, share: { kind: ShareKind, value: number }) {
+  // A fixed amount a booking is that amount, as D171 offers it; a share of margin is never below 0
+  if (share.kind === 'fixed') return Math.max(0, share.value)
   if (marginPesewas <= 0) return 0
-  const raw = share.kind === 'margin_percent' ? Math.floor(marginPesewas * share.value / 10000) : share.value
-  return Math.max(0, Math.min(raw, marginPesewas))
+  return Math.max(0, Math.floor(marginPesewas * share.value / 10000))
 }
 
 // ---------------------------------------------------------------------------

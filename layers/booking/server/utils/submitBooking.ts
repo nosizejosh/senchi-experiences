@@ -132,8 +132,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })
           }
         }
-        // The affiliate terms the booking was made under, copied like prices (T7, D171): later changes never touch it
-        if (affiliateId && !codeTerms) codeTerms = await affiliateTerms(tx, affiliateId, settings)
+        // The affiliate terms the booking was made under, copied like prices (T7, D171): later changes never touch it.
+        // A friend's code and an affiliate's link on one booking: the friend's code gives the money off, and the booking stays the affiliate's
+        if (affiliateId) {
+          const terms = await affiliateTerms(tx, affiliateId, settings)
+          codeTerms = codeTerms ? { ...codeTerms, affiliate: terms } : terms
+        }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
           code: bookingCode(randomBytes(6)),
@@ -163,10 +167,10 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           // An affiliate's money off is kept under a code naming the link, so the discount always has its reason (booking_discount_check)
           promoCode: promo?.code || (promo?.affiliateId && trip.ref ? affiliateCodeOf(trip.ref.slug) : null),
           discountPesewas: promo?.discountPesewas ?? 0,
-          affiliateId: codeTerms?.kind === 'affiliate' ? affiliateId : null,
+          affiliateId: affiliateId ?? null,
           codeTerms,
           source: from?.source ?? null,
-          medium: codeTerms?.kind === 'affiliate' ? 'affiliate' : from?.medium ?? null,
+          medium: affiliateId ? 'affiliate' : from?.medium ?? null,
           campaign: from?.campaign ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins

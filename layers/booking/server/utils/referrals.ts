@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { and, desc, eq, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, booking, giftCard, promoCode, settingChange } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, booking, giftCard, organization, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { affiliateShare, bookingMargin, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
@@ -34,9 +34,12 @@ export async function referralRefusal(tx: Pick<Tx, 'execute'>, ownerBookingId: s
       return 'That\'s your own code: it\'s for friends you send it to.'
     }
   }
+  // Not a first booking: one with money in, or one still live that already took a friend's code (two held at once)
   const before = (await tx.execute(sql`
     select 1 from booking b where ((${contact.phone}::text is not null and b.contact_phone = ${contact.phone}) or (${contact.email}::text is not null and lower(b.contact_email) = ${contact.email}))
-      and exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success') limit 1`)).rows
+      and (exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
+        or (b.code_terms->>'kind' = 'referral' and (b.status in ('quoted', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed') or (b.status = 'awaiting_payment' and b.hold_expires_at > now()))))
+    limit 1`)).rows
   return before.length ? 'A friend\'s code is for a first booking with us.' : null
 }
 
@@ -195,13 +198,15 @@ async function recordAffiliateEarnings() {
     from booking b
     where b.affiliate_id is not null and ${TRIP_DONE}
       and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
-    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { shareKind: ShareKind, shareValue: number } | null, discount_pesewas: number, on_date: string, paystack_in: number, net_in: number }>
+    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { kind: string, shareKind?: ShareKind, shareValue?: number, affiliate?: { shareKind: ShareKind, shareValue: number } } | null, discount_pesewas: number, on_date: string, paystack_in: number, net_in: number }>
   let made = 0
   for (const d of due) {
-    if (d.net_in <= 0 || !d.code_terms) continue
+    // The affiliate's terms: the booking's own, or nested under a friend's code on the same booking
+    const terms = d.code_terms?.kind === 'affiliate' ? d.code_terms : d.code_terms?.affiliate
+    if (d.net_in <= 0 || !terms?.shareKind || terms.shareValue == null) continue
     const lines = (await db.execute(sql`select amount_pesewas, units, unit_net_pesewas, status from booking_line where booking_id = ${d.id}::uuid`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, status: string }>
     const margin = bookingMargin(lines.map(l => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status })), d.discount_pesewas, Number(d.paystack_in))
-    const amount = affiliateShare(margin, { kind: d.code_terms.shareKind, value: d.code_terms.shareValue })
+    const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
     const [row] = await db.insert(affiliateEarning).values({ affiliateId: d.affiliate_id, bookingId: d.id, bookingCode: d.code, onDate: d.on_date, marginPesewas: margin, amountPesewas: amount })
       .onConflictDoNothing({ target: affiliateEarning.bookingId }).returning({ id: affiliateEarning.id })
     if (row) {
@@ -255,7 +260,7 @@ export async function listAffiliates() {
   })
 }
 
-export interface AffiliateInput { slug: string, name: string, partnerOrganizationId: string | null, shareKind: ShareKind | null, shareValue: number | null, payoutRecipientRef: string | null, active: boolean }
+export interface AffiliateInput { slug: string, name: string, partnerOrganizationId?: string | null, shareKind: ShareKind | null, shareValue: number | null, payoutRecipientRef?: string | null, active: boolean }
 
 function affiliateProblem(a: AffiliateInput): string | null {
   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(a.slug)) return 'The link name: lower case letters, digits and dashes, 2 to 41 characters.'
@@ -276,9 +281,15 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
+    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient
+    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (before?.payoutRecipientRef ?? null), partnerOrganizationId: input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId }
+    if (values.partnerOrganizationId) {
+      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, values.partnerOrganizationId)).limit(1)
+      if (!org?.isPartner) throw new BookingError(422, 'That organisation isn\'t a partner.')
+    }
     const [row] = id
-      ? await tx.update(affiliate).set(input).where(eq(affiliate.id, id)).returning()
-      : await tx.insert(affiliate).values(input).returning()
+      ? await tx.update(affiliate).set(values).where(eq(affiliate.id, id)).returning()
+      : await tx.insert(affiliate).values(values).returning()
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? { ...before } : null, after: { ...row! }, reason: opts.reason, changedBy: opts.userId })
     return row!
   })

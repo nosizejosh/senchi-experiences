@@ -48,6 +48,6 @@ export async function sweepExpiredHolds() {
     await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'quoted', reason: 'the quote ran out unpaid' }) })
   }
   // A gift card that paid part of a deposit gets its money back once the booking ended unpaid (#62, D170)
-  await returnCardPayments([...result.codes, ...result.quotes])
+  await returnCardPayments()
   return { slots: result.slots, bookings: result.codes.length + result.quotes.length }
 }

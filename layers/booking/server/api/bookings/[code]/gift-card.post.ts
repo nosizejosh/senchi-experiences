@@ -36,11 +36,12 @@ export default defineEventHandler(async (event) => {
   if (!isBookingCode(code) || !parsed.success) throw notFound()
   const g = (await getCodeSettings()).settings.giftCards
   const ip = clientIp(event)
-  if (!allowRequest(`gift-try:${ip}`, g.triesPerMinute, 60_000) || !allowRequest(`gift-try-day:${code}`, g.triesPerDayPerBooking, 86_400_000)) {
-    throw createError({ statusCode: 429, statusMessage: 'Too many tries. Please wait a while and try again.' })
-  }
+  const tooMany = () => createError({ statusCode: 429, statusMessage: 'Too many tries. Please wait a while and try again.' })
+  if (!allowRequest(`gift-try:${ip}`, g.triesPerMinute, 60_000)) throw tooMany()
   const [b] = await getAdminDB().select({ id: booking.id, termsAcceptedAt: booking.termsAcceptedAt }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkBookingToken(b.id, parsed.data.token)) throw notFound()
+  // Counted only with the booking's own link, so someone who knows a booking code can't use up its guest's tries
+  if (!allowRequest(`gift-try-day:${code}`, g.triesPerDayPerBooking, 86_400_000)) throw tooMany()
   const agreeing = !b.termsAcceptedAt
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
