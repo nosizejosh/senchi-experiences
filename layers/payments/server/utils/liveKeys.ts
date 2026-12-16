@@ -41,3 +41,19 @@ export function assertPaystackKeyAllowed(secretKey: string | undefined, env: Env
     throw createError({ statusCode: 503, statusMessage: 'Payments refused here', message: LIVE_KEY_REFUSED })
   }
 }
+
+/**
+ * The other payout gateways (D12) under the same rule (D132): outside
+ * production, Flutterwave only with a test key (`FLWSECK_TEST…`) and PawaPay
+ * only on its sandbox. Returns the reason when refused, else null.
+ */
+export function payoutGatewayRefused(provider: string, keys: { flutterwaveSecretKey?: string, pawapayBaseUrl?: string }, env: Env = process.env): string | null {
+  if (siteEnv(env) === 'production') return null
+  if (provider === 'flutterwave' && keys.flutterwaveSecretKey && !keys.flutterwaveSecretKey.trim().startsWith('FLWSECK_TEST')) {
+    return 'A live Flutterwave key is refused outside production (D132): this environment takes test keys only.'
+  }
+  if (provider === 'pawapay' && keys.pawapayBaseUrl?.startsWith('http') && !/^https:\/\/api\.sandbox\.pawapay\.io\/?$/.test(keys.pawapayBaseUrl.trim())) {
+    return 'PawaPay outside its sandbox is refused outside production (D132).'
+  }
+  return null
+}

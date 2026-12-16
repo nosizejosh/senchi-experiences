@@ -20,7 +20,7 @@ The editor works on a `ThemeRecord`: `name`, `status` (`bookable`, `interest`, `
 
 | Route | Does |
 | --- | --- |
-| `GET /api/admin/themes` | Every theme, hidden ones too, with `hasDraft` and the last back-office `version` |
+| `GET /api/admin/themes` | Every theme, hidden ones too, with `hasDraft`, the last back-office `version` and, for a bookable theme, `unpublishedBundle`: its default-bundle products not published in any host's catalogue (`bookableThemesMissingProducts()`, #428, D135) |
 | `GET /api/admin/themes/:slug` | `live`, `draft`, each bundle and add-on product's state (`published`, `draft`, `missing`), policy presets, fonts, the last 20 versions |
 | `PUT /api/admin/themes/:slug/draft` | `{ record }` saves the draft (400 if the shape is wrong; rule problems are allowed in a draft). `{ fromVersion }` copies a published version into the draft |
 | `DELETE /api/admin/themes/:slug/draft` | Discards the draft |
@@ -30,7 +30,7 @@ The editor works on a `ThemeRecord`: `name`, `status` (`bookable`, `interest`, `
 
 ## Rules
 
-`themeProblems()` returns problems grouped by editor section; publishing needs none. Shape and lengths; the four colour pairs at 4.5:1; a self-hosted heading font (any body font, D54); no prices in copy; a theme's `wording.avoid` words and `upsell.practicalOnly` extras; hero media that `cleanThemeMedia()` keeps; what each status needs. On the server, `blockersFor()` adds D121's bookable rule: a bookable theme's policy preset must exist, and when the status or bundle changes, every bundle product must be published somewhere. Products are matched by slug in any host, as the public theme page resolves them; a product unpublished later in Catalogue doesn't change the theme's status (its stop shows without a price, as today).
+`themeProblems()` returns problems grouped by editor section; publishing needs none. Shape and lengths; the four colour pairs at 4.5:1; a self-hosted heading font (any body font, D54); no prices in copy; a theme's `wording.avoid` words and `upsell.practicalOnly` extras; hero media that `cleanThemeMedia()` keeps; what each status needs. On the server, `blockersFor()` adds D121's bookable rule: a bookable theme's policy preset must exist, and when the status or bundle changes, every bundle product must be published somewhere. Products are matched by slug in any host, as the public theme page resolves them; a product unpublished later in Catalogue doesn't change the theme's status (its stop shows without a price). It is flagged instead (#428, D135): the themes list's `unpublishedBundle` and badge, a banner at the top of the editor from the live record and `products`, and in Catalogue `bookableThemes` on `GET /api/host/:slug/products/:id` (a line under Unpublish) and on the PATCH answer when a published product goes off sale (a toast), both from `bookableThemesWith()`, which names none while another host's product with the same address is on sale (the stop keeps that price).
 
 ## Seed (D120)
 
@@ -41,6 +41,8 @@ The theme upsert in `scripts/seed-catalogue.mjs` has `WHERE NOT EXISTS (SELECT 1
 The phone frame is drawn with `<ThemeScope>` from the record on screen (Draft or Live). The full page opens at `/<slug>?preview=draft`; the guest page switches its fetch to the admin route for that query only, adds `noindex`, shows a "Draft preview" note and leaves out the structured data. (`?preview=1` stays the convention for draft products and partners; a theme's draft is a different thing, a copy of a live record.) Pages can't be framed (D27, D109), so there is no iframe.
 
 ## Checks
+
+- `scripts/theme-bundle-check.mjs` (smoke step "A bookable theme flagged when a bundle product goes off sale"): on sale no flag; the product page names the bookable occasions; unpublishing answers with them and flags the theme; the theme stays bookable; a save that keeps it off sale says nothing; publishing again clears the flag.
 
 - `tests/unit/themes/theme-rules.test.ts`: every seeded theme passes the rules; fonts match `nuxt.config.ts`; contrast, prices, avoided words, practical extras, media, statuses, the bookable rule, key order, change lists.
 - `tests/unit/schema/rls-coverage.test.ts`: both tables have RLS on and no policy.

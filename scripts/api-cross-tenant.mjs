@@ -117,8 +117,9 @@ try {
   // Sent by an assistant's link (#409), so Senchi's assistants card has something to count
   await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, contact_name, contact_phone, terms_accepted_at, source, medium)
            VALUES ($1, $2, $3, $4, 'x', 'xt', 'awaiting_partner', '2031-01-06', 2, 'XT guest', '+233200000000', now(), 'chatgpt.com', 'ai')`, [made.bookingId, senchi.id, made.bookingCode, randomUUID()])
+  made.lineId = randomUUID()
   await q(`INSERT INTO booking_line (id, organization_id, booking_id, product_id, product_slug, label, booking_mode, sort_order, on_date, status, asked)
-           VALUES ($1, $2, $3, $4, 'xt-stop', 'XT stop', 'on_request', 0, '2031-01-06', 'requested', true)`, [randomUUID(), senchi.id, made.bookingId, sProduct.id])
+           VALUES ($1, $2, $3, $4, 'xt-stop', 'XT stop', 'on_request', 0, '2031-01-06', 'requested', true)`, [made.lineId, senchi.id, made.bookingId, sProduct.id])
   made.invitationId = randomUUID()
   const admin0 = await one(`SELECT id FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])
   await q(`INSERT INTO invitation (id, organization_id, email, inviter_id, expires_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`,
@@ -256,6 +257,26 @@ try {
   for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }
+
+  console.log(`== partner logins (#64): another organisation's partner pages and stops`)
+  const sPartnerOrg = await one(`SELECT id, slug FROM organization WHERE id = $1`, [sPartner])
+  await q(`UPDATE booking_line SET supplier_organization_id = $2, unit_net_pesewas = 1500 WHERE id = $1`, [made.lineId, sPartner])
+  const pBase = `/api/partner/${sPartnerOrg.slug}`
+  for (const path of [`${pBase}/home`, `${pBase}/trips`, `${pBase}/money`, `${pBase}/statement?host=${senchi.id}&month=2027-01&format=csv`]) {
+    r = await b.call('GET', path); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${path} as host B's owner → 403 (got ${r.status})`)
+  }
+  r = await b.call('POST', `${pBase}/lines/${made.lineId}/answer`, { answer: 'accept' }); check(r.status === 403, `answer Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
+  // Host B becomes a partner too: still never sees or answers another partner's stop
+  await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
+  r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/answer`, { answer: 'accept' }); check(r.status === 404, `answer Senchi's partner's stop under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/answer`, { answer: 'decline', reason: 'full', confirm: true }); check(r.status === 404, `say no to it under host B's partner address → 404 (got ${r.status})`)
+  for (const path of [`/api/partner/${bSlug}/home`, `/api/partner/${bSlug}/trips?when=upcoming`, `/api/partner/${bSlug}/money`]) {
+    r = await b.call('GET', path); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes('PO-XT-'), `GET ${path.replace(bSlug, 'host-b')} holds none of Senchi's partner's stops or payouts (got ${r.status})`)
+  }
+  r = await b.call('GET', `/api/partner/${bSlug}/statement?host=${senchi.id}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's statement under host B's partner address → 404 (got ${r.status})`)
+  check((await one(`SELECT status FROM booking_line WHERE id = $1`, [made.lineId])).status === 'requested', `Senchi's partner's stop is still waiting`)
+  await q(`UPDATE organization SET is_partner = false WHERE id = $1`, [made.orgId])
 
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)

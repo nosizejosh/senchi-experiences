@@ -2,7 +2,7 @@ name: Migration guard
 
 # Migrations run against Supabase automatically on merge (D29), so a pull
 # request may only add: new tables, new columns, new constraints and
-# policies. Dropping, renaming or retyping breaks the code still running
+# policies. Dropping (a constraint too, D173), renaming or retyping breaks the code still running
 # (CLAUDE.md rule 6). For a deliberate exception, Josh adds the label
 # `destructive-migration-approved` after a plan for the data is agreed.
 
@@ -36,7 +36,9 @@ jobs:
           echo "Migrations in this pull request:"; echo "$files"
           bad=0
           for f in $files; do
-            if grep -nEi 'DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE)|RENAME[[:space:]]+(TO|COLUMN)|ALTER[[:space:]]+COLUMN[^;]*[[:space:]]TYPE[[:space:]]|TRUNCATE' "$f"; then
+            # Read as one line, so a statement split over lines is still seen. DROP CONSTRAINT
+            # counts too, even to add it back with new rules (#347, D173): Josh labels it
+            if tr '\n' ' ' < "$f" | grep -oEi 'DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|CONSTRAINT)|RENAME[[:space:]]+(TO|COLUMN)|ALTER[[:space:]]+COLUMN[^;]*[[:space:]]TYPE[[:space:]]|TRUNCATE'; then
               echo "::error file=$f::Destructive statement in $f"
               bad=1
             fi

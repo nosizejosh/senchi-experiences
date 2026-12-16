@@ -1,5 +1,5 @@
 {
-  "id": "2414f3bb-cb2e-44d8-a648-5dc12ba24219",
+  "id": "11bf0f8f-22e5-4149-894b-a4fec6b3f911",
   "prevId": "d89853fe-09e5-49a0-9590-b2bee369cd67",
   "version": "7",
   "dialect": "postgresql",
@@ -543,6 +543,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "consent_wording": {
+          "name": "consent_wording",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consent_version": {
+          "name": "consent_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "source": {
           "name": "source",
@@ -2178,12 +2190,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -2206,55 +2212,10 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "file_organization_idx": {
-          "name": "file_organization_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "file_organization_id_organization_id_fk": {
-          "name": "file_organization_id_organization_id_fk",
-          "tableFrom": "file",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "file_id_org_unique": {
-          "name": "file_id_org_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "organization_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -4536,6 +4497,12 @@
         "terms_accepted_at": {
           "name": "terms_accepted_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "terms_version": {
+          "name": "terms_version",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

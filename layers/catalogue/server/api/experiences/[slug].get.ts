@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
     .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
-    .orderBy(asc(scheduleRule.validFrom))
+    .orderBy(asc(scheduleRule.validFrom), asc(scheduleRule.createdAt), asc(scheduleRule.id))
   const exceptions = await db.select({ onDate: scheduleException.onDate, closed: scheduleException.closed, capacity: scheduleException.capacity })
     .from(scheduleException).where(and(eq(scheduleException.productId, id), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
     .orderBy(asc(scheduleException.onDate))

@@ -81,7 +81,7 @@ The stop sheet shows all the stop's photos (`option.photos`, else the cover) in 
 
 ## Privacy and security
 
-`/plan/*` is a public guest page (`docs/code/16-security-baseline.md`). It calls only public APIs, holds nothing on the server and stores no contact details. The saved plan lives in the guest's browser.
+`/plan/*` is a public guest page (`docs/code/16-security-baseline.md`). It calls only public APIs, holds nothing on the server and stores no contact details. The saved plan lives in the guest's browser, until the guest shares it with a group (D160): then the group's copy lives on the server.
 
 ## Checks
 
@@ -124,6 +124,12 @@ Before the sky, a conversation under the pass: Direction C's live pass with the 
 - **The total:** the dock asks `POST /api/plan/quote` with the kept stops (and nights when a stay is kept), 250 ms after a change, and shows the total, or "so far" and how many prices are to confirm. Group size and the date come from the plan saved for the occasion, else two people next Saturday; the group can be changed with − and + in the top line.
 - **See my day:** `planLink()` opens the planner with `?with=` the kept stops in deck order (a kept stay as `stay=`, with `nights`), `date` and `guests`, the same address the Stays door and saved lists use. The planner lays them out and says "Here's your day: …".
 - **Saved on the phone:** decisions go in the planner's IndexedDB store under `deck:<occasion>` (`usePlanStore().loadDeck`, `saveDeck`); a card no longer in the deck is dropped on load.
+
+## Plan it together (#99, D160)
+
+Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups layer, loaded on tap) to share the plan with a group: the plan as saved (`theme`, `name`, `date`, `guests`, `nights`, `stops`) goes to `POST /api/groups`, and the guest lands on `/g/<code>` (`docs/code/44-groups.md`).
+
+`?g=<code>` opens the group's plan instead of the phone's, for an organiser only (the member's token is on this phone and the group says `me.organiser`). It is never saved on the phone; a bar says "You're changing the group's plan" with **Save for the group** (the `plan` action with the `planRev` it opened with; 409 when another organiser saved first) and **Back without saving**. Book works as usual from here.
 
 ## Take the plan with you (#96)
 
