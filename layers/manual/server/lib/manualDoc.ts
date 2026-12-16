@@ -16,8 +16,13 @@
 import { Marked } from 'marked'
 import { headingSlug, parseFeatureMap } from '../../../shared/shared/utils/featureMap'
 
-export const AUDIENCES = ['tester', 'host', 'partner', 'sys-admin'] as const
+export const AUDIENCES = ['tester', 'host', 'partner', 'sys-admin', 'guest'] as const
 export type Audience = typeof AUDIENCES[number]
+/**
+ * Who "everyone" means in a `<!-- for: everyone -->` tag: the people with an
+ * account. Guests (#334, D183) read only pages written for them, on /help.
+ */
+export const STAFF_AUDIENCES: Audience[] = ['tester', 'host', 'partner', 'sys-admin']
 
 export interface ManualHeading { id: string, text: string, level: number, description: string, audience?: Audience[] | null }
 export interface ManualPage {
@@ -67,7 +72,7 @@ export function readersTag(line: string): Audience[] | null {
   const m = line.match(/<!--\s*for:\s*([^>]*?)\s*-->/)
   if (!m) return null
   const list = m[1]!.split(',').map(s => s.trim())
-  return list.includes('everyone') ? [...AUDIENCES] : list.filter((a): a is Audience => (AUDIENCES as readonly string[]).includes(a))
+  return list.includes('everyone') ? [...STAFF_AUDIENCES] : list.filter((a): a is Audience => (AUDIENCES as readonly string[]).includes(a))
 }
 
 /**
