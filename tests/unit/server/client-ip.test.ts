@@ -8,20 +8,28 @@ import { CLOUDFLARE_RANGES, isCloudflareIp, onRailway, rateBucket, resolveClient
  */
 const railwayProxy = '100.64.12.3'
 const cfEdge = '172.70.1.2'
+const zone = { edgeSecret: 'zone-secret-0123456789abcdef', edgeKey: 'zone-secret-0123456789abcdef' }
 
 describe('client address on Railway (#359)', () => {
-  it('through Cloudflare: the guest is CF-Connecting-IP', () => {
-    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '41.66.10.20', forwardedFor: `41.66.10.20, ${cfEdge}` })).toBe('41.66.10.20')
-    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: '2606:4700:10::1', cfConnectingIp: '2c0f:2a80::5' })).toBe('2c0f:2a80::5')
+  it('through our Cloudflare zone (its secret header): the guest is CF-Connecting-IP', () => {
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '41.66.10.20', forwardedFor: `41.66.10.20, ${cfEdge}`, ...zone })).toBe('41.66.10.20')
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: '2606:4700:10::1', cfConnectingIp: '2C0F:2A80::5', ...zone })).toBe('2c0f:2a80::5')
+  })
+  it('from a Cloudflare address without our secret (anyone\'s Worker): CF-Connecting-IP is ignored', () => {
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '198.51.100.1' })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '198.51.100.1', edgeSecret: zone.edgeSecret, edgeKey: 'guessed' })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '198.51.100.1', edgeSecret: 'short', edgeKey: 'short' })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: '198.51.100.1', edgeKey: zone.edgeKey })).toBe(cfEdge)
   })
   it('skipping Cloudflare: a sent CF-Connecting-IP or X-Forwarded-For is ignored', () => {
     for (let i = 1; i <= 5; i++) {
-      expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: '203.0.113.8', cfConnectingIp: `198.51.100.${i}`, forwardedFor: `192.0.2.${i}` })).toBe('203.0.113.8')
+      expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: '203.0.113.8', cfConnectingIp: `198.51.100.${i}`, forwardedFor: `192.0.2.${i}`, ...zone })).toBe('203.0.113.8')
     }
   })
   it('a Cloudflare edge with no CF-Connecting-IP, or a garbled one, counts as the edge', () => {
-    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge })).toBe(cfEdge)
-    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: 'not-an-ip' })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, ...zone })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: cfEdge, cfConnectingIp: 'not-an-ip', ...zone })).toBe(cfEdge)
+    expect(resolveClientIp({ onRailway: true, socket: railwayProxy, realIp: '::ffff:ac46:102', cfConnectingIp: '41.66.10.20', ...zone })).toBe('41.66.10.20')
   })
   it('no X-Real-IP (a private request): the socket, never a header', () => {
     expect(resolveClientIp({ onRailway: true, socket: railwayProxy, cfConnectingIp: '198.51.100.1', forwardedFor: '192.0.2.1' })).toBe(railwayProxy)
@@ -49,7 +57,7 @@ describe('client address off Railway', () => {
 describe('Cloudflare ranges and buckets', () => {
   it('matches Cloudflare and nothing else', () => {
     expect(CLOUDFLARE_RANGES).toHaveLength(22)
-    for (const ip of ['173.245.48.1', '104.16.0.1', '172.71.255.254', '::ffff:162.158.1.1', '2a06:98c7::1']) expect(isCloudflareIp(ip)).toBe(true)
+    for (const ip of ['173.245.48.1', '104.16.0.1', '172.71.255.254', '::ffff:162.158.1.1', '::ffff:a29e:101', '2a06:98c7::1']) expect(isCloudflareIp(ip)).toBe(true)
     for (const ip of ['100.64.0.1', '41.66.10.20', '8.8.8.8', '2001:db8::1', 'junk', '']) expect(isCloudflareIp(ip)).toBe(false)
   })
   it('one bucket per IPv6 /64; IPv4 as it is', () => {
@@ -57,6 +65,8 @@ describe('Cloudflare ranges and buckets', () => {
     expect(rateBucket('2c0f:2a80:10:1:bbbb:cccc:dddd:eeee')).toBe('2c0f:2a80:10:1::/64')
     expect(rateBucket('2c0f::1')).toBe('2c0f:0:0:0::/64')
     expect(rateBucket('::1')).toBe('0:0:0:0::/64')
+    expect(rateBucket('2001:db8:1::6:1.2.3.4')).toBe('2001:db8:1:0::/64')
+    expect(rateBucket('::ffff:a29e:101')).toBe('162.158.1.1')
     expect(rateBucket('41.66.10.20')).toBe('41.66.10.20')
   })
 })

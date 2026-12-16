@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { BlockList, isIP } from 'node:net'
 
 /**
@@ -27,7 +28,8 @@ export function allowRequest(key: string, max: number, windowMs: number): boolea
 /**
  * Cloudflare's published ranges (https://www.cloudflare.com/ips/, last
  * changed 28 Sep 2023; checked 16 Dec 2026). Only a request whose connecting
- * address is one of these may name the guest with CF-Connecting-IP (#359, D172).
+ * address is one of these, and that carries our zone's secret, may name the
+ * guest with CF-Connecting-IP (#359, D172).
  */
 export const CLOUDFLARE_RANGES = [
   '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
@@ -43,10 +45,21 @@ for (const range of CLOUDFLARE_RANGES) {
   cloudflare.addSubnet(net, Number(bits), isIP(net) === 6 ? 'ipv6' : 'ipv4')
 }
 
-/** A plain address with any IPv4-in-IPv6 prefix taken off, or null when it isn't one */
+/**
+ * An address in one written form, or null when it isn't one: IPv6 compressed
+ * and lower case (a dotted tail becomes hex), and an IPv4 address carried in
+ * IPv6 (`::ffff:…`) as plain IPv4
+ */
 function plainIp(value: string | null | undefined): string | null {
-  const v = (value ?? '').trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '')
-  return isIP(v) ? v : null
+  const v = (value ?? '').trim()
+  const kind = isIP(v)
+  if (kind === 4) return v
+  if (kind !== 6) return null
+  const canon = new URL(`http://[${v}]`).hostname.slice(1, -1)
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canon)
+  if (!mapped) return canon
+  const [hi, lo] = [parseInt(mapped[1]!, 16), parseInt(mapped[2]!, 16)]
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
 }
 
 export function isCloudflareIp(ip: string): boolean {
@@ -58,7 +71,8 @@ export function isCloudflareIp(ip: string): boolean {
  * One rate-limit bucket per IPv6 /64: one home or phone gets a whole /64,
  * so its addresses would otherwise each get their own bucket
  */
-export function rateBucket(ip: string): string {
+export function rateBucket(address: string): string {
+  const ip = plainIp(address) ?? address
   if (isIP(ip) !== 6) return ip
   const [head, tail = ''] = ip.split('::')
   const left = head ? head.split(':') : []
@@ -74,16 +88,30 @@ export interface ClientIpInput {
   realIp?: string | null
   cfConnectingIp?: string | null
   forwardedFor?: string | null
+  /** The secret our Cloudflare zone adds to every request it passes on (X-Senchi-Edge) */
+  edgeKey?: string | null
+  /** NUXT_CF_EDGE_SECRET; without it CF-Connecting-IP is never trusted on Railway */
+  edgeSecret?: string | null
   onRailway: boolean
+}
+
+/** True when the request carries our zone's secret (compared in constant time) */
+function fromOurZone(key: string | null | undefined, secret: string | null | undefined): boolean {
+  if (!secret || secret.length < 16 || !key) return false
+  const a = Buffer.from(key)
+  const b = Buffer.from(secret)
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 /**
  * The client's own address (#359, D172), or null when there is none.
  *
  * - On Railway, the address that reached Railway's edge is X-Real-IP, which
- *   the edge always overwrites. When that address is Cloudflare's, the guest
- *   is Cloudflare's CF-Connecting-IP. Otherwise the request skipped
- *   Cloudflare, and every client-sent header (CF-Connecting-IP,
+ *   the edge always overwrites. The guest is CF-Connecting-IP only when that
+ *   address is Cloudflare's and the request carries our zone's secret
+ *   (X-Senchi-Edge, added by a Cloudflare rule): anyone's Cloudflare Worker
+ *   also calls from Cloudflare's addresses and may set CF-Connecting-IP
+ *   itself. Otherwise every client-sent header (CF-Connecting-IP,
  *   X-Forwarded-For) is ignored.
  * - Off Railway, only a caller on this machine (the smoke test's scripts,
  *   which rotate X-Real-IP and X-Forwarded-For on purpose) may name an
@@ -94,7 +122,7 @@ export function resolveClientIp(r: ClientIpInput): string | null {
   let ip: string | null
   if (r.onRailway) {
     const edge = plainIp(r.realIp) ?? socket
-    ip = edge && isCloudflareIp(edge) ? (plainIp(r.cfConnectingIp) ?? edge) : edge
+    ip = edge && isCloudflareIp(edge) && fromOurZone(r.edgeKey, r.edgeSecret) ? (plainIp(r.cfConnectingIp) ?? edge) : edge
   } else if (socket && (socket === '127.0.0.1' || socket === '::1')) {
     ip = plainIp(r.cfConnectingIp) ?? plainIp(r.realIp) ?? plainIp(r.forwardedFor?.split(',')[0]) ?? socket
   } else {
@@ -115,6 +143,8 @@ export function clientAddress(event: Parameters<typeof getRequestIP>[0]): string
     realIp: getRequestHeader(event, 'x-real-ip'),
     cfConnectingIp: getRequestHeader(event, 'cf-connecting-ip'),
     forwardedFor: getRequestHeader(event, 'x-forwarded-for'),
+    edgeKey: getRequestHeader(event, 'x-senchi-edge'),
+    edgeSecret: process.env.NUXT_CF_EDGE_SECRET,
     onRailway: onRailway()
   })
 }
