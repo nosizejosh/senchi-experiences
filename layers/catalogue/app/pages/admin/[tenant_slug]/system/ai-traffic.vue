@@ -85,7 +85,7 @@ const sentGrid = computed(() => bookingGrid(sent.value))
       <UCard>
         <template #header>
           <h2 class="font-semibold">Calls to the public API</h2>
-          <p class="text-sm text-muted">Every call to /api/v1, by the assistant its user agent names (fetches a person asked for, and its search). "AI training crawlers" gather pages to train models; "Other or unnamed" is every other caller, scripts and Copilot (which fetches as Bing) included. An assistant checking a booking's status counts each time it asks.</p>
+          <p class="text-sm text-muted">Every call to /api/v1, and each tool an assistant uses through the MCP server (/mcp), by the assistant its user agent names (fetches a person asked for, and its search). "AI training crawlers" gather pages to train models; "Other or unnamed" is every other caller, scripts and Copilot (which fetches as Bing) included. An assistant checking a booking's status counts each time it asks.</p>
         </template>
         <p v-if="!calls.length" class="text-sm text-muted">None yet.</p>
         <div v-else class="overflow-x-auto">

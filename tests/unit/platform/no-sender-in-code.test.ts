@@ -48,6 +48,15 @@ describe('no sender, seller or domain written into code (#41, D101)', () => {
       .map(m => m[0]).filter(a => !EXAMPLE.test(a)).map(a => `${relative(root, join(root, f))}: ${a}`))
     expect(found).toEqual([])
   })
+  it('no seller name or fallback for it in code, pages or config (#389)', () => {
+    // The seller comes from NUXT_PUBLIC_SELLER_NAME alone: no name of ours written into a file, and no `|| 'something'` after the variable
+    const everything = [...all, ...['app', 'layers'].flatMap(files).filter(f => /(^|\/)app\//.test(f) || f.startsWith('app/'))]
+    expect(everything).toContain('layers/themes/app/layouts/guest.vue')
+    expect(everything).toContain('app/pages/privacy.vue')
+    const found = [...new Set(everything)].flatMap(f => readFileSync(join(root, f), 'utf8').split('\n')
+      .filter(l => /82Brands,\s*Accra/i.test(l) || /(SELLER_NAME|sellerName)[^\n]*(\|\||\?\?)\s*['"`][^'"`]/i.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`))
+    expect(found).toEqual([])
+  })
   it('no link to any host but a known third party\'s, so our own domain is never in code', () => {
     const found = all.flatMap(f => [...readFileSync(join(root, f), 'utf8').matchAll(/https?:\/\/([a-z0-9.-]+)/gi)]
       .map(m => m[1]!.toLowerCase()).filter(h => !THIRD_PARTY.has(h)).map(h => `${f}: ${h}`))

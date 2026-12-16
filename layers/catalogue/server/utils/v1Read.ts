@@ -1,0 +1,122 @@
+import { and, asc, eq, gte, lte } from 'drizzle-orm'
+import { z } from 'zod'
+import { product, scheduleException, scheduleRule } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
+import { PUBLIC_SLUG } from './catalogue'
+import { loadGeoRecords } from './geoRecords'
+
+/**
+ * What the public API's reads answer (#118, D55), shared by the /api/v1
+ * routes and the MCP server's tools (#120, D152), so both follow one set of
+ * rules. Each throws the same errors the API answers (400 with a sentence
+ * saying what to send, 404 for unknown or unpublished). The routes add their
+ * own cache headers; nothing here reads cookies.
+ */
+
+export const V1_KINDS = ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] as const
+
+const notFound = (what = 'Not found') => createError({ statusCode: 404, statusMessage: what })
+
+/** Every occasion that isn't hidden */
+export async function v1Themes(origin: string) {
+  const { themes } = await loadGeoRecords()
+  return { themes: themes.map(t => v1ThemeSummary(t, origin)) }
+}
+
+/** One occasion, read from the site's own public theme API without cookies, so never a preview */
+export async function v1ThemeBySlug(slug: string, origin: string) {
+  if (!PUBLIC_SLUG.test(slug)) throw notFound('Occasion not found')
+  const t = await $fetch<Parameters<typeof v1ThemeDetail>[0]>(`/api/themes/${slug}`).catch(() => null)
+  if (!t) throw notFound('Occasion not found')
+  return v1ThemeDetail(t, origin)
+}
+
+/** Published products, optionally of one kind */
+export async function v1Experiences(kind: unknown, origin: string) {
+  if (kind !== undefined && (typeof kind !== 'string' || !(V1_KINDS as readonly string[]).includes(kind))) {
+    throw createError({ statusCode: 400, statusMessage: 'kind is one of experience, meal, day_pass, stay_night, transfer or add_on.' })
+  }
+  const { experiences } = await loadGeoRecords()
+  return { experiences: experiences.filter(e => !kind || (e.kind ?? 'experience') === kind).map(e => v1Experience(e, origin)) }
+}
+
+/** One published product with its schedule and trust; a draft is 404 */
+export async function v1ExperienceBySlug(slug: string, origin: string) {
+  if (!PUBLIC_SLUG.test(slug)) throw notFound()
+  const e = await $fetch<Parameters<typeof v1ExperienceDetail>[0] & { draft?: boolean }>(`/api/experiences/${slug}`).catch(() => null)
+  if (!e || e.draft) throw notFound()
+  return v1ExperienceDetail(e, origin)
+}
+
+const availabilityQuery = z.object({
+  product: z.string().regex(/^[a-z0-9-]{2,60}$/),
+  date: z.string().refine(isIsoDate),
+  days: z.coerce.number().int().min(1).max(14).default(1),
+  guests: z.coerce.number().int().min(1).max(200).default(2),
+  nights: z.coerce.number().int().min(1).max(14).optional()
+})
+
+const DAY_MS = 86_400_000
+
+/**
+ * Day by day for up to 14 days: whether one published product is open for a
+ * group, its start times and the group's price from the quote engine (D39).
+ * Everything that sets an amount is read from the database; the query only
+ * says which product, when and how many. Not a hold.
+ */
+export async function v1Availability(raw: unknown) {
+  const parsed = availabilityQuery.safeParse(raw)
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give product (a slug) and date (YYYY-MM-DD); days 1 to 14, guests 1 to 200 and nights 1 to 14 are optional.' })
+  const q = parsed.data
+
+  // Ghana is UTC all year: today in Accra is today in UTC
+  const today = new Date().toISOString().slice(0, 10)
+  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  if (q.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (q.date > latest) throw createError({ statusCode: 400, statusMessage: 'Availability opens up to 18 months ahead.' })
+
+  const db = getAdminDB()
+  // The public pages show the oldest published product with a slug; answer for the same one
+  const [p] = await db.select({
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    priceBasis: product.priceBasis,
+    guestPricePesewas: product.guestPricePesewas,
+    minGuests: product.minGuests,
+    maxGuests: product.maxGuests,
+    minNights: product.minNights,
+    bookingMode: product.bookingMode
+  }).from(product).where(and(eq(product.slug, q.product), eq(product.status, 'published'))).orderBy(asc(product.createdAt)).limit(1)
+  if (!p) throw notFound()
+
+  const isStay = p.priceBasis === 'night'
+  const nights = isStay ? (q.nights ?? 1) : undefined
+  const lastDate = addDaysIso(q.date, q.days - 1 + (nights ?? 0))
+  const [rules, exceptions] = await Promise.all([
+    db.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id)),
+    db.select().from(scheduleException).where(and(eq(scheduleException.productId, p.id), gte(scheduleException.onDate, q.date), lte(scheduleException.onDate, lastDate)))
+  ])
+  const stop: QuoteStop = {
+    product: p.slug,
+    label: p.name,
+    priceBasis: p.priceBasis as PriceBasis,
+    guestPricePesewas: p.guestPricePesewas,
+    minGuests: p.minGuests,
+    maxGuests: p.maxGuests,
+    minNights: p.minNights,
+    bookingMode: p.bookingMode,
+    rules: rules.map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
+    exceptions: exceptions.map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))
+  }
+
+  const days = []
+  for (let i = 0; i < q.days; i++) {
+    const date = addDaysIso(q.date, i)
+    const line = quoteDay([stop], { date, guests: q.guests, nights, depositPercent: 100 }).lines[0]!
+    days.push(v1AvailabilityDay(line))
+  }
+  return { product: p.slug, guests: q.guests, ...(nights ? { nights } : {}), currency: 'GHS' as const, days }
+}

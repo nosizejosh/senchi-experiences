@@ -63,7 +63,8 @@ async function onSubmit(event: FormSubmitEvent<OrgSchema>) {
     } else {
       refreshOrg()
     }
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({
       title: 'Error',
       description: error.data?.message || 'Failed to update organization',
@@ -100,7 +101,8 @@ async function handleDeleteOrg() {
     await $fetch('/api/org/delete', { method: 'DELETE' })
     toast.add({ title: 'Organization deleted', color: 'success' })
     await router.push(localePath('/'))
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to delete organization', color: 'error' })
   } finally {
     deleting.value = false
@@ -127,7 +129,8 @@ async function handleTransferOwnership() {
     toast.add({ title: 'Ownership transfer initiated', color: 'success' })
     isTransferModalOpen.value = false
     transferEmail.value = ''
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to transfer ownership', color: 'error' })
   } finally {
     transferring.value = false
