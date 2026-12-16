@@ -1,6 +1,6 @@
 /**
- * #331 guard (D90): docs/feature-map.md has a row for every page and every
- * public API v1 route, and every row points at things that exist: routes,
+ * #331 guard (D90): docs/feature-map.md has a row for every page, every
+ * public API v1 route and the MCP server, and every row points at things that exist: routes,
  * manual pages and their sections, scripts the smoke test runs, unit tests
  * and smoke steps. Rows that no automated check proves are listed in Gaps
  * with an issue.
@@ -39,7 +39,9 @@ const v1Routes = [join(root, 'server/api/v1'), ...layerDirs('server/api/v1')].fl
   const path = m[1]!.split('/').filter(s => s !== 'index').join('/')
   return `${m[2]!.toUpperCase()} /api/v1${path ? `/${path}` : ''}`
 }))
-const known = new Set([...pageFiles.map(p => p.route), ...aliases, ...v1Routes])
+// The MCP server (#120, D152): agents' other door, mapped like /api/v1
+const mcpRoutes = layerDirs('server/routes').filter(d => existsSync(join(d, 'mcp.ts'))).map(() => 'POST /mcp')
+const known = new Set([...pageFiles.map(p => p.route), ...aliases, ...v1Routes, ...mcpRoutes])
 const mapped = new Set(map.rows.flatMap(r => r.routes))
 
 describe('feature map (#331, D90)', () => {
@@ -59,6 +61,10 @@ describe('feature map (#331, D90)', () => {
   })
 
   it.each(v1Routes)('API route %s has a row', (route) => {
+    expect(mapped.has(route)).toBe(true)
+  })
+
+  it.each(mcpRoutes)('the MCP server %s has a row', (route) => {
     expect(mapped.has(route)).toBe(true)
   })
 
