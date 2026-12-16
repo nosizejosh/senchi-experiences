@@ -82,12 +82,15 @@ export function parseRecord(body: unknown): ThemeRecord {
 export async function clearThemeCaches(slug: string) {
   const storage = useStorage('cache')
   const page = `nitro:handlers:theme-by-slug:${slug.replace(/\W/g, '')}`
+  // The occasion's page is a cached function since #493 (its consent signature is made per request)
+  const pageFn = `nitro:functions:theme-by-slug:${slug.replace(/\W/g, '')}`
   const keys = [
     ...await storage.getKeys('nitro:handlers').catch(() => [] as string[]),
+    ...await storage.getKeys('nitro:functions:theme-by-slug').catch(() => [] as string[]),
     // The sitemap, llms.txt and other agent-facing lists read loadGeoRecords() (10 minutes)
     ...await storage.getKeys('nitro:functions:geo-records').catch(() => [] as string[])
   ]
   await Promise.all(keys
-    .filter(k => k.startsWith(page) || k.startsWith('nitro:handlers:themes-list:') || k.startsWith('nitro:functions:geo-records'))
+    .filter(k => k.startsWith(page) || k.startsWith(pageFn) || k.startsWith('nitro:handlers:themes-list:') || k.startsWith('nitro:functions:geo-records'))
     .map(k => storage.removeItem(k)))
 }

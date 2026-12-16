@@ -30,7 +30,7 @@ const body = z.object({
   /** The consent sentence the page showed (#439); a page from before #439 sends none */
   wording: z.string().max(500).optional(),
   /** The page's signature over `wording` (#493, D174) */
-  wordingToken: z.string().max(60).optional(),
+  wordingToken: z.string().max(100).optional(),
   /** When the guest ticked the box, from their phone: a sign-up kept offline arrives later (D150) */
   agreedAt: z.string().datetime().optional(),
   /** Honeypot: people never fill it in */
@@ -56,11 +56,18 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [t] = await db.select({ id: theme.id, name: theme.name, status: theme.status, content: theme.content }).from(theme)
     .where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
-  if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+  if (!t) {
+    refusedLater(input.agreedAt, 404, input.theme)
+    throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+  }
   let sentence = interestConsentSentence(t)
+  // The privacy version the page was built with, when its signature proves it; else today's (D133, D174)
+  const signed = input.wording !== undefined ? checkConsentToken(input.theme, input.wording, input.wordingToken) : null
+  const version = signed ?? PRIVACY_VERSION
   if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
     // Words the site showed before they were changed: kept as shown (#493, D174)
-    if (!checkConsentToken(input.theme, input.wording, input.wordingToken)) {
+    if (!signed) {
+      refusedLater(input.agreedAt, 409, input.theme)
       throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
     }
     sentence = input.wording.trim()
@@ -79,10 +86,21 @@ export default defineEventHandler(async (event) => {
       email,
       consentAt: consentTime(input.agreedAt),
       consentOffers: input.offers,
-      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
-      consentVersion: PRIVACY_VERSION,
+      // An older version's offers sentence isn't in this release: the version names it (D174)
+      consentWording: input.offers && version === PRIVACY_VERSION ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+      consentVersion: version,
       source: 'theme-page'
     })
   }
   return { ok: true }
 })
+
+/**
+ * A sign-up the phone kept (agreed more than 5 minutes ago) that we refuse is
+ * lost for good: the phone drops it on any answer (D150). Say so in the log,
+ * with the occasion and the answer only, never who (#493, D174).
+ */
+function refusedLater(agreedAt: string | undefined, status: number, theme: string) {
+  const t = agreedAt ? Date.parse(agreedAt) : Number.NaN
+  if (Number.isFinite(t) && t < Date.now() - 5 * 60_000) console.warn(`[interest] a sign-up kept on a phone was refused: ${status} ${theme}`)
+}
