@@ -72,6 +72,8 @@ export interface LineWeather {
   over: boolean
   /** The best other departure the same day that stays under the lines and has room, if any */
   better: { time: string, rainMm: number | null, windKmh: number | null } | null
+  /** A move can be asked: before the day, of a partner with someone to answer, not asked already */
+  askable?: boolean
   /** Every other departure that day, with its weather, whether it has room and whether it crosses the lines */
   options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }>
 }

@@ -12,7 +12,7 @@ import { fetchProblem } from '../../shared/utils/staff'
 
 interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
 /** A move a guest asked for because of the weather (#135, D181) */
-interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string }
+interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
 interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
@@ -181,6 +181,10 @@ async function no() {
         <p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-bold text-warning">
           <UIcon name="i-lucide-cloud-rain" class="size-4 shrink-0" />
           Weather: the guest asks to move this
+        </p>
+        <p v-if="m.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
         </p>
         <div class="flex flex-col">
           <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ m.label }}</h3>

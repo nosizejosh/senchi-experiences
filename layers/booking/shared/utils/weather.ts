@@ -118,28 +118,30 @@ export function weatherWords(w: { rainMm: number | null, windKmh: number | null 
 }
 
 /** The guest's warning, once per stop (#135): plain words, the suggestion, and the booking link */
-export function weatherWarning(a: { label: string, day: string, time: string, words: string, better: string | null, link: string, appName: string }): { subject: string, text: string, sms: string } {
-  const move = a.better ? `I'd move it to ${a.better}: it looks dry then.` : 'Have a look at your booking for other times.'
+export function weatherWarning(a: { label: string, day: string, time: string, words: string, better: string | null, askable: boolean, link: string, appName: string }): { subject: string, text: string, sms: string } {
+  const move = !a.askable ? 'Ask us if you\'d like to change anything.' : a.better ? `I'd move it to ${a.better}: it looks dry then.` : 'Have a look at your booking for other times.'
   return {
     subject: `Weather for ${a.label}, ${a.day} ${a.time}`,
     text: [
       `The forecast for ${a.label} on ${a.day} at ${a.time} shows ${a.words}.`,
       move,
-      'A move only happens if the partner says yes, and your plan stays as it is until then.',
+      ...(a.askable ? ['A move only happens if the partner says yes, and your plan stays as it is until then.'] : []),
       '',
       `Your booking: ${a.link}`,
       '',
       a.appName
     ].join('\n'),
-    sms: `${a.appName}: ${a.words} forecast for ${a.label}, ${a.day} ${a.time}. ${a.better ? `Move to ${a.better}? ` : ''}${a.link}`
+    sms: `${a.appName}: ${a.words} forecast for ${a.label}, ${a.day} ${a.time}. ${a.askable && a.better ? `Move to ${a.better}? ` : ''}${a.link}`
   }
 }
 
 /** The partner's notice of a move a guest asked for (#135): what, from when to when, and the link; no guest details */
-export function moveNotice(a: { label: string, day: string, from: string, to: string, code: string, link: string, appName: string }): { subject: string, text: string, sms: string } {
+export function moveNotice(a: { label: string, day: string, from: string, to: string, code: string, link: string, appName: string, surprise?: boolean }): { subject: string, text: string, sms: string } {
   return {
-    subject: `Weather: move ${a.label} on ${a.day} from ${a.from} to ${a.to}? (${a.code})`,
+    subject: `${a.surprise ? 'Surprise · ' : ''}Weather: move ${a.label} on ${a.day} from ${a.from} to ${a.to}? (${a.code})`,
     text: [
+      // A surprise says so first, as every notice does (D180)
+      ...(a.surprise ? ['It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.', ''] : []),
       `Because of the forecast, the guest asks to move ${a.label} on ${a.day} from ${a.from} to ${a.to}.`,
       'Nothing changes unless you say yes. Please answer before the day:',
       a.link,
@@ -147,6 +149,18 @@ export function moveNotice(a: { label: string, day: string, from: string, to: st
       `Booking ${a.code}.`,
       a.appName
     ].join('\n'),
-    sms: `${a.appName}: weather. Move ${a.label} ${a.day} from ${a.from} to ${a.to}? ${a.code}. ${a.link}`
+    sms: `${a.appName}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} Move ${a.label} ${a.day} from ${a.from} to ${a.to}? ${a.code}. ${a.link}`
   }
+}
+
+/** Whether a departure at `time` lasting `minutes` overlaps any of the booking's other stops that day (each a start and minutes) */
+export function weatherClashes(time: string, minutes: number | null, others: Array<{ time: string, minutes: number | null }>): boolean {
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const a = toMin(time)
+  const b = a + Math.max(60, minutes ?? 60)
+  return others.some((o) => {
+    const c = toMin(o.time)
+    const d = c + Math.max(30, o.minutes ?? 60)
+    return a < d && c < b
+  })
 }

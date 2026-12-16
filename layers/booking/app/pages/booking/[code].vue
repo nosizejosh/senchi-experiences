@@ -125,11 +125,11 @@ const lineStatus = (product: string) => v.value.lines.find(l => l.product === pr
 
 /* The day: the trip card's stops once booked, else the booking's own lines */
 /* Weather (#135, D181): a stop's forecast in a few words, and whether any stop needs the guest's eye */
-const weatherOf = (product: string) => v.value.lines.find(l => l.product === product)?.weather ?? null
+const weatherOf = (product: string, day: number) => v.value.lines.find(l => l.product === product && l.day === day)?.weather ?? null
 const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
   ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
   : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
-const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || l.move))
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
@@ -351,7 +351,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <ul class="space-y-3">
               <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
                 <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
-                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product)!.over }">{{ forecastWords(weatherOf(s.product)!) }}</span></span>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product, s.day)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product, s.day)!.over }">{{ forecastWords(weatherOf(s.product, s.day)!) }}</span></span>
                 <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
               </li>
             </ul>
@@ -457,7 +457,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
-.wx-pill { display: inline-block; margin-top: 0.25rem; padding: 1px 8px; border-radius: 999px; background: #eef4fb; color: #1c3d5a; font-size: 0.75rem; font-weight: 700; }
-.wx-pill.is-wet { background: #fdecc8; color: #6b4200; }
+.wx-pill { display: inline-block; margin-top: 0.25rem; padding: 1px 8px; border-radius: 999px; background: var(--ds-calm); color: var(--ds-ink); font-size: 0.75rem; font-weight: 700; }
+.wx-pill.is-wet { background: var(--ds-surface-tint); color: var(--ds-warning); }
 .surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>

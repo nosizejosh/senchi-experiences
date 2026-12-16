@@ -299,17 +299,27 @@ try {
         await sleep(2000)
         line = (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
       }
+      // A second run within the hour: nothing is due, so no new forecast request and no second warning
+      await boss.send('booking.weather', {})
+      await sleep(6000)
       await boss.stop({ graceful: false })
+      const again = (await db.query(`SELECT l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
+      check(JSON.stringify(again?.weather_told) === JSON.stringify(line?.weather_told) && asked.length === 1, `a second run asks again for nothing and warns no one twice (${asked.length} requests, ${JSON.stringify(again?.weather_told)})`)
+      check(line?.weather?.askable === true, 'a move can be asked: before the day, with a partner who can answer')
       check(line?.weather?.over === true && line.weather.better?.time === '10:00' && line.weather.rainMm === 4.2 && line.weather.windKmh === 36, `the forecast crosses the lines and 10:00 is better (${JSON.stringify(line?.weather)?.slice(0, 160)})`)
-      check(asked.length >= 1 && asked[0].url.includes('lat=6.255') && asked[0].url.includes('lon=0.084') && !!asked[0].ua, `one forecast asked for, at the stop's place, with a User-Agent (${asked[0]?.url})`)
+      check(asked.length === 1 && asked[0].url.includes('lat=6.255') && asked[0].url.includes('lon=0.084') && !!asked[0].ua, `one forecast asked for, at the stop's place, with a User-Agent (${asked[0]?.url})`)
       check(!!line?.weather_told && Object.values(line.weather_told).every(v => ['held', 'not_configured', 'sent', 'no_address'].includes(v)), `the guest warned once per channel (${JSON.stringify(line?.weather_told)})`)
       let gv = await view(bw.json)
       check(gv.lines[0].weather?.over === true && gv.lines[0].weather.options.some(o => o.time === '10:00' && o.room && !o.over) && gv.lines[0].weather.options.some(o => o.time === '16:00' && o.over), 'the booking page gets the forecast and the other departures')
-      const wx = (body, tok = bw.json.token) => admin('POST', `/api/bookings/${bw.json.code}/weather`, { token: tok, product: WX, ...body }, `10.84.0.${++ip}`)
+      const wx = (body, tok = bw.json.token) => admin('POST', `/api/bookings/${bw.json.code}/weather`, { token: tok, product: WX, day: 0, ...body }, `10.84.0.${++ip}`)
       r = await wx({ to: '10:00' }, 'nope-nope-nope')
       check(r.status === 404, `a wrong token → 404 (${r.status})`)
       r = await wx({ to: '11:00' })
       check(r.status === 400, `a time it doesn't run → 400 (${r.status})`)
+      await db.query(`UPDATE slot SET booked = capacity WHERE product_id = $1 AND on_date = $2 AND start_time = '10:00'`, [wxProductId, day])
+      r = await wx({ to: '10:00' })
+      check(r.status === 409, `a full departure → 409 (${r.status} ${r.text.slice(0, 80)})`)
+      await db.query(`UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = $2 AND start_time = '10:00'`, [wxProductId, day])
       r = await wx({ to: '10:00' })
       check(r.status === 200 && r.json?.asked === true, `the guest asks to move to 10:00 (${r.status} ${r.text.slice(0, 80)})`)
       r = await wx({ to: '16:00' })
@@ -324,7 +334,8 @@ try {
         told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0]
         if (!told) await sleep(3000)
       }
-      check(!!told && !/@|\+233|0205550101/.test(told.details), `the partner told once by the minute job, no address in the audit (${told?.details})`)
+      const tellings = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0].n
+      check(!!told && tellings === 1 && !/@|\+233|0205550101/.test(told.details), `the partner told once by the minute job (${tellings}), no address in the audit (${told?.details})`)
       r = await staff.member('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
       check(r.status === 403, `a member's yes → 403 (${r.status})`)
       r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
@@ -333,7 +344,14 @@ try {
       check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'yes' && slots['10:00'] === 2 && slots['14:00'] === 0, `yes moves the stop and its 2 places from 14:00 to 10:00 (${r.status}, slots ${JSON.stringify(slots)})`)
       r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
       check(r.status === 409, `answering again → 409 (${r.status})`)
+      // The forecast crosses the line again, so the only thing in the way is the one ask a stop has had
+      await db.query(`UPDATE booking_line SET weather = $1 WHERE id = $2`, [line.weather, mv.lineId])
       r = await wx({ to: '16:00' })
+      check(r.status === 409 && r.text.includes('already been asked'), `one move asked per stop: asking again → 409 (${r.status} ${r.json?.statusMessage})`)
+      // A fresh ask on the same stop, to see a no (as if it were another booking's)
+      await db.query(`UPDATE booking_line SET move_to = NULL, move_asked_at = NULL, move_notified_at = now(), move_answer = NULL, move_answered_at = NULL, weather = $1 WHERE id = $2`, [line.weather, mv.lineId])
+      r = await wx({ to: '16:00' })
+      check(r.status === 200, `asked for 16:00 (${r.status} ${r.text.slice(0, 80)})`)
       r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'no' })
       gv = await view(bw.json)
       check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'no', `no leaves it at 10:00 (${r.status})`)
