@@ -78,11 +78,13 @@ export function choicesShares(
   people: Array<{ id: string, skips: string[], payer: number }>,
   guests: number,
   stays: Set<string>,
-  payers: number
+  payers: number,
+  /** The plan's stops, for a stop the planner kept for part of the group (D176) */
+  stops: Array<{ product: string, guests?: number, planned?: number | null }> = []
 ): Shares {
   if (payers < 2) return { error: 'Choose at least one other person to split with.' }
   if (lines.some(l => l.amountPesewas == null)) return { error: 'Every stop needs its price before the group can split by what each joins.' }
-  const { parts, unnamedPesewas } = partsByChoices(lines, people, guests, stays)
+  const { parts, unnamedPesewas } = partsByChoices(lines, people, guests, stays, stops)
   const byPayer = Array.from({ length: payers }, () => 0)
   for (const p of people) byPayer[p.payer]! += parts[p.id] ?? 0
   byPayer[0]! += unnamedPesewas
@@ -106,9 +108,23 @@ export interface SplitPayment { payerId: string, amountPesewas: number, status: 
 export const paidBy = (payments: SplitPayment[], payerId: string) =>
   payments.filter(p => p.payerId === payerId && p.status === 'success').reduce((n, p) => n + p.amountPesewas, 0)
 
-/** What a payer's share counts as: their share while due; what they paid once covered or dropped */
-export const effectiveShare = (p: SplitPayer, payments: SplitPayment[]) =>
-  p.status === 'due' ? (p.sharePesewas ?? 0) : paidBy(payments, p.id)
+/**
+ * What a payer's share counts as. Covering or dropping out fixes it at what
+ * they had paid by then (`sharePesewas`, none when nothing), so money that
+ * comes in from them afterwards (a checkout left open) is extra and goes back.
+ */
+export const effectiveShare = (p: SplitPayer, _payments?: SplitPayment[]) => p.sharePesewas ?? 0
+
+/**
+ * What the shares have brought in: each payer counts up to their share, so
+ * someone who pays twice (two checkouts both went through) never stands in
+ * for someone who hasn't paid. The extra goes back (`overpaidBy()`).
+ */
+export const paidTowardShares = (payers: SplitPayer[], payments: SplitPayment[]) =>
+  payers.reduce((n, p) => n + Math.min(paidBy(payments, p.id), effectiveShare(p, payments)), 0)
+
+/** How much a payer has paid beyond their share */
+export const overpaidBy = (p: SplitPayer, payments: SplitPayment[]) => Math.max(0, paidBy(payments, p.id) - effectiveShare(p, payments))
 
 /** What each payer still owes, and whether the group has paid in full */
 export function splitProgress(payers: SplitPayer[], payments: SplitPayment[]) {
@@ -120,7 +136,7 @@ export function splitProgress(payers: SplitPayer[], payments: SplitPayment[]) {
   return { rows, paidPesewas: paid, leftPesewas: rows.reduce((n, r) => n + r.leftPesewas, 0) }
 }
 
-export interface PayerChange { id: string, sharePesewas?: number, status?: PayerStatus }
+export interface PayerChange { id: string, sharePesewas?: number | null, status?: PayerStatus }
 
 /**
  * The organiser covers what payer `number` hasn't paid: it moves to the
@@ -139,8 +155,8 @@ export function coverShare(payers: SplitPayer[], payments: SplitPayment[], numbe
     movedPesewas: left,
     changes: [
       { id: organiser.id, sharePesewas: (organiser.sharePesewas ?? 0) + left },
-      // The share counts as what they paid (effectiveShare); the row keeps it only when it's above nothing
-      { id: p.id, status: 'covered', ...(paid > 0 ? { sharePesewas: paid } : {}) }
+      // Their share is now what they paid; none when nothing (effectiveShare)
+      { id: p.id, status: 'covered', sharePesewas: paid > 0 ? paid : null }
     ]
   }
 }
@@ -164,7 +180,7 @@ export function dropShare(payers: SplitPayer[], payments: SplitPayment[], number
     movedPesewas: share,
     changes: [
       ...takers.map((t, i) => ({ id: t.id, sharePesewas: (t.sharePesewas ?? 0) + extra[i]! })),
-      { id: p.id, status: 'dropped' as const }
+      { id: p.id, status: 'dropped' as const, sharePesewas: null }
     ]
   }
 }

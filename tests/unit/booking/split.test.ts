@@ -4,7 +4,7 @@
  * a cancellation's refund goes back to each payer in proportion.
  */
 import { describe, expect, it } from 'vitest'
-import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, refundByPayer, scaleTo, splitDeadline, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
 
@@ -63,16 +63,25 @@ describe('covering and dropping out keep the total', () => {
   })
   it('covering someone who paid nothing', () => {
     const r = coverShare(payers, [], 3)
-    expect(r).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'covered' }] })
+    expect(r).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'covered', sharePesewas: null }] })
     if ('changes' in r) expect(effective(withChanges(payers, r.changes), [])).toBe(100_000)
   })
   it('dropping out spreads the share over the others; custom gives it to the organiser', () => {
     const eq = dropShare(payers, [], 3, 'equal')
-    expect(eq).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 55_000 }, { id: 'p2', sharePesewas: 45_000 }, { id: 'p3', status: 'dropped' }] })
+    expect(eq).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 55_000 }, { id: 'p2', sharePesewas: 45_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
     if ('changes' in eq) expect(effective(withChanges(payers, eq.changes), [])).toBe(100_000)
     const cu = dropShare(payers, [], 2, 'custom')
-    expect(cu).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p2', status: 'dropped' }] })
+    expect(cu).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p2', status: 'dropped', sharePesewas: null }] })
     expect(dropShare(payers, [{ payerId: 'p2', amountPesewas: 1, status: 'success' }], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' })
+  })
+  it('money from someone covered or dropped afterwards is extra: it never stands in for a share', () => {
+    const covered = withChanges(payers, (coverShare(payers, [], 3) as { changes: never[] }).changes)
+    const late: SplitPayment[] = [{ payerId: 'p3', amountPesewas: 30_000, status: 'success' }]
+    expect(paidTowardShares(covered, late)).toBe(0)
+    expect(overpaidBy(covered.find(p => p.id === 'p3')!, late)).toBe(30_000)
+    const twice: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
+    expect(paidTowardShares(payers, twice)).toBe(30_000)
+    expect(overpaidBy(payers[1]!, twice)).toBe(30_000)
   })
   it('progress: what is paid and left; a failed charge counts for nothing', () => {
     const pays: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p3', amountPesewas: 30_000, status: 'failed' }]
