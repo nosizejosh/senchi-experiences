@@ -5,7 +5,7 @@
   "nav": {
     "home": "Home",
     "inbox": "Inbox",
-    "customers": "Guests",
+    "guests": "Guests",
     "settings": "Settings",
     "billing": "Billing"
   },

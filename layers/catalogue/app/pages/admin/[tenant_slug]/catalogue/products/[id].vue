@@ -131,7 +131,8 @@ async function save(extra: Record<string, unknown> = {}) {
     })
     await refresh()
     toast.add({ title: extra.status === 'published' ? 'Published' : extra.status === 'unpublished' ? 'Unpublished' : 'Saved', color: 'success' })
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
   } finally {
     saving.value = false
@@ -167,7 +168,8 @@ async function addRule() {
       }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not add the rule', color: 'error' })
   }
 }
@@ -176,7 +178,8 @@ async function setShowPlaces(on: boolean) {
     await $fetch(`/api/host/${slug.value}/products/${id.value}`, { method: 'PATCH', body: { showPlaces: on } })
     await refresh()
   }
-  catch (e: any) {
+  catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save that', color: 'error' })
   }
 }
@@ -191,7 +194,8 @@ async function addException() {
       body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save the date', color: 'error' })
   }
 }

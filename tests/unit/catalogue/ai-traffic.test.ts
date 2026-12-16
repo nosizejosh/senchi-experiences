@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aiAssistant, aiBookings, aiCaller, aiReferral, aiTotals, lastMonths, monthOf } from '../../../layers/catalogue/shared/utils/aiTraffic'
+import { aiAssistant, aiBookings, aiWayOf, aiCaller, aiReferral, aiTotals, lastMonths, monthOf } from '../../../layers/catalogue/shared/utils/aiTraffic'
 import { withAssistant } from '../../../layers/booking/shared/utils/cameFrom'
 import { readAttribution } from '../../../layers/booking/shared/utils/attribution'
 
@@ -83,5 +83,19 @@ describe('Home\'s card: assistants\' bookings over a stretch of days (#409, D130
       sent: { bookings: 1, booked: 1, bookedPesewas: 93900, by: [{ who: 'perplexity.ai', bookings: 1, booked: 1, bookedPesewas: 93900 }] }
     })
     expect(aiTotals([])).toEqual({ made: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] }, sent: { bookings: 0, booked: 0, bookedPesewas: 0, by: [] } })
+  })
+})
+
+describe('one rule for where a booking came from (#431)', () => {
+  const row = { source: null, createdVia: 'guest', agentName: null, status: 'confirmed' }
+  it('made by an agent, named from its source or its own name; sent by an assistant\'s link; else none', () => {
+    expect(aiWayOf({ ...row, createdVia: 'agent', source: 'claude.ai' })).toEqual({ way: 'made', who: 'claude.ai' })
+    expect(aiWayOf({ ...row, createdVia: 'agent', agentName: 'ChatGPT agent' })).toEqual({ way: 'made', who: 'chatgpt.com' })
+    expect(aiWayOf({ ...row, source: 'chatgpt.com' })).toEqual({ way: 'sent', who: 'chatgpt.com' })
+    expect(aiWayOf({ ...row, source: 'newsletter' })).toBeNull()
+    expect(aiWayOf(row)).toBeNull()
+  })
+  it('a hold that ran out is no booking', () => {
+    expect(aiWayOf({ ...row, source: 'chatgpt.com', status: 'expired' })).toBeNull()
   })
 })

@@ -12,6 +12,8 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 | `layers/themes/app/components/AppUpdate.vue` | "A new version is ready" with Refresh and Later, in `app/app.vue` on every page |
 | `layers/themes/app/components/InstallApp.vue` | **Get the app** in the guest footer: the browser's install prompt where there is one, the iPhone steps on iOS, otherwise where to look |
 | `server/sw-self-destroy.ts` | The kill switch's `/sw.js` (only registered when `NUXT_PWA_SELF_DESTROY=true`) |
+| `public/push/sw.js` | The reminders' own service worker, scope `/push/` (no page lives there): shows each push and opens its link (this site only) when tapped (#246, D149) |
+| `layers/booking/app/components/PushReminders.vue` | **Remind me on this phone** on the booking page (#246, D149) |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Asks once for persistent storage (`navigator.storage.persist()`) the first time a plan is saved |
 | `tests/unit/pwa-options.test.ts` | What is and isn't cached |
 
@@ -38,7 +40,21 @@ Adding a guest page needs nothing here. Adding a top-level path that is **not** 
   2. `AppUpdate` looks again when the page comes back to the front after 15 minutes or more (`visibilitychange`), and also calls `registration.update()`. The module checks for a new `/sw.js` every hour too (`client.periodicSyncForUpdates: 3600`).
 - **Refresh**: `updateServiceWorker(true)` when a worker is waiting, then a reload. Plans are in IndexedDB, so the reload loses nothing. **Later** hides the card until a newer build.
 - Pages are network first, so an app opened with a signal is always on the latest release even before the card.
-- `/sw.js` and `/manifest.webmanifest` are sent with `no-cache`, so Cloudflare and the browser always ask Railway for them.
+- `/sw.js`, `/push/sw.js` and `/manifest.webmanifest` are sent with `no-cache`, so Cloudflare and the browser always ask Railway for them.
+
+## Background sync (D150)
+
+One more `runtimeCaching` rule, `POST` to `BACKGROUND_SYNC_PATHS` (`/api/interest`, `/api/saves`) only: `NetworkOnly` with Workbox's `backgroundSync` (queue `senchi-sends`, kept 24 hours). A request that fails for want of a network is stored in IndexedDB and replayed on the browser's `sync` event (Chrome, Edge, Samsung Internet), or when the worker next starts (Safari, Firefox: no Background Sync API). The sign-up skips a repeat of the same contact and sends `agreedAt` (the tap's time, taken by the server when within the last day: `consentTime()`), and a save is only a count (one whose answer was lost may count twice). `InterestSignup` shows "No signal, so I've kept it on this phone" when the fetch failed with no answer and the worker controls the page, whatever `navigator.onLine` says (a weak signal still reports online); otherwise it shows the error as before.
+
+Never queued: bookings, payments, quotes, reminders, anything signed in. Each needs the guest to see it go through (a hold lasts 15 minutes, a price can change, money must never move later by itself). `tests/unit/pwa-options.test.ts` checks the list.
+
+## Reminders (web push, D149)
+
+- **Asking.** `PushReminders` shows on the booking page (The day) for a booked trip still to come. It renders nothing on the server and shows after mount, only when the server has a key (`runtimeConfig.public.pushKey`) and the browser has `PushManager`. On iPhone in a tab (no `PushManager` until the app is on the Home Screen) it says to add it first. `Notification.requestPermission()` runs on the tap only (D37). On the tap it registers the reminders' own worker, `/push/sw.js` with scope `/push/` (generateSW in this @vite-pwa version has no `importScripts`, and a worker of its own keeps the app's worker, its caches and its updates exactly as they were; the kill switch doesn't touch it). It subscribes on that registration with the server's key (or reuses its subscription: one per worker, shared by every booking), then `POST /api/bookings/:code/push`. The phone keeps which booking codes it turned on in `localStorage` (`senchi:reminders`), so another booking's page shows **Remind me** rather than **Turn off**. **Turn off** sends `DELETE` for this booking only and keeps the browser's subscription for the others.
+- **Routes.** Both take the booking page's signed token (not the agent's status token); wrong code or token is 404, and both are rate-limited per address. POST is refused unless the Origin is the site's address or the host the request came to (403; it stops other sites' pages, not scripts), the key pair is set (503), the endpoint is a known push service over https (400; the server later sends to it, so any other address would be server-side request forgery), and the trip is booked and still to come (409). At most 6 live phones per booking, counting every live phone but this one. A repeat from the same phone turns it back on.
+- **Sending.** `push.reminders` (singleton queue, `7 * * * *` Africa/Accra) runs `runPushReminders()`: 08:00 to 20:00 only. It picks bookings that have a live subscription and a trip or balance date in the next two days, works out what is due (`remindersDue()`, pure, `layers/booking/shared/utils/pushReminder.ts`), and claims `push_reminder` (booking, kind, date) when it is new or failed; one a crash left `sending` may have gone, so it is never claimed again. The outbox: `pushAllowed()` (live, or the booking's contact on the allowlist), else `held` with a log line naming the label and how many phones; `sendPush()` checks it again itself, like the email and SMS senders. Then `sendPush()` (`server/utils/push.ts`, `web-push`, TTL a day) to each live phone. 404 or 410 ends that subscription (`gone`) and clears its address and keys, as **Turn off** does (`endedPhone()`). The status is sent (at least one phone), none (none left), or failed (the next hour tries again, until the date passes). One audit row per reminder: category `messages`, action `push_trip` or `push_balance`, booking id, code, date, phones, sent, outcome.
+- **Text.** `reminderText()`: occasion, day, code, money left; never a name. The link is the booking page's signed path, opened by `/push/sw.js` on this site only.
+- **Forgetting a guest** (D125) ends their bookings' subscriptions and clears the endpoint and keys.
 
 ## Install
 
@@ -51,5 +67,6 @@ Adding a guest page needs nothing here. Adding a top-level path that is **not** 
 ## Known limits
 
 - A page never opened before can't open offline (#235: an offline page that lists what's saved).
-- Sharing, calendar files and maps links (#96) are in `docs/code/27-planner.md`, "Take the plan with you". Web push and background sync are Phase 1 (#246).
+- Sharing, calendar files and maps links (#96) are in `docs/code/27-planner.md`, "Take the plan with you".
+- Reminders can't be proven end to end in CI: a real push needs a browser's push service. The unit tests cover the rules, the outbox and the sender with `web-push` stubbed; the test plan covers real phones.
 - iOS shows no install prompt; the steps sheet is the only way.

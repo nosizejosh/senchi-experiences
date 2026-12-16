@@ -21,12 +21,14 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
   process.exit(2)
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
 const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
 if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
   console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
@@ -42,6 +44,7 @@ const SLUG = `test-quote-check-${randomUUID().slice(0, 6)}`
 const codes = new Set()
 const eventKeys = []
 let productId = null
+const extraIds = []
 let ip = 0
 
 async function book(body) {
@@ -122,6 +125,52 @@ try {
   v = await view(w)
   check(v.depositPesewas === 300_000 && v.balancePesewas === 0 && v.balanceDueDate === null, `GH₵3,000.00 due now in full (deposit ${v.depositPesewas})`)
 
+  console.log('== stops added and taken off when quoting (#376, D144)')
+  r = await book({ theme: 'team-day-out', date: inDays(45), guests: 12 })
+  const s = r.json
+  const sStops = s.lines.map(l => l.product)
+  const base = { validUntil: inDays(7) }
+  r = await quote(s, { ...base, lines: sStops.map(p => ({ product: p, amountPesewas: 100000 })), remove: sStops })
+  check(r.status === 400 && /at least one stop/.test(r.text), `taking off every stop is refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: [...sStops, 'not-a-real-stop'].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: 'not-a-real-stop' }] })
+  check(r.status === 400 && r.json?.data?.unavailable?.[0] === 'not-a-real-stop', `a stop that isn't published is refused (got ${r.status})`)
+  const other = (await db.query(`SELECT id FROM organization WHERE slug = 'dodi-world'`)).rows[0]?.id
+  for (const [slug, org, status] of [[`${SLUG}-draft`, host, 'draft'], [`${SLUG}-other`, other, 'published']]) {
+    extraIds.push((await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Quote check extra', 'per_person', 10000, 'instant', $3, true, true, current_date) RETURNING id`, [org, slug, status])).rows[0].id)
+  }
+  r = await quote(s, { ...base, lines: [...sStops, `${SLUG}-draft`].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: `${SLUG}-draft` }] })
+  check(r.status === 400 && r.json?.data?.unavailable?.[0] === `${SLUG}-draft`, `a draft stop of this host is refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: [...sStops, `${SLUG}-other`].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: `${SLUG}-other` }] })
+  check(r.status === 400 && /published catalogue/.test(r.text), `another organisation's published stop is refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: [...sStops, SLUG].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: SLUG }, { product: SLUG }] })
+  check(r.status === 400, `the same stop added twice in one save is refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: [...sStops.slice(1), SLUG].map(p => ({ product: p, amountPesewas: 100000 })), add: [{ product: SLUG }] })
+  check(r.status === 400 && r.json?.data?.missing?.[0] === sStops[0], `a stop neither priced nor taken off is still refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: [...sStops.slice(1), SLUG].map(p => ({ product: p, amountPesewas: p === SLUG ? 180000 : 100000 })), add: [{ product: SLUG }], remove: [sStops[0]] })
+  v = await view(s)
+  const added = v.lines.find(l => l.product === SLUG)
+  check(r.status === 200 && v.status === 'quoted' && v.lines.length === sStops.length && !v.lines.some(l => l.product === sStops[0]), `one stop off, one on, quoted (${r.status} ${v.lines.map(l => l.product).join(', ')})`)
+  check(added?.units === 12 && added?.amountPesewas === 180000 && added?.status === 'quoted', `the new stop: 12 people, priced GH₵1,800 with no reason asked (${added?.units}, ${added?.amountPesewas})`)
+  check(v.totalPesewas === 100000 * (sStops.length - 1) + 180000, `the total is the stops' sum (${v.totalPesewas})`)
+  const kept = (await db.query(`SELECT l.status, l.amount_pesewas FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [s.code, sStops[0]])).rows[0]
+  check(kept?.status === 'cancelled' && kept?.amount_pesewas === null, `the stop taken off is kept on record, cancelled with no price, never deleted (D88) (${kept?.status})`)
+  r = await quote(s, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), add: [{ product: SLUG }] })
+  check(r.status === 400 && /already on this booking/.test(r.text), `a stop already on the booking is refused (got ${r.status})`)
+  r = await quote(s, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), remove: [SLUG], add: [{ product: SLUG, day: 3 }] })
+  check(r.status === 400 && /one day/.test(r.text), `a day outside the trip is refused (got ${r.status})`)
+  const sHist = (await db.query(`SELECT action, details FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.stop_%' ORDER BY created_at, id`, [s.code])).rows
+  check(sHist.map(x => x.action).join() === 'booking.stop_added,booking.stop_removed' && sHist.every(x => !/@|quote-check/.test(x.details)), `both changes in the history, no guest details (${sHist.map(x => x.action).join(', ')})`)
+  r = await quote(s, { ...base, lines: v.lines.filter(l => l.product !== SLUG).map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), remove: [SLUG] })
+  r = await quote(s, { ...base, lines: [...v.lines.filter(l => l.product !== SLUG).map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), { product: SLUG, amountPesewas: 170000 }], add: [{ product: SLUG }] })
+  const rows = (await db.query(`SELECT count(*)::int AS n FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_slug = $2`, [s.code, SLUG])).rows[0].n
+  check(r.status === 200 && rows === 1, `taken off and added back: one line for the stop, not two (${r.status}, ${rows} rows)`)
+  r = await quote(s, { ...base, lines: (await view(s)).lines.map(l => ({ product: l.product, amountPesewas: l.product === SLUG ? 160000 : l.amountPesewas })) })
+  check(r.status === 400 && r.json?.data?.needReason?.[0] === SLUG, `then changing its price still needs a reason (got ${r.status})`)
+  const signedOut = person(H)
+  r = await signedOut('POST', `/api/host/senchi/bookings/${s.code}/quote`, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), remove: [SLUG] })
+  check(r.status === 401 || r.status === 403, `signed out can't change stops (got ${r.status})`)
+
   console.log('== a quote not paid by its last day expires (up to 75 s)')
   await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [w.code])
   r = await admin('POST', `/api/bookings/${w.code}/pay`, { token: w.token }, `10.72.0.${++ip}`)
@@ -144,6 +193,7 @@ finally {
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (extraIds.length) await db.query(`DELETE FROM product WHERE id = ANY($1)`, [extraIds])
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])

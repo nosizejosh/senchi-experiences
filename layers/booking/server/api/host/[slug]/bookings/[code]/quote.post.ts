@@ -35,10 +35,11 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a price for every stop (pesewas), a valid-until date and, if you like, a note.' })
 
   // What each stop was priced at before this quote: the last quote, else the catalogue price for the group
-  const before = await getAdminDB().select({ status: booking.status, product: bookingLine.productSlug, label: bookingLine.label, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units })
+  const before = await getAdminDB().select({ status: booking.status, lineStatus: bookingLine.status, product: bookingLine.productSlug, label: bookingLine.label, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units })
     .from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId))
     .where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id)))
-  const was = new Map(before.map(l => [l.product, { label: l.label, pesewas: l.amountPesewas ?? (l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null) }]))
+  // A stop taken off has no price to compare with (#376, D144); added back, its first price needs no reason
+  const was = new Map(before.filter(l => l.lineStatus !== 'cancelled').map(l => [l.product, { label: l.label, pesewas: l.amountPesewas ?? (l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null) }]))
   // Only a quote that can still be sent asks for reasons; anything else gets sendQuote's own refusal
   const quotable = before.some(l => l.status === 'requested' || l.status === 'quoted')
   const changed = quotable ? parsed.data.lines.filter(l => { const w = was.get(l.product)?.pesewas; return w != null && w !== l.amountPesewas }) : []

@@ -141,7 +141,8 @@ async function createProduct() {
     })
     newOpen.value = false
     await navigateTo(`/admin/${slug.value}/catalogue/products/${res.id}`)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: 'Could not add the product', description: e?.data?.statusMessage ?? e?.message, color: 'error' })
   } finally {
     creating.value = false
@@ -167,7 +168,8 @@ async function createPartner() {
     partnerOpen.value = false
     await refreshPartners()
     await navigateTo(`/admin/${slug.value}/catalogue/partners/${res.partnershipId}`)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: 'Could not add the partner', description: e?.data?.statusMessage ?? e?.message, color: 'error' })
   } finally {
     creating.value = false
