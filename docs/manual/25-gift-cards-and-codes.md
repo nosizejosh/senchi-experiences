@@ -15,7 +15,9 @@ Everything starts **off**. Nothing is sold, given or counted until a sys-admin t
 A guest opens **/gift**, picks an amount (the amounts on sale, or another whole-cedi amount in the range), says who it's for and who it's from, can add a message, and gives an email or a Ghana mobile number to send it to. They pay on Paystack.
 
 - The card is made **only when Paystack confirms the payment** for the right amount. A payment for a different amount makes no card and is raised in Money that needs you.
-- The card goes to the email or number given, through the outbox (D88): while messages aren't live, it waits in the outbox.
+- The card goes to the email or number given, through the outbox (D88): while messages aren't live (staging), only addresses on the allowlist get it, and a held card is not sent later. The buyer can always open the card's page from the link Paystack returns them to.
+- Paystack's own receipt goes to 82Brands' contact address, never to the card's address, so a gift isn't spoiled.
+- When a guest asks to be forgotten, cards sent to their phone or email lose the address, names and message, and keep working; the same happens 24 months after a card's use-by date.
 - The card's own page (its link in the message) shows who it's for, the message, the code, what's left and the use-by date. It never shows the buyer's email or number.
 - Codes look like `SNX-7K2Q-M4PA-9XRT`. Capitals, spaces and the letters O, I and L typed for 0 and 1 don't matter.
 

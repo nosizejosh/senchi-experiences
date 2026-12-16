@@ -48,6 +48,6 @@ Since #62 (D171), offer codes are set in the back office: **System → Gift card
 2. The change applies at once to new quotes and bookings. Bookings that already carry a code keep their discount.
 3. Check: in the planner, build a day for that occasion and type the code under the total.
 
-`seeds/promo-codes.json` still loads a code the first time. Once a code is saved in the back office, the seed file no longer changes it.
+`seeds/promo-codes.json` loads a code only the first time, when it isn't in the database yet. After that, changing the file changes nothing: change the code here.
 
 To withdraw a code, switch it off. Guests then read it as a code we don't know.

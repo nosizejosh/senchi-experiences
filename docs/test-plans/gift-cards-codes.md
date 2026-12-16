@@ -65,14 +65,14 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 **Expected:** "I can't find that gift card. Check the code and try again."
 
 ### B5. A card that covers the deposit · 8 min · guest
-**Steps:** Buy a second **GH₵300** card (A3's steps). Book Test lake cruise for **1 person** and pay with it.
+**Steps:** Buy a second **GH₵300** card (A3's steps). Book Test lake cruise for **1 person** about three weeks ahead and pay with it.
 
 **Expected:** "Your gift card paid **GH₵75**. **GH₵225** is left on it for another time." The booking is confirmed straight away. The receipt says "Paid: GH₵75.00 by gift card ending …".
 
-### B6. A gift card typed as an offer code · 2 min · guest
-**Steps:** On the Book sheet, **Have an offer code?**, type the B5 card's code.
+### B6. A gift card typed on the Book sheet · 6 min · guest
+**Steps:** Buy another **GH₵300** card. Plan Test lake cruise for **1 person** about three weeks ahead. On the Book sheet, **Have an offer code?**, type the card's code and tap Apply, then book.
 
-**Expected:** "That's a gift card. Book first, then use it on your booking page when you pay." The price doesn't change.
+**Expected:** Under the box: "Gift card SNX-…(last four) noted: book, and it's ready to pay on your booking page." The price doesn't change. On the booking page the gift card field is already open with the code in it; **Use it** pays **GH₵75**.
 
 ### B7. The places run out after a card paid part · 20 min · guest
 **Steps:** Buy a third **GH₵300** card. Book **6 people**, pay with the card (as B1), then wait 16 minutes without paying the rest.
