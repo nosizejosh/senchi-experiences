@@ -1,0 +1,213 @@
+# Senchi test plan: Help and What's new
+
+Tests for the in-app manual and What's new on the test site: PR #343 (Help, #332), PR #352 (What's new, #333) and PR #362 (their fixes), built on #340 (the feature map). Run it once #362 is merged. Report failures by number, for example "B3 fail: the payments page opened".
+
+*Moved word for word from its Claude Doc (first written 6 Dec 2026) on 16 Dec 2026 (#484, D156).*
+
+## 0. Test data
+
+### 0. Set up: host owner, partner owner, tester with a round · 15 min · sysadmin
+**Steps:** On the test site, once #362 is merged. Set these up once; later sections name them.
+
+1. **Sys-admin:** your own account (Josh).
+2. **Host owner:** a test account that is owner of Senchi Retreat and of nothing else. Invite it from Settings → Members under Senchi Retreat.
+3. **Partner owner:** a test account that is owner of Dodi World only. Invite it from System → Organisations → Dodi World.
+4. **Tester:** a test account added in System → Test Lab → Testers, with two-step sign-in turned on at /lab. Make a round, load this plan's CSV (`docs/test-plans/help-whats-new.csv`) and give the tester section C, so one of its tests opens the report screen.
+
+Use a separate browser profile (or a private window) for each account.
+
+## A. Help as a sys-admin
+
+Signed in as the sys-admin, on a laptop, under 82Brands unless the test says Senchi Retreat.
+
+### A1. Help opens from the menu with 17 pages · 2 min · sysadmin
+**Steps:** Press **Help** at the bottom of the left menu.
+
+**Expected:** Help's home: "Help" with 17 cards, first Roles and who sees what, last Using Help and What's new. The menu above Help also has **What's new**.
+
+### A2. The pages are in order · 2 min · sysadmin
+**Steps:** Read the list on the left of any Help page.
+
+**Expected:** 17 pages in this order: Roles and who sees what; Signing in, switching organisations, your password; Organisations…; Payments console (System → Payments); Platform switches; Security; Audit log (System → Audit log); Themes…; The guest site; Catalogue…; The guest app…; Payment terms…; Test Lab: paid testers and test plans; Running a test round; Reporting a test, and a failure with evidence; Your pay; Using Help and What's new.
+
+### A3. ? on Catalogue opens Products · 2 min · sysadmin
+**Steps:** Under Senchi Retreat, open Catalogue and press **?** at the top right.
+
+**Expected:** Help opens on Catalogue: partners, products, prices and publishing, scrolled to **Products**.
+
+### A4. ? on a product and a partner · 3 min · sysadmin
+**Steps:** Open a product in the catalogue and press **?**.
+
+**Expected:** The same: Catalogue, at Products. Open a partner instead: Catalogue, at **Partners**.
+
+### A5. ? on System pages · 3 min · sysadmin
+**Steps:** System → Payments, press **?**.
+
+**Expected:** Payments console (System → Payments), at the top. System → Test Lab gives Test Lab: paid testers and test plans; System → Suggestions gives Platform switches; System → Audit log gives Audit log.
+
+### A6. ? on Settings → Security and Members · 2 min · sysadmin
+**Steps:** Settings → Security, press **?**.
+
+**Expected:** Signing in…, at **Two-step sign-in (an authenticator app)**. Settings → Members gives Roles and who sees what, at **People and roles**.
+
+### A7. ? on Settings → Profile opens Help's home · 1 min · sysadmin
+**Steps:** Settings → Profile, press **?**.
+
+**Expected:** Help's home with all 17 cards (this page has no manual section yet).
+
+### A8. Search finds 3. Refund · 2 min · sysadmin
+**Steps:** On any Help page, press **Search the manual** and type `refund`.
+
+**Expected:** Results include **3. Refund** (Payments console) under Sections. Pick it: Payments console opens at 3. Refund.
+
+### A9. A link between pages opens inside Help · 2 min · sysadmin
+**Steps:** Open Signing in…, find "see Platform switches" under Getting an account and tap it.
+
+**Expected:** Platform switches opens inside Help, without the whole page reloading; the left list marks it.
+
+### A10. On this page jumps to sections · 2 min · sysadmin
+**Steps:** On a long page (Catalogue), use **On this page** on the right.
+
+**Expected:** It lists Products, Partners, Placeholders; each jumps to its section.
+
+### A11. Phone: Search and All pages on top · 3 min · sysadmin
+**Steps:** Phone width (or a narrow window): open Help → Reporting a test.
+
+**Expected:** The left list and On this page are hidden; **Search** and **All pages** sit above the title. All pages goes to Help's home.
+
+### A12. Reload keeps the page and section · 1 min · sysadmin
+**Steps:** Reload a Help page with a section in the address (from A3).
+
+**Expected:** The same page, at the same section.
+
+## B. Help as a host owner
+
+Signed in as the host owner (Senchi Retreat only).
+
+### B1. A host owner sees 5 pages · 2 min · backoffice
+**Steps:** Press **Help** in the left menu.
+
+**Expected:** 5 cards, in this order: Roles and who sees what; Signing in, switching organisations, your password; Organisations: hosts, partners, join history, becoming a host; Catalogue: partners, products, prices and publishing; Using Help and What's new. No System pages, no Test Lab pages.
+
+### B2. ? on Catalogue for a host · 1 min · backoffice
+**Steps:** Open Catalogue and press **?**.
+
+**Expected:** Catalogue…, at Products.
+
+### B3. A payments page address is Page not found · 2 min · backoffice
+**Steps:** Type `/admin/senchi/help/payments-console` in the address bar.
+
+**Expected:** "Page not found: This page isn't in the manual, or isn't one you can open." with a Manual home button. Nothing from the payments console shows.
+
+### B4. Search shows nothing from staff pages · 2 min · backoffice
+**Steps:** Search the manual for `refund`.
+
+**Expected:** Nothing from Payments console, Payment terms or any System page.
+
+### B5. A link to a staff page is plain words · 1 min · backoffice
+**Steps:** Open Signing in… and look for "Platform switches" under Getting an account.
+
+**Expected:** The words are there but are not a link.
+
+### B6. Staff sections are left out of shared pages · 2 min · backoffice
+**Steps:** Open Organisations… and Roles and who sees what.
+
+**Expected:** Organisations shows Join history, Becoming a host (partner → full tenant) and Organisation settings, with no "Adding a host or partner (82Brands)" or "Deciding requests (82Brands)". Roles and who sees what has no "The System area" part; its last part is Guests. On this page and search match.
+
+## C. Help and What's new in the Test Lab
+
+Signed in as the tester, on a phone.
+
+### C1. What's new and ? on /lab · 1 min · backoffice
+**Steps:** Open /lab.
+
+**Expected:** Next to the title, **What's new** and a **?**. Nothing else on the page has moved.
+
+### C2. ? on /lab opens Running a test round · 1 min · backoffice
+**Steps:** Press **?** on /lab.
+
+**Expected:** Running a test round, at **Before your first round**. A Test Lab link at the top goes back to /lab.
+
+### C3. A tester sees 5 pages · 1 min · backoffice
+**Steps:** Press **All pages**.
+
+**Expected:** 5 cards: Signing in, switching organisations, your password; Running a test round; Reporting a test, and a failure with evidence; Your pay; Using Help and What's new.
+
+### C4. A link to a staff page is plain words · 1 min · backoffice
+**Steps:** Open Signing in…, find "Platform switches" under Getting an account.
+
+**Expected:** Plain words, not a link.
+
+### C5. A payments page address is Page not found · 1 min · backoffice
+**Steps:** Type `/lab/help/payments-console` in the address bar.
+
+**Expected:** Page not found, with a Manual home button.
+
+### C6. ? on the report screen opens Sending a report · 2 min · backoffice
+**Steps:** Open a test in your round (the report screen) and press **?** at the top right.
+
+**Expected:** Reporting a test, and a failure with evidence, at **Sending a report**.
+
+### C7. Search finds Screenshots and recordings · 2 min · backoffice
+**Steps:** Search for `screenshot`.
+
+**Expected:** Results include **Screenshots and recordings** (Reporting a test). Pick it: the page opens at that section.
+
+### C8. What's new shows Test again first · 2 min · backoffice
+**Steps:** Back on /lab, press **What's new**.
+
+**Expected:** "On the test site now" with a "Not released yet" label. At the top, **Test again** lists three plans, each a link: Senchi test plan: Help and What's new: B, C, D, E; Senchi test plan: guest booking: E, F, G, H, J; Senchi test plan: Test Lab: B, E, G, H, I. Then The guest site, Booking and paying, For testers and Everyone with an account. No For hosts, no Platform, no version 0.1.0.
+
+### C9. The plan link opens the plan · 1 min · backoffice
+**Steps:** In What's new, tap a plan link.
+
+**Expected:** That plan opens in a new tab.
+
+## D. Who is refused
+
+### D1. Signed out: Help goes to sign-in · 1 min · guest
+**Steps:** Signed out, open `/admin/82brands/help`.
+
+**Expected:** The sign-in page.
+
+### D2. Signed out: /lab Help and What's new go to sign-in · 1 min · guest
+**Steps:** Signed out, open `/lab/help` and `/lab/whats-new`.
+
+**Expected:** The sign-in page each time.
+
+### D3. A host can't open /lab Help or What's new · 2 min · backoffice
+**Steps:** As the host owner, open `/lab/help` and `/lab/whats-new`.
+
+**Expected:** "Page not found" each time.
+
+### D4. A partner owner sees 4 pages · 2 min · backoffice
+**Steps:** As the partner owner, press **Help**.
+
+**Expected:** 4 cards: Roles and who sees what; Signing in…; Organisations…; Using Help and What's new. No Catalogue. Organisations has no "(82Brands)" parts.
+
+### D5. A partner owner's What's new · 2 min · backoffice
+**Steps:** As the partner owner, open What's new from the menu.
+
+**Expected:** Only "On the test site now" with The guest site, Booking and paying and Everyone with an account. No Test again, no For hosts, no For testers, no Platform, no 0.1.0.
+
+## E. What's new in the back office
+
+### E1. What's new for a sys-admin · 3 min · sysadmin
+**Steps:** As the sys-admin, press **What's new** in the left menu.
+
+**Expected:** "What's new" with a line down the left. First, "On the test site now" (Not released yet) with Test again (three plans), then The guest site, Booking and paying, For hosts, For testers, Everyone with an account and Platform. Below it, "Slice 0 foundation" (Version 0.1.0), dated 29 Nov 2026, starting "The first tagged release", with Platform, Payments, Security (D27), Back office and Ways of working.
+
+### E2. What's new for a host owner · 2 min · backoffice
+**Steps:** As the host owner, open What's new.
+
+**Expected:** Only "On the test site now" with The guest site, Booking and paying, For hosts and Everyone with an account. No Test again, no For testers, no Platform, no 0.1.0.
+
+### E3. ? on What's new · 1 min · sysadmin
+**Steps:** On What's new, press **?**.
+
+**Expected:** Using Help and What's new, at **What's new**.
+
+### E4. Repository names are words not links · 1 min · sysadmin
+**Steps:** As the sys-admin, look for links into the code in the 0.1.0 notes (`paystack-test-guide.md`).
+
+**Expected:** Shown as code-style words, not links.
