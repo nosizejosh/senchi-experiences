@@ -547,6 +547,40 @@ jobs:
           check -b /tmp/cjp "$H/lake-day-out?preview=draft"; [ "$code" = 404 ]   # the draft page is for sys-admins only
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
+          echo "== account: forgotten password, profile, sign out, the 403 page (#337, feature map A4, A9, A10, A11)"
+          # Its own user, so the plain user's session above stays untouched. Sign-in and password routes are rate-limited (D21): sleep between them
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"acct@example.com","password":"Acct-Passw0rd!","name":"Acct","role":"user"}' $H/api/auth/admin/create-user
+          [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='acct@example.com'"
+          # A4: ask for a reset, set a new password with the emailed token (read from the database: the email is held in the outbox), and the token works once
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
+          sleep 1
+          TOKEN=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select substr(identifier, length('reset-password:') + 1) from verification where identifier like 'reset-password:%' order by created_at desc limit 1")
+          [ -n "$TOKEN" ]
+          check -H 'content-type: application/json' -H "origin: $H" -d "{\"token\":\"$TOKEN\",\"newPassword\":\"Acct-Reset-9x!\"}" $H/api/auth/reset-password; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d "{\"token\":\"$TOKEN\",\"newPassword\":\"Acct-Again-9x!\"}" $H/api/auth/reset-password; [ "$code" != 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" = 401 ]
+          sleep 11
+          check -c /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Reset-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A9: a changed name is saved and read back; a wrong current password is refused; the new password signs in
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"name":"Acct Renamed"}' $H/api/auth/update-user; [ "$code" = 200 ]
+          check -b /tmp/cja $H/api/auth/get-session; [ "$code" = 200 ]; grep -q '"name":"Acct Renamed"' /tmp/body
+          sleep 11
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"not-my-password","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" != 200 ]
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"Acct-Reset-9x!","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" = 200 ]
+          sleep 11
+          check -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Third-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
+          check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
+          check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
+          check -b /tmp/cja2 $H/api/mails; [ "$code" = 401 ]
+          # A11: the 403 page says so in words; a signed-in user who isn't allowed gets 404 or 403 from the server (the plain-user step above)
+          check $H/403; [ "$code" = 200 ]; grep -qi 'access\|permission\|forbidden\|not allowed' /tmp/body
+
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
           sleep 11  # session checks are rate-limited (D21)
           check $H/api/manual; [ "$code" = 401 ]

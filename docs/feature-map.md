@@ -47,14 +47,14 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A1 | Sign in with email and password | `/signin` | [01 Signing in](manual/01-signing-in.md#signing-in) | smoke: admin sign-in<br>smoke: session check, signed in | Two-step B |
 | A2 | Finish signing in with an authenticator code or a backup code | `/signin/two-factor` | [01 Two-step sign-in](manual/01-signing-in.md#two-step-sign-in-an-authenticator-app) | scripts/two-factor-check.mjs | Two-step B, C |
 | A3 | Turn on two-step sign-in, get new backup codes, change their password | `/admin/[tenant_slug]/settings/security` | [01 Two-step sign-in](manual/01-signing-in.md#two-step-sign-in-an-authenticator-app) | scripts/two-factor-check.mjs | Two-step A, E |
-| A4 | Reset a forgotten password by email | `/forgot-password`<br>`/reset-password` | [01 Forgotten password](manual/01-signing-in.md#forgotten-password) | loads | Two-step F; Test Lab B |
+| A4 | Reset a forgotten password by email | `/forgot-password`<br>`/reset-password` | [01 Forgotten password](manual/01-signing-in.md#forgotten-password) | smoke: account: forgotten password, profile, sign out, the 403 page | Two-step F; Test Lab B |
 | A5 | Accept an invitation and make their account | `/accept-invitation/[id]`<br>`/signup/invited` | [01 Getting an account](manual/01-signing-in.md#getting-an-account) | scripts/api-cross-tenant.mjs | — |
 | A6 | Try to sign up uninvited and be refused (self sign-up off) | `/signup` | [01 Getting an account](manual/01-signing-in.md#getting-an-account) | smoke: sign-up is by invitation only | — |
 | A7 | Land in the back office: their first organisation, or /lab for a tester | `/admin`<br>`/admin/[tenant_slug]` | [00 What each person sees](manual/00-roles-and-access.md#what-each-person-sees) | smoke: admin has an organisation and lands on its dashboard<br>scripts/test-lab-check.mjs | Test Lab B |
 | A8 | Switch organisation, with menus following the one on screen | `/admin/[tenant_slug]` | [01 Switching organisations](manual/01-signing-in.md#switching-organisations) | smoke: organisation profile and System | — |
-| A9 | Change their name, photo, email and password; delete their account | `/admin/[tenant_slug]/settings` | — | loads | — |
-| A10 | Sign out | `/logout` | — | loads | — |
-| A11 | See that a page isn't theirs to open | `/403` | — | loads | — |
+| A9 | Change their name and password (photo, email and Delete account are not checked) | `/admin/[tenant_slug]/settings` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
+| A10 | Sign out | `/logout` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
+| A11 | See that a page isn't theirs to open | `/403` | — | smoke: account: forgotten password, profile, sign out, the 403 page<br>smoke: a plain user gets 404 on System pages and 403 on admin data | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
 | A13 | Read What's new: the release notes for them, with what's on the test site now, and for testers what to test again (#333) | `/admin/[tenant_slug]/whats-new`<br>`/lab/whats-new` | [16 What's new](manual/16-help.md#whats-new) | smoke: What's new: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/releases.test.ts | — |
 | A14 | See who they're signed in as and this session; link Google when Google sign-in is on | `/admin/[tenant_slug]/profile` | [01 Your profile](manual/01-signing-in.md#your-profile) | loads | — |
@@ -133,10 +133,7 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 
 | Row | What's missing | Issue |
 | --- | --- | --- |
-| A4 | Requesting a reset email and setting a new password | #339 |
-| A9 | Saving a changed name, email or password; deleting an account | #339 |
-| A10 | Signing out ends the session | #339 |
-| A11 | Who is sent to /403, and when | #339 |
+| A9 | Photo and email changes; the Delete account button does nothing | #472 |
 | A14 | Linking Google (the smoke test runs without Google) | #367 |
 | H3 | Saving a partner's record from the page | #339 |
 | H7 | The roles page matches what the server allows | #339 |
