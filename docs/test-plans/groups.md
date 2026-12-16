@@ -159,7 +159,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 
 ## F. Who's coming
 
-The list of who's coming, each person's choices and their part of the price (#100, D176). Use the plan from A to E with Phone A (Ama, organiser) and Phone B (Kwame, a member who isn't an organiser: if E1 made him one, use a new plan from A1 and B2). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026).
+The list of who's coming, each person's choices and their part of the price (#100, D176). Start a new plan for this section: repeat A1, A2 and B2, so Phone A is Ama, the organiser, Phone B is Kwame, a member who isn't an organiser, and the plan is for 6 with no stop kept for part of the group. Parts ("about GH₵…") show only when every stop on the day is priced; on a day with "Prices to confirm" they don't, and the steps that mention them are passed by checking that no part shows. Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026).
 
 ### F1. I'm coming · 2 min · guest
 **Steps:**
@@ -185,7 +185,7 @@ The list of who's coming, each person's choices and their part of the price (#10
 1. On Phone B, in **Who's coming**, tap **Choices** under Kwame and untick the cruise.
 2. Close the sheet and look at the day.
 
-**Expected:** under Kwame, "Skips Island cruise on the Volta". On the day, the cruise card says **5 of 6 going**; a per-person cruise's price falls by one person's price, and the dock's total by the same. In **Who's coming**, Kwame's "about GH₵…" is lower than Ama's by his share of the cruise. Phone A sees it within 15 seconds.
+**Expected:** under Kwame, "Skips Island cruise on the Volta". On the day, the cruise card says **5 of 6 going**; a per-person cruise's price falls by one person's price, and the dock's total by the same. In **Who's coming** (on a day priced in full), Kwame's "about GH₵…" is lower than Ama's by Ama's share of the cruise: the cruise's price ÷ 5, give or take a pesewa. Phone A sees it within 15 seconds.
 
 ### F5. Who may change whom · 2 min · guest
 **Steps:**
@@ -197,10 +197,10 @@ The list of who's coming, each person's choices and their part of the price (#10
 ### F6. A note for the organisers · 3 min · guest
 **Steps:**
 1. On Phone B, under Kwame's **Choices**, type "Vegetarian" in **A note for the organisers** and tap **Save**.
-2. Type "see www.example.com" and tap **Save**.
+2. Type "see www.example.com" and tap **Save**; then "call me on 024 412 3456" and tap **Save**.
 3. In a private window that hasn't joined, open the plan's link and tap **Who's coming**.
 
-**Expected:** after 1: "Vegetarian" shows in italics under Kwame on both phones. After 2: "Keep the note to 200 characters, with no links." and the note stays "Vegetarian". After 3: the names and "Skips …" show, but no notes, no **Choices** and no **Add**; it says "Join the plan to put yourself on the list."
+**Expected:** after 1: "Vegetarian" shows in italics under Kwame on Phone B and on Phone A (an organiser). After 2: both times "Keep the note to 200 characters, with no links or phone numbers." and the note stays "Vegetarian". After 3: the names and "Skips …" show, but no notes, no **Choices** and no **Add**; it says "Join the plan to put yourself on the list."
 
 ### F7. The planner can't go below the list · 4 min · guest
 **Steps:**
@@ -230,8 +230,28 @@ The list of who's coming, each person's choices and their part of the price (#10
 
 **Expected:** after 1: the cruise says **1 of 3 going**. After 2: "Someone has to go to Island cruise on the Volta, or ask the group whether to skip it." and Kofi still joins it (ticked again when the sheet refreshes); the cruise still says **1 of 3 going**.
 
-### F11. Leaving takes you off the list · 2 min · guest
+### F11. Who reads a note · 2 min · guest
+**Steps:**
+1. On Phone A, under Ama's **Choices**, type "Driving" in **A note for the organisers** and tap **Save**.
+2. On Phone B open **Who's coming**.
+
+**Expected:** Phone B shows Kwame's own note, "Vegetarian", but no note under Ama.
+
+### F12. Taking off the last person on a stop · 3 min · guest
+**Steps:**
+1. Carry on from F10 (Ama and Kwame skip the cruise, Kofi joins it, 3 of 3). On Phone A tap **Choices** under Kofi, then **Take off the list** and **Take off**.
+
+**Expected:** Kofi is gone; **Who's coming** says "2 of 3" with "1 place nobody has named yet"; the pass still says 3 people and the cruise still says **1 of 3 going**: his place stays so the cruise isn't left empty.
+
+### F13. Leaving takes you off the list · 2 min · guest
 **Steps:**
 1. On Phone B tap **Who's in**, **Leave this plan**, then **Leave**.
 
-**Expected:** on Phone A within 15 seconds: Kwame is no longer in **Who's coming**, which says "2 of 2", and the pass says 2 people.
+**Expected:** on Phone A within 15 seconds: Kwame is no longer in **Who's coming**, which says "1 of 2" (Ama, and the place F12 kept), and the pass says 2 people; the cruise says **1 of 2 going**.
+
+### F14. A stop the planner kept for part of the group · 4 min · guest
+**Steps:**
+1. On a new plan for 6 (A1, A2), tap **Change or book**, set the cruise for 2 of the group in the planner and **Save for the group**.
+2. On the group page tap **I'm coming**, then add Kofi.
+
+**Expected:** after 1: the cruise says **2 of 6 going**. After 2: it still says **2 of 6 going**: names fill the cruise's places first and never add to it by themselves. **Change or book** still shows the cruise for 2.
