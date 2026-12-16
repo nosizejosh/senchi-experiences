@@ -308,7 +308,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     </section>
 
     <p v-if="from" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
-      Travel times are my estimate by road on an ordinary day; Friday evenings out of Accra can take an hour more.
+      Travel times are my estimate by road on an ordinary day<template v-if="leavesAccra(from.slug)">; Friday evenings out of Accra can take an hour more</template>.
       <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
       <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? Use Ask a person at the top to arrange a pick-up.</template>
     </p>

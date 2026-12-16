@@ -8,6 +8,8 @@ import { formatNumber } from './intlFormat'
 export type Foreign = 'GBP' | 'USD' | 'EUR'
 /** A guest's own choice from "Planning from abroad?" (#131, D182), kept on the phone; it wins over the browser's region */
 export const FX_CHOICE_KEY = 'senchi:fx'
+/** Kept under FX_CHOICE_KEY when the guest chose cedis alone (#131): no guide, whatever the browser's region */
+export const FX_CEDIS_ONLY = 'GHS'
 export const isForeign = (v: unknown): v is Foreign => v === 'GBP' || v === 'USD' || v === 'EUR'
 export interface FxRates { rates: Partial<Record<Foreign, number>>, updated: string | null }
 
