@@ -1,10 +1,11 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupVote, product } from '~~/server/database/schema'
+import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE, buildOptions, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
-import { bump, checkPlan, endsOn, leaveGroup, loadGroup, memberOf, notFound } from '../../../utils/groupData'
+import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
+import { bump, changeRoster, checkPlan, endsOn, leaveGroup, loadGroup, mayEdit, memberOf, notFound, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -19,7 +20,13 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('withdraw'), question: ID }),
   z.object({ do: z.literal('decide'), suggestion: ID, add: z.boolean() }),
   z.object({ do: z.literal('organiser'), member: ID }),
-  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() })
+  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() }),
+  // Who is coming (#100, D176)
+  z.object({ do: z.literal('coming') }),
+  z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
+  z.object({ do: z.literal('drop'), person: ID }),
+  z.object({ do: z.literal('choose'), person: ID, stop: SLUG, join: z.boolean() }),
+  z.object({ do: z.literal('note'), person: ID, note: z.string().max(400) })
 ])
 const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan'])
 
@@ -37,7 +44,14 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   settle or withdraw a question, add or decline a suggestion, take back
  *   anyone's comment, make another member an organiser, and replace the plan
  *   from the planner (`plan`, with the `planRev` they started from: 409 when
- *   someone changed the plan meanwhile; votes and comments don't count).
+ *   someone changed the plan meanwhile; votes, comments and the list don't count);
+ * - who is coming (#100, D176): any member puts themselves on the list
+ *   (`coming`) or adds someone by first name (`add`); the person, whoever put
+ *   them on, or an organiser changes their choices (`choose`: join or skip a
+ *   stop that isn't a stay), their note (`note`, members read it) or takes
+ *   them off (`drop`). The group size and each stop's headcount follow on
+ *   the server, so the prices do; a change that would leave a stop with
+ *   nobody is 409.
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -140,7 +154,10 @@ export default defineEventHandler(async (event) => {
       await db.transaction(async (tx) => {
         // Keep changes nothing, so it doesn't make an organiser's open planner out of date
         if (changed) {
-          const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+          // Locked first, so the list's counts read here are the ones written (D176)
+          await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+          const counted = await withRoster(tx, g.id, plan)
+          const [moved] = await tx.update(groupPlan).set({ plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
           if (!moved) throw conflict('Someone changed the plan just now. Look again and settle it.')
         }
         await tx.update(groupQuestion).set({ settledOption: a.option, settledBy: me.id, settledAt: new Date() }).where(eq(groupQuestion.id, q.id))
@@ -164,8 +181,12 @@ export default defineEventHandler(async (event) => {
       if (a.add) {
         if (g.plan.stops.length >= 12) throw conflict('The plan has 12 stops, the most it can take.')
         const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] })
-        const [moved] = await db.update(groupPlan).set({ plan, planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
-        if (!moved) throw conflict('Someone changed the plan just now. Look again and add it.')
+        await db.transaction(async (tx) => {
+          await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+          const counted = await withRoster(tx, g.id, plan)
+          const [moved] = await tx.update(groupPlan).set({ plan: counted, planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+          if (!moved) throw conflict('Someone changed the plan just now. Look again and add it.')
+        })
       }
       await db.update(groupSuggestion).set({ status: a.add ? 'added' : 'declined', decidedBy: me.id }).where(eq(groupSuggestion.id, s.id))
       return await done()
@@ -180,11 +201,63 @@ export default defineEventHandler(async (event) => {
       if ((a.plan as { theme?: unknown } | null)?.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
       const plan = await checkPlan(a.plan)
       await db.transaction(async (tx) => {
-        const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
+        await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        const counted = await withRoster(tx, g.id, plan)
+        const [moved] = await tx.update(groupPlan).set({ plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
         if (gone.length) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), inArray(groupQuestion.stop, gone), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+    case 'coming': {
+      await changeRoster(g.id, async (tx, people) => {
+        if (people.some(p => p.memberId === me.id)) throw conflict('You\'re on the list already.')
+        if (people.length >= ROSTER_MAX) throw conflict('The list is full: a plan can name 200 people.')
+        // The database keeps one place a member (group_traveller_one_per_member), also for two taps at once
+        const [made] = await tx.insert(groupTraveller).values({ groupId: g.id, memberId: me.id, addedBy: me.id, firstName: me.firstName }).onConflictDoNothing().returning({ id: groupTraveller.id })
+        if (!made) throw conflict('You\'re on the list already.')
+      })
+      return await done()
+    }
+    case 'add': {
+      const firstName = cleanFirstName(a.firstName)
+      if (!firstName) throw bad('Give their first name (up to 30 letters).')
+      await changeRoster(g.id, async (tx, people) => {
+        if (people.length >= ROSTER_MAX) throw conflict('The list is full: a plan can name 200 people.')
+        if (people.filter(p => p.addedBy === me.id && p.memberId !== me.id).length >= 20) throw conflict('You\'ve added 20 people. Ask them to join the plan themselves.')
+        await tx.insert(groupTraveller).values({ groupId: g.id, addedBy: me.id, firstName })
+      })
+      return await done()
+    }
+    case 'drop':
+    case 'choose':
+    case 'note': {
+      if (a.do === 'note') {
+        const note = cleanNote(a.note)
+        if (note === false) throw bad('Keep the note to 200 characters, with no links.')
+      }
+      if (a.do === 'choose') {
+        if (!g.plan.stops.some(s => s.product === a.stop)) throw bad('That stop isn\'t in the plan.')
+        if ((await staysAmong(db, [a.stop])).size) throw bad('The whole group shares where it stays.')
+      }
+      await changeRoster(g.id, async (tx, people) => {
+        const t = people.find(p => p.id === a.person)
+        if (!t) throw notFound()
+        if (!mayEdit(t, me)) throw createError({ statusCode: 403, statusMessage: 'Only they, whoever put them on the list, or an organiser can change that.' })
+        if (a.do === 'drop') {
+          // Forgotten at once, like a member who leaves (D160, D176)
+          await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.id, t.id))
+        }
+        else if (a.do === 'choose') {
+          const skips = a.join ? t.skips.filter(x => x !== a.stop) : [...new Set([...t.skips, a.stop])]
+          await tx.update(groupTraveller).set({ skips }).where(eq(groupTraveller.id, t.id))
+        }
+        else {
+          await tx.update(groupTraveller).set({ note: cleanNote(a.note) || null }).where(eq(groupTraveller.id, t.id))
+        }
       })
       return await done()
     }
