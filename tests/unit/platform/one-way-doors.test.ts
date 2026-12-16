@@ -156,7 +156,7 @@ describe('hard blocks in the code (D88)', () => {
   })
 
   it('no foreign key deletes guest data along with something else (#347, D173)', () => {
-    const guest = new Set(['booking', 'booking_line', 'booking_payer', 'payment', 'payment_refund', 'interest_signup'])
+    const guest = new Set(['booking', 'booking_line', 'booking_payer', 'booking_note', 'payment', 'payment_refund', 'receipt', 'push_subscription', 'push_reminder', 'interest_signup'])
     const cascades: string[] = []
     for (const t of Object.values(schema)) {
       if (!is(t, PgTable)) continue
