@@ -79,5 +79,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
 - [45 Weather-aware plans: forecasts, the warning, moves and the partner's answer](code/45-weather.md)
 - [46 Near you, anywhere: travel times, the /near pages, planning from abroad](code/46-near-you.md)
+- [47 Guest help: /help, one page per answer, from the manual's guest pages](code/47-guest-help.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
