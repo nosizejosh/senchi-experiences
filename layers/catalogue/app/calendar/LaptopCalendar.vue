@@ -24,16 +24,23 @@ const props = defineProps<{
   /** The date field: a press on it is not "outside" (the next tap on it closes the calendar, in laptopCalendar.ts) */
   anchor: HTMLElement
 }>()
-const emit = defineEmits<{ pick: [iso: string], close: [] }>()
+/** `close(false)`: a press elsewhere, so focus stays where the guest put it */
+const emit = defineEmits<{ pick: [iso: string], close: [returnFocus?: boolean] }>()
 
 const parse = (iso?: string): CalendarDate | undefined => {
   try { return iso ? parseDate(iso) : undefined }
   catch { return undefined }
 }
-const selected = ref<DateValue | undefined>(parse(props.value))
 const minValue = parse(props.min)
 const maxValue = parse(props.max)
+// A typed day outside the allowed range isn't selected: the calendar opens on the month it can pick from
+const inRange = (d?: CalendarDate) => !!d && (!minValue || d.compare(minValue) >= 0) && (!maxValue || d.compare(maxValue) <= 0)
+const asked = parse(props.value)
+const selected = ref<DateValue | undefined>(inRange(asked) ? asked : undefined)
+const placeholder = ref<DateValue | undefined>(!inRange(asked) && minValue ? minValue : undefined)
 const root = ref<HTMLElement | null>(null)
+// "Choose the date: Arriving on", not "Choose the date: Choose the date"
+const name = /^choose the date/i.test(props.label) ? props.label : `Choose the date: ${props.label}`
 
 function choose(d: DateValue | undefined) {
   if (d) emit('pick', d.toString())
@@ -45,13 +52,22 @@ function onKey(e: KeyboardEvent) {
 // A press anywhere else closes it; a press in the field itself (the one that opened it) doesn't reopen it
 function onOutside(e: Event) {
   const t = e.target as Node
-  if (root.value && !root.value.contains(t) && !props.anchor.contains(t)) emit('close')
+  if (root.value && !root.value.contains(t) && !props.anchor.contains(t)) emit('close', false)
 }
+// Tabbing out of the calendar closes it and puts focus back on the field
+function onFocusOut(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (to && root.value && !root.value.contains(to) && !props.anchor.contains(to)) emit('close', false)
+}
+const onAway = () => emit('close', false)
 
 onMounted(async () => {
   document.addEventListener('keydown', onKey, true)
   document.addEventListener('pointerdown', onOutside, true)
-  window.addEventListener('resize', () => emit('close'), { once: true })
+  // The calendar sits at page coordinates: moving the page or the window closes it
+  window.addEventListener('resize', onAway)
+  window.addEventListener('scroll', onAway, { capture: true, passive: true })
+  window.addEventListener('pagehide', onAway)
   await nextTick()
   // Keyboard users land on the chosen day (or today, or the first day that can be picked)
   root.value?.querySelector<HTMLElement>('[data-selected], [data-today]:not([data-disabled]), [role="gridcell"]:not([data-disabled]) [role="button"]')?.focus()
@@ -59,12 +75,15 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKey, true)
   document.removeEventListener('pointerdown', onOutside, true)
+  window.removeEventListener('resize', onAway)
+  window.removeEventListener('scroll', onAway, { capture: true })
+  window.removeEventListener('pagehide', onAway)
 })
 </script>
 
 <template>
-  <div ref="root" class="lc" role="dialog" :aria-label="`Choose the date: ${label}`" :style="{ left: `${left}px`, top: `${top}px` }">
-    <CalendarRoot v-slot="{ weekDays, grid }" :model-value="selected" :min-value="minValue" :max-value="maxValue" locale="en-GH" :week-starts-on="1" weekday-format="short" fixed-weeks prevent-deselect @update:model-value="choose">
+  <div ref="root" class="lc" role="dialog" :aria-label="name" @focusout="onFocusOut" :style="{ left: `${left}px`, top: `${top}px` }">
+    <CalendarRoot v-slot="{ weekDays, grid }" :model-value="selected" :placeholder="placeholder" :min-value="minValue" :max-value="maxValue" locale="en-GH" :week-starts-on="1" weekday-format="short" fixed-weeks prevent-deselect @update:model-value="choose">
       <CalendarHeader class="lc-head">
         <CalendarPrev class="lc-nav" aria-label="Earlier month"><span aria-hidden="true">‹</span></CalendarPrev>
         <CalendarHeading class="lc-title" />

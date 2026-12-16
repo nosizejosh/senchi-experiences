@@ -63,9 +63,9 @@ describe('guest pages without Nuxt UI', () => {
     const offenders: string[] = []
     for (const f of guestFiles) {
       const s = read(f)
-      if (/from\s+['"](?:reka-ui|@internationalized\/date)/.test(s) && !f.includes('/calendar/')) offenders.push(`${f}: imports reka-ui or the date library`)
+      if (/(?:from|import\s*\()\s*['"](?:reka-ui|@internationalized\/date)/.test(s) && !f.includes('/calendar/')) offenders.push(`${f}: imports reka-ui or the date library`)
       // A static import of the calendar would put it in the page's own JavaScript
-      if (/^\s*import[^(\n]*from\s+['"][^'"]*calendar\//m.test(s)) offenders.push(`${f}: imports the calendar statically`)
+      if (/^\s*import\s[^;(]*?from\s+['"][^'"]*calendar\//m.test(s)) offenders.push(`${f}: imports the calendar statically`)
       if (!f.includes('/calendar/') && /<(?:Lazy)?LaptopCalendar/.test(s)) offenders.push(`${f}: uses the calendar as a component`)
     }
     expect(offenders).toEqual([])

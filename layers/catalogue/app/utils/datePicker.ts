@@ -12,7 +12,14 @@ export function openDatePicker(el: EventTarget | HTMLInputElement | null | undef
   if (onLaptop()) {
     // The browser's own calendar must not open as well
     event?.preventDefault()
-    import('../calendar/laptopCalendar').then(m => m.openLaptopCalendar(el)).catch(() => nativePicker(el))
+    import('../calendar/laptopCalendar').then(
+      m => {
+        try { m.openLaptopCalendar(el) }
+        catch (e) { console.error('laptop calendar', e) }
+      },
+      // The chunk didn't load (offline): the browser's own calendar is still there
+      () => { if (el.isConnected) nativePicker(el) }
+    )
     return
   }
   nativePicker(el)

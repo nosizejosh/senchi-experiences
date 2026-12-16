@@ -9,9 +9,11 @@
 import { createApp, h } from 'vue'
 import LaptopCalendar from './LaptopCalendar.vue'
 
-let open: { close: () => void, input: HTMLInputElement } | null = null
+let open: { close: (returnFocus?: boolean) => void, input: HTMLInputElement, app: object } | null = null
 
 export function openLaptopCalendar(input: HTMLInputElement) {
+  // The field may have gone while the chunk loaded (a chip removed it)
+  if (!input.isConnected) return
   // A second tap on the field that has it open closes it
   if (open) {
     const same = open.input === input
@@ -44,16 +46,17 @@ export function openLaptopCalendar(input: HTMLInputElement) {
         input.dispatchEvent(new Event('change', { bubbles: true }))
         close()
       },
-      onClose: () => close()
+      onClose: (returnFocus = true) => close(returnFocus)
     })
   })
-  function close() {
-    if (!open || open.input !== input) return
+  function close(returnFocus = true) {
+    // Only this calendar's own close counts: an older one must not shut a newer one
+    if (!open || open.app !== app) return
     open = null
     app.unmount()
     host.remove()
-    input.focus({ preventScroll: true })
+    if (returnFocus && input.isConnected) input.focus({ preventScroll: true })
   }
-  open = { close, input }
+  open = { close, input, app }
   app.mount(host)
 }
