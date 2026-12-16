@@ -147,10 +147,38 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 
 - **Requested.** `startingStatus()` gives `requested` when the occasion books by quote, a stop has no price, or `guests > QUOTE_ABOVE_GUESTS` (10). No holds, no deadline.
 - **Quote** (`sendQuote()`, `layers/booking/server/utils/sendQuote.ts`; `POST /api/host/:slug/bookings/:code/quote`, host owners and admins or a sys-admin): `{ lines: [{ product, amountPesewas }], validUntil, note? }`. Every stop on the booking priced, and only those (400 with `data.missing` / `data.extra`); total above 0; `validUntil` from today to the trip's day. Under a lock on the booking: lines get their amounts and `quoted`; the booking gets the total, `splitPayment()`'s deposit, balance and due date from its policy snapshot, `quote_valid_until`, `quote_note`, `quoted_at/by`, and status `quoted`. Allowed on `requested` and `quoted` (409 otherwise). Audited `booking.quoted` / `booking.requoted`.
+- **Stops when quoting (#376, D144):** the quote body may also carry `add: [{ product, day? }]` (each once) and `remove: [product]`. `stopLines()` (`quoteStops.ts`) lays out added stops with `planDay()` and refuses any not published in the host's own catalogue; `changeStops()` (in `sendQuote.ts`, under the lock) refuses stops already on, not on, or every stop going. A stop taken off is never deleted (D88): its line becomes `cancelled`, no price, not asked; added back, it takes the same line again. `bookingView()` leaves cancelled lines out while the booking goes on. Audited `booking.stop_added` / `booking.stop_removed`.
 - **Paying.** Checkout (#36) accepts `quoted` until `quote_valid_until` (409 "This quote ran out on …" after). The notice job treats `quoted` like `awaiting_payment` (no holds to take): quoted lines become `accepted`, the booking `confirmed`, then `paid`.
 - **Expiry.** The minute hold sweep moves `quoted` bookings past `quote_valid_until` to `expired` (audited).
 - **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
 - **Tests:** `scripts/quote-check.mjs`.
+
+## Moving a booking to another day (#377, D145)
+
+- **Routes** (host owners and admins or a sys-admin): `GET /api/host/:slug/bookings/:code/move?date=&keepPrice=` previews, `POST …/move` `{ date, reason, keepPrice?, partnersAgreed? }` moves. Both run `planMove()` (`layers/booking/server/utils/moveBooking.ts`); the money is `moveMoney()` in `layers/booking/shared/utils/move.ts` (pure, `tests/unit/booking/move.test.ts`).
+- **Movable:** `requested`, `quoted`, `confirmed`, `balance_due`, `paid` (`cantMove()` words the rest); no line in a payout.
+- **Price:** kept when staff priced it (`staffPriced()`: a request, a quote, or `quoted_at` set) or `keepPrice`; else `planDay()` on the new date, less the booking's `discount_pesewas` (floor 100). Booked totals below net paid are refused.
+- **Places:** `movePlaces()` releases the booking's `converted` holds (slot `booked −`), makes the new days' slots from the stops' rules, locks old and new slots in id order, `allocate()`s the same quantity (same departure, else first with room) and inserts `converted` holds (slot `booked +`). Not fitting throws before anything is written.
+- **Saved** under the booking's lock, refused (409) if the booking changed since the preview: line dates (and engine prices), the booking's date, status, total, deposit, balance, due date and quote's last day. Audited `booking.date_changed`.
+- **Tests:** `scripts/move-check.mjs` (smoke), `scripts/api-cross-tenant.mjs`.
+
+## Sending the quote or the booking again (#378, D146)
+
+- `POST /api/host/:slug/bookings/:code/messages` `{ kind }` (host owners and admins or a sys-admin) runs `sendBookingMessage()` (`layers/booking/server/utils/bookingMessages.ts`). The words are `bookingMessage()` / `bookingSms()` in `layers/booking/shared/utils/bookingMessage.ts` (pure, `tests/unit/booking/booking-message.test.ts`); `messageKindFor()` says which kind a status allows.
+- Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found in the audit log and refused (429). Audited `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
+- **Tests:** `scripts/message-check.mjs` (smoke, with the stand-in Arkesel), `scripts/api-cross-tenant.mjs`.
+
+## Bookings by where they came from (#431)
+
+- `GET /api/host/:slug/bookings` also takes `came` (`made`, `sent`, `ai`), `assistant` (a tag such as `chatgpt.com`) and `madeFrom`/`madeTo` (created days). Every row carries `came: { way, who } | null` from `aiWayOf()` (`layers/catalogue/shared/utils/aiTraffic.ts`), the one rule `aiBookings()` and so Home's card and System → AI and agents use (D113, D130). The agent's own name is never returned.
+- With `came` or `assistant`, `listBookings()` scans the candidates (made by an agent, or with a source tag; at most 20,000, then `truncated: true` and a notice) with only what `aiWayOf()` reads, filters them in code since the rule isn't SQL, and reads the page's 25 rows in full by id. `back-office-check.mjs` checks the list's total equals the card's for the same day.
+
+## Staff notes (#379, D147)
+
+- Table `booking_note` (migration `0043_booking_notes.sql`): RLS on, members may read; same-organisation foreign key to the booking (cascade); body 1–1000 characters by a check.
+- `POST /api/host/:slug/bookings/:code/notes` (any member of the host or a sys-admin): `noteProblem()` (`layers/booking/shared/utils/notes.ts`) refuses card and ID numbers; a forgotten guest's booking takes none (409). Not audited and never logged: the row is the record.
+- `staffBooking()` merges notes into `history` as `{ action: 'note', by, note }` in time order; `bookingView()` (the guest's) never reads them. `forgetGuest` clears their words.
+- **Tests:** `tests/unit/booking/notes.test.ts`, `scripts/back-office-check.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/rls-cross-tenant.mjs`.
 
 ## The daily check with Paystack (#312, D82)
 

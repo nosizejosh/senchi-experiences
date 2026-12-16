@@ -528,3 +528,27 @@ export const payoutItem = pgTable('payout_item', {
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
   check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
 ])
+
+/**
+ * Staff notes on a booking (#379, D147): host staff only, never shown to the
+ * guest, never card or ID numbers (refused on save). Kept with who wrote it;
+ * forgetting the guest (D125) clears the words, never the row.
+ */
+export const bookingNote = pgTable('booking_note', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  authorId: uuid('author_id').references(() => user.id, { onDelete: 'set null' }),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('booking_note_booking_idx').on(t.bookingId, t.createdAt),
+  foreignKey({
+    name: 'booking_note_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('booking_note_body_check', sql`char_length(${t.body}) between 1 and 1000`)
+])

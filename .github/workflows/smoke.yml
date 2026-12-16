@@ -547,6 +547,94 @@ jobs:
           check -b /tmp/cjp "$H/lake-day-out?preview=draft"; [ "$code" = 404 ]   # the draft page is for sys-admins only
           check -b /tmp/cjp -X PUT -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/admin/suggestions; [ "$code" = 403 ]
 
+          echo "== account: forgotten password, profile, sign out, the 403 page (#337, feature map A4, A9, A10, A11)"
+          # Its own user, so the plain user's session above stays untouched. Sign-in and password routes are rate-limited (D21): sleep between them
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"acct@example.com","password":"Acct-Passw0rd!","name":"Acct","role":"user"}' $H/api/auth/admin/create-user
+          [ "$code" = 200 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='acct@example.com'"
+          # A4: ask for a reset, set a new password with the emailed token (read from the database: the email is held in the outbox), and the token works once
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","redirectTo":"/reset-password"}' $H/api/auth/request-password-reset; [ "$code" = 200 ]
+          sleep 1
+          TOKEN=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select substr(identifier, length('reset-password:') + 1) from verification where identifier like 'reset-password:%' order by created_at desc limit 1")
+          [ -n "$TOKEN" ]
+          check -H 'content-type: application/json' -H "origin: $H" -d "{\"token\":\"$TOKEN\",\"newPassword\":\"Acct-Reset-9x!\"}" $H/api/auth/reset-password; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d "{\"token\":\"$TOKEN\",\"newPassword\":\"Acct-Again-9x!\"}" $H/api/auth/reset-password; [ "$code" != 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" = 401 ]
+          sleep 11
+          check -c /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Reset-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A9: a changed name is saved and read back; a wrong current password is refused; the new password signs in
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"name":"Acct Renamed"}' $H/api/auth/update-user; [ "$code" = 200 ]
+          check -b /tmp/cja $H/api/auth/get-session; [ "$code" = 200 ]; grep -q '"name":"Acct Renamed"' /tmp/body
+          sleep 11
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"not-my-password","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" != 200 ]
+          check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"Acct-Reset-9x!","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" = 200 ]
+          sleep 11
+          check -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Third-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
+          check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
+          check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
+          check -b /tmp/cja2 $H/api/mails; [ "$code" = 401 ]
+          # A11: the 403 page says so in words; a signed-in user who isn't allowed gets 404 or 403 from the server (the plain-user step above)
+          check $H/403; [ "$code" = 200 ]; grep -qi 'access\|permission\|forbidden\|not allowed' /tmp/body
+          echo "== a partner's record saved from its page: the page's own body, read back, bad values refused, no contact details in the audit log (#338, feature map H3)"
+          PAR=$(curl -s -b /tmp/cj $H/api/host/senchi/partners | jq -r '.partners[0].partnershipId'); [ -n "$PAR" ]
+          P=$H/api/host/senchi/partners/$PAR
+          curl -s -b /tmp/cj $P > /tmp/partner0.json
+          # The body the page sends (partners/[id].vue save()), built from what the page loaded
+          body() { jq -c --argjson w "$1" --argjson g "$2" '{name: .partner.name, agreement: {rateBasis: .agreement.rateBasis, commissionPercent: (if .agreement.rateBasis == "commission" then .agreement.commissionPercent else null end), ratesFixedUntil: .agreement.ratesFixedUntil, confirmationWindowHours: $w, cancellationScale: .agreement.cancellationScale, guestDataDays: $g, ratesAreEstimates: .agreement.ratesAreEstimates, status: .agreement.status, signedOn: .agreement.signedOn}, profile: {partnerType: (.profile.partnerType // "other"), whatsappContact: (.profile.whatsappContact // null), licenceExpiresOn: (.profile.licenceExpiresOn // null), insuranceExpiresOn: (.profile.insuranceExpiresOn // null), payoutMethod: (.profile.payoutMethod // null), payoutRecipientRef: (.profile.payoutRecipientRef // null), status: (.profile.status // "onboarding")}}' /tmp/partner0.json; }
+          W0=$(jq .agreement.confirmationWindowHours /tmp/partner0.json); G0=$(jq .agreement.guestDataDays /tmp/partner0.json)
+          W1=$([ "$W0" = 47 ] && echo 46 || echo 47); G1=$([ "$G0" = 41 ] && echo 40 || echo 41)
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W1 $G1)" $P; [ "$code" = 200 ]
+          check -b /tmp/cj $P; [ "$code" = 200 ]; [ "$(jq .agreement.confirmationWindowHours /tmp/body)" = "$W1" ]; [ "$(jq .agreement.guestDataDays /tmp/body)" = "$G1" ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"profile":{"payoutRecipientRef":"not a recipient code"}}' $P; [ "$code" = 400 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d '{"agreement":{"cancellationScale":[{"minDaysBefore":7,"partnerKeepsPercent":50}]}}' $P; [ "$code" = 400 ]
+          check -b /tmp/cj $P; [ "$(jq .agreement.confirmationWindowHours /tmp/body)" = "$W1" ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
+          check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W0 $G0)" $P; [ "$code" = 200 ]
+          echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          A=$H/api/admin/audit-logs
+          check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
+          jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=desc"; [ "$code" = 200 ]
+          jq -e '(.data | map(.createdAt)) == (.data | map(.createdAt) | sort | reverse)' /tmp/body > /dev/null
+          TOTAL=$(jq .total /tmp/body)
+          check -b /tmp/cj "$A?limit=5&page=1"; [ "$code" = 200 ]; jq -r '.data[].id' /tmp/body > /tmp/page1; jq -e --argjson t "$TOTAL" '.limit == 5 and .page == 1 and (.data | length) == 5 and .totalPages == (($t + 4) / 5 | floor)' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?limit=5&page=2"; [ "$code" = 200 ]; jq -r '.data[].id' /tmp/body > /tmp/page2; [ "$(wc -l < /tmp/page2)" = 5 ]
+          [ "$(cat /tmp/page1 /tmp/page2 | sort -u | wc -l)" = 10 ]
+          check -b /tmp/cj "$A?limit=10&page=1"; [ "$code" = 200 ]; [ "$(jq -r '.data[].id' /tmp/body | sort)" = "$(cat /tmp/page1 /tmp/page2 | sort)" ]
+          check -b /tmp/cj "$A?search=reset_password&limit=100"; [ "$code" = 200 ]; jq -e --argjson t "$TOTAL" '.total >= 1 and .total < $t' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?sortBy=password"; [ "$code" = 400 ]
+          check -b /tmp/cjp "$A"; [ "$code" = 403 ]
+          check "$A"; [ "$code" = 401 ]
+          # S3 and S4: create, ban (cannot sign in), unban, promote to sys-admin (counted), and back to user, as the System pages do through Better-Auth's admin API
+          check -b /tmp/cj $H/api/admin/count/user/role; [ "$code" = 200 ]; SA0=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body)
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!","name":"Sys3","role":"user"}' $H/api/auth/admin/create-user
+          [ "$code" = 200 ]; UID3=$(jq -r '.user.id' /tmp/body); [ -n "$UID3" ] && [ "$UID3" != null ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='sys3@example.com'"
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/ban-user; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" != 200 ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/unban-user; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          check -X POST -b /tmp/cjp -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/ban-user; [ "$code" != 200 ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\",\"role\":\"sys-admin\"}" $H/api/auth/admin/set-role; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/admin/count/user/role; SA1=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body); echo "sys-admins: $SA0 -> $SA1"; [ "$SA1" = "$((SA0 + 1))" ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\",\"role\":\"user\"}" $H/api/auth/admin/set-role; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/admin/count/user/role; SA2=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body); [ "$SA2" = "$SA0" ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email = 'sys3@example.com' and role = 'user'"); [ "$n" = 1 ]
+          # S5: the numbers are numbers a live database can have
+          check -b /tmp/cj $H/api/admin/db-stats; [ "$code" = 200 ]
+          jq -e '.activeBackends >= 1 and .transactions.commits > 0 and .tuples.inserted > 0 and .cacheHitRatio >= 0 and .cacheHitRatio <= 100 and .deadlocks == 0' /tmp/body > /dev/null
+          check -b /tmp/cjp $H/api/admin/db-stats; [ "$code" = 403 ]
+          check $H/api/admin/db-stats; [ "$code" = 401 ]
+
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
           sleep 11  # session checks are rate-limited (D21)
           check $H/api/manual; [ "$code" = 401 ]
@@ -704,6 +792,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
 
+      - name: Moving a booking to another day, its places and price (#377)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
+
       - name: Back office Today, bookings list and one booking (#45)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -734,6 +827,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
 
+      - name: The MCP server, its tools and v1's rules (#120)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
+
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
 
@@ -746,6 +844,11 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
+
+      - name: Sending a booking's quote or booking again, through the outbox (#378)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/message-check.mjs http://localhost:3000
 
       - name: The payout list, paying partners and their statements (#46)
         run: |
@@ -842,7 +945,7 @@ jobs:
         run: |
           # The guests the booking, payment, interest and booking-page checks above used. A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."
