@@ -214,6 +214,13 @@ try {
   check(r.status === 400 && /Nothing changed/.test(r.text), `a save that changes nothing says so (got ${r.status})`)
   check(s.history[0]?.reason === 'gift card check' && s.history[0].changes.some(c => c.field === 'giftCards.selling'), 'the history keeps the change and its reason')
 
+  console.log('== the public settings the guest site reads')
+  await sleep(16_000) // the settings are kept 15 seconds in each server process
+  r = await anon('GET', '/api/codes/site')
+  check(r.status === 200 && r.json.linkDays === 30 && r.json.giftCardsSelling === true && r.json.referral?.friendOffPesewas === 10000 && Object.keys(r.json).sort().join() === 'giftCardsSelling,linkDays,referral', `GET /api/codes/site: the link window, sales on, the friend's offer, nothing else (${r.text.slice(0, 120)})`)
+  r = await anon('GET', '/api/gift/buy')
+  check(r.status === 200 && r.json.selling === true && Array.isArray(r.json.presetsPesewas) && r.json.minPesewas === 20000, `GET /api/gift/buy: the amounts on sale (${r.text.slice(0, 120)})`)
+
   console.log('== buying: pending until Paystack confirms; issued once, for the amount paid')
   r = await guest('POST', '/api/gift', { amountPesewas: 19900, recipientName: 'Esi', fromName: 'Kofi', sendTo: BUYER }, '10.82.0.251')
   check(r.status === 400, `an amount outside the range is refused (got ${r.status})`)
@@ -349,6 +356,15 @@ try {
   check(reward.length === 1 && reward[0].status === 'active' && reward[0].balance_pesewas === 10000 && reward[0].send_to === '+233245550201', `the trip done, the referrer gets a 100.00 card by SMS (${reward.length})`)
   await runCodeJobs()
   check((await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 1, 'once')
+  // A friend whose trip was cancelled earns the referrer nothing, even with money kept
+  r = await book({ guests: 2, code: ref, contact: { name: 'Efua Cancelled', phone: '024 555 0204' } })
+  const cancelled = r.json
+  await payByPaystack(cancelled)
+  await happened(cancelled)
+  await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest', cancelled_at = now() WHERE code = $1`, [cancelled.code])
+  await runCodeJobs()
+  row = await bookingRow(cancelled.code)
+  check(!!row.referral_settled_at && (await db.query(`SELECT count(*)::int AS n FROM gift_card WHERE referral_code = $1`, [ref])).rows[0].n === 1, 'a friend\'s cancelled trip settles with no card, even with a deposit kept')
   // The friend now has a paid booking too: they get their own code
   const friendCodes = (await db.query(`SELECT c.code FROM promo_code c JOIN booking o ON o.id = c.owner_booking_id WHERE c.kind = 'referral' AND o.contact_phone = '+233245550202'`)).rows
   check(friendCodes.length === 1, 'and the friend has a code of their own')
@@ -412,7 +428,7 @@ catch (err) {
 }
 finally {
   const ids = [...codes]
-  const cards = [...cardIds, ...(await db.query(`SELECT id FROM gift_card WHERE send_to = $1 OR send_to IN ('+233245550201', '+233245550202')`, [BUYER])).rows.map(r => r.id)]
+  const cards = [...cardIds, ...(await db.query(`SELECT id FROM gift_card WHERE send_to = $1 OR send_to IN ('+233245550201', '+233245550202', '+233245550204')`, [BUYER])).rows.map(r => r.id)]
   if (ids.length) {
     await db.query(`DELETE FROM affiliate_earning WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM promo_code WHERE kind = 'referral' AND owner_booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
