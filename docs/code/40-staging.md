@@ -21,7 +21,7 @@ Production (#419, D132, `42-production.md`) is a new Railway environment that de
 
 Staging is the environment Railway already bills, so #284 adds no new cost. It keeps running after go-live, paid from 82Brands profit (Finance). Estimates, not quotes:
 
-- **Railway:** the Hobby plan is US$5 a month, and that includes US$5 of usage. Today the one environment fits in it, or nearly. Once production exists, the two environments share that US$5, and staging's share of the usage runs about US$5 to US$7 a month (one Node service, always on, about 0.5 GB of memory at US$10 per GB a month, plus a little CPU). That is about GH₵60 to GH₵80 at about GH₵11.4 to the dollar.
+- **Railway:** the Hobby plan is US$5 a month, and that includes US$5 of usage. Today the one environment fits in it, or nearly. Once production exists, the two environments share that US$5, and staging's share of the usage runs about US$5 to US$7 a month (one Node service, always on, about 0.5 GB of memory at US$10 per GB a month, plus a little CPU). That is about GH₵65 to GH₵90 at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026.
 - **Supabase:** the free plan (two active projects, 500 MB per database). It pauses a project after a week with no database activity, but the background worker reads the job queue all day, so staging stays awake. If it ever pauses, open the project in Supabase to restore it.
 
 ## Josh's steps (browser, once)

@@ -21,7 +21,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 `layers/payments/server/utils/liveKeys.ts`:
 
 - `siteEnv()` is `production` only when **both** hold on Railway: `NUXT_SITE_ENV=production`, and Railway's own `RAILWAY_GIT_BRANCH` is `master`. Railway's Duplicate Environment copies variables, so the variable alone could end up on staging; staging deploys `develop`, so its branch never matches. Railway calls staging `production` (D118), so its environment name is never used. Off Railway (a laptop, CI) it is `local`.
-- Outside production only a test key (`sk_test_…`) is used. Any other key is refused in `paystackBase()`, which every Paystack call goes through: checkout, verify, refunds, the reconcile listing and every transfer call. The caller gets 503 ("A live Paystack key is refused outside production"), nothing leaves the server, and a payout's pay now fails clearly (never "unclear", so it is never left `sending`). The server also says it once at start-up in the log.
+- Outside production only a test key (`sk_test_…`) is used. Any other key is refused in `paystackBase()`, which every Paystack call goes through: checkout, verify, refunds, the reconcile listing and every transfer call. The other payout gateways follow the same rule: Flutterwave only with a test key and PawaPay only on its sandbox (`payoutGatewayRefused()`). The caller gets 503 ("A live Paystack key is refused outside production"), nothing leaves the server, and a payout's pay now fails clearly (never "unclear", so it is never left `sending`). The server also says it once at start-up in the log.
 - `GET /api/health` shows `"env"` (`production`, `staging`, `local`) and `"payments"` (`test`, `live`, `refused`, `none`), never the key.
 
 Proof: `tests/unit/payments/live-keys.test.ts` (the rule, every call refused before any request, a transfer failed clearly, no Paystack address outside `paystackBase()`), and the smoke test's health check (`"env":"local"`, `"payments":"test"`, no key in the reply).
@@ -34,11 +34,11 @@ Proof: `tests/unit/payments/live-keys.test.ts` (the rule, every call refused bef
 | Supabase Pro for production, in its own organisation so staging stays free; the US$10 compute credit covers its Micro database; daily backups kept 7 days, no pausing | 25 | 320 |
 | **Production in all** | **31 to 33** | **about 400 to 420** |
 
-Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026. Staging carries on at US$5 to 7 (D118). Paystack's fees come out of each payment and aren't a running cost. The brand domain is #21's. Finance has the estimate in the Department Inbox (15 December 2026).
+Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026. Staging carries on at US$5 to 7 (D118), about GH₵65 to 90 at the same rate. Paystack's fees come out of each payment and aren't a running cost. The brand domain is #21's. The estimate is posted to Finance in the Department Inbox (15 December 2026, due 31 January 2027).
 
 ## Josh's steps (browser, once, on a laptop)
 
-Do A to F about two weeks before go-live, so production can be tried on a test key first. G is go-live itself, with #53. Report back to the Site chat with "production done", or the step number that didn't match.
+**Before you start:** the release that contains #419 must be merged to `master` (its `migrate.yml` has the production job and its code has the block; `master` was still 0.2.0 when #419 was written). Finance has the estimate above in the Department Inbox; wait for its answer in Site's section before step 2, which starts the Supabase Pro bill. Do A to F about two weeks before go-live, so production can be tried on a test key first. G is go-live itself, with #53. Report back to the Site chat with "production done", or the step number that didn't match.
 
 **A. Staging's name first**
 
@@ -53,13 +53,13 @@ Do A to F about two weeks before go-live, so production can be tried on a test k
 
 **C. Let GitHub migrate it**
 
-6. Open https://github.com/nosizejosh/senchi-experiences/settings/secrets/actions and choose **New repository secret**. Name `PRODUCTION_DATABASE_URL`, value the connection string from step 5. Add secret.
+6. Open https://github.com/nosizejosh/senchi-experiences/settings/secrets/actions and choose **New repository secret**. Name `PRODUCTION_DATABASE_URL`, value the connection string from step 5. Add secret. Then open the **Variables** tab on the same page, choose **New repository variable**, name `PRODUCTION_EXISTS`, value `true`. From now on a release fails its production migration, rather than deploy, if the secret goes missing.
 7. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/migrate.yml, choose **Run workflow**, pick branch **master**, and run it.
-8. Open the run when it finishes. The job **migrate (production)** must be green, and its last step must say `Seeded (production: no test data)`. The staging job is skipped on master; that's right.
+8. Open the run when it finishes. The job **migrate (production)** must be green, and its last step must say `Seeded (production: no test data)`. The staging job is skipped on master; that's right. If there is no **migrate (production)** job, the release with #419 isn't on `master` yet: stop.
 
 **D. Production's Railway environment**
 
-9. Open https://railway.com/dashboard and the Senchi project. In the environment menu at the top, choose **New Environment**, then **Duplicate environment**, from `staging`. Name it `production`.
+9. Open https://railway.com/dashboard and the Senchi project. In the environment menu at the top, choose **New Environment**, then **Duplicate environment**, from `staging`. Name it `production`. Duplicating copies every staging variable, so step 11 changes the ones that must differ.
 10. In the new environment, open the web service, then **Settings**. Under **Source**, set the branch to `master` and turn **Wait for CI** on. Under **Networking**, choose **Generate Domain**, and note the address.
 11. Open the service's **Variables** in the new environment. Change these, and only in this environment:
 
@@ -67,11 +67,22 @@ Do A to F about two weeks before go-live, so production can be tried on a test k
 | --- | --- |
 | `NUXT_SITE_ENV` | `production` (new variable) |
 | `NUXT_DATABASE_URL` | the connection string from step 5 |
-| `NUXT_BETTER_AUTH_SECRET` | a new secret: in PowerShell run `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b \| ForEach-Object { $_.ToString('x2') }) -join ''` and paste the 64 characters |
+| `NUXT_BETTER_AUTH_SECRET` | a new secret, made with the PowerShell line below |
 | `NUXT_APP_URL` | `https://` and the address from step 10 (the brand domain later, #21) |
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | a new password from your password manager; delete this variable after your first sign-in |
 | `NUXT_PAYSTACK_SECRET_KEY` | leave the test key until G |
 | `NUXT_PAYOUTS_ENABLED` | `false` |
+| `NUXT_PUBLIC_BOOKING_OPEN` | missing or `false` until G, so nobody books on production on a test key |
+| Files (`NUXT_APP_STORAGE`) | if it is `r2` or `s3`, create a second bucket named `senchi-production` in the same Cloudflare (or S3) account and set `NUXT_CF_R2_BUCKET_NAME` and `NUXT_CF_R2_PUBLIC_URL` (or `NUXT_S3_BUCKET_NAME` and `NUXT_S3_PUBLIC_URL`) to it, so partners' documents and photos never land in staging's bucket. If it is `local` or missing, nothing to do |
+| `NUXT_GOOGLE_CLIENT_ID`, `NUXT_GOOGLE_CLIENT_SECRET` | if set: in Google Cloud Console → APIs & Services → Credentials → the OAuth client, add `https://<the address from step 10>/api/auth/callback/google` under **Authorised redirect URIs**. Otherwise delete both here and Google sign-in is simply hidden |
+
+To make the auth secret, open PowerShell and run this line, then paste the 64 characters it prints:
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
+```
+
+The email (Resend) and SMS (Arkesel) keys stay the same: they belong to 82Brands' accounts, the server alone reads them, and the outbox decides who is sent to (`35-one-way-doors.md`).
 
 12. Delete these from the production environment: `NUXT_MESSAGES_ALLOWLIST` and `NUXT_GITHUB_ISSUES_TOKEN` (testers and the Test Lab stay on staging). `NUXT_MESSAGES_LIVE` must be missing until G.
 13. Choose **Deploy** (or **Apply changes**). Railway builds `master`.
@@ -80,18 +91,18 @@ Do A to F about two weeks before go-live, so production can be tried on a test k
 
 14. Open `https://<the address from step 10>/api/health`. It must show `"ok":true`, `"db":true`, `"worker":true`, `"env":"production"` and `"payments":"test"`.
    - `"env":"staging"` means `NUXT_SITE_ENV` or the `master` branch didn't take. Stop and tell the Site chat: a live key would be refused there.
-15. Open https://senchi-experiences-production.up.railway.app/api/health (staging). It must show `"env":"staging"` and `"payments":"test"`.
+15. Open https://senchi-experiences-production.up.railway.app/api/health (staging). It must show `"env":"staging"` and `"payments":"test"`. In staging's **Variables**, `NUXT_SITE_ENV` must be missing, and under **Settings → Source** the branch must still be `develop`.
 16. Sign in on production with your super-admin email and the password from step 11, set up two-step sign-in, then delete `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` from production's variables.
 
-**F. Tell Paystack nothing yet**
+**F. Paystack, before go-live**
 
-17. Leave Paystack's **Live Webhook URL** empty until G. Staging's **Test Webhook URL** stays on staging's address.
+17. Leave Paystack's **Live Webhook URL** empty until G. Paystack has one **Test Webhook URL**, and it stays on staging's address, so a test payment on production confirms when the guest comes back to the booking page or at the next reconcile, not by notice. Staging may log a notice for a reference it doesn't know; that's harmless.
 
 **G. Go-live (with #53, after the release that opens booking is on `master`)**
 
-18. In the Paystack dashboard, in **Live mode**, go to **Settings → API Keys & Webhooks**. Set **Live Webhook URL** to `https://<production address>/api/payments/webhooks/paystack`.
-19. In production's Railway variables (never staging's), set `NUXT_PAYSTACK_SECRET_KEY` to the live secret key and `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` to the live signing secret. Copy them straight from Paystack into Railway and nowhere else.
-20. Set `NUXT_MESSAGES_LIVE` to `true` on production.
+18. In production's Railway variables (never staging's), set `NUXT_PAYSTACK_SECRET_KEY` to the live secret key and `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` to the live signing secret, copied straight from the Paystack dashboard (**Live mode → Settings → API Keys & Webhooks**) into Railway and nowhere else. Wait for the redeploy.
+19. Then, in the same Paystack page in **Live mode**, set **Live Webhook URL** to `https://<production address>/api/payments/webhooks/paystack`. (Keys first, so no live notice arrives before the server can check its signature.)
+20. Set `NUXT_MESSAGES_LIVE` and `NUXT_PUBLIC_BOOKING_OPEN` to `true` on production.
 21. Check `/api/health` on production shows `"payments":"live"`. Then follow #53's real payment and refund test, and `35-one-way-doors.md`'s go-live check (reset your password from an address not on the allowlist).
 
 **H. When Cloudflare goes in front (with the domain, #460; D172)**
@@ -103,5 +114,7 @@ Do A to F about two weeks before go-live, so production can be tried on a test k
 ## Rules
 
 - Live keys go only on production. If staging's health ever shows `"payments":"refused"`, a live key was put there: remove it and tell the Site chat.
+- Never set `NUXT_SITE_ENV` on staging, and never point staging at `master`: staging is kept out of production by both.
+- The same rule covers the other payout gateways (D12): outside production, Flutterwave takes only a test key (`FLWSECK_TEST…`) and PawaPay only its sandbox.
 - Production's variables are changed only by Josh, in production's own Variables tab. A change made to staging is not copied.
 - Never copy production's database into staging. Testers reproduce on staging with their own data (`learnings.md`).

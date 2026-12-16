@@ -30,9 +30,9 @@ System → **Guests and data**, when a guest asks what we hold about them or ask
 
 It lists:
 
-- **Bookings:** each booking that carries the number or email, either as the organiser's contact or as a payer on someone else's booking. Their own bookings show their contact and when they agreed to the terms. On someone else's booking only their own payer details and payments are theirs, so the organiser's are not shown. A booking still to come, or with a refund on its way, is marked.
+- **Bookings:** each booking that carries the number or email, either as the organiser's contact or as a payer on someone else's booking. Their own bookings show their contact, when they agreed to the terms and which version of the terms that was (like `terms-2026-12-15-0ea526d5`: the date the words changed and their fingerprint; "version not recorded" for bookings made before versions were kept). On someone else's booking only their own payer details and payments are theirs, so the organiser's are not shown. A booking still to come, or with a refund on its way, is marked.
 - **Also used:** other phone numbers and emails on their own bookings and sign-ups. Search each too: a booking or sign-up that carries only that one is found only by it.
-- **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers.
+- **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers. Under each, the exact sentence they ticked (and the offers sentence if they ticked that) and the version of the privacy notice it went with (like `privacy-2026-12-15-3c0accd7`). Sign-ups from before versions were kept say "Words not recorded".
 
 **Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, and each sign-up with its consent. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
@@ -42,3 +42,5 @@ It lists:
 - **What stays, as the law requires:** the bookings, payments, refunds, partner payouts and the counts, without the guest's details. The audit log records the booking codes and the fields cleared, never the contact.
 - **When it can't run:** while a booking is still to come (until its last night or stop has passed) or has a refund on its way, and when what matches has changed since the search.
 - Reasons typed for a price change or a full refund stay in the audit log: never write a guest's name in them.
+
+**After 24 months, by itself.** On the 1st of each month the site forgets, the same way, every guest whose last trip and last "Tell me when" sign-up were more than 24 months ago. A guest is everything that shares a phone number or an email: their bookings, shares they paid on other people's bookings, and their sign-ups. One who booked, paid a share or signed up again since, under any of those numbers or emails, is kept, and so is anyone with a trip still to come or a refund pending or failed. The line under this page's heading says the date it counts from and how many guests are that old now. Each guest forgotten this way has its own `guest.forgotten` entry in the audit log, with no user and the reason "retention". The 24 months are the TRD's proposal, waiting for the accountant to confirm them for tax records; a different period is a change to the site.

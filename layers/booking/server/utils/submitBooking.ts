@@ -14,6 +14,7 @@ import { requestHash } from './bookingLink'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
+import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -26,6 +27,8 @@ export const submitBody = planRequest.extend({
   }).refine(c => !!c.phone || !!c.email, 'a phone number or an email'),
   /** The guest agreed to the booking terms shown with the price */
   acceptTerms: z.literal(true),
+  /** The version of the terms the page showed (#439, D133); a page from before #439 sends none */
+  termsVersion: z.string().max(40).optional(),
   /** Departure picked per stop, 'HH:MM', where a stop runs more than once a day */
   times: z.record(z.string().regex(/^[a-z0-9-]{2,80}$/), z.string().regex(/^\d{2}:\d{2}$/)).optional(),
   /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
@@ -64,7 +67,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, attribution, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, ...trip } = body as SubmitBody
+  // The terms changed since the page opened (a release in between): agree to the new words first (#439, D133)
+  if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
   const from = cleanAttribution(attribution) ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
@@ -133,6 +138,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           contactEmail: body.contact.email?.toLowerCase() ?? null,
           // An agent's human agrees to the terms on the booking page before paying (D85)
           termsAcceptedAt: who.via === 'agent' ? null : new Date(),
+          termsVersion: who.via === 'agent' ? null : BOOKING_TERMS_VERSION,
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null,

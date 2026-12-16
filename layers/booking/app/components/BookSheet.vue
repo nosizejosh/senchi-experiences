@@ -13,6 +13,7 @@
  * and the total, and the booking carries the code and where the guest came
  * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
+import { AGREE_TERMS, BOOKING_TERMS_VERSION } from '../../../themes/shared/utils/wording'
 interface SheetQuote {
   totalPesewas: number | null
   pricedTotalPesewas: number
@@ -207,6 +208,7 @@ async function submit() {
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
+    termsVersion: BOOKING_TERMS_VERSION,
     ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
     ...(applied.value ? { code: applied.value.code } : {})
   }
@@ -353,7 +355,7 @@ async function go(a: BookingAnswer) {
         </div>
         <label class="agree mt-4">
           <input v-model="agreed" type="checkbox">
-          <span>I agree to the booking terms<template v-if="terms">: {{ terms }}</template></span>
+          <span>{{ AGREE_TERMS }}<template v-if="terms">: {{ terms }}</template></span>
         </label>
         <ul v-if="q.ownTerms?.length" class="mt-2 space-y-1 pl-8 text-sm">
           <li v-for="o in q.ownTerms" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</li>

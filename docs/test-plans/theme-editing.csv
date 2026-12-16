@@ -52,3 +52,8 @@ G,G2,Unpublished theme still from the seed,3,sysadmin
 G,G3,Plain user gets 404 on the editor,3,sysadmin
 G,G4,Plain user gets 404 on the draft page,3,sysadmin
 G,G5,Signed out gets 404 on the draft page,3,sysadmin
+H,H1,A bookable theme with an item not on sale is marked,3,sysadmin
+H,H2,The editor warns at the top,2,sysadmin
+H,H3,Catalogue names the occasions before Unpublish,3,sysadmin
+H,H4,Unpublishing says so and marks the theme,3,sysadmin
+H,H5,Publishing it again clears the mark,2,sysadmin

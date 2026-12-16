@@ -27,7 +27,7 @@ Tap a product to edit it.
 - your in-person test (tap **Mark tested today**);
 - for boats and tours, the operator's licence and insurance.
 
-When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. **Guest page** opens what guests see; drafts open as a preview only you can see.
+When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. If the product is in the default bundle of an occasion guests can book, a line under **Unpublish** names those occasions first, and unpublishing says so again: they keep being bookable and show that stop without a price until it's published again or taken out of the occasion, and 82Brands sees them flagged in System → Themes. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
 **Photos.** Paste a photo's https link, say what it shows (screen readers read this aloud) and, if you like, who took it, then **Add photo** and **Save**. The first photo is the cover: it shows on the Near you cards, the occasion page's tickets, the planner and the top of the product's page. **Make cover** moves one to the front. Up to six. Until real photos are taken (#50), Senchi Retreat's products get stock photos from Unsplash, credited on the product page as "(stock photo)"; replacing or removing them here is kept. A product with no photo shows a drawing of the lake.
 

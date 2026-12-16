@@ -15,3 +15,5 @@ B,B5,On request,3,sysadmin
 B,B6,Back to the start,3,sysadmin
 B,B7,Keyboard,3,guest
 B,B8,Screen reader,4,guest
+C,C1,llms-full.txt carries a stay's Questions as its page does,3,guest
+C,C2,A change to the stay reaches llms-full.txt too,4,sysadmin
