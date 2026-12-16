@@ -46,8 +46,9 @@ export const createBetterAuth = () => betterAuth({
       }
     },
     ipAddress: {
-      // Railway's proxy sets X-Real-IP; X-Forwarded-For as fallback
-      ipAddressHeaders: ['x-real-ip', 'x-forwarded-for']
+      // Set on every request by server/middleware/0.client-ip.ts, replacing any
+      // copy the caller sent: the same trust rules as our other limits (#359, D172)
+      ipAddressHeaders: ['x-senchi-client-ip']
     }
   },
   secondaryStorage: cacheClient,
@@ -263,8 +264,7 @@ export const createBetterAuth = () => betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
-      const ipAddress = ctx.getHeader('x-forwarded-for')
-        || ctx.getHeader('remoteAddress') || undefined
+      const ipAddress = ctx.getHeader('x-senchi-client-ip') || undefined
       const userAgent = ctx.getHeader('user-agent') || undefined
 
       let targetType
