@@ -62,7 +62,7 @@ CREATE TABLE "gift_card" (
 	CONSTRAINT "gift_card_code_unique" UNIQUE("code"),
 	CONSTRAINT "gift_card_purchase_reference_unique" UNIQUE("purchase_reference"),
 	CONSTRAINT "gift_card_buyer_refund_paystack_id_unique" UNIQUE("buyer_refund_paystack_id"),
-	CONSTRAINT "gift_card_status_check" CHECK ("gift_card"."status" in ('pending', 'active', 'frozen', 'refunding', 'refunded', 'failed')),
+	CONSTRAINT "gift_card_status_check" CHECK ("gift_card"."status" in ('pending', 'active', 'frozen', 'refunding', 'refunded', 'failed', 'mismatch')),
 	CONSTRAINT "gift_card_source_check" CHECK ("gift_card"."source" in ('sale', 'referral')),
 	CONSTRAINT "gift_card_money_check" CHECK ("gift_card"."amount_pesewas" > 0 and "gift_card"."balance_pesewas" >= 0 and "gift_card"."balance_pesewas" <= "gift_card"."amount_pesewas"),
 	CONSTRAINT "gift_card_code_check" CHECK ("gift_card"."code" is null or "gift_card"."code" ~ '^SNX-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$')

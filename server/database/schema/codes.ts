@@ -67,7 +67,7 @@ export const giftCard = pgTable('gift_card', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  check('gift_card_status_check', sql`${t.status} in ('pending', 'active', 'frozen', 'refunding', 'refunded', 'failed')`),
+  check('gift_card_status_check', sql`${t.status} in ('pending', 'active', 'frozen', 'refunding', 'refunded', 'failed', 'mismatch')`),
   check('gift_card_source_check', sql`${t.source} in ('sale', 'referral')`),
   check('gift_card_money_check', sql`${t.amountPesewas} > 0 and ${t.balancePesewas} >= 0 and ${t.balancePesewas} <= ${t.amountPesewas}`),
   check('gift_card_code_check', sql`${t.code} is null or ${t.code} ~ '^SNX-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'`),
