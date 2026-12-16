@@ -196,6 +196,10 @@ try {
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
   const paymentsBefore = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
 
+  // A staff note naming them on their own booking (#379, D147)
+  r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'Forget Me asked for a quiet room.' })
+  check(r.status === 200, `a staff note on their booking (${r.status})`)
+
   console.log('== forgetting by phone, then by email')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
@@ -209,6 +213,10 @@ try {
   const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
   check(coPayer.name === 'Co Payer' && coPayer.phone === '+233240000013' && coPayer.forgotten_at === null, 'someone who paid a share of their booking keeps their own details')
   check((await db.query(`SELECT request_hash FROM booking WHERE code = $1`, [b1.code])).rows[0].request_hash === 'forgotten', 'the request hash made from their contact is gone too')
+  const note = (await db.query(`SELECT body, author_id, created_at FROM booking_note WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows
+  check(note.length === 1 && note[0].body === 'Cleared when the guest asked to be forgotten.' && note[0].author_id && note[0].created_at, `the note's words cleared, who wrote it and when kept (${note[0]?.body})`)
+  r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'One more note' })
+  check(r.status === 409, `no new notes on a forgotten guest's booking (${r.status})`)
   const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]

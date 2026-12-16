@@ -1,13 +1,8 @@
-const KINDS = new Set(['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'])
+import { v1Experiences } from '../../../utils/v1Read'
 
-/** GET /api/v1/experiences — public (#118): published experiences and stays, optionally of one kind */
+/** GET /api/v1/experiences — public (#118): published experiences and stays, optionally of one kind (`v1Experiences()`, shared with MCP, #120) */
 export default defineEventHandler(async (event) => {
-  const kind = getQuery(event).kind
-  if (kind !== undefined && (typeof kind !== 'string' || !KINDS.has(kind))) {
-    throw createError({ statusCode: 400, statusMessage: 'kind is one of experience, meal, day_pass, stay_night, transfer or add_on.' })
-  }
+  const answer = await v1Experiences(getQuery(event).kind, geoSite(event).origin)
   setHeader(event, 'cache-control', 'public, max-age=300')
-  const origin = geoSite(event).origin
-  const { experiences } = await loadGeoRecords()
-  return { experiences: experiences.filter(e => !kind || (e.kind ?? 'experience') === kind).map(e => v1Experience(e, origin)) }
+  return answer
 })

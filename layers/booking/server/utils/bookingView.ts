@@ -20,6 +20,9 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // A stop the host took off a request or quote stays on record, cancelled, while the booking goes on (#376, D144): not shown
+  const ended = ['cancelled', 'refunded', 'expired'].includes(b.status)
+  const shown = lines.filter(l => ended || l.status !== 'cancelled')
   return {
     code: b.code,
     status: b.status,
@@ -51,7 +54,7 @@ export async function bookingView(id: string) {
     /** Pay before this, or the held places are let go */
     holdExpiresAt: b.status === 'awaiting_payment' ? b.holdExpiresAt : null,
     policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore, refundTiers: b.policy.refundTiers, summary: b.policy.wording?.summary ?? null, cancellation: b.policy.wording?.cancellation ?? null } : null,
-    lines: lines.map(l => ({
+    lines: shown.map(l => ({
       product: l.productSlug,
       label: l.label,
       day: l.day,

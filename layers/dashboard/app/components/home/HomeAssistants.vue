@@ -4,7 +4,8 @@
  * dates: bookings they made through the public API, and bookings from guests
  * their links sent, each with how many are booked and what that's worth.
  * From GET /api/host/:slug/assistants. A sys-admin also gets a link to
- * System → AI and agents for visits and API calls.
+ * System → AI and agents for visits and API calls. Each number and each
+ * assistant opens those bookings in Bookings, for every role (#431).
  */
 import type { Range } from '#layers/shell/types'
 
@@ -29,6 +30,11 @@ const ways = computed(() => data.value
       { key: 'sent', title: 'Sent by assistants', hint: 'Guests who came from an assistant\'s link and booked on the site', way: data.value.sent }
     ]
   : [])
+// The bookings behind a number: made in Home's dates, any trip date (#431)
+const bookingsLink = (way: string, who?: string) => ({
+  path: `/admin/${route.params.tenant_slug}/bookings`,
+  query: { came: way, when: 'all', madeFrom: data.value?.from, madeTo: data.value?.to, ...(who ? { assistant: who } : {}) }
+})
 const none = computed(() => !!data.value && !data.value.made.bookings && !data.value.sent.bookings)
 </script>
 
@@ -55,7 +61,7 @@ const none = computed(() => !!data.value && !data.value.made.bookings && !data.v
           {{ w.title }}
         </p>
         <p class="mt-1 flex flex-wrap items-baseline gap-x-2">
-          <span class="text-2xl font-semibold text-highlighted tabular-nums">{{ w.way.bookings }}</span>
+          <NuxtLink :to="bookingsLink(w.key)" class="text-2xl font-semibold text-highlighted tabular-nums hover:underline" :aria-label="`${w.way.bookings} ${w.title.toLowerCase()}: see them in Bookings`">{{ w.way.bookings }}</NuxtLink>
           <span class="text-sm text-muted">{{ w.way.bookings === 1 ? 'booking' : 'bookings' }} · {{ w.way.booked }} booked, worth {{ cedis(w.way.bookedPesewas) }}</span>
         </p>
         <p class="text-xs text-muted">
@@ -63,7 +69,7 @@ const none = computed(() => !!data.value && !data.value.made.bookings && !data.v
         </p>
         <ul v-if="w.way.by.length" class="mt-2 space-y-1 text-sm">
           <li v-for="b in w.way.by.slice(0, 4)" :key="b.who" class="flex justify-between gap-3">
-            <span>{{ name(b.who) }}</span>
+            <NuxtLink :to="bookingsLink(w.key, b.who)" class="hover:underline">{{ name(b.who) }}</NuxtLink>
             <span class="tabular-nums text-muted">{{ b.bookings }} · {{ b.booked }} booked · {{ cedis(b.bookedPesewas) }}</span>
           </li>
         </ul>
