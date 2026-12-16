@@ -72,10 +72,11 @@ export function reminderMessage(host: { name: string, slug: string }, lines: Rem
   const first = lines[0]!
   const one = (l: ReminderLine) => `${l.check.partnerName}: ${l.check.label} ${whenText(l.check.expiresOn, today)}`
   const day = lines.some(l => l.stage === 'day' && l.check.expiresOn >= today)
+  const late = lines.some(l => l.check.expiresOn < today)
   return {
     subject: n === 1
       ? `Senchi: ${one(first)}`
-      : `Senchi: ${n} partner checks ${day ? 'run out today or soon' : 'run out soon'} at ${host.name}`,
+      : `Senchi: ${n} partner checks ${late ? 'ran out or run out soon' : day ? 'run out today or soon' : 'run out soon'} at ${host.name}`,
     text: [
       `${n === 1 ? 'A partner check' : 'These partner checks'} at ${host.name} ${n === 1 ? 'needs' : 'need'} renewing:`,
       '',
