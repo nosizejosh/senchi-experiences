@@ -120,15 +120,17 @@ async function issueReferralCodes(s: CodeSettings) {
 async function rewardReferrers(s: CodeSettings) {
   const db = getAdminDB()
   const due = (await db.execute(sql`
-    select b.id, b.code, b.code_terms, ${NET_IN}::int as net_in from booking b
+    select b.id, b.code, b.status, b.code_terms, ${NET_IN}::int as net_in from booking b
     where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (${TRIP_DONE} or b.status in ('cancelled', 'refunded', 'expired'))
-    limit 200`)).rows as Array<{ id: string, code: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number }, net_in: number }>
+    limit 200`)).rows as Array<{ id: string, code: string, status: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number }, net_in: number }>
   let given = 0
   for (const d of due) {
     const t = d.code_terms
     const result = await db.transaction(async (tx) => {
       const [claimed] = await tx.update(booking).set({ referralSettledAt: new Date() }).where(and(eq(booking.id, d.id), sql`${booking.referralSettledAt} is null`)).returning({ id: booking.id })
       if (!claimed) return 'already settled'
+      // Only a trip that happened earns (D171): a cancelled, expired or refunded booking settles with nothing
+      if (!['paid', 'completed'].includes(d.status)) return 'the trip didn\'t happen: nothing earned'
       if (d.net_in <= 0) return 'refunded or not paid: nothing earned'
       if (!t.referrerRewardPesewas) return 'no reward set'
       const [owner] = (await tx.execute(sql`select contact_phone, contact_email, contact_name from booking where id = ${t.ownerBookingId}::uuid`)).rows as Array<{ contact_phone: string | null, contact_email: string | null, contact_name: string }>
