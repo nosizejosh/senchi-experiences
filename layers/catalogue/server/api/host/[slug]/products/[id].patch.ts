@@ -38,8 +38,11 @@ const body = z.object({
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
+  /** The partner checks it needs in date (#136, D166); a host's own product needs none */
+  requiredChecks: z.array(z.enum(CHECK_KIND_KEYS)).max(CHECK_KIND_KEYS.length).optional(),
   rateInWriting: z.boolean().optional(),
   termsOnFile: z.boolean().optional(),
+  /** Kept by the server from the required checks since #136; ignored if sent */
   licenceOnFile: z.boolean().optional(),
   tested: z.boolean().optional(),
   /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
@@ -52,7 +55,8 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, ...input } = parsed.data
+  const { tested, photos, licenceOnFile: _ticked, ...input } = parsed.data
+  if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
@@ -79,8 +83,15 @@ export default defineEventHandler(async (event) => {
 
   next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent })
 
+  // The partner's checks (#136, D166): a product with none to require (the host's own) requires none;
+  // "licence on file" now means every required check is in date today
+  if (!p.partnershipId && next.requiredChecks.length) throw createError({ statusCode: 400, statusMessage: 'Your own products need no partner checks' })
+  const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
+  const checkProblems = checkBlockers(next, kept, ghanaToday())
+  next.licenceOnFile = next.needsLicence && !checkProblems.length
+
   if (next.status === 'published') {
-    const blockers = publishBlockers({ ...next, partnershipStatus: deal?.status ?? null })
+    const blockers = [...publishBlockers({ ...next, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...checkProblems]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
@@ -90,7 +101,7 @@ export default defineEventHandler(async (event) => {
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
     meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
-    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
+    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
   }).where(eq(product.id, p.id))
 
