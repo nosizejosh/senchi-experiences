@@ -177,6 +177,10 @@ export const bookingLine = pgTable('booking_line', {
   answeredBy: uuid('answered_by').references(() => user.id, { onDelete: 'set null' }),
   /** partner (said no) | timeout (no answer in time) */
   declineReason: text('decline_reason'),
+  /** Why the partner said no, when they answered themselves (#64, D168): full | closed | too_many | other. Never shown to the guest */
+  partnerReason: text('partner_reason'),
+  /** When the partner was told about this ask by SMS and email (#64, D168); once per asked line */
+  partnerNotifiedAt: timestamp('partner_notified_at', { withTimezone: true }),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
   /**
@@ -203,6 +207,8 @@ export const bookingLine = pgTable('booking_line', {
   check('booking_line_status_check', sql`${t.status} in ('held', 'requested', 'to_price', 'quoted', 'accepted', 'declined', 'cancelled')`),
   check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
   index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
+  check('booking_line_partner_reason_check', sql`${t.partnerReason} is null or ${t.partnerReason} in ('full', 'closed', 'too_many', 'other')`),
+  index('booking_line_supplier_idx').on(t.supplierOrganizationId, t.onDate),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
   check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`)

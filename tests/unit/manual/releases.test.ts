@@ -109,9 +109,18 @@ describe('the real files keep their shape (D93)', () => {
     }
   })
 
-  it('every Retest line links its plan', () => {
-    for (const r of [...unreleased, ...released].filter(r => r.retest)) {
-      for (const l of r.retest!.html.match(/<li>[\s\S]*?<\/li>/g) ?? []) expect(l, r.version).toMatch(/^<li><a href="https:\/\//)
+  it('every Retest line names its plan: its file in docs/test-plans (D159), or a Claude Doc before #484', () => {
+    for (const f of ['unreleased.md', 'releases.md']) {
+      const lines = read(f).split('\n')
+      lines.forEach((line, i) => {
+        if (!/^\*\*Retest\*\*/.test(line)) return
+        for (const l of lines.slice(i + 1)) {
+          if (!/^\s*[-*]\s/.test(l)) break
+          expect(l, f).toMatch(/^- \[Senchi test plan: [^\]]+\]\((test-plans\/[a-z0-9-]+\.md|https:\/\/claude\.ai\/artifact\/\w+)\): \S/)
+        }
+      })
     }
+    // In the app a file's link shows as the plan's name in words (D91)
+    for (const r of unreleased.filter(r => r.retest)) expect(r.retest!.html).not.toContain('test-plans/')
   })
 })

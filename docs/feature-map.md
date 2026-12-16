@@ -8,7 +8,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 - **Route:** the page's path as its file names it (`[slug]` for a part that changes); `GET /api/v1/…` for public API routes; `POST /mcp` for the MCP server.
 - **Manual:** the page in `docs/manual/` (and section) a person reads; `—` when there is none yet.
 - **Check:** what runs on every ready pull request. `smoke: <words>` is the smoke-test step whose `echo "== …"` line starts with those words (`.github/workflows/smoke.yml`); `scripts/…` runs inside the smoke test; `tests/unit/…` runs in CI's unit tests. `loads` means the smoke test only proves the page renders (the "every back-office page renders" step): its behaviour is unchecked, so the row is in Gaps. `—` means nothing checks it.
-- **Plan:** sections of the Claude Doc test plans, by short name: **Planner** ([the planner](https://claude.ai/artifact/DTZ3csDtEQ31YYi3vvdtPZ)), **Two-step** ([two-step sign-in](https://claude.ai/artifact/Xaf82jpK9iyEMJBjVseT7D)), **Test Lab** ([Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB)), **Booking** ([booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU)), **Guest booking** ([guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)), **Motion** ([motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV)), **Search** ([search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7)), **Back office** ([back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV)), **Payouts** ([payouts](https://claude.ai/artifact/C7tJF67dxgG1QGfqrFBptQ)), **Reports** ([reports and guest data](https://claude.ai/artifact/KZJijgZREiE4smhScYiRzj)), **Theme editing** ([theme editing](https://claude.ai/artifact/PBQTNxDtktfaot6KRUbXbx)), **AI agents** ([AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt)), **Reminders** ([reminders and offline](https://claude.ai/artifact/Vr2XymZFNgThqH4XyzPnAt)).
+- **Plan:** sections of the master test plan in `docs/test-plans/` (D156), by short name: **Planner** ([the planner](test-plans/planner.md)), **Two-step** ([two-step sign-in](test-plans/two-step-sign-in.md)), **Test Lab** ([Test Lab](test-plans/test-lab.md)), **Booking** ([booking and payment](test-plans/booking-payment.md)), **Guest booking** ([guest booking](test-plans/guest-booking.md)), **Motion** ([motion and media](test-plans/motion-media.md)), **Search** ([search and structured data](test-plans/search-structured-data.md)), **Back office** ([back office](test-plans/back-office.md)), **Payouts** ([payouts](test-plans/payouts.md)), **Reports** ([reports and guest data](test-plans/reports-guest-data.md)), **Theme editing** ([theme editing](test-plans/theme-editing.md)), **AI agents** ([AI agents](test-plans/ai-agents.md)), **Reminders** ([reminders and offline](test-plans/reminders-offline.md)), **Partners** ([partner logins](test-plans/partner-logins.md)).
 
 ## Guests (G): the public site, no account
 
@@ -33,6 +33,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G17 | Leave their email for an occasion that isn't open yet | `/[theme]` | [08 Sign-ups](manual/08-guest-site.md#sign-ups) | smoke: interest sign-up | — |
 | G18 | Book a day: contact details and terms, a 15-minute hold, pay the deposit on Paystack, with an offer code | `/plan/[theme]` | [11 Payment terms](manual/11-payment-terms.md), [20 Offer codes](manual/20-offer-codes.md) | scripts/booking-check.mjs<br>scripts/payment-check.mjs<br>tests/unit/booking/guest-booking.test.ts<br>tests/unit/booking/holds.test.ts<br>scripts/flow-check.mjs<br>tests/unit/booking/came-from.test.ts | Guest booking A, B, C, D, E; Booking O |
 | G19 | Open their booking from its signed link and pay what's due; agree to the terms first on a booking an assistant made | `/booking/[code]` | [08 What guests see](manual/08-guest-site.md#what-guests-see) | smoke: the guest's booking page<br>scripts/payment-check.mjs<br>scripts/flow-check.mjs<br>tests/unit/booking/payments.test.ts | Guest booking B, K; Booking C, O |
+| G30 | Plan a trip together: share the plan from the planner (Plan it together), read it by link, join with a first name and phone (an SMS code while the switch is on), vote with this-or-that cards or on the day, comment, suggest; organisers ask, settle, add suggestions, make organisers, and change or book it in the planner | `/g/[code]` | [08 Planning together](manual/08-guest-site.md#planning-together) | scripts/group-check.mjs<br>tests/unit/groups/group-plan.test.ts<br>scripts/axe-check.mjs | Groups A, B, C, D, E |
 | G20 | Share a trip card with their group | `/t/[token]` | — | smoke: the trip card<br>tests/unit/booking/trip-card.test.ts | Guest booking F |
 | G21 | Read the privacy notice | `/privacy` | — | smoke: guest pages are public and server-rendered<br>scripts/axe-check.mjs | — |
 | G23 | Read the booking terms (a draft until the lawyer's text, #107) | `/terms` | — | scripts/axe-check.mjs | — |
@@ -55,7 +56,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A6 | Try to sign up uninvited and be refused (self sign-up off) | `/signup` | [01 Getting an account](manual/01-signing-in.md#getting-an-account) | smoke: sign-up is by invitation only | — |
 | A7 | Land in the back office: their first organisation, or /lab for a tester | `/admin`<br>`/admin/[tenant_slug]` | [00 What each person sees](manual/00-roles-and-access.md#what-each-person-sees) | smoke: admin has an organisation and lands on its dashboard<br>scripts/test-lab-check.mjs | Test Lab B |
 | A8 | Switch organisation, with menus following the one on screen | `/admin/[tenant_slug]` | [01 Switching organisations](manual/01-signing-in.md#switching-organisations) | smoke: organisation profile and System | — |
-| A9 | Change their name and password (photo, email and Delete account are not checked) | `/admin/[tenant_slug]/settings` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
+| A9 | Change their name and password; see their email; no photo upload and no self-service delete (D175) | `/admin/[tenant_slug]/settings` | [01 Your profile](manual/01-signing-in.md#your-profile) | smoke: account: forgotten password, profile, sign out, the 403 page<br>tests/unit/platform/one-way-doors.test.ts | — |
 | A10 | Sign out | `/logout` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
 | A11 | See that a page isn't theirs to open | `/403` | — | smoke: account: forgotten password, profile, sign out, the 403 page<br>smoke: a plain user gets 404 on System pages and 403 on admin data | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
@@ -95,6 +96,9 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | ID | What they can do | Route | Manual | Check | Plan |
 | --- | --- | --- | --- | --- | --- |
 | P1 | Ask to become a host | `/admin/[tenant_slug]/settings/organization` | [02 Becoming a host](manual/02-organisations.md#becoming-a-host-partner--full-tenant) | scripts/api-cross-tenant.mjs | — |
+| P2 | Answer their own asked stops once the guest has paid: yes in one tap, no with a reason and a confirm; be told by SMS and email once; see the next 7 days and what they're owed | `/admin/[tenant_slug]`<br>`/admin/[tenant_slug]/partner` | [23 Answering a booking](manual/23-partners.md#answering-a-booking) | smoke: partner logins<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/partner-portal.test.ts | Partners A, B, C, D |
+| P3 | See their stops by day, coming up or past, and where each stands | `/admin/[tenant_slug]/partner/trips` | [23 Your trips](manual/23-partners.md#your-trips) | smoke: partner logins<br>scripts/api-cross-tenant.mjs | Partners E |
+| P4 | See what they're owed and their payouts, and download a statement per host per month | `/admin/[tenant_slug]/partner/money` | [23 Your money](manual/23-partners.md#your-money) | smoke: partner logins<br>scripts/api-cross-tenant.mjs | Partners F |
 
 ## Testers (T): paid remote testers (D64)
 
@@ -102,8 +106,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | --- | --- | --- | --- | --- | --- |
 | T1 | Turn on two-step sign-in before the Test Lab opens | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs | Test Lab B |
 | T2 | List their phones and browsers, and their mobile money details | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs<br>tests/unit/testlab/lab-rules.test.ts | Test Lab C |
-| T3 | See their rounds, sections and tests | `/lab` | [13 Your rounds](manual/13-lab-rounds.md#your-rounds) | scripts/test-lab-check.mjs | Test Lab G |
-| T4 | Report a test with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [14 Sending a report](manual/14-lab-reporting.md#sending-a-report) | scripts/test-lab-check.mjs | Test Lab G |
+| T3 | See their rounds, sections and tests, with the plan's test data and the section's notes | `/lab` | [13 Your rounds](manual/13-lab-rounds.md#your-rounds) | scripts/test-lab-check.mjs | Test Lab G, J |
+| T4 | Read a test's steps and expected result, and report it with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [14 Sending a report](manual/14-lab-reporting.md#sending-a-report) | scripts/test-lab-check.mjs | Test Lab G, J |
 | T5 | See their pay for a month and why each report was accepted or rejected | `/lab` | [15 Reading My pay](manual/15-lab-pay.md#reading-my-pay) | scripts/test-lab-check.mjs | Test Lab I |
 
 ## Sys-admins (S): 82Brands staff with the platform role
@@ -119,7 +123,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S8 | Check each theme's look and wording, and which bookable themes have bundle items not on sale | `/admin/[tenant_slug]/system/themes` | [07 Themes](manual/07-themes.md) | smoke: themes are public<br>smoke: a bookable theme's bundle item off sale<br>tests/unit/themes/theme-skin.test.ts | Theme editing A, H |
 | S15 | Edit a theme as a draft, preview it on a phone and publish it: wording, photos, look, bundle, add-ons, questions, status; history | `/admin/[tenant_slug]/system/themes/[slug]` | [07 Themes](manual/07-themes.md#edit-a-theme) | smoke: System → Themes<br>tests/unit/themes/theme-rules.test.ts | Theme editing A–G |
 | S9 | Tune the points the planner gives stays | `/admin/[tenant_slug]/system/suggestions` | [04 Platform switches](manual/04-platform-switches.md) | smoke: System → Suggestions | Planner U |
-| S10 | Run the Test Lab: testers, plans, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/plan-csv.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, D, F, H, I |
+| S10 | Run the Test Lab: testers, read the master test plan, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/test-plans.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, F, H, I, J |
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 | S13 | See what AI assistants bring by month: visits, API and MCP calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
@@ -139,6 +143,5 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 
 | Row | What's missing | Issue |
 | --- | --- | --- |
-| A9 | Photo and email changes; the Delete account button does nothing | #472 |
 | A14 | Linking Google (the smoke test runs without Google) | #367 |
 | D2 | Real messages in Inbox | #43 |

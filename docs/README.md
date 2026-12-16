@@ -12,7 +12,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
-| `test-plans/` | 82Brands staff, Claude | Each test plan's tests as CSV for the Test Lab (D64) |
+| `test-plans/` | 82Brands staff, testers (through the app), Claude | The master test plan: one file per area, loaded by the Test Lab (D156); format in its README |
 | `brand-shortlist.md` | Josh | Brand name options with domain checks (#21), until one is chosen and recorded in `decisions.md` |
 
 ## The manual
@@ -74,5 +74,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [40 Staging: where testers test, what it runs on, its cost and Josh's set-up steps](code/40-staging.md)
 - [41 Theme editor: drafts, checks, publishing, history, the preview, and the seed leaving edited themes alone](code/41-theme-editor.md)
 - [42 Production: where real guests book, how the code tells it from staging, the live-key block, its cost and Josh's set-up steps](code/42-production.md)
+- [43 Partner logins: who answers, what partners see, the notice, the routes and pages](code/43-partner-logins.md)
+- [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

@@ -323,6 +323,27 @@
       "when": 1797405612552,
       "tag": "0045_wording_version",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797409352691,
+      "tag": "0046_partner_logins",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797411241362,
+      "tag": "0047_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797411716025,
+      "tag": "0048_signups_keep_theme",
+      "breakpoints": true
     }
   ]
 }
