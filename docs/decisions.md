@@ -981,3 +981,50 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Decision:** #484. CLAUDE.md rule 12, the pull request template and the docs guard follow D156: a pull request that gives people something to try adds or changes its tests in `docs/test-plans/<area>.md` in the same pull request (a new area is a new file), and its **Test plan sections** name the file and its new and changed sections. The docs guard fails a ready pull request that names a plan but changes no file in `docs/test-plans/`, and one that names a Claude Doc link as its plan. Retest lines in `docs/unreleased.md` name the file (`[Senchi test plan: payouts](test-plans/payouts.md): A, F (new)`). A unit test checks every file's format, that numbers are unique within an area, and that none is reused: `docs/test-plans/numbers.json` keeps each area's plan name, every number it has published and the ones retired (`node scripts/test-plan-numbers.mjs` adds, never removes), so a number can't vanish, a retired one can't come back and a plan can't be renamed; a test that goes stays in its file as `### A3. Title · retired`. Writing a different test under a number that is still live is the one reuse no check catches: reviewers watch for it. The Plan line names the file (`docs/test-plans/<area>.md`), and that file must change. Expected results are still worked out by running the code.
 - **Why:** Josh: "a pull request that gives people something to try adds or changes its tests in these files, in the same pull request." Josh and testers report failures by number, so a number must always mean the same test; with no history in the checkout, a list kept in the repository is what lets a test prove it.
 - **Replaces:** D87's Test plan sections check that only needed a plan's name and its sections, and rule 12's "link the plan in senchi-brief.md's Working documents" (the brief links the folder instead).
+
+## 2026-12-16 — D170: Gift cards are money 82Brands holds: closed-loop, issued only on a verified payment, spent as a payment, refunded back onto the card
+- **Decision (proposed, #62; a one-way door, D88: nothing is built until Josh merges this and answers the open questions below):** Design: "Gift cards, referral and affiliate codes (#62)" on the design canvas.
+  - **What it is.** A gift card (`gift_card`, a platform table: 82Brands sells it, D24) holds an amount in pesewas that pays for any day or stay sold on the site. It is closed-loop: it is never paid out as cash or mobile money, never moved to another card, and it pays only 82Brands' own bookings. Amounts are data (`seeds/gift-cards.json`, like offer codes, D100): presets GH₵300, 500, 1,000 and 2,000, or any whole amount from GH₵200 to GH₵5,000. These are estimates until Finance sets them.
+  - **Valid 12 months** from purchase (proposed); part can be kept for later.
+  - **Buying** (`/gift`, a guest page under D52's bars): the amount, the recipient's first name, a note, who it's from, and where the card is sent (the buyer's email or Ghana mobile). The server makes the card `pending` with the amount it was given, inside the allowed range, then opens Paystack's hosted checkout (reference `GC-<id>-<attempt>`).
+  - **Issuing.** The card becomes `active` and gets its code only in the `payments.event` job, after `verifyTransaction()` confirms the amount and currency (D71), never from the browser (`browser-never-paid.test.ts` extends to it). A charge that doesn't match is `mismatch` and raises money attention (D83).
+  - **The code.** 12 characters in groups (`SNX-7KQ2-MW9D`), about 60 bits from a secure random source. It is sent to the buyer through the outbox (D88) with a signed link to the card's page (`/gift/<token>`, like the booking link, D69), and never logged. Staff see only the last four.
+  - **Spending.** On the booking page and the Book sheet (where an offer code goes today, D112), the guest types the code. Under locks on the booking, then the card, the server takes the smaller of the card's balance and what is due now, and writes a `payment` with `method = 'gift_card'` and no Paystack reference. It then moves the booking on exactly as `settleCharge()` does for a charge: holds become bookings, the partner's clock starts (D80), and the booking goes on to paid. Anything left to pay goes to Paystack as usual. Because it is a payment, not a discount, partners' rates, payouts (D124) and margins are untouched.
+  - **Refunds** (D84, per payment). What a gift-card payment paid goes back onto the card, never to cash. Its use-by date is pushed to at least 30 days after the refund. Card or mobile-money payments refund to where they came from, as today. `refundPayment()` routes by method. The nightly Paystack reconciliation (D82) skips gift-card payments.
+  - **Refunding the buyer.** A card not used at all can be refunded in full to the buyer within 14 days of purchase. This needs a sys-admin with two-step sign-in (D61), through Paystack's refund of the purchase. After any use, or after 14 days, it can't be.
+  - **Blocks.**
+    - Amounts come only from the server.
+    - Trying codes is rate-limited: 10 a minute per address, and 30 a day per booking.
+    - A sys-admin can freeze a card, with two-step sign-in, a reason and an audit row.
+    - Every change is audited with the code's last four only.
+    - `scripts/gift-card-check.mjs` in the smoke test covers: buy, issue only on a verified notice, spend all or part, refund back onto the card, expiry, freeze, a wrong code and a code used twice at once.
+    - `one-way-doors.test.ts` names the files.
+  - **Money OS.** Each month, cards sold, spent, refunded back, expired and still held, through Finance's `hub/experiences` (monthly totals only).
+- **Open questions (Josh, then Finance, the accountant and the lawyer):**
+  1. Amounts, minimum and maximum (Finance).
+  2. 12 months, and what happens to an expired balance (breakage): the lawyer and accountant, under Ghana's consumer rules.
+  3. VAT on a card: at sale or at spending (Act 1151)? The accountant.
+  4. Whether a single-issuer, closed-loop card needs Bank of Ghana authorisation under the Payment Systems and Services Act 2019 (Act 987). We read it as not electronic money, because it can't be cashed or used elsewhere, but the lawyer confirms before launch.
+  5. The 14-day refund window.
+- **Why:** PRD scope, Phase 1: "Gift vouchers, referral and affiliate codes". Treating a card as a payment keeps partners' money exactly as agreed. Making it closed-loop and non-cashable keeps 82Brands out of electronic-money issuing. Issuing it only after the server checks with Paystack is the same rule that guards every other payment.
+- **Replaces:** Nothing.
+
+## 2026-12-16 — D171: Referral codes give a friend money off and the referrer a gift card once the friend has been; affiliate links earn a share of our margin, paid monthly
+- **Decision (proposed, #62; with D170, nothing is built until Josh merges this):**
+  - **Referral codes.** After a guest's first completed trip, their trip page shows a personal code (`AMA-7K2Q`, from their first name and 4 random characters) and a WhatsApp share.
+    - **The friend.** GH₵100 off their first booking of GH₵500 or more. It comes out of 82Brands' margin, like the launch code (D100), and is checked by the friend's phone number. One code per booking, as today.
+    - **The referrer.** Once the friend's trip is completed, never before, the referrer gets a GH₵100 gift card (D170) by SMS or email. They get no cash, and at most 10 a year.
+    - **Abuse.** A code can't be used on the referrer's own phone or email. A booking refunded in full earns nothing.
+    - These are codes in the `promo_code` machinery with `kind = 'referral'` and an owner, so the planner, the Book sheet and `planDay()` (D100, D112) need no second path.
+  - **Affiliate links.** 82Brands names an affiliate: a partner organisation (D24) or a person (a creator, an HR contact) with a payout mobile number registered as partners' are (D124, recipient code only).
+    - **Attribution.** Their link (`?ref=<slug>`, already read by `readAttribution()`, D100) tags the booking `medium = 'affiliate'`. The guest pays the same, unless an affiliate code also carries money off.
+    - **What they earn.** A share of what 82Brands keeps on that booking: 10% of the margin, proposed. It counts only once the trip is completed and only for money not refunded.
+    - **Payment.** Monthly, on the payout list (D124) as an `affiliate` line, with a statement like partners'.
+  - **Back office.** System → **Gift cards and codes** (sys-admins): cards sold, spent, still held and running out; referral codes and what they've earned; affiliates with their bookings and what's owed.
+- **Open questions:**
+  1. The referral amounts, the GH₵500 minimum and the 10-a-year cap (Finance, Growth).
+  2. The affiliate share, and whether it is a percentage of margin or a fixed amount per booking (Finance).
+  3. Whether 82Brands must withhold tax on payments to individual affiliates (the accountant; the same question Growth asked for scouts).
+  4. Which affiliates first (Growth).
+- **Why:** Growth's Phase 1 plan (D76 kept referral codes for Phase 1) and the Go-to-Market Strategy's partners and creators. Rewarding the referrer with a gift card, not cash, keeps the money inside bookings and avoids paying out to guests. Paying affiliates only on completed, unrefunded trips means they earn from real revenue.
+- **Replaces:** D76's "referral codes stay in Phase 1" is answered; D100's codes gain `kind` and an owner.
