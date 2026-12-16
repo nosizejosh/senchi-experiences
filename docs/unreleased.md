@@ -58,6 +58,7 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - **Plan it together:** under the day in the planner, share the plan with a group at its own link. Friends join with a first name and phone number (a texted code for Ghana numbers), answer the open questions as quick this-or-that cards, vote on the day, comment on any stop and suggest things; organisers ask about a stop (what time, this or something else, keep or skip), settle it, add suggestions, make others organisers, and change or book the plan in the planner. Nobody sees anyone's number (#99, D160, D161).
+- **Near you, from anywhere:** **Where are you starting from?** on Home sorts Near you by travel time from near me (the area stays on the phone), Accra, Tema, Kotoka airport, Kumasi, Koforidua or Ho; each place has a page (`/near/accra`) in bands with **How far will you go?**. **Planning from abroad?** shows pounds, dollars or euros beside the cedis, and the booking page says how far your clock is from Ghana time (#131, D182). Set **Where on the map** on every product.
 - **Weather-aware plans:** each outdoor stop on the booking page shows its forecast. When rain or wind crosses the partner's line, the guest gets one text and email, and the page suggests a drier departure that day with room (**Move to 10:00**), **Other options** and **Keep**; the partner says yes before anything moves. Off until `NUXT_WEATHER_USER_AGENT` is set (#135, D181).
 - **Make it a surprise:** organisers of a shared plan name the guest of honour and send them a link of their own: a teaser ("Keep Saturday free."), what to wear and a countdown, then on the day each stop opens 30 minutes before it starts (or all at once), with the organisers' clues on the sealed ones. The group's own link shows nothing until you join, the guest of honour's number can be kept out, the booking has no trip card to forward, and partners and staff are told not to contact them, even when the plan is made a surprise after booking (#134, D180).
 - `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
@@ -69,6 +70,7 @@ How to write it:
 - A booking that is a **surprise** says so first on the partner's Home, in Trips, and in the text and email: "It's a SURPRISE: don't contact the person it's for. Reply only through us." The person it's for is never named (#134, D180).
 
 **Retest**
+- [Senchi test plan: near you](test-plans/near-you.md): A (new), B (new), C (new)
 - [Senchi test plan: weather](test-plans/weather.md): A (new), B (new), C (new)
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new)
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)

@@ -61,6 +61,7 @@ As the owner, the day after P1's trip.
 | `guest-booking.md` | Senchi test plan: guest booking | 79 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 37 |
 | `motion-media.md` | Senchi test plan: motion and media | 48 |
+| `near-you.md` | Senchi test plan: near you | 9 |
 | `partner-logins.md` | Senchi test plan: partner logins | 30 |
 | `payouts.md` | Senchi test plan: payouts | 31 |
 | `planner.md` | Senchi test plan: the planner | 318 |
