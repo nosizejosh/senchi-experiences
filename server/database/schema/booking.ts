@@ -61,6 +61,21 @@ export interface BookingPolicySnapshot {
   wording: Record<string, string>
 }
 
+/** A stop's forecast as last checked (#135, D181) */
+export interface LineWeather {
+  checkedAt: string
+  /** Rain in the hour (mm), wind (km/h) and temperature (°C) at the stop's time; null where the forecast has none */
+  rainMm: number | null
+  windKmh: number | null
+  tempC: number | null
+  /** Crosses the product's lines */
+  over: boolean
+  /** The best other departure the same day that stays under the lines and has room, if any */
+  better: { time: string, rainMm: number | null, windKmh: number | null } | null
+  /** Every other departure that day, with its weather, whether it has room and whether it crosses the lines */
+  options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }>
+}
+
 export const booking = pgTable('booking', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   /** The host that sells it (D24) */
@@ -189,6 +204,22 @@ export const bookingLine = pgTable('booking_line', {
   partnerReason: text('partner_reason'),
   /** When the partner was told about this ask by SMS and email (#64, D168); once per asked line */
   partnerNotifiedAt: timestamp('partner_notified_at', { withTimezone: true }),
+  /**
+   * The latest forecast for this stop (#135, D181): when it was checked, the
+   * rain and wind at its time, whether that crosses the product's lines, and
+   * a better departure the same day if there is one. Null until checked
+   */
+  weather: jsonb('weather').$type<LineWeather>(),
+  /** The guest's weather warning, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#135, D181) */
+  weatherTold: jsonb('weather_told').$type<Record<string, string>>(),
+  /** The guest kept the time after a warning (#135): no more suggestions for it */
+  weatherKeptAt: timestamp('weather_kept_at', { withTimezone: true }),
+  /** A move the guest asked for (#135, D181): the departure, when asked, when the partner was told, and the answer (yes | no) */
+  moveTo: text('move_to'),
+  moveAskedAt: timestamp('move_asked_at', { withTimezone: true }),
+  moveNotifiedAt: timestamp('move_notified_at', { withTimezone: true }),
+  moveAnswer: text('move_answer'),
+  moveAnsweredAt: timestamp('move_answered_at', { withTimezone: true }),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
   /**
@@ -216,6 +247,7 @@ export const bookingLine = pgTable('booking_line', {
   check('booking_line_decline_reason_check', sql`${t.declineReason} is null or ${t.declineReason} in ('partner', 'timeout')`),
   index('booking_line_partner_due_idx').on(t.partnerDueAt).where(sql`${t.status} = 'requested'`),
   check('booking_line_partner_reason_check', sql`${t.partnerReason} is null or ${t.partnerReason} in ('full', 'closed', 'too_many', 'other')`),
+  check('booking_line_move_check', sql`(${t.moveTo} is null or ${t.moveTo} ~ '^[0-2][0-9]:[0-5][0-9]$') and (${t.moveAnswer} is null or ${t.moveAnswer} in ('yes', 'no'))`),
   index('booking_line_supplier_idx').on(t.supplierOrganizationId, t.onDate),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
