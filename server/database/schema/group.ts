@@ -148,3 +148,40 @@ export const groupJoinCode = pgTable('group_join_code', {
 }, t => [
   index('group_join_code_phone_idx').on(t.phoneHash)
 ])
+
+/**
+ * Who is coming (#100, D176): the trip's headcount by name. A member who
+ * taps "I'm coming" is on it as themselves; any member can add someone
+ * without a phone (a child, a friend who isn't on the link) by first name.
+ * Each person's choices are the stops they skip (`skips`, product slugs;
+ * everyone joins every stop unless they skip it) and a short note for the
+ * organisers. The plan's group size and each stop's headcount follow it on
+ * the server (`applyRoster()`), so the prices do too.
+ *
+ * Personal data: a first name, the choices and the note. No phone is kept
+ * here (a member's is on group_member). Someone dropping out is forgotten at
+ * once (name "Guest", note and choices emptied, `removed_at` set), and the
+ * whole list 60 days after the trip with the rest of the plan.
+ */
+export const groupTraveller = pgTable('group_traveller', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  /** The member this person is, when they put themselves on; null for someone added by name */
+  memberId: uuid('member_id').references(() => groupMember.id, { onDelete: 'set null' }),
+  /** Who put them on: themselves, or the member who added them */
+  addedBy: uuid('added_by').references(() => groupMember.id, { onDelete: 'set null' }),
+  firstName: text('first_name').notNull(),
+  /** Stops this person skips: product slugs in the plan (never stays, which the whole group shares) */
+  skips: jsonb('skips').$type<string[]>().notNull().default([]),
+  /** Up to 200 characters for the organisers ("no fish", "arriving late"); members only, never link readers */
+  note: text('note'),
+  removedAt: timestamp('removed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  index('group_traveller_group_idx').on(t.groupId),
+  // A member is on the list once (D176); the database keeps it so two taps at once can't add them twice
+  uniqueIndex('group_traveller_one_per_member').on(t.groupId, t.memberId).where(sql`${t.memberId} is not null and ${t.removedAt} is null`),
+  check('group_traveller_first_name_check', sql`char_length(${t.firstName}) between 1 and 30`),
+  check('group_traveller_note_check', sql`${t.note} is null or char_length(${t.note}) <= 200`)
+])
