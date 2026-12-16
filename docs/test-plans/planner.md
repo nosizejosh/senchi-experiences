@@ -1654,7 +1654,7 @@ After #258 is on staging. Try each on your phone and on your laptop. On an iPhon
 ### AG1. Pick a date · 3 min · guest
 **Steps:** Open the home page, tap **Stays**, then tap **Pick a date**.
 
-**Expected:** The calendar opens straight away, with no second tap. "Arriving on" shows under the chips. On a laptop the calendar opens just below the "Arriving on" field, not in the window's top-left corner (#292).
+**Expected:** The calendar opens straight away, with no second tap. "Arriving on" shows under the chips. On a laptop the calendar is the site's own, drawn under the "Arriving on" field (above it if there is no room below), with the days before tomorrow greyed out and struck through, and not the browser's plain one or in the window's top-left corner (#292, #297). On a phone it is the phone's own calendar.
 
 ### AG2. Choose a day · 2 min · guest
 **Steps:** In the calendar from AG1, pick a day 3 weeks away.
@@ -1664,7 +1664,7 @@ After #258 is on staging. Try each on your phone and on your laptop. On an iPhon
 ### AG3. Change it · 2 min · guest
 **Steps:** Tap the "Arriving on" field anywhere (on the laptop, on the date text, not only the calendar icon).
 
-**Expected:** The calendar opens again.
+**Expected:** The calendar opens again (on a laptop the designed one, on the chosen day).
 
 ### AG4. Back to a chip · 2 min · guest
 **Steps:** Tap **This weekend**, then **Pick a date** again.
@@ -1679,7 +1679,32 @@ After #258 is on staging. Try each on your phone and on your laptop. On an iPhon
 ### AG6. The planner · 2 min · guest
 **Steps:** On the Lake day-out planner, tap **When** on the pass.
 
-**Expected:** The calendar opens on that tap, as before.
+**Expected:** The calendar opens on that tap (on a laptop the designed one under the pass's When, and choosing a day changes the date on the pass).
+
+### AG7. The laptop calendar · 5 min · guest
+**Steps:** On a laptop (Chrome, Edge or Firefox with a mouse): Stays → **Pick a date**. Look at the calendar. Go forward two months with the **›** button and back with **‹**. Pick a day.
+
+**Expected:** The calendar is in the site's own look: a month with Monday first, today ringed, days before tomorrow greyed and struck through and not pickable, the chosen day filled orange. **‹** and **›** change the month. Picking a day closes it, "Arriving on" shows that day and the stay cards update. The browser's own calendar never shows as well.
+
+### AG8. Closing it · 3 min · guest
+**Steps:** On the laptop, open the calendar from "Arriving on". Tap the field again. Open it again and press Escape. Open it again and click on the page outside it.
+
+**Expected:** Each of the three closes it. After Escape or a tap on the field the cursor is back in the "Arriving on" field. The date is unchanged by closing.
+
+### AG9. Keyboard · 4 min · guest
+**Steps:** On the laptop, click the "Arriving on" field's date text so the calendar opens. Use the arrow keys, then Enter on a day. Then Tab to the field and type a date with the number keys.
+
+**Expected:** The arrow keys move between days (Page Up and Page Down by month); Enter picks the day and closes the calendar. Typing a date into the field still works and the stay cards follow it.
+
+### AG10. Phones keep their own · 3 min · guest
+**Steps:** On a phone (Android Chrome or iPhone): Stays → **Pick a date**; then open a stay and tap its booking box's date; then the planner's **When**.
+
+**Expected:** Each opens the phone's own date picker, as before. No calendar of the site's appears.
+
+### AG11. Edges of the range · 3 min · guest
+**Steps:** On the laptop open the calendar from a stay's booking box and go forward month by month as far as it goes.
+
+**Expected:** Days past the last bookable day (18 months ahead) are greyed and can't be picked; no day outside the range can end up in the field.
 
 ## AH. Build your own: an empty day with the mood set (#111, PR #303)
 
