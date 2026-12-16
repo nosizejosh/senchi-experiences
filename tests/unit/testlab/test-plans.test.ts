@@ -83,8 +83,9 @@ describe('the test plan format (#484, D156)', () => {
 })
 
 describe('docs/test-plans (#484, D156)', () => {
-  it('has the plans', () => {
+  it('has the plans, and no CSVs (D156)', () => {
     expect(files.length).toBeGreaterThan(0)
+    expect(readdirSync(dir).filter(f => f.endsWith('.csv'))).toEqual([])
   })
 
   it.each(parsed.map(p => [p.file, p]))('%s follows the format', (_f, p) => {
