@@ -156,20 +156,30 @@ try {
     const res = await fetch(H + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.82.0.${++ip}`, ...(token ? { 'x-group-member': token } : {}) }, body: JSON.stringify(body) })
     return { status: res.status, json: await res.json().catch(() => null) }
   }
-  const shared = await groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone: '+44 7700 900310' })
+  const sharePlan = phone => groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone })
+  const shared = await sharePlan('+44 7700 900310')
+  const plainPlan = await sharePlan('+44 7700 900311')
   const gCode = shared.json?.code
-  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)
-  check(shared.status === 201 && r.status === 200, `a shared plan made a surprise (${shared.status}, ${r.status})`)
+  // Booked first, made a surprise after: the booking says so from then on, read from the plan
   const bs = await book(2, inDays(30), { group: gCode })
-  const plainPlan = await groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone: '+44 7700 900311' })
   const bp = await book(2, inDays(30), { group: plainPlan.json?.code })
-  const flags = (await db.query('SELECT code, surprise FROM booking WHERE code = ANY($1)', [[bs.code, bp.code]])).rows
-  check(flags.find(f => f.code === bs.code)?.surprise === true && flags.find(f => f.code === bp.code)?.surprise === false, `only the surprise plan's booking is a surprise (${JSON.stringify(flags)})`)
   await payNow(bs)
+  check((await view(bs)).surprise === false, 'before the plan is a surprise, its booking isn\'t')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)
+  check(shared.status === 201 && r.status === 200, `the shared plan made a surprise after booking (${shared.status}, ${r.status})`)
   r = await owner('GET', `${P}/home`)
   const sAsk = r.json?.asks?.find(a => a.code === bs.code)
   check(sAsk?.surprise === true && !r.text.includes('Kojo'), `the partner's Home marks it a surprise and never names the guest of honour (${sAsk?.surprise})`)
-  check((await view(bs)).surprise === true, 'the booker\'s page knows it is a surprise')
+  r = await owner('GET', `${P}/trips?when=upcoming`)
+  check(r.json?.stops?.find(x => x.code === bs.code)?.surprise === true && !r.text.includes('Kojo'), `Trips marks it too (${r.json?.stops?.find(x => x.code === bs.code)?.surprise})`)
+  check((await view(bs)).surprise === true && (await view(bp)).surprise === false, 'the booker\'s page knows it is a surprise; a plain plan\'s booking isn\'t')
+  const tripOf = async b => (await admin('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`)).json?.path
+  const sPath = await tripOf(bs)
+  check(!!sPath && (await admin('GET', `/api/trips/${sPath.slice(3)}`)).status === 404, `a surprise has no trip card to forward: its link answers 404 (${sPath})`)
+  const b1Path = await tripOf(b1)
+  check(!!b1Path && (await admin('GET', `/api/trips/${b1Path.slice(3)}`)).status === 200, 'a plain booking\'s trip card still opens')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: false }, shared.json?.token)
+  check((await view(bs)).surprise === false, 'turned off: the booking is no longer a surprise')
   await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[gCode, plainPlan.json?.code].filter(Boolean)])
 
   console.log('== no needs a reason and the confirm; then cancels and refunds in full')

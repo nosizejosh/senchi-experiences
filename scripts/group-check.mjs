@@ -26,8 +26,8 @@
  *   sealed stops with no names, a clue, opening one and all early; their
  *   number refused; turning it off.
  *
- * Writes a second group's page address, and a surprise's link, to
- * .group-page for the axe and Lighthouse steps; removes them at the end
+ * Writes a second group's page address, and two surprises' group pages and
+ * links (on the day, and a month ahead), to .group-page for the axe and Lighthouse steps; removes them at the end
  * unless KEEP_GROUP=1.
  *
  * Usage: SERVER_LOG=server.log node scripts/group-check.mjs http://localhost:3000
@@ -97,6 +97,7 @@ let groupCode = null
 let pageCode = null
 let surpriseGroup = null
 let surprisePage = null
+let surpriseLater = null
 try {
   // A plan the planner could make: the lake day-out's published stops, a month ahead, for 6
   const exp = (await call('GET', '/api/experiences')).json
@@ -262,10 +263,14 @@ try {
   check(r.status === 200 && r.text.includes('Join to see the plan') && !r.text.includes('Kojo') && !r.text.includes(plan.name), 'the page says join to see it, and names nobody')
   let sv = (await call('GET', `/api/groups/${surpriseGroup}`, undefined, efua)).json
   const link = sv.surprise?.link
-  check(sv.locked === false && sv.stops.length === stops.length && sv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
+  check(sv.surprise?.hasPhone === true && sv.locked === false && sv.stops.length === stops.length && sv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
   check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, yaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
   r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900212' })
-  check(r.status === 403, `the guest of honour's number can't join (${r.status})`)
+  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the text, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
+  const codesBefore = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
+  r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900212', group: surpriseGroup })
+  const codesAfter = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
+  check(r.status === 200 && r.json?.sent === true && codesAfter === codesBefore, `asking for a code with that number looks sent, and none is made (${r.status} ${r.text.slice(0, 60)}, codes ${codesBefore} → ${codesAfter})`)
   r = await call('GET', `/api/surprise/${link}`)
   check(r.status === 200 && r.json.tease === 'Keep Saturday free.' && r.json.wear === 'Dress for the water' && r.json.date === day && r.json.onTheDay === false && r.json.stops.length === 0, 'before the day the link shows the teaser and the date, and no stops')
   check(!r.text.includes(plan.name) && !r.text.includes('Efua') && !r.text.includes('Yaw') && !r.text.includes(surpriseGroup) && !/Pesewas/.test(r.text), 'no plan name, names, group link or prices')
@@ -327,7 +332,13 @@ try {
   await act(surprisePage, r.json?.token, { do: 'open', stop: stops[0].product })
   const sLink = (await call('GET', `/api/groups/${surprisePage}`, undefined, r.json?.token)).json?.surprise?.link
   check((await call('GET', `/s/${sLink}`)).status === 200, 'a surprise for the page checks')
-  writeFileSync('.group-page', `/g/${pageCode} /s/${sLink}\n`)
+  // and one a month ahead: its locked group page and the countdown before the day
+  r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900221' })
+  surpriseLater = r.json?.code
+  await act(surpriseLater, r.json?.token, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water' })
+  const laterLink = (await call('GET', `/api/groups/${surpriseLater}`, undefined, r.json?.token)).json?.surprise?.link
+  check((await call('GET', `/s/${laterLink}`)).text.includes('Come back on the day'), 'a surprise before the day for the page checks')
+  writeFileSync('.group-page', `/g/${pageCode} /s/${sLink} /g/${surpriseLater} /s/${laterLink}\n`)
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
@@ -340,7 +351,7 @@ finally {
   if (groupCode) await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
   if (surpriseGroup) await db.query('DELETE FROM group_plan WHERE code = $1', [surpriseGroup])
   if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
-  if (surprisePage && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [surprisePage])
+  if (process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[surprisePage, surpriseLater].filter(Boolean)])
   await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
   await db.end()
   arkesel.close()
