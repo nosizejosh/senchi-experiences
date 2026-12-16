@@ -52,3 +52,82 @@ Expected: both PDFs are listed (the same name twice is fine), the newest first, 
 
 **A13. A name with folders or odd characters.** Rename a copy of the PDF to `Dodi "GTA" licence.PDF` and add it.
 Expected: listed as `Dodi GTA licence.pdf` (no quotes, lower-case extension).
+
+## B. A partner's licences and checks (#136, D166)
+
+For B to E you need, in your host: a partner with a published or ready-to-publish product. On the test site, Dodi World's "Island cruise on the Volta" works (Josh: its rate, terms and test are set). Add two small PDFs to Files first (section A).
+
+**B1. The card.** As an owner, open Catalogue → Partners → the partner.
+Expected: a card **Licences and checks** with "What you've seen for this partner, with when it runs out. Guests see each one's own sentence while it's in date; a product that needs one stops selling once it runs out." With none: "None recorded yet." Under it, **Record a check**. The Partner details card no longer has Licence expires or Insurance expires.
+
+**B2. Record a boat registration.** Choose "Boat registration (Ghana Maritime Authority)", leave Checked on as today, set Runs out on to a date about a year ahead, pick one of your PDFs, press **Record**.
+Expected: before saving, the line 'Guests will read: "Boat registered with the Ghana Maritime Authority"'. After: a green "Boat registration (Ghana Maritime Authority) recorded"; the list shows it with "Checked (today) by (you) · runs out (the date)", the PDF's name (it opens the PDF) and a green **In date**.
+
+**B3. A document is needed.** Choose "Public liability insurance" and leave Document on "No document".
+Expected: **Record** stays greyed out. The label says "Document (from Files)".
+
+**B4. A check you did yourself.** Choose "Life jackets for everyone on board (checked in person)", no document, Runs out on six months ahead, note "Counted 24 jackets, two child sizes", **Record**.
+Expected: recorded; the Runs out on field said "When to check again"; the note shows under it.
+
+**B5. No ID numbers in notes.** Record insurance with a PDF and the note "Skipper passport 123456789".
+Expected: red "Could not record the check" with "Notes can't hold Ghana Card or other ID numbers. Leave the number out."; nothing added. Remove the note and record it with Runs out on 12 days from today.
+Expected: listed with an amber **Runs out soon**.
+
+**B6. Dates that can't be.** Try Checked on tomorrow, then Runs out on before Checked on.
+Expected: the date pickers don't offer them; typed in anyway, the server says "The day it was checked can't be in the future" or "It can't run out before the day it was checked".
+
+**B7. A renewal.** Record the boat registration again with a later Runs out on.
+Expected: both are listed; the later date is the one that counts (C and D show it).
+
+**B8. Archive a mistake.** Press the archive button on the older boat registration, read the box, press **Archive**.
+Expected: a box "Archive this check?" with "It stays in the history but no longer counts. A product that needs it comes off sale now."; then "Check archived"; it moves under **Archived (1)** at the bottom.
+
+**B9. A member reads, can't change.** As the member from 0.2, open the same partner.
+Expected: the checks are listed with their status; no **Record a check** form and no archive buttons.
+
+## C. Products that need checks (#136, D166)
+
+**C1. Water or tour product.** As the owner, open the cruise product. In Publishing, untick then tick **Water or tour product (needs a licence)**.
+Expected: a box **Checks this needs** lists the six kinds, each with the partner's status ("In date · (date)", "Runs out soon · (date)", "Ran out · (date)" or "Not on file"). For a boat partner with nothing ticked yet, ticking Water or tour ticks boat registration, life jackets and insurance.
+
+**C2. What's missing.** Untick insurance (leave Water or tour on).
+Expected: the list of what's missing includes "A water or tour product must require insurance and a licence (GTA licence or boat registration)". Tick it again: that line goes.
+
+**C3. A check not on file.** Tick "Vehicle roadworthy certificate (DVLA)" (not recorded for this partner).
+Expected: "Not on file for this partner: Vehicle roadworthy certificate (DVLA)" in what's missing; **Save and publish** greyed out. Untick it.
+
+**C4. Publish.** With boat registration, life jackets and insurance in date and nothing else missing, press **Save and publish**.
+Expected: "Published"; the badge says Published.
+
+## D. What guests see (#136, D166)
+
+Signed out, after C4.
+
+**D1. The ticket.** Open the occasion that includes the cruise (Lake day-out).
+Expected: under "Run by Dodi World", small ticks: "Registered boat", "Life jackets for all" and "Tried (day month)" (the day the product was marked tested). Under the tickets, a box: "**On the water.** On the water everyone wears a life jacket the whole time, children too: it is the law on the Volta. Tell me before the day if anyone in your group can't swim."
+
+**D2. The experience page.** Tap the cruise.
+Expected: in **Who runs this**: "I tried it in person on (day month year)." then "Boat registered with the Ghana Maritime Authority, until (month year)." "Life jackets for everyone on board, checked in person, until (month year)." "Insured (public liability), until (month year)." and the On the water box. No note, document or file name anywhere.
+
+**D3. The partner's page.** Tap Dodi World.
+Expected: the same three lines (with "until (month year)") under the name.
+
+**D4. A road stop.** If an occasion with a published transfer is available, open it.
+Expected: a box "**On the road.** On the road, seat belts stay on for the whole drive. Ask the driver to stop whenever you need to; there is no rush."
+
+## E. Running out (#136, D167)
+
+**E1. Home.** As the owner, open Home.
+Expected: a card **Licences and checks** with "Dodi World: Public liability insurance runs out (date in 12 days)" and "Comes off sale once it runs out: Island cruise on the Volta." (plus "(n) booked stops after that day: get the renewal before then." if any are booked). Tapping it opens the partner's page at Licences and checks.
+
+**E2. Partners tab.** Catalogue → Partners.
+Expected: Dodi World's card shows an amber "1 check runs out soon".
+
+**E3. Archiving a required check.** On the partner's page, archive the current boat registration.
+Expected: an amber "Check archived" with "Taken off sale: Island cruise on the Volta". The product is Unpublished; signed out, its page is "Page not found" and the ticket on Lake day-out no longer names Dodi World.
+
+**E4. Republishing is refused.** On the product, Publishing lists "Not on file for this partner: Boat registration (Ghana Maritime Authority)" and **Save and publish** is greyed out. Record a new boat registration (B2) and publish again.
+Expected: it publishes.
+
+**E5. Overnight (sysadmin).** Josh: set a required check's Runs out on to yesterday in the database (or wait for one to pass).
+Expected: by the next morning (the job runs at 00:20) the product is Unpublished and the audit log has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".

@@ -25,7 +25,7 @@ Tap a product to edit it.
 - the partner's rate in writing;
 - their terms on file;
 - your in-person test (tap **Mark tested today**);
-- for boats and tours, the operator's licence and insurance.
+- every check it needs (see **Checks this needs** below), on file for the partner and in date.
 
 When nothing is missing, tap **Save and publish**. **Unpublish** hides it again straight away. **Guest page** opens what guests see; drafts open as a preview only you can see.
 
@@ -33,7 +33,9 @@ When nothing is missing, tap **Save and publish**. **Unpublish** hides it again 
 
 **Test lodges.** Until real lodges are signed, three made-up ones named "Test lodge: Riverside Rooms", "Hilltop Chalets" and "Lakeside Guesthouse" each have a published stay, so the Stays door has something to show: GH₵763 a night for a room for two, GH₵1,643 for a chalet for four (Friday and Saturday nights only), and GH₵1,056 for a family room for three (closed 31 December). They're test data: unpublish or edit them freely, and they go when the database is cleared before launch. Each test stay has two to five stock photos so the photo grid on its page can be tried; if you change a product's photos in the admin, the seed never touches them again.
 
-**What guests see about the partner.** The product's page has a **Who runs this** box: the partner, the month you marked it tested, and, for boats and tours, "licence on file, valid until …" from the partner's **Licence expires** date, and "insured until …" from **Insurance expires**. Keep those dates current on the partner's page: once a licence date passes, guests see that you're checking the renewal. Anything not recorded isn't shown.
+**Checks this needs.** In the Publishing panel, tick the partner's licences and checks this product can't sell without. Each shows whether the partner's is **In date**, **Runs out soon** (within 30 days), **Ran out** or **Not on file**. Ticking **Water or tour product** starts you with what the rules ask (D7): for a boat partner, boat registration, life jackets and insurance; for others, a GTA licence and insurance. A water or tour product must need insurance and a licence. A product that needs a check stops selling once the check runs out (the night after its last day, or at once if you archive it) and can't be published again until it's renewed (D167). Bookings already made stay: Home tells you about them.
+
+**What guests see about the partner.** The product's page has a **Who runs this** box: the partner, the day you marked it tested ("I tried it in person on 12 January 2027"), one line per check in date with the month it runs to (for example "Boat registered with the Ghana Maritime Authority, until June 2027"), and before a boat trip or a drive a short safety note. The occasion page's tickets show up to three short badges ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"). The words come from the kind of check, never from your note, and nothing is shown once it runs out. Anything not recorded isn't shown.
 
 **Minimum nights (stays).** A stay has **Min nights** (any arrival day, 1 to start). A schedule rule for a stay can also set **Min nights** for arrivals on its days, so a lodge can ask for 2 nights from Friday and Saturday and 1 on other days: add one rule for Sun–Thu and one for Fri–Sat with Min nights 2. Guests asking for fewer see "At least 2 nights when you arrive on a Saturday" with **Make it 2 nights**, and the planner doesn't suggest the stay for shorter trips.
 
@@ -53,7 +55,23 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 The **Partners** tab shows each partner. Tap one to set:
 - the agreement: how we pay, rates fixed until, the confirmation window, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
-- their details: WhatsApp for notices, licence and insurance expiry, and payout method with the Paystack recipient code.
+- their details: WhatsApp for notices, and payout method with the Paystack recipient code;
+- their **licences and checks** (below).
+
+### Licences and checks
+
+On a partner's page, **Licences and checks** lists what you've seen for them, each with when it was checked, by whom, when it runs out, its document and your note, and **In date**, **Runs out soon** or **Ran out**. To add one: add the document to **Files** first (a PDF or photo of the licence or certificate), then under **Record a check** choose what it is, the day you checked it and the day it runs out (for a check you did yourself, like counting the life jackets, the day to check again), pick the document, add a note if you like and press **Record**. The box shows the sentence guests will read. A renewal is recorded the same way: the latest date counts. A check recorded by mistake can be **archived**: it stays in the list under Archived, and a product that needed it comes off sale at once. Notes are for staff; ID and card numbers are refused.
+
+| Check | Document | Guests read |
+| --- | --- | --- |
+| Ghana Tourism Authority licence | Required | Licensed by the Ghana Tourism Authority |
+| Boat registration (Ghana Maritime Authority) | Required | Boat registered with the Ghana Maritime Authority |
+| Life jackets for everyone on board (checked in person) | Optional | Life jackets for everyone on board, checked in person |
+| Public liability insurance | Required | Insured (public liability) |
+| Vehicle roadworthy certificate (DVLA) | Required | Vehicle roadworthy, with a DVLA certificate |
+| Food hygiene certificate | Required | Food hygiene certificate |
+
+**On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days, the products that need it, and how many booked stops fall after that day. On the Partners tab a card says "1 check ran out" or "1 check runs out soon".
 
 Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here; payouts use the recipient code from System → Payments.
 

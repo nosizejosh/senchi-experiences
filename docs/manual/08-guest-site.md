@@ -59,6 +59,8 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 A published product's photos show on its Near you card, its ticket on occasion pages, the planner and the top of its page, with the credits under them. Until real photos are taken they are stock photos (catalogue manual, Photos). A product without a photo, or whose photo fails to load, shows the lake drawing.
 
+**What's checked (#136).** Each ticket on an occasion page shows up to three short facts about who runs the stop ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"), the experience page lists each of the partner's licences and checks in date with the month it runs to, and the partner's page lists them too. Before a boat trip or a drive, a short safety note says what to expect on the water or the road. Only checks the host recorded and that are still in date show; their words are fixed for each kind (catalogue manual, Licences and checks).
+
 ## Motion, photos and Data and motion
 
 Each occasion moves in its own way (#113): birthdays, graduations and homecomings are lively, lake and romantic trips glide, team days and business trips are quick and crisp, and the funeral weekend stays still. Tapping an occasion's postcard on the home page grows it into the occasion's page. When a booking is confirmed, the trip hub plays the occasion's moment once on that phone: confetti, a ripple, a stamped check, or, on the funeral weekend, just the words.

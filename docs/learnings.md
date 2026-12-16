@@ -215,6 +215,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
 | The bookings list showed GH₵0 paid on a booking whose deposit had been paid; the booking's own page was right (#45, found before opening the pull request) | The paid sum was a subquery written in Drizzle's `sql` with `${booking.id}`. Drizzle prints that as a bare `"id"`, so inside `from payment p` it meant the payment's own id and matched nothing | Spell the outer column out: `"booking"."id"` | `scripts/back-office-check.mjs` (the list shows paid against the total; it failed on the old code) |
+| A partner's page in Catalogue showed "Something went wrong" while the server answered 200 (#512, found building #136) | Nuxt UI's Select (Reka) throws while hydrating on an item whose value is an empty string; the payout method's "Not set" was `value: ''`. Server rendering doesn't draw the list, so page fetches passed | "Not set" is `'none'`, sent as null. Never give a select item an empty value; use a word and map it | `scripts/backoffice-check.mjs` opens Senchi's partner pages in a browser and fails on that title |
 
 ## The Test Lab and the in-app manual
 
