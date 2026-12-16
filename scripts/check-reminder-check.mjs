@@ -12,7 +12,6 @@
  * Needs NUXT_DATABASE_URL and the server running with pg-boss. Refuses to run
  * when NODE_ENV=production.
  */
-import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
