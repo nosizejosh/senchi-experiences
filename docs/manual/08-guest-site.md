@@ -49,6 +49,15 @@ Visitors whose browser is set to the UK, the US or Canada, or a euro country see
 
 Every guest page has **Ask a person** at the top: it opens WhatsApp with the support number and the page the guest is on. The number is `NUXT_PUBLIC_SUPPORT_WHATSAPP` in Railway → Variables (digits with 233, no plus); until it is set, it is Josh's number. Experience pages show what's included and not included right under the price.
 
+## Planning together
+
+A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, texts a 6-digit code to a Ghana mobile (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
+
+- **Anyone with the link** sees the day with times and prices, who's in (first names only) and how people voted. No account. The page isn't shown to search engines.
+- **To take part**, a friend gives a first name and number (and the code). They vote on what the group is choosing (a quick card for each open question the first time), comment on any stop, and **Suggest something** from what's on sale.
+- **Organisers** tap a stop to **Ask the group about this** (what time, this or something else, keep or skip, with an optional closing time), **Settle it for the group**, take a question back, **Add it** or **Not now** on suggestions, take back any comment, and make others organisers from **Who's in**. **Change or book** opens the planner with the group's plan; **Save for the group** sends changes back (if another organiser saved first, it says so and keeps theirs). Booking is as usual, by one person, until split payment (#101).
+- Nobody ever sees anyone's number. Someone who leaves is forgotten at once; everyone in a plan is forgotten 60 days after the trip.
+
 ## Sign-ups
 
 A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.

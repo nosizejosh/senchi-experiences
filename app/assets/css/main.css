@@ -14,6 +14,7 @@
 @source "../../../layers/themes/";
 @source "../../../layers/catalogue/";
 @source not "../../../layers/catalogue/app/pages/admin";
+@source "../../../layers/groups/";
 @source "../../../app/";
 
 /* Theme skins (#25, docs/code/21-theme-skins.md): a theme's variables are set

@@ -93,6 +93,7 @@ nuxt.config.ts extends: [
   layers/system-maintenance,
   layers/files,          # S3/R2 file manager
   layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
+  layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
   layers/auth            # Better-Auth (must be last)
 ]
 ```
@@ -154,6 +155,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
 | `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283); optional |
+| `NUXT_GROUP_JOIN_CODE` | Shared trip plans: an SMS code to start or join (D161); default `true`, `false` turns it off |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 
 Full list: `.env.example`.
