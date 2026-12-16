@@ -1,0 +1,159 @@
+# Senchi test plan: reports and guest data
+
+Dec 15, 2026 @Josh
+
+Tests for Back office → Reports (monthly totals by occasion) and System → Guests and data (a guest's copy, forgetting a guest) (#47, #348, D125). Run them on staging. Report failures by number (A2, C4).
+
+*Moved word for word from its Claude Doc on 16 Dec 2026 (#484, D156).*
+
+## 0. Test data
+
+| # | Set up | Why |
+| --- | --- | --- |
+| 0.1 | Your sys-admin account with two-step sign-in on. A **member** of Senchi Retreat (no two-step sign-in needed). | Copy and forget need two-step sign-in; members read the totals. |
+| 0.2 | A phone number and an email of your own that no booking uses yet (for example a second SIM). Call them **PH** and **EM**. | The guest you will find and forget. |
+| 0.3 | Before booking, open Reports, set From and To to this month, and note the **All occasions** row's Bookings, Guests and Takings. | A starts from these. |
+| 0.4 | In the planner, book an occasion for **tomorrow** with PH and EM as the contact, and pay the deposit with Paystack's test money (booking **G1**). Book a second one **30 days ahead** with EM only and pay (booking **G2**). Note what each payment was. | Bookings to find; G1 ends tomorrow. |
+| 0.5 | On an occasion's page, ask to hear when it opens with PH, ticking both boxes (offers too). | A sign-up with consent. |
+
+## A. Monthly totals and the CSV
+
+As the member from 0.1, in Back office → **Reports**.
+
+### A1. This month's totals rise by what was paid · 4 min · sysadmin
+**Steps:** Set From and To to this month.
+
+**Expected:** The **All occasions** row shows Bookings up by 2, Guests up by G1's and G2's guests, and Takings up by both payments, against what you noted in 0.3. Each occasion's row follows it.
+
+### A2. Fees and kept add up · 3 min · sysadmin
+**Steps:** Check the All occasions row by hand.
+
+**Expected:** Paystack fees (est.) is 1.95% of Takings, to the pesewa. Kept equals Takings less Refunds, the fees and Partners owed. A negative Kept is red.
+
+### A3. The CSV for Money OS · 3 min · sysadmin
+**Steps:** Tap **CSV** and open it in Excel or Google Sheets.
+
+**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs and partners\_paid\_ghs. The `all` row matches the page. No names, phone numbers or emails.
+
+### A4. Up to 24 months · 1 min · sysadmin
+**Steps:** Set From to 24 months ago.
+
+**Expected:** It still loads. 25 months shows "Could not load the totals".
+
+### A5. From after To · 1 min · sysadmin
+**Steps:** Set From after To.
+
+**Expected:** **CSV** is grey and the table doesn't change.
+
+### A6. The menu and Help · 1 min · sysadmin
+**Steps:** Open the menu.
+
+**Expected:** **Reports** sits under Payouts. Its **?** opens Help → 19.
+
+## B. Finding a guest and their copy
+
+As the sys-admin, in System → **Guests and data**.
+
+### B1. Find by phone; nothing in the address bar · 3 min · sysadmin
+**Steps:** Type PH as 024 … and tap **Find**. Look at the address bar.
+
+**Expected:** G1 is listed with its host, occasion, date, status and "terms" with the day you agreed. The sign-up from 0.5 shows its occasion, "agreed to be contacted \<date>, and to offers" and where it came from. The address bar has no phone number in it.
+
+### B2. The same phone typed +233 · 1 min · sysadmin
+**Steps:** Type PH as +233 … instead.
+
+**Expected:** The same result.
+
+### B3. Find by email in capitals · 1 min · sysadmin
+**Steps:** Type EM in capitals.
+
+**Expected:** G1 and G2. G2 is marked "still to come". A line says their bookings and sign-ups also carry PH, to search too.
+
+### B4. Neither a phone nor an email · 1 min · sysadmin
+**Steps:** Type `hello` and tap Find.
+
+**Expected:** "Not found: Give a phone number or an email address".
+
+### B5. Their copy needs two-step sign-in · 2 min · sysadmin
+**Steps:** Turn two-step sign-in off, then tap **Download their copy**.
+
+**Expected:** "No copy made: Two-step sign-in required". Turn it back on.
+
+### B6. Download their copy · 3 min · sysadmin
+**Steps:** Tap **Download their copy** again.
+
+**Expected:** A file "Guest data \<today>.json" downloads. It holds G1 and G2 with their stops, payers, payments (with the amounts you paid) and receipts, and the sign-up with its consent. Its first lines say Paystack keeps its own record and partners kept details for at most 30 days.
+
+### B7. The export in the audit log · 1 min · sysadmin
+**Steps:** System → Audit log, find "guest.exported".
+
+**Expected:** It names G1's and G2's codes. No phone number or email anywhere in it.
+
+### B8. A member can't open it · 1 min · sysadmin
+**Steps:** As the member from 0.1, open `/admin/<platform>/system/guests`.
+
+**Expected:** Not found: System isn't theirs.
+
+### B9. A booking keeps its terms version · 3 min · sysadmin
+**Steps:** Find PH (with #439 released on staging). Look at G1's grey line. Then open the file from B6.
+
+**Expected:** The line ends "terms agreed \<the day you booked>, terms-2026-12-15-0ea526d5". In the file, G1 has "termsVersion": "terms-2026-12-15-0ea526d5" beside termsAgreedAt.
+
+### B10. A sign-up keeps the sentence ticked and its version · 3 min · sysadmin
+**Steps:** Still on PH, look under the sign-up from 0.5, and at its entry in the file.
+
+**Expected:** A grey line shows, in quotes, the sentence beside the first tick on that occasion's page, word for word, then "Also send me occasional offers. (Optional)", then "· privacy-2026-12-15-3c0accd7" ("privacy-2026-12-15-cee40808" once #433 is on staging: it adds how long we keep details to the notice). The file's sign-up has the same in consentWording and consentVersion.
+
+### B11. Older records say not recorded · 1 min · sysadmin
+**Steps:** Find a phone or email you booked or signed up with before #439 reached staging.
+
+**Expected:** Its booking says "terms agreed \<date>, version not recorded"; its sign-up says "Words not recorded (made before wording versions were kept)".
+
+## C. Forgetting a guest
+
+As the sys-admin, the day after G1's trip. It can't be undone: use only PH and EM.
+
+### C1. Not while a trip is still to come · 2 min · sysadmin
+**Steps:** Find EM.
+
+**Expected:** **Forget this guest** is grey: "A booking is still to come (G2's code): forget them after the trip, or once it is cancelled."
+
+### C2. Type FORGET to go ahead · 2 min · sysadmin
+**Steps:** Cancel G2 with a full refund (Bookings → G2 → Cancel), wait until G2 shows Refunded (while the refund is on its way, forgetting stays grey), then find EM again and tap **Forget this guest**.
+
+**Expected:** A dialog asks you to type FORGET. **Forget** stays grey until you do.
+
+### C3. Forget by email · 1 min · sysadmin
+**Steps:** Type FORGET and tap **Forget**.
+
+**Expected:** "Forgotten: 2 bookings and 0 sign-ups no longer carry this. They also used +233… (PH): search that too." A yellow line under the search offers PH as a link.
+
+### C4. The booking keeps everything but the guest · 2 min · sysadmin
+**Steps:** Open G1 in Bookings.
+
+**Expected:** The guest reads "Forgotten guest", with no phone or email. The stops, payments and history are all still there.
+
+### C5. Searching again · 2 min · sysadmin
+**Steps:** Find EM again, then PH.
+
+**Expected:** EM finds nothing. Tap PH in the yellow line: it still finds the sign-up from 0.5, because that was made with PH only.
+
+### C6. Forget the sign-up by phone · 2 min · sysadmin
+**Steps:** Forget PH.
+
+**Expected:** "Forgotten: 0 bookings and 1 sign-ups". Find PH again: nothing.
+
+### C7. The totals don't change · 1 min · sysadmin
+**Steps:** Open Reports for this month.
+
+**Expected:** The totals are the same as in A1: forgetting changes no figure.
+
+### C8. The forget in the audit log · 1 min · sysadmin
+**Steps:** System → Audit log, find "guest.forgotten".
+
+**Expected:** Two entries naming G1's and G2's codes and the fields cleared (booking.contact\_phone and so on), with no phone number, email or name.
+
+### C9. How long guests are kept · 1 min · sysadmin
+**Steps:** With #433 on staging, open System → Guests and data and read the second paragraph under the heading. Then open /privacy.
+
+**Expected:** "Kept for 24 months: on the 1st of each month, guests whose last trip and last sign-up were before \<today's date 24 months ago> are forgotten the same way, unless they booked or signed up again. Nobody is that old yet." The privacy notice has a section "How long we keep it" saying 24 months after your last trip or sign-up, removed at the next monthly clear-out.

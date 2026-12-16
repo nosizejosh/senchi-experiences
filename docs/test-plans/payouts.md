@@ -1,0 +1,192 @@
+# Senchi test plan: payouts
+
+Dec 15, 2026 @Josh
+
+Tests for the payout list, paying partners by hand or by Paystack transfer, and their monthly statements (#46, D124). Run them on staging, signed in to Back office → **Payouts**. Report failures by number (A3, C5).
+
+*Moved word for word from its Claude Doc on 16 Dec 2026 (#484, D156).*
+
+## 0. Test data
+
+Set these up once. A stop is owed only after its day has passed, so make the bookings in 0.3 a day before you run section A.
+
+| # | Set up | Why |
+| --- | --- | --- |
+| 0.1 | Your sys-admin account has two-step sign-in on (Settings → Security). Add a second person as an **owner** of Senchi Retreat with two-step sign-in, and a third as a **member** without it. | Marking paid needs an owner or admin with two-step sign-in; pay now needs a sys-admin with it. |
+| 0.2 | In Railway (staging): `NUXT_PAYOUTS_ENABLED=true`, with Paystack's **test** secret key. Leave it `false` in production. | Pay now only shows when transfers are on. |
+| 0.3 | In the planner, book a **Lake day-out** for **tomorrow** for 2 guests (it includes Dodi World's island cruise), and pay the deposit with Paystack's test mobile money. Call it booking **P1**. | Tomorrow it becomes a delivered stop. |
+| 0.4 | Book another Lake day-out **10 days ahead** for 2 guests and pay the deposit (**P2**). Book a third **20 days ahead** and pay (**P3**). | Late and early cancellations for A3 and A4. |
+| 0.5 | Note Dodi World's island cruise net rate in Catalogue → the product (the seed's estimate is GH₵350.00 a person). | The expected amounts below use it: change them if the rate differs. |
+
+## A. The list: what is owed and what isn't
+
+As the owner from 0.1, the day after P1's trip.
+
+### A1. Build the list: a delivered stop on its partner's payout · 6 min · sysadmin
+**Steps:** Payouts → **Build the list now**.
+
+**Expected:** A message says how many stops joined how many payouts. **To pay** has one payout per partner on P1, coded PO-\<this Monday>-01, -02… Dodi World's shows 1 stop and GH₵700.00. **See the stops**: P1's code, the island cruise, 2 × GH₵350.00, GH₵700.00. The code opens P1.
+
+### A2. Building again adds nothing · 1 min · sysadmin
+**Steps:** Tap **Build the list now** again.
+
+**Expected:** "Nothing new is owed". Every amount is unchanged.
+
+### A3. A late cancellation: the partner keeps half · 5 min · sysadmin
+**Steps:** Cancel P2 at the guest's request (Bookings → P2 → Cancel, the guest asked). Then **Build the list now**.
+
+**Expected:** Dodi World's payout now has 2 stops and GH₵1,050.00. The new stop reads "… · cancelled late, keeps 50%", 2 × GH₵350.00, GH₵350.00.
+
+### A4. An early cancellation keeps nothing · 3 min · sysadmin
+**Steps:** Cancel P3 the same way, 20 days before its trip, then build.
+
+**Expected:** No stop for P3 on any payout: with 14 days' notice or more the partner keeps nothing.
+
+### A5. A full refund owes the partner nothing · 4 min · sysadmin
+**Steps:** Book and pay a fourth Lake day-out for 10 days ahead, then cancel it with **Full refund** (the partner or the weather stopped the day), then build.
+
+**Expected:** No stop for it: a full refund owes the partner nothing.
+
+### A6. The total at the top · 1 min · sysadmin
+**Steps:** Read the figure at the top of the page.
+
+**Expected:** It is the total of everything under **To pay**, and the sentence counts the payouts.
+
+### A7. The Monday list builds itself · 2 min · sysadmin
+**Steps:** On the next Monday after 06:07, book nothing and open Payouts without building.
+
+**Expected:** Any stop delivered by Sunday is already there: the Monday list built itself.
+
+### A8. How long the oldest stop has waited · 2 min · sysadmin
+**Steps:** Eight days after P1's trip, with Dodi World's payout still unpaid, read the line under it.
+
+**Expected:** It ends "oldest from \<P1's date>, 8 days ago" in red, and a red line under the total says "1 payout has a stop waiting more than 7 days".
+
+## B. Paying by mobile money and marking paid
+
+As the owner from 0.1. No real money moves in these tests: type any reference.
+
+### B1. A reference that is too short · 1 min · sysadmin
+**Steps:** On Dodi World's payout tap **Mark paid**, type `MP12` and look at the button.
+
+**Expected:** The field says "4 to 40 letters, digits, dots or dashes" and **Mark paid** stays grey.
+
+### B2. Mark paid with the mobile-money reference · 2 min · sysadmin
+**Steps:** Type `MM58233671` and tap **Mark paid**.
+
+**Expected:** A message says the payout was marked paid. It leaves **To pay** and shows under **Paid** with today's date, "mobile money MM58233671" and GH₵1,050.00.
+
+### B3. Marking paid twice · 2 min · sysadmin
+**Steps:** Open the page in a second tab before B2, then after B2 tap **Mark paid** on the same payout in the old tab.
+
+**Expected:** "This payout is already paid." Nothing changes.
+
+### B4. The amount changed since the page opened · 4 min · sysadmin
+**Steps:** With a payout open in one tab, cancel a booking late in another tab so a stop joins it, build, then mark it paid from the first tab without reloading.
+
+**Expected:** "The amount changed since you opened the list. Look again before marking it paid." Reload: the new amount shows.
+
+### B5. Mark paid needs two-step sign-in · 2 min · sysadmin
+**Steps:** Turn two-step sign-in off for the owner and try **Mark paid** on another payout.
+
+**Expected:** "Not done: Two-step sign-in required", and the payout stays owed. Turn it back on after.
+
+### B6. The audit entry · 1 min · sysadmin
+**Steps:** System → Audit Log (as sys-admin), search the payout code.
+
+**Expected:** A "payout.marked\_paid" entry with the amount and the reference.
+
+## C. Pay now by Paystack transfer, with the code
+
+As a sys-admin with two-step sign-in, on staging with `NUXT_PAYOUTS_ENABLED=true` and Paystack's test key (0.2). You need an owed payout: book, pay and cancel late as in A3, then build. Paystack test mode sends no real money. The code goes to the business owner's phone (Josh). Pay now stops at GH₵20,000 a transfer; above that, pay by hand. With the test key it usually approves transfers itself, without texting a code. If no code box appears, skip C4 to C6.
+
+### C1. Payouts switched off · 2 min · sysadmin
+**Steps:** Open Payouts with `NUXT_PAYOUTS_ENABLED=false`.
+
+**Expected:** A grey box: "Pay by mobile money, then mark it paid". No **Pay now** buttons, and no card for registering mobile money.
+
+### C2. No mobile money registered yet · 1 min · sysadmin
+**Steps:** With it `true`: on the owed payout, read the line under its buttons.
+
+**Expected:** "Register their mobile money below to pay now." There is no **Pay now** yet.
+
+### C3. Register a partner's mobile money · 3 min · sysadmin
+**Steps:** In **Partner mobile money for pay now** tap **Register an account**. Choose the partner and MTN, type a name and Paystack's test mobile-money number `0551234987`, then tap **Register with Paystack**.
+
+**Expected:** "Mobile money registered with Paystack". The partner reads **Registered**, and **Pay now** appears on its payout. The number is not shown anywhere afterwards.
+
+### C4. Pay now · 3 min · sysadmin
+**Steps:** Tap **Pay now**, read the dialog, then tap **Send the transfer**.
+
+**Expected:** The dialog names the partner and the amount. The payout shows **Waiting for the code** with a code box. If Paystack approved it at once, it shows **Sending**, then **Paid** after **Check with Paystack**.
+
+### C5. A wrong code · 1 min · sysadmin
+**Steps:** Type `000000` and tap **Approve the transfer**.
+
+**Expected:** "Not done" with Paystack's reason. It still shows **Waiting for the code**.
+
+### C6. A new code and approval · 3 min · sysadmin
+**Steps:** Tap **Send a new code**, then type the code Paystack texts and approve.
+
+**Expected:** "Code accepted". The payout shows **Paid** under **Paid** with "Paystack" and its reference.
+
+### C7. The transfer in Paystack · 2 min · sysadmin
+**Steps:** In Paystack's test dashboard → Transfers, find the transfer.
+
+**Expected:** Its amount equals the payout's, and its reason reads "Senchi payout PO-…".
+
+### C8. An owner can't pay now · 2 min · sysadmin
+**Steps:** As the owner from 0.1 (not a sys-admin), open Payouts.
+
+**Expected:** **Mark paid** shows. **Pay now**, the code box and the mobile-money card don't.
+
+## D. Monthly statements, PDF and CSV
+
+After A and B. Use the month of P1's trip.
+
+### D1. The PDF statement · 4 min · sysadmin
+**Steps:** In **Monthly statement** pick Dodi World and P1's month, then tap **PDF**.
+
+**Expected:** A PDF downloads named "Statement Dodi World \<month>.pdf". It opens with "Payout statement, \<month>", Partner: Dodi World, From: Senchi Retreat. Each stop of that month has a row: P1's stop shows its date, code, Island cruise, 2, 350.00, 100%, 700.00 and the paid date and reference from B2. The totals at the foot add up.
+
+### D2. The CSV statement · 3 min · sysadmin
+**Steps:** The same with **CSV**, opened in Excel or Google Sheets.
+
+**Expected:** One row per stop, with columns date, booking, stop, what, units, unit\_rate\_ghs, partner\_keeps\_percent, amount\_ghs, payout, status, paid\_on and reference. Then rows for total owed, total paid and still owed. A late cancellation reads "Late cancellation" with 50.
+
+### D3. No guest details in either · 2 min · sysadmin
+**Steps:** Search both files for the guest's name or phone.
+
+**Expected:** Neither file has them.
+
+### D4. A month with no stops · 2 min · sysadmin
+**Steps:** Pick a month with no stops.
+
+**Expected:** Both files say "No stops on a payout this month" (PDF) or have only the header and zero totals (CSV).
+
+### D5. The PDF on a phone · 2 min · sysadmin
+**Steps:** Read the PDF on a phone.
+
+**Expected:** The columns line up, and it reads as one or more A4 pages with "Page 1 of 1" or more at the foot.
+
+## E. Who may do what
+
+### E1. A member reads but can't pay · 2 min · sysadmin
+**Steps:** As the member from 0.1, open Payouts.
+
+**Expected:** The list, the stops and the statements show. There is no **Build the list now**, **Mark paid**, **Pay now** or mobile-money card.
+
+### E2. Signed out · 1 min · sysadmin
+**Steps:** Signed out, open `/api/host/senchi/payouts` in the browser.
+
+**Expected:** 401.
+
+### E3. The menu and Help · 1 min · sysadmin
+**Steps:** As the owner, open the menu.
+
+**Expected:** **Payouts** sits under Bookings. Its **?** opens Help → 18 Payouts.
+
+### E4. No payouts for a partner-only organisation · 2 min · sysadmin
+**Steps:** In a partner-only organisation's back office (if you have one), open the menu.
+
+**Expected:** No **Payouts**.

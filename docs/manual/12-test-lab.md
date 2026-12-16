@@ -10,10 +10,10 @@ Paid remote testers run the Senchi test plans on their own phones and networks (
 
 ## How testing works
 
-1. **A pull request adds or changes tests.** It updates the plan's Claude Doc ("Senchi test plan: <area>") and its CSV in `docs/test-plans/`, and lists the plan's new and changed sections in its description.
-2. **After merging, a sys-admin loads the CSV** into System → Test Lab → Test plans (below). One CSV per plan, the same for every tester.
+1. **A pull request adds or changes tests** in the master test plan: one file per area in the repository, `docs/test-plans/<area>.md` (D156). It lists the plan's new and changed sections in its description.
+2. **The plan loads by itself** from the deployed files when the server starts (D157): nothing is pasted. Sys-admins read it in System → Test Lab → Test plans (below); one plan, the same for every tester.
 3. **A round is made from a release or pull request** in System → Test Lab → Rounds: every section for a full round, or the new and changed sections for a regression round. Each tester is given sections, within their 8 hours a month, so that each section is covered on the target phones and networks (iPhone Safari on 4G; Samsung Chrome on Wi-Fi; Tecno or Infinix Chrome on 3G or patchy; Android Opera on 4G; a laptop for back-office sections).
-4. **Testers report each test on their phone** at /lab: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read the steps in the Claude Doc and report by test number.
+4. **Testers report each test on their phone** at /lab: pass, fail or blocked, with device, network and speed, town, the build from `/api/health`, notes, screenshots or a recording link, and minutes spent. They read each test's steps and expected result on the test's page and report by test number.
 5. **A sys-admin reviews each report** in System → Test Lab → Review: accept or reject with a reason. An accepted failure becomes a GitHub issue labelled `bug` and `tester-report`, linked both ways; a repeat of an open issue is linked to it instead.
 6. **Pay on the 1st** from System → Test Lab → Pay: the payout list totals each tester's verified hours (minutes on accepted reports, at most 1.5 times the test's standard time) at GH₵35 an hour, plus GH₵10 for each accepted failure that opened a new issue, up to 10% of their base; all testers together at most GH₵2,500 a month. Josh pays by mobile money from 82Brands. Rates are estimates until agreed.
 
@@ -36,13 +36,13 @@ Testers read this in their own pages in Help: [Running a test round](13-lab-roun
 
 Signing in takes them to **/lab**. First it asks them to turn on two-step sign-in. Then three tabs:
 
-- **Rounds:** each open round with its due date, and their assignments: a section of a plan on one phone, browser and network (for example "Section A · Tecno or Infinix · Chrome · 3G or patchy"), its tests, and each test's status (waiting for review, accepted, rejected: redo it). The plan's name links to the Claude Doc with the steps.
+- **Rounds:** each open round with its due date, and their assignments: a section of a plan on one phone, browser and network (for example "Section A · Tecno or Infinix · Chrome · 3G or patchy"), its tests, and each test's status (waiting for review, accepted, rejected: redo it). Each section shows the plan's test data (section 0) and the section's notes to open; a test's page shows its steps and the exact result to expect (D158).
 - **My pay:** for any month, verified time, pay for time, bonus and total, and every report reviewed that month with the reason given.
 - **My details:** the phones and laptops they test on (kind, model, operating system, browsers) and their mobile money name, number and network. Only they and 82Brands see the MoMo details. Rounds can only use a phone and browser listed here.
 
 ### Reporting a test
 
-Tap a test. The page shows which phone, browser and network the test is for, and links to the steps.
+Tap a test. The page shows which phone, browser and network the test is for, then the test's **Steps** and **Expected** result.
 
 1. **What happened:** Pass, Fail or Blocked. A fail or a block needs the steps that went wrong, written so someone else can follow them. Notes are optional. Minutes spent starts at the expected time.
 2. **Where you tested:** the phone (only those that fit), browser and network; the town (never an exact location); download speed from a speed test such as fast.com (upload and latency optional). The build fills itself in.
@@ -51,19 +51,22 @@ Tap a test. The page shows which phone, browser and network the test is for, and
 
 A report waiting for review or rejected can be changed and sent again; an accepted one can't. A report sent from a different phone, browser or network than the assignment asks for is refused. Closed rounds take no reports.
 
-## Load a plan's tests (sys-admins)
+## Read the test plan (sys-admins)
 
-System → Test Lab → **Test plans**.
+System → Test Lab → **Test plans** shows the master test plan, read from the deployed files (D156 to D158).
 
-1. **Plan name**: the Claude Doc's title, e.g. `Senchi test plan: the planner`. **Claude Doc link**: its address.
-2. **Tests (CSV)**: one line per test, `section,number,title,minutes,access`. Put a title with a comma in double quotes. Minutes default to 5. Access is `guest`, `backoffice` or `sysadmin`; `sysadmin` tests stay with Josh.
-3. The line under the box says how many tests and minutes it found, or what is wrong with which line. **Load tests**.
+- **What changed:** the plan's sections named under Retest for what's on the test site now, not released yet, and for the latest release. Tap a plan's name to open it. Each such section also carries a badge: "New, not released", "Changed, not released", or "Changed in 0.2.0".
+- **Plan:** choose an area. Its sections come in order, each with its notes; each test shows its number, title, minutes and who it is for (guest, backoffice or sysadmin). Tap a test for its **Steps** and **Expected** result.
+- **Search every plan:** a test number (`E1` finds every plan's E1) or words from a title, steps or expected result.
+- **Show retired tests:** tests that left a plan, struck through. They keep their numbers for good and their reports stay.
+- **Load again from files:** the server loads the plans when it starts. Press this if a plan isn't there; the message says how many tests were added, updated, unchanged and retired, and names any file it skipped because of a mistake in its format.
+- **Loaded in the Test Lab** lists each plan rounds can use, with its file. A plan pasted before D156 says it has no file; it stays for its reports.
 
-To update a plan, press **Load again** beside it and paste the whole list again: tests are matched by number, changed ones updated, ones no longer listed retired. Keep section letters and test numbers stable once published, and add new tests at the end of a section.
+Plans change only by pull request: the tests live in the repository with the code they test (CLAUDE.md rule 12, `docs/test-plans/README.md`).
 
 ## Review reports (sys-admins)
 
-System → Test Lab → **Review** lists every report waiting, oldest first; **Accepted** and **Rejected** show the rest. Each shows the test (with a link to the plan), the round, the tester, the phone, browser and network asked for and used, speed, town, build, minutes, steps, notes, screenshots (tap to open full size) and any recording.
+System → Test Lab → **Review** lists every report waiting, oldest first; **Accepted** and **Rejected** show the rest. Each shows the test, the round, the tester, the phone, browser and network asked for and used, speed, town, build, minutes, steps, notes, screenshots (tap to open full size) and any recording.
 
 - **Accept:** set **Verified minutes**. It starts at the most the report can earn: the minutes logged, but never more than 1.5 times the test's expected time. Lower it if the work was slower than it should have been.
 - For a **fail** or **blocked** test, choose under **GitHub**: **Open a new issue** (labelled `bug` and `tester-report`, linked to the report; earns the tester the quality bonus), **Repeat of an open issue** (type its number; no bonus), or **No issue**. A new issue needs the GitHub token (#283); until it's set, choose a repeat or no issue.
