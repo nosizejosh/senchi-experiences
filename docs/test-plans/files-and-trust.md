@@ -35,7 +35,7 @@ Expected: a red message "That file is over 10 MB"; nothing is added.
 **A7. Remove a file.** Press the archive button (a box) beside the photo.
 Expected: a box "Remove this file from the list?" with "It is archived, not destroyed: the stored copy is kept." and the file's name. **Keep it** closes the box and leaves the list as it was. Do it again and press **Remove**: a green message "(its name) removed from the list", and the photo is gone, also after reloading the page.
 
-**A8. A removed file's address.** In the tab you opened in A4 for the photo (before removing it), reload.
+**A8. A removed file's address.** In the tab you opened in A4 for the photo (before removing it), reload. (Run this as a host owner who isn't a sys-admin: 82Brands' sys-admins can still open archived files.)
 Expected: an error, not the photo (the browser shows a short error text with "File not found", status 404).
 
 **A9. A member can't see files.** Sign in as the member from 0.2 and open your host's back office.

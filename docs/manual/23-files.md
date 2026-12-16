@@ -20,7 +20,7 @@ Tap the name (or the open button) and it opens in a new tab. Files are never pub
 
 ## Removing a file
 
-The archive button asks **Remove this file from the list?** and, when you confirm, takes it off the list. It is archived, not destroyed: the copy is kept, so anything that used it as evidence still has it. Destroying a file for good is not possible from here yet.
+The archive button asks **Remove this file from the list?** and, when you confirm, takes it off the list. It is archived, not destroyed: the copy is kept (82Brands' sys-admins can still open it), so anything that used it as evidence still has it. Destroying a file for good is not possible from here yet.
 
 ## Where files are kept <!-- for: sys-admin -->
 

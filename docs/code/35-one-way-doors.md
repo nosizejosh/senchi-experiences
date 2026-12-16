@@ -23,7 +23,7 @@ The docs guard (`scripts/pr-guard.mjs`, `DOORS`) labels a pull request **`one-wa
 - Destructive database changes: an added `DROP`, `TRUNCATE`, `DELETE FROM`, `UPDATE … SET`, or column drop, rename or retype in a migration.
 - Deleting data: `server/api/org/delete*`, forgetting a guest (`layers/booking/server/utils/guestData.ts`, `api/admin/guests/`), or an added `.delete(<guest or tenant table, or theme>)` in server code.
 - Publishing: `release.yml`, `docs/releases.md`, `/api/v1` and its contract (`layers/catalogue/shared/utils/apiV1.ts`, the functions the routes share with MCP, `v1Read.ts` and `agentPath.ts`, and the agent routes), the MCP server (`layers/booking/server/routes/mcp.ts`, `server/mcp/`), the sitemap, `robots.txt` and `llms.txt`, and the theme publish route (`layers/themes/server/api/admin/themes/[slug]/publish.post.ts`).
-- Auth: `server/utils/auth.ts` and the permission helpers, middleware, `layers/auth/server/`, or an added policy, `ROW LEVEL SECURITY`, `GRANT` or `REVOKE` in a migration.
+- Auth: `server/utils/auth.ts` and the permission helpers, middleware, `layers/auth/server/`, the organisation files guard (`layers/files/{server,shared}/utils/orgFiles.ts`, D164), or an added policy, `ROW LEVEL SECURITY`, `GRANT` or `REVOKE` in a migration.
 - Secrets: `.env.example`, `runtimeConfig.ts`, `migrate.yml` and `branch-cleanup.yml`, or an added `secrets.`, `permissions:` or secret-named variable in a workflow or `nuxt.config.ts`.
 
 When the pull request is ready, its **One-way door** section must name the door and where the proof is (not "none"), or the docs guard fails. Josh reviews `one-way-door` pull requests before merging; the label stays once added. Change the list here and in `DOORS` together.
