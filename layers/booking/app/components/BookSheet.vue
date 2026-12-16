@@ -242,7 +242,7 @@ async function submit() {
     await go(a)
   }
   catch (e) {
-    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[], promo?: string } } }
+    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[], promo?: string, code?: string } } }
     const code = err.statusCode ?? err.status
     if (!code) {
       state.value = 'offline'
@@ -258,7 +258,8 @@ async function submit() {
       return
     }
     state.value = 'refused'
-    problem.value = code === 409
+    // A shared plan already booked (#101): say so, with its code
+    problem.value = code === 409 && !err.data?.data?.code
       ? 'Part of your day just filled up or closed on that date. Change it on your day and try again.'
       : err.data?.statusMessage ?? 'I couldn\'t book that just now. Try again in a minute.'
   }

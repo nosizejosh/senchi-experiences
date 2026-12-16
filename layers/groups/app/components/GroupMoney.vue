@@ -101,8 +101,10 @@ async function pay() {
           <span class="flex-1 font-semibold">{{ p.firstName }}<template v-if="p.me"> (you)</template></span>
           <span v-if="p.status === 'covered'" class="text-ds-ink-muted">covered by the organiser</span>
           <span v-else-if="p.status === 'dropped'" class="text-ds-ink-muted">dropped out</span>
-          <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
-          <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ p.leftPesewas ? `${formatCedis(p.leftPesewas)} to pay` : 'Paid' }}</span>
+          <template v-if="p.status === 'due' || p.paidPesewas">
+            <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
+            <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ p.leftPesewas ? `${formatCedis(p.leftPesewas)} to pay` : 'Paid' }}</span>
+          </template>
           <span v-if="organiser && waiting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
             <button v-if="!p.paidPesewas && confirmOut !== p.number" type="button" class="g-chip" :disabled="busy" @click="confirmOut = p.number">Take out of the split</button>
