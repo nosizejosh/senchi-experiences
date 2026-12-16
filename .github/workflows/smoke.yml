@@ -316,6 +316,17 @@ jobs:
           check $H/near/accra; [ "$code" = 200 ]; grep -q 'Near Accra, by travel time' /tmp/body; grep -q 'Worth a night' /tmp/body; grep -q '"@type":"ListItem"' /tmp/body
           grep -q 'rel="canonical" href="[^"]*/near/accra"' /tmp/body; grep -q 'index, follow' /tmp/body
           check $H/near/nowhere; [ "$code" = 404 ]
+          echo "== guest help: one page per answer, answer first, guest pages only (#334, D183)"
+          check $H/help; [ "$code" = 200 ]; grep -q 'How can I help?' /tmp/body; grep -q 'href="#paying"' /tmp/body; grep -q 'href="/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; grep -q 'index, follow' /tmp/body
+          check "$H/help?q=airport"; [ "$code" = 200 ]; grep -q 'Can someone meet me?' /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'href="/help/how-do-i-pay"' /tmp/body
+          check $H/help/can-i-get-my-money-back-if-i-cancel; [ "$code" = 200 ]; grep -q '"@type":"FAQPage"' /tmp/body; grep -q 'Cancel 14 or more days before for a full refund' /tmp/body
+          grep -q 'rel="canonical" href="[^"]*/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; nogrep -q '{{' /tmp/body
+          check $H/help/no-such-question; [ "$code" = 404 ]
+          # Staff pages never: a payments console heading isn't a help page, and the list carries none of their words
+          check $H/api/help/1-pay-with-a-test-checkout; [ "$code" = 404 ]
+          check "$H/api/help?q=paystack"; [ "$code" = 200 ]; nogrep -qiE 'sys-admin|System →|test checkout' /tmp/body
+          check $H/sitemap.xml; grep -q '/help/how-do-i-pay</loc>' /tmp/body
+          check $H/llms.txt; grep -q '^## Help' /tmp/body
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
