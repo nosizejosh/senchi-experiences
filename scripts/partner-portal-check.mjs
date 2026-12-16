@@ -57,8 +57,8 @@ let productId = null
 let payoutId = null
 let ip = 0
 
-async function book(guests = 2, date = inDays(30)) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.80.0.${++ip}`)
+async function book(guests = 2, date = inDays(30), extra = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true, ...extra }, `10.80.0.${++ip}`)
   if (r.json?.code) codes.add(r.json.code)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   return r.json
@@ -150,6 +150,27 @@ try {
   check(l1.status === 'accepted' && l1.answered_by === userIds[1], 'the line is accepted, by the partner\'s owner')
   r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
   check(r.status === 409, `a second answer → 409 (got ${r.status})`)
+
+  console.log('== a booking from a surprise plan tells the partner (#134, D180)')
+  const groupCall = async (path, body, token) => {
+    const res = await fetch(H + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.82.0.${++ip}`, ...(token ? { 'x-group-member': token } : {}) }, body: JSON.stringify(body) })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  const shared = await groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone: '+44 7700 900310' })
+  const gCode = shared.json?.code
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)
+  check(shared.status === 201 && r.status === 200, `a shared plan made a surprise (${shared.status}, ${r.status})`)
+  const bs = await book(2, inDays(30), { group: gCode })
+  const plainPlan = await groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone: '+44 7700 900311' })
+  const bp = await book(2, inDays(30), { group: plainPlan.json?.code })
+  const flags = (await db.query('SELECT code, surprise FROM booking WHERE code = ANY($1)', [[bs.code, bp.code]])).rows
+  check(flags.find(f => f.code === bs.code)?.surprise === true && flags.find(f => f.code === bp.code)?.surprise === false, `only the surprise plan's booking is a surprise (${JSON.stringify(flags)})`)
+  await payNow(bs)
+  r = await owner('GET', `${P}/home`)
+  const sAsk = r.json?.asks?.find(a => a.code === bs.code)
+  check(sAsk?.surprise === true && !r.text.includes('Kojo'), `the partner's Home marks it a surprise and never names the guest of honour (${sAsk?.surprise})`)
+  check((await view(bs)).surprise === true, 'the booker\'s page knows it is a surprise')
+  await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[gCode, plainPlan.json?.code].filter(Boolean)])
 
   console.log('== no needs a reason and the confirm; then cancels and refunds in full')
   const b2 = await book(2)
