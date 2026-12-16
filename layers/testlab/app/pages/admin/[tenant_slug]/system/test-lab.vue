@@ -1,18 +1,22 @@
 <script setup lang="ts">
 /**
  * System → Test Lab (D64, #279): add paid testers, keep their status and
- * agreement date, load each test plan's tests from CSV, make rounds and
- * watch coverage (#282), review reports (#281) and take the payout list (#282). Sys-admins only (server
- * middleware refuses everyone else, D27).
+ * agreement date, read the whole master test plan (docs/test-plans, loaded
+ * from the deployed files, #484, D156), make rounds and watch coverage
+ * (#282), review reports (#281) and take the payout list (#282). Sys-admins
+ * only (server middleware refuses everyone else, D27).
  */
-import { parsePlanCsv } from '../../../../../shared/utils/testPlanCsv'
 
 interface Tester {
   id: string, name: string, email: string, status: 'active' | 'paused' | 'ended', twoFactor: boolean | null
   devices: Array<{ kind: string, model: string }>, momoName: string | null, momoNumber: string | null, momoNetwork: string | null
   agreementSignedOn: string | null, notes: string | null
 }
-interface Plan { id: string, name: string, docUrl: string | null, tests: number, sections: Array<{ section: string, tests: number, minutes: number }> }
+interface Plan { id: string, name: string, area: string | null, tests: number, sections: Array<{ section: string, tests: number, minutes: number }> }
+interface PlanTestView { number: string, title: string, minutes: number, access: string, retired: boolean, stepsHtml: string, expectedHtml: string, text: string }
+interface PlanArea { area: string, file: string, name: string, errors: string[], introHtml: string, tests: number, minutes: number, sections: Array<{ letter: string, name: string, introHtml: string, tests: PlanTestView[] }> }
+interface PlanChange { version: string, date: string | null, items: Array<{ area: string, sections: Array<{ letter: string, isNew: boolean }> }> }
+interface PlanFiles { hash: string, loaded: boolean, changes: { unreleased: PlanChange | null, latest: PlanChange | null }, areas: PlanArea[] }
 
 useHead({ title: 'Test Lab' })
 const toast = useToast()
@@ -86,31 +90,51 @@ async function saveEdit(id: string) {
 }
 const ready = (t: Tester) => t.status === 'active' && !!t.twoFactor && !!t.agreementSignedOn && t.devices.length > 0 && !!t.momoNumber
 
-/* Plans */
-const load = reactive({ name: 'Senchi test plan: ', docUrl: '', csv: '' })
-const preview = computed(() => load.csv.trim() ? parsePlanCsv(load.csv) : null)
-const loading = ref(false)
-const loadResult = ref<{ added: number, updated: number, unchanged: number, retired: number } | null>(null)
-function pickPlan(p: Plan) {
-  load.name = p.name
-  load.docUrl = p.docUrl ?? ''
-  loadResult.value = null
+/* The master test plan (#484, D156): read from the deployed files */
+const { data: planFiles, execute: loadPlanFiles, status: planFilesStatus } = useFetch<PlanFiles>('/api/admin/lab/plan-files', { immediate: false, server: false })
+watch(tab, (t) => { if (t === 'plans' && !planFiles.value) void loadPlanFiles() }, { immediate: true })
+const areaKey = ref((route.query.area as string | undefined) ?? '')
+const query = ref('')
+const showRetired = ref(false)
+const areaItems = computed(() => (planFiles.value?.areas ?? []).map(a => ({ label: `${a.name.replace(/^Senchi test plan: /, '')} (${a.tests})`, value: a.area })))
+watch(planFiles, (p) => { if (p && !p.areas.some(a => a.area === areaKey.value)) areaKey.value = p.areas[0]?.area ?? '' })
+const currentArea = computed(() => planFiles.value?.areas.find(a => a.area === areaKey.value) ?? null)
+const areaName = (area: string) => planFiles.value?.areas.find(a => a.area === area)?.name.replace(/^Senchi test plan: /, '') ?? area
+/** A section's change, on the test site now or in the latest release (D93) */
+function sectionChange(area: string, letter: string) {
+  const c = planFiles.value?.changes
+  const now = c?.unreleased?.items.find(i => i.area === area)?.sections.find(s => s.letter === letter)
+  if (now) return { label: now.isNew ? 'New, not released' : 'Changed, not released', color: 'warning' as const }
+  const rel = c?.latest?.items.find(i => i.area === area)?.sections.find(s => s.letter === letter)
+  if (rel) return { label: `${rel.isNew ? 'New' : 'Changed'} in ${c!.latest!.version}`, color: 'info' as const }
+  return null
 }
-async function loadPlan() {
-  loading.value = true
-  loadResult.value = null
+const results = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (q.length < 2) return null
+  return (planFiles.value?.areas ?? []).map(a => ({
+    area: a,
+    tests: a.sections.flatMap(s => s.tests.filter(t => (showRetired.value || !t.retired) && (t.number.toLowerCase() === q || t.title.toLowerCase().includes(q) || t.text.toLowerCase().includes(q)))
+      .map(t => ({ section: s, test: t })))
+  })).filter(r => r.tests.length)
+})
+const resultCount = computed(() => results.value?.reduce((n, r) => n + r.tests.length, 0) ?? 0)
+const syncing = ref(false)
+async function syncPlans() {
+  syncing.value = true
   try {
-    loadResult.value = await $fetch('/api/admin/lab/plans', { method: 'POST', body: { name: load.name.trim(), docUrl: load.docUrl.trim() || null, csv: load.csv } })
-    load.csv = ''
-    await refreshPlans()
+    const r = await $fetch<{ plans: number, added: number, updated: number, unchanged: number, retired: number, skipped: string[] }>('/api/admin/lab/plans/sync', { method: 'POST' })
+    toast.add({ title: `${r.plans} plans loaded: ${r.added} added, ${r.updated} updated, ${r.unchanged} unchanged, ${r.retired} retired`, description: r.skipped.length ? `Skipped: ${r.skipped.join('; ')}` : undefined, color: r.skipped.length ? 'warning' : 'success' })
+    await Promise.all([refreshPlans(), loadPlanFiles()])
   }
   catch (e) {
-    toast.add({ title: errText(e, 'Could not load the plan'), color: 'error' })
+    toast.add({ title: errText(e, 'Could not load the plans'), color: 'error' })
   }
   finally {
-    loading.value = false
+    syncing.value = false
   }
 }
+const ACCESS_COLOR: Record<string, 'neutral' | 'primary' | 'warning'> = { guest: 'primary', backoffice: 'neutral', sysadmin: 'warning' }
 </script>
 
 <template>
@@ -118,7 +142,7 @@ async function loadPlan() {
     <div>
       <h1 class="text-xl font-semibold text-highlighted">Test Lab</h1>
       <p class="text-sm text-muted max-w-3xl">
-        Paid remote testers run the Senchi test plans on their own phones and networks (D64). Add testers here and load each plan's tests.
+        Paid remote testers run the Senchi test plans on their own phones and networks (D64). Add testers here and read the master test plan.
         Make rounds and give testers sections, review their reports, and take the monthly payout list.
       </p>
     </div>
@@ -185,38 +209,104 @@ v-if="lastAdded" class="mt-4" color="success" variant="soft" icon="i-lucide-chec
       </UCard>
     </div>
 
-    <div v-else-if="tab === 'plans'" class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+    <div v-else-if="tab === 'plans'" class="space-y-6">
       <UCard>
         <template #header>
-          <h2 class="font-semibold">Load a plan's tests</h2>
-          <p class="text-sm text-muted">One line per test: <code>section,number,title,minutes,access</code>. Minutes default to 5; access is guest, backoffice or sysadmin (sysadmin tests stay with Josh). Loading again updates tests by number and retires any no longer listed.</p>
-        </template>
-        <div class="space-y-3">
-          <UFormField label="Plan name"><UInput v-model="load.name" class="w-full" /></UFormField>
-          <UFormField label="Claude Doc link"><UInput v-model="load.docUrl" placeholder="https://claude.ai/artifact/…" class="w-full" /></UFormField>
-          <UFormField label="Tests (CSV)"><UTextarea v-model="load.csv" :rows="10" class="w-full font-mono" placeholder="A,A1,Open the planner for a lake day-out,5,guest" /></UFormField>
-          <div v-if="preview" class="text-sm">
-            <p v-if="!preview.errors.length" class="text-muted">{{ preview.cases.length }} tests in {{ new Set(preview.cases.map(c => c.section)).size }} sections, {{ preview.cases.reduce((n, c) => n + c.minutes, 0) }} minutes.</p>
-            <ul v-else class="list-disc pl-5 text-error"><li v-for="e in preview.errors.slice(0, 8)" :key="e">{{ e }}</li></ul>
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 class="font-semibold">The master test plan</h2>
+              <p class="text-sm text-muted max-w-3xl">
+                Every plan is a file in the repository, <code>docs/test-plans/&lt;area&gt;.md</code>, and loads from the deployed files when the server starts (D156): nothing is pasted.
+                A pull request that gives people something to try adds or changes its tests there. A test that leaves the plan is retired, never deleted, so its reports stay.
+              </p>
+            </div>
+            <UButton label="Load again from files" icon="i-lucide-refresh-cw" variant="outline" :loading="syncing" @click="syncPlans" />
           </div>
-          <UButton label="Load tests" icon="i-lucide-upload" :loading="loading" :disabled="!preview || !!preview.errors.length || load.name.trim().length < 3" @click="loadPlan" />
-          <UAlert
-v-if="loadResult" color="success" variant="soft" icon="i-lucide-check"
-            :title="`${loadResult.added} added, ${loadResult.updated} updated, ${loadResult.unchanged} unchanged, ${loadResult.retired} retired`" />
+        </template>
+        <p v-if="planFilesStatus === 'pending' && !planFiles" class="text-sm text-muted">Loading the plans…</p>
+        <div v-else-if="planFiles" class="grid gap-4 md:grid-cols-2 text-sm">
+          <div v-for="c in [planFiles.changes.unreleased, planFiles.changes.latest]" :key="c?.version ?? 'none'">
+            <template v-if="c">
+              <h3 class="font-medium">{{ c.version === 'Unreleased' ? 'On the test site now, not released yet' : `In release ${c.version}${c.date ? ` (${c.date})` : ''}` }}</h3>
+              <p v-if="!c.items.length" class="text-muted">No test-plan sections named under Retest.</p>
+              <ul v-else class="mt-1 space-y-1">
+                <li v-for="i in c.items" :key="i.area">
+                  <button type="button" class="font-medium hover:underline" @click="areaKey = i.area; query = ''">{{ areaName(i.area) }}</button>:
+                  {{ i.sections.map(x => x.isNew ? `${x.letter} (new)` : x.letter).join(', ') }}
+                </li>
+              </ul>
+            </template>
+          </div>
         </div>
       </UCard>
 
-      <UCard>
-        <template #header><h2 class="font-semibold">Plans</h2></template>
-        <p v-if="!plans.length" class="text-sm text-muted">No plans loaded yet.</p>
-        <ul v-else class="space-y-4">
-          <li v-for="p in plans" :key="p.id">
-            <div class="flex items-center justify-between gap-2">
-              <a v-if="p.docUrl" :href="p.docUrl" target="_blank" rel="noopener" class="font-medium hover:underline">{{ p.name }}</a>
-              <span v-else class="font-medium">{{ p.name }}</span>
-              <UButton size="sm" variant="ghost" label="Load again" @click="pickPlan(p)" />
+      <div v-if="planFiles" class="space-y-4">
+        <div class="flex flex-wrap items-end gap-3">
+          <UFormField label="Search every plan" class="grow">
+            <UInput v-model="query" icon="i-lucide-search" placeholder="A test number, a word in its title, steps or expected result" class="w-full" />
+          </UFormField>
+          <UFormField v-if="!results" label="Plan"><USelect v-model="areaKey" :items="areaItems" class="w-72" /></UFormField>
+          <USwitch v-model="showRetired" label="Show retired tests" />
+        </div>
+
+        <template v-if="results">
+          <p class="text-sm text-muted">{{ resultCount }} {{ resultCount === 1 ? 'test' : 'tests' }} found</p>
+          <UCard v-for="r in results" :key="r.area.area">
+            <template #header><h3 class="font-semibold">{{ r.area.name }}</h3></template>
+            <ul class="space-y-4">
+              <li v-for="x in r.tests" :key="x.test.number">
+                <p class="font-medium"><span class="font-mono">{{ x.test.number }}</span> {{ x.test.title }} <span class="text-muted text-sm">· section {{ x.section.letter }}: {{ x.section.name }}</span></p>
+                <div class="mt-1 grid gap-3 text-sm md:grid-cols-2">
+                  <div><p class="text-xs font-semibold uppercase text-muted">Steps</p><TestlabPlanText :html="x.test.stepsHtml" /></div>
+                  <div><p class="text-xs font-semibold uppercase text-muted">Expected</p><TestlabPlanText :html="x.test.expectedHtml" /></div>
+                </div>
+              </li>
+            </ul>
+          </UCard>
+        </template>
+
+        <UCard v-else-if="currentArea">
+          <template #header>
+            <h3 class="font-semibold">{{ currentArea.name }}</h3>
+            <p class="text-sm text-muted"><code>{{ currentArea.file }}</code> · {{ currentArea.tests }} tests · {{ Math.round(currentArea.minutes / 60) }} h</p>
+          </template>
+          <UAlert v-if="currentArea.errors.length" color="error" variant="soft" icon="i-lucide-triangle-alert" title="This file isn't loaded: fix it in the repository" :description="currentArea.errors.slice(0, 5).join(' · ')" class="mb-4" />
+          <TestlabPlanText v-if="currentArea.introHtml" :html="currentArea.introHtml" class="mb-4 text-sm" />
+          <section v-for="sec in currentArea.sections" :key="sec.letter" class="border-t border-default py-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <h4 class="font-semibold text-highlighted">{{ sec.letter }}. {{ sec.name }}</h4>
+              <UBadge v-if="sectionChange(currentArea.area, sec.letter)" :label="sectionChange(currentArea.area, sec.letter)!.label" :color="sectionChange(currentArea.area, sec.letter)!.color" variant="subtle" />
             </div>
-            <p class="text-sm text-muted">{{ p.tests }} tests: {{ p.sections.map(s => `${s.section} ${s.tests}`).join(' · ') }}</p>
+            <TestlabPlanText v-if="sec.introHtml" :html="sec.introHtml" class="mt-2 text-sm" />
+            <ul class="mt-2 divide-y divide-default rounded-md border border-default">
+              <li v-for="t in sec.tests.filter(x => showRetired || !x.retired)" :key="t.number">
+                <details class="group p-3">
+                  <summary class="flex cursor-pointer flex-wrap items-baseline gap-2" :class="t.retired ? 'text-muted line-through' : ''">
+                    <span class="font-mono font-medium">{{ t.number }}</span>
+                    <span>{{ t.title }}</span>
+                    <span v-if="!t.retired" class="text-xs text-muted">{{ t.minutes }} min</span>
+                    <UBadge v-if="!t.retired" :label="t.access" :color="ACCESS_COLOR[t.access] ?? 'neutral'" variant="subtle" size="sm" />
+                    <UBadge v-else label="retired" color="neutral" variant="subtle" size="sm" />
+                  </summary>
+                  <div class="mt-2 grid gap-3 text-sm md:grid-cols-2">
+                    <div><p class="text-xs font-semibold uppercase text-muted">Steps</p><TestlabPlanText :html="t.stepsHtml" /></div>
+                    <div v-if="t.expectedHtml"><p class="text-xs font-semibold uppercase text-muted">Expected</p><TestlabPlanText :html="t.expectedHtml" /></div>
+                  </div>
+                </details>
+              </li>
+            </ul>
+          </section>
+        </UCard>
+      </div>
+
+      <UCard>
+        <template #header><h2 class="font-semibold">Loaded in the Test Lab</h2></template>
+        <p v-if="!plans.length" class="text-sm text-muted">No plans loaded yet.</p>
+        <ul v-else class="space-y-3 text-sm">
+          <li v-for="p in plans" :key="p.id">
+            <span class="font-medium">{{ p.name }}</span>
+            <span class="text-muted"> · {{ p.area ? `docs/test-plans/${p.area}.md` : 'no file: loaded by CSV before D156, kept for its reports' }}</span>
+            <p class="text-muted">{{ p.tests }} live tests: {{ p.sections.map(s => `${s.section} ${s.tests}`).join(' · ') }}</p>
           </li>
         </ul>
       </UCard>

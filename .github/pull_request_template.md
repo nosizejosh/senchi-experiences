@@ -16,11 +16,11 @@
 
 ## Test plan sections
 
-<!-- For Test Lab rounds (D64). Name the plan and list its sections this PR adds or changes, or "none". -->
-- Plan: <!-- e.g. Senchi test plan: the planner (link) -->
+<!-- For Test Lab rounds (D64). Add or change the tests in docs/test-plans/<area>.md in this pull request (D159), then name the file and list its sections this PR adds or changes, or "none". -->
+- Plan: <!-- e.g. docs/test-plans/planner.md -->
 - New sections: <!-- e.g. AH, AI -->
 - Changed sections: <!-- e.g. C (C4, C7), F -->
-- What's new: <!-- the group you added to in docs/unreleased.md, with Retest sections testers can run (D93); or "no person-facing change" -->
+- What's new: <!-- the group you added to in docs/unreleased.md, with its Retest line naming the file and the sections testers can run (D93); or "no person-facing change" -->
 
 ## One-way door
 
