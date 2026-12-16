@@ -254,9 +254,9 @@ A sys-admin with two-step sign-in destroys an organisation's archived file from 
 **Expected:** at step 2 the file isn't listed (it is still on the list). At step 3 it is listed with "Still in use: a current partner check (Public liability insurance)" and its **Destroy** button is dimmed.
 
 ### G2. Destroy it for good · 4 min · sysadmin
-**Steps:** Archive the check from G1 (the Partners tab). Show archived files again, tap **Destroy** on `Destroy test.pdf`, type DESTROY and confirm.
+**Steps:** Archive the check from G1 (open the partner from the catalogue's Partners tab). Show archived files again, tap **Destroy** on `Destroy test.pdf`, type DESTROY and confirm.
 
-**Expected:** "File destroyed"; the file leaves the list (the page says how many are destroyed); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Audit log has `org_destroy` with the file's id but not its name.
+**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Audit log has `org_destroy` with the file's id but not its name.
 
 ### G3. Two-step sign-in is needed · 3 min · sysadmin
 **Steps:** Turn two-step sign-in off for your account, then try to destroy an archived file with nothing pointing at it.
