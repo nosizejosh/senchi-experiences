@@ -1,6 +1,6 @@
 # Senchi test plan: groups
 
-Tests for planning together: sharing a plan, joining, votes, comments, suggestions, organisers (#99, D160, D161) and who's coming (#100, D176). Run them on staging with two phones. Report failures by number (B2, C5). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026), not by hand.
+Tests for planning together: sharing a plan, joining, votes, comments, suggestions, organisers (#99, D160, D161), who's coming (#100, D176) and paying together (#101, D177 to D179). Run them on staging with two phones. Report failures by number (B2, C5). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026), not by hand.
 
 ## 0. Test data
 
@@ -155,7 +155,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 **Steps:**
 1. On Phone A tap **Change or book**, then **Book** (or **Ask to book**) in the planner's dock.
 
-**Expected:** the usual Book sheet for the group's plan, as in the guest booking plan, section A.
+**Expected:** the usual Book sheet for the group's plan, as in the guest booking plan, section A. Booking takes the plan as saved for the group, and afterwards you're back on the group page to pay it all or split it (section G), not on Paystack.
 
 ## F. Who's coming
 
@@ -255,3 +255,76 @@ The list of who's coming, each person's choices and their part of the price (#10
 2. On the group page tap **I'm coming**, then add Kofi.
 
 **Expected:** after 1: the cruise says **2 of 6 going**. After 2: it still says **2 of 6 going**: names fill the cruise's places first and never add to it by themselves. **Change or book** still shows the cruise for 2.
+
+## G. Booking and paying together
+
+Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on staging in Paystack test mode (test cards and mobile money numbers: `docs/paystack-test-guide.md`), with three phones: **Phone A** (Ama, organiser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming** (F1, F2). Use a plan for 3 whose stops are all priced and book at once (no "Prices to confirm", no stop asked of a partner), a week or more ahead. Until booking opens to guests, only a signed-in sys-admin can book (D69), so Phone A is Josh's browser signed in as a sys-admin; the paying tests are for anyone. Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 16 Dec 2026).
+
+### G1. Book the group's plan · 5 min · sysadmin
+**Steps:**
+1. On Phone A tap **Change or book**, then **Book** in the planner's dock. Fill in your name and number, tick the terms and tap **Book**.
+
+**Expected:** you land back on the group page, not on Paystack. Under the pass, a card says "Booked · SNCH-…", **Waiting for payment** and "GH₵0 of GH₵… paid" (the plan's total), with **I'll pay it all** and **Split it**. On Phone B, within 15 seconds, the same card with no buttons. In a private window that hasn't joined, no card.
+
+### G2. A group books once · 2 min · sysadmin
+**Steps:**
+1. On Phone A tap **Change or book**, then **Book** again and send it.
+
+**Expected:** "The group has booked this plan already (SNCH-…). Open the group's page to pay." and no second booking.
+
+### G3. Seeing the shares · 3 min · sysadmin
+**Steps:**
+1. On Phone A tap **Split it**. Leave **Equal shares**, Kwame and Esi ticked, and tap **See the shares**.
+2. Choose **Amounts I choose**, type amounts that don't add up to the total, and tap **See the shares**.
+
+**Expected:** after 1: three shares (You, Kwame, Esi) that add up to the total, any odd pesewas on the first, and "Everyone pays by <tomorrow, this time>; the places are held until then." After 2: "The shares come to … cedis; they have to come to …" and no shares.
+
+### G4. Splitting · 2 min · sysadmin
+**Steps:**
+1. Choose **Equal shares** again, **See the shares**, then **Split it like this**.
+
+**Expected:** the card lists Ama (you), Kwame and Esi, each with their share and "GH₵… to pay", and "every share by <tomorrow, this time>". On Phone B within 15 seconds: the same list with "Kwame (you)" and **Pay my share · GH₵…**, and the line about the booking terms the organiser agreed to.
+
+### G5. Paying a share · 4 min · guest
+**Steps:**
+1. On Phone B tap **Pay my share**. On Paystack pay with a test card or test mobile money number.
+
+**Expected:** Paystack shows Kwame's share. Back on the group page, within a minute Kwame's row says **Paid** and "GH₵… of GH₵… paid" goes up by his share. The card still says **Waiting for payment**: the booking waits for every share.
+
+### G6. Leaving checkout and paying later · 4 min · guest
+**Steps:**
+1. On Phone C tap **Pay my share** and close Paystack's page without paying.
+2. Tap **Pay my share** again straight away; then pay.
+
+**Expected:** after 1: Esi's row still has "GH₵… to pay". After 2: the same Paystack page opens again (no new charge), and once paid her row says **Paid**. Nobody is charged twice.
+
+### G7. Someone can't pay · 4 min · guest
+**Steps:**
+1. On a second plan split three ways (repeat G1, G3, G4 on a new plan), on Phone C tap **I can't pay**, then **Take me out**.
+
+**Expected:** Esi's row says "dropped out"; Ama's and Kwame's shares go up by half of Esi's each (any odd pesewa to Ama) and still add up to the total; Phone B sees its new "GH₵… to pay" within 15 seconds. **Pay my share** is gone from Phone C.
+
+### G8. The organiser covers a share · 3 min · sysadmin
+**Steps:**
+1. Carry on with the second plan from G7 (Esi dropped out, Kwame hasn't paid). On Phone A tap **Cover Kwame's share**.
+
+**Expected:** Kwame's row says "covered by the organiser", with no amount to pay; Ama's share is now the whole total. Phone B no longer has **Pay my share**.
+
+### G9. The last share confirms the booking · 4 min · sysadmin
+**Steps:**
+1. Back on the first plan (G4 to G6: Kwame and Esi have paid), on Phone A tap **Pay my share** and pay Ama's share.
+
+**Expected:** within a minute the card says **Paid in full** and every row **Paid**. In the back office the booking is paid, with one payment per payer (SNCH-…-1, SNCH-…-P2-1, SNCH-…-P3-1), and a receipt for each (on staging, sent only to allowlisted numbers and emails).
+
+### G10. The deadline passes with a share unpaid · 10 min · sysadmin
+**Steps:**
+1. On a third plan, split three ways and let Kwame pay his share.
+2. In Supabase, set the booking's `hold_expires_at` and its active holds' `expires_at` to a minute ago; wait two minutes.
+
+**Expected:** the card says **The time to pay ran out** and "Not every share was in by the deadline, so the places were let go. Everyone who paid gets it back in full." System → Payments lists Kwame's payment as refunded automatically; Paystack shows a full refund on it.
+
+### G11. Cancelling a split booking · 5 min · backoffice
+**Steps:**
+1. Open the booking from G9 in the back office and cancel it at the guest's request; look at the refund before confirming.
+
+**Expected:** the refund follows the booking's terms for how far away the trip is, and goes back to each payer in proportion to what they paid: with equal shares, each payer gets the same back, give or take a pesewa.
