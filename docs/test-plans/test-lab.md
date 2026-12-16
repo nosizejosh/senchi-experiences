@@ -2,14 +2,14 @@
 
 Tests for the Test Lab (D64) on the live site: sections A to E for testers and plans (#279), F to I for rounds, reports, review and pay (#280 to #282, once merged). Report failures by number.
 
-*Moved word for word from its Claude Doc (first written 6 Dec 2026) on 16 Dec 2026 (#484, D156).*
+*Moved word for word from its Claude Doc (first written 6 Dec 2026) on 16 Dec 2026 (#484, D156). Then changed by #484: 0.4, section D retired (pasting is gone), F's plan, G1, and section J added.*
 
 ## 0. Test data
 
 1. Your sys-admin account, signed in on a laptop.
 2. A second email address you can read that has no account on the site, for the tester. A Gmail alias works: `you+tester1@gmail.com`.
 3. A phone with an authenticator app (Google Authenticator or Microsoft Authenticator), and a private browser window for the tester.
-4. Nothing else: the plan in section D is typed in by you.
+4. Nothing else: the plans load by themselves from the deployed files, including `smoke.md`, which sections F to I use (section J).
 
 ## A. Adding testers
 
@@ -89,17 +89,41 @@ Tests for the Test Lab (D64) on the live site: sections A to E for testers and p
 
 ## D. Loading a test plan (your window, Test plans tab)
 
-Retired: plans are no longer pasted. They load from the deployed files, `docs/test-plans/` (#484, D156); section J tests that.
+Retired: plans are no longer pasted. They load from the deployed files, `docs/test-plans/` (#484, D156); section J tests that. The section as it was:
+
+Paste these four lines for D1:
+
+```csv
+A,A1,Open a lake day-out,5
+A,A2,Keep then skip a stop,6
+B,B1,Shape the day,8
+C,C1,Edit a product price,10,backoffice
+```
 
 ### D1. The CSV preview counts tests and minutes · retired
+**Steps:** Plan name `Senchi test plan: smoke`, any `https://` link, paste the four lines.
+
+**Expected:** Under the box: "4 tests in 3 sections, 29 minutes." **Load tests** is enabled.
 
 ### D2. Load a plan · retired
+**Steps:** **Load tests**.
+
+**Expected:** Green "4 added, 0 updated, 0 unchanged, 0 retired". Plans list: "Senchi test plan: smoke" as a link, "4 tests: A 2 · B 1 · C 1".
 
 ### D3. Load again: update and retire · retired
+**Steps:** **Load again** beside it; paste the first three lines with A2's title changed to `Keep then skip two stops`; **Load tests**.
+
+**Expected:** "0 added, 1 updated, 2 unchanged, 1 retired". The list shows "3 tests: A 2 · B 1".
 
 ### D4. A wrong test number is named and blocks loading · retired
+**Steps:** Paste just `A,B9,Wrong`.
+
+**Expected:** In red: `Line 1: test number "B9" should start with its section, like A1`. **Load tests** is greyed out.
 
 ### D5. Minutes over 240 are refused · retired
+**Steps:** Paste `A,A1,Open,500`.
+
+**Expected:** In red: "Line 1: A1 minutes should be a whole number from 1 to 240".
 
 ## E. Who can't get in
 
