@@ -168,6 +168,11 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - Email through `resendInstance` (outbox), else `sendSms()` (outbox). Settings from `receiptSettings()` (503 when missing). A repeat of the kind within `RESEND_GAP_MINUTES` (2) is found in the audit log and refused (429). Audited `booking.message_sent` `{ kind, channel, result }`; a failure is audited, then 502.
 - **Tests:** `scripts/message-check.mjs` (smoke, with the stand-in Arkesel), `scripts/api-cross-tenant.mjs`.
 
+## Bookings by where they came from (#431)
+
+- `GET /api/host/:slug/bookings` also takes `came` (`made`, `sent`, `ai`), `assistant` (a tag such as `chatgpt.com`) and `madeFrom`/`madeTo` (created days). Every row carries `came: { way, who } | null` from `aiWayOf()` (`layers/catalogue/shared/utils/aiTraffic.ts`), the one rule `aiBookings()` and so Home's card and System → AI and agents use (D113, D130). The agent's own name is never returned.
+- With `came` or `assistant`, `listBookings()` scans the candidates (made by an agent, or with a source tag; at most 20,000, then `truncated: true` and a notice) with only what `aiWayOf()` reads, filters them in code since the rule isn't SQL, and reads the page's 25 rows in full by id. `back-office-check.mjs` checks the list's total equals the card's for the same day.
+
 ## Staff notes (#379, D147)
 
 - Table `booking_note` (migration `0043_booking_notes.sql`): RLS on, members may read; same-organisation foreign key to the booking (cascade); body 1–1000 characters by a check.

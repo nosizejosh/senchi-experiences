@@ -225,6 +225,28 @@ try {
   check(r.status === 200 && !r.text.includes('vegetarian'), `the guest's page never has it (got ${r.status})`)
   r = await person(H)('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'signed out' })
   check(r.status === 401 || r.status === 403, `signed out can't add a note (got ${r.status})`)
+  console.log('== bookings by where they came from, as Home\'s AI assistants card counts them (#431)')
+  const sent = (await book({ theme: 'team-day-out', date: inDays(33), guests: 12, attribution: { source: 'chatgpt.com', medium: 'ai' } }, { name: `Sent By Ai ${RUN}`, phone: '+233205550001' })).json
+  const madeBy = (await book({ theme: 'team-day-out', date: inDays(34), guests: 12 }, { name: `Made By Ai ${RUN}`, phone: '+233205550002' })).json
+  await db.query(`UPDATE booking SET created_via = 'agent', agent_name = 'Claude for Ama', source = 'claude.ai', medium = 'agent' WHERE code = $1`, [madeBy.code])
+  const madeDay = new Date().toISOString().slice(0, 10)
+  const span = `madeFrom=${madeDay}&madeTo=${madeDay}`
+  r = await member('GET', `/api/host/senchi/bookings?came=sent&when=all&${span}`)
+  const sentRow = r.json?.bookings?.find(b => b.code === sent.code)
+  check(r.status === 200 && sentRow?.came?.way === 'sent' && sentRow?.came?.who === 'chatgpt.com' && !r.json.bookings.some(b => b.code === madeBy.code), `a member filters sent by assistants: the ChatGPT one, not the one an agent made (got ${r.status})`)
+  r = await member('GET', `/api/host/senchi/bookings?came=made&assistant=claude.ai&when=all&${span}`)
+  check(r.status === 200 && r.json?.bookings?.map(b => b.code).includes(madeBy.code) && !r.text.includes('Claude for Ama'), `made by Claude: found, and the agent's own words never shown (got ${r.status})`)
+  for (const way of ['made', 'sent']) {
+    const card = (await member('GET', `/api/host/senchi/assistants?from=${madeDay}&to=${madeDay}`)).json?.[way]?.bookings
+    const list = (await member('GET', `/api/host/senchi/bookings?came=${way}&when=all&${span}`)).json?.total
+    check(card === list && list >= 1, `${way}: Home's card and the filtered list agree (${card} and ${list})`)
+  }
+  r = await member('GET', `/api/host/senchi/bookings?came=sent&when=all&madeFrom=${inDays(-30)}&madeTo=${inDays(-29)}`)
+  check(r.status === 200 && !r.json.bookings.some(b => b.code === sent.code), 'outside the days they were made: not listed')
+  r = await person(H)('GET', `/api/host/senchi/bookings?came=sent&when=all&${span}`)
+  check(r.status === 401 || r.status === 403, `signed out can't filter (got ${r.status})`)
+  r = await member('GET', '/api/host/senchi/bookings?came=elsewhere')
+  check(r.status === 400, `an unknown way → 400 (got ${r.status})`)
   const audited = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE target_id = $1 AND details LIKE '%vegetarian%'`, [request.code])).rows[0].n
   check(audited === 0, 'the note is not copied into the audit log')
   r = await member('GET', '/api/host/dodi-world/today')
