@@ -982,49 +982,87 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** Josh: "a pull request that gives people something to try adds or changes its tests in these files, in the same pull request." Josh and testers report failures by number, so a number must always mean the same test; with no history in the checkout, a list kept in the repository is what lets a test prove it.
 - **Replaces:** D87's Test plan sections check that only needed a plan's name and its sections, and rule 12's "link the plan in senchi-brief.md's Working documents" (the brief links the folder instead).
 
-## 2026-12-16 — D170: Gift cards are money 82Brands holds: closed-loop, issued only on a verified payment, spent as a payment, refunded back onto the card
+## 2026-12-16 — D170: Gift cards are money 82Brands holds: closed-loop, issued only on a verified payment, spent as a payment, refunded back onto the card; every rule a setting
 - **Decision (proposed, #62; a one-way door, D88: nothing is built until Josh merges this and answers the open questions below):** Design: "Gift cards, referral and affiliate codes (#62)" on the design canvas.
-  - **What it is.** A gift card (`gift_card`, a platform table: 82Brands sells it, D24) holds an amount in pesewas that pays for any day or stay sold on the site. It is closed-loop: it is never paid out as cash or mobile money, never moved to another card, and it pays only 82Brands' own bookings. Amounts are data (`seeds/gift-cards.json`, like offer codes, D100): presets GH₵300, 500, 1,000 and 2,000, or any whole amount from GH₵200 to GH₵5,000. These are estimates until Finance sets them.
-  - **Valid 12 months** from purchase (proposed); part can be kept for later.
-  - **Buying** (`/gift`, a guest page under D52's bars): the amount, the recipient's first name, a note, who it's from, and where the card is sent (the buyer's email or Ghana mobile). The server makes the card `pending` with the amount it was given, inside the allowed range, then opens Paystack's hosted checkout (reference `GC-<id>-<attempt>`).
+  - **What it is.** A gift card (`gift_card`, a platform table: 82Brands sells it, D24) holds an amount in pesewas that pays for bookings sold on the site. It is closed-loop: it is never paid out as cash or mobile money, never moved to another card, and it pays only 82Brands' own bookings. These rules are fixed in code, not settings: they are what keeps a card from being electronic money (question 4).
+  - **Every other rule is a setting** in System → **Gift cards and codes** → **Settings** (Josh, 16 Dec: "these rules must be configurations in the dashboard"). Nothing below is written into code. The settings and their first values (estimates until Finance sets them; seeded once, after which the dashboard wins, as themes do, D120):
+
+    | Setting | First value | Allowed |
+    | --- | --- | --- |
+    | Selling gift cards | off | on, off |
+    | Preset amounts | GH₵300, 500, 1,000, 2,000 | up to 6, each within the range |
+    | Any amount, from and to | GH₵200 to GH₵5,000 | GH₵50 to GH₵20,000 |
+    | Valid for | 12 months | 1 to 36 months |
+    | Refund to the buyer if unused, within | 14 days | 0 (never) to 30 days |
+    | After a booking refund, the card is good for at least | 30 days more | 0 to 365 days |
+    | Where it can be spent | every host | every host, or chosen hosts |
+    | Code tries | 10 a minute per address, 30 a day per booking | 1 to 60, 1 to 200 |
+    | Cards one buyer can buy a day | 5 | 1 to 50 |
+    | Email the money attention list when a day's sales pass | GH₵10,000 | any amount |
+
+  - **Who changes them.** Sys-admins only, with two-step sign-in (D61). They type a reason, review the change against the current value, and confirm. Every change is audited, and the settings keep a dated history, as theme publishing does (D121). The "Allowed" bounds are checked on the server, so a typo can't sell a GH₵2,000,000 card.
+  - **Changes apply forward only.** A card copies its terms when it is sold (its amount, its use-by date and its refund window), as a booking copies its policy (T7). Changing a setting never shortens or lengthens a card already sold. Turning selling off stops new sales only. Cards already sold keep working until their date.
+  - **Buying** (`/gift`, a guest page under D52's bars): the amount (a preset, or any amount in the range), the recipient's first name, a note, who it's from, and where the card is sent (the buyer's email or Ghana mobile). The server checks the amount against the settings and makes the card `pending`, then opens Paystack's hosted checkout (reference `GC-<id>-<attempt>`).
   - **Issuing.** The card becomes `active` and gets its code only in the `payments.event` job, after `verifyTransaction()` confirms the amount and currency (D71), never from the browser (`browser-never-paid.test.ts` extends to it). A charge that doesn't match is `mismatch` and raises money attention (D83).
-  - **The code.** 12 characters in groups (`SNX-7KQ2-MW9D`), about 60 bits from a secure random source. It is sent to the buyer through the outbox (D88) with a signed link to the card's page (`/gift/<token>`, like the booking link, D69), and never logged. Staff see only the last four.
-  - **Spending.** On the booking page and the Book sheet (where an offer code goes today, D112), the guest types the code. Under locks on the booking, then the card, the server takes the smaller of the card's balance and what is due now, and writes a `payment` with `method = 'gift_card'` and no Paystack reference. It then moves the booking on exactly as `settleCharge()` does for a charge: holds become bookings, the partner's clock starts (D80), and the booking goes on to paid. Anything left to pay goes to Paystack as usual. Because it is a payment, not a discount, partners' rates, payouts (D124) and margins are untouched.
-  - **Refunds** (D84, per payment). What a gift-card payment paid goes back onto the card, never to cash. Its use-by date is pushed to at least 30 days after the refund. Card or mobile-money payments refund to where they came from, as today. `refundPayment()` routes by method. The nightly Paystack reconciliation (D82) skips gift-card payments.
-  - **Refunding the buyer.** A card not used at all can be refunded in full to the buyer within 14 days of purchase. This needs a sys-admin with two-step sign-in (D61), through Paystack's refund of the purchase. After any use, or after 14 days, it can't be.
+  - **The code.** 12 characters in groups (`SNX-7KQ2-MW9D`), about 60 bits from a secure random source. It goes to the buyer through the outbox (D88) with a signed link to the card's page (`/gift/<token>`, like the booking link, D69). It is never logged, and staff see only its last four.
+  - **Spending.** The guest types the code on the booking page or in the Book sheet (where an offer code goes today, D112). Under locks on the booking and then the card, the server takes the smaller of the card's balance and what is due now. It writes a `payment` with `method = 'gift_card'` and no Paystack reference, then moves the booking on exactly as `settleCharge()` does for a charge: holds become bookings, the partner's clock starts (D80), and the booking goes on to paid. Anything left goes to Paystack as usual. Because it is a payment, not a discount, partners' rates, payouts (D124) and margins are untouched.
+  - **Refunds** (D84, per payment). What a gift card paid goes back onto the card, never to cash, and its use-by date moves out by the setting above. Card and mobile-money payments refund to where they came from, as today. `refundPayment()` routes by method. The nightly Paystack reconciliation (D82) skips gift-card payments.
+  - **Refunding the buyer.** A card not used at all can be refunded in full within the card's own refund window, through Paystack's refund of the purchase. This needs a sys-admin with two-step sign-in. After any use, or after the window, it can't be refunded.
   - **Blocks.**
-    - Amounts come only from the server.
-    - Trying codes is rate-limited: 10 a minute per address, and 30 a day per booking.
+    - Amounts come only from the server, checked against the settings.
+    - Code tries are limited by the settings.
     - A sys-admin can freeze a card, with two-step sign-in, a reason and an audit row.
-    - Every change is audited with the code's last four only.
-    - `scripts/gift-card-check.mjs` in the smoke test covers: buy, issue only on a verified notice, spend all or part, refund back onto the card, expiry, freeze, a wrong code and a code used twice at once.
+    - Every change to a card is audited with the code's last four only.
+    - Settings can't go outside their bounds.
+    - `scripts/gift-card-check.mjs` in the smoke test covers buying, issuing only on a verified notice, spending all or part, a refund going back onto the card, expiry, freezing, a wrong code, a code used twice at once, a settings change applying only to new cards, and settings refused out of bounds and without two-step sign-in.
     - `one-way-doors.test.ts` names the files.
-  - **Money OS.** Each month, cards sold, spent, refunded back, expired and still held, through Finance's `hub/experiences` (monthly totals only).
+  - **Money OS.** Each month: cards sold, spent, refunded back, expired and still held, through Finance's `hub/experiences` (monthly totals only).
 - **Open questions (Josh, then Finance, the accountant and the lawyer):**
-  1. Amounts, minimum and maximum (Finance).
-  2. 12 months, and what happens to an expired balance (breakage): the lawyer and accountant, under Ghana's consumer rules.
+  1. The first values of the settings (Finance).
+  2. The bounds: should validity be allowed below 12 months, and what happens to an expired balance (breakage)? The lawyer and the accountant, under Ghana's consumer rules.
   3. VAT on a card: at sale or at spending (Act 1151)? The accountant.
-  4. Whether a single-issuer, closed-loop card needs Bank of Ghana authorisation under the Payment Systems and Services Act 2019 (Act 987). We read it as not electronic money, because it can't be cashed or used elsewhere, but the lawyer confirms before launch.
-  5. The 14-day refund window.
-- **Why:** PRD scope, Phase 1: "Gift vouchers, referral and affiliate codes". Treating a card as a payment keeps partners' money exactly as agreed. Making it closed-loop and non-cashable keeps 82Brands out of electronic-money issuing. Issuing it only after the server checks with Paystack is the same rule that guards every other payment.
+  4. Does a single-issuer, closed-loop card need Bank of Ghana authorisation under the Payment Systems and Services Act 2019 (Act 987)? We read it as not electronic money, because it can't be cashed or used elsewhere. The lawyer confirms before launch.
+- **Why:** PRD scope, Phase 1: "Gift vouchers, referral and affiliate codes". Treating a card as a payment keeps partners' money exactly as agreed. Making it closed-loop and non-cashable keeps 82Brands out of electronic-money issuing. Issuing it only after the server checks with Paystack is the same rule that guards every other payment. Settings let Finance and Growth change amounts and terms without a release; copying terms onto each card keeps a change from altering money already paid.
 - **Replaces:** Nothing.
 
-## 2026-12-16 — D171: Referral codes give a friend money off and the referrer a gift card once the friend has been; affiliate links earn a share of our margin, paid monthly
+## 2026-12-16 — D171: Referral codes give a friend money off and the referrer a gift card once the friend has been; affiliate links earn a share of our margin, paid monthly; every rule a setting
 - **Decision (proposed, #62; with D170, nothing is built until Josh merges this):**
   - **Referral codes.** After a guest's first completed trip, their trip page shows a personal code (`AMA-7K2Q`, from their first name and 4 random characters) and a WhatsApp share.
-    - **The friend.** GH₵100 off their first booking of GH₵500 or more. It comes out of 82Brands' margin, like the launch code (D100), and is checked by the friend's phone number. One code per booking, as today.
-    - **The referrer.** Once the friend's trip is completed, never before, the referrer gets a GH₵100 gift card (D170) by SMS or email. They get no cash, and at most 10 a year.
-    - **Abuse.** A code can't be used on the referrer's own phone or email. A booking refunded in full earns nothing.
+    - **The friend** gets money off their first booking above a minimum. It comes out of 82Brands' margin, like the launch code (D100), and is checked by the friend's phone number. One code per booking, as today.
+    - **The referrer** gets a gift card (D170) once the friend's trip is completed, never before, by SMS or email. They get no cash, and there is a yearly cap.
+    - **Abuse.** A code can't be used on the referrer's own phone or email, and a booking refunded in full earns nothing.
     - These are codes in the `promo_code` machinery with `kind = 'referral'` and an owner, so the planner, the Book sheet and `planDay()` (D100, D112) need no second path.
   - **Affiliate links.** 82Brands names an affiliate: a partner organisation (D24) or a person (a creator, an HR contact) with a payout mobile number registered as partners' are (D124, recipient code only).
-    - **Attribution.** Their link (`?ref=<slug>`, already read by `readAttribution()`, D100) tags the booking `medium = 'affiliate'`. The guest pays the same, unless an affiliate code also carries money off.
-    - **What they earn.** A share of what 82Brands keeps on that booking: 10% of the margin, proposed. It counts only once the trip is completed and only for money not refunded.
+    - **Attribution.** Their link (`?ref=<slug>`, already read by `readAttribution()`, D100) tags the booking `medium = 'affiliate'`.
+    - **What they earn.** A share of what 82Brands keeps on that booking, counted only once the trip is completed and only for money not refunded.
     - **Payment.** Monthly, on the payout list (D124) as an `affiliate` line, with a statement like partners'.
-  - **Back office.** System → **Gift cards and codes** (sys-admins): cards sold, spent, still held and running out; referral codes and what they've earned; affiliates with their bookings and what's owed.
+  - **Every rule is a setting** in System → **Gift cards and codes** → **Settings**, with the same rules as D170: sys-admins with two-step sign-in, a reason, audited, a dated history, bounds checked on the server, and changes applying forward only. A booking copies the referral or affiliate terms it was made under at submit, as it copies prices (T7). First values are estimates until Finance and Growth set them:
+
+    | Setting | First value | Allowed |
+    | --- | --- | --- |
+    | Referral codes | off | on, off |
+    | Friend's money off | GH₵100 | GH₵0 to GH₵1,000 |
+    | Friend's minimum first booking | GH₵500 | GH₵0 to GH₵10,000 |
+    | Referrer's gift card | GH₵100 | GH₵0 to GH₵1,000 |
+    | Referrer's cap | 10 a year | 1 to 100 |
+    | Code given after | the first completed trip | the first completed trip, or the first paid booking |
+    | Affiliate links | off | on, off |
+    | Affiliate's share | 10% of margin | a percentage of margin (0 to 50%), or a fixed amount per booking (GH₵0 to GH₵1,000) |
+    | Guest's money off on an affiliate link | none | GH₵0 to GH₵1,000 |
+    | A link counts for | 30 days after the click | 1 to 90 days (today fixed at 30 days, D112) |
+    | Smallest monthly affiliate payout | GH₵50 | GH₵0 to GH₵1,000; less carries to the next month |
+
+    Each affiliate can have its own share, set on its row, which overrides the general one.
+    The privacy notice and the guest app read the link window from the setting, so the notice's "30 days" always says what the phone does (D112).
+  - **Offer codes too.** The launch code and any other offer code (D100) move onto the same page, so every money-off rule is set in one place. Sys-admins add a code, change its amounts by occasion, minimum spend, uses and dates, or switch it off, under the same rules: two-step sign-in, a reason, an audit row, a history, and changes applying forward only (a booking keeps the discount it was made with). `seeds/promo-codes.json` seeds a code once; after that the dashboard wins, as with themes (D120).
+  - **Back office.** System → **Gift cards and codes** (sys-admins): Gift cards (sold, spent, still held, running out; freeze, refund), Referral codes (who has one, what they've earned), Affiliates (each with their link, own share, bookings and what's owed), and **Settings** with its history.
 - **Open questions:**
-  1. The referral amounts, the GH₵500 minimum and the 10-a-year cap (Finance, Growth).
-  2. The affiliate share, and whether it is a percentage of margin or a fixed amount per booking (Finance).
-  3. Whether 82Brands must withhold tax on payments to individual affiliates (the accountant; the same question Growth asked for scouts).
-  4. Which affiliates first (Growth).
-- **Why:** Growth's Phase 1 plan (D76 kept referral codes for Phase 1) and the Go-to-Market Strategy's partners and creators. Rewarding the referrer with a gift card, not cash, keeps the money inside bookings and avoids paying out to guests. Paying affiliates only on completed, unrefunded trips means they earn from real revenue.
-- **Replaces:** D76's "referral codes stay in Phase 1" is answered; D100's codes gain `kind` and an owner.
+  1. The first values (Finance, Growth).
+  2. Should the affiliate share be a percentage of margin or a fixed amount per booking? Both are offered as settings; Finance picks the default.
+  3. Does 82Brands withhold tax on payments to individual affiliates? The accountant; the same question Growth asked for scouts.
+  4. Which affiliates come first (Growth).
+- **Why:** Growth's Phase 1 plan (D76 kept referral codes for Phase 1) and the Go-to-Market Strategy's partners and creators. Rewarding the referrer with a gift card, not cash, keeps the money inside bookings and avoids paying out to guests. Paying affiliates only on completed, unrefunded trips means they earn from real revenue. Settings let Growth tune offers without a release.
+- **Replaces:**
+  - D76's "referral codes stay in Phase 1" is answered.
+  - D100's codes gain `kind` and an owner, and are edited in the dashboard: the seed file no longer wins after the first load.
+  - D112's 30-day link window becomes a setting.
