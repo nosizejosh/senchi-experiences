@@ -120,6 +120,7 @@ Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It als
 |---|---|---|---|
 | Migration 0011 would have failed on Supabase: a composite foreign key referred to a unique constraint that didn't exist yet | `drizzle-kit generate` emitted the `partnership (id, host, partner)` unique constraint after the product foreign key that needs it | Moved the constraint up by hand | Running all migrations on an empty database before opening the pull request; the smoke test does the same |
 | A check that "a tenant cannot update a product" passed for the wrong reason, then failed | Under RLS with no update policy, Postgres doesn't raise an error; the update matches zero rows | The cross-tenant script checks rows changed is 0, not that an error was raised | `scripts/rls-cross-tenant.mjs` |
+| Deleting a theme would have silently deleted every guest's sign-up for it (#347), and the migration guard would not have seen a fix that dropped the foreign key | `interest_signup.theme_id` was `on delete cascade`; the guard looked only for dropped tables, columns, schemas and types | `on delete restrict` (D173). The guard now refuses a `DROP CONSTRAINT` not added back in the same file; drizzle runs pending migrations in one transaction, so a drop-and-add leaves no moment without the constraint | `one-way-doors.test.ts` (no cascade into guest data from outside it); the migration guard, red first on a drop alone |
 
 ## Rate limits
 
