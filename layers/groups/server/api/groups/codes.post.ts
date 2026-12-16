@@ -1,0 +1,26 @@
+import { createHash } from 'node:crypto'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { groupPhone, joinCodeOn, sendJoinCode } from '../../utils/groupData'
+
+/**
+ * POST /api/groups/codes — public (#99, D161). Texts a 6-digit code to a
+ * Ghana mobile before someone starts or joins a group plan: { phone, name }
+ * (`name` is the plan's name for the text, cut to 40 characters). Only while
+ * NUXT_GROUP_JOIN_CODE is on. 5 an hour per address and 3 an hour per
+ * number; the number is never logged or echoed. Answers { sent: true }, or
+ * { sent: false, why } where why is `not_ghana` (no code is needed then) or
+ * the outbox's reason (held, not_configured, failed).
+ */
+export default defineEventHandler(async (event) => {
+  if (!joinCodeOn()) return { sent: false, why: 'off' }
+  const body = await readBody<{ phone?: unknown, name?: unknown }>(event).catch(() => null)
+  const phone = groupPhone(body?.phone)
+  if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
+  const key = createHash('sha256').update(phone).digest('hex').slice(0, 16)
+  if (!allowRequest(`group-code-ip:${clientIp(event)}`, 5, 3_600_000) || !allowRequest(`group-code-phone:${key}`, 3, 3_600_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of codes. Wait a while, then try again.' })
+  }
+  const name = String(body?.name ?? 'your trip').replace(/\s+/g, ' ').trim().slice(0, 40) || 'your trip'
+  setHeader(event, 'cache-control', 'no-store')
+  return await sendJoinCode(phone, name)
+})

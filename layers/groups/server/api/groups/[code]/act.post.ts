@@ -1,0 +1,187 @@
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupVote, product } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest } from '~~/server/utils/rateLimit'
+import { z } from '../../../../../shared/app/utils/zod'
+import { GROUP_CODE, buildOptions, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { bump, checkPlan, endsOn, leaveGroup, loadGroup, memberOf, notFound } from '../../../utils/groupData'
+
+const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
+const ID = z.string().uuid()
+const action = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('vote'), question: ID, option: z.string().max(90) }),
+  z.object({ do: z.literal('comment'), target: z.string().max(100), body: z.string().max(2000) }),
+  z.object({ do: z.literal('uncomment'), comment: ID }),
+  z.object({ do: z.literal('suggest'), product: SLUG }),
+  z.object({ do: z.literal('leave') }),
+  z.object({ do: z.literal('ask'), stop: SLUG, kind: z.enum(['time', 'swap', 'keep']), times: z.array(z.string().max(5)).max(4).optional(), products: z.array(SLUG).max(3).optional(), closesAt: z.string().max(40).optional() }),
+  z.object({ do: z.literal('settle'), question: ID, option: z.string().max(90) }),
+  z.object({ do: z.literal('withdraw'), question: ID }),
+  z.object({ do: z.literal('decide'), suggestion: ID, add: z.boolean() }),
+  z.object({ do: z.literal('organiser'), member: ID }),
+  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() })
+])
+const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan'])
+
+const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
+const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
+
+/**
+ * POST /api/groups/:code/act — a member of the group, by the token in
+ * `x-group-member` (#99, D160). One route for everything people do on the
+ * group page, so there is one way in and one check:
+ * - any member: vote (an option or `either`, while the question is open),
+ *   comment on a stop or a question (up to 500 characters), take back their
+ *   own comment, suggest a published product, leave;
+ * - organisers also: ask about a stop (a time, a swap or keep or skip),
+ *   settle or withdraw a question, add or decline a suggestion, take back
+ *   anyone's comment, make another member an organiser, and replace the plan
+ *   from the planner (`plan`, with the `planRev` they started from: 409 when
+ *   someone changed the plan meanwhile; votes and comments don't count).
+ * Every change goes through the quote engine's checks when it touches the
+ * plan, bumps the group's version and answers { ok, version }. No token or a
+ * left member: 401; a member asking for an organiser's move: 403.
+ * 60 actions a minute per member.
+ */
+export default defineEventHandler(async (event) => {
+  const code = String(getRouterParam(event, 'code') ?? '')
+  if (!GROUP_CODE.test(code)) throw notFound()
+  const g = await loadGroup(code)
+  const me = await memberOf(event, g.id)
+  if (!me) throw createError({ statusCode: 401, statusMessage: 'Join the plan first.' })
+  const parsed = action.safeParse(await readBody(event).catch(() => null))
+  if (!parsed.success) throw bad('I didn\'t understand that.')
+  const a = parsed.data
+  if (ORGANISER_ONLY.has(a.do) && me.role !== 'organiser') throw createError({ statusCode: 403, statusMessage: 'Only the organisers can do that.' })
+  if (!allowRequest(`group-act:${me.id}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Slow down a little and try again.' })
+  const db = getAdminDB()
+  setHeader(event, 'cache-control', 'no-store')
+
+  const question = async (id: string) => {
+    const [q] = await db.select().from(groupQuestion).where(and(eq(groupQuestion.id, id), eq(groupQuestion.groupId, g.id), isNull(groupQuestion.withdrawnAt))).limit(1)
+    if (!q) throw notFound()
+    return q
+  }
+  const isOpen = (q: typeof groupQuestion.$inferSelect) => questionOpen({ settledOption: q.settledOption, withdrawn: !!q.withdrawnAt, closesAt: q.closesAt?.toISOString() ?? null })
+  const done = async () => {
+    await bump(db, g.id)
+    const [v] = await db.select({ version: groupPlan.version }).from(groupPlan).where(eq(groupPlan.id, g.id))
+    return { ok: true, version: v?.version ?? g.version + 1 }
+  }
+
+  switch (a.do) {
+    case 'vote': {
+      const q = await question(a.question)
+      if (!isOpen(q)) throw conflict('Voting on this has closed.')
+      if (a.option !== 'either' && !q.options.some(o => o.id === a.option)) throw bad('That isn\'t one of the options.')
+      await db.insert(groupVote).values({ questionId: q.id, memberId: me.id, option: a.option })
+        .onConflictDoUpdate({ target: [groupVote.questionId, groupVote.memberId], set: { option: a.option, updatedAt: new Date() } })
+      return await done()
+    }
+    case 'comment': {
+      const body = a.body.replace(/\s+\n/g, '\n').trim()
+      if (!body || body.length > 500) throw bad('Write up to 500 characters.')
+      const [kind, ref] = a.target.split(':') as [string, string | undefined]
+      if (kind === 'stop' ? !g.plan.stops.some(s => s.product === ref) : kind === 'question' ? !(ref && ID.safeParse(ref).success && await question(ref)) : true) throw bad('Comment on a stop or a question in this plan.')
+      if (!allowRequest(`group-comment:${me.id}`, 20, 600_000)) throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of comments. Wait a few minutes.' })
+      await db.insert(groupComment).values({ groupId: g.id, memberId: me.id, target: a.target, body })
+      return await done()
+    }
+    case 'uncomment': {
+      const [c] = await db.select({ id: groupComment.id, memberId: groupComment.memberId }).from(groupComment).where(and(eq(groupComment.id, a.comment), eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).limit(1)
+      if (!c) throw notFound()
+      if (c.memberId !== me.id && me.role !== 'organiser') throw createError({ statusCode: 403, statusMessage: 'Only the person who wrote it, or an organiser, can take it back.' })
+      await db.update(groupComment).set({ deletedAt: new Date(), body: '' }).where(eq(groupComment.id, c.id))
+      return await done()
+    }
+    case 'suggest': {
+      if (g.plan.stops.some(s => s.product === a.product)) throw conflict('That\'s already in the plan.')
+      const [p] = await db.select({ slug: product.slug, name: product.name }).from(product).where(and(eq(product.slug, a.product), eq(product.status, 'published'))).limit(1)
+      if (!p) throw bad('That isn\'t something I can add.')
+      const open = await db.$count(groupSuggestion, and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'), eq(groupSuggestion.product, p.slug)))
+      if (open) throw conflict('Someone has suggested that already.')
+      await db.insert(groupSuggestion).values({ groupId: g.id, memberId: me.id, product: p.slug, label: p.name.slice(0, 80) })
+      return await done()
+    }
+    case 'leave': {
+      const organisers = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
+      if (me.role === 'organiser' && organisers.length === 1) {
+        // Never leave a plan with no organiser: the longest-standing member takes over
+        const [next] = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'member'), isNull(groupMember.leftAt))).orderBy(groupMember.createdAt).limit(1)
+        if (next) await db.update(groupMember).set({ role: 'organiser' }).where(eq(groupMember.id, next.id))
+      }
+      await leaveGroup(g.id, me.id)
+      return { ok: true }
+    }
+    case 'ask': {
+      const stop = g.plan.stops.find(s => s.product === a.stop)
+      if (!stop) throw bad('That stop isn\'t in the plan.')
+      const already = await db.select({ id: groupQuestion.id, settledOption: groupQuestion.settledOption, withdrawnAt: groupQuestion.withdrawnAt, closesAt: groupQuestion.closesAt }).from(groupQuestion).where(and(eq(groupQuestion.groupId, g.id), eq(groupQuestion.stop, a.stop)))
+      if (already.some(q => questionOpen({ settledOption: q.settledOption, withdrawn: !!q.withdrawnAt, closesAt: q.closesAt?.toISOString() ?? null }))) throw conflict('There\'s already an open question on this stop.')
+      const picked = a.kind === 'swap' && a.products?.length
+        ? await db.select({ slug: product.slug, label: product.name }).from(product).where(and(inArray(product.slug, a.products), eq(product.status, 'published')))
+        : []
+      if (a.kind === 'swap' && picked.length !== (a.products?.length ?? 0)) throw bad('Only things that are on sale can be put up against a stop.')
+      const built = buildOptions(a.kind as GroupQuestionKind, stop, { times: a.times, products: picked })
+      if ('error' in built) throw bad(built.error)
+      let closesAt: Date | null = null
+      if (a.closesAt) {
+        closesAt = new Date(a.closesAt)
+        if (Number.isNaN(closesAt.getTime()) || closesAt.getTime() < Date.now() + 10 * 60_000 || closesAt.getTime() > Date.parse(`${g.plan.date}T23:59:59Z`)) throw bad('Close the vote at least 10 minutes from now, and before the trip.')
+      }
+      await db.insert(groupQuestion).values({ groupId: g.id, stop: stop.product, kind: a.kind, options: built.options, closesAt, createdBy: me.id })
+      return await done()
+    }
+    case 'settle': {
+      const q = await question(a.question)
+      if (q.settledOption) throw conflict('That\'s settled already.')
+      const next = settlePlan(g.plan, { stop: q.stop, kind: q.kind as GroupQuestionKind, options: q.options }, a.option)
+      if ('error' in next) throw conflict(next.error)
+      const plan = await checkPlan(next.plan)
+      await db.transaction(async (tx) => {
+        const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        if (!moved) throw conflict('Someone changed the plan just now. Look again and settle it.')
+        await tx.update(groupQuestion).set({ settledOption: a.option, settledBy: me.id, settledAt: new Date() }).where(eq(groupQuestion.id, q.id))
+        // A swap or a skip changes the stop: other open questions about it go
+        if (plan.stops.every(s => s.product !== q.stop)) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), eq(groupQuestion.stop, q.stop), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+    case 'withdraw': {
+      const q = await question(a.question)
+      if (q.settledOption) throw conflict('That\'s settled already.')
+      await db.update(groupQuestion).set({ withdrawnAt: new Date() }).where(eq(groupQuestion.id, q.id))
+      return await done()
+    }
+    case 'decide': {
+      const [s] = await db.select().from(groupSuggestion).where(and(eq(groupSuggestion.id, a.suggestion), eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).limit(1)
+      if (!s) throw notFound()
+      if (a.add) {
+        if (g.plan.stops.length >= 12) throw conflict('The plan has 12 stops, the most it can take.')
+        const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] })
+        const [moved] = await db.update(groupPlan).set({ plan, planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        if (!moved) throw conflict('Someone changed the plan just now. Look again and add it.')
+      }
+      await db.update(groupSuggestion).set({ status: a.add ? 'added' : 'declined', decidedBy: me.id }).where(eq(groupSuggestion.id, s.id))
+      return await done()
+    }
+    case 'organiser': {
+      const [m] = await db.update(groupMember).set({ role: 'organiser' }).where(and(eq(groupMember.id, a.member), eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).returning({ id: groupMember.id })
+      if (!m) throw notFound()
+      return await done()
+    }
+    case 'plan': {
+      if (a.version !== g.planRev) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
+      const plan = await checkPlan(a.plan)
+      if (plan.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
+      await db.transaction(async (tx) => {
+        const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
+        // Questions about stops that are no longer in the plan are withdrawn
+        const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
+        if (gone.length) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), inArray(groupQuestion.stop, gone), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+  }
+})

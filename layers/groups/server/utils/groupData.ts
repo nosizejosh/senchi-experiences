@@ -1,0 +1,330 @@
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
+import type { H3Event } from 'h3'
+import { groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
+import { normaliseAddress } from '~~/server/utils/outbox'
+import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
+import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
+import { tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
+
+/**
+ * Shared trip plans (#99, D160, D161). Everything the group routes share:
+ * the join-code switch, codes and tokens, finding the member behind a
+ * request, the SMS code, and the view the page shows. Phones are never
+ * returned or logged; logs carry the group's code and counts only.
+ */
+
+/** D161: the SMS code is asked for unless NUXT_GROUP_JOIN_CODE=false (read per request, so a Railway change needs a restart, not a release) */
+export const joinCodeOn = (env: Record<string, string | undefined> = process.env) => String(env.NUXT_GROUP_JOIN_CODE ?? 'true').trim().toLowerCase() !== 'false'
+
+/** Members and their comments are forgotten this long after the trip's last day (D160) */
+export const FORGET_AFTER_DAYS = 60
+
+const secret = () => String(useRuntimeConfig().betterAuthSecret || process.env.NUXT_BETTER_AUTH_SECRET || '')
+
+export function newGroupCode(): string {
+  let s = ''
+  for (let i = 0; i < 12; i++) s += GROUP_CODE_ALPHABET[randomInt(GROUP_CODE_ALPHABET.length)]
+  return s
+}
+export const newMemberToken = () => randomBytes(32).toString('base64url')
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+const phoneKey = (phone: string) => createHmac('sha256', secret()).update(`group-phone:${phone}`).digest('hex')
+const codeKey = (phone: string, code: string) => createHmac('sha256', secret()).update(`group-code:${phone}:${code}`).digest('hex')
+
+/** A phone as stored: E.164, Ghana's 0… read as +233; anything else null */
+export function groupPhone(raw: unknown): string | null {
+  const n = normaliseAddress(String(raw ?? ''))
+  return n && !n.includes('@') ? (ghanaMobile(n) ?? (n.startsWith('+233') ? null : n)) : null
+}
+
+export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
+
+export type GroupRow = typeof groupPlan.$inferSelect
+export type MemberRow = typeof groupMember.$inferSelect
+
+/** The group behind a link's code; 404 once forgotten or 60 days past the trip */
+export async function loadGroup(code: string): Promise<GroupRow> {
+  const [g] = await getAdminDB().select().from(groupPlan).where(eq(groupPlan.code, code)).limit(1)
+  if (!g || g.forgottenAt) throw notFound()
+  if (Date.parse(`${g.endsOn}T23:59:59Z`) + FORGET_AFTER_DAYS * 86_400_000 < Date.now()) throw notFound()
+  return g
+}
+
+/** The member whose token came with the request, if any (and still in the group) */
+export async function memberOf(event: H3Event, groupId: string): Promise<MemberRow | null> {
+  const token = String(getRequestHeader(event, GROUP_MEMBER_HEADER) ?? '')
+  if (!/^[\w-]{40,60}$/.test(token)) return null
+  const [m] = await getAdminDB().select().from(groupMember)
+    .where(and(eq(groupMember.groupId, groupId), eq(groupMember.tokenHash, hashToken(token)), isNull(groupMember.leftAt))).limit(1)
+  return m ?? null
+}
+
+/** Something changed: open pages refresh on their next look */
+export const bump = (db: ReturnType<typeof getAdminDB>, groupId: string) =>
+  db.update(groupPlan).set({ version: sql`${groupPlan.version} + 1` }).where(eq(groupPlan.id, groupId))
+
+/** The trip's last day: the date plus its nights */
+export function endsOn(plan: GroupPlanBody): string {
+  const d = new Date(`${plan.date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + (plan.nights ?? 0))
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Checks a plan the way the quote engine reads it and prices it once, so a
+ * group never holds a plan the planner couldn't (unknown occasion, past
+ * date, more than 12 stops, a stop twice, an unpublished stop added).
+ * Labels are kept as the planner sent them, cut to 80 characters.
+ */
+export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
+  const p = (input ?? {}) as Partial<GroupPlanBody>
+  const stops = Array.isArray(p.stops) ? p.stops.slice(0, 12) : []
+  const request = {
+    theme: p.theme,
+    date: p.date,
+    guests: p.guests,
+    ...(p.nights ? { nights: p.nights } : {}),
+    stops: stops.map(s => (s?.day || s?.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s?.product)
+  }
+  const parsed = planRequest.safeParse(request)
+  if (!parsed.success || !stops.length) throw createError({ statusCode: 400, statusMessage: 'Give the plan\'s occasion, date, group size and 1 to 12 different stops.' })
+  await planDay(parsed.data)
+  return {
+    theme: parsed.data.theme,
+    ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim().slice(0, 60) } : {}),
+    date: parsed.data.date,
+    guests: parsed.data.guests,
+    ...(parsed.data.nights ? { nights: parsed.data.nights } : {}),
+    stops: stops.map(s => ({
+      product: s.product,
+      label: String(s.label ?? s.product).slice(0, 80),
+      ...(typeof s.at === 'string' && /^\d{2}:\d{2}$/.test(s.at) ? { at: s.at } : {}),
+      ...(Number.isInteger(s.day) && s.day! > 0 && s.day! <= 30 ? { day: s.day } : {}),
+      ...(Number.isInteger(s.guests) && s.guests! > 0 && s.guests! <= 200 ? { guests: s.guests } : {}),
+      ...(s.auto === true ? { auto: true } : {})
+    }))
+  }
+}
+
+/* ----- The SMS code (D161) ----- */
+
+const CODE_MINUTES = 10
+const CODE_TRIES = 5
+
+/**
+ * Sends a 6-digit code to a Ghana mobile, through the outbox (D88). Only
+ * hashes are stored. Returns why not when it can't go (the switch is off,
+ * the number isn't a Ghana mobile, SMS isn't set up, the outbox held it).
+ */
+export async function sendJoinCode(phone: string, groupName: string): Promise<{ sent: boolean, why?: string }> {
+  if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  const db = getAdminDB()
+  await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
+  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${groupName} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
+  return { sent: false, why: r.status }
+}
+
+/** True once, for the newest unexpired code for this phone; five wrong tries end it */
+export async function useJoinCode(phone: string, code: string): Promise<boolean> {
+  if (!/^\d{6}$/.test(code)) return false
+  const db = getAdminDB()
+  const [row] = await db.select().from(groupJoinCode)
+    .where(and(eq(groupJoinCode.phoneHash, phoneKey(phone)), isNull(groupJoinCode.usedAt), gt(groupJoinCode.expiresAt, new Date()), lt(groupJoinCode.attempts, CODE_TRIES)))
+    .orderBy(desc(groupJoinCode.createdAt)).limit(1)
+  if (!row) return false
+  const want = Buffer.from(row.codeHash, 'hex')
+  const got = Buffer.from(codeKey(phone, code), 'hex')
+  if (want.length === got.length && timingSafeEqual(want, got)) {
+    const used = await db.update(groupJoinCode).set({ usedAt: new Date() }).where(and(eq(groupJoinCode.id, row.id), isNull(groupJoinCode.usedAt))).returning({ id: groupJoinCode.id })
+    return used.length === 1
+  }
+  await db.update(groupJoinCode).set({ attempts: sql`${groupJoinCode.attempts} + 1` }).where(eq(groupJoinCode.id, row.id))
+  return false
+}
+
+/* ----- What the page shows ----- */
+
+export interface GroupViewStop extends TripStop {
+  amountPesewas: number | null
+  unitPricePesewas: number | null
+  units: number | null
+  unitLabel: string | null
+  availability: string | null
+  startTimes: string[]
+}
+export interface GroupViewQuestion {
+  id: string
+  stop: string
+  kind: GroupQuestionKind
+  prompt: string
+  options: Array<GroupOptionShape & { voters: string[] }>
+  either: string[]
+  leading: string | null
+  closesAt: string | null
+  open: boolean
+  settledOption: string | null
+  mine: string | null
+}
+export interface GroupView {
+  code: string
+  version: number
+  /** What the planner sends back with `plan` (D160) */
+  planRev: number
+  theme: string
+  occasion: string
+  tokens: unknown
+  name: string | null
+  date: string
+  nights: number | null
+  guests: number
+  plan: GroupPlanBody
+  stops: GroupViewStop[]
+  total: { totalPesewas: number | null, pricedTotalPesewas: number, perPersonPesewas: number | null, toConfirm: number } | null
+  members: Array<{ id: string, firstName: string, face: string, organiser: boolean }>
+  questions: GroupViewQuestion[]
+  comments: Array<{ id: string, target: string, memberId: string | null, firstName: string, body: string, at: string }>
+  suggestions: Array<{ id: string, product: string, label: string, memberId: string | null, firstName: string }>
+  me: { id: string, firstName: string, organiser: boolean } | null
+  joinCode: boolean
+}
+
+/** Everything the group page needs, for whoever is asking (`me` null for a reader) */
+export async function groupView(g: GroupRow, me: MemberRow | null): Promise<GroupView> {
+  const db = getAdminDB()
+  const plan = g.plan
+  const [[t], members, questions, comments, suggestions] = await Promise.all([
+    db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
+    db.select({ id: groupMember.id, firstName: groupMember.firstName, role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
+    db.select().from(groupQuestion).where(and(eq(groupQuestion.groupId, g.id), isNull(groupQuestion.withdrawnAt))).orderBy(asc(groupQuestion.createdAt)),
+    db.select({ id: groupComment.id, target: groupComment.target, memberId: groupComment.memberId, body: groupComment.body, at: groupComment.createdAt }).from(groupComment).where(and(eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).orderBy(asc(groupComment.createdAt)).limit(300),
+    db.select({ id: groupSuggestion.id, product: groupSuggestion.product, label: groupSuggestion.label, memberId: groupSuggestion.memberId }).from(groupSuggestion).where(and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).orderBy(asc(groupSuggestion.createdAt))
+  ])
+  const votes = questions.length ? await db.select({ questionId: groupVote.questionId, memberId: groupVote.memberId, option: groupVote.option }).from(groupVote).where(inArray(groupVote.questionId, questions.map(q => q.id))) : []
+  const names = new Map(members.map(m => [m.id, m.firstName]))
+  const allNames = members.map(m => m.firstName)
+
+  // Prices and times, as the planner would show them; a plan that can't be priced now still shows its stops
+  let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[] }>()
+  let total: GroupView['total'] = null
+  try {
+    const parsed = planRequest.parse({ theme: plan.theme, date: plan.date, guests: plan.guests, ...(plan.nights ? { nights: plan.nights } : {}), stops: plan.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) })
+    const { quote } = await planDay(parsed)
+    quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.startTimes }]))
+    total = { totalPesewas: quote.totalPesewas ?? null, pricedTotalPesewas: quote.pricedTotalPesewas, perPersonPesewas: quote.perPersonPesewas ?? null, toConfirm: quote.lines.filter(l => l.amountPesewas == null).length }
+  }
+  catch { /* a past date or a stop no longer offered: shown without prices */ }
+
+  const slugs = plan.stops.map(s => s.product)
+  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
+  const bySlug = new Map(products.map(p => [p.slug, p]))
+  const layout: LayoutStop[] = plan.stops.map(s => ({
+    product: s.product,
+    label: s.label,
+    kind: (bySlug.get(s.product)?.kind ?? null) as StopKind | null,
+    durationMinutes: bySlug.get(s.product)?.durationMinutes ?? null,
+    ...(s.at ? { at: s.at } : {}),
+    ...(s.day ? { day: s.day } : {})
+  }))
+  const laid = tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+  const stops: GroupViewStop[] = laid.map(s => {
+    const l = quoteLines.get(s.product)
+    return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
+  })
+
+  const now = Date.now()
+  return {
+    code: g.code,
+    version: g.version,
+    planRev: g.planRev,
+    theme: g.themeSlug,
+    occasion: t?.name ?? 'Your trip',
+    tokens: t?.tokens ?? null,
+    name: plan.name ?? null,
+    date: plan.date,
+    nights: plan.nights ?? null,
+    guests: plan.guests,
+    plan,
+    stops,
+    total,
+    members: members.map(m => ({ id: m.id, firstName: m.firstName, face: faceLetters(m.firstName, allNames), organiser: m.role === 'organiser' })),
+    questions: questions.map((q) => {
+      const vs = votes.filter(v => v.questionId === q.id)
+      const label = plan.stops.find(s => s.product === q.stop)?.label ?? q.options[0]?.label ?? 'This stop'
+      const closesAt = q.closesAt?.toISOString() ?? null
+      return {
+        id: q.id,
+        stop: q.stop,
+        kind: q.kind as GroupQuestionKind,
+        prompt: questionPrompt(q.kind as GroupQuestionKind, label),
+        options: q.options.map(o => ({ ...o, voters: vs.filter(v => v.option === o.id).map(v => v.memberId) })),
+        either: vs.filter(v => v.option === 'either').map(v => v.memberId),
+        leading: tally(q.options, vs).leading,
+        closesAt,
+        open: questionOpen({ settledOption: q.settledOption, withdrawn: !!q.withdrawnAt, closesAt }, now),
+        settledOption: q.settledOption,
+        mine: me ? (vs.find(v => v.memberId === me.id)?.option ?? null) : null
+      }
+    }),
+    comments: comments.map(c => ({ id: c.id, target: c.target, memberId: c.memberId, firstName: c.memberId ? (names.get(c.memberId) ?? 'Guest') : 'Guest', body: c.body, at: c.at.toISOString() })),
+    suggestions: suggestions.map(s => ({ ...s, firstName: s.memberId ? (names.get(s.memberId) ?? 'Guest') : 'Guest' })),
+    me: me ? { id: me.id, firstName: me.firstName, organiser: me.role === 'organiser' } : null,
+    joinCode: joinCodeOn()
+  }
+}
+
+/* ----- Forgetting (D160) ----- */
+
+export const GROUP_FORGET_QUEUE = 'groups.forget'
+
+/**
+ * Every group whose trip ended more than 60 days ago: members become
+ * "Guest" with no phone or token, comments are emptied, codes older than a
+ * day go. The plan's stops stay (no personal data). Counts only.
+ */
+export async function forgetOldGroups(today = new Date()): Promise<{ groups: number, members: number, codes: number }> {
+  const db = getAdminDB()
+  const cutoff = new Date(today.getTime() - FORGET_AFTER_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const old = await db.select({ id: groupPlan.id }).from(groupPlan).where(and(lt(groupPlan.endsOn, cutoff), isNull(groupPlan.forgottenAt)))
+  let members = 0
+  for (const g of old) {
+    await db.transaction(async (tx) => {
+      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
+      members += m.length
+      await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
+      await tx.update(groupPlan).set({ forgottenAt: new Date() }).where(eq(groupPlan.id, g.id))
+    })
+  }
+  const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
+  return { groups: old.length, members, codes: codes.length }
+}
+
+/** A member leaving: gone from the group, name and phone forgotten, their comments kept as "Guest" */
+export async function leaveGroup(groupId: string, memberId: string) {
+  const db = getAdminDB()
+  await db.transaction(async (tx) => {
+    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null }).where(eq(groupMember.id, memberId))
+    await bump(tx as unknown as ReturnType<typeof getAdminDB>, groupId)
+  })
+}
+
+/**
+ * Who is starting or joining (D161): a first name, a phone, and while the
+ * switch is on the SMS code for a Ghana mobile. A number outside Ghana
+ * can't be texted yet, so it joins unchecked. 400 for a bad name or number,
+ * 403 for a wrong or old code.
+ */
+export async function checkJoiner(body: { firstName?: unknown, phone?: unknown, code?: unknown } | null): Promise<{ firstName: string, phone: string, checked: boolean }> {
+  const firstName = cleanFirstName(body?.firstName)
+  if (!firstName) throw createError({ statusCode: 400, statusMessage: 'Give your first name (up to 30 letters).' })
+  const phone = groupPhone(body?.phone)
+  if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
+  if (!joinCodeOn() || !ghanaMobile(phone)) return { firstName, phone, checked: false }
+  if (!(await useJoinCode(phone, String(body?.code ?? '').trim()))) throw createError({ statusCode: 403, statusMessage: 'That code didn\'t work. Check the text, or ask for a new code.' })
+  return { firstName, phone, checked: true }
+}
