@@ -22,5 +22,6 @@ Each Senchi test plan is a Claude Doc ("Senchi test plan: <area>") that Josh rea
 | `reports-guest-data.csv` | [Senchi test plan: reports and guest data](https://claude.ai/artifact/KZJijgZREiE4smhScYiRzj) |
 | `theme-editing.csv` | [Senchi test plan: theme editing](https://claude.ai/artifact/PBQTNxDtktfaot6KRUbXbx) |
 | `ai-agents.csv` | [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt) |
+| `groups.csv` | `groups.md` in this folder: steps and expected results are in the repository, in #484's format, with no Claude Doc |
 
 The planner and two-step sign-in plans get their files when their first round is assigned (#282).

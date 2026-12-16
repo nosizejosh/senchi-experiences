@@ -1,0 +1,55 @@
+# 43 Groups: shared trip plans (#99, D160, D161)
+
+One plan, many people (D31). The planner's **Plan it together** puts the plan on the server behind `/g/<code>`; the group reads it, votes, comments and suggests; organisers settle, change and book it. Design: the "Groups (#99)" row of the v2 guest concepts canvas (B, with C's this-or-that cards).
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `server/database/schema/group.ts` | `group_plan` (code, plan, version, plan_rev), `group_member`, `group_question`, `group_vote`, `group_comment`, `group_suggestion`, `group_join_code`. No `organization_id`: a plan isn't any tenant's until it's booked. RLS on, no policy (migration `0046_groups.sql`) |
+| `layers/groups/shared/utils/groupPlan.ts` | The rules both sides use: the code alphabet, first names, `buildOptions()` (what an organiser may ask), `settlePlan()` (what settling does to the plan), `tally()`, `questionOpen()`, faces. Unit tests: `tests/unit/groups/group-plan.test.ts` |
+| `layers/groups/server/utils/groupData.ts` | The switch (`joinCodeOn()`), codes and tokens, `checkPlan()` (through the quote engine), the SMS code (`sendJoinCode()`, `useJoinCode()`), `checkJoiner()`, `groupView()` (what the page shows), `forgetOldGroups()`, `leaveGroup()` |
+| `layers/groups/server/api/groups/codes.post.ts` | `POST /api/groups/codes`: text a code |
+| `layers/groups/server/api/groups/index.post.ts` | `POST /api/groups`: share a plan; the sharer is its first organiser |
+| `layers/groups/server/api/groups/[code]/index.get.ts` | `GET /api/groups/:code`: the plan as the group sees it; `?since=<version>` answers `{ same: true }` when nothing changed |
+| `layers/groups/server/api/groups/[code]/join.post.ts` | `POST /api/groups/:code/join`: join as a member |
+| `layers/groups/server/api/groups/[code]/act.post.ts` | `POST /api/groups/:code/act`: everything people do, one body per action (`do`): vote, comment, uncomment, suggest, leave; and for organisers ask, settle, withdraw, decide, organiser, plan |
+| `layers/groups/server/plugins/groupForget.ts` | Nightly 03:41 Accra: forget members 60 days after the trip |
+| `layers/groups/app/pages/g/[code].vue` | The group page |
+| `layers/groups/app/components/Group*.vue` | Sheets, each loaded only when opened: join or start (`GroupJoinSheet`), one stop (`GroupStopSheet`: vote, settle, comments, ask), this or that (`GroupDeck`), who's in and suggest (`GroupPeopleSheet`) |
+| `layers/groups/app/composables/useGroup.ts` | The member's token on the phone and the calls with it |
+| `layers/catalogue/app/pages/plan/[theme]/index.vue` | **Plan it together** under the day; `?g=<code>` opens the group's plan for an organiser to change or book |
+| `scripts/group-check.mjs` | The flow against a running server (smoke test) |
+
+## Who may do what
+
+| | Anyone with the link | Member (token) | Organiser |
+| --- | --- | --- | --- |
+| Read the plan, first names, votes, comments | yes | yes | yes |
+| Vote, comment, suggest, leave, take back own comment | — | yes | yes |
+| Ask, settle, take a question back, add or decline a suggestion, take back any comment, make an organiser, replace the plan | — | — | yes |
+
+The token is 32 random bytes, kept in `localStorage` under `senchi:group:<code>` and sent as `x-group-member`; the server keeps only its sha256. No token: 401. A member asking for an organiser's move: 403. Joining again with the same number makes the same member with a new token (the old one stops working).
+
+## Versions
+
+- `version` goes up on every change (a vote, a comment, a join). Open pages ask `GET …?since=<version>` every 15 seconds while on screen and fetch the plan only when it moved.
+- `plan_rev` goes up only when the plan itself changes (settling, adding a suggestion, saving from the planner). The planner sends back the `plan_rev` it opened with; a different one is 409, so an organiser never overwrites another's change. Votes and comments don't block saving.
+
+## Questions
+
+One open question a stop. Kinds: `time` (2 to 4 times; the stop's departures from its schedule when it has two or more, else typed), `swap` (the stop and 1 to 3 other things on sale of the same kind), `keep` (keep or skip). Settling runs `settlePlan()` and then `checkPlan()` (the quote engine), so a settled plan is always one the planner could price. A swap or skip withdraws other open questions on the old stop; replacing the plan withdraws open questions on stops it dropped. `closesAt` (optional) stops votes; organisers can still settle.
+
+## The SMS code (D161)
+
+`NUXT_GROUP_JOIN_CODE` (default on). A Ghana mobile gets a 6-digit code through `sendSms()` and the outbox: on staging, only allowlisted numbers receive it (others get `why: 'held'` and can't join while the switch is on). A number outside Ghana joins without one. Stored: HMAC of the phone, HMAC of phone and code, expiry (10 minutes), tries (5). Codes older than a day are deleted nightly.
+
+## Data and logs
+
+First name, phone (E.164), votes and comment text. Phones are never returned by any route and never logged; logs say `[groups] new group <code>: N stops` and the nightly counts. Leaving forgets the member at once; 60 days after the trip's last day everyone in the plan is "Guest", numbers and tokens are gone and comments are emptied. The stops stay (no personal data).
+
+## Checks
+
+- `tests/unit/groups/group-plan.test.ts`: the rules.
+- `scripts/group-check.mjs` (smoke): codes (wrong, missing, used, held, outside Ghana), reading without a token and with one, no phone in any answer or the server log, 401 and 403, asking, voting, comments, suggestions, settling, `plan_rev` conflicts, organisers, leaving.
+- The page is in the axe and Lighthouse runs (`AXE_EXTRA`, `LHCI_EXTRA` from `.group-page`).
