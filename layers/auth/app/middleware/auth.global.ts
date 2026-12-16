@@ -153,9 +153,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
       }
     }
 
-    // Files: sys-admins only until a tenant-scoped files API exists (#73, D60)
+    // Files: the organisation's owners and admins, and sys-admins (#267, D164).
+    // The server refuses the page and the API the same way; this covers in-app navigation.
     if (to.path.split('/')[3] === 'files' && (auth.user.value as { role?: string } | null)?.role !== 'sys-admin') {
-      return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
+      // useRequestFetch passes the cookie on the server render too
+      const mine = await useRequestFetch()<{ myRole: string | null }>('/api/org/profile', { query: { slug: tenantSlug } }).catch(() => null)
+      if (mine?.myRole !== 'owner' && mine?.myRole !== 'admin') {
+        return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
+      }
     }
 
     // Keep the active organisation in step with the URL (D27), so
