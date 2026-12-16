@@ -185,7 +185,7 @@ A plan made a surprise for its guest of honour (#134, D180). Use the plan from A
 **Steps:**
 1. On Phone C tap **Join**, type Kojo and Phone C's number, and go on.
 
-**Expected:** "This number can't join this plan. Ask whoever sent you the link." No code is texted.
+**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the text, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
 
 ### F5. A clue, and opening a stop early · 3 min · guest
 **Steps:**
@@ -205,14 +205,21 @@ A plan made a surprise for its guest of honour (#134, D180). Use the plan from A
 1. On Phone A tap **Change or book**, then book and pay as in the guest booking plan, section A.
 2. Open the booking page from the link you're given.
 
-**Expected:** under the pass: "A surprise: keep this page and its messages to yourself. The partners know not to contact the person it's for." In the back office, the partner's Home and Trips show the stop with "It's a SURPRISE: don't contact the person it's for. Reply only through us." (and the partner's text and email start with it). Kojo's name appears nowhere on the partner's side.
+**Expected:** under the pass: "A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them." There is no **Plan it with your group**, and **Add to my calendar** gives a file with no link in it. On the back office's booking page a red "A surprise" box says the same to staff. In the back office, the partner's Home and Trips show the stop with "It's a SURPRISE: don't contact the person it's for. Reply only through us." (and the partner's text and email start with it). Kojo's name appears nowhere on the partner's side.
 
 ### F8. Turning it off · 2 min · guest
 **Steps:**
 1. On Phone A open the surprise settings and tap **Not a surprise any more**.
 2. On Phone C reload the guest of honour's link and the group's link.
 
-**Expected:** the guest of honour's link says the page isn't there any more. The group's link shows the plan to anyone again, and Phone C's number can now join.
+**Expected:** the guest of honour's link says the page isn't there any more. The group's link shows the plan to anyone again, and Phone C's number can now join. The booking from F7 no longer says it's a surprise, on its page or the partner's.
+
+### F9. Made a surprise after booking · 4 min · guest
+**Steps:**
+1. Share a new plan, book and pay it from the group as in F7, before making it a surprise.
+2. Then on Phone A tap **Make it a surprise** and save as in F1.
+
+**Expected:** from then on the booking page and the partner's Home and Trips say it's a surprise, as in F7, and **Plan it with your group** is gone from the booking page.
 
 ## G. A surprise: the guest of honour's link
 
