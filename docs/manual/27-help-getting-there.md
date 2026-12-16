@@ -19,11 +19,11 @@ For travel times from Tema, Kotoka airport, Kumasi, Koforidua or Ho, see [things
 
 Yes: add a driver when you plan your trip, and your driver collects you in Accra and brings you home. A car is priced per car; a bigger group gets a quote for a bus or several cars.
 
-The driver gets only what they need: your name, how many are coming, a contact number and your pick-up point.
+Partners, the driver included, get only what they need for your trip; the [privacy notice](/privacy) says what.
 
 ## I'm landing at Kotoka. Can someone meet me?
 
-Yes: tap **Ask a person** at the top of any page and a person arranges a pick-up from the airport.
+Yes: tap the WhatsApp button at the top of any page (**Ask a person**) and a person arranges a pick-up from the airport.
 
 On the home page, choose **Kotoka airport** under **Where are you starting from?** to see things by travel time from there.
 

@@ -17,13 +17,13 @@ Some occasions and some stops have their own terms, set with the partner who run
 
 ## How do I cancel?
 
-Tap **Ask a person** on your booking page and say you want to cancel; a person cancels it for you, and your refund follows your terms.
+Tap the WhatsApp button on your booking page (**Ask a person on WhatsApp**) and say you want to cancel; a person cancels it for you, and your refund follows your terms.
 
 Your booking page is the link in your payment receipt, by text and email.
 
 ## Can I change my date instead?
 
-Ask first: tap **Ask a person** on your booking page with the date you'd like. A person checks it with the partners and moves your booking if there's room.
+Ask first: tap the WhatsApp button on your booking page (**Ask a person on WhatsApp**) with the date you'd like. A person checks it with the partners and moves your booking if there's room.
 
 Some occasions include a free change of date; their terms on the Book screen say so.
 
@@ -31,10 +31,10 @@ Some occasions include a free change of date; their terms on the Book screen say
 
 For most occasions, you get a full refund or a free change of date for that part. Your booking page shows your occasion's terms.
 
-From 7 days before an outdoor stop, I watch the forecast. If rain or wind looks too much for it, I text and email you once and suggest a drier time that day; the partner says yes before anything moves, and the price stays the same.
+For outdoor stops whose partner has set their limits for rain and wind, I watch the forecast from 7 days before. If it crosses them, I text and email you once and suggest a drier time that day; the partner says yes before anything moves, and the price stays the same.
 
 ## What if a partner cancels?
 
 You get a full refund or a free change of date for that part of the trip.
 
-If a partner can't confirm a stop after you've paid, you get all your money back for it.
+If a partner can't confirm a stop after you've paid, the whole booking is cancelled and you get all your money back, so you're never left with half a day you didn't choose.

@@ -11,11 +11,11 @@ blurb: Mobile money, card, deposits, receipts
 
 ## How do I pay?
 
-By mobile money or card, on Paystack's secure page. Paystack handles your card or mobile money; we never see or keep your card number or mobile-money PIN.
+By mobile money or card, on Paystack's secure page. Paystack handles your card or mobile money; this site never sees or keeps your card number or mobile-money PIN.
 
 ## Do I pay everything when I book?
 
-It depends on the occasion: day trips are paid in full when you book; for stays and bigger trips you pay a deposit of 30% or 50% and the balance a few days before.
+It depends on the occasion: some are paid in full when you book; others take a deposit of 30% or 50% when you book and the balance a few days before.
 
 The Book screen says exactly how much now and when the rest is due, before you pay. Your booking page shows what's paid and what's left.
 
@@ -25,7 +25,7 @@ Ghana cedis. If you're planning from abroad, you can see pounds, dollars or euro
 
 ## Is my booking confirmed when I pay?
 
-For most stops, yes: it's booked as soon as you pay. Where a stop says the partner confirms, they confirm after you pay; if they can't, you get all your money back for it.
+For most stops, yes: it's booked as soon as you pay. Where a stop says the partner confirms, they confirm after you pay; if they can't, the booking is cancelled and you get all your money back.
 
 Each stop's page says which it is, under "Is it confirmed straight away?".
 
