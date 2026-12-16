@@ -53,6 +53,12 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 
 **Expected:** the card still says the move is asked; no Move or Other options buttons.
 
+### B3. Nothing offered on the day · 3 min · guest
+**Steps:**
+1. Set up a booking as in 0 for today, at a departure later today, and wait for the next run.
+
+**Expected:** the card shows the forecast and "Use Ask a person at the top if you'd like to change anything.", with **Keep** but no Move or Other options. The text says "Ask us if you'd like to change anything."
+
 ## C. The partner's answer
 
 ### C1. Told once · 3 min · backoffice
@@ -71,7 +77,7 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 **Steps:**
 1. On another booking, ask to move as in B1, then as the partner tap **No, keep <old>**.
 
-**Expected:** the guest's card says "They can't move it: <product> stays at <old>." with **OK, keep <old>**, which closes it.
+**Expected:** the guest's card says "They can't move it: <product> stays at <old>." with **OK, keep <old>**, which closes the card. The stop can't be asked to move again.
 
 ### C4. A member can't answer · 2 min · backoffice
 **Steps:**

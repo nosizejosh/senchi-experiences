@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineWeather, moveNotice, parseMetCompact, weatherCrosses, weatherDue, weatherHoursDuring, weatherWarning, weatherWords, weatherWorst } from '../../../layers/booking/shared/utils/weather'
+import { lineWeather, moveNotice, parseMetCompact, weatherClashes, weatherCrosses, weatherDue, weatherHoursDuring, weatherWarning, weatherWords, weatherWorst } from '../../../layers/booking/shared/utils/weather'
 
 // A day at Akosombo as MET Norway's compact JSON gives it: dry morning, a storm from 14:00
 const hour = (h: number, rain: number, windMs: number, temp = 30) => ({ time: `2027-03-13T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: windMs, air_temperature: temp } }, next_1_hours: { details: { precipitation_amount: rain } } } })
@@ -93,14 +93,36 @@ describe('the words', () => {
     expect(weatherWords({ rainMm: 4.2, windKmh: 12 }, lines)).toBe('rain of 4.2 mm in an hour')
   })
   it('the guest\'s warning suggests the better time and promises nothing', () => {
-    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', link: 'https://x.test/booking/SNCH-1?t=a', appName: 'Senchi Experiences' })
+    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: true, link: 'https://x.test/booking/SNCH-1?t=a', appName: 'Senchi Experiences' })
     expect(m.text).toContain('I\'d move it to 10:00: it looks dry then.')
     expect(m.text).toContain('only happens if the partner says yes')
     expect(m.sms).toBe('Senchi Experiences: rain of 4.2 mm in an hour forecast for Island cruise, Sat 13 Mar 14:00. Move to 10:00? https://x.test/booking/SNCH-1?t=a')
+  })
+  it('on the day, or with nobody to answer a move, the warning offers none', () => {
+    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: false, link: 'L', appName: 'S' })
+    expect(m.text).toContain('Ask us if you\'d like to change anything.')
+    expect(m.text).not.toMatch(/move it to|partner says yes/)
+    expect(m.sms).toBe('S: rain of 4.2 mm in an hour forecast for Island cruise, Sat 13 Mar 14:00. L')
+  })
+  it('a surprise\'s move notice says so first (D180)', () => {
+    const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'L', appName: 'S', surprise: true })
+    expect(n.subject.startsWith('Surprise · Weather:')).toBe(true)
+    expect(n.text.split('\n')[0]).toContain('SURPRISE')
+    expect(n.sms).toContain('SURPRISE')
   })
   it('the partner\'s notice names no guest', () => {
     const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'https://x.test/admin/dodi/partner', appName: 'Senchi Experiences' })
     expect(n.subject).toBe('Weather: move Island cruise on Sat 13 Mar from 14:00 to 10:00? (SNCH-1)')
     expect(n.sms.length).toBeLessThanOrEqual(160)
+  })
+})
+
+describe('weatherClashes', () => {
+  it('a departure overlapping another stop of the day clashes; one that ends before it starts doesn\'t', () => {
+    const lunch = [{ time: '12:30', minutes: 90 }]
+    expect(weatherClashes('10:00', 180, lunch)).toBe(true)
+    expect(weatherClashes('10:00', 150, lunch)).toBe(false)
+    expect(weatherClashes('14:00', 60, lunch)).toBe(false)
+    expect(weatherClashes('13:30', 60, lunch)).toBe(true)
   })
 })

@@ -20,11 +20,18 @@ Forecasts for the outdoor stops of booked trips, a warning to the guest when one
 
 ## How a stop is judged
 
+Only stops due a look are read (the `checkedAt` test is in the query), 200 at most a run. A place whose forecast fails isn't asked again for 30 minutes.
+
+
 The stop's hours are from its start to its end (its minutes, at least one hour); the worst rain and wind over them count. It is over when either reaches the partner's line. Every other departure that day is judged the same way, with room worked out from its slot (the line's own places count as its); the better one is the closest in time that is under the lines and has room, the earlier on a tie. A departure the forecast doesn't reach yet counts as over. Slots for that day are made from the schedule if the nightly sync hasn't.
+
+## Moves
+
+`guestWeatherChoice()` (by product and day of the trip, so a product on two days is two stops) allows one ask per stop: the forecast over the line, the day not started, a partner with an owner or admin (`partnerCanAnswer()`), and a departure from `movableDepartures()`: room, the product's notice ahead, and no overlap with the booking's other stops that day (`weatherClashes()`). `checkWeather()` stores `askable` with the forecast, and the card and the warning offer a move only when it's true. `answerMove()` locks the booking, then the line, then the slots in id order (the order `releasePlaces()` and `moveBooking()` use), and refuses once the day has started. `moveBooking()` clears a move asked for the old day.
 
 ## Messages
 
-The guest's warning goes once per stop through `notifyGuest()` (kind `weather_alert`), each channel claimed on `booking_line.weather_told`; a channel that failed or wasn't set up is tried again on the next run. Not sent when the guest kept the time or already asked to move. The partner's notice goes once per move (claimed on `move_notified_at`), by email to owners and admins and SMS to the business number, through the outbox, audited as `partner.move_told` with no address.
+The guest's warning goes once per stop through `notifyGuest()` (kind `weather_alert`), each channel claimed on `booking_line.weather_told`; a channel that failed is tried again on the next run. Not sent when the guest kept the time or already asked to move. The partner's notice goes once per move (claimed on `move_notified_at`), by email to owners and admins and SMS to the business number, through the outbox, audited as `partner.move_told` with no address.
 
 ## Checks
 
