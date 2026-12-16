@@ -200,3 +200,8 @@ Open the site once with a signal first, so the app's worker is on the phone.
 **Steps:** Leave D1 queued with airplane mode on for more than a day, then go online.
 
 **Expected:** That sign-up never arrives: queued sends are kept for a day only.
+
+### D9. A kept sign-up still arrives after the occasion's words change · 8 min · sysadmin
+**Steps:** Do D1 on an occasion that is not open yet (Wellness reset). Leave airplane mode on. On a laptop, as sys-admin, System → Themes → that occasion → Edit: change its consent sentence, then Publish. Back on the phone, airplane mode off (iPhone: open the site again). (#493, D174)
+
+**Expected:** The sign-up arrives, once. In Supabase its `consent_wording` is the sentence the phone showed before you published, not the new one. A new sign-up on the reloaded page stores the new sentence.

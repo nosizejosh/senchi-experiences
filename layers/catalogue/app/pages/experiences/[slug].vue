@@ -31,7 +31,7 @@ interface Experience {
   partnerName: string
   partnerSlug: string
   partnerType: string | null
-  trust: { triedIn: string | null, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null }
+  trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string, issuer: string | null }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null }
   draft: boolean
   /** Stays: the fewest nights whatever the arrival day (#215) */
   minNights?: number

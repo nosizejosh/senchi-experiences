@@ -56,7 +56,7 @@ The menu follows the organisation in the address bar:
 
 **System exists only under the platform's address** (`/admin/82brands/system/…`). Typing a System address under any other organisation sends a sys-admin to the 82Brands version; anyone else gets "Page not found". This is enforced by the server, not just hidden in the menu (D27).
 
-**Files** (`/admin/<organisation>/files`, not in the menu) is for sys-admins only for now: anyone else gets "Page not found" (D60). Hosts and partners will get their own files when partner documents need storing (#267).
+**Files** (`/admin/<organisation>/files`) is each organisation's own private store for documents and photos, for its owners and admins (and 82Brands' sys-admins): members don't see it in the menu and get "Page not found" at its address (D164). See [23 Files](24-files.md).
 
 ## Guests
 

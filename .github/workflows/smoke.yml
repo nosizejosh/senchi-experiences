@@ -178,6 +178,23 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/system/organizations; [ "$code" = 200 ]
           check -X POST -H 'content-type: application/json' -d '{"transferCode":"TRF_x","otp":"123456"}' $H/api/payments/payouts/finalize; [ "$code" = 401 ]
 
+          echo "== organisation files: private store, owners and admins, told by the bytes (#267, D164, D165)"
+          check "$H/api/org/files?slug=82brands"; [ "$code" = 401 ]
+          printf '%s\n' '%PDF-1.4 smoke licence' > /tmp/smoke.pdf
+          check -b /tmp/cj -H "origin: $H" -F "file=@/tmp/smoke.pdf;filename=Smoke licence.pdf" "$H/api/org/files?slug=82brands"; [ "$code" = 200 ]; fid=$(jq -r '.file.id' /tmp/body)
+          check -b /tmp/cj "$H/api/org/files?slug=82brands"; [ "$code" = 200 ]; grep -q "$fid" /tmp/body; grep -q 'Smoke licence.pdf' /tmp/body; nogrep -q '"path"' /tmp/body; nogrep -q 'org/' /tmp/body
+          check "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 401 ]
+          curl -s -D /tmp/h -o /tmp/body -b /tmp/cj "$H/api/org/files/$fid?slug=82brands"; grep -qi '^content-type: application/pdf' /tmp/h; grep -qi '^x-content-type-options: nosniff' /tmp/h; grep -qi '^cache-control: private, no-store' /tmp/h; grep -q 'smoke licence' /tmp/body
+          printf '%s' 'MZ this is not a PDF' > /tmp/fake.pdf
+          check -b /tmp/cj -H "origin: $H" -F "file=@/tmp/fake.pdf;type=application/pdf" "$H/api/org/files?slug=82brands"; [ "$code" = 415 ]
+          check -b /tmp/cj "$H/api/org/files?slug=no-such-org"; [ "$code" = 404 ]
+          { printf '%s' '%PDF-'; head -c 10485760 /dev/zero; } > /tmp/big.pdf   # 10 MB and 5 bytes
+          check -b /tmp/cj -H "origin: $H" -F "file=@/tmp/big.pdf" "$H/api/org/files?slug=82brands"; [ "$code" = 413 ]
+          check -b /tmp/cj $H/admin/82brands/files; [ "$code" = 200 ]
+          check -b /tmp/cj -H "origin: $H" -X DELETE "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 200 ]
+          check -b /tmp/cj "$H/api/org/files?slug=82brands"; [ "$code" = 200 ]; nogrep -q "$fid" /tmp/body   # off the list
+          check -b /tmp/cj "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 200 ]; grep -q 'smoke licence' /tmp/body   # archived, not destroyed: a sys-admin still opens it
+
           echo "== themes are public; hidden or unknown themes are 404 (#25)"
           check $H/api/themes; [ "$code" = 200 ]; grep -q '"slug":"lake-day-out"' /tmp/body || grep -q '"slug": "lake-day-out"' /tmp/body
           check $H/api/themes/romantic-weekend; [ "$code" = 200 ]; grep -q 'accentInk' /tmp/body
@@ -592,6 +609,18 @@ jobs:
           check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"Acct-Reset-9x!","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" = 200 ]
           sleep 11
           check -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Third-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A9 (#472, D175): no self-service delete (Better-Auth's deleteUser stays off): 404, the account is still there
+          check -X POST -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"password":"Acct-Third-9x!"}' $H/api/auth/delete-user; [ "$code" = 404 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email='acct@example.com'"); [ "$n" = 1 ]
+          # No photo and no email change through the API; a name is 2 to 80 characters and saved trimmed
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"image":"https://tracker.example/x.png"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"other@example.com"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" != 200 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"x"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"  Acct Trimmed  "}' $H/api/auth/update-user; [ "$code" = 200 ]
+          row=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select name || '|' || coalesce(image, '') || '|' || email from \"user\" where email='acct@example.com'"); echo "$row"; [ "$row" = 'Acct Trimmed||acct@example.com' ]
+          # The page (an admin's: acct is in no organisation) offers no delete and no file picker, and says ask 82Brands
+          check -b /tmp/cj $H/admin/82brands/settings; [ "$code" = 200 ]; nogrep -q 'Delete account' /tmp/body; nogrep -q 'type="file"' /tmp/body; grep -q 'ask 82Brands' /tmp/body
           # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
           check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
           check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
@@ -693,10 +722,19 @@ jobs:
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
           grep -q 'data-mode="backoffice"' /tmp/body  # design system back office mode (#139)
           check -b /tmp/cjp $H/admin/senchi/catalogue; [ "$code" != 200 ] || nogrep -q 'Island cruise' /tmp/body
-          echo "== Files page: sys-admins only, owners included in the refusal (#73, D60)"
+          echo "== Files page: the organisation's owners and admins, not its members (#267, D164)"
           check -b /tmp/cj $H/admin/82brands/files; [ "$code" = 200 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = 'plain@example.com'"
+          check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 200 ]; grep -q 'Add a file' /tmp/body
+          check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 200 ]
+          check -b /tmp/cjp "$H/api/org/files?slug=82brands"; [ "$code" = 403 ]
+          check -b /tmp/cjp -H "origin: $H" -F "file=@/tmp/smoke.pdf" "$H/api/org/files?slug=senchi"; [ "$code" = 200 ]; ofid=$(jq -r '.file.id' /tmp/body)
+          check -b /tmp/cjp -H "origin: $H" -X DELETE "$H/api/org/files/$ofid?slug=senchi"; [ "$code" = 200 ]
+          check -b /tmp/cjp "$H/api/org/files/$ofid?slug=senchi"; [ "$code" = 404 ]   # an owner can't open an archived file
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'member' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
+          check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 403 ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'owner' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
           echo "== the manual and What's new for a host owner: the catalogue, not System's pages or platform notes (#332, #333)"
           check -b /tmp/cjp "$H/api/manual?for=/admin/%5Btenant_slug%5D/catalogue"; [ "$code" = 200 ]; jq -e '.match.slug == "catalogue" and (.pages | map(.slug) | index("catalogue")) != null and (.pages | map(.slug) | index("payments-console")) == null' /tmp/body
@@ -805,6 +843,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
+      - name: Partner logins, tap to confirm, the partner's notice, trips and money (#64)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          echo "== partner logins: answer your own stops"
+          NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
+
       - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -880,7 +924,7 @@ jobs:
         run: |
           echo "== a guest's data and the monthly totals"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
       - name: Guests forgotten after 24 months unless they come back (#433)
         run: |
@@ -893,6 +937,20 @@ jobs:
           echo "== a bookable theme's bundle item off sale"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
+
+      - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
+        run: |
+          echo "== a plan shared with a group"
+          # Keeps its group for the axe and Lighthouse steps (.group-page)
+          KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+      - name: Rate limits can't be dodged by skipping Cloudflare (#359)
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
+
+      - name: Partner checks, publishing, what guests read and taking off sale (#136)
+        run: |
+          echo "== the trust layer: partner checks and what guests read"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/trust-check.mjs http://localhost:3000
 
       - name: Pages and assets sent compressed (#115)
         run: |
@@ -910,7 +968,10 @@ jobs:
       - name: Accessibility gate, axe on every guest page (#115)
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node scripts/axe-check.mjs http://localhost:3000
+        run: |
+          # The group page needs a group's link (#99): the group check left one
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null)"
+          node scripts/axe-check.mjs http://localhost:3000
 
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
@@ -939,7 +1000,9 @@ jobs:
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
+          GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
+          for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP"
           npx lhci autorun --config=./lighthouserc.cjs
 
       - name: Lighthouse numbers per page
@@ -981,9 +1044,10 @@ jobs:
 
       - name: No guest contact details in the server log (D87, #328)
         run: |
-          # The guests the booking, payment, interest and booking-page checks above used. A match fails;
+          # The guests the booking, payment, interest and booking-page checks above used, and the partner
+          # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

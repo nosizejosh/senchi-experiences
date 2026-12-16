@@ -358,7 +358,7 @@ hooks: {
       action: ctx.path,  // e.g., '/sign-in/email', '/sign-up/email'
       targetType: 'user',
       targetId: userId,
-      ipAddress: ctx.getHeader('x-forwarded-for'),
+      ipAddress: ctx.getHeader('x-senchi-client-ip'),  // set by server/middleware/0.client-ip.ts (D172)
       userAgent: ctx.getHeader('user-agent'),
       status: 'success'  // or 'failure'
     })

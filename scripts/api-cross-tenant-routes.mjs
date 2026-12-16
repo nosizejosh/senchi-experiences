@@ -2,7 +2,7 @@
  * The back-office route files scripts/api-cross-tenant.mjs checks with
  * another tenant's ids, and the ones it need not check (#74). The unit test
  * tests/unit/schema/api-cross-tenant-coverage.test.ts fails any route under
- * /api/host or /api/org that is in neither list.
+ * /api/host, /api/org or /api/partner (#64) that is in neither list.
  */
 
 /** Route files this script tries with another tenant's ids (see the unit test) */
@@ -19,6 +19,9 @@ export const COVERED = [
   'host/[slug]/partners/index.post.ts',
   'host/[slug]/partners/[id].get.ts',
   'host/[slug]/partners/[id].patch.ts',
+  'host/[slug]/partners/[id]/checks/index.post.ts',
+  'host/[slug]/partners/[id]/checks/[checkId].delete.ts',
+  'host/[slug]/checks.get.ts',
   'host/[slug]/bookings/[code]/lines/[product]/answer.post.ts',
   'host/[slug]/bookings/[code]/quote.post.ts',
   'host/[slug]/bookings/[code]/cancel.get.ts',
@@ -34,6 +37,11 @@ export const COVERED = [
   'host/[slug]/guests/index.get.ts',
   'host/[slug]/bookings/[code]/index.get.ts',
   'host/[slug]/payouts/index.get.ts',
+  'partner/[slug]/home.get.ts',
+  'partner/[slug]/trips.get.ts',
+  'partner/[slug]/money.get.ts',
+  'partner/[slug]/statement.get.ts',
+  'partner/[slug]/lines/[id]/answer.post.ts',
   'host/[slug]/payouts/build.post.ts',
   'host/[slug]/payouts/statement.get.ts',
   'host/[slug]/payouts/recipients.post.ts',
@@ -51,7 +59,11 @@ export const COVERED = [
   'org/members/[memberId].patch.ts',
   'org/members/[memberId].delete.ts',
   'org/invitations/[id].delete.ts',
-  'org/invitations/[id]/accept.post.ts'
+  'org/invitations/[id]/accept.post.ts',
+  'org/files/index.get.ts',
+  'org/files/index.post.ts',
+  'org/files/[id].get.ts',
+  'org/files/[id].delete.ts'
 ]
 
 /**

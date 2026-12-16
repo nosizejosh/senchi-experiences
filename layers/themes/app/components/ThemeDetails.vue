@@ -17,6 +17,9 @@ interface BundleItem {
   priceBasis: string | null
   durationMinutes: number | null
   photo?: { src: string, alt: string, credit?: string } | null
+  /** Facts on file about who runs it, worked out on the server (#136) */
+  badges?: string[]
+  safety?: 'water' | 'road' | null
 }
 const props = defineProps<{
   theme: {
@@ -48,6 +51,18 @@ const bundleNote = computed(() => {
     modes.has('quote') ? 'Quote items are priced for your group and sent to you on WhatsApp.' : '',
     t.value.bundle.every(i => i.guestPricePesewas != null) ? '' : 'Prices appear once our partners confirm their rates in writing.'
   ].filter(Boolean).join(' ')
+})
+
+// Safety notes on water and road stops (#136, D166): advice, on the first stop of each kind the day meets
+const safetyAt = computed(() => {
+  const at = new Map<number, { title: string, text: string }>()
+  const seen = new Set<string>()
+  t.value.bundle.forEach((i, n) => {
+    if (!i.safety || seen.has(i.safety)) return
+    seen.add(i.safety)
+    at.set(n, { title: i.safety === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[i.safety] })
+  })
+  return at
 })
 
 const groupLine = computed(() => {
@@ -82,6 +97,16 @@ const groupLine = computed(() => {
               </template>
               <template v-if="item.partnerName && hours(item.durationMinutes)">, </template>
               <template v-if="hours(item.durationMinutes)">{{ hours(item.durationMinutes) }}</template>
+            </p>
+            <!-- What's on file about who runs it (#136): short, only facts in date -->
+            <ul v-if="item.badges?.length" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-theme-muted" aria-label="Checked">
+              <li v-for="b in item.badges" :key="b" class="inline-flex items-center gap-1">
+                <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--ds-lagoon-deep)" /><path d="M4.5 8.2 7 10.5l4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                {{ b }}
+              </li>
+            </ul>
+            <p v-if="safetyAt.get(i)" class="mt-2 rounded-ds-m bg-theme-surface px-2.5 py-2 text-xs">
+              <strong>{{ safetyAt.get(i)!.title }}.</strong> {{ safetyAt.get(i)!.text }}
             </p>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>

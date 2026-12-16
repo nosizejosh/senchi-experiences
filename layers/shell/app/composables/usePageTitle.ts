@@ -22,7 +22,11 @@ const LABELS: Record<string, string> = {
   'inbox': 'Inbox',
   'guests': 'Guests',
   'files': 'Files',
-  'catalogue': 'Catalogue'
+  'catalogue': 'Catalogue',
+  // Partner pages (#64)
+  'partner': 'To answer',
+  'trips': 'Trips',
+  'money': 'Your money'
 }
 
 export function usePageTitle() {
