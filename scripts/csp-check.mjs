@@ -12,8 +12,10 @@
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
  */
 import { chromium } from 'playwright-core'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(base)
 const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
 const password = process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD
 const fails = []

@@ -1,5 +1,5 @@
 {
-  "id": "27b70ac5-64c7-49ca-aed1-5cd6e11007ef",
+  "id": "9483188b-d78b-436a-b1c5-864f789190f3",
   "prevId": "b97f58b6-26b8-4590-a987-37b60e32d04f",
   "version": "7",
   "dialect": "postgresql",
@@ -4611,6 +4611,21 @@
           "method": "btree",
           "with": {}
         },
+        "booking_organization_idx": {
+          "name": "booking_organization_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "booking_promo_idx": {
           "name": "booking_promo_idx",
           "columns": [
@@ -5063,125 +5078,6 @@
         "booking_line_net_check": {
           "name": "booking_line_net_check",
           "value": "coalesce(\"booking_line\".\"unit_net_pesewas\", 0) >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.booking_note": {
-      "name": "booking_note",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "booking_note_booking_idx": {
-          "name": "booking_note_booking_idx",
-          "columns": [
-            {
-              "expression": "booking_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "booking_note_organization_id_organization_id_fk": {
-          "name": "booking_note_organization_id_organization_id_fk",
-          "tableFrom": "booking_note",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "booking_note_author_id_user_id_fk": {
-          "name": "booking_note_author_id_user_id_fk",
-          "tableFrom": "booking_note",
-          "tableTo": "user",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "booking_note_booking_same_org_fk": {
-          "name": "booking_note_booking_same_org_fk",
-          "tableFrom": "booking_note",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "booking_note_body_check": {
-          "name": "booking_note_body_check",
-          "value": "char_length(\"booking_note\".\"body\") between 1 and 1000"
         }
       },
       "isRLSEnabled": false
@@ -5816,6 +5712,21 @@
           "columns": [
             {
               "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_refund_booking_idx": {
+          "name": "payment_refund_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

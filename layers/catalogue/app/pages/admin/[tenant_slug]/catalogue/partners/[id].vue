@@ -66,7 +66,8 @@ async function save() {
     })
     await refresh()
     toast.add({ title: 'Saved', color: 'success' })
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', color: 'error' })
   } finally {
     saving.value = false
