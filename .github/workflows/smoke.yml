@@ -293,6 +293,7 @@ jobs:
           nogrep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
+          grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
@@ -848,6 +849,8 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
+      - name: llms-full.txt answers each product's questions as its page does (#391)
+        run: node scripts/llms-check.mjs http://localhost:3000
 
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
