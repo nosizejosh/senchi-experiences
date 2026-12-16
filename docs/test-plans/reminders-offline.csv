@@ -34,3 +34,4 @@ D,D5,A save with no signal is counted later,3,sysadmin
 D,D6,Booking with no signal is never queued,3,guest
 D,D7,Paying with no signal is never queued,3,guest
 D,D8,Queued sends expire after a day,5,sysadmin
+D,D9,A kept sign-up still arrives after the occasion's words change,8,sysadmin
