@@ -93,13 +93,18 @@ finally {
 
 /** A page that was never opened, with no signal (#235, D185); see the header */
 async function offlinePageChecks() {
+  // The worker's install fetches every precached file: one that 404s (the module strips .html, learnings) stops the worker for every phone
+  const swText = await (await fetch(`${base}/sw.js`)).text()
+  for (const f of ['offline.htm', 'offline.js']) {
+    expect(swText.includes(`url:\`${f}\``) && (await fetch(`${base}/${f}`)).status === 200, `/sw.js precaches ${f} and the server has it`)
+  }
   const NEVER = '/terms'
   const csp = []
   page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()) })
   await ctx.setOffline(true)
   await page.goto(base + NEVER, { waitUntil: 'load' })
   await page.getByRole('heading', { name: 'No signal right now.' }).waitFor({ timeout: 10000 })
-  expect(true, 'a page never opened, with no signal: "No signal right now."')
+  expect(await page.getByRole('heading', { name: 'No signal right now.' }).isVisible(), 'a page never opened, with no signal: "No signal right now."')
   expect(await page.getByText('Here\'s what\'s saved on your phone.').isVisible(), 'it says "Here\'s what\'s saved on your phone."')
   const planLink = page.locator('#plan-list a[href="' + PLAN + '"]')
   await planLink.waitFor({ timeout: 5000 })

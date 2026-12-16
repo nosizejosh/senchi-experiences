@@ -54,7 +54,7 @@
           var all = db.transaction('plans', 'readonly').objectStore('plans').getAll()
           all.onsuccess = function () {
             db.close()
-            resolve((all.result || []).filter(function (p) { return p && typeof p.theme === 'string' && /^[a-z0-9-]+$/.test(p.theme) && typeof p.date === 'string' }))
+            resolve((all.result || []).filter(function (p) { return p && typeof p.theme === 'string' && /^[a-z0-9-]+$/.test(p.theme) && /^\d{4}-\d{2}-\d{2}/.test(p.date) }))
           }
           all.onerror = function () { db.close(); resolve([]) }
         }
@@ -63,21 +63,44 @@
     })
   }
 
-  // The pages the worker kept, with the title each one had
+  // The first few KB of a cached page: its <title> is in the head, and reading 40 whole pages would be slow on a weak phone
+  function head(res) {
+    if (!res.body || !res.body.getReader) return Promise.resolve('')
+    var reader = res.body.getReader()
+    var dec = new TextDecoder()
+    var text = ''
+    function step() {
+      return reader.read().then(function (r) {
+        if (r.done) return text
+        text += dec.decode(r.value, { stream: true })
+        if (text.length >= 8192) { reader.cancel(); return text }
+        return step()
+      })
+    }
+    return step().catch(function () { return text })
+  }
+
+  // The pages the worker kept, with the title each one had. Entries the worker would no longer serve (older than its 7 days) are left out
   function pages() {
     if (!('caches' in window)) return Promise.resolve([])
+    var WEEK = 7 * 24 * 3600 * 1000
     return caches.open('senchi-pages').then(function (cache) {
       return cache.keys().then(function (reqs) {
-        var here = location.origin
+        var seen = {}
         return Promise.all(reqs.map(function (r) {
           var u = new URL(r.url)
-          if (u.origin !== here || u.pathname === '/offline.htm') return null
+          // Same site only, and never a path that would read as another site's address ("//host")
+          if (u.origin !== location.origin || u.pathname === '/offline.htm' || u.pathname.indexOf('//') === 0 || seen[u.pathname]) return null
+          seen[u.pathname] = true
           return cache.match(r).then(function (res) {
-            return res ? res.text() : ''
-          }).then(function (html) {
-            var m = /<title[^>]*>([^<]*)<\/title>/i.exec(html)
-            var title = m ? m[1].replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim() : ''
-            return { path: u.pathname + u.search, title: title || (u.pathname === '/' ? 'Home' : words(u.pathname.split('/').filter(Boolean).pop())) }
+            if (!res) return null
+            var at = Date.parse(res.headers.get('date') || '')
+            if (at && Date.now() - at > WEEK) return null
+            return head(res).then(function (html) {
+              // DOMParser makes an inert document: no script runs, and the title comes out as text with its entities decoded
+              var title = new DOMParser().parseFromString(html, 'text/html').title.replace(/\s+/g, ' ').trim()
+              return { path: u.pathname, title: title || (u.pathname === '/' ? 'Home' : words(u.pathname.split('/').filter(Boolean).pop())) }
+            })
           }).catch(function () { return null })
         }))
       })
@@ -91,8 +114,8 @@
     var kept = r[1]
     saved.forEach(function (p) {
       var bits = [when(p.date)]
-      if (p.guests) bits.push(p.guests + (p.guests === 1 ? ' person' : ' people'))
-      if (p.stops && p.stops.length) bits.push(p.stops.length + (p.stops.length === 1 ? ' stop' : ' stops'))
+      if (typeof p.guests === 'number' && p.guests > 0) bits.push(p.guests + (p.guests === 1 ? ' person' : ' people'))
+      if (Array.isArray(p.stops) && p.stops.length) bits.push(p.stops.length + (p.stops.length === 1 ? ' stop' : ' stops'))
       row($('plan-list'), '/plan/' + p.theme, typeof p.name === 'string' && p.name ? p.name : words(p.theme), bits.filter(Boolean).join(' · '))
     })
     kept.forEach(function (p) { row($('page-list'), p.path, p.title, '') })

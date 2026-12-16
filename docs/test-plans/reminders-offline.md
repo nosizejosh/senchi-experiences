@@ -1,6 +1,6 @@
 # Senchi test plan: reminders and offline
 
-Tests for #246: **Remind me on this phone** on the booking page (D149) sign-ups and saves sent later when there is no signal (D150), and the offline page for a page the phone never kept (#235, D185). Report failures by number (B3, D2, E1).
+Tests for #246: **Remind me on this phone** on the booking page (D149), sign-ups and saves sent later when there is no signal (D150), and the offline page for a page the phone never kept (#235, D185). Report failures by number (B3, D2, E1).
 
 *Moved word for word from its Claude Doc (first written 15 Dec 2026) on 16 Dec 2026 (#484, D156).*
 
@@ -218,17 +218,17 @@ On a phone with the app's worker running: open the site once with a signal, then
 ### E2. It lists your saved plan and the pages kept · 5 min · guest
 **Steps:** With a signal: open **Lake day out**'s planner (`/plan/lake-day-out`) and tap **One more person** once, so a plan is saved on the phone. Turn on airplane mode, then go to `/terms` as in E1.
 
-**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people". Under **Pages I kept** the pages you opened, each by its title, for example "Plan your lake day-out · Senchi Experiences". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
+**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people" (if you changed the stops, also how many, for example "· 3 stops"). Under **Pages I kept** the pages you opened, each by its title (pages the phone has kept for more than 7 days are not listed), for example "Plan your lake day-out · Senchi Experiences". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
 
 ### E3. Try again · 3 min · guest
 **Steps:** On the offline page (E1) tap **Try again** with airplane mode still on. Then turn airplane mode off and tap **Try again** again.
 
 **Expected:** With no signal it stays on the offline page. With the signal back it loads the Terms page itself, with no extra tap.
 
-### E4. Nothing saved yet · 4 min · guest
-**Steps:** In Chrome's site settings for the site, clear its storage (this empties the saved plans and the kept pages). Open `/terms` with a signal, then with airplane mode on, go to `/privacy`.
+### E4. A phone with no saved plan · 4 min · guest
+**Steps:** In Chrome's site settings for the site, clear its storage. Open the site's home page with a signal, then reload it so the app's worker controls it. Turn on airplane mode and go to `/terms`.
 
-**Expected:** **No signal right now.** and the line "Nothing saved yet. Open a page while you have signal and I'll keep it for next time." with no **Your plans** or **Pages I kept** headings.
+**Expected:** **No signal right now.** with **Pages I kept** listing only the home page, by its title, and no **Your plans** heading (nothing was saved). With no home page kept either, the page says "Nothing saved yet. Open a page while you have signal and I'll keep it for next time." instead.
 
 ### E5. The back office and sign-in keep the browser's own message · 3 min · guest
 **Steps:** With airplane mode on, go to `/signin`, then `/admin`.
