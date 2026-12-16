@@ -1,0 +1,238 @@
+#!/usr/bin/env node
+/**
+ * Shared trip plans (#99, D160, D161), against a running server, its
+ * database and a stand-in Arkesel on NUXT_SMS_API_BASE:
+ *
+ * - starting a plan needs the SMS code for a Ghana mobile: a wrong code and a
+ *   used code are refused; a number the outbox holds gets no code and can't
+ *   join; a number outside Ghana joins without one (D161);
+ * - anyone with the link reads the plan, with first names and never a phone;
+ * - members vote, comment and suggest; organiser moves are refused to them
+ *   (403), every move without a token is 401;
+ * - organisers ask (one open question a stop), settle (the plan changes and
+ *   voting closes), add a suggestion, take back a comment, make an organiser,
+ *   and replace the plan only from the revision they started on (409 after);
+ * - `?since=` answers { same } when nothing changed; a member who leaves is
+ *   forgotten and their token stops working;
+ * - no phone number in any answer or in the server log (SERVER_LOG).
+ *
+ * Writes the group's page address to .group-page for the axe and Lighthouse
+ * steps, and removes the group at the end unless KEEP_GROUP=1.
+ *
+ * Usage: SERVER_LOG=server.log node scripts/group-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL and the catalogue seeds; the server needs
+ * NUXT_SMS_PROVIDER=arkesel, NUXT_SMS_API_KEY, NUXT_SMS_SENDER_ID,
+ * NUXT_SMS_API_BASE=http://localhost:4011, +233240000099 on
+ * NUXT_MESSAGES_ALLOWLIST, and NUXT_GROUP_JOIN_CODE unset or true.
+ * Refuses to run when NODE_ENV=production.
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import pg from 'pg'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_SMS_API_BASE: smsBase, NUXT_SMS_API_KEY: smsKey } = process.env
+if (!url || !smsBase?.startsWith('http://localhost:') || !smsKey) {
+  console.error('Set NUXT_DATABASE_URL, NUXT_SMS_API_BASE=http://localhost:4011 and NUXT_SMS_API_KEY (here and on the server)')
+  process.exit(2)
+}
+
+const failures = []
+const check = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`)
+  if (!ok) failures.push(what)
+}
+const PHONES = ['0240000099', '233240000099', '+447700900123', '447700900123', '0240000098', '233240000098']
+const noPhone = (text) => !PHONES.some(p => text.includes(p))
+
+const sms = []
+const arkesel = createServer((req, res) => {
+  let body = ''
+  req.on('data', c => (body += c))
+  req.on('end', () => {
+    res.writeHead(req.headers['api-key'] === smsKey ? 200 : 401, { 'content-type': 'application/json' })
+    if (req.headers['api-key'] !== smsKey) return res.end(JSON.stringify({ status: 'error', message: 'Invalid API key' }))
+    sms.push(JSON.parse(body))
+    res.end(JSON.stringify({ status: 'success', data: [{ id: `ark-${sms.length}` }] }))
+  })
+})
+await new Promise(r => arkesel.listen(Number(new URL(smsBase).port), r))
+
+async function call(method, path, body, token) {
+  const res = await fetch(H + path, { method, headers: { 'content-type': 'application/json', ...(token ? { 'x-group-member': token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const text = await res.text()
+  let json = null
+  try {
+    json = JSON.parse(text)
+  }
+  catch { /* not JSON */ }
+  return { status: res.status, json, text }
+}
+const lastCode = () => (sms.at(-1)?.message.match(/^(\d{6}) /) ?? [])[1]
+const act = (code, token, body) => call('POST', `/api/groups/${code}/act`, body, token)
+
+const started = new Date()
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+let groupCode = null
+try {
+  // A plan the planner could make: the lake day-out's published stops, a month ahead, for 6
+  const exp = (await call('GET', '/api/experiences')).json
+  const day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  const theme = (await call('GET', '/api/themes/lake-day-out')).json
+  // The occasion's own stops may be shared whether or not they're on sale yet (D41)
+  const stops = theme.bundle.slice(0, 3).map(b => ({ product: b.product, label: b.label }))
+  check(stops.length >= 2, `the lake day-out has stops to share (${stops.length})`)
+  const plan = { theme: 'lake-day-out', name: 'Kojo\'s 30th', date: day, guests: 6, stops }
+  // Something on sale to suggest: an experience, meal or day pass not in the plan (skipped when the catalogue has none)
+  const extra = exp.find(e => !stops.some(s => s.product === e.slug) && e.kind !== 'stay_night')
+  if (!extra) console.log('skip suggestions: nothing on sale besides stays')
+
+  console.log('== starting a plan needs the SMS code (D161)')
+  let r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', name: 'Kojo\'s 30th' })
+  check(r.status === 200 && r.json?.sent === true, `a code is texted to an allowlisted Ghana mobile (${r.status} ${r.text.slice(0, 80)})`)
+  const smsCode = lastCode()
+  check(/^\d{6}$/.test(smsCode ?? '') && sms.at(-1)?.recipients?.[0] === '233240000099', 'the text carries a 6-digit code, to that number')
+  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099', code: smsCode === '000000' ? '111111' : '000000' })
+  check(r.status === 403, `a wrong code is refused (${r.status})`)
+  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099' })
+  check(r.status === 403, `no code is refused while the switch is on (${r.status})`)
+  r = await call('POST', '/api/groups', { plan: { ...plan, stops: [{ product: 'not-a-product', label: 'x' }] }, firstName: 'Ama', phone: '024 000 0099', code: smsCode })
+  check(r.status >= 400 && r.status < 500, `a plan the quote engine refuses is never stored (${r.status})`)
+  r = await call('POST', '/api/groups/codes', { phone: '024 000 0099', name: 'Kojo\'s 30th' })
+  const code2 = lastCode()
+  r = await call('POST', '/api/groups', { plan, firstName: 'Ama', phone: '024 000 0099', code: code2 })
+  check(r.status === 201 && /^[a-hjkmnp-z2-9]{12}$/.test(r.json?.code ?? '') && r.json?.token?.length >= 40, `the right code shares the plan (${r.status})`)
+  groupCode = r.json.code
+  const ama = r.json.token
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Ama', phone: '024 000 0099', code: code2 })
+  check(r.status === 403, `a used code doesn't work twice (${r.status})`)
+
+  console.log('== reading needs only the link; first names, never phones')
+  r = await call('GET', `/api/groups/${groupCode}`)
+  check(r.status === 200 && r.json.me === null && r.json.members.length === 1 && r.json.members[0].firstName === 'Ama' && r.json.members[0].organiser, 'a reader sees the plan, one organiser, no "me"')
+  check(r.json.stops.length === stops.length && r.json.stops.every(s => /^\d{2}:\d{2}$/.test(s.time)), 'every stop has a time from the layout')
+  check(noPhone(r.text), 'no phone number in the plan')
+  const v1 = r.json.version
+  r = await call('GET', `/api/groups/${groupCode}?since=${v1}`)
+  check(r.status === 200 && r.json?.same === true, 'nothing changed: { same: true }')
+  r = await call('GET', '/api/groups/abcdefghjkmn')
+  check(r.status === 404, `an unknown code is 404 (${r.status})`)
+  r = await call('GET', `/g/${groupCode}`)
+  check(r.status === 200 && r.text.includes('Join to vote and comment') && r.text.includes('noindex') && noPhone(r.text), 'the page is server-rendered, not indexed, with no phone')
+
+  console.log('== joining')
+  r = await call('POST', '/api/groups/codes', { phone: '024 000 0098', name: 'x' })
+  check(r.status === 200 && r.json?.sent === false && r.json.why === 'held', `a number the outbox holds gets no code (${r.text.slice(0, 60)})`)
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Esi', phone: '024 000 0098' })
+  check(r.status === 403, `so it can't join without one (${r.status})`)
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'Kwame', phone: '+44 7700 900123' })
+  check(r.status === 200 && r.json?.token, `a number outside Ghana joins without a code (${r.status})`)
+  const kwame = r.json.token
+  r = await call('POST', `/api/groups/${groupCode}/join`, { firstName: 'K2', phone: 'not a number' })
+  check(r.status === 400, `a bad number is 400 (${r.status})`)
+  r = await call('GET', `/api/groups/${groupCode}`, undefined, kwame)
+  check(r.json.me?.firstName === 'Kwame' && r.json.me.organiser === false && noPhone(r.text), 'with the token, "me" is Kwame, a member, and still no phones')
+
+  console.log('== who may do what')
+  r = await act(groupCode, undefined, { do: 'vote', question: '00000000-0000-7000-8000-000000000000', option: 'either' })
+  check(r.status === 401, `no token: 401 (${r.status})`)
+  const cruise = stops[1].product
+  r = await act(groupCode, kwame, { do: 'ask', stop: cruise, kind: 'time', times: ['10:00', '14:00'] })
+  check(r.status === 403, `a member can't ask (${r.status})`)
+  r = await act(groupCode, ama, { do: 'ask', stop: cruise, kind: 'time', times: ['10:00'] })
+  check(r.status === 400, `one time isn't a question (${r.status})`)
+  r = await act(groupCode, ama, { do: 'ask', stop: cruise, kind: 'time', times: ['14:00', '10:00'] })
+  check(r.status === 200 && r.json?.ok, `an organiser asks: which time (${r.status})`)
+  r = await act(groupCode, ama, { do: 'ask', stop: cruise, kind: 'keep' })
+  check(r.status === 409, `one open question a stop (${r.status})`)
+  let view = (await call('GET', `/api/groups/${groupCode}`, undefined, kwame)).json
+  const q = view.questions[0]
+  check(q?.open && q.options.map(o => o.id).join() === 't1000,t1400' && q.mine === null, 'the question is open with 10:00 and 14:00')
+
+  console.log('== votes, comments, suggestions')
+  r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 't1400' })
+  check(r.status === 200, `Kwame votes 14:00 (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 'nope' })
+  check(r.status === 400, `not an option: 400 (${r.status})`)
+  r = await act(groupCode, ama, { do: 'vote', question: q.id, option: 'either' })
+  view = (await call('GET', `/api/groups/${groupCode}`, undefined, kwame)).json
+  check(view.questions[0].leading === 't1400' && view.questions[0].mine === 't1400' && view.questions[0].either.length === 1, 'the count: 14:00 leads, Kwame\'s vote shows, one "either"')
+  r = await act(groupCode, kwame, { do: 'comment', target: `stop:${cruise}`, body: 'Later please, I finish work late Friday' })
+  check(r.status === 200, `Kwame comments on the cruise (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'comment', target: `stop:${cruise}`, body: 'x'.repeat(501) })
+  check(r.status === 400, `501 characters is too long (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'comment', target: 'stop:not-in-plan', body: 'hi' })
+  check(r.status === 400, `a comment on a stop not in the plan is refused (${r.status})`)
+  view = (await call('GET', `/api/groups/${groupCode}`)).json
+  const c = view.comments.find(x => x.firstName === 'Kwame')
+  check(!!c, 'a reader sees the comment under Kwame\'s first name')
+  r = await act(groupCode, ama, { do: 'uncomment', comment: c.id })
+  check(r.status === 200 && !(await call('GET', `/api/groups/${groupCode}`)).json.comments.length, `an organiser takes it back (${r.status})`)
+  if (extra) {
+    r = await act(groupCode, kwame, { do: 'suggest', product: extra.slug })
+    check(r.status === 200, `Kwame suggests ${extra.slug} (${r.status})`)
+    r = await act(groupCode, kwame, { do: 'suggest', product: extra.slug })
+    check(r.status === 409, `the same suggestion twice: 409 (${r.status})`)
+    const sg = (await call('GET', `/api/groups/${groupCode}`)).json.suggestions[0]
+    r = await act(groupCode, kwame, { do: 'decide', suggestion: sg.id, add: true })
+    check(r.status === 403, `a member can't add it (${r.status})`)
+    r = await act(groupCode, ama, { do: 'decide', suggestion: sg.id, add: true })
+    view = (await call('GET', `/api/groups/${groupCode}`)).json
+    check(r.status === 200 && view.plan.stops.some(s => s.product === extra.slug) && !view.suggestions.length, `an organiser adds it to the plan (${r.status})`)
+  }
+
+  console.log('== settling, and changing the plan')
+  const before = (await call('GET', `/api/groups/${groupCode}`)).json
+  r = await act(groupCode, ama, { do: 'settle', question: q.id, option: 't1400' })
+  view = (await call('GET', `/api/groups/${groupCode}`)).json
+  check(r.status === 200 && view.plan.stops.find(s => s.product === cruise)?.at === '14:00' && view.questions[0].settledOption === 't1400' && !view.questions[0].open, `settling sets the cruise to 14:00 and closes the vote (${r.status})`)
+  check(view.stops.find(s => s.product === cruise)?.time === '14:00', 'the laid-out day shows it at 14:00')
+  r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 't1000' })
+  check(r.status === 409, `voting after it's settled: 409 (${r.status})`)
+  r = await act(groupCode, ama, { do: 'plan', version: before.planRev, plan: { ...view.plan, guests: 8 } })
+  check(r.status === 409, `replacing the plan from an old revision: 409 (${r.status})`)
+  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, plan: { ...view.plan, guests: 8 } })
+  view = (await call('GET', `/api/groups/${groupCode}`)).json
+  check(r.status === 200 && view.guests === 8, `from the current revision it's saved: 8 people (${r.status})`)
+  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, plan: { ...view.plan, theme: 'funeral-weekend' } })
+  check(r.status === 400 || r.status === 404 || r.status === 409, `a plan can't change its occasion (${r.status})`)
+
+  console.log('== organisers and leaving')
+  const kwameId = view.members.find(m => m.firstName === 'Kwame').id
+  r = await act(groupCode, ama, { do: 'organiser', member: kwameId })
+  r = await act(groupCode, kwame, { do: 'ask', stop: stops[0].product, kind: 'keep' })
+  check(r.status === 200, `Kwame, made an organiser, can ask (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'leave' })
+  check(r.status === 200, `Kwame leaves (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 'either' })
+  check(r.status === 401, `his token stops working (${r.status})`)
+  const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]
+  check(row.first_name === 'Guest' && row.phone === null && row.token_hash === null, 'his name and number are forgotten')
+  const codes = (await db.query('SELECT phone_hash, code_hash FROM group_join_code')).rows
+  check(codes.every(x => /^[0-9a-f]{64}$/.test(x.phone_hash) && /^[0-9a-f]{64}$/.test(x.code_hash)), 'codes are kept as hashes only')
+
+  if (process.env.SERVER_LOG) {
+    const log = readFileSync(process.env.SERVER_LOG, 'utf8')
+    check(!['447700900123', '0240000099', '233240000099'].some(p => log.includes(p)) && log.includes(`[groups] new group ${groupCode}`), 'the server log names the group and no phone')
+  }
+  writeFileSync('.group-page', `/g/${groupCode}\n`)
+}
+finally {
+  if (groupCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
+  await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
+  await db.end()
+  arkesel.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} group check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll group checks passed')
