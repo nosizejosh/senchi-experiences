@@ -18,6 +18,7 @@ import {
   check,
   date,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -282,6 +283,13 @@ export const product = pgTable('product', {
   licenceOnFile: boolean('licence_on_file').notNull().default(false),
   testedOn: date('tested_on'),
   testedBy: uuid('tested_by').references(() => user.id, { onDelete: 'set null' }),
+  /**
+   * The partner checks this product needs in date to be published and stay
+   * on sale (#136, D166): kinds from CHECK_KINDS (trust.ts). A water or tour
+   * product (needs_licence) must require insurance and a licence. The server
+   * keeps licence_on_file in step with them.
+   */
+  requiredChecks: text('required_checks').array().notNull().default(sql`'{}'::text[]`),
   /** draft | published | unpublished */
   status: text('status').notNull().default('draft'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -304,6 +312,7 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
+  check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),
   // A partner's product needs its partnership; a host's own product needs none
   check('product_partnership_check', sql`(${t.supplierOrganizationId} = ${t.organizationId}) = (${t.partnershipId} is null)`),
   // Publishing needs every check (water and tour products also need the licence)
@@ -422,4 +431,49 @@ export const productSaveDay = pgTable('product_save_day', {
   }).onDelete('cascade'),
   uniqueIndex('product_save_day_product_date_idx').on(t.productId, t.onDate),
   check('product_save_day_counts_check', sql`${t.saves} >= 0 and ${t.unsaves} >= 0`)
+])
+
+/**
+ * A partner's licence, certificate or safety check, kept by the host that saw
+ * it (#136, D166). The guest never sees the record, only the sentence its
+ * kind gives (CHECK_KINDS in trust.ts) while it is in date. A renewal is a
+ * new record; a wrong one is archived, never deleted. The document, when
+ * there is one, is a file in the host's own store (#267): the composite key
+ * refuses another organisation's file. Host members read (RLS); only the
+ * server writes.
+ */
+export const partnerCheck = pgTable('partner_check', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  partnershipId: uuid('partnership_id').notNull(),
+  partnerOrganizationId: uuid('partner_organization_id').notNull(),
+  kind: text('kind').notNull(),
+  /** The day the host saw the document or did the check */
+  checkedOn: date('checked_on').notNull(),
+  /** The day it runs out (a check the host did: when to check again) */
+  expiresOn: date('expires_on').notNull(),
+  fileId: uuid('file_id'),
+  /** Staff only, never shown to guests; no ID or card numbers */
+  note: text('note'),
+  checkedBy: uuid('checked_by').references(() => user.id, { onDelete: 'set null' }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  archivedBy: uuid('archived_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('partner_check_partner_idx').on(t.organizationId, t.partnerOrganizationId, t.kind),
+  foreignKey({
+    name: 'partner_check_partnership_match_fk',
+    columns: [t.partnershipId, t.organizationId, t.partnerOrganizationId],
+    foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'partner_check_file_same_org_fk',
+    columns: [t.fileId, t.organizationId],
+    foreignColumns: [file.id, file.organizationId]
+  }).onDelete('restrict'),
+  check('partner_check_kind_check', sql`${t.kind} in ('gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene')`),
+  check('partner_check_dates_check', sql`${t.expiresOn} >= ${t.checkedOn}`),
+  check('partner_check_note_check', sql`${t.note} is null or char_length(${t.note}) between 1 and 300`)
 ])
