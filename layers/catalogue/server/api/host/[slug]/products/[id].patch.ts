@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 
 /**
  * PATCH /api/host/:slug/products/:id — edit a product (#28). The guest
@@ -101,5 +102,7 @@ export default defineEventHandler(async (event) => {
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
-  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status }
+  // Taken off sale while a bookable theme still names it: said back, the theme is flagged in System → Themes (#428, D135)
+  const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug, p.id) : []
+  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status, bookableThemes }
 })

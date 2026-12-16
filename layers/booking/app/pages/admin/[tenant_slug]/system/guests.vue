@@ -6,8 +6,8 @@
  * D27; the API checks again). The phone or email typed here never goes into
  * the address bar or the browser's history. docs/manual/19-reports-and-guest-data.md
  */
-interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
-interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, source: string | null, createdAt: string }
+interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
+interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 interface Found { bookings: GuestBooking[], signups: Signup[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
@@ -59,6 +59,13 @@ async function exportCopy() {
   }
 }
 
+// The monthly retention job (#433, D134): what it would forget now, counts only
+const retention = ref<{ cutoff: string, months: number, forgotten: number } | null>(null)
+onMounted(async () => {
+  try { retention.value = await $fetch('/api/admin/guests/retention') }
+  catch { /* the line just doesn't show */ }
+})
+
 const confirming = ref(false)
 // Other numbers and emails on the bookings and sign-ups just forgotten: search them too
 const leftover = ref<string[]>([])
@@ -92,6 +99,9 @@ async function forget() {
       <p class="max-w-3xl text-sm text-muted">
         When a guest asks what we hold about them, or asks to be forgotten. Search each phone number and email they booked or signed up with. Forgetting clears their name, phone and email from what that search finds, and keeps the bookings, payments and partner records without them.
       </p>
+      <p v-if="retention" class="max-w-3xl text-sm text-muted">
+        Kept for {{ retention.months }} months: on the 1st of each month, guests whose last trip and last sign-up were before {{ retention.cutoff }} are forgotten the same way, unless they booked or signed up again. {{ retention.forgotten ? `${retention.forgotten} ${retention.forgotten === 1 ? 'guest is' : 'guests are'} that old now.` : 'Nobody is that old yet.' }}
+      </p>
     </div>
 
     <form class="flex flex-wrap items-end gap-2" @submit.prevent="search()">
@@ -121,7 +131,7 @@ async function forget() {
           <li v-for="b in found.bookings" :key="b.code" class="flex flex-wrap justify-between gap-2 p-3">
             <span class="min-w-0">
               <span class="font-medium text-highlighted">{{ b.code }}</span> · {{ b.host }} · {{ b.theme }} · {{ b.date }} · {{ b.status }}<span v-if="b.live" class="font-medium text-warning"> · still to come</span>
-              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? b.termsAcceptedAt.slice(0, 10) : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
+              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? `${b.termsAcceptedAt.slice(0, 10)}, ${b.termsVersion ?? 'version not recorded'}` : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
             </span>
           </li>
         </ul>
@@ -133,6 +143,7 @@ async function forget() {
         <ul v-if="found.signups.length" class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="s in found.signups" :key="s.theme + s.createdAt" class="p-3">
             <span class="font-medium text-highlighted">{{ s.theme }}</span> · agreed to be contacted {{ s.consentAt.slice(0, 10) }}{{ s.consentOffers ? ', and to offers' : '' }}<span v-if="s.source"> · from {{ s.source }}</span>
+            <span class="block text-xs text-muted">{{ s.consentWording ? `“${s.consentWording.replace(/\n/g, ' ')}” · ${s.consentVersion}` : 'Words not recorded (made before wording versions were kept)' }}</span>
           </li>
         </ul>
       </section>
