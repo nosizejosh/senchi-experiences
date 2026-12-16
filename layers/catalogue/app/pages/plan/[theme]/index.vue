@@ -215,6 +215,8 @@ const groupRev = ref(0)
 const groupSaving = ref(false)
 const groupNote = ref<string | null>(null)
 const groupStart = ref(false)
+/** How many are on the group's list of who's coming (#100, D176): the size can't go below it, and each stop's count follows their choices */
+const groupNamed = ref(0)
 async function fromGroup(): Promise<SavedPlan | null> {
   const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
   if (!g || !readGroupToken(g)) return null
@@ -223,6 +225,7 @@ async function fromGroup(): Promise<SavedPlan | null> {
   if (!v || 'same' in v || !v.me?.organiser || v.theme !== slug.value || v.plan.date < todayIso()) return null
   groupCode.value = g
   groupRev.value = v.planRev
+  groupNamed.value = v.roster?.length ?? 0
   return { ...v.plan, savedAt: '' } as SavedPlan
 }
 async function saveForGroup() {
@@ -997,6 +1000,7 @@ useHead({ titleTemplate: null })
     <!-- A shared plan (#99): an organiser changing or booking it -->
     <div v-if="groupCode" class="group-bar mt-3" role="region" aria-label="The group's plan">
       <p class="text-sm"><b>You're changing the group's plan.</b> Everyone sees it once you save; book from here when it's ready.</p>
+      <p v-if="groupNamed" class="mt-1 text-sm">{{ groupNamed === 1 ? '1 person is' : `${groupNamed} people are` }} on the list of who's coming, so the group can't be smaller. How many go on each stop follows their choices.</p>
       <p v-if="groupNote" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ groupNote }}</p>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="group-save" :disabled="groupSaving" @click="saveForGroup">{{ groupSaving ? 'Saving…' : 'Save for the group' }}</button>

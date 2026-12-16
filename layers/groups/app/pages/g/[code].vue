@@ -7,7 +7,8 @@
  * name and phone (D161) lets a person vote, comment and suggest, and a new
  * member first gets the open questions as quick this-or-that cards.
  * Organisers settle, ask, add suggestions, make others organisers and change
- * or book the plan in the planner. The page looks for changes every 15
+ * or book the plan in the planner. Who's coming (#100, D176) names the
+ * group, with each person's choices and part of the price. The page looks for changes every 15
  * seconds while it's on screen. Not indexed; no cookies; first names only.
  */
 import { groupError, stillOpen, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
@@ -64,7 +65,7 @@ async function refresh(full = false) {
     const known = new Set(view.value.questions.map(q => q.id))
     view.value = r
     // A new question comes up: a member gets the cards for it, unless a sheet is open (D160)
-    if (r.me && !joining.value && !stopOpen.value && !people.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
+    if (r.me && !joining.value && !stopOpen.value && !people.value && !roster.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
   }
   catch { /* no signal: the page shows what it last had */ }
 }
@@ -89,6 +90,18 @@ const joining = ref(false)
 const deckOpen = ref(false)
 const stopOpen = ref<GroupStopView | null>(null)
 const people = ref<null | 'people' | 'suggest'>(null)
+const roster = ref(false)
+/** How many go on a stop when people skip it (D176); null when it's the whole group */
+const goingOn = (slug: string) => view.value.skippable.includes(slug) ? (view.value.plan.stops.find(x => x.product === slug)?.guests ?? null) : null
+async function coming() {
+  try {
+    await api.act({ do: 'coming' })
+  }
+  catch (e) {
+    useGuestToast().add(groupError(e))
+  }
+  await refresh(true)
+}
 async function joined() {
   joining.value = false
   await refresh(true)
@@ -150,6 +163,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <span class="font-extrabold">{{ toAnswer === 1 ? '1 quick question for you' : `${toAnswer} quick questions for you` }}</span>
         <span class="text-sm">One tap each →</span>
       </button>
+      <div v-if="me && !view.myPlace" class="answer mt-4">
+        <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>
+        <button type="button" class="chip shrink-0" @click="coming">I'm coming</button>
+      </div>
       <p v-if="openQuestions.length || view.suggestions.length" class="mt-4 text-sm">
         <b v-if="openQuestions.length">{{ openQuestions.length === 1 ? '1 question open' : `${openQuestions.length} questions open` }}</b><template v-if="openQuestions.length && view.suggestions.length"> · </template><span v-if="view.suggestions.length">{{ view.suggestions.length === 1 ? '1 suggestion' : `${view.suggestions.length} suggestions` }}</span>
       </p>
@@ -178,6 +195,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               </template>
               <span class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
                 <span class="font-bold">{{ priceLine(s) }}</span>
+                <span v-if="goingOn(s.product)" class="chip-sm">{{ goingOn(s.product) }} of {{ view.guests }} going</span>
                 <span v-if="commentsOn(s.product)" class="chip-sm">{{ commentsOn(s.product) === 1 ? '1 comment' : `${commentsOn(s.product)} comments` }}</span>
                 <span v-else-if="me" class="text-theme-muted underline">Comment</span>
               </span>
@@ -200,6 +218,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </ul>
 
       <div class="mt-5 flex flex-wrap gap-2">
+        <button type="button" class="chip" :disabled="!ready" @click="roster = true">Who's coming · {{ view.roster.length }} of {{ view.guests }}</button>
         <button type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
         <button v-if="me" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
       </div>
@@ -220,6 +239,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupJoinSheet v-if="joining" mode="join" :code="code" :trip-name="title" :invited-by="organisers[0] ?? null" @done="joined" @close="joining = false" />
     <LazyGroupDeck v-if="deckOpen" :view="view" :code="code" @changed="refresh(true)" @close="deckOpen = false" />
     <LazyGroupStopSheet v-if="stopOpen" :view="view" :stop="stopOpen" :code="code" @changed="refresh(true)" @join="stopOpen = null; joining = true" @close="stopOpen = null" />
+    <LazyGroupRosterSheet v-if="roster" :view="view" :code="code" @changed="refresh(true)" @close="roster = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
 </template>
