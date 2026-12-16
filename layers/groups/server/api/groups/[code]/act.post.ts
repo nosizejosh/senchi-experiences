@@ -5,6 +5,7 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
+import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
 import { bump, changeRoster, checkPlan, endsOn, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, notFound, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
@@ -119,6 +120,8 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'leave': {
+      // Someone leaving before paying their share drops out of the split: the others take it on (#101, D178)
+      await dropOnLeave(g.id, me.id)
       // Never a plan with no organiser: leaveGroup hands over under a lock, and join.post makes the next joiner one
       await leaveGroup(g.id, me.id)
       return { ok: true }

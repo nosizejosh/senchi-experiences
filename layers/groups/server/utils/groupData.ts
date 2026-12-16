@@ -1,13 +1,15 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
+import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { splitView } from '../../../booking/server/utils/splitPayment'
+import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 
@@ -308,6 +310,21 @@ export interface GroupView {
   skippable: string[]
   /** I'm on the list (my own entry's id) */
   myPlace: string | null
+  /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
+  booking: (NonNullable<Awaited<ReturnType<typeof splitView>>> & { stamp: string, link: string | null }) | null
+}
+
+/** Changes when the group's booking or its money does, so an open page knows to look again */
+export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
+  v ? `${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}`).join(',')}` : ''
+
+/** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
+export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
+  if (!me) return null
+  const v = await splitView(g.id, me.id)
+  if (!v) return null
+  const [row] = me.role === 'organiser' ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
+  return { ...v, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** Everything the group page needs, for whoever is asking (`me` null for a reader) */
@@ -423,7 +440,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
-    myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null
+    myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
+    booking: await bookingFor(g, me)
   }
 }
 
