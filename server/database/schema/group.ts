@@ -17,7 +17,7 @@
  * forgotten (name "Guest", phone gone, comments emptied). See docs/code/43-groups.md.
  */
 
-import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 
@@ -88,6 +88,8 @@ export const groupQuestion = pgTable('group_question', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   index('group_question_group_idx').on(t.groupId),
+  // One question a stop until it is settled or taken back (D160); the database enforces it
+  uniqueIndex('group_question_one_per_stop').on(t.groupId, t.stop).where(sql`${t.settledOption} is null and ${t.withdrawnAt} is null`),
   check('group_question_kind_check', sql`${t.kind} in ('time', 'swap', 'keep')`)
 ])
 

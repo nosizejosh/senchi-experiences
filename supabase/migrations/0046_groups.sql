@@ -104,6 +104,7 @@ CREATE INDEX "group_join_code_phone_idx" ON "group_join_code" USING btree ("phon
 CREATE INDEX "group_member_group_idx" ON "group_member" USING btree ("group_id");--> statement-breakpoint
 CREATE INDEX "group_plan_ends_on_idx" ON "group_plan" USING btree ("ends_on");--> statement-breakpoint
 CREATE INDEX "group_question_group_idx" ON "group_question" USING btree ("group_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "group_question_one_per_stop" ON "group_question" USING btree ("group_id","stop") WHERE "group_question"."settled_option" is null and "group_question"."withdrawn_at" is null;--> statement-breakpoint
 CREATE INDEX "group_suggestion_group_idx" ON "group_suggestion" USING btree ("group_id");--> statement-breakpoint
 ALTER TABLE "group_plan" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "group_member" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
