@@ -71,4 +71,12 @@ describe('the email', () => {
     expect(m.text).toContain('- Volta Boats: Boat registration (Ghana Maritime Authority) runs out today')
     expect(m.text).toContain('Products that need it: Lake day-out.')
   })
+
+  it('says ran out when a catch-up is late', () => {
+    const m = reminderMessage(host, [
+      { stage: 'day', check: check('2027-01-08') },
+      { stage: 'day', check: check('2027-01-09', { partnerId: 'p-boat', partnerName: 'Volta Boats', kind: 'boat_registration', label: 'Boat registration (Ghana Maritime Authority)' }) }
+    ], base, TODAY)
+    expect(m.subject).toBe('Senchi: 2 partner checks ran out or run out soon at Senchi Retreat')
+  })
 })

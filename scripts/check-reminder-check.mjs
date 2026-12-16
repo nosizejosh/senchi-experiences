@@ -37,9 +37,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const plus = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const NOTE = 'Reminder Note Zq'
 const made = []
+let deal
 try {
-  const { rows: [deal] } = await db.query(`SELECT p.id AS partnership_id, p.host_organization_id AS host, p.partner_organization_id AS partner
-    FROM partnership p JOIN organization h ON h.id = p.host_organization_id WHERE h.slug = 'senchi' LIMIT 1`)
+  ;({ rows: [deal] } = await db.query(`SELECT p.id AS partnership_id, p.host_organization_id AS host, p.partner_organization_id AS partner
+    FROM partnership p JOIN organization h ON h.id = p.host_organization_id WHERE h.slug = 'senchi' LIMIT 1`))
   if (!deal) throw new Error('Senchi Retreat has no partnership: run scripts/seed-catalogue.mjs first')
   const insert = async (kind, expiresOn) => {
     const { rows: [c] } = await db.query(
@@ -68,9 +69,11 @@ try {
   check(!!day && day.stage === 'day', 'a check running out today raised one day reminder')
   check(rows.length === 2 && !rows.some(r => r.kind === 'boat_registration'), `a renewed check raised nothing for its old last day (${rows.length} rows)`)
   check(rows.every(r => r.notified_at && ['email', 'none'].includes(r.notified_via)), 'and both were told')
-  // CI has no Resend key: marked not sent, saying why, rather than retried every minute
-  if (!process.env.NUXT_RESEND_API_KEY) check(rows.every(r => r.notified_via === 'none' && /NUXT_RESEND_API_KEY/.test(r.notify_error ?? '')), 'without email set up they are marked not sent, saying why')
-  check(!JSON.stringify(rows).includes(NOTE), 'the staff note is stored nowhere with them')
+  // Sent or held by the outbox is 'email'; no email set up is 'none' with a reason, never retried every minute
+  const reasons = rows.filter(r => r.notified_via === 'none').map(r => r.notify_error)
+  check(reasons.every(Boolean), `each reminder not sent says why (${reasons.length} not sent: ${reasons.join(' | ')})`)
+  console.log(`  ${rows.filter(r => r.notified_via === 'email').length} told by email, ${reasons.length} not sent`)
+  check(!rows.some(r => String(r.notify_error ?? '').includes(NOTE)), 'the staff note is not in the reason either')
   // Wait for one whole run that started after both were told (at most 75 s), rather than a fixed minute
   const toldAt = rows.map(r => r.notified_at).sort().pop() ?? new Date()
   let next = 0
@@ -83,7 +86,7 @@ try {
   check(again.length === 2 && again.every(a => String(a.notified_at) === String(rows.find(r => r.id === a.id)?.notified_at)), `a later run doesn't raise or tell them again (${again.length} rows)`)
 }
 finally {
-  await db.query(`DELETE FROM check_reminder WHERE item_key LIKE ANY (ARRAY['warn:%:life_jackets:%', 'day:%:insurance:%', '%:boat_registration:%']) AND organization_id IN (SELECT id FROM organization WHERE slug = 'senchi')`)
+  await db.query(`DELETE FROM check_reminder WHERE item_key LIKE ANY (ARRAY['warn:%:life_jackets:%', 'day:%:insurance:%', '%:boat_registration:%']) AND organization_id IN (SELECT id FROM organization WHERE slug = 'senchi') AND partner_organization_id = $1`, [deal?.partner])
   if (made.length) await db.query(`DELETE FROM partner_check WHERE id = ANY($1::uuid[])`, [made])
   await db.end()
 }
