@@ -27,6 +27,9 @@ How to write it:
 - **Add a note** under a booking's history: anyone in your organisation, shown with who wrote it, never to the guest; card and ID numbers are refused (#379).
 - On Home's **From AI assistants** card, each number and assistant opens those bookings in **Bookings**, which now says on each row when an assistant made or sent it (#431).
 
+**Booking and paying** <!-- for: everyone -->
+- A payer who gave a Ghana mobile number gets the receipt by SMS, and by email too when they gave one (#401, D148).
+
 **Retest**
 - [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt): A (new), B (new)
 - [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)

@@ -13,7 +13,7 @@ interface AuditLogEntry {
   targetId?: string
   ipAddress?: string
   userAgent?: string
-  status?: 'success' | 'failure' | 'pending'
+  status?: 'success' | 'failure' | 'pending' | 'held'
   details?: string
 }
 
