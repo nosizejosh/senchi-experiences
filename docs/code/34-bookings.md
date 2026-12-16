@@ -170,7 +170,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 
 ## Staff notes (#379, D147)
 
-- Table `booking_note` (migration `0042_booking_notes.sql`): RLS on, members may read; same-organisation foreign key to the booking (cascade); body 1–1000 characters by a check.
+- Table `booking_note` (migration `0043_booking_notes.sql`): RLS on, members may read; same-organisation foreign key to the booking (cascade); body 1–1000 characters by a check.
 - `POST /api/host/:slug/bookings/:code/notes` (any member of the host or a sys-admin): `noteProblem()` (`layers/booking/shared/utils/notes.ts`) refuses card and ID numbers; a forgotten guest's booking takes none (409). Not audited and never logged: the row is the record.
 - `staffBooking()` merges notes into `history` as `{ action: 'note', by, note }` in time order; `bookingView()` (the guest's) never reads them. `forgetGuest` clears their words.
 - **Tests:** `tests/unit/booking/notes.test.ts`, `scripts/back-office-check.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/rls-cross-tenant.mjs`.
