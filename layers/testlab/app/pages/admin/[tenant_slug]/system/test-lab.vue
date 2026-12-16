@@ -93,7 +93,7 @@ const ready = (t: Tester) => t.status === 'active' && !!t.twoFactor && !!t.agree
 /* The master test plan (#484, D156): read from the deployed files */
 const { data: planFiles, execute: loadPlanFiles, status: planFilesStatus } = useFetch<PlanFiles>('/api/admin/lab/plan-files', { immediate: false, server: false })
 watch(tab, (t) => { if (t === 'plans' && !planFiles.value) void loadPlanFiles() }, { immediate: true })
-const areaKey = ref('')
+const areaKey = ref((route.query.area as string | undefined) ?? '')
 const query = ref('')
 const showRetired = ref(false)
 const areaItems = computed(() => (planFiles.value?.areas ?? []).map(a => ({ label: `${a.name.replace(/^Senchi test plan: /, '')} (${a.tests})`, value: a.area })))
