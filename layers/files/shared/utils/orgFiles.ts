@@ -33,6 +33,8 @@ export function sniffFileType(bytes: Uint8Array): OrgFileType | null {
 export function safeFileName(original: string, type: OrgFileType): string {
   const ext = ORG_FILE_TYPES[type]
   const base = (original.split(/[\\/]/).pop() ?? '')
+    // Browsers send a quote or a line break in a name as %22, %0A, %0D (HTML's form encoding)
+    .replace(/%(22|0A|0D)/gi, '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001F\u007F"<>]/g, '')
     .replace(/\.[A-Za-z0-9]{1,5}$/, '')

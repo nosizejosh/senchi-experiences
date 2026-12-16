@@ -35,6 +35,7 @@ describe('safeFileName', () => {
     expect(safeFileName('../../etc/passwd', 'image/png')).toBe('passwd.png')
     expect(safeFileName('"><img src=x onerror=alert(1)>.jpg', 'image/jpeg')).toBe('img src=x onerror=alert(1).jpg')
     expect(safeFileName('photo.exe', 'image/jpeg')).toBe('photo.jpg')
+    expect(safeFileName('Dodi %22GTA%22 licence.PDF', 'application/pdf')).toBe('Dodi GTA licence.pdf') // as a browser sends Dodi "GTA" licence.PDF
     expect(safeFileName('', 'application/pdf')).toBe('file.pdf')
     expect(safeFileName('a'.repeat(300), 'application/pdf')).toHaveLength(114)
   })
