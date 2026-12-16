@@ -55,7 +55,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | A6 | Try to sign up uninvited and be refused (self sign-up off) | `/signup` | [01 Getting an account](manual/01-signing-in.md#getting-an-account) | smoke: sign-up is by invitation only | — |
 | A7 | Land in the back office: their first organisation, or /lab for a tester | `/admin`<br>`/admin/[tenant_slug]` | [00 What each person sees](manual/00-roles-and-access.md#what-each-person-sees) | smoke: admin has an organisation and lands on its dashboard<br>scripts/test-lab-check.mjs | Test Lab B |
 | A8 | Switch organisation, with menus following the one on screen | `/admin/[tenant_slug]` | [01 Switching organisations](manual/01-signing-in.md#switching-organisations) | smoke: organisation profile and System | — |
-| A9 | Change their name and password (photo, email and Delete account are not checked) | `/admin/[tenant_slug]/settings` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
+| A9 | Change their name and password; see their email; no photo upload and no self-service delete (D175) | `/admin/[tenant_slug]/settings` | [01 Your profile](manual/01-signing-in.md#your-profile) | smoke: account: forgotten password, profile, sign out, the 403 page; delete refused; `one-way-doors.test.ts` | — |
 | A10 | Sign out | `/logout` | — | smoke: account: forgotten password, profile, sign out, the 403 page | — |
 | A11 | See that a page isn't theirs to open | `/403` | — | smoke: account: forgotten password, profile, sign out, the 403 page<br>smoke: a plain user gets 404 on System pages and 403 on admin data | — |
 | A12 | Read Help for what they do: open a page's section with ?, browse and search the manual (#332) | `/admin/[tenant_slug]/help/[[slug]]`<br>`/lab/help/[[slug]]` | [16 Using Help](manual/16-help.md) | smoke: the manual: signed out<br>scripts/test-lab-check.mjs<br>tests/unit/manual/manual.test.ts | — |
@@ -139,6 +139,5 @@ Rows whose behaviour no automated check proves. Each has an issue that adds a ch
 
 | Row | What's missing | Issue |
 | --- | --- | --- |
-| A9 | Photo and email changes; the Delete account button does nothing | #472 |
 | A14 | Linking Google (the smoke test runs without Google) | #367 |
 | D2 | Real messages in Inbox | #43 |

@@ -921,3 +921,10 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - The MCP route, the functions it shares with v1 and v1's agent routes join the Publishing door (D88): Josh reviews changes to them.
 - **Why:** D34: "most travel MCP servers in 2026 only search, so a bookable one stands out". Sharing v1's functions keeps one place where the rules live, so the two doors can't drift. Stateless fits Railway (any instance answers) and the 2026-07-28 revision; answering the older handshake keeps the assistants still on it working.
 - **Replaces:** Nothing.
+
+## 2026-12-16 — D175: Settings → Profile keeps only what it saves; no self-service account delete
+- **Decision:** #472. Settings → Profile edits the name (2 to 80 characters) and the password. It shows the sign-in email read-only, with "ask 82Brands" to change it. The photo picker, Username and Bio are removed, and so is **Delete account**: the page says to ask 82Brands, or an owner or admin to remove you from the organisation (Settings → Members). Better-Auth's `deleteUser` stays off.
+  - Checked by `one-way-doors.test.ts` (no `deleteUser` in auth, no Delete account, file input or `createObjectURL` on the page) and the smoke test's account step (delete refused, the account still there, the page names 82Brands).
+  - A photo upload (images only, re-encoded on the server, stored on R2/S3) and an email change with verification are #501.
+- **Why:** the button did nothing. The photo picker saved a `blob:` address that only existed in that browser tab, so the photo vanished everywhere else. Bio and Username were never stored, yet "Profile updated" said they were. Deleting a staff account is a one-way door (D88) touching memberships, ownership of organisations and the audit trail; nobody has asked for it, and 82Brands can remove people today. `/api/file/upload` takes any file type from any signed-in user, so building the photo on it would invite script-carrying files on our own address.
+- **Replaces:** the starter's profile form (photo, Username, Bio, Delete account).
