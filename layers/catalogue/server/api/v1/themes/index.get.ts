@@ -1,7 +1,7 @@
-/** GET /api/v1/themes — public (#118): every bookable or coming-soon occasion */
+import { v1Themes } from '../../../utils/v1Read'
+
+/** GET /api/v1/themes — public (#118): every bookable or coming-soon occasion (`v1Themes()`, shared with MCP, #120) */
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'public, max-age=300')
-  const origin = geoSite(event).origin
-  const { themes } = await loadGeoRecords()
-  return { themes: themes.map(t => v1ThemeSummary(t, origin)) }
+  return v1Themes(geoSite(event).origin)
 })
