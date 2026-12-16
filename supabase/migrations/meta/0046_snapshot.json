@@ -1,6 +1,6 @@
 {
-  "id": "4f38b64d-9a45-4a7e-b3fa-ea6126bbb45d",
-  "prevId": "2414f3bb-cb2e-44d8-a648-5dc12ba24219",
+  "id": "b33b1f0f-3463-4bdc-9392-41be4e1e26e5",
+  "prevId": "11bf0f8f-22e5-4149-894b-a4fec6b3f911",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -544,6 +544,18 @@
           "notNull": true,
           "default": false
         },
+        "consent_wording": {
+          "name": "consent_wording",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consent_version": {
+          "name": "consent_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source": {
           "name": "source",
           "type": "text",
@@ -587,211 +599,6 @@
         "interest_signup_contact_check": {
           "name": "interest_signup_contact_check",
           "value": "\"interest_signup\".\"phone\" is not null or \"interest_signup\".\"email\" is not null or \"interest_signup\".\"forgotten_at\" is not null"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.partner_check": {
-      "name": "partner_check",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "partnership_id": {
-          "name": "partnership_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "checked_on": {
-          "name": "checked_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_on": {
-          "name": "expires_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "checked_by": {
-          "name": "checked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "archived_by": {
-          "name": "archived_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "partner_check_partner_idx": {
-          "name": "partner_check_partner_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "partner_organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "partner_check_organization_id_organization_id_fk": {
-          "name": "partner_check_organization_id_organization_id_fk",
-          "tableFrom": "partner_check",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "partner_check_checked_by_user_id_fk": {
-          "name": "partner_check_checked_by_user_id_fk",
-          "tableFrom": "partner_check",
-          "tableTo": "user",
-          "columnsFrom": [
-            "checked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "partner_check_archived_by_user_id_fk": {
-          "name": "partner_check_archived_by_user_id_fk",
-          "tableFrom": "partner_check",
-          "tableTo": "user",
-          "columnsFrom": [
-            "archived_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "partner_check_partnership_match_fk": {
-          "name": "partner_check_partnership_match_fk",
-          "tableFrom": "partner_check",
-          "tableTo": "partnership",
-          "columnsFrom": [
-            "partnership_id",
-            "organization_id",
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "host_organization_id",
-            "partner_organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "partner_check_file_same_org_fk": {
-          "name": "partner_check_file_same_org_fk",
-          "tableFrom": "partner_check",
-          "tableTo": "file",
-          "columnsFrom": [
-            "file_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "partner_check_kind_check": {
-          "name": "partner_check_kind_check",
-          "value": "\"partner_check\".\"kind\" in ('gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene')"
-        },
-        "partner_check_dates_check": {
-          "name": "partner_check_dates_check",
-          "value": "\"partner_check\".\"expires_on\" >= \"partner_check\".\"checked_on\""
-        },
-        "partner_check_note_check": {
-          "name": "partner_check_note_check",
-          "value": "\"partner_check\".\"note\" is null or char_length(\"partner_check\".\"note\") between 1 and 300"
         }
       },
       "isRLSEnabled": false
@@ -1350,13 +1157,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "required_checks": {
-          "name": "required_checks",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -1517,10 +1317,6 @@
         "product_min_nights_check": {
           "name": "product_min_nights_check",
           "value": "\"product\".\"min_nights\" between 1 and 30"
-        },
-        "product_required_checks_check": {
-          "name": "product_required_checks_check",
-          "value": "\"product\".\"required_checks\" <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]"
         },
         "product_partnership_check": {
           "name": "product_partnership_check",
@@ -2394,12 +2190,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "is_active": {
           "name": "is_active",
           "type": "boolean",
@@ -2422,55 +2212,10 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "file_organization_idx": {
-          "name": "file_organization_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "file_organization_id_organization_id_fk": {
-          "name": "file_organization_id_organization_id_fk",
-          "tableFrom": "file",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "file_id_org_unique": {
-          "name": "file_id_org_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "organization_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -4755,6 +4500,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "terms_version": {
+          "name": "terms_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_via": {
           "name": "created_via",
           "type": "text",
@@ -5183,6 +4934,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "partner_reason": {
+          "name": "partner_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partner_notified_at": {
+          "name": "partner_notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "refund_tiers": {
           "name": "refund_tiers",
           "type": "jsonb",
@@ -5237,6 +5000,27 @@
           ],
           "isUnique": false,
           "where": "\"booking_line\".\"status\" = 'requested'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "booking_line_supplier_idx": {
+          "name": "booking_line_supplier_idx",
+          "columns": [
+            {
+              "expression": "supplier_organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "on_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5333,6 +5117,10 @@
         "booking_line_decline_reason_check": {
           "name": "booking_line_decline_reason_check",
           "value": "\"booking_line\".\"decline_reason\" is null or \"booking_line\".\"decline_reason\" in ('partner', 'timeout')"
+        },
+        "booking_line_partner_reason_check": {
+          "name": "booking_line_partner_reason_check",
+          "value": "\"booking_line\".\"partner_reason\" is null or \"booking_line\".\"partner_reason\" in ('full', 'closed', 'too_many', 'other')"
         },
         "booking_line_mode_check": {
           "name": "booking_line_mode_check",

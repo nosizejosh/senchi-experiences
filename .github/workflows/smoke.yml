@@ -249,6 +249,10 @@ jobs:
           check -b /tmp/cj $H/admin/82brands/system/ai-traffic; [ "$code" = 200 ]; grep -q 'Visits from assistants' /tmp/body
           check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]
           jq -e '(.months | length) == 6 and ([.calls[] | select(.who == "chatgpt.com" and .kind == "api")] | length) == 1 and ([.visits[] | select(.who == "claude.ai" and .count >= 1)] | length) == 1' /tmp/body
+          # Calls are counted in memory and written once a minute, or when this page reads them (#414, D153)
+          cg() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'chatgpt.com'"; }
+          c0=$(cg); for i in 1 2 3 4; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; ChatGPT-User/1.0; +https://openai.com/bot)' $H/api/v1/themes; done
+          check -b /tmp/cj $H/api/admin/ai-traffic; [ "$code" = 200 ]; c1=$(cg); echo "chatgpt.com API calls: $c0 -> $c1"; [ $((c1 - c0)) = 4 ]
           cols=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name = 'ai_traffic'"); echo "ai_traffic: $cols"; [ "$cols" = "client,count,id,kind,month,updated_at" ]
           nogrep -q 'ChatGPT-User' server.log
           # 10 a minute per address: two used above, so 8 of the next 10 count and 2 are dropped (still 204)
@@ -306,6 +310,7 @@ jobs:
           nogrep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
+          grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
@@ -604,6 +609,18 @@ jobs:
           check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"Acct-Reset-9x!","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" = 200 ]
           sleep 11
           check -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Third-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          # A9 (#472, D175): no self-service delete (Better-Auth's deleteUser stays off): 404, the account is still there
+          check -X POST -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"password":"Acct-Third-9x!"}' $H/api/auth/delete-user; [ "$code" = 404 ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email='acct@example.com'"); [ "$n" = 1 ]
+          # No photo and no email change through the API; a name is 2 to 80 characters and saved trimmed
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"image":"https://tracker.example/x.png"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"other@example.com"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" != 200 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"x"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"  Acct Trimmed  "}' $H/api/auth/update-user; [ "$code" = 200 ]
+          row=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select name || '|' || coalesce(image, '') || '|' || email from \"user\" where email='acct@example.com'"); echo "$row"; [ "$row" = 'Acct Trimmed||acct@example.com' ]
+          # The page (an admin's: acct is in no organisation) offers no delete and no file picker, and says ask 82Brands
+          check -b /tmp/cj $H/admin/82brands/settings; [ "$code" = 200 ]; nogrep -q 'Delete account' /tmp/body; nogrep -q 'type="file"' /tmp/body; grep -q 'ask 82Brands' /tmp/body
           # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
           check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
           check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
@@ -826,6 +843,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
+      - name: Partner logins, tap to confirm, the partner's notice, trips and money (#64)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          echo "== partner logins: answer your own stops"
+          NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
+
       - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -870,6 +893,8 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
+      - name: llms-full.txt answers each product's questions as its page does (#391)
+        run: node scripts/llms-check.mjs http://localhost:3000
 
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
@@ -899,7 +924,27 @@ jobs:
         run: |
           echo "== a guest's data and the monthly totals"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
+
+      - name: Guests forgotten after 24 months unless they come back (#433)
+        run: |
+          echo "== the monthly retention job"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/retention-check.mjs http://localhost:3000
+
+      - name: A bookable theme flagged when a bundle product goes off sale (#428)
+        run: |
+          echo "== a bookable theme's bundle item off sale"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
+
+      - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
+        run: |
+          echo "== a plan shared with a group"
+          # Keeps its group for the axe and Lighthouse steps (.group-page)
+          KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+      - name: Rate limits can't be dodged by skipping Cloudflare (#359)
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
         run: |
@@ -923,7 +968,10 @@ jobs:
       - name: Accessibility gate, axe on every guest page (#115)
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node scripts/axe-check.mjs http://localhost:3000
+        run: |
+          # The group page needs a group's link (#99): the group check left one
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null)"
+          node scripts/axe-check.mjs http://localhost:3000
 
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
@@ -952,7 +1000,9 @@ jobs:
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
+          GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
+          for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP"
           npx lhci autorun --config=./lighthouserc.cjs
 
       - name: Lighthouse numbers per page
@@ -971,7 +1021,13 @@ jobs:
         run: |
           set -e
           H=http://localhost:3000
-          pkill -f '.output/server/index.mjs'; sleep 2
+          # API calls are counted in memory and written once a minute and on shutdown (#414, D153): a restart loses none
+          ai() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -Atc "select coalesce(sum(count), 0) from ai_traffic where kind = 'api' and client = 'perplexity.ai'"; }
+          p0=$(ai)
+          for i in 1 2 3; do curl -s -o /dev/null -A 'Mozilla/5.0 (compatible; Perplexity-User/1.0)' $H/api/v1/themes; done
+          pkill -f '.output/server/index.mjs'
+          for i in $(seq 1 30); do pgrep -f '.output/server/index.mjs' > /dev/null || break; sleep 1; done  # the write runs as it shuts down
+          p1=$(ai); echo "perplexity.ai API calls across the restart: $p0 -> $p1"; [ $((p1 - p0)) = 3 ]
           NODE_ENV=production nohup node .output/server/index.mjs >> server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf $H/api/health > /dev/null && break; sleep 2; done
           curl -s -b /tmp/cj $H/api/auth/get-session > /tmp/body
@@ -988,9 +1044,10 @@ jobs:
 
       - name: No guest contact details in the server log (D87, #328)
         run: |
-          # The guests the booking, payment, interest and booking-page checks above used. A match fails;
+          # The guests the booking, payment, interest and booking-page checks above used, and the partner
+          # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

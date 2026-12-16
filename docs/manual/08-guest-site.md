@@ -49,9 +49,18 @@ Visitors whose browser is set to the UK, the US or Canada, or a euro country see
 
 Every guest page has **Ask a person** at the top: it opens WhatsApp with the support number and the page the guest is on. The number is `NUXT_PUBLIC_SUPPORT_WHATSAPP` in Railway → Variables (digits with 233, no plus); until it is set, it is Josh's number. Experience pages show what's included and not included right under the price.
 
+## Planning together
+
+A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, texts a 6-digit code to a Ghana mobile (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
+
+- **Anyone with the link** sees the day with times and prices, who's in (first names only) and how people voted. No account. The page isn't shown to search engines.
+- **To take part**, a friend gives a first name and number (and the code). They vote on what the group is choosing (a quick card for each open question the first time), comment on any stop, and **Suggest something** from what's on sale.
+- **Organisers** tap a stop to **Ask the group about this** (what time, this or something else, keep or skip, with an optional closing time), **Settle it for the group**, take a question back, **Add it** or **Not now** on suggestions, take back any comment, and make others organisers from **Who's in**. **Change or book** opens the planner with the group's plan; **Save for the group** sends changes back (if another organiser saved first, it says so and keeps theirs). Booking is as usual, by one person, until split payment (#101).
+- Nobody ever sees anyone's number. Someone who leaves is forgotten at once; everyone in a plan is forgotten 60 days after the trip.
+
 ## Sign-ups
 
-A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.
+A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.
 
 ## Products and partners
 
@@ -85,7 +94,7 @@ The back office uses the same font and ember for its main buttons. Partner organ
 
 The site tells Google, ChatGPT, Claude, Perplexity and other AI assistants what we offer, so they can find us and recommend us.
 - **Sitemap and robots.txt.** `/sitemap.xml` lists every occasion page, published experience and partner. `/robots.txt` welcomes search and AI crawlers by name and keeps them out of the back office, checkout, bookings and sign-in.
-- **llms.txt.** `/llms.txt` is a short Markdown summary written for AI assistants, and `/llms-full.txt` carries each occasion's questions and answers and each experience's details.
+- **llms.txt.** `/llms.txt` is a short Markdown summary written for AI assistants, and `/llms-full.txt` carries each occasion's questions and answers, and each experience's and stay's details and the same Questions its page shows (#391).
 - **Public API.** `/api/v1/openapi.json` describes a read-only API that AI agents and partners' sites can use without a key: the occasions, published experiences and stays with guest prices, partners, and whether a product is open on a date for a group and what it costs. It books nothing; it sends people to the site's pages. Each address may make 120 requests a minute. Details for developers: `docs/code/31-public-api.md`.
 - **Structured data.** Every guest page has hidden structured data saying what it is: the agency (with its logo and Accra address; its phone number waits for the business line, #189), the trip and its stops in order, its questions, the experience or stay and what its price is for, the partner, and where each page sits on the site (breadcrumbs).
 - **Questions on every experience and stay (#50).** Each published experience and stay page ends with **Questions**: how much, when it runs, how long, where to meet, what's included and not, who can come, how far ahead to book, whether it's confirmed straight away, cancelling, and who runs it; a stay's say how many it sleeps and the fewest nights. When it runs carries the same dates and closed days as the page. The answers come from what the page already says (its price, schedule, details and terms), so changing a product in the back office changes its answers. A question is left out when its fact isn't set. Search engines and assistants get the same list.

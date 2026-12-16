@@ -24,6 +24,8 @@ interface Detail {
   checks: Array<{ kind: string, label: string, expiresOn: string | null, status: 'valid' | 'expiring' | 'expired' | 'missing' }>
   rules: Rule[]
   exceptions: Exception[]
+  /** Bookable occasions whose default bundle names this product (#428, D135) */
+  bookableThemes: Array<{ slug: string, name: string }>
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
@@ -136,7 +138,7 @@ const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null
 async function save(extra: Record<string, unknown> = {}) {
   saving.value = true
   try {
-    await $fetch(`/api/host/${slug.value}/products/${id.value}`, {
+    const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
@@ -151,6 +153,8 @@ async function save(extra: Record<string, unknown> = {}) {
     })
     await refresh()
     toast.add({ title: extra.status === 'published' ? 'Published' : extra.status === 'unpublished' ? 'Unpublished' : 'Saved', color: 'success' })
+    // Off sale while a bookable occasion still names it (#428, D135): said here, flagged for 82Brands in System → Themes
+    if (answer?.bookableThemes?.length) toast.add({ title: 'An occasion guests can book still has this', description: `${answer.bookableThemes.map(t => t.name).join(', ')} now shows this stop without a price, until it's published again or taken out of the occasion.`, color: 'warning' })
   } catch (caught) {
     const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
@@ -481,6 +485,9 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UButton v-if="status !== 'published'" block :loading="saving" :disabled="blockers.length > 0" label="Save and publish" @click="save({ status: 'published' })" />
               <UButton v-else block color="warning" variant="outline" :loading="saving" label="Unpublish" @click="save({ status: 'unpublished' })" />
             </div>
+            <p v-if="canEdit && status === 'published' && data?.bookableThemes?.length" class="mt-2 text-sm text-warning">
+              In the bundle of {{ data.bookableThemes.map(t => t.name).join(', ') }}, which guests can book. Unpublishing leaves that stop without a price there until it's published again; 82Brands sees it flagged in System → Themes.
+            </p>
           </UCard>
         </aside>
       </div>

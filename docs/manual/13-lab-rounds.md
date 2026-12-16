@@ -21,7 +21,7 @@ If /lab says your access is paused, you can't take rounds or report tests; ask 8
 The **Rounds** tab lists each open round with its due date. Under it, each of your sections shows:
 
 - the section letter and where to test it, for example "Section A · Tecno or Infinix · Chrome · 3G or patchy";
-- the test plan's name, which opens the Claude Doc with each test's steps and expected result;
+- the test plan's name and the section's name, with **Test data to set up first (section 0)** and **About section …** to open: what to prepare and what the section's tests share;
 - every test in the section, with about how many minutes it takes, and its status: nothing yet, **Waiting for review**, **Accepted** or **Rejected: redo it**.
 
 ## Working through a section

@@ -4,7 +4,7 @@
  * else every Paystack call is refused before it leaves the server.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assertPaystackKeyAllowed, paystackKeyMode, siteEnv } from '../../../layers/payments/server/utils/liveKeys'
+import { assertPaystackKeyAllowed, payoutGatewayRefused, paystackKeyMode, siteEnv } from '../../../layers/payments/server/utils/liveKeys'
 
 const PROD = { RAILWAY_ENVIRONMENT_ID: 'e1', RAILWAY_ENVIRONMENT_NAME: 'production', RAILWAY_GIT_BRANCH: 'master', NUXT_SITE_ENV: 'production' }
 // Staging today: Railway named it "production" (D118), it deploys develop
@@ -61,12 +61,13 @@ describe('every Paystack call goes through the block (D132)', () => {
   it('refuses checkout, verify and refunds with a live key off production, before any request', async () => {
     const fetch = vi.fn(async () => ({ status: true, data: {} }))
     vi.stubGlobal('$fetch', fetch)
-    const { initializeCheckout, verifyTransaction, createRefund, paystackBase } = await import('../../../layers/payments/server/utils/paystack')
+    const { initializeCheckout, verifyTransaction, createRefund, listTransactions, paystackBase } = await import('../../../layers/payments/server/utils/paystack')
     // Unit tests run off Railway: local
     expect(() => paystackBase('sk_live_x')).toThrow(/D132/)
     await expect(initializeCheckout({ amountPesewas: 100, email: 'a@b.c', reference: 'SNCH-1-1', bookingCode: 'SNCH-1' }, 'sk_live_x')).rejects.toThrow(/D132/)
     await expect(verifyTransaction('SNCH-1-1', 'sk_live_x')).rejects.toThrow(/D132/)
     await expect(createRefund(1, 'sk_live_x', 100)).rejects.toThrow(/D132/)
+    await expect(listTransactions('2026-12-01', '2026-12-02', 'sk_live_x')).rejects.toThrow(/D132/)
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -100,5 +101,32 @@ describe('no Paystack address outside paystackBase (D132)', () => {
     }
     for (const root of ['server', 'layers', 'app']) walk(root)
     expect(found).toEqual([join('layers', 'payments', 'server', 'utils', 'paystack.ts')])
+  })
+})
+
+describe('the other payout gateways (D132)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('takes Flutterwave test keys and the PawaPay sandbox anywhere, live ones only in production', () => {
+    expect(payoutGatewayRefused('flutterwave', { flutterwaveSecretKey: 'FLWSECK_TEST-1' }, STAGING)).toBeNull()
+    expect(payoutGatewayRefused('flutterwave', { flutterwaveSecretKey: 'FLWSECK-live' }, STAGING)).toContain('D132')
+    expect(payoutGatewayRefused('flutterwave', { flutterwaveSecretKey: 'FLWSECK-live' }, PROD)).toBeNull()
+    expect(payoutGatewayRefused('pawapay', {}, STAGING)).toBeNull()
+    expect(payoutGatewayRefused('pawapay', { pawapayBaseUrl: 'https://api.sandbox.pawapay.io' }, STAGING)).toBeNull()
+    expect(payoutGatewayRefused('pawapay', { pawapayBaseUrl: 'https://api.pawapay.io' }, STAGING)).toContain('D132')
+    expect(payoutGatewayRefused('pawapay', { pawapayBaseUrl: 'https://api.pawapay.io' }, PROD)).toBeNull()
+    expect(payoutGatewayRefused('paystack', {}, STAGING)).toBeNull()
+  })
+
+  it('a payout routed to a live Flutterwave key off production fails before any request', async () => {
+    const fetch = vi.fn(async () => ({ status: 'success', data: { id: 1, status: 'NEW' } }))
+    vi.stubGlobal('$fetch', fetch)
+    const { createPayoutService } = await import('../../../layers/payments/server/services/payouts')
+    const svc = createPayoutService({ enabled: true, gatewayByCountry: { GH: 'flutterwave' }, flutterwaveSecretKey: 'FLWSECK-live' })
+    const res = await svc.disburse({ country: 'GH', amountPesewas: 1000, recipientCode: 'R', reason: 'x', reference: 'r1', currency: 'GHS' } as Parameters<typeof svc.disburse>[0])
+    expect(res).toMatchObject({ success: false, status: 'failed', provider: 'flutterwave' })
+    expect(res.error).toContain('D132')
+    expect(() => svc.createRecipient({ country: 'GH', name: 'x', phone: '0241234567', network: 'MTN' } as Parameters<typeof svc.createRecipient>[0])).toThrow(/D132/)
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

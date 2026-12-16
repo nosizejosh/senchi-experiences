@@ -49,10 +49,10 @@ export function canUseOrgFiles(role: string | null | undefined, isSysAdmin: bool
 }
 
 /** Running on Railway (staging or production), where the local disk is lost on every deploy */
-export const onRailway = (env: Record<string, string | undefined>) => !!(env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT || env.RAILWAY_PROJECT_ID)
+export const filesOnRailway = (env: Record<string, string | undefined>) => !!(env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT || env.RAILWAY_PROJECT_ID)
 
 /** D165: organisation files are never kept on Railway's own disk */
-export const localStoreRefused = (provider: string, env: Record<string, string | undefined>) => provider === 'local' && onRailway(env)
+export const localStoreRefused = (provider: string, env: Record<string, string | undefined>) => provider === 'local' && filesOnRailway(env)
 
 /** RFC 5987 filename*: encodeURIComponent leaves ' ( ) * as they are, which a header value may not hold */
 export const contentDispositionName = (name: string) => encodeURIComponent(name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
