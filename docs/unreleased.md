@@ -11,6 +11,14 @@ How to write it:
 
 ## Unreleased
 
+**Gift cards and codes** <!-- for: tester, host -->
+- **Gift cards:** guests buy a card at **/gift** (an amount, who it's for, a message), pay on Paystack, and it's sent by email or text. On their booking page, **Pay with a gift card** pays what's due now, up to what's on the card; part of a deposit leaves the rest for Paystack while the places stay held. A refund of a card payment goes straight back onto the card (#62, D170).
+- **Friends' codes:** after a paid booking or a trip (a setting), a guest's booking page shows their own code to share on WhatsApp. A friend gets money off a first booking; the guest gets a gift card once the friend has been (#62, D171).
+- **Affiliate links:** a booking that came by an affiliate's link (`?ref=`) is theirs, can take money off, and earns them a share once the trip is done (#62, D171).
+
+**Retest**
+- [Senchi test plan: gift cards and codes](test-plans/gift-cards-codes.md): A, B, C, E, F (new)
+
 **Back office** <!-- for: host -->
 - **Settings → Profile** now saves only what it keeps: your name (2 to 80 characters) and your password. The email you sign in with is shown with how to change it (ask 82Brands). The photo picker, Username and Bio are gone (a picked photo was lost when you closed the tab, and Bio was never saved), and so is **Delete account**, which did nothing; ask 82Brands to turn an account off (#472, D175).
 - Customers is now **Guests** everywhere: the menu, the page title, the shortcut (**g** then **g**) and the address (`/guests`). An old link to `/customers` still takes you there (#421).
@@ -22,6 +30,7 @@ How to write it:
 - In /lab, a test's page shows its **Steps** and **Expected** result, and each section of a round offers the plan's test data and the section's notes: no separate doc to open (#484, D158).
 
 **Platform**
+- **System → Gift cards and codes** sets every money-off rule: gift cards (sold, spent, held; freeze; refund to the buyer), referral codes, affiliates and what they're owed, offer codes, and the **Settings** with a review, a reason and a history. Everything starts off. Offer codes are now changed here; the seed file no longer overwrites a code saved here. The link window (how long a campaign link counts) is a setting too, and the privacy notice reads it (#62, D170, D171).
 - **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
 - Rate limits, sign-in's included, now count a request under the address Railway saw, and take Cloudflare's guest address only from Cloudflare: a request sent straight to Railway can no longer dodge them by changing its headers (#359, D172). When Cloudflare goes in front, set `NUXT_CF_EDGE_SECRET` and the zone's header rule (production guide, step H).
 - Organisation files need a private Supabase Storage bucket and its S3 keys in Railway before **Add a file** works there: `NUXT_APP_STORAGE=s3` and the `NUXT_S3_…` variables (steps in `docs/code/10-file-management.md`); until then it says storage isn't set up (#267, D165).
