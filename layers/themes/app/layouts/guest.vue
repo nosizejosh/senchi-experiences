@@ -82,6 +82,7 @@ onNuxtReady(() => { toastWanted.value = true })
         <nav class="flex flex-wrap gap-x-4 gap-y-2">
           <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
           <LazyInstallApp hydrate-on-idle />
+          <NuxtLink to="/help" class="hover:text-theme-ink">Help</NuxtLink>
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
           <!-- Light on data, Less motion, Buzz (#113): the sheet loads when asked for -->

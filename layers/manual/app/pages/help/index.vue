@@ -11,8 +11,11 @@ definePageMeta({ layout: 'guest', auth: false })
 interface HelpList { q: string, topics: Array<{ slug: string, title: string, blurb: string, questions: Array<{ slug: string, question: string, answer: string }> }> }
 
 const route = useRoute()
-const q = computed(() => typeof route.query.q === 'string' ? route.query.q.slice(0, 80) : '')
-const { data } = await useFetch<HelpList>('/api/help', { query: { q }, default: () => ({ q: '', topics: [] }) })
+const asked = computed(() => typeof route.query.q === 'string' ? route.query.q.slice(0, 80) : '')
+const { data } = await useFetch<HelpList>('/api/help', { query: { q: asked }, default: () => ({ q: '', topics: [] }) })
+// What was searched, as the server read it: empty for no search, or one with no word of two letters or more
+const q = computed(() => data.value.q)
+const ask = useAskPerson()
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const site = useGeoSite()
 const found = computed(() => data.value.topics.reduce((n, t) => n + t.questions.length, 0))
@@ -36,13 +39,13 @@ useHead({
     <h1 class="font-heading text-[1.875rem] font-extrabold leading-[1.1] tracking-[-0.02em]">How can I help?</h1>
     <form action="/help" method="get" role="search" class="h-search mt-4">
       <label for="help-q" class="sr-only">Search help</label>
-      <input id="help-q" name="q" type="search" :value="q" maxlength="80" placeholder="Try refund or airport" autocomplete="off">
+      <input id="help-q" name="q" type="search" :value="asked" maxlength="80" placeholder="Try refund or airport" autocomplete="off">
       <button type="submit">Search</button>
     </form>
 
     <template v-if="q">
       <p class="mt-6 text-sm text-ds-ink-muted" role="status">
-        {{ found ? `${found} ${found === 1 ? 'answer' : 'answers'} for "${q}"` : `Nothing for "${q}" yet. Try another word, or tap Ask a person at the top.` }}
+        {{ found ? `${found} ${found === 1 ? 'answer' : 'answers'} for "${q}"` : `Nothing for "${q}" yet. Try another word${ask ? ', or ask a person on WhatsApp' : ''}.` }}
         <NuxtLink to="/help" class="font-bold text-ds-ink underline">All help</NuxtLink>
       </p>
     </template>
@@ -69,16 +72,16 @@ useHead({
       </ul>
     </section>
 
-    <p class="mt-12 text-sm text-ds-ink-muted">Not here? Tap <b class="text-ds-ink">Ask a person</b> at the top and a person answers on WhatsApp.</p>
+    <p v-if="ask" class="mt-12 text-sm text-ds-ink-muted">Not here? <a :href="ask" target="_blank" rel="noopener" class="font-bold text-ds-ink underline">Ask a person on WhatsApp</a>.</p>
   </div>
 </template>
 
 <style scoped>
 .h-search { display: flex; gap: 8px; }
-.h-search input { flex: 1; min-width: 0; min-height: 48px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 1rem; color: var(--ds-ink); }
-.h-search button { min-height: 48px; padding: 0 1.25rem; border-radius: 999px; background: var(--ds-primary); color: #fff; font-weight: 800; }
+.h-search input { flex: 1; min-width: 0; min-height: 48px; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface); font-size: 1rem; color: var(--ds-ink); }
+.h-search button { min-height: 48px; padding: 0 1.25rem; border-radius: 999px; background: var(--ds-primary); color: var(--ds-on-primary); font-weight: 800; }
 .h-topics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; list-style: none; }
-.h-topic { display: flex; flex-direction: column; gap: 2px; height: 100%; padding: 14px 16px; border: 1px solid var(--ds-line); border-radius: 18px; background: #fff; }
+.h-topic { display: flex; flex-direction: column; gap: 2px; height: 100%; padding: 14px 16px; border: 1px solid var(--ds-line); border-radius: 18px; background: var(--ds-surface); }
 .h-topic:hover { border-color: var(--ds-line-strong); }
 a:focus-visible, .h-search input:focus-visible, .h-search button:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 </style>

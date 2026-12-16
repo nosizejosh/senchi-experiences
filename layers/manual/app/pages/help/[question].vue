@@ -10,19 +10,18 @@ definePageMeta({ layout: 'guest', auth: false })
 
 interface HelpAnswer {
   topic: { slug: string, title: string }
-  question: { slug: string, question: string, answer: string, html: string }
+  question: { slug: string, question: string, answer: string, html: string, words: string }
   also: Array<{ slug: string, question: string }>
 }
 
 const route = useRoute()
 const slug = String(route.params.question ?? '')
 const { data, error } = await useFetch<HelpAnswer>(`/api/help/${encodeURIComponent(slug)}`)
-if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'We don\'t have that question', fatal: true })
+if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'No such question', fatal: true })
 const help = data.value
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const site = useGeoSite()
-// The whole answer as words, for search engines and assistants: the same as the page shows
-const words = help.question.html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/\s+/g, ' ').trim()
+const ask = useAskPerson()
 
 useSeoMeta({
   title: `${help.question.question} · Help · ${appName}`,
@@ -35,8 +34,9 @@ useHead({
   titleTemplate: null,
   link: [{ rel: 'canonical', href: helpUrl(site, help.question.slug) }],
   script: ldScript([
-    faqLd([{ q: help.question.question, a: words }])!,
-    breadcrumbLd(site, [{ name: 'Help', path: '/help' }, { name: help.question.question, path: `/help/${help.question.slug}` }])
+    // The whole answer as words, the same as the page shows
+    faqLd([{ q: help.question.question, a: help.question.words }])!,
+    breadcrumbLd(site, [{ name: 'Help', path: '/help' }, { name: help.topic.title, path: `/help#${help.topic.slug}` }, { name: help.question.question, path: `/help/${help.question.slug}` }])
   ])
 })
 </script>
@@ -63,7 +63,7 @@ useHead({
 
     <p class="mt-10 text-sm text-ds-ink-muted">
       <NuxtLink to="/help" class="font-bold text-ds-ink underline">All help</NuxtLink>
-      · Not answered? Tap <b class="text-ds-ink">Ask a person</b> at the top and a person answers on WhatsApp.
+      <template v-if="ask">· Not answered? <a :href="ask" target="_blank" rel="noopener" class="font-bold text-ds-ink underline">Ask a person on WhatsApp</a>.</template>
     </p>
   </div>
 </template>
