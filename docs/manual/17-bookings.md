@@ -29,12 +29,12 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 In the 82Brands organisation, Home has the same dates, period, cards, chart and table, but for **every host together**. Only sys-admins see it; anyone else in 82Brands sees a note, and no host can see these figures (D188).
 
 - **Bookings** and **Money collected:** as on a host's Home, across all hosts.
-- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, before Paystack's fees. Cancelled and refunded bookings keep none. It is an estimate until the settlement statement. Hosts never see it.
+- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
 - **Payouts due:** what partners are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
 - **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
 - **The chart:** money collected and our margin per day, week or month.
 - **Latest bookings, all hosts:** the newest ten made in those dates: code, host, day, status and amount. No guest names or contact details. Tap a code to open the booking in its host, or the host's name to open its Home.
-- Buttons under the cards go to System → Organizations, Payments and Test Lab, and to each host's Home.
+- Buttons under the cards go to System → Organisations, Payments and Test Lab, and to each host's Home.
 
 ### Visits and API calls on Home <!-- for: sys-admin -->
 

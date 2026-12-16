@@ -687,7 +687,7 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 ### M2. A partner booking moves the cards · 12 min · sysadmin
 **Steps:** On the guest site, book one stop from a partner (not Senchi's own) for 2 people, 10 days from today, and pay the deposit only. Reload Home.
 
-**Expected:** Bookings is one more; Money collected is up by exactly the deposit; Our margin is up by the stop's price less the partner's net rate for each of the 2 people (the net rate is on the product in Catalogue), whole, not only for the deposit; Payouts due is unchanged until the trip is done and the Monday list is built.
+**Expected:** Bookings is one more; Money collected is up by exactly the deposit; Our margin is up by the stop's price less the partner's net rate for each of the 2 people (the net rate is on the product in Catalogue), whole, not only for the deposit (less the amount off if you used an offer code); Payouts due is unchanged until the trip is done and the Monday list is built.
 
 ### M3. Margin leaves with a refund · 15 min · sysadmin
 **Steps:** Cancel the M2 booking with a full refund (Bookings → the booking → Cancel). Reload Home.
@@ -697,7 +697,7 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 ### M4. Payouts due · 5 min · sysadmin
 **Steps:** On Payouts in Senchi Retreat, press **Build the list now**, then reload 82Brands' Home.
 
-**Expected:** Payouts due shows the same amount as the owed payouts on Senchi's Payouts page, and says how many payouts. Marking one paid there lowers it by that payout's amount.
+**Expected:** Payouts due shows the same amount as the unpaid payouts (owed, sending, waiting for the code or failed) on Senchi's Payouts page, and says how many payouts. Marking one paid there lowers it by that payout's amount.
 
 ### M5. Money needs attention · 3 min · sysadmin
 **Steps:** Compare the red number with System → Payments.
@@ -715,7 +715,7 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 **Expected:** The newest ten bookings made in these dates, from every host: code, host, day, status and amount, with no guest name, phone or email. A code opens that booking under its host; a host's name opens that host's Home.
 
 ### M8. The links · 2 min · sysadmin
-**Steps:** Tap Organizations, Payments and Test Lab under the cards, then a host name next to "Host Homes".
+**Steps:** Tap Organisations, Payments and Test Lab under the cards, then a host name next to "Host Homes".
 
 **Expected:** Each opens the System page of that name in 82Brands; a host name opens that host's Home.
 

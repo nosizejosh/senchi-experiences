@@ -69,8 +69,7 @@ How to write it:
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
-- [Senchi test plan: back office](test-plans/back-office.md): G (G9, G10 new)
-- [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
+- [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new; G9, G10 added), H (new), I (new), J (new), K (new), L (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
 - [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new), B (new), C (new), D (new), E (new)
