@@ -22,7 +22,7 @@ Expected results below were worked out by running the code (`scripts/group-check
 2. Under the day, tap **Plan it together**.
 3. Type a first name (Ama) and Phone A's number, tap **Next**.
 
-**Expected:** a sheet asks for a 6-digit code and says it was texted to that number. A text arrives: "123456 is your code to plan Lake day-out together. It works for 10 minutes." (with your code).
+**Expected:** a sheet asks for a 6-digit code and says it was texted to that number. A text arrives: "123456 is your code to plan a Lake day-out together. It works for 10 minutes." (with your code).
 
 ### A2. The code shares the plan · 3 min · guest
 **Steps:**
