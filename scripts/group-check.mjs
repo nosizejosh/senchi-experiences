@@ -95,6 +95,8 @@ const db = new pg.Client({ connectionString: url })
 await db.connect()
 let groupCode = null
 let pageCode = null
+const PRICED_A = `test-group-check-a-${Math.random().toString(36).slice(2, 8)}`
+const PRICED_B = `test-group-check-b-${Math.random().toString(36).slice(2, 8)}`
 try {
   // A plan the planner could make: the lake day-out's published stops, a month ahead, for 6
   const exp = (await call('GET', '/api/experiences')).json
@@ -249,15 +251,12 @@ try {
   const sumParts = v => v.roster.reduce((n, x) => n + (x.partPesewas ?? 0), 0) + (v.unnamed.pesewas ?? 0)
   check(view.total?.totalPesewas == null || sumParts(view) === view.total.totalPesewas, `the parts and the unnamed places add up to the total (${sumParts(view)} of ${view.total?.totalPesewas})`)
   check(view.total?.totalPesewas == null ? view.roster.every(x => x.partPesewas === null) : view.roster.find(x => x.firstName === 'Kwame').partPesewas < view.roster.find(x => x.firstName === 'Ama').partPesewas, 'parts show only for a day priced in full; then Kwame\'s is less than Ama\'s, who joins the cruise')
-  const stay = view.plan.stops.find(x => !view.skippable.includes(x.product))
-  if (stay) {
-    r = await act(groupCode, kwame, { do: 'choose', person: kwameP.id, stop: stay.product, join: false })
-    check(r.status === 400, `a stay can't be skipped (${r.status})`)
-  }
   r = await act(groupCode, kwame, { do: 'note', person: kwameP.id, note: 'Vegetarian, please' })
   check(r.status === 200, `Kwame leaves a note (${r.status})`)
   r = await act(groupCode, kwame, { do: 'note', person: kwameP.id, note: 'see http://x.example' })
   check(r.status === 400, `a note with a link is refused (${r.status})`)
+  r = await act(groupCode, kwame, { do: 'note', person: kwameP.id, note: 'call me on 024 412 3456' })
+  check(r.status === 400, `a note with a phone number is refused (${r.status})`)
   check((await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json.roster.find(x => x.firstName === 'Kwame').note === 'Vegetarian, please', 'members read the note')
   r = await call('GET', `/api/groups/${groupCode}`)
   check(r.json.roster.every(x => x.note === null && !x.canEdit) && noPhone(r.text), 'a reader sees names and choices, never notes or phones')
@@ -278,22 +277,51 @@ try {
   check(r.status === 409 && /Someone has to go/.test(r.json?.statusMessage ?? ''), `nobody left on the cruise is refused (${r.status})`)
   view = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
   check(view.plan.stops.find(x => x.product === cruise)?.guests === 1, 'and nothing changed: Kofi still goes')
+  r = await act(groupCode, ama, { do: 'drop', person: kofi.id })
+  view = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
+  check(r.status === 200 && !view.roster.some(x => x.firstName === 'Kofi') && view.guests === 3 && view.unnamed.places === 1 && view.plan.stops.find(x => x.product === cruise)?.guests === 1, `taking off the last on the cruise keeps his place unnamed, so the cruise isn't left empty (${r.status}, ${view.guests} people)`)
+  r = await act(groupCode, ama, { do: 'note', person: view.myPlace, note: 'Driving' })
+  const kwameSees = (await call('GET', `/api/groups/${groupCode}`, undefined, kwame)).json.roster
+  check(r.status === 200 && kwameSees.find(x => x.firstName === 'Ama')?.note === null && kwameSees.find(x => x.firstName === 'Kwame')?.note === 'Vegetarian, please', 'a note is for the organisers and the person: Kwame reads his own, not Ama\'s')
+  // A stop the planner kept small: a name fills its places, it doesn't add one (D176)
+  r = await act(groupCode, ama, { do: 'plan', version: view.planRev, plan: { ...view.plannerPlan, stops: view.plannerPlan.stops.map(x => x.product === cruise ? { ...x, guests: 2 } : x) } })
+  view = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
+  check(r.status === 200 && view.plan.stops.find(x => x.product === cruise)?.guests === 1 && view.plannerPlan.stops.find(x => x.product === cruise)?.guests === 2, `the planner sets the cruise for 2 of 3; both named skip it, so it's the 1 unnamed place (${view.plan.stops.find(x => x.product === cruise)?.guests}); the planner still shows 2`)
+  r = await act(groupCode, ama, { do: 'choose', person: view.myPlace, stop: cruise, join: true })
+  view = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
+  check(r.status === 200 && view.plan.stops.find(x => x.product === cruise)?.guests === 2, `Ama joins it: 2, the planner's count (${view.plan.stops.find(x => x.product === cruise)?.guests})`)
+  r = await act(groupCode, ama, { do: 'choose', person: view.myPlace, stop: cruise, join: false })
 
-  // A day priced in full (a published stay), so each person's part is shown and must add up to the total
-  const priced = exp.find(e => e.kind === 'stay_night' && e.guestPricePesewas)
-  if (priced) {
-    r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 3, nights: 1, stops: [{ product: priced.slug, label: priced.name }] }, firstName: 'Efua', phone: '+44 7700 900210' })
-    const pc = r.json?.code
-    const efua = r.json?.token
-    await act(pc, efua, { do: 'coming' })
-    await act(pc, efua, { do: 'add', firstName: 'Adwoa' })
-    const pv = (await call('GET', `/api/groups/${pc}`, undefined, efua)).json
-    const parts = pv.roster.map(x => x.partPesewas)
-    check(pv.total?.totalPesewas > 0 && parts.every(n => n > 0) && sumParts(pv) === pv.total.totalPesewas && pv.unnamed.places === 1 && Math.max(...parts, pv.unnamed.pesewas) - Math.min(...parts, pv.unnamed.pesewas) <= 1, `a priced stay for 3, two named: each part is a third, to the pesewa, and they add up (${parts.join(', ')} + ${pv.unnamed.pesewas} = ${pv.total?.totalPesewas})`)
-    r = await act(pc, efua, { do: 'choose', person: pv.myPlace, stop: priced.slug, join: false })
-    check(r.status === 400, `a stay can't be skipped (${r.status})`)
-    await db.query('DELETE FROM group_plan WHERE code = $1', [pc])
+  // A day priced in full, with two priced experiences made for this check, so each person's part is shown,
+  // follows their choices and adds up to the total; and a published stay, which nobody can skip
+  const host = (await db.query("SELECT organization_id FROM product WHERE slug = 'senchi-f2' LIMIT 1")).rows[0]?.organization_id
+  check(!!host, 'the seeds have the Senchi host (senchi-f2)')
+  for (const [slug, price] of [[PRICED_A, 41100], [PRICED_B, 25000]]) {
+    await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+      VALUES (gen_random_uuid(), $1, $1, $2, 'experience', $3, 'per_person', $4, 'on_request', 'published', true, true, current_date)`, [host, slug, `Group check ${slug.slice(-6)}`, price])
   }
+  r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 3, stops: [{ product: PRICED_A, label: 'Boat' }, { product: PRICED_B, label: 'Lunch' }] }, firstName: 'Efua', phone: '+44 7700 900210' })
+  check(r.status === 201, `a plan of two priced experiences for 3 (${r.status} ${r.text.slice(0, 80)})`)
+  const pc = r.json?.code
+  const efua = r.json?.token
+  await act(pc, efua, { do: 'coming' })
+  await act(pc, efua, { do: 'add', firstName: 'Adwoa' })
+  let pv = (await call('GET', `/api/groups/${pc}`, undefined, efua)).json
+  r = await act(pc, efua, { do: 'choose', person: pv.roster.find(x => x.firstName === 'Adwoa').id, stop: PRICED_B, join: false })
+  pv = (await call('GET', `/api/groups/${pc}`, undefined, efua)).json
+  const partOf = n => pv.roster.find(x => x.firstName === n)?.partPesewas
+  check(r.status === 200 && pv.plan.stops.find(x => x.product === PRICED_B)?.guests === 2 && pv.total?.totalPesewas === 3 * 41100 + 2 * 25000, `Adwoa skips lunch: lunch is for 2, the total ${pv.total?.totalPesewas} (3 × 411 + 2 × 250 cedis)`)
+  check(partOf('Efua') === 66100 && partOf('Adwoa') === 41100 && pv.unnamed.pesewas === 66100 && sumParts(pv) === pv.total.totalPesewas, `the parts follow the choices and add up: Efua ${partOf('Efua')}, Adwoa ${partOf('Adwoa')}, unnamed ${pv.unnamed.pesewas}`)
+  await db.query('DELETE FROM group_plan WHERE code = $1', [pc])
+  const staying = exp.find(e => e.kind === 'stay_night')
+  check(!!staying, `the seeds have a published stay (${staying?.slug})`)
+  r = await call('POST', '/api/groups', { plan: { theme: 'lake-day-out', date: day, guests: 2, nights: 1, stops: [{ product: staying.slug, label: staying.name }] }, firstName: 'Efua', phone: '+44 7700 900211' })
+  const sc = r.json?.code
+  await act(sc, r.json?.token, { do: 'coming' })
+  const sv = (await call('GET', `/api/groups/${sc}`, undefined, r.json?.token)).json
+  r = await act(sc, r.json?.token, { do: 'choose', person: sv.myPlace, stop: staying.slug, join: false })
+  check(r.status === 400 && !sv.skippable.includes(staying.slug), `a stay can't be skipped (${r.status})`)
+  await db.query('DELETE FROM group_plan WHERE code = $1', [sc])
 
   console.log('== organisers and leaving')
   const kwameId = view.members.find(m => m.firstName === 'Kwame').id
@@ -307,7 +335,7 @@ try {
   const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]
   check(row.first_name === 'Guest' && row.phone === null && row.token_hash === null, 'his name and number are forgotten')
   view = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
-  check(!view.roster.some(x => x.firstName === 'Kwame') && view.guests === 2 && view.roster.length === 2, `leaving takes him off the list and the group becomes 2 (${view.guests})`)
+  check(!view.roster.some(x => x.firstName === 'Kwame') && view.guests === 2 && view.roster.length === 1, `leaving takes him off the list and the group becomes 2 (${view.guests})`)
   view = (await call('GET', `/api/groups/${groupCode}`)).json
   check(view.questions.every(x => x.options.every(o => !o.voters.includes(kwameId))), 'his votes no longer count')
   r = await act(groupCode, ama, { do: 'leave' })
@@ -362,6 +390,7 @@ finally {
   if (groupCode) await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
   if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
   await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
+  await db.query('DELETE FROM product WHERE slug IN ($1, $2)', [PRICED_A, PRICED_B])
   await db.end()
   arkesel.close()
 }
