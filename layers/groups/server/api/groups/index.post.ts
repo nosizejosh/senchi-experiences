@@ -1,7 +1,7 @@
 import { groupMember, groupPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
-import { checkJoiner, checkPlan, endsOn, hashToken, newGroupCode, newMemberToken } from '../../utils/groupData'
+import { checkJoiner, checkPlan, endsOn, hashToken, logTag, newGroupCode, newMemberToken } from '../../utils/groupData'
 
 /**
  * POST /api/groups — public (#99, D160). Shares the planner's plan with a
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
     }
   })
   if (!code) throw createError({ statusCode: 503, statusMessage: 'I couldn\'t share the plan just now. Try again.' })
-  console.log(`[groups] new group ${code}: ${plan.stops.length} stops`)
+  console.log(`[groups] new group ${logTag(code)}: ${plan.stops.length} stops`)
   setResponseStatus(event, 201)
   setHeader(event, 'cache-control', 'no-store')
   return { code, token }

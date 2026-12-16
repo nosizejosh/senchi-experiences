@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupVote, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { allowRequest } from '~~/server/utils/rateLimit'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE, buildOptions, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { bump, checkPlan, endsOn, leaveGroup, loadGroup, memberOf, notFound } from '../../../utils/groupData'
@@ -41,9 +41,10 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
- * 60 actions a minute per member.
+ * 60 actions a minute per member and 240 a minute per address.
  */
 export default defineEventHandler(async (event) => {
+  if (!allowRequest(`group-act-ip:${clientIp(event)}`, 240, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
   const code = String(getRouterParam(event, 'code') ?? '')
   if (!GROUP_CODE.test(code)) throw notFound()
   const g = await loadGroup(code)
@@ -104,12 +105,7 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'leave': {
-      const organisers = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
-      if (me.role === 'organiser' && organisers.length === 1) {
-        // Never leave a plan with no organiser: the longest-standing member takes over
-        const [next] = await db.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.role, 'member'), isNull(groupMember.leftAt))).orderBy(groupMember.createdAt).limit(1)
-        if (next) await db.update(groupMember).set({ role: 'organiser' }).where(eq(groupMember.id, next.id))
-      }
+      // Never a plan with no organiser: leaveGroup hands over under a lock, and join.post makes the next joiner one
       await leaveGroup(g.id, me.id)
       return { ok: true }
     }
@@ -117,7 +113,7 @@ export default defineEventHandler(async (event) => {
       const stop = g.plan.stops.find(s => s.product === a.stop)
       if (!stop) throw bad('That stop isn\'t in the plan.')
       const already = await db.select({ id: groupQuestion.id, settledOption: groupQuestion.settledOption, withdrawnAt: groupQuestion.withdrawnAt, closesAt: groupQuestion.closesAt }).from(groupQuestion).where(and(eq(groupQuestion.groupId, g.id), eq(groupQuestion.stop, a.stop)))
-      if (already.some(q => questionOpen({ settledOption: q.settledOption, withdrawn: !!q.withdrawnAt, closesAt: q.closesAt?.toISOString() ?? null }))) throw conflict('There\'s already an open question on this stop.')
+      if (already.some(q => !q.settledOption && !q.withdrawnAt)) throw conflict('There\'s already a question on this stop. Settle it or take it back first.')
       const picked = a.kind === 'swap' && a.products?.length
         ? await db.select({ slug: product.slug, label: product.name }).from(product).where(and(inArray(product.slug, a.products), eq(product.status, 'published')))
         : []
@@ -129,7 +125,9 @@ export default defineEventHandler(async (event) => {
         closesAt = new Date(a.closesAt)
         if (Number.isNaN(closesAt.getTime()) || closesAt.getTime() < Date.now() + 10 * 60_000 || closesAt.getTime() > Date.parse(`${g.plan.date}T23:59:59Z`)) throw bad('Close the vote at least 10 minutes from now, and before the trip.')
       }
-      await db.insert(groupQuestion).values({ groupId: g.id, stop: stop.product, kind: a.kind, options: built.options, closesAt, createdBy: me.id })
+      // The database keeps one undecided question a stop, also when two organisers ask at once
+      const [made] = await db.insert(groupQuestion).values({ groupId: g.id, stop: stop.product, kind: a.kind, options: built.options, closesAt, createdBy: me.id }).onConflictDoNothing().returning({ id: groupQuestion.id })
+      if (!made) throw conflict('There\'s already a question on this stop. Settle it or take it back first.')
       return await done()
     }
     case 'settle': {
@@ -137,11 +135,18 @@ export default defineEventHandler(async (event) => {
       if (q.settledOption) throw conflict('That\'s settled already.')
       const next = settlePlan(g.plan, { stop: q.stop, kind: q.kind as GroupQuestionKind, options: q.options }, a.option)
       if ('error' in next) throw conflict(next.error)
-      const plan = await checkPlan(next.plan)
+      const changed = JSON.stringify(next.plan) !== JSON.stringify(g.plan)
+      const plan = changed ? await checkPlan(next.plan) : g.plan
       await db.transaction(async (tx) => {
-        const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
-        if (!moved) throw conflict('Someone changed the plan just now. Look again and settle it.')
+        // Keep changes nothing, so it doesn't make an organiser's open planner out of date
+        if (changed) {
+          const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+          if (!moved) throw conflict('Someone changed the plan just now. Look again and settle it.')
+        }
         await tx.update(groupQuestion).set({ settledOption: a.option, settledBy: me.id, settledAt: new Date() }).where(eq(groupQuestion.id, q.id))
+        // A swap moves the stop's comments to the stop that took its place
+        const into = q.kind === 'swap' ? q.options.find(o => o.id === a.option)?.product : null
+        if (into && into !== q.stop) await tx.update(groupComment).set({ target: `stop:${into}` }).where(and(eq(groupComment.groupId, g.id), eq(groupComment.target, `stop:${q.stop}`)))
         // A swap or a skip changes the stop: other open questions about it go
         if (plan.stops.every(s => s.product !== q.stop)) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), eq(groupQuestion.stop, q.stop), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
       })
@@ -172,8 +177,8 @@ export default defineEventHandler(async (event) => {
     }
     case 'plan': {
       if (a.version !== g.planRev) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
+      if ((a.plan as { theme?: unknown } | null)?.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
       const plan = await checkPlan(a.plan)
-      if (plan.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
       await db.transaction(async (tx) => {
         const [moved] = await tx.update(groupPlan).set({ plan, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')

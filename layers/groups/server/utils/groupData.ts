@@ -37,9 +37,13 @@ const codeKey = (phone: string, code: string) => createHmac('sha256', secret()).
 
 /** A phone as stored: E.164, Ghana's 0… read as +233; anything else null */
 export function groupPhone(raw: unknown): string | null {
-  const n = normaliseAddress(String(raw ?? ''))
+  // 00 233 … is how many phones write +233 …
+  const n = normaliseAddress(String(raw ?? '').trim().replace(/^00(?=\d)/, '+'))
   return n && !n.includes('@') ? (ghanaMobile(n) ?? (n.startsWith('+233') ? null : n)) : null
 }
+
+/** A short tag for a group in logs: the code itself would let anyone who reads the log open the plan */
+export const logTag = (code: string) => createHash('sha256').update(`group-log:${code}`).digest('hex').slice(0, 8)
 
 export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
 
@@ -120,12 +124,13 @@ const CODE_TRIES = 5
  * hashes are stored. Returns why not when it can't go (the switch is off,
  * the number isn't a Ghana mobile, SMS isn't set up, the outbox held it).
  */
-export async function sendJoinCode(phone: string, groupName: string): Promise<{ sent: boolean, why?: string }> {
+export async function sendJoinCode(phone: string, occasion: string): Promise<{ sent: boolean, why?: string }> {
   if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   const db = getAdminDB()
   await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
-  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${groupName} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  // The words come from the database (the occasion's name), never from the request, so nobody can text their own message
+  const r = await sendSms(phone, gsmText(`${code} is your code to plan a ${occasion} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
   if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
   return { sent: false, why: r.status }
 }
@@ -138,14 +143,15 @@ export async function useJoinCode(phone: string, code: string): Promise<boolean>
     .where(and(eq(groupJoinCode.phoneHash, phoneKey(phone)), isNull(groupJoinCode.usedAt), gt(groupJoinCode.expiresAt, new Date()), lt(groupJoinCode.attempts, CODE_TRIES)))
     .orderBy(desc(groupJoinCode.createdAt)).limit(1)
   if (!row) return false
+  // Each try is counted before the code is compared, in one statement, so guesses sent at once can't pass the limit
+  const [tried] = await db.update(groupJoinCode).set({ attempts: sql`${groupJoinCode.attempts} + 1` })
+    .where(and(eq(groupJoinCode.id, row.id), isNull(groupJoinCode.usedAt), lt(groupJoinCode.attempts, CODE_TRIES))).returning({ id: groupJoinCode.id })
+  if (!tried) return false
   const want = Buffer.from(row.codeHash, 'hex')
   const got = Buffer.from(codeKey(phone, code), 'hex')
-  if (want.length === got.length && timingSafeEqual(want, got)) {
-    const used = await db.update(groupJoinCode).set({ usedAt: new Date() }).where(and(eq(groupJoinCode.id, row.id), isNull(groupJoinCode.usedAt))).returning({ id: groupJoinCode.id })
-    return used.length === 1
-  }
-  await db.update(groupJoinCode).set({ attempts: sql`${groupJoinCode.attempts} + 1` }).where(eq(groupJoinCode.id, row.id))
-  return false
+  if (want.length !== got.length || !timingSafeEqual(want, got)) return false
+  const used = await db.update(groupJoinCode).set({ usedAt: new Date() }).where(and(eq(groupJoinCode.id, row.id), isNull(groupJoinCode.usedAt))).returning({ id: groupJoinCode.id })
+  return used.length === 1
 }
 
 /* ----- What the page shows ----- */
@@ -188,7 +194,7 @@ export interface GroupView {
   total: { totalPesewas: number | null, pricedTotalPesewas: number, perPersonPesewas: number | null, toConfirm: number } | null
   members: Array<{ id: string, firstName: string, face: string, organiser: boolean }>
   questions: GroupViewQuestion[]
-  comments: Array<{ id: string, target: string, memberId: string | null, firstName: string, body: string, at: string }>
+  comments: Array<{ id: string, target: string, stop: string | null, memberId: string | null, firstName: string, body: string, at: string }>
   suggestions: Array<{ id: string, product: string, label: string, memberId: string | null, firstName: string }>
   me: { id: string, firstName: string, organiser: boolean } | null
   joinCode: boolean
@@ -201,12 +207,13 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const [[t], members, questions, comments, suggestions] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
     db.select({ id: groupMember.id, firstName: groupMember.firstName, role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
-    db.select().from(groupQuestion).where(and(eq(groupQuestion.groupId, g.id), isNull(groupQuestion.withdrawnAt))).orderBy(asc(groupQuestion.createdAt)),
-    db.select({ id: groupComment.id, target: groupComment.target, memberId: groupComment.memberId, body: groupComment.body, at: groupComment.createdAt }).from(groupComment).where(and(eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).orderBy(asc(groupComment.createdAt)).limit(300),
+    db.select().from(groupQuestion).where(eq(groupQuestion.groupId, g.id)).orderBy(asc(groupQuestion.createdAt)),
+    db.select({ id: groupComment.id, target: groupComment.target, memberId: groupComment.memberId, body: groupComment.body, at: groupComment.createdAt }).from(groupComment).where(and(eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).orderBy(desc(groupComment.createdAt)).limit(300),
     db.select({ id: groupSuggestion.id, product: groupSuggestion.product, label: groupSuggestion.label, memberId: groupSuggestion.memberId }).from(groupSuggestion).where(and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).orderBy(asc(groupSuggestion.createdAt))
   ])
-  const votes = questions.length ? await db.select({ questionId: groupVote.questionId, memberId: groupVote.memberId, option: groupVote.option }).from(groupVote).where(inArray(groupVote.questionId, questions.map(q => q.id))) : []
   const names = new Map(members.map(m => [m.id, m.firstName]))
+  // Only people still in the plan count (D160: someone who leaves is forgotten at once)
+  const votes = (questions.length ? await db.select({ questionId: groupVote.questionId, memberId: groupVote.memberId, option: groupVote.option }).from(groupVote).where(inArray(groupVote.questionId, questions.map(q => q.id))) : []).filter(v => names.has(v.memberId))
   const allNames = members.map(m => m.firstName)
 
   // Prices and times, as the planner would show them; a plan that can't be priced now still shows its stops
@@ -237,6 +244,13 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
   })
 
+  // A question's comments stay with its stop; after a swap, with the stop that took its place
+  const questionStop = new Map(questions.map((q) => {
+    const swapped = q.kind === 'swap' && q.settledOption ? q.options.find(o => o.id === q.settledOption)?.product : null
+    return [q.id, swapped ?? q.stop]
+  }))
+  const commentStop = (target: string) => target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null)
+
   const now = Date.now()
   return {
     code: g.code,
@@ -253,7 +267,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     stops,
     total,
     members: members.map(m => ({ id: m.id, firstName: m.firstName, face: faceLetters(m.firstName, allNames), organiser: m.role === 'organiser' })),
-    questions: questions.map((q) => {
+    questions: questions.filter(q => !q.withdrawnAt).map((q) => {
       const vs = votes.filter(v => v.questionId === q.id)
       const label = plan.stops.find(s => s.product === q.stop)?.label ?? q.options[0]?.label ?? 'This stop'
       const closesAt = q.closesAt?.toISOString() ?? null
@@ -271,7 +285,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
         mine: me ? (vs.find(v => v.memberId === me.id)?.option ?? null) : null
       }
     }),
-    comments: comments.map(c => ({ id: c.id, target: c.target, memberId: c.memberId, firstName: c.memberId ? (names.get(c.memberId) ?? 'Guest') : 'Guest', body: c.body, at: c.at.toISOString() })),
+    // Newest 300, shown oldest first; each says which stop it belongs to, also once its question is settled or taken back
+    comments: comments.reverse().map(c => ({ id: c.id, target: c.target, stop: commentStop(c.target), memberId: c.memberId, firstName: c.memberId ? (names.get(c.memberId) ?? 'Guest') : 'Guest', body: c.body, at: c.at.toISOString() })),
     suggestions: suggestions.map(s => ({ ...s, firstName: s.memberId ? (names.get(s.memberId) ?? 'Guest') : 'Guest' })),
     me: me ? { id: me.id, firstName: me.firstName, organiser: me.role === 'organiser' } : null,
     joinCode: joinCodeOn()
@@ -304,11 +319,28 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   return { groups: old.length, members, codes: codes.length }
 }
 
-/** A member leaving: gone from the group, name and phone forgotten, their comments kept as "Guest" */
+/**
+ * A member leaving: gone from the group, name and phone forgotten, their
+ * votes on undecided questions taken back, their comments kept as "Guest".
+ * The plan's row is locked so two organisers leaving at once can't both
+ * miss the hand-over: the last organiser hands over to the member who
+ * joined first (D160).
+ */
 export async function leaveGroup(groupId: string, memberId: string) {
   const db = getAdminDB()
   await db.transaction(async (tx) => {
-    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null }).where(eq(groupMember.id, memberId))
+    await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+    const [me] = await tx.select({ role: groupMember.role }).from(groupMember).where(eq(groupMember.id, memberId))
+    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    if (me?.role === 'organiser') {
+      const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
+      if (!left) {
+        const [next] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, groupId), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)).limit(1)
+        if (next) await tx.update(groupMember).set({ role: 'organiser' }).where(eq(groupMember.id, next.id))
+      }
+    }
+    const undecided = tx.select({ id: groupQuestion.id }).from(groupQuestion).where(and(eq(groupQuestion.groupId, groupId), isNull(groupQuestion.settledOption)))
+    await tx.delete(groupVote).where(and(eq(groupVote.memberId, memberId), inArray(groupVote.questionId, undecided)))
     await bump(tx as unknown as ReturnType<typeof getAdminDB>, groupId)
   })
 }
