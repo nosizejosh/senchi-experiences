@@ -6,11 +6,4 @@
  * stays, so records that pointed at it keep a valid link, but its name, link
  * and path are blanked: a row with an empty `path` is a destroyed file.
  */
-export const DESTROYED_NAME = ''
-
 export const isDestroyed = (row: { path: string }) => row.path === ''
-
-/** Why a file can't be destroyed yet, in words for the page */
-export function usesText(uses: string[]) {
-  return uses.length ? `Still in use: ${uses.join('; ')}.` : ''
-}

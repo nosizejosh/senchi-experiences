@@ -69,6 +69,7 @@ async function destroyFile() {
     await $fetch('/api/admin/files/destroy', { method: 'POST', body: { slug: askedSlug.value, id: f.id, expectName: f.name } })
     toast.add({ title: 'File destroyed', description: 'The stored copy is gone and its name is cleared.' })
     toDestroy.value = null
+    orgSlug.value = askedSlug.value
     await lookUpFiles()
   }
   catch (e) {

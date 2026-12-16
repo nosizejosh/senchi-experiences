@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import { file, partnerCheck, partnerProfile, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -44,12 +44,13 @@ export async function fileUses(fileId: string): Promise<string[]> {
 export async function archivedFiles(organizationId: string) {
   const db = getAdminDB()
   const rows = await db.select({ id: file.id, name: file.originalName, type: file.mimeType, size: file.size, path: file.path, archivedAt: file.updatedAt })
-    .from(file).where(and(eq(file.organizationId, organizationId), eq(file.isActive, false)))
-    .orderBy(sql`${file.updatedAt} desc`).limit(500)
-  const kept = rows.filter(r => !isDestroyed(r))
+    .from(file).where(and(eq(file.organizationId, organizationId), eq(file.isActive, false), ne(file.path, '')))
+    .orderBy(sql`${file.updatedAt} desc`).limit(200)
+  const [{ n: destroyed } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(file)
+    .where(and(eq(file.organizationId, organizationId), eq(file.isActive, false), eq(file.path, '')))
   const files = []
-  for (const r of kept) files.push({ id: r.id, name: r.name, type: r.type, size: r.size, archivedAt: r.archivedAt, uses: await fileUses(r.id) })
-  return { files, destroyed: rows.length - kept.length }
+  for (const r of rows) files.push({ id: r.id, name: r.name, type: r.type, size: r.size, archivedAt: r.archivedAt, uses: await fileUses(r.id) })
+  return { files, destroyed }
 }
 
 export async function destroyOrgFile(args: {
