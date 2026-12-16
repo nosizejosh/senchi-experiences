@@ -129,6 +129,13 @@ const weatherOf = (product: string, day: number) => v.value.lines.find(l => l.pr
 const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
   ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
   : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
+/* Planning from abroad (#131, D182): Ghana time beside the guest's own clock, worked out on the phone after the page loads */
+const clockNote = ref<string | null>(null)
+onMounted(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const h = hoursFromGhana(zone, new Date(`${v.value.date}T12:00:00Z`))
+  clockNote.value = h ? `${clockWords('Your clock', h)!.replace('Your clock is', 'Where you are, it is')} on the day.` : null
+})
 const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
@@ -361,7 +368,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
-          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
+          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan, in Ghana time (GMT); each partner confirms theirs.<template v-if="clockNote"> {{ clockNote }}</template></p>
           <LazyPushReminders v-if="remindable" :code="v.code" :token="token" />
         </div>
       </section>
