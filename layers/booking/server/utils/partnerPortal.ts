@@ -1,0 +1,234 @@
+import type { H3Event } from 'h3'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { requireOrgAccess } from '~~/server/utils/orgKinds'
+import { resendInstance } from '~~/server/utils/drivers'
+import { gsmText, sendSms } from '~~/server/utils/sms'
+import { safeSubject } from '~~/server/utils/outbox'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { receiptSettings } from '../../shared/utils/receipt'
+import { askNotice, partnerTripState, toPartnerPesewas, type PartnerTripState } from '../../shared/utils/partnerPortal'
+
+/**
+ * Partner logins (#64, D168, D169). The partner organisation comes from the
+ * URL (/api/partner/<slug>/…), never from the request. It must be a partner.
+ * Its owners and admins answer asks; its members read. A sys-admin who is not
+ * a member may read (support) but never answers as the partner: staff answer
+ * on the host's route, with two-step sign-in for a no (D80, D104).
+ */
+export async function requirePartnerAccess(event: H3Event, opts: { answer?: boolean } = {}) {
+  const slug = getRouterParam(event, 'slug') ?? ''
+  const access = await requireOrgAccess(event, slug)
+  if (!access.org.isPartner) throw createError({ statusCode: 404, statusMessage: 'Not a partner organisation' })
+  const canAnswer = access.role === 'owner' || access.role === 'admin'
+  if (opts.answer && !canAnswer) throw createError({ statusCode: 403, statusMessage: 'Only the partner\'s owners and admins can answer' })
+  return { ...access, canAnswer }
+}
+
+export interface PartnerStop {
+  lineId: string
+  code: string
+  host: string
+  label: string
+  onDate: string
+  startTime: string
+  units: number | null
+  unitLabel: string | null
+  unitNetPesewas: number | null
+  toPartnerPesewas: number | null
+  bookingMode: string
+  asked: boolean
+  partnerDueAt: string | null
+  answeredAt: string | null
+  state: PartnerTripState
+}
+
+interface StopRow {
+  id: string, code: string, host: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null
+  unit_net_pesewas: number | null, booking_mode: string, asked: boolean, status: string, decline_reason: string | null
+  partner_due_at: string | Date | null, answered_at: string | Date | null, booking_status: string, cancel_reason: string | null
+}
+interface AskRow {
+  id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
+  partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string
+}
+
+/** Accra's date (GMT all year) */
+const today = (now = new Date()) => now.toISOString().slice(0, 10)
+const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/**
+ * The partner's own stops: lines they supply on another organisation's
+ * bookings (never their own, when they are a host too). Booking codes and
+ * stops only: no guest names or contacts, no guest price, no margin (D169).
+ */
+export async function partnerStops(partnerId: string, w: { from?: string, to?: string, order?: 'asc' | 'desc', limit?: number, askedOnly?: boolean } = {}): Promise<PartnerStop[]> {
+  const rows = (await getAdminDB().execute(sql`
+    select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas,
+      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason
+    from booking_line l
+    join booking b on b.id = l.booking_id
+    join organization h on h.id = b.organization_id
+    where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
+      and b.status not in ('requested', 'quoted', 'awaiting_payment', 'expired')
+      ${w.from ? sql`and l.on_date >= ${w.from}::date` : sql``}
+      ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}
+      ${w.askedOnly ? sql`and l.status = 'requested' and b.status = 'awaiting_partner'` : sql``}
+    order by l.on_date ${w.order === 'desc' ? sql`desc` : sql`asc`}, l.start_time, b.code
+    limit ${Math.min(w.limit ?? 200, 500)}
+  `)).rows as unknown as StopRow[]
+  const out: PartnerStop[] = []
+  for (const r of rows) {
+    const state = partnerTripState({ status: r.status, asked: r.asked, declineReason: r.decline_reason }, { status: r.booking_status, cancelReason: r.cancel_reason })
+    if (!state) continue
+    out.push({
+      lineId: r.id,
+      code: r.code,
+      host: r.host,
+      label: r.label,
+      onDate: r.on_date,
+      startTime: r.start_time ?? '',
+      units: r.units,
+      unitLabel: r.unit_label,
+      unitNetPesewas: r.unit_net_pesewas,
+      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas),
+      bookingMode: r.booking_mode,
+      asked: r.asked,
+      partnerDueAt: r.partner_due_at ? new Date(r.partner_due_at).toISOString() : null,
+      answeredAt: r.answered_at ? new Date(r.answered_at).toISOString() : null,
+      state
+    })
+  }
+  return out
+}
+
+/** Payouts not paid yet, across every host the partner supplies (D124) */
+async function unpaid(partnerId: string) {
+  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas })
+    .from(payout).where(and(eq(payout.partnerOrganizationId, partnerId), inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))
+  return rows.reduce((n, r) => n + r.amountPesewas, 0)
+}
+
+/** Home: what to answer first, then the next 7 days, then what they're owed */
+export async function partnerHome(partnerId: string, now = new Date()) {
+  const d = today(now)
+  const [asks, week, owedPesewas] = await Promise.all([
+    partnerStops(partnerId, { askedOnly: true, limit: 100 }),
+    partnerStops(partnerId, { from: d, to: plusDays(d, 7), limit: 100 }),
+    unpaid(partnerId)
+  ])
+  asks.sort((a, b) => (a.partnerDueAt ?? '').localeCompare(b.partnerDueAt ?? ''))
+  return { asks, comingUp: week.filter(s => s.state === 'booked' || s.state === 'said_yes'), owedPesewas }
+}
+
+/** Trips: from today on, or before today, newest first */
+export function partnerTrips(partnerId: string, when: 'upcoming' | 'past', now = new Date()) {
+  const d = today(now)
+  return when === 'upcoming'
+    ? partnerStops(partnerId, { from: d, limit: 300 })
+    : partnerStops(partnerId, { to: plusDays(d, -1), order: 'desc', limit: 100 })
+}
+
+/** Their payouts from every host, newest first, and the months each host has a statement for */
+export async function partnerMoney(partnerId: string) {
+  const db = getAdminDB()
+  const payouts = await db.select({
+    id: payout.id,
+    code: payout.code,
+    host: organization.name,
+    status: payout.status,
+    amountPesewas: payout.amountPesewas,
+    method: payout.method,
+    reference: payout.reference,
+    paidAt: payout.paidAt,
+    createdAt: payout.createdAt,
+    stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id})`
+  }).from(payout).innerJoin(organization, eq(organization.id, payout.organizationId))
+    .where(eq(payout.partnerOrganizationId, partnerId)).orderBy(desc(payout.createdAt)).limit(60)
+  const months = (await db.execute(sql`
+    select distinct p.organization_id as host_id, o.name as host, to_char(i.on_date, 'YYYY-MM') as month
+    from payout_item i join payout p on p.id = i.payout_id join organization o on o.id = p.organization_id
+    where p.partner_organization_id = ${partnerId}::uuid
+    order by month desc, host limit 60
+  `)).rows as Array<{ host_id: string, host: string, month: string }>
+  return {
+    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas, 0),
+    // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
+    payouts: payouts.map(p => ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })),
+    statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month }))
+  }
+}
+
+/** The line the partner may answer: theirs, still asked, on a paid booking waiting for its partners (404 or 409 otherwise) */
+export async function partnerLine(partnerId: string, lineId: string) {
+  const [r] = (await getAdminDB().execute(sql`
+    select l.id, l.product_slug, l.status, b.code, b.status as booking_status, b.organization_id
+    from booking_line l join booking b on b.id = l.booking_id
+    where l.id = ${lineId}::uuid and l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
+  `)).rows as Array<{ id: string, product_slug: string, status: string, code: string, booking_status: string, organization_id: string }>
+  return r ?? null
+}
+
+/**
+ * Tells partners about asks whose clock has started (D168): every minute,
+ * asked lines on bookings waiting for their partners that haven't been told.
+ * Each is claimed before it is sent, so a line is told once even when two
+ * servers run the job. One email to the partner's owners and admins and one
+ * SMS to their business WhatsApp number, both through the outbox (D88), with
+ * no guest details. Nothing to send to, or messages not set up: audited as
+ * not sent; Today still lists the ask for staff (D104).
+ */
+export async function notifyPartnerAsks(now = new Date()) {
+  const db = getAdminDB()
+  const rows = (await db.execute(sql`
+    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
+      b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
+    from booking_line l
+    join booking b on b.id = l.booking_id
+    join organization p on p.id = l.supplier_organization_id
+    where l.status = 'requested' and l.partner_due_at is not null and l.partner_due_at > now() and l.partner_notified_at is null
+      and b.status = 'awaiting_partner' and l.supplier_organization_id <> b.organization_id and p.is_partner
+    order by l.partner_due_at limit 50
+  `)).rows as unknown as AskRow[]
+  const told: string[] = []
+  const s = receiptSettings()
+  for (const r of rows) {
+    const [claimed] = (await db.execute(sql`update booking_line set partner_notified_at = now() where id = ${r.id}::uuid and partner_notified_at is null returning id`)).rows
+    if (!claimed) continue
+    const msg = askNotice({
+      partnerName: r.partner_name,
+      code: r.code,
+      label: r.label,
+      onDate: r.on_date,
+      startTime: r.start_time ?? '',
+      units: r.units,
+      unitLabel: r.unit_label,
+      toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas),
+      dueAt: r.partner_due_at,
+      link: `${s.base}/admin/${r.partner_slug}`,
+      appName: s.appName || 'Senchi Experiences'
+    }, now)
+    const result: Record<string, string> = {}
+    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
+      .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
+    if (!emails.length) result.email = 'no_address'
+    else if (s.missing.length) result.email = 'not_configured'
+    else {
+      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-ask-${r.id}` })
+        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
+      result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
+    }
+    const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+    if (!profile?.phone) result.sms = 'no_address'
+    else {
+      const sms = await sendSms(profile.phone, gsmText(msg.sms), `Ask for ${r.code}`)
+      // An unclear answer counts as sent: a second text is worse than a missing one
+      result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+    }
+    const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
+    await logAuditEvent({ category: 'booking', action: 'partner.ask_told', targetType: 'booking', targetId: r.code, status: reached ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
+    told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+  }
+  return told
+}

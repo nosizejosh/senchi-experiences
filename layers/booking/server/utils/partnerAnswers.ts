@@ -7,15 +7,17 @@ import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { refundPayment } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
+import type { PartnerReason } from '../../shared/utils/partnerPortal'
 
 export const PARTNER_TIMEOUT_QUEUE = 'bookings.partner-timeouts'
 
 type Answer = 'accept' | 'decline' | 'timeout'
 
 /**
- * Records a partner's answer on one asked line (#38, D80). Partners reply to
- * Josh until partner logins exist (#64), so a host owner or admin, or a
- * sys-admin, records it; the timeout job records `timeout`.
+ * Records a partner's answer on one asked line (#38, D80). The partner's
+ * owners and admins answer their own stops (#64, D168: `supplierOrganizationId`
+ * and `lineId`); a host owner or admin, or a sys-admin, can record it for them;
+ * the timeout job records `timeout`.
  *
  * - **Accept:** the line is accepted. When no asked line is left on a paid
  *   booking waiting for its partners, it is confirmed, and on to paid when
@@ -28,7 +30,7 @@ type Answer = 'accept' | 'decline' | 'timeout'
  * Answers only an asked line still waiting (409 otherwise), under a lock on
  * the booking so an answer and the timeout can't both land.
  */
-export async function answerLine(code: string, product: string, answer: Answer, by?: { userId: string, organizationId?: string }) {
+export async function answerLine(code: string, product: string, answer: Answer, by?: { userId: string, organizationId?: string, supplierOrganizationId?: string, lineId?: string, partnerReason?: PartnerReason }) {
   const db = getAdminDB()
   const result = await db.transaction(async (tx) => {
     const [found] = await tx.select({ id: booking.id, organizationId: booking.organizationId }).from(booking).where(eq(booking.code, code)).limit(1)
@@ -36,10 +38,14 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     const lines = await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
-    const line = lines.find(l => l.productSlug === product)
+    const line = by?.lineId ? lines.find(l => l.id === by.lineId) : lines.find(l => l.productSlug === product)
     if (!line) throw new BookingError(404, 'That stop is not on this booking')
+    // A partner answers only their own stops (#64, D168)
+    if (by?.supplierOrganizationId && line.supplierOrganizationId !== by.supplierOrganizationId) throw new BookingError(404, 'That stop is not on this booking')
     if (line.status !== 'requested') throw new BookingError(409, `This stop was already answered (${line.status}).`)
     if (!['awaiting_payment', 'awaiting_partner'].includes(b!.status)) throw new BookingError(409, `The booking is ${b!.status}; there is nothing to answer.`)
+    // Partners are asked only once the guest has paid (D80); checked again under the lock
+    if (by?.supplierOrganizationId && b!.status !== 'awaiting_partner') throw new BookingError(409, 'The guest hasn\'t paid for this yet, so there is nothing to answer.')
     // A timeout only fires once the clock has really run out (the job may race an answer)
     if (answer === 'timeout' && (!line.partnerDueAt || line.partnerDueAt.getTime() > Date.now())) return { kind: 'none' as const, code: b!.code }
 
@@ -58,7 +64,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
     }
 
     // Declined or no answer in time: the booking ends and every place goes back
-    await tx.update(bookingLine).set({ status: 'declined', answeredAt: now, answeredBy, declineReason: answer === 'timeout' ? 'timeout' : 'partner' }).where(eq(bookingLine.id, line.id))
+    await tx.update(bookingLine).set({ status: 'declined', answeredAt: now, answeredBy, declineReason: answer === 'timeout' ? 'timeout' : 'partner', partnerReason: answer === 'decline' ? by?.partnerReason ?? null : null }).where(eq(bookingLine.id, line.id))
     await tx.update(bookingLine).set({ status: 'cancelled' })
       .where(and(eq(bookingLine.bookingId, b!.id), sql`${bookingLine.id} <> ${line.id}`, sql`${bookingLine.status} not in ('declined', 'cancelled')`))
     await releasePlaces(tx, b!.id)
@@ -71,7 +77,7 @@ export async function answerLine(code: string, product: string, answer: Answer, 
   })
 
   if (result.kind === 'none') return { result: 'not yet due' }
-  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product }) })
+  await logAuditEvent({ userId: by?.userId, category: 'booking', action: `booking.line_${answer === 'accept' ? 'accepted' : answer === 'timeout' ? 'timed_out' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product, ...(by?.supplierOrganizationId ? { by: 'partner', reason: by.partnerReason ?? null } : {}) }) })
   if (result.kind === 'accepted') {
     let from = result.from
     for (const to of result.steps) {
