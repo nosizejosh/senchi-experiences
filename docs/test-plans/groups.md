@@ -1,8 +1,6 @@
-# Groups: planning together (#99)
+# Senchi test plan: groups
 
-The test plan for shared trip plans, in the format #484 sets (one file per area; the steps and expected results live here, not in a Claude Doc). `groups.csv` holds the same tests for the Test Lab until #484 loads these files directly. Report failures by number.
-
-Expected results below were worked out by running the code (`scripts/group-check.mjs` and the production build on 16 December 2026), not by hand.
+Tests for planning together: sharing a plan, joining, votes, comments, suggestions and organisers (#99, D160, D161). Run them on staging with two phones. Report failures by number (B2, C5). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026), not by hand.
 
 ## 0. Test data
 

@@ -6,7 +6,7 @@ audience: [host]
 
 # 18 Payouts: paying partners and their statements
 
-**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer or register a partner's mobile money. Partners don't see this page yet.
+**Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer or register a partner's mobile money. Partners don't see this page; they see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
 
 Back office → **Payouts** (#46, D124).
 

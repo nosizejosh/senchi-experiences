@@ -14,7 +14,7 @@
  * Personal data is the first name and phone of each member, and the words
  * of their comments. Phones are never returned by any route and never
  * logged; a member who leaves, and every member 60 days after the trip, is
- * forgotten (name "Guest", phone gone, comments emptied). See docs/code/43-groups.md.
+ * forgotten (name "Guest", phone gone, comments emptied). See docs/code/44-groups.md.
  */
 
 import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'

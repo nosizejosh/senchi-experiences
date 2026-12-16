@@ -6,7 +6,7 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 
 | File | What it does |
 | --- | --- |
-| `server/database/schema/group.ts` | `group_plan` (code, plan, version, plan_rev), `group_member`, `group_question`, `group_vote`, `group_comment`, `group_suggestion`, `group_join_code`. No `organization_id`: a plan isn't any tenant's until it's booked. RLS on, no policy (migration `0046_groups.sql`) |
+| `server/database/schema/group.ts` | `group_plan` (code, plan, version, plan_rev), `group_member`, `group_question`, `group_vote`, `group_comment`, `group_suggestion`, `group_join_code`. No `organization_id`: a plan isn't any tenant's until it's booked. RLS on, no policy (migration `0047_groups.sql`) |
 | `layers/groups/shared/utils/groupPlan.ts` | The rules both sides use: the code alphabet, first names, `buildOptions()` (what an organiser may ask), `settlePlan()` (what settling does to the plan), `tally()`, `questionOpen()`, faces. Unit tests: `tests/unit/groups/group-plan.test.ts` |
 | `layers/groups/server/utils/groupData.ts` | The switch (`joinCodeOn()`), codes and tokens, `checkPlan()` (through the quote engine), the SMS code (`sendJoinCode()`, `useJoinCode()`), `checkJoiner()`, `groupView()` (what the page shows), `forgetOldGroups()`, `leaveGroup()` |
 | `layers/groups/server/api/groups/codes.post.ts` | `POST /api/groups/codes`: text a code |
