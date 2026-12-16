@@ -1,0 +1,62 @@
+---
+title: "Gift cards, referral codes and affiliates: what guests see and how to set the rules"
+order: 25
+audience: [sys-admin]
+---
+
+# 25 Gift cards and codes
+
+Who this is for: 82Brands staff. Finance and Growth set the figures. The rules are decisions D170 and D171 in `docs/decisions.md`, agreed by Josh on 16 December 2026. Every figure below is a first value, an estimate until Finance and Growth set it in **Settings**.
+
+Everything starts **off**. Nothing is sold, given or counted until a sys-admin turns it on in Settings.
+
+## Buying a gift card
+
+A guest opens **/gift**, picks an amount (the amounts on sale, or another whole-cedi amount in the range), says who it's for and who it's from, can add a message, and gives an email or a Ghana mobile number to send it to. They pay on Paystack.
+
+- The card is made **only when Paystack confirms the payment** for the right amount. A payment for a different amount makes no card and is raised in Money that needs you.
+- The card goes to the email or number given, through the outbox (D88): while messages aren't live, it waits in the outbox.
+- The card's own page (its link in the message) shows who it's for, the message, the code, what's left and the use-by date. It never shows the buyer's email or number.
+- Codes look like `SNX-7K2Q-M4PA-9XRT`. Capitals, spaces and the letters O, I and L typed for 0 and 1 don't matter.
+
+Example: a GH₵300 card bought on 16 December 2026 can be used until 16 December 2027 (12 months), and refunded to the buyer until 30 December 2026 (14 days) if it hasn't been used at all.
+
+## Paying with a gift card
+
+After booking, the guest taps **Pay with a gift card** on their booking page and types the code. The card pays what's due now, up to what's on it.
+
+- **Part of a deposit:** the places stay held for the rest of the 15 minutes and the guest pays the rest on Paystack. If the time runs out first, what the card paid goes straight back onto it.
+- **More than what's due:** the rest stays on the card for another trip.
+- **Refunds** of a card payment (a cancellation, a partner saying no, a refund in the payments console) go **back onto the card at once**, never to cash, and its use-by date moves to at least 30 days away.
+- The receipt says "by gift card ending 9XRT".
+- Ten wrong codes a minute from one place, or 30 a day on one booking, and the guest has to wait: codes can't be guessed.
+
+## Friends' codes (referral)
+
+- A guest gets their own code after their first completed trip (or first paid booking, a setting). It shows on their booking page with **Share on WhatsApp** and **Copy code**. It starts with their first name: `AKO-7K2Q`.
+- A friend types it on the Book sheet and gets GH₵100 off a first booking of GH₵500 or more. It can't be used on the owner's own phone or email, or for a friend's second booking.
+- Once the friend's trip is done (paid, and every day of it past), the owner gets a GH₵100 gift card by text or email, up to 10 a year. A booking refunded in full earns nothing.
+
+Example (from `scripts/gift-card-check.mjs`): a friend's day for 2 at GH₵250 a person is GH₵500; with the code it's **GH₵400**.
+
+## Affiliates' links
+
+An affiliate is a partner organisation or a person (a creator, an HR contact) with a link: `https://<site>/?ref=<their-name>`.
+
+- A booking that came by the link within the window (30 days after the first click) is theirs. Settings can give the guest money off on the link too (none at first).
+- Once the trip is done and not refunded, they earn their share of what 82Brands kept: each partner stop's price less the partner's rate, less any money off, less Paystack's 1.95% on what came in by Paystack. The first value is 10% of that, or their own share set on their row.
+- What they're owed is listed under **Affiliates**. Pay them by Paystack transfer or by hand, then **Mark paid** with the transfer's reference. Less than GH₵50 carries to next month.
+
+Example (from the check): 2 people at GH₵250 on a stop the partner is paid GH₵200 for: GH₵100 kept, less GH₵50 off on the link, less GH₵8.78 Paystack fee on GH₵450 = **GH₵41.22** margin; 10% = **GH₵4.12**.
+
+## In the back office (82Brands)
+
+**System → Gift cards and codes**, sys-admins only. Saving anything needs two-step sign-in and a reason.
+
+- **Gift cards:** sold and spent this month, what's still on cards (owed to guests as trips), cards running out in 30 days, and each card by its last four characters. **Freeze** stops a card paying (a code someone shouldn't have); **Refund to buyer** sends an unused card's money back through Paystack, within its refund window. Neither can be done without a reason and a tick.
+- **Referral codes:** who has one (first name only), how many friends booked and what it has earned.
+- **Affiliates:** add or change one (link name, own share, Paystack's recipient code, never a phone number), copy their link, see earnings, mark paid.
+- **Offer codes:** add or change a code by occasion. See [20 Offer codes](20-offer-codes.md#how-to-change-a-code).
+- **Settings:** every rule above, with **Review and save** showing each change before it's saved, and the history of who changed what and why. Values outside the allowed range are refused (a GH₵2,000,000 card can't be sold by a typo). Changes apply from then on: a card or a booking keeps the terms it was made under.
+
+Fixed, not settings: a card is never swapped for cash or moved to another card, and is made only on a payment Paystack confirmed.
