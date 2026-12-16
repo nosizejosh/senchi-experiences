@@ -11,7 +11,8 @@ import { ownTerms } from '../../../shared/utils/cancellation'
  * never returned (D8, D24). Also when it runs (#179): the schedule's days and
  * start times, and closed dates in the next 90 days; places per departure
  * only when the partner switched `showPlaces` on. And who runs it (#194):
- * the month the host tried it, the licence and insurance on file (trustFacts).
+ * the day the host tried it and the partner's checks in date (trustFacts, #136): the
+ * guest gets each check's own sentence and expiry, never the record, note or document.
  */
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
@@ -44,9 +45,9 @@ export default defineEventHandler(async (event) => {
       partnerType: partnerProfile.partnerType,
       testedOn: product.testedOn,
       needsLicence: product.needsLicence,
-      licenceOnFile: product.licenceOnFile,
-      licenceExpiresOn: partnerProfile.licenceExpiresOn,
-      insuranceExpiresOn: partnerProfile.insuranceExpiresOn,
+      requiredChecks: product.requiredChecks,
+      hostId: product.organizationId,
+      supplierId: product.supplierOrganizationId,
       partnerCancellation: product.partnerCancellation
     })
     .from(product)
@@ -57,7 +58,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn, partnerCancellation, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, ...rest } = row
 
   // When it runs (#179): rules still in force, and closures and changes in the next 90 days
   const today = new Date().toISOString().slice(0, 10)
@@ -74,7 +75,7 @@ export default defineEventHandler(async (event) => {
     ...rest,
     photos: rest.photos ?? [],
     // Who runs this (#194): only facts on file, worked out here
-    trust: trustFacts({ testedOn, needsLicence, licenceOnFile, licenceExpiresOn, insuranceExpiresOn }, today),
+    trust: trustFacts({ testedOn, needsLicence, requiredChecks, checks: (await keptChecks(hostId, [supplierId])).get(supplierId) ?? [], kind: rest.kind, partnerType: rest.partnerType }, today),
     draft: status !== 'published',
     // Its own cancellation terms, as guest terms (D62, D75); null when the booking's terms apply
     ownTerms: ownTerms(partnerCancellation),

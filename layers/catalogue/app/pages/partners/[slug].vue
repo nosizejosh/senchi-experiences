@@ -11,6 +11,8 @@ interface PartnerPage {
   slug: string
   partnerType: string
   draft: boolean
+  /** Checks in date (#136): the guest sentence, until when, who issues it */
+  checks?: { kind: string, line: string, until: string, issuer: string | null }[]
   products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceBasis: string, draft: boolean }[]
 }
 
@@ -31,7 +33,7 @@ useSeoMeta({
 const site = useGeoSite()
 useHead(() => ({
   titleTemplate: null,
-  script: p.value!.draft ? [] : ldScript(partnerLd(site, { slug: p.value!.slug, name: p.value!.name, products: p.value!.products.filter(x => !x.draft) }))
+  script: p.value!.draft ? [] : ldScript(partnerLd(site, { slug: p.value!.slug, name: p.value!.name, products: p.value!.products.filter(x => !x.draft), checks: p.value!.checks ?? [] }))
 }))
 </script>
 
@@ -42,6 +44,14 @@ useHead(() => ({
     </p>
     <p class="text-sm text-theme-muted">{{ PARTNER_TYPE_LABEL[p.partnerType] ?? 'Partner' }}</p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">{{ p.name }}</h1>
+
+    <!-- What's on file and in date (#136) -->
+    <ul v-if="p.checks?.length" class="mt-4 space-y-2 text-sm">
+      <li v-for="c in p.checks" :key="c.kind" class="flex items-start gap-2">
+        <svg class="mt-0.5 shrink-0" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--ds-lagoon-deep)" /><path d="M4.5 8.2 7 10.5l4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <span>{{ c.line }}, until {{ monthYear(c.until) }}.</span>
+      </li>
+    </ul>
 
     <h2 class="font-heading text-xl mt-8 mb-3">With our guests</h2>
     <ul class="divide-y divide-theme-border rounded-theme border border-theme-border">

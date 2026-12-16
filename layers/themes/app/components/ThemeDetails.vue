@@ -17,6 +17,9 @@ interface BundleItem {
   priceBasis: string | null
   durationMinutes: number | null
   photo?: { src: string, alt: string, credit?: string } | null
+  /** Facts on file about who runs it, worked out on the server (#136) */
+  badges?: string[]
+  safety?: 'water' | 'road' | null
 }
 const props = defineProps<{
   theme: {
@@ -48,6 +51,13 @@ const bundleNote = computed(() => {
     modes.has('quote') ? 'Quote items are priced for your group and sent to you on WhatsApp.' : '',
     t.value.bundle.every(i => i.guestPricePesewas != null) ? '' : 'Prices appear once our partners confirm their rates in writing.'
   ].filter(Boolean).join(' ')
+})
+
+// Safety notes before water and road stops (#136, D166): advice, once each, in the order the day meets them
+const safetyNotes = computed(() => {
+  const seen: Array<'water' | 'road'> = []
+  for (const i of t.value.bundle) if (i.safety && !seen.includes(i.safety)) seen.push(i.safety)
+  return seen.map(k => ({ key: k, title: k === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[k] }))
 })
 
 const groupLine = computed(() => {
@@ -83,6 +93,13 @@ const groupLine = computed(() => {
               <template v-if="item.partnerName && hours(item.durationMinutes)">, </template>
               <template v-if="hours(item.durationMinutes)">{{ hours(item.durationMinutes) }}</template>
             </p>
+            <!-- What's on file about who runs it (#136): short, only facts in date -->
+            <ul v-if="item.badges?.length" class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-theme-muted" aria-label="Checked">
+              <li v-for="b in item.badges" :key="b" class="inline-flex items-center gap-1">
+                <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--ds-lagoon-deep)" /><path d="M4.5 8.2 7 10.5l4.5-5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                {{ b }}
+              </li>
+            </ul>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>
               <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-(--ui-primary)/10 text-(--ui-primary) ring-(--ui-primary)/25' : 'bg-ds-surface-muted text-ds-ink ring-ds-line-strong'">{{ bookingModeLabel(item.booking) }}</span>
@@ -91,6 +108,9 @@ const groupLine = computed(() => {
           <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>
         </li>
       </ol>
+      <div v-for="n in safetyNotes" :key="n.key" class="mt-3 rounded-ds-l bg-theme-surface p-3 text-sm">
+        <p><strong>{{ n.title }}.</strong> {{ n.text }}</p>
+      </div>
       <p class="mt-3 text-xs text-theme-muted">
         {{ bundleNote }}<template v-if="!total && t.bundle.some(i => i.guestPricePesewas != null)"> Your total depends on the group; I work it out when you plan.</template>
       </p>
