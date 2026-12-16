@@ -131,6 +131,14 @@ try {
      VALUES ($1, 'a.pdf', 'a.pdf', 'application/pdf', 'document', 1, 'rls/a.pdf', 'local', $2)`,
     [id(), uA]
   )
+  // Organisation stores (#267): B's and P's files, uploaded by nobody in particular, are read through membership
+  for (const org of [B, P]) {
+    await client.query(
+      `INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider)
+       VALUES ($1, $2, 'licence.pdf', 'l.pdf', 'application/pdf', 'application', 1, 'rls/l.pdf', 'local')`,
+      [id(), org]
+    )
+  }
   await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
 
   // Bookings (#35): A's booking has its own stop and one P supplies; B has its own
@@ -211,7 +219,8 @@ try {
     ['member', 1, 1, 1, 0],
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
-    ['file', 1, 0, 0, 0],
+    // A's own legacy upload (no organisation); B's and P's organisation stores, by membership (#267)
+    ['file', 1, 1, 1, 0],
     ['audit_log', 1, 0, 0, 0],
     // The partner sees the line it supplies, never the booking (guest contact) or its holds
     ['booking', 1, 1, 0, 0],

@@ -5,7 +5,7 @@
  * Makes a second host (xt-host-b) with its own owner, signs in as that owner
  * and tries every back-office route that takes an id with Senchi Retreat's
  * ids: products, schedule rules and exceptions, partners, members,
- * invitations, profile, host requests and the active organisation. Each must
+ * invitations, profile, host requests, files and the active organisation. Each must
  * be refused and leave Senchi's rows unchanged. Then checks that someone
  * removed from an organisation stops reading it at once (#265).
  *
@@ -271,7 +271,19 @@ try {
   r = await b.call('DELETE', `/api/org/invitations/${made.invitationId}`); check(refused(r), `DELETE Senchi's invitation → refused (got ${r.status})`)
   r = await b.call('POST', `/api/org/invitations/${made.invitationId}/accept`); check(refused(r), `accept an invitation to someone else → refused (got ${r.status})`)
   check((await one(`SELECT status FROM invitation WHERE id = $1`, [made.invitationId]))?.status === 'pending', `Senchi's invitation unchanged`)
-  for (const page of ['/admin/senchi', '/admin/senchi/catalogue']) {
+
+  console.log(`== host B's owner and Senchi Retreat's files (#267)`)
+  made.fileId = randomUUID()
+  await q(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider)
+           VALUES ($1, $2, 'XT licence.pdf', $3, 'application/pdf', 'application', 5, $3, 'local')`, [made.fileId, senchi.id, `org/${senchi.id}/xt/${made.fileId}.pdf`])
+  r = await b.call('GET', '/api/org/files?slug=senchi'); check(r.status === 403, `GET Senchi's files → 403 (got ${r.status})`)
+  r = await b.call('GET', `/api/org/files/${made.fileId}?slug=senchi`); check(r.status === 403, `open Senchi's file under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `/api/org/files/${made.fileId}?slug=${bSlug}`); check(r.status === 404, `open Senchi's file under host B's address → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `/api/org/files/${made.fileId}?slug=${bSlug}`); check(r.status === 404, `remove Senchi's file under host B's address → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `/api/org/files/${made.fileId}?slug=senchi`); check(r.status === 403, `remove Senchi's file under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `/api/org/files?slug=${bSlug}`); check(r.status === 200 && !r.text.includes(made.fileId), `host B's file list holds none of Senchi's files (got ${r.status})`)
+  check((await one(`SELECT is_active FROM file WHERE id = $1`, [made.fileId]))?.is_active === true, `Senchi's file unchanged`)
+  for (const page of ['/admin/senchi', '/admin/senchi/catalogue', '/admin/senchi/files']) {
     r = await b.call('GET', page); check(r.status !== 200, `${page} not served to host B's owner (got ${r.status})`)
   }
 
@@ -280,11 +292,15 @@ try {
   await signIn(leaver, leaverEmail, password)
   r = await leaver.call('POST', '/api/auth/organization/set-active', { organizationId: senchi.id }); check(r.status === 200, `a member makes Senchi active (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 200 && r.json?.data?.id === senchi.id, `a member reads Senchi as current (got ${r.status})`)
+  r = await leaver.call('GET', '/api/org/files?slug=senchi'); check(r.status === 403, `a member (not an owner or admin) → GET Senchi's files 403 (got ${r.status})`)
+  r = await leaver.call('GET', `/api/org/files/${made.fileId}?slug=senchi`); check(r.status === 403, `a member opens Senchi's file → 403 (got ${r.status})`)
+  r = await leaver.call('GET', '/admin/senchi/files'); check(r.status === 404, `a member is refused /admin/senchi/files → 404 (got ${r.status})`)
   await q(`DELETE FROM member WHERE id = $1`, [sMember])
   r = await leaver.call('GET', '/api/org/members'); check(r.status === 403, `after removal, GET /api/org/members → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
 } finally {
+  if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
