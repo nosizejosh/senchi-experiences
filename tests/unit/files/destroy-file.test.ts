@@ -3,10 +3,10 @@
  * row looks like, and the blocks the one-way door must keep. The database
  * behaviour is proved end to end by scripts/destroy-file-check.mjs in the smoke test.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isDestroyed, usesText } from '../../../layers/files/shared/utils/destroyFile'
+import { isDestroyed } from '../../../layers/files/shared/utils/destroyFile'
 
 const root = join(__dirname, '../../..')
 const src = (p: string) => readFileSync(join(root, p), 'utf8')
@@ -16,10 +16,20 @@ describe('a destroyed file', () => {
     expect(isDestroyed({ path: '' })).toBe(true)
     expect(isDestroyed({ path: 'org/abc/licence.pdf' })).toBe(false)
   })
+})
 
-  it('says what still points at a file, or nothing', () => {
-    expect(usesText([])).toBe('')
-    expect(usesText(['a current partner check (Insurance)', 'a signed agreement'])).toBe('Still in use: a current partner check (Insurance); a signed agreement.')
+describe('what can point at a file', () => {
+  // A new column holding a file's id must be taught to fileUses(), or a live document could be destroyed
+  it('is every file-id column in the schema, all handled by fileUses()', () => {
+    const dir = join(root, 'server/database/schema')
+    const found = new Set<string>()
+    for (const f of readdirSync(dir).filter(n => n.endsWith('.ts'))) {
+      const text = readFileSync(join(dir, f), 'utf8')
+      for (const m of text.matchAll(/(\w+):\s*(?:uuid|jsonb)\('[^']*(?:file_id|file_ids)'\)/g)) found.add(m[1]!)
+    }
+    expect([...found].sort()).toEqual(['agreementFileId', 'fileId', 'insuranceFileId', 'licenceFileId', 'photoFileIds', 'safetyFileIds'])
+    const util = src('layers/files/server/utils/destroyFile.ts')
+    for (const col of found) expect(util, col).toContain(col)
   })
 })
 
