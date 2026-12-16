@@ -154,6 +154,8 @@ try {
       [pay, org, bid, payer, `${code}-1`]
     )
     await client.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason) VALUES ($1, $2, $3, $4, 100, 'admin')`, [id(), org, bid, pay])
+    // Staff notes (#379)
+    await client.query(`INSERT INTO booking_note (id, organization_id, booking_id, author_id, body) VALUES ($1, $2, $3, $4, 'RLS note')`, [id(), org, bid, org === A ? uA : uB])
     // Receipts (#41)
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
     // Today items that turned red (#397)
@@ -219,6 +221,8 @@ try {
     ['payment', 1, 1, 0, 0],
     ['payment_refund', 1, 1, 0, 0],
     ['receipt', 1, 1, 0, 0],
+    // Staff notes: each host's own; never the partner (#379)
+    ['booking_note', 1, 1, 0, 0],
     // The host's payouts: the partner has no login yet (#64), so it sees none
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],

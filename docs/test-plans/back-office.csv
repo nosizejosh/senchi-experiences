@@ -67,3 +67,39 @@ G,G5,Weeks and months,2,backoffice
 G,G6,Change against the days before,4,backoffice
 G,G7,Latest bookings,2,backoffice
 G,G8,Home on a phone,3,backoffice
+H,H1,Add a stop to a quote request and price it,4,backoffice
+H,H2,Take a stop off and keep another,3,backoffice
+H,H3,Change your mind before saving,2,backoffice
+H,H4,At least one stop stays,1,backoffice
+H,H5,Add a stop on a later day of a stay,3,backoffice
+H,H6,Change the stops of a quote already sent,4,backoffice
+H,H7,The guest's link shows the new stops,2,backoffice
+H,H8,A member can't change stops,1,backoffice
+I,I1,Move a booked day: preview then move,5,backoffice
+I,I2,The new day costs more: balance grows,4,backoffice
+I,I3,Keep today's price,3,backoffice
+I,I4,A cheaper day than what's paid is refused,3,backoffice
+I,I5,A full or closed new day changes nothing,4,backoffice
+I,I6,Move a quote: prices stay and pay-by follows,3,backoffice
+I,I7,Move a request whose day has passed,3,backoffice
+I,I8,Partner stops need the partners' yes,3,backoffice
+I,I9,Being paid or waiting on a partner can't move,3,backoffice
+I,I10,The guest's page shows the new day,2,backoffice
+I,I11,A member can't change the date,1,backoffice
+J,J1,Email the quote: held by the outbox,3,backoffice
+J,J2,Email the quote to an allowlisted address: it arrives,4,backoffice
+J,J3,Text their booking to a phone-only guest,4,backoffice
+J,J4,Sending twice within two minutes is refused,2,backoffice
+J,J5,Email their booking after changing the date,4,backoffice
+J,J6,No send button on a request or a cancelled booking,2,backoffice
+J,J7,A member sees no send button,1,backoffice
+K,K1,Add a note as an owner and as a member,3,backoffice
+K,K2,A card number or Ghana Card number is refused,2,backoffice
+K,K3,Notes and the history in time order,2,backoffice
+K,K4,The guest's page and emails never show notes,3,backoffice
+K,K5,Forgetting the guest clears the note's words,5,sysadmin
+L,L1,Tap Made by assistants on Home,3,backoffice
+L,L2,Tap Sent by assistants and one assistant's name,3,backoffice
+L,L3,The list and the card agree for other dates,3,backoffice
+L,L4,Show all bookings clears the filter,1,backoffice
+L,L5,A member opens the same lists,2,backoffice

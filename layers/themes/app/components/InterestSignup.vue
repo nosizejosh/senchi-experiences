@@ -37,7 +37,8 @@ async function send() {
       body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, website: form.website, agreedAt: new Date().toISOString() }
     })
     state.value = 'done'
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     // No answer at all (no signal, or a signal too weak to carry it) and the app's worker has it:
     // it keeps the sign-up and sends it when the signal returns (D150). A phone on a weak signal still says it is online
     if (!e?.response && navigator.serviceWorker?.controller) {

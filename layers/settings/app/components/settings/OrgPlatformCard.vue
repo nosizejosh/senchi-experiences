@@ -41,7 +41,8 @@ async function askToHost() {
     note.value = ''
     await refresh()
     if (res.status === 'approved') reloadNuxtApp()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: 'Could not send the request', description: e?.data?.message || e?.message, color: 'error' })
   } finally {
     asking.value = false
