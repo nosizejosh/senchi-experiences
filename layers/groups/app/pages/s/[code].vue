@@ -94,7 +94,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
 <style scoped>
 .card-hero { padding: 1.375rem 1.25rem; border-radius: 26px; background: var(--theme-accent, var(--ds-primary)); color: var(--theme-accent-ink, #fff); }
-.tick { display: flex; flex-direction: column; align-items: center; padding: 0.625rem; border-radius: 14px; background: rgb(255 255 255 / 0.16); }
+.tick { display: flex; flex-direction: column; align-items: center; padding: 0.625rem; border-radius: 14px; background: rgb(0 0 0 / 0.18); }
 .tick b { font-size: 1.625rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tick span { font-size: 0.75rem; }
 .sky { position: relative; display: flex; flex-direction: column; gap: 0.625rem; padding: 0; list-style: none; }

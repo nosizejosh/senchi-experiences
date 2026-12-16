@@ -47,10 +47,10 @@ export function groupPhone(raw: unknown): string | null {
 /** A short tag for a group in logs: the code itself would let anyone who reads the log open the plan */
 export const logTag = (code: string) => createHash('sha256').update(`group-log:${code}`).digest('hex').slice(0, 8)
 
-/** A surprise plan refuses its guest of honour's number (D180); the words don't say why */
-export function refuseGuestOfHonour(g: { surprisePhoneKey: string | null }, key: string) {
-  if (g.surprisePhoneKey && g.surprisePhoneKey === key) throw createError({ statusCode: 403, statusMessage: 'This number can\'t join this plan. Ask whoever sent you the link.' })
-}
+/** The guest of honour's number on a surprise plan that names it (D180) */
+export const isGuestOfHonour = (g: { surprisePhoneKey: string | null }, key: string) => !!g.surprisePhoneKey && g.surprisePhoneKey === key
+/** What the guest of honour's number is told when it tries to join: the same words as a wrong code, so nothing says why (D180) */
+export const WRONG_CODE = 'That code didn\'t work. Check the text, or ask for a new code.'
 
 export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
 
@@ -131,13 +131,14 @@ const CODE_TRIES = 5
  * hashes are stored. Returns why not when it can't go (the switch is off,
  * the number isn't a Ghana mobile, SMS isn't set up, the outbox held it).
  */
-export async function sendJoinCode(phone: string, occasion: string): Promise<{ sent: boolean, why?: string }> {
+export async function sendJoinCode(phone: string, occasion: string | null): Promise<{ sent: boolean, why?: string }> {
   if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   const db = getAdminDB()
   await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
   // The words come from the database (the occasion's name), never from the request, so nobody can text their own message
-  const r = await sendSms(phone, gsmText(`${code} is your code to plan a ${occasion} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  // A surprise plan's text says only "a plan" (D180)
+  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
   if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
   return { sent: false, why: r.status }
 }
@@ -209,7 +210,7 @@ export interface GroupView {
    * Surprise mode (#134, D180). Members see the settings; organisers also
    * get the guest of honour's link code. Null when not a surprise.
    */
-  surprise: (GroupSurprise & { link: string | null }) | null
+  surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -312,7 +313,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     suggestions: suggestions.map(s => ({ ...s, firstName: s.memberId ? (names.get(s.memberId) ?? 'Guest') : 'Guest' })),
     me: me ? { id: me.id, firstName: me.firstName, organiser: me.role === 'organiser' } : null,
     joinCode: joinCodeOn(),
-    surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null } : null,
+    surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     locked: false
   }
 }
@@ -421,6 +422,6 @@ export async function checkJoiner(body: { firstName?: unknown, phone?: unknown, 
   const phone = groupPhone(body?.phone)
   if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
   if (!joinCodeOn() || !ghanaMobile(phone)) return { firstName, phone, checked: false }
-  if (!(await useJoinCode(phone, String(body?.code ?? '').trim()))) throw createError({ statusCode: 403, statusMessage: 'That code didn\'t work. Check the text, or ask for a new code.' })
+  if (!(await useJoinCode(phone, String(body?.code ?? '').trim()))) throw createError({ statusCode: 403, statusMessage: WRONG_CODE })
   return { firstName, phone, checked: true }
 }

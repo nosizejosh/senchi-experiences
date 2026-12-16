@@ -134,7 +134,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- The pass -->
       <div class="pass">
         <div class="flex-1 p-4">
-          <p class="text-xs font-semibold opacity-90">Planning together<template v-if="organisers.length"> · {{ listWords(organisers) }} organise{{ organisers.length === 1 ? 's' : '' }}</template></p>
+          <p class="text-xs font-semibold" :class="{ 'opacity-90': !view.locked }">Planning together<template v-if="organisers.length"> · {{ listWords(organisers) }} organise{{ organisers.length === 1 ? 's' : '' }}</template></p>
           <h1 class="mt-0.5 font-heading text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em]">{{ title }}</h1>
         </div>
         <div v-if="!view.locked" class="stub">

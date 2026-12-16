@@ -53,7 +53,8 @@ const save = () => run({
   reveal: reveal.value,
   ...(reveal.value === 'all' ? { revealTime: revealTime.value } : {}),
   ...(phone.value.trim() ? { phone: phone.value } : {})
-}).then(() => { phone.value = '' })
+}).then((ok) => { if (ok) phone.value = '' })
+const forgetPhone = () => run({ do: 'surprise', on: true, forName: s.value?.forName, tease: s.value?.tease, wear: s.value?.wear ?? '', showDate: s.value?.showDate, showPickup: s.value?.showPickup, reveal: s.value?.reveal, ...(s.value?.revealTime ? { revealTime: s.value.revealTime } : {}), phone: '' })
 const turnOff = () => run({ do: 'surprise', on: false }).then(ok => ok && dlg.value?.close())
 const link = () => `${location.origin}/s/${s.value?.link ?? ''}`
 </script>
@@ -87,8 +88,9 @@ const link = () => `${location.origin}/s/${s.value?.link ?? ''}`
         </label>
       </fieldset>
       <label class="g-field mt-3" for="g-phone">{{ s ? `${s.forName}'s` : 'Their' }} number (optional)
-        <input id="g-phone" v-model="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="So it can't join this plan">
+        <input id="g-phone" v-model="phone" type="tel" inputmode="tel" autocomplete="off" :placeholder="s?.hasPhone ? 'Kept: type a new one to change it' : 'So it can\'t join this plan'">
       </label>
+      <p v-if="s?.hasPhone" class="mt-1 text-[0.8125rem] text-ds-ink-muted">{{ s.forName }}'s number is kept, so it can't join. <button type="button" class="underline" :disabled="busy" @click="forgetPhone">Forget it</button></p>
 
       <p v-if="error" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
       <button type="submit" class="g-btn mt-4 w-full" :disabled="busy">{{ s ? 'Save' : 'Make it a surprise' }}</button>
