@@ -327,8 +327,15 @@
     {
       "idx": 46,
       "version": "7",
-      "when": 1797408181762,
-      "tag": "0046_signups_keep_theme",
+      "when": 1797409352691,
+      "tag": "0046_partner_logins",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797411290267,
+      "tag": "0047_signups_keep_theme",
       "breakpoints": true
     }
   ]

@@ -129,7 +129,7 @@ Anyone in your organisation can add a note under a booking's **History**: what t
 
 ## Partner answers
 
-A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Tap the one the partner told you.
+A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Partners with a login answer it themselves ([23 Partners](23-partners.md)); for one without, tap the one the partner told you.
 - **Yes** confirms that stop. Once every stop is confirmed, so is the booking.
 - **No** cancels the whole booking and refunds the guest in full. A box shows the refund and asks you to confirm. Ring the guest first: they may rather swap the stop, and only a new plan can do that.
 

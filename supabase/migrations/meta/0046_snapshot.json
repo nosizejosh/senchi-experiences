@@ -1,5 +1,5 @@
 {
-  "id": "4289dee9-5065-4774-9282-0db116461d0c",
+  "id": "b33b1f0f-3463-4bdc-9392-41be4e1e26e5",
   "prevId": "11bf0f8f-22e5-4149-894b-a4fec6b3f911",
   "version": "7",
   "dialect": "postgresql",
@@ -588,7 +588,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
@@ -4934,6 +4934,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "partner_reason": {
+          "name": "partner_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "partner_notified_at": {
+          "name": "partner_notified_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "refund_tiers": {
           "name": "refund_tiers",
           "type": "jsonb",
@@ -4988,6 +5000,27 @@
           ],
           "isUnique": false,
           "where": "\"booking_line\".\"status\" = 'requested'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "booking_line_supplier_idx": {
+          "name": "booking_line_supplier_idx",
+          "columns": [
+            {
+              "expression": "supplier_organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "on_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5084,6 +5117,10 @@
         "booking_line_decline_reason_check": {
           "name": "booking_line_decline_reason_check",
           "value": "\"booking_line\".\"decline_reason\" is null or \"booking_line\".\"decline_reason\" in ('partner', 'timeout')"
+        },
+        "booking_line_partner_reason_check": {
+          "name": "booking_line_partner_reason_check",
+          "value": "\"booking_line\".\"partner_reason\" is null or \"booking_line\".\"partner_reason\" in ('full', 'closed', 'too_many', 'other')"
         },
         "booking_line_mode_check": {
           "name": "booking_line_mode_check",
