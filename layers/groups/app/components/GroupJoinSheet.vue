@@ -64,7 +64,7 @@ async function next() {
   busy.value = true
   error.value = null
   try {
-    const r = await sendGroupCode(phone.value.trim(), props.tripName)
+    const r = await sendGroupCode(phone.value.trim(), props.mode === 'start' ? { theme: String(props.plan?.theme ?? '') } : { group: props.code! })
     busy.value = false
     if (r.sent) {
       step.value = 'code'
@@ -94,7 +94,7 @@ async function next() {
       <template v-if="step === 'who'">
         <label class="g-field mt-4">First name<input v-model="firstName" name="given-name" autocomplete="given-name" maxlength="30" required></label>
         <label class="g-field mt-3">Phone number<input v-model="phone" type="tel" name="tel" autocomplete="tel" inputmode="tel" placeholder="024 555 0199" required></label>
-        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Your number is never shown to anyone; it's for this trip's messages, and you can leave any time.</p>
+        <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">The group sees your first name only. Nobody sees your number; I use it only to text you a code, and you can leave any time.</p>
       </template>
       <template v-else>
         <p class="mt-4 text-sm">I've texted a 6-digit code to {{ phone }}.</p>

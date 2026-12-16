@@ -219,7 +219,8 @@ async function fromGroup(): Promise<SavedPlan | null> {
   const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
   if (!g || !readGroupToken(g)) return null
   const v = await useGroupApi(g).get().catch(() => null)
-  if (!v || 'same' in v || !v.me?.organiser || v.theme !== slug.value) return null
+  // A trip already past can't be changed here: the planner would put a fresh day in its place
+  if (!v || 'same' in v || !v.me?.organiser || v.theme !== slug.value || v.plan.date < todayIso()) return null
   groupCode.value = g
   groupRev.value = v.planRev
   return { ...v.plan, savedAt: '' } as SavedPlan

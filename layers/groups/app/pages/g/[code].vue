@@ -10,7 +10,7 @@
  * or book the plan in the planner. The page looks for changes every 15
  * seconds while it's on screen. Not indexed; no cookies; first names only.
  */
-import { groupError, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
+import { groupError, stillOpen, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
 
 definePageMeta({ layout: 'guest', auth: false })
 
@@ -31,14 +31,17 @@ const days = computed(() => [...new Set(view.value.stops.map(s => s.date))])
 const me = computed(() => view.value.me)
 const organisers = computed(() => view.value.members.filter(m => m.organiser).map(m => m.firstName))
 const listWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? ''
-const openQuestions = computed(() => view.value.questions.filter(q => q.open))
+// Open by the server's word and the clock: a vote can close between two looks
+const now = ref(Date.now())
+const openQuestions = computed(() => view.value.questions.filter(q => stillOpen(q, now.value)))
 const toAnswer = computed(() => me.value ? openQuestions.value.filter(q => !q.mine).length : 0)
-const questionFor = (slug: string) => view.value.questions.find(q => q.stop === slug && (q.open || !q.settledOption)) ?? null
-const commentsOn = (slug: string) => {
-  const q = questionFor(slug)
-  return view.value.comments.filter(c => c.target === `stop:${slug}` || (q && c.target === `question:${q.id}`)).length
+/** The undecided question on a stop, open or waiting to be settled */
+const questionFor = (slug: string) => {
+  const q = view.value.questions.find(x => x.stop === slug && !x.settledOption)
+  return q ? { ...q, open: stillOpen(q, now.value) } : null
 }
-const lastComment = (slug: string) => view.value.comments.filter(c => c.target === `stop:${slug}`).at(-1) ?? null
+const commentsOn = (slug: string) => view.value.comments.filter(c => c.stop === slug).length
+const lastComment = (slug: string) => view.value.comments.filter(c => c.stop === slug).at(-1) ?? null
 const faceOf = (id: string) => view.value.members.find(m => m.id === id)?.face ?? '?'
 const nameOf = (id: string) => view.value.members.find(m => m.id === id)?.firstName ?? 'Guest'
 function priceLine(s: GroupStopView): string {
@@ -54,9 +57,14 @@ const totalWords = computed(() => {
 
 /* The member's token is on this phone: ask again as them, then keep looking for changes */
 async function refresh(full = false) {
+  now.value = Date.now()
   try {
     const r = await api.get(full ? undefined : view.value.version)
-    if (!('same' in r)) view.value = r
+    if ('same' in r) return
+    const known = new Set(view.value.questions.map(q => q.id))
+    view.value = r
+    // A new question comes up: a member gets the cards for it, unless a sheet is open (D160)
+    if (r.me && !joining.value && !stopOpen.value && !people.value && r.questions.some(q => !known.has(q.id) && stillOpen(q) && !q.mine)) deckOpen.value = true
   }
   catch { /* no signal: the page shows what it last had */ }
 }
@@ -67,8 +75,6 @@ onMounted(async () => {
   ready.value = true
   poll = setInterval(() => { if (document.visibilityState === 'visible') refresh() }, GROUP_POLL_MS)
   document.addEventListener('visibilitychange', onVisible)
-  // A new member, or one with questions they haven't answered: the cards first
-  if (route.query.join === '1' && !me.value) joining.value = true
 })
 function onVisible() {
   if (document.visibilityState === 'visible') refresh()

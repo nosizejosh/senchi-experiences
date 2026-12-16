@@ -5,7 +5,7 @@
  * The first thing a friend sees after joining, and again whenever a new
  * question comes up. Each tap is a vote on the server.
  */
-import { groupError, useGroupApi, type GroupView } from '../composables/useGroup'
+import { groupError, stillOpen, useGroupApi, type GroupView } from '../composables/useGroup'
 
 const props = defineProps<{ view: GroupView, code: string }>()
 const emit = defineEmits<{ changed: [], close: [] }>()
@@ -14,7 +14,7 @@ const api = useGroupApi(props.code)
 const dlg = ref<HTMLDialogElement | null>(null)
 onMounted(() => dlg.value?.showModal())
 // The cards are fixed when the deck opens, so answering one doesn't reshuffle the rest
-const cards = props.view.questions.filter(q => q.open && !q.mine)
+const cards = props.view.questions.filter(q => stillOpen(q) && !q.mine)
 const at = ref(0)
 const busy = ref(false)
 const error = ref<string | null>(null)

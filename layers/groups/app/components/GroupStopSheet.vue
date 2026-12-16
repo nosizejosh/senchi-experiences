@@ -6,7 +6,7 @@
  * open: a time, something else in its place, or keep or skip. Loaded only
  * when a stop is tapped. Every change goes to the server, which reprices.
  */
-import { groupError, useGroupApi, type GroupStopView, type GroupView } from '../composables/useGroup'
+import { groupError, stillOpen, useGroupApi, type GroupStopView, type GroupView } from '../composables/useGroup'
 
 const props = defineProps<{ view: GroupView, stop: GroupStopView, code: string }>()
 const emit = defineEmits<{ changed: [], close: [], join: [] }>()
@@ -18,10 +18,15 @@ const error = ref<string | null>(null)
 onMounted(() => dlg.value?.showModal())
 
 const me = computed(() => props.view.me)
-const question = computed(() => props.view.questions.find(q => q.stop === props.stop.product && (q.open || (!q.settledOption && q.options.length))) ?? null)
+// The undecided question on this stop: open, or past its closing time and waiting to be settled
+const question = computed(() => {
+  const q = props.view.questions.find(x => x.stop === props.stop.product && !x.settledOption)
+  return q ? { ...q, open: stillOpen(q) } : null
+})
 const nameOf = (id: string) => props.view.members.find(m => m.id === id)?.firstName ?? 'Guest'
 const faceOf = (id: string) => props.view.members.find(m => m.id === id)?.face ?? '?'
-const comments = computed(() => props.view.comments.filter(c => c.target === `stop:${props.stop.product}` || (question.value && c.target === `question:${question.value.id}`)))
+// Every comment on this stop, its questions' included, also once they are settled or taken back
+const comments = computed(() => props.view.comments.filter(c => c.stop === props.stop.product))
 const choice = ref<string | null>(null)
 watch(question, q => { choice.value = q?.mine ?? null }, { immediate: true })
 const closesWords = computed(() => question.value?.closesAt ? new Date(question.value.closesAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : null)
