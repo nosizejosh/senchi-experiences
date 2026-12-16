@@ -9,6 +9,8 @@
  * Organisers settle, ask, add suggestions, make others organisers and change
  * or book the plan in the planner. The page looks for changes every 15
  * seconds while it's on screen. Not indexed; no cookies; first names only.
+ * A surprise plan (#134, D180) shows nothing of itself until you join:
+ * whoever opens the link might be the guest of honour.
  */
 import { groupError, stillOpen, useGroupApi, readGroupToken, type GroupStopView, type GroupView } from '../../composables/useGroup'
 
@@ -25,8 +27,8 @@ useThemeSkin(computed(() => view.value.tokens ? { slug: view.value.theme, tokens
 
 const api = useGroupApi(code)
 const title = computed(() => view.value.name || view.value.occasion)
-const longDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
-const shortDay = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDay = (iso: string) => !iso ? '' : formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+const shortDay = (iso: string) => !iso ? '' : formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const days = computed(() => [...new Set(view.value.stops.map(s => s.date))])
 const me = computed(() => view.value.me)
 const organisers = computed(() => view.value.members.filter(m => m.organiser).map(m => m.firstName))
@@ -89,6 +91,7 @@ const joining = ref(false)
 const deckOpen = ref(false)
 const stopOpen = ref<GroupStopView | null>(null)
 const people = ref<null | 'people' | 'suggest'>(null)
+const surpriseOpen = ref(false)
 async function joined() {
   joining.value = false
   await refresh(true)
@@ -105,14 +108,16 @@ async function decide(id: string, add: boolean) {
 }
 
 const inviteUrl = () => `${location.origin}/g/${code}?utm_source=whatsapp&utm_campaign=group-invite`
-const inviteText = computed(() => `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
+const inviteText = computed(() => view.value.surprise
+  ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
+  : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
 const plannerLink = computed(() => `/plan/${view.value.theme}?g=${code}`)
 
 useSeoMeta({
   title: () => `${title.value}, planned together · ${appName}`,
   ogTitle: () => `${title.value}: plan it together`,
-  description: () => `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
-  ogDescription: () => `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
+  description: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
+  ogDescription: () => view.value.locked ? 'A plan shared with you. Join to see it.' : `The plan for ${longDay(view.value.date)} by the Volta. Vote on the choices and comment.`,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
@@ -122,7 +127,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   <div class="pb-48 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2">
-        <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : `Planning together · ${view.members.length} in` }}</span>
+        <span class="text-sm font-bold text-theme-muted">{{ me ? `You're in as ${me.firstName}` : view.locked ? 'Planning together' : `Planning together · ${view.members.length} in` }}</span>
         <ShareButton label="Invite" :title="`${title}, ${shortDay(view.date)}`" :text="inviteText" :url="inviteUrl" />
       </div>
 
@@ -132,7 +137,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p class="text-xs font-semibold opacity-90">Planning together<template v-if="organisers.length"> · {{ listWords(organisers) }} organise{{ organisers.length === 1 ? 's' : '' }}</template></p>
           <h1 class="mt-0.5 font-heading text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em]">{{ title }}</h1>
         </div>
-        <div class="stub">
+        <div v-if="!view.locked" class="stub">
           <span><small>When</small><b>{{ shortDay(view.date) }}</b></span>
           <span><small>Who</small><b>{{ view.guests }} {{ view.guests === 1 ? 'person' : 'people' }}</b></span>
         </div>
@@ -142,8 +147,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
       <!-- Take part -->
       <div v-if="!me" class="join mt-4">
-        <p class="text-lg font-extrabold">Join to vote and comment</p>
-        <p class="mt-0.5 text-sm text-theme-muted">Anyone with the link can read the plan. To take part, tell me your first name and number.</p>
+        <p class="text-lg font-extrabold">{{ view.locked ? 'Join to see the plan' : 'Join to vote and comment' }}</p>
+        <p class="mt-0.5 text-sm text-theme-muted">{{ view.locked ? 'This plan is kept for the people planning it. Tell me your first name and number to join.' : 'Anyone with the link can read the plan. To take part, tell me your first name and number.' }}</p>
         <button type="button" class="g-btn mt-3 w-full" :disabled="!ready" @click="joining = true">Join</button>
       </div>
       <button v-else-if="toAnswer" type="button" class="answer mt-4" @click="deckOpen = true">
@@ -153,6 +158,14 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="openQuestions.length || view.suggestions.length" class="mt-4 text-sm">
         <b v-if="openQuestions.length">{{ openQuestions.length === 1 ? '1 question open' : `${openQuestions.length} questions open` }}</b><template v-if="openQuestions.length && view.suggestions.length"> · </template><span v-if="view.suggestions.length">{{ view.suggestions.length === 1 ? '1 suggestion' : `${view.suggestions.length} suggestions` }}</span>
       </p>
+
+      <!-- Surprise mode (D180) -->
+      <div v-if="view.surprise" class="surprise mt-4">
+        <p class="font-extrabold">A surprise for {{ view.surprise.forName }}</p>
+        <p class="mt-0.5 text-sm">Don't send this page to {{ view.surprise.forName }}. {{ view.surprise.forName }} gets a link of their own{{ view.surprise.reveal === 'each' ? ', and each stop opens 30 minutes before it starts' : '' }}.</p>
+        <button v-if="me?.organiser" type="button" class="chip mt-2" @click="surpriseOpen = true">{{ view.surprise.link ? `${view.surprise.forName}'s link and settings` : 'Settings' }}</button>
+      </div>
+      <button v-else-if="me?.organiser" type="button" class="chip mt-4" @click="surpriseOpen = true">Make it a surprise</button>
 
       <!-- The day against the sky -->
       <template v-for="d in days" :key="d">
@@ -200,14 +213,14 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </ul>
 
       <div class="mt-5 flex flex-wrap gap-2">
-        <button type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
+        <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
         <button v-if="me" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
       </div>
-      <p class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs. Prices are worked out on the server for {{ view.guests }} and change as the plan does.</p>
+      <p v-if="!view.locked" class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs. Prices are worked out on the server for {{ view.guests }} and change as the plan does.</p>
     </div>
 
     <!-- The dock -->
-    <div class="dock">
+    <div v-if="!view.locked" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
           <p class="text-xl font-extrabold">{{ totalWords ?? 'Not priced yet' }}</p>
@@ -220,6 +233,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyGroupJoinSheet v-if="joining" mode="join" :code="code" :trip-name="title" :invited-by="organisers[0] ?? null" @done="joined" @close="joining = false" />
     <LazyGroupDeck v-if="deckOpen" :view="view" :code="code" @changed="refresh(true)" @close="deckOpen = false" />
     <LazyGroupStopSheet v-if="stopOpen" :view="view" :stop="stopOpen" :code="code" @changed="refresh(true)" @join="stopOpen = null; joining = true" @close="stopOpen = null" />
+    <LazyGroupSurpriseSheet v-if="surpriseOpen" :view="view" :code="code" @changed="refresh(true)" @close="surpriseOpen = false" />
     <LazyGroupPeopleSheet v-if="people" :view="view" :code="code" :start="people" @changed="refresh(true)" @left="refresh(true)" @close="people = null" />
   </div>
 </template>
@@ -243,6 +257,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .face { display: inline-grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: var(--ds-surface-tint); font-size: 0.625rem; font-weight: 800; box-shadow: 0 0 0 2px #fff; }
 .face + .face { margin-left: -0.375rem; }
 .chip-sm { display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.625rem; border: 1px solid var(--ds-line); border-radius: 999px; font-weight: 700; }
+.surprise { padding: 0.875rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); }
 .sugg { padding: 0.75rem 0.875rem; border: 2px dashed var(--ds-line-strong); border-radius: 18px; }
 .chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); }
 .g-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 999px; background: var(--theme-accent); color: var(--theme-accent-ink); font-weight: 800; }

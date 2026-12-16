@@ -23,6 +23,8 @@ interface View {
   code: string
   status: string
   theme: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
   date: string
   nights: number | null
   guests: number
@@ -289,6 +291,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
+      <!-- Booked from a surprise plan (#134, D180) -->
+      <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page and its messages to yourself. The partners know not to contact the person it's for.</p>
 
       <!-- Next up: the one thing to do now -->
       <section class="next mt-3" aria-labelledby="next-h">
@@ -438,4 +442,5 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
+.surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>

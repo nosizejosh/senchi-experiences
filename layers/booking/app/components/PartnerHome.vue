@@ -7,10 +7,10 @@
  * (D80). docs/manual/23-partners.md
  */
 import { formatCedis } from '../../../catalogue/shared/utils/money'
-import { PARTNER_REASONS, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
 import { fetchProblem } from '../../shared/utils/staff'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
 interface Home { asks: Stop[], comingUp: Stop[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
@@ -121,6 +121,10 @@ async function no() {
         :class="urgent(s.partnerDueAt) ? 'border-warning' : 'border-default'"
         :aria-label="`${s.label}, ${shortDay(s.onDate)}`"
       >
+        <p v-if="s.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
+        </p>
         <div class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold" :class="urgent(s.partnerDueAt) ? 'bg-warning/10 text-warning' : 'bg-muted text-muted'">
           <UIcon name="i-lucide-clock" class="size-4 shrink-0" />
           <span>Answer by {{ s.partnerDueAt ? answerBy(s.partnerDueAt, new Date(now)) : '—' }} · {{ leftText(s.partnerDueAt) }}</span>
@@ -164,7 +168,7 @@ async function no() {
           Nothing booked in the next 7 days.
         </p>
         <div v-for="s in data.comingUp" :key="s.lineId" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}</span>
+          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
           <UBadge color="success" variant="subtle" class="shrink-0 self-start" :label="s.state === 'said_yes' ? 'You said yes' : 'Booked'" />
         </div>
         <ULink :to="`/admin/${slug}/partner/trips`" class="font-bold text-primary py-3 border-t border-default">
