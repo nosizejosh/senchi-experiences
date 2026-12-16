@@ -41,7 +41,7 @@
   },
   "near-you": {
     "name": "Senchi test plan: near you",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "C1", "C2"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "C1", "C2", "A5", "B4", "C3", "C4"],
     "retired": []
   },
   "partner-logins": {

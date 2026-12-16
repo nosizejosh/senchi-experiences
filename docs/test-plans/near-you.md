@@ -6,8 +6,8 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 
 ### 0. Places on the products · 10 min · sysadmin
 **Steps:**
-1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.2546, 0.0839` (Senchi), and the flats F2 and F3 the same as the riverside meals. Save each.
-2. Leave one published product without a place.
+1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.2546, 0.0839` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
+2. Leave one published experience without a place.
 
 ## A. Home
 
@@ -28,6 +28,12 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 1. Reload the page, then open it in a private window.
 
 **Expected:** after the reload the same starting place and order (it may move after the page loads); the private window shows the usual order and "Where are you starting from?".
+
+### A5. Just looking · 1 min · guest
+**Steps:**
+1. Choose Accra, then tap the chip again and tap the **×** (Close) at the top of the sheet.
+
+**Expected:** the sheet closes and the chip still says "From Accra", in the same order.
 
 ### A4. Not sorting · 1 min · guest
 **Steps:**
@@ -53,7 +59,13 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 **Steps:**
 1. Open `/near/koforidua`, then `/near/nowhere`.
 
-**Expected:** Koforidua lists the Senchi things at "about 1 h by road"; `/near/nowhere` is the not-found page.
+**Expected:** Koforidua lists the island cruise and the Senchi things, each "about 1 h by road", under "1 to 2 hours", with no Friday line under the heading (it shows only from Accra, Tema and the airport); `/near/nowhere` is the not-found page.
+
+### B4. About an hour is within an hour · 1 min · guest
+**Steps:**
+1. Open `/near/koforidua?within=1`.
+
+**Expected:** the island cruise and the Senchi meals and day pass, each "about 1 h by road" (not "Nothing that close to Koforidua yet"); no stays.
 
 ## C. Planning from abroad
 
@@ -67,4 +79,16 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 **Steps:**
 1. On a phone or laptop set to London time, open a booking page for a trip after 28 March 2027 (or set the computer's time zone to New York).
 
-**Expected:** under The day: "Times are the plan, in Ghana time (GMT); each partner confirms theirs. Where you are, it is 1 hour ahead on the day." (New York: "4 hours behind"). On a phone set to Ghana time, no clock line.
+**Expected:** under The day: "Times are the plan, in Ghana time (GMT); each partner confirms theirs. Where you are, it is 1 hour ahead on the day." (New York: "4 hours behind"; a trip of two days or more: "on those days"). On a phone set to Ghana time, no clock line.
+
+### C3. Back to cedis · 2 min · guest
+**Steps:**
+1. After C1, tap the chip, then **Cedis only**. Reload.
+
+**Expected:** the sheet closes, the chip still says "From Kotoka airport", and no "(about £…)" shows beside any price, after the reload too, even on a browser set to the UK.
+
+### C4. A trip across a clock change · 3 min · guest
+**Steps:**
+1. On a laptop set to London time, plan a weekend with a stop on Saturday 27 March 2027 and a stop on Sunday 28 March, book it, and open its booking page.
+
+**Expected:** "Where you are, the clocks change during the trip: the same as Ghana on Saturday 27 March, 1 hour ahead on Sunday 28 March." (the UK's clocks go forward early on the Sunday).
