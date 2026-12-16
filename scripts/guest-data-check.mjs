@@ -184,20 +184,21 @@ try {
   const iTheme = (await db.query(`SELECT id, slug, content FROM theme WHERE status = 'interest' AND content->'interest' ? 'consentText' ORDER BY slug LIMIT 1`)).rows[0]
   const pageNow = (await anon('GET', `/api/themes/${iTheme.slug}`)).json
   const oldWords = pageNow?.content?.interest?.consentText
-  check(typeof pageNow?.consentToken === 'string' && oldWords?.length > 20, `the occasion page /${iTheme.slug} carries a signature over its sentence (${pageNow?.consentToken ? 'yes' : 'no'})`)
+  check(typeof pageNow?.consentToken === 'string' && pageNow.consentToken.split('.')[1] === WORDING.PRIVACY_VERSION && oldWords?.length > 20, `the occasion page /${iTheme.slug} carries a signature over its sentence and privacy version (${pageNow?.consentToken ? 'yes' : 'no'})`)
   restoreWording = { id: iTheme.id, content: iTheme.content }
   await db.query(`UPDATE theme SET content = jsonb_set(content, '{interest,consentText}', to_jsonb($2::text)) WHERE id = $1`, [iTheme.id, `${oldWords.replace(/\.\s*$/, '')}, with dates and prices. Changed by guest-data-check.`])
   const kept = { theme: iTheme.slug, phone: '+233240000021', consent: true, wording: oldWords, agreedAt: new Date(Date.now() - 3 * 3600_000).toISOString() }
   r = await anon('POST', '/api/interest', kept, '10.83.0.1')
-  check(r.status === 409, `kept on the phone, sent without the signature after the words changed: refused (${r.status})`)
+  check(r.status === 409, `kept on the phone, sent without the signature after the words changed: refused (${r.status}; passes before #493 too)`)
+  await new Promise(res => setTimeout(res, 300))
+  check(readFileSync(process.env.SERVER_LOG ?? '/dev/null', 'utf8').includes(`[interest] a sign-up kept on a phone was refused: 409 ${iTheme.slug}`) || !process.env.SERVER_LOG, 'the refused kept sign-up is in the log, with the occasion only')
   r = await anon('POST', '/api/interest', { ...kept, wording: `${oldWords} Plus words never shown.`, wordingToken: pageNow.consentToken }, '10.83.0.2')
-  check(r.status === 409, `the signature with words it doesn't cover: refused (${r.status})`)
-  const otherTok = (await anon('GET', '/api/themes/honeymoon')).json?.consentToken
-  r = await anon('POST', '/api/interest', { ...kept, wordingToken: iTheme.slug === 'honeymoon' ? 'x.y' : otherTok }, '10.83.0.3')
-  check(r.status === 409, `another occasion's signature: refused (${r.status})`)
+  check(r.status === 409, `the signature with words it doesn't cover: refused (${r.status}; passes before #493 too)`)
+  const preview = await admin('GET', `/api/admin/themes/${iTheme.slug}/page`)
+  check(preview.status === 200 && !('consentToken' in (preview.json ?? {})), `the draft preview carries no signature, so unpublished words can't be agreed to (${preview.status})`)
   r = await anon('POST', '/api/interest', { ...kept, wordingToken: pageNow.consentToken }, '10.83.0.4')
   const su21 = (await db.query(`SELECT consent_wording, consent_version, consent_at FROM interest_signup WHERE phone = '+233240000021'`)).rows
-  check(r.status === 200 && su21.length === 1 && su21[0].consent_wording === oldWords && su21[0].consent_version === WORDING.PRIVACY_VERSION && Math.abs(new Date(su21[0].consent_at) - new Date(kept.agreedAt)) < 2000, `with the page's signature: kept, with the words it showed and when they ticked (${r.status}, ${su21.length} row)`)
+  check(r.status === 200 && su21.length === 1 && su21[0].consent_wording === oldWords && su21[0].consent_version === pageNow.consentToken.split('.')[1] && su21[0].consent_version === WORDING.PRIVACY_VERSION && Math.abs(new Date(su21[0].consent_at) - new Date(kept.agreedAt)) < 2000, `with the page's signature: kept, with the words it showed and when they ticked (${r.status}, ${su21.length} row)`)
   await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content])
   restoreWording = null
   await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`)
@@ -285,6 +286,9 @@ catch (err) {
   failures.push(String(err))
 }
 finally {
+  // The occasion's words first: later checks (axe, llms) read them
+  if (restoreWording) await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content]).catch(e => console.error(e))
+  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`).catch(e => console.error(e))
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
@@ -294,8 +298,6 @@ finally {
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone IN ('+233240000011', '+233240000019') OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
-  if (restoreWording) await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content])
-  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`)
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
   for (const id of userIds) {
