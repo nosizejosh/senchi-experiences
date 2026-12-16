@@ -1,0 +1,113 @@
+/**
+ * Near you, anywhere (#131, D182): starting places, travel time by road, and
+ * the bands the /near pages group things in. Pure functions, unit-tested in
+ * tests/unit/catalogue/near-you.test.ts.
+ *
+ * Travel time is an estimate from our own small model, not a maps service:
+ * the straight distance times a road factor, at an average speed, plus time
+ * to get out of town. It is shown rounded ("about 1 h 40"), never to the
+ * minute, and pages say it is an estimate.
+ */
+
+/** Where the guest starts: a named place (its slug) or their phone's area (no slug) */
+export interface NearFrom { slug: string | null, name: string, lat: number, lng: number }
+
+export interface StartPlace { slug: string, name: string, lat: number, lng: number, airport?: boolean }
+
+/** The places a guest can start from by name; also the /near/<slug> pages */
+export const START_PLACES: StartPlace[] = [
+  { slug: 'accra', name: 'Accra', lat: 5.6037, lng: -0.187 },
+  { slug: 'tema', name: 'Tema', lat: 5.6698, lng: -0.0166 },
+  { slug: 'kotoka-airport', name: 'Kotoka airport', lat: 5.6052, lng: -0.1668, airport: true },
+  { slug: 'kumasi', name: 'Kumasi', lat: 6.6885, lng: -1.6244 },
+  { slug: 'koforidua', name: 'Koforidua', lat: 6.094, lng: -0.2591 },
+  { slug: 'ho', name: 'Ho', lat: 6.6008, lng: 0.4713 }
+]
+
+export const startPlace = (slug: string | null | undefined) => START_PLACES.find(p => p.slug === slug) ?? null
+
+/** Road distance is about this many times the straight line in southern Ghana's roads (an estimate) */
+export const ROAD_FACTOR = 1.3
+/** Average speed on the way, km/h, and minutes to get going (traffic out of town) */
+export const ROAD_KMH = 60
+export const START_MINUTES = 10
+
+/** Kilometres between two points on the earth (haversine) */
+export function straightKm(a: { lat: number, lng: number }, b: { lat: number, lng: number }): number {
+  const r = (d: number) => d * Math.PI / 180
+  const dLat = r(b.lat - a.lat)
+  const dLng = r(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 2 * 6371 * Math.asin(Math.sqrt(h))
+}
+
+/** Estimated minutes by road; a place within a kilometre takes none */
+export function travelMinutes(from: { lat: number, lng: number }, to: { lat: number, lng: number }): number {
+  const km = straightKm(from, to)
+  if (km < 1) return 0
+  return Math.round(START_MINUTES + (km * ROAD_FACTOR / ROAD_KMH) * 60)
+}
+
+/** "about 25 min", "about 1 h 40": 5 minutes under an hour, 10 above, never to the minute */
+export function travelWords(minutes: number): string {
+  if (minutes < 5) return 'right here'
+  if (minutes < 60) return `about ${Math.max(5, Math.round(minutes / 5) * 5)} min`
+  const m = Math.round(minutes / 10) * 10
+  const h = Math.floor(m / 60)
+  const rest = m % 60
+  return `about ${h} h${rest ? ` ${rest}` : ''}`
+}
+
+export type TravelBand = 'hour' | 'two' | 'three' | 'night'
+export const BAND_TITLES: Record<TravelBand, string> = { hour: 'Under 1 hour', two: '1 to 2 hours', three: '2 to 3 hours', night: 'Worth a night' }
+
+/** The /near pages' bands: a stay, or anything over 3 hours, is worth a night */
+export function travelBand(minutes: number, kind: string | null): TravelBand {
+  if (kind === 'stay_night' || minutes > 180) return 'night'
+  if (minutes < 60) return 'hour'
+  if (minutes <= 120) return 'two'
+  return 'three'
+}
+
+/**
+ * A spot from the phone, kept to about a kilometre (2 decimals) so the exact
+ * place is never kept; null for something that isn't a place.
+ */
+export function roundSpot(lat: unknown, lng: unknown): { lat: number, lng: number } | null {
+  const a = Number(lat)
+  const b = Number(lng)
+  if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return null
+  return { lat: Math.round(a * 100) / 100, lng: Math.round(b * 100) / 100 }
+}
+
+/** Sorts things by travel time from a place, closest first; things with no place go last, in their order */
+export function byTravel<T extends { place?: { lat: number, lng: number } | null }>(items: T[], from: { lat: number, lng: number }): Array<T & { minutes: number | null }> {
+  return items
+    .map((x, i) => ({ ...x, minutes: x.place ? travelMinutes(from, x.place) : null, i }))
+    .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity) || a.i - b.i)
+    .map(({ i: _i, ...x }) => x as T & { minutes: number | null })
+}
+
+/** Hours from Ghana time (GMT all year) for a time zone, on a day; 0 when it can't be told */
+export function hoursFromGhana(timeZone: string | null | undefined, date: Date): number {
+  if (!timeZone) return 0
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', day: '2-digit' }).formatToParts(date)
+    const get = (t: string) => Number(parts.find(p => p.type === t)?.value)
+    let diff = (get('hour') * 60 + get('minute')) - (date.getUTCHours() * 60 + date.getUTCMinutes())
+    const dayDiff = get('day') - date.getUTCDate()
+    if (dayDiff === 1 || dayDiff < -1) diff += 1440
+    else if (dayDiff === -1 || dayDiff > 1) diff -= 1440
+    return Math.round(diff / 30) / 2
+  }
+  catch {
+    return 0
+  }
+}
+
+/** "London is 1 hour ahead", "New York is 5 hours behind"; null when it's the same as Ghana */
+export function clockWords(place: string, hours: number): string | null {
+  if (!hours) return null
+  const n = Math.abs(hours)
+  return `${place} is ${n} ${n === 1 ? 'hour' : 'hours'} ${hours > 0 ? 'ahead' : 'behind'}`
+}
