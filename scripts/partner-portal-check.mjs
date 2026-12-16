@@ -1,0 +1,248 @@
+#!/usr/bin/env node
+/**
+ * Partner logins end to end (#64, D168, D169), against a running server, its
+ * database and a stand-in Paystack (scripts/lib).
+ *
+ * - signed out, the partner routes are 401; a partner's member reads but
+ *   can't answer (403);
+ * - once the guest has paid, the ask is on the partner's Home with what
+ *   they're paid, and no guest name, phone or guest price anywhere;
+ * - the minute job tells the partner once: `partner_notified_at` is set and
+ *   one `partner.ask_told` audit row names no address;
+ * - a yes confirms the booking; a stop is answered once (409);
+ * - a no needs a reason and the confirm (400 without), then cancels and
+ *   refunds in full, with the reason kept; no two-step sign-in is asked of
+ *   the partner (D168);
+ * - a booking not paid yet is not shown and can't be answered (409);
+ * - Trips and Your money show their own stops and payouts; a statement from
+ *   a host they don't supply is 404; their pages render.
+ *
+ * Usage: node scripts/partner-portal-check.mjs http://localhost:3000
+ * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
+ * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
+ * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const suffix = randomUUID().slice(0, 6)
+const PSLUG = `portal-partner-${suffix}`
+const ASK = `test-portal-ask-${suffix}`
+const GUEST = `Portal guest ${suffix}`
+const PHONE = '024 000 0012'
+const codes = new Set()
+const eventKeys = []
+const userIds = []
+let partnerId = null
+let productId = null
+let payoutId = null
+let ip = 0
+
+async function book(guests = 2, date = inDays(30)) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.80.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
+  return r.json
+}
+async function payNow(b) {
+  const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.81.0.${++ip}`)
+  if (c.status !== 200) throw new Error(`checkout returned ${c.status}: ${c.text.slice(0, 200)}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+}
+const view = async b => (await admin('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
+const lineOf = async b => (await db.query(`SELECT l.* FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [b.code])).rows[0]
+const P = `/api/partner/${PSLUG}`
+
+try {
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  partnerId = randomUUID()
+  const pship = randomUUID()
+  await db.query(`INSERT INTO organization (id, name, slug, is_partner, joined_as) VALUES ($1, $2, $3, true, 'partner')`, [partnerId, `Portal partner ${suffix}`, PSLUG])
+  await db.query(`INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis) VALUES ($1, $2, $3, 'net_rate')`, [pship, host, partnerId])
+  // A business number not on the allowlist: the SMS is held by the outbox
+  await db.query(`INSERT INTO partner_profile (id, organization_id, partner_type, whatsapp_contact) VALUES (gen_random_uuid(), $1, 'restaurant', '+233205550101')`, [partnerId])
+  productId = (await db.query(`
+    INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Portal check lunch', 'per_person', 20000, 26300, 'on_request', 'published', true, true, current_date) RETURNING id`,
+  [host, partnerId, pship, ASK])).rows[0].id
+  await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+    VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{12:30}', 20, current_date)`, [host, productId])
+
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  const staff = {}
+  for (const role of ['member', 'owner']) {
+    const email = `portal-${role}-${suffix}@example.com`
+    const password = `Pp-${suffix}-Passw0rd!`
+    r = await admin('POST', '/api/auth/admin/create-user', { email, password, name: `Portal ${role}`, role: 'user' })
+    if (r.status !== 200) throw new Error(`create-user returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const id = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])).rows[0].id
+    userIds.push(id)
+    await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), partnerId, id, role])
+    staff[role] = person(H)
+    r = await staff[role]('POST', '/api/auth/sign-in/email', { email, password }, `10.82.0.${role === 'member' ? 1 : 2}`)
+    if (r.status !== 200) throw new Error(`sign-in as ${role} returned ${r.status}`)
+  }
+  const owner = staff.owner
+  const anon = person(H)
+
+  console.log('== signed out, and a member who reads')
+  for (const path of [`${P}/home`, `${P}/trips`, `${P}/money`]) {
+    r = await anon('GET', path); check(r.status === 401, `signed out: GET ${path.replace(PSLUG, 'p')} → 401 (got ${r.status})`)
+  }
+  r = await anon('POST', `${P}/lines/${randomUUID()}/answer`, { answer: 'accept' }); check(r.status === 401, `signed out: answer → 401 (got ${r.status})`)
+
+  console.log('== a paid ask is on the partner\'s Home, with no guest details')
+  const b1 = await book(3)
+  r = await owner('GET', `${P}/home`)
+  check(r.status === 200 && r.json.asks.length === 0, `before payment there is nothing to answer (got ${r.status}, ${r.json?.asks?.length})`)
+  await payNow(b1)
+  check((await view(b1)).status === 'awaiting_partner', 'paid: awaiting_partner')
+  r = await owner('GET', `${P}/home`)
+  const ask = r.json?.asks?.find(a => a.code === b1.code)
+  check(r.status === 200 && ask && ask.toPartnerPesewas === 60000 && ask.unitNetPesewas === 20000 && ask.state === 'to_answer' && ask.partnerDueAt && r.json.canAnswer === true, `the ask: 3 × 200.00 = 600.00 to them, with its deadline (got ${JSON.stringify(ask)?.slice(0, 160)})`)
+  check(!r.text.includes(GUEST) && !/240000012|024 000 0012/.test(r.text) && !/[:,]26300\b/.test(r.text) && !/unitPrice|amountPesewas|contact/.test(r.text), 'no guest name, phone, guest price or contact in the partner\'s view')
+  r = await staff.member('GET', `${P}/home`)
+  check(r.status === 200 && r.json.canAnswer === false && r.json.asks.some(a => a.code === b1.code), `a member sees the ask but may not answer (canAnswer ${r.json?.canAnswer})`)
+  r = await staff.member('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
+  check(r.status === 403, `a member's yes → 403 (got ${r.status})`)
+
+  console.log('== the minute job tells the partner once (up to 75 s)')
+  let told = null
+  for (let i = 0; i < 25 && !told; i++) {
+    told = (await lineOf(b1)).partner_notified_at
+    if (!told) await sleep(3000)
+  }
+  const audits = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.ask_told' AND target_id = $1`, [b1.code])).rows
+  check(!!told && audits.length === 1, `told once (notified ${told ? 'yes' : 'no'}, ${audits.length} audit row)`)
+  const d = JSON.parse(audits[0]?.details ?? '{}')
+  check(['held', 'not_configured'].includes(d.sms) && !!d.email && !/@|\+233|0205550101/.test(audits[0]?.details ?? ''), `the SMS held by the outbox, the email ${d.email}; no address in the audit (${audits[0]?.details})`)
+
+  console.log('== yes confirms; a stop is answered once')
+  r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
+  check(r.status === 200 && r.json?.code === b1.code && (await view(b1)).status === 'confirmed', `the partner's yes: confirmed (got ${r.status} ${r.json?.result})`)
+  const l1 = await lineOf(b1)
+  check(l1.status === 'accepted' && l1.answered_by === userIds[1], 'the line is accepted, by the partner\'s owner')
+  r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
+  check(r.status === 409, `a second answer → 409 (got ${r.status})`)
+
+  console.log('== no needs a reason and the confirm; then cancels and refunds in full')
+  const b2 = await book(2)
+  await payNow(b2)
+  const ask2 = (await owner('GET', `${P}/home`)).json.asks.find(a => a.code === b2.code)
+  r = await owner('POST', `${P}/lines/${ask2.lineId}/answer`, { answer: 'decline' })
+  check(r.status === 400, `no without a reason or the confirm → 400 (got ${r.status})`)
+  r = await owner('POST', `${P}/lines/${ask2.lineId}/answer`, { answer: 'decline', reason: 'weather', confirm: true })
+  check(r.status === 400, `an unknown reason → 400 (got ${r.status})`)
+  r = await owner('POST', `${P}/lines/${ask2.lineId}/answer`, { answer: 'decline', reason: 'closed', confirm: false })
+  check(r.status === 400, `confirm false → 400 (got ${r.status})`)
+  const refundsBefore = paystack.state.refunds.length
+  r = await owner('POST', `${P}/lines/${ask2.lineId}/answer`, { answer: 'decline', reason: 'closed', confirm: true })
+  const v2 = await view(b2)
+  const l2 = await lineOf(b2)
+  check(r.status === 200 && v2.status === 'cancelled' && v2.cancelReason === 'partner_declined' && l2.decline_reason === 'partner' && l2.partner_reason === 'closed', `the partner's no, without two-step sign-in: cancelled, reason kept (got ${r.status} ${v2.status} ${l2.partner_reason})`)
+  check(paystack.state.refunds.length === refundsBefore + 1, 'and every payment refunded in full')
+  const a2 = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.line_declined' AND target_id = $1`, [b2.code])).rows[0]
+  check(/"by":"partner"/.test(a2?.details ?? '') && /"reason":"closed"/.test(a2?.details ?? ''), `audited as the partner's, with the reason (${a2?.details})`)
+
+  console.log('== a booking not paid yet: not shown, and can\'t be answered')
+  const b3 = await book(2)
+  const l3 = await lineOf(b3)
+  r = await owner('GET', `${P}/home`)
+  check(!r.text.includes(b3.code), 'not on Home before payment')
+  r = await owner('POST', `${P}/lines/${l3.id}/answer`, { answer: 'accept' })
+  check(r.status === 409 && /hasn't paid/.test(r.text), `answering it → 409 (got ${r.status})`)
+
+  console.log('== Trips and Your money')
+  r = await owner('GET', `${P}/trips?when=upcoming`)
+  const s1 = r.json?.stops?.find(s => s.code === b1.code)
+  const s2 = r.json?.stops?.find(s => s.code === b2.code)
+  check(r.status === 200 && s1?.state === 'said_yes' && s2?.state === 'said_no' && !r.json.stops.some(s => s.code === b3.code), `upcoming: said yes, said no; the unpaid one isn't there (${s1?.state}, ${s2?.state})`)
+  check(!r.text.includes(GUEST) && !/240000012|024 000 0012/.test(r.text), 'no guest details in Trips')
+  payoutId = randomUUID()
+  const week = inDays(-7)
+  await db.query(`INSERT INTO payout (id, organization_id, partner_organization_id, code, week_of, amount_pesewas, status, method, reference, paid_at) VALUES ($1, $2, $3, $4, $5, 60000, 'paid', 'manual', 'MOMO123', now())`, [payoutId, host, partnerId, `PO-PORTAL-${suffix}`, week])
+  await db.query(`INSERT INTO payout_item (id, organization_id, payout_id, booking_line_id, kind, booking_code, label, on_date, units, unit_net_pesewas, keeps_percent, amount_pesewas)
+    VALUES (gen_random_uuid(), $1, $2, $3, 'delivered', $4, 'Portal check lunch', $5, 3, 20000, 100, 60000)`, [host, payoutId, l1.id, b1.code, week])
+  r = await owner('GET', `${P}/money`)
+  const po = r.json?.payouts?.find(p => p.id === payoutId)
+  check(r.status === 200 && po?.status === 'paid' && po.reference === 'MOMO123' && po.stops === 1 && r.json.statements.some(s => s.hostId === host && s.month === week.slice(0, 7)), `their payout, paid with its reference, and the month's statement (${JSON.stringify(po)?.slice(0, 120)})`)
+  r = await owner('GET', `${P}/statement?host=${host}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 200 && r.text.includes(b1.code) && !r.text.includes(GUEST), `the statement as CSV, no guest details (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&month=${week.slice(0, 7)}&format=pdf`)
+  check(r.status === 200 && r.text.startsWith('%PDF'), `and as PDF (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${randomUUID()}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 404, `a host they don't supply → 404 (got ${r.status})`)
+
+  console.log('== their pages render')
+  for (const page of [`/admin/${PSLUG}`, `/admin/${PSLUG}/partner/trips`, `/admin/${PSLUG}/partner/money`]) {
+    r = await owner('GET', page)
+    check(r.status === 200 && !r.text.includes(GUEST), `${page.replace(PSLUG, 'p')} renders (got ${r.status})`)
+  }
+  r = await owner('GET', `/admin/${PSLUG}`)
+  check(/bookings? to answer|Nothing to answer/.test(r.text) && r.text.includes('data-mode="partner"'), 'Home is the partner Home, in partner mode')
+}
+catch (err) {
+  console.error(err)
+  failures.push(String(err?.message ?? err))
+}
+finally {
+  const ids = [...codes]
+  if (payoutId) {
+    await db.query(`DELETE FROM payout_item WHERE payout_id = $1`, [payoutId])
+    await db.query(`DELETE FROM payout WHERE id = $1`, [payoutId])
+  }
+  if (ids.length) {
+    await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
+    await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (productId) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
+    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  for (const uid of userIds) {
+    await db.query(`DELETE FROM member WHERE user_id = $1`, [uid])
+    await db.query(`DELETE FROM session WHERE user_id = $1`, [uid])
+    await db.query(`DELETE FROM account WHERE user_id = $1`, [uid])
+  }
+  if (partnerId) {
+    await db.query(`DELETE FROM partnership WHERE partner_organization_id = $1`, [partnerId])
+    await db.query(`DELETE FROM organization WHERE id = $1`, [partnerId]).catch(e => console.error(`partner left behind: ${e.message}`))
+  }
+  for (const uid of userIds) await db.query(`DELETE FROM "user" WHERE id = $1`, [uid]).catch(() => {})
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} partner login check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll partner login checks passed')

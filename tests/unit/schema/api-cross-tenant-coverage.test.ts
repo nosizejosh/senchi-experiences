@@ -1,5 +1,5 @@
 /**
- * #74 guard: every back-office route under /api/host and /api/org is either
+ * #74 guard: every back-office route under /api/host, /api/org and /api/partner (#64) is either
  * tried with another tenant's ids by scripts/api-cross-tenant.mjs (which runs
  * in the smoke test) or listed as exempt with a reason. A new route fails
  * here until it is in one of the two lists.
@@ -22,7 +22,7 @@ const apiDirs = [join(root, 'server/api'), ...readdirSync(join(root, 'layers')).
 const routes = apiDirs
   .filter(d => { try { return statSync(d).isDirectory() } catch { return false } })
   .flatMap(d => walk(d).map(f => relative(d, f).split('\\').join('/')))
-  .filter(f => /^(host|org)\//.test(f) && f.endsWith('.ts'))
+  .filter(f => /^(host|org|partner)\//.test(f) && f.endsWith('.ts'))
 
 describe('API cross-tenant coverage (#74)', () => {
   it('finds the back-office routes', () => {
