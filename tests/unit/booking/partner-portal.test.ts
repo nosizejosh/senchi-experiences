@@ -65,7 +65,7 @@ describe('the reasons a partner can give for no (D168)', () => {
     expect(isPartnerReason('weather')).toBe(false)
   })
   it('match the database check', () => {
-    const sql = readFileSync('supabase/migrations/0044_partner_logins.sql', 'utf8')
+    const sql = readFileSync('supabase/migrations/0046_partner_logins.sql', 'utf8')
     for (const r of Object.keys(PARTNER_REASONS)) expect(sql).toContain(`'${r}'`)
   })
 })

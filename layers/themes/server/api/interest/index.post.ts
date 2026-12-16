@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { interestSignup, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
+import { consentTime } from '../../utils/consentTime'
 
 /**
  * POST /api/interest — public (#26, D2). A guest asks to hear when a theme
@@ -10,6 +12,9 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
  * Needs a WhatsApp number or an email and the ticked consent box; offers are
  * a separate, unticked choice (PRD). Contact details are never logged or
  * echoed back, and a repeat sign-up looks the same as a new one.
+ * The sentence ticked is stored with the privacy notice's version (#439,
+ * D133): worked out here as the page works it out, and checked against the
+ * words the page sent, so what is kept is what was shown.
  */
 const body = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
@@ -18,6 +23,10 @@ const body = z.object({
   email: z.string().trim().toLowerCase().max(254).optional().default(''),
   consent: z.literal(true),
   offers: z.boolean().optional().default(false),
+  /** The consent sentence the page showed (#439); a page from before #439 sends none */
+  wording: z.string().max(500).optional(),
+  /** When the guest ticked the box, from their phone: a sign-up kept offline arrives later (D150) */
+  agreedAt: z.string().datetime().optional(),
   /** Honeypot: people never fill it in */
   website: z.string().max(0).optional().default('')
 })
@@ -39,23 +48,38 @@ export default defineEventHandler(async (event) => {
   if (!phone && !email) throw createError({ statusCode: 400, statusMessage: 'Please give a WhatsApp number or an email.' })
 
   const db = getAdminDB()
-  const [t] = await db.select({ id: theme.id }).from(theme)
+  const [t] = await db.select({ id: theme.id, name: theme.name, status: theme.status, content: theme.content }).from(theme)
     .where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
   if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+  const sentence = interestConsentSentence(t)
+  if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
+    throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
+  }
 
   const contactMatch = [phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined]
     .filter(Boolean) as ReturnType<typeof eq>[]
   const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
     .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
 
+  // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so the 24 months start again
+  if (existing && !input.website) {
+    await db.update(interestSignup).set({
+      consentAt: new Date(),
+      consentOffers: input.offers,
+      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+      consentVersion: PRIVACY_VERSION
+    }).where(eq(interestSignup.id, existing.id))
+  }
   if (!existing && !input.website) {
     await db.insert(interestSignup).values({
       themeId: t.id,
       name: input.name || null,
       phone,
       email,
-      consentAt: new Date(),
+      consentAt: consentTime(input.agreedAt),
       consentOffers: input.offers,
+      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+      consentVersion: PRIVACY_VERSION,
       source: 'theme-page'
     })
   }

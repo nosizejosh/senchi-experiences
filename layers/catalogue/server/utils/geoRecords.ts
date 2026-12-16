@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
-import { asc, eq, ne } from 'drizzle-orm'
-import { organization, partnerProfile, product, theme } from '~~/server/database/schema'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
+import { organization, partnerProfile, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { ownTerms } from '../../shared/utils/cancellation'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -20,6 +21,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
 
   const productRows = await db
     .select({
+      id: product.id,
+      partnerCancellation: product.partnerCancellation,
       slug: product.slug,
       name: product.name,
       kind: product.kind,
@@ -58,17 +61,43 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const seen = new Set<string>()
   const experiences: GeoExperience[] = []
   const partners = new Map<string, GeoPartner>()
-  for (const p of productRows) {
-    if (seen.has(p.slug)) continue
-    seen.add(p.slug)
+  const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
+  // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
+  const schedules = await productSchedules(listed.map(p => p.id))
+  for (const { id, partnerCancellation, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
-    experiences.push({ ...p, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt })
+    experiences.push({ ...p, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
   }
   return { themes, experiences, partners: [...partners.values()].sort((a, b) => a.name.localeCompare(b.name)) }
 }, { name: 'geo-records', maxAge: 600, swr: true })
+
+/**
+ * The schedule each product's page shows (`GET /api/experiences/:slug`, #179):
+ * rules still in force, oldest first, and the closed days in the next 90. Two
+ * queries for every product, not two each.
+ */
+async function productSchedules(ids: string[]): Promise<Map<string, NonNullable<GeoExperience['schedule']>>> {
+  const out = new Map<string, NonNullable<GeoExperience['schedule']>>()
+  if (!ids.length) return out
+  const db = getAdminDB()
+  const today = new Date().toISOString().slice(0, 10)
+  const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  const [rules, closed] = await Promise.all([
+    db.select({ productId: scheduleRule.productId, daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
+      .from(scheduleRule).where(and(inArray(scheduleRule.productId, ids), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
+      .orderBy(asc(scheduleRule.validFrom), asc(scheduleRule.createdAt), asc(scheduleRule.id)),
+    db.select({ productId: scheduleException.productId, onDate: scheduleException.onDate })
+      .from(scheduleException).where(and(inArray(scheduleException.productId, ids), eq(scheduleException.closed, true), gte(scheduleException.onDate, today), lte(scheduleException.onDate, until)))
+      .orderBy(asc(scheduleException.onDate))
+  ])
+  const of = (id: string) => out.get(id) ?? out.set(id, { rules: [], closedDates: [] }).get(id)!
+  for (const r of rules) of(r.productId).rules.push({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, from: r.validFrom, until: r.validTo, ...(r.minNights && r.minNights > 1 ? { minNights: r.minNights } : {}) })
+  for (const x of closed) of(x.productId).closedDates!.push(x.onDate)
+  return out
+}
 
 /** The site's public origin: NUXT_APP_URL when set, else the request's own */
 export function geoSite(event: H3Event): GeoSite {
@@ -77,6 +106,7 @@ export function geoSite(event: H3Event): GeoSite {
     origin: trimOrigin((pub.baseURL as string | undefined) || getRequestURL(event).origin),
     appName: (pub.appName as string | undefined) || 'Senchi Experiences',
     bookingOpen: !!pub.bookingOpen,
-    bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027'
+    bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027',
+    sellerName: (pub.sellerName as string | undefined) ?? ''
   }
 }

@@ -95,6 +95,8 @@ export const booking = pgTable('booking', {
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  /** Which booking terms they agreed to (#439, D133): BOOKING_TERMS_VERSION, set with terms_accepted_at; null before #439 */
+  termsVersion: text('terms_version'),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
   /** Which assistant brought an agent's booking, as it named itself (#119, D85) */
@@ -443,6 +445,73 @@ export const receipt = pgTable('receipt', {
   check('receipt_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])
 
+
+/**
+ * A phone that asked for reminders about one booking (#246, D149): the
+ * browser's web push subscription, given on the booking page when the guest
+ * taps "Remind me on this phone". The endpoint is a push service's address
+ * (Google, Mozilla, Apple, Microsoft) and the keys encrypt what we send; none
+ * of it names the guest. Ended (not deleted) when the push service says the
+ * phone has gone, when the guest turns it off, and when the guest is
+ * forgotten (D125), so an ended row is never sent to again.
+ */
+export const pushSubscription = pgTable('push_subscription', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  endpoint: text('endpoint').notNull(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** Why it ended: gone (the push service said 404 or 410), off (the guest), forgotten */
+  endedWhy: text('ended_why'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('push_subscription_booking_endpoint_unique').on(t.bookingId, t.endpoint),
+  index('push_subscription_booking_idx').on(t.bookingId),
+  foreignKey({
+    name: 'push_subscription_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('push_subscription_ended_why_check', sql`${t.endedWhy} is null or ${t.endedWhy} in ('gone', 'off', 'forgotten')`)
+])
+
+/**
+ * Each push reminder, once per booking, kind and date (#246, D149): claimed
+ * before it is sent, so a second run or a second server sends nothing.
+ * `due_on` is the date it is about (the trip day or the balance date), so a
+ * moved trip is reminded again. Status: sending, sent (to at least one
+ * phone), held (the outbox, D88), none (no phone could take it), failed.
+ */
+export const pushReminder = pgTable('push_reminder', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** trip | balance */
+  kind: text('kind').notNull(),
+  dueOn: date('due_on').notNull(),
+  status: text('status').notNull().default('sending'),
+  /** How many phones took it */
+  sent: integer('sent').notNull().default(0),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('push_reminder_booking_kind_due_unique').on(t.bookingId, t.kind, t.dueOn),
+  foreignKey({
+    name: 'push_reminder_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('push_reminder_kind_check', sql`${t.kind} in ('trip', 'balance')`),
+  check('push_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'none', 'failed')`)
+])
 
 /**
  * Payout (#46, D124): what a host owes one partner, built each Monday from

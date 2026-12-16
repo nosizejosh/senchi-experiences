@@ -13,7 +13,10 @@ name: Migrate database
 # - master → production, from PRODUCTION_DATABASE_URL (production's own
 #   Supabase project), seeded with NUXT_SITE_ENV=production: no test data.
 #   Until production exists that secret is missing and the job says so and
-#   stops without failing, so releases before go-live stay green.
+#   stops without failing, so releases before go-live stay green. Once the
+#   repository variable PRODUCTION_EXISTS is true (Josh sets it with the
+#   secret), a missing secret fails the job, so production never deploys new
+#   code against an old schema.
 # Each job reads only its own secret. Never print them.
 
 on:
@@ -77,8 +80,12 @@ jobs:
         id: secret
         env:
           URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          EXISTS: ${{ vars.PRODUCTION_EXISTS }}
         run: |
-          if [ -z "$URL" ]; then
+          if [ -z "$URL" ] && [ "$EXISTS" = "true" ]; then
+            echo "::error::PRODUCTION_EXISTS is true but the secret PRODUCTION_DATABASE_URL is missing: production would deploy without its migrations (docs/code/42-production.md, step 6)."
+            exit 1
+          elif [ -z "$URL" ]; then
             echo "::notice::PRODUCTION_DATABASE_URL is not set: production isn't created yet (#419, docs/code/42-production.md), so nothing was migrated."
             echo "set=false" >> "$GITHUB_OUTPUT"
           else

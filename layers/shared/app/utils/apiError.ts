@@ -8,6 +8,8 @@ export interface ApiError {
   statusMessage?: string
   statusCode?: number
   code?: string
+  /** Set by ofetch when the server answered; absent when no answer came (no signal) */
+  response?: unknown
   data?: { message?: string, statusMessage?: string, code?: string, data?: { blockers?: string[] } & Record<string, unknown> }
 }
 

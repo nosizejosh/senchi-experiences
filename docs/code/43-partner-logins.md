@@ -14,7 +14,7 @@ Decisions D168 and D169 (#64). A partner organisation's members sign in to the b
 | `booking_line.partner_reason` | Why the partner said no: `full`, `closed`, `too_many`, `other` (`PARTNER_REASONS`); null for staff's answers and timeouts |
 | `booking_line.partner_notified_at` | When the partner was told about the ask; set once, before the send |
 
-Migration `0044_partner_logins.sql` only adds.
+Migration `0046_partner_logins.sql` only adds.
 
 ## What a partner sees
 

@@ -150,6 +150,9 @@ export const interestSignup = pgTable('interest_signup', {
   consentAt: timestamp('consent_at').notNull(),
   /** Also agreed to offers */
   consentOffers: boolean('consent_offers').notNull().default(false),
+  /** The exact sentence they ticked, and the privacy notice's version (#439, D133); null before #439 */
+  consentWording: text('consent_wording'),
+  consentVersion: text('consent_version'),
   source: text('source'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   /** The person asked to be forgotten (#47, #348, D125): name, phone and email were cleared; the count by theme stays */
