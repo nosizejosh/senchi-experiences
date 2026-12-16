@@ -184,6 +184,7 @@ The smoke test can't see client-side layout, so planner rules are covered by uni
 
 | Symptom | Cause | Fix | Caught by |
 |---|---|---|---|
+| After publishing, `lake-day-out`'s page still showed the old words (smoke on #504) | The page became a cached function (#493); a function's cache key is stored as given (`lake-day-out.json`) while a handler's has `\W` stripped (`lakedayout`), and the clear looked for the stripped form. A local check on `graduation` (no hyphen) passed | `clearThemeCaches()` matches the function's key as given (D174) | The smoke test's "the cache was cleared" line; test cache clearing on a slug with a hyphen |
 | A guest component named `ProductQuestions` skipped the Nuxt UI checks (#393) | `guest-weight.test.ts` knew back-office components by name prefix | Also fail when a skipped component is used by a guest file | `guest-weight.test.ts` "skips no component a guest file uses" |
 | A local Lighthouse run passed without testing the changed product pages (#386) | `lighthouserc.cjs` adds a stay and an experience only through `LHCI_EXTRA`, which only the smoke test sets | Name them locally (`docs/code/30-quality-gates.md`) | Smoke test (sets `LHCI_EXTRA`) |
 | Near you's first card touched the screen edge on phones and laptops (#180) | `snap-start` aligns cards to the scroll area's edge, ignoring its padding | Scroll padding equal to the side padding (`scroll-px-4`) | Browser check of the card's left edge against its heading |
