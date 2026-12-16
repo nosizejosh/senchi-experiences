@@ -882,6 +882,18 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
+      - name: Guests forgotten after 24 months unless they come back (#433)
+        run: |
+          echo "== the monthly retention job"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/retention-check.mjs http://localhost:3000
+
+      - name: A bookable theme flagged when a bundle product goes off sale (#428)
+        run: |
+          echo "== a bookable theme's bundle item off sale"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e

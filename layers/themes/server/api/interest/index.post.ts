@@ -78,17 +78,25 @@ export default defineEventHandler(async (event) => {
   const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
     .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
 
+  // What they agreed to and when (D133, D150, D174). An older version's offers
+  // sentence isn't in this release: the version names it
+  const agreed = {
+    consentAt: consentTime(input.agreedAt),
+    consentOffers: input.offers,
+    consentWording: input.offers && version === PRIVACY_VERSION ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+    consentVersion: version
+  }
+  // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so the 24 months start again
+  if (existing && !input.website) {
+    await db.update(interestSignup).set(agreed).where(eq(interestSignup.id, existing.id))
+  }
   if (!existing && !input.website) {
     await db.insert(interestSignup).values({
       themeId: t.id,
       name: input.name || null,
       phone,
       email,
-      consentAt: consentTime(input.agreedAt),
-      consentOffers: input.offers,
-      // An older version's offers sentence isn't in this release: the version names it (D174)
-      consentWording: input.offers && version === PRIVACY_VERSION ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
-      consentVersion: version,
+      ...agreed,
       source: 'theme-page'
     })
   }

@@ -59,6 +59,13 @@ async function exportCopy() {
   }
 }
 
+// The monthly retention job (#433, D134): what it would forget now, counts only
+const retention = ref<{ cutoff: string, months: number, forgotten: number } | null>(null)
+onMounted(async () => {
+  try { retention.value = await $fetch('/api/admin/guests/retention') }
+  catch { /* the line just doesn't show */ }
+})
+
 const confirming = ref(false)
 // Other numbers and emails on the bookings and sign-ups just forgotten: search them too
 const leftover = ref<string[]>([])
@@ -91,6 +98,9 @@ async function forget() {
       </h1>
       <p class="max-w-3xl text-sm text-muted">
         When a guest asks what we hold about them, or asks to be forgotten. Search each phone number and email they booked or signed up with. Forgetting clears their name, phone and email from what that search finds, and keeps the bookings, payments and partner records without them.
+      </p>
+      <p v-if="retention" class="max-w-3xl text-sm text-muted">
+        Kept for {{ retention.months }} months: on the 1st of each month, guests whose last trip and last sign-up were before {{ retention.cutoff }} are forgotten the same way, unless they booked or signed up again. {{ retention.forgotten ? `${retention.forgotten} ${retention.forgotten === 1 ? 'guest is' : 'guests are'} that old now.` : 'Nobody is that old yet.' }}
       </p>
     </div>
 
