@@ -67,3 +67,11 @@ G,G5,Weeks and months,2,backoffice
 G,G6,Change against the days before,4,backoffice
 G,G7,Latest bookings,2,backoffice
 G,G8,Home on a phone,3,backoffice
+H,H1,Add a stop to a quote request and price it,4,backoffice
+H,H2,Take a stop off and keep another,3,backoffice
+H,H3,Change your mind before saving,2,backoffice
+H,H4,At least one stop stays,1,backoffice
+H,H5,Add a stop on a later day of a stay,3,backoffice
+H,H6,Change the stops of a quote already sent,4,backoffice
+H,H7,The guest's link shows the new stops,2,backoffice
+H,H8,A member can't change stops,1,backoffice

@@ -208,6 +208,8 @@ try {
   check(r.status === 200 && !!inList(r.json?.quoteRequests, request.code), `reads Today (got ${r.status})`)
   r = await member('POST', `/api/host/senchi/bookings/${request.code}/quote`, { lines: request.lines.map(l => ({ product: l.product, amountPesewas: 1 })), validUntil: inDays(3) })
   check(r.status === 403, `can't quote (got ${r.status})`)
+  r = await member('POST', `/api/host/senchi/bookings/${request.code}/quote`, { lines: request.lines.map(l => ({ product: l.product, amountPesewas: 1 })), validUntil: inDays(3), remove: [request.lines[0].product] })
+  check(r.status === 403, `can't take a stop off or add one (#376) (got ${r.status})`)
   r = await member('GET', '/api/host/dodi-world/today')
   check(r.status === 403 || r.status === 404, `can't read another organisation (got ${r.status})`)
 
