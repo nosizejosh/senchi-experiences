@@ -1,13 +1,13 @@
+import { v1ExperienceBySlug } from '../../../utils/v1Read'
+
 /**
  * GET /api/v1/experiences/:slug — public (#118): one published product with
- * its schedule and what's on file about who runs it. Reads the site's own
- * public API without cookies, so a draft is never returned.
+ * its schedule and what's on file about who runs it. `v1ExperienceBySlug()`
+ * reads the site's own public API without cookies, so a draft is never
+ * returned; the MCP server's get_experience uses the same (#120).
  */
 export default defineEventHandler(async (event) => {
-  const slug = getRouterParam(event, 'slug') ?? ''
-  if (!PUBLIC_SLUG.test(slug)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const e = await $fetch<Parameters<typeof v1ExperienceDetail>[0] & { draft?: boolean }>(`/api/experiences/${slug}`).catch(() => null)
-  if (!e || e.draft) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  const answer = await v1ExperienceBySlug(getRouterParam(event, 'slug') ?? '', geoSite(event).origin)
   setHeader(event, 'cache-control', 'public, max-age=300')
-  return v1ExperienceDetail(e, geoSite(event).origin)
+  return answer
 })

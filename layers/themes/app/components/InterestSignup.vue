@@ -36,7 +36,8 @@ async function send() {
       body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, website: form.website }
     })
     state.value = 'done'
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     error.value = e?.data?.statusMessage || e?.statusMessage || 'That did not go through. Please try again.'
     state.value = 'idle'
   }
