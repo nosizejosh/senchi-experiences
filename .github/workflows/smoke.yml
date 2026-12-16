@@ -316,8 +316,15 @@ jobs:
           check $H/near/accra; [ "$code" = 200 ]; grep -q 'Near Accra, by travel time' /tmp/body; grep -q 'Worth a night' /tmp/body; grep -q '"@type":"ListItem"' /tmp/body
           grep -q 'rel="canonical" href="[^"]*/near/accra"' /tmp/body; grep -q 'index, follow' /tmp/body
           check $H/near/nowhere; [ "$code" = 404 ]
+          check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
+          check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
+          grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
+          check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
+          check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== guest help: one page per answer, answer first, guest pages only (#334, D183)"
           check $H/help; [ "$code" = 200 ]; grep -q 'How can I help?' /tmp/body; grep -q 'href="#paying"' /tmp/body; grep -q 'href="/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; grep -q 'index, follow' /tmp/body
+          check $H/privacy; grep -q 'href="/help"' /tmp/body  # in every guest page's footer
+          check "$H/help?q=a"; [ "$code" = 200 ]; nogrep -q 'answers for' /tmp/body  # no word to search for is no search
           check "$H/help?q=airport"; [ "$code" = 200 ]; grep -q 'Can someone meet me?' /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'href="/help/how-do-i-pay"' /tmp/body
           check $H/help/can-i-get-my-money-back-if-i-cancel; [ "$code" = 200 ]; grep -q '"@type":"FAQPage"' /tmp/body; grep -q 'Cancel 14 or more days before for a full refund' /tmp/body
           grep -q 'rel="canonical" href="[^"]*/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; nogrep -q '{{' /tmp/body
@@ -327,11 +334,6 @@ jobs:
           check "$H/api/help?q=paystack"; [ "$code" = 200 ]; nogrep -qiE 'sys-admin|System →|test checkout' /tmp/body
           check $H/sitemap.xml; grep -q '/help/how-do-i-pay</loc>' /tmp/body
           check $H/llms.txt; grep -q '^## Help' /tmp/body
-          check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
-          check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
-          grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
-          check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
-          check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
           echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
           check $H/lake-day-out; grep -q 'Your day' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/themes/lake-day-out; nogrep -q '"partnerName":"Dodi World"' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
