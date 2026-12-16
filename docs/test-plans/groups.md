@@ -264,7 +264,7 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 **Steps:**
 1. On Phone A tap **Change or book**, then **Book** in the planner's dock. Fill in your name and number, tick the terms and tap **Book**.
 
-**Expected:** you land back on the group page, not on Paystack. Under the pass, a card says "Booked · SNCH-…", **Waiting for payment** and "GH₵0 of GH₵… paid" (the plan's total), with **I'll pay it all** and **Split it**. On Phone B, within 15 seconds, the same card with no buttons. In a private window that hasn't joined, no card.
+**Expected:** you land back on the group page, not on Paystack. Under the pass, a card says "Booked · SNCH-…", **Waiting for payment**, "GH₵0 of GH₵… paid" (the plan's total) and "Choose by <15 minutes from now>", with **I'll pay it all** and **Split it**. Do G3 and G4 within those 15 minutes; if they run out, the card says "Nothing was paid or split in time, so the places were let go." and you book again. On Phone B, within 15 seconds, the same card with no buttons. In a private window that hasn't joined, no card.
 
 ### G2. A group books once · 2 min · sysadmin
 **Steps:**
@@ -287,14 +287,14 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 
 ### G5. Paying a share · 4 min · guest
 **Steps:**
-1. On Phone B tap **Pay my share**. On Paystack pay with a test card or test mobile money number.
+1. On Phone B tap **Pay my share**. On Paystack pay with a test **card**.
 
 **Expected:** Paystack shows Kwame's share. Back on the group page, within a minute Kwame's row says **Paid** and "GH₵… of GH₵… paid" goes up by his share. The card still says **Waiting for payment**: the booking waits for every share.
 
 ### G6. Leaving checkout and paying later · 4 min · guest
 **Steps:**
 1. On Phone C tap **Pay my share** and close Paystack's page without paying.
-2. Tap **Pay my share** again straight away; then pay.
+2. Tap **Pay my share** again straight away; then pay with a test **mobile money** number.
 
 **Expected:** after 1: Esi's row still has "GH₵… to pay". After 2: the same Paystack page opens again (no new charge), and once paid her row says **Paid**. Nobody is charged twice.
 
@@ -302,7 +302,7 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 **Steps:**
 1. On a second plan split three ways (repeat G1, G3, G4 on a new plan), on Phone C tap **I can't pay**, then **Take me out**.
 
-**Expected:** Esi's row says "dropped out"; Ama's and Kwame's shares go up by half of Esi's each (any odd pesewa to Ama) and still add up to the total; Phone B sees its new "GH₵… to pay" within 15 seconds. **Pay my share** is gone from Phone C.
+**Expected:** Esi's row says "dropped out"; Ama's and Kwame's shares go up by half of Esi's each (any odd pesewa to Ama) and still add up to the total; Phone B sees its new "GH₵… to pay" within 15 seconds. **Pay my share** is gone from Phone C. (Someone who has already paid their whole share never takes on part of it: only those still owing do.)
 
 ### G8. The organiser covers a share · 3 min · sysadmin
 **Steps:**
@@ -312,7 +312,7 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 
 ### G9. The last share confirms the booking · 4 min · sysadmin
 **Steps:**
-1. Back on the first plan (G4 to G6: Kwame and Esi have paid), on Phone A tap **Pay my share** and pay Ama's share.
+1. Back on the first plan (G4 to G6: Kwame and Esi have paid), on Phone A tap **Pay my share** and pay Ama's share with a test **mobile money** number.
 
 **Expected:** within a minute the card says **Paid in full** and every row **Paid**. In the back office the booking is paid, with one payment per payer (SNCH-…-1, SNCH-…-P2-1, SNCH-…-P3-1), and a receipt for each (on staging, sent only to allowlisted numbers and emails).
 
@@ -328,3 +328,10 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 1. Open the booking from G9 in the back office and cancel it at the guest's request; look at the refund before confirming.
 
 **Expected:** the refund follows the booking's terms for how far away the trip is, and goes back to each payer in proportion to what they paid: with equal shares, each payer gets the same back, give or take a pesewa.
+
+### G12. Paying later, with a new checkout · 35 min · guest
+**Steps:**
+1. On a plan split three ways, on Phone C tap **Pay my share** and close Paystack's page without paying.
+2. Wait 31 minutes, tap **Pay my share** again and pay with a test card.
+
+**Expected:** after 2: a new Paystack page opens (its reference ends -P3-2 in the back office, not -P3-1); once paid Esi's row says **Paid**, and the first, unpaid attempt charges nothing.
