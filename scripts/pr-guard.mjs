@@ -11,6 +11,9 @@
  *   Rules into checks (D87, #328): the base is `develop` (only release/* and
  *   hotfix/* go into `master`); a ready pull request names its Test plan
  *   sections; decision numbers in docs/decisions.md are unique and in order.
+ *   Test plans in the repository (D159, #484): a ready pull request that names
+ *   a plan changes its file in docs/test-plans/ too, and never names a Claude
+ *   Doc as its plan.
  *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
  *   that touches a door is labelled `one-way-door` for Josh's review, and when
  *   ready it names the door and where its proof is.
@@ -94,7 +97,14 @@ export function checkBase ({ base, head }) {
 
 export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
 
-/** D87: a ready pull request names its Test plan sections, or says "none" (CLAUDE.md rule 12, D64) */
+/** A test plan file: docs/test-plans/<area>.md (D156) */
+export const TEST_PLAN_FILE = /^docs\/test-plans\/(?!README\.md$)[^/]+\.md$/
+
+/**
+ * D87: a ready pull request names its Test plan sections, or says "none"
+ * (CLAUDE.md rule 12, D64). D159: the plan is a file in docs/test-plans/ that
+ * the pull request changes, never a Claude Doc.
+ */
 export function checkTestPlanSections ({ body, files, draft }) {
   if (draft || isDocsOnly(files)) return []
   const text = section(body, 'Test plan sections')
@@ -102,8 +112,15 @@ export function checkTestPlanSections ({ body, files, draft }) {
   const { labels } = fields(text, PLAN_LABELS)
   const plan = labels.Plan
   if (!plan) return ['Test plan sections: "Plan" is empty (D87). Name the plan and its sections, or write "none".']
-  if (!/^none\b/i.test(plan) && !labels['New sections'] && !labels['Changed sections']) {
+  if (/^none\b/i.test(plan)) return []
+  if (/claude\.ai\/(code\/)?artifact/i.test(plan)) {
+    return [`Test plan sections: ${plan} is a Claude Doc. Test plans live in docs/test-plans/<area>.md now (D156): add the tests there and name the file.`]
+  }
+  if (!labels['New sections'] && !labels['Changed sections']) {
     return [`Test plan sections: ${plan} is named but no sections are listed (D87). Fill in "New sections" or "Changed sections".`]
+  }
+  if (!files.some(f => TEST_PLAN_FILE.test(f))) {
+    return [`Test plan sections: ${plan} is named, but no file in docs/test-plans/ changed (D159). Add or change the tests in docs/test-plans/<area>.md in this pull request.`]
   }
   return []
 }

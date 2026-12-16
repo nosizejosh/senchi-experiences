@@ -101,12 +101,20 @@ describe('rules into checks (D87, #328)', () => {
     expect(checkTestPlanSections({ body, files: code, draft: false })).toEqual([expect.stringMatching(/no sections are listed/)])
   })
 
-  it('passes "none", or a plan with its sections, and skips drafts and docs-only', () => {
+  it('passes "none", or a plan with its sections and its file changed, and skips drafts and docs-only', () => {
     expect(checkTestPlanSections({ body: template.replace('- Plan:', '- Plan: none'), files: code, draft: false })).toEqual([])
-    const named = template.replace('- Plan:', '- Plan: Senchi test plan: guest booking').replace('- New sections:', '- New sections: F')
-    expect(checkTestPlanSections({ body: named, files: code, draft: false })).toEqual([])
+    const named = template.replace('- Plan:', '- Plan: docs/test-plans/guest-booking.md').replace('- New sections:', '- New sections: F')
+    expect(checkTestPlanSections({ body: named, files: [...code, 'docs/test-plans/guest-booking.md'], draft: false })).toEqual([])
     expect(checkTestPlanSections({ body: template, files: code, draft: true })).toEqual([])
     expect(checkTestPlanSections({ body: template, files: ['docs/x.md'], draft: false })).toEqual([])
+  })
+
+  it('fails a plan named without its file changed, and a Claude Doc as the plan (D159, #484)', () => {
+    const named = template.replace('- Plan:', '- Plan: docs/test-plans/guest-booking.md').replace('- New sections:', '- New sections: F')
+    expect(checkTestPlanSections({ body: named, files: code, draft: false })).toEqual([expect.stringMatching(/no file in docs\/test-plans\/ changed \(D159\)/)])
+    expect(checkTestPlanSections({ body: named, files: [...code, 'docs/test-plans/README.md'], draft: false })).toHaveLength(1)
+    const doc = named.replace('docs/test-plans/guest-booking.md', '[Senchi test plan: guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)')
+    expect(checkTestPlanSections({ body: doc, files: [...code, 'docs/test-plans/guest-booking.md'], draft: false })).toEqual([expect.stringMatching(/is a Claude Doc.*D156/)])
   })
 
   it('runs every rule together', () => {
