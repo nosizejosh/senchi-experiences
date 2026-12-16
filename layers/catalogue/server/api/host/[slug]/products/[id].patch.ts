@@ -87,7 +87,7 @@ export default defineEventHandler(async (event) => {
   // "licence on file" now means every required check is in date today
   if (!p.partnershipId && next.requiredChecks.length) throw createError({ statusCode: 400, statusMessage: 'Your own products need no partner checks' })
   const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
-  const checkProblems = checkBlockers(next, kept, ghanaToday())
+  const checkProblems = p.partnershipId ? checkBlockers(next, kept, ghanaToday()) : ownProductProblems(next)
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
   if (next.status === 'published') {
@@ -104,6 +104,12 @@ export default defineEventHandler(async (event) => {
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
   }).where(eq(product.id, p.id))
+
+  // A check archived while this was saving must not leave it on sale (D167): look again now it is written
+  if (next.status === 'published' && next.requiredChecks.length) {
+    const off = await unpublishOutOfDate({ hostId: org.id, actorId: user.id, reason: 'check changed while publishing' })
+    if (off.some(x => x.id === p.id)) throw createError({ statusCode: 409, statusMessage: 'A check this product needs changed while you were publishing; it stays off sale', data: { blockers: off.find(x => x.id === p.id)!.blockers } })
+  }
 
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({

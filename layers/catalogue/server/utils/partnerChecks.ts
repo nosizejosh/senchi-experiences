@@ -58,7 +58,9 @@ export async function unpublishOutOfDate(opts: { hostId?: string, actorId?: stri
       // Only the dates matter here: a product's set-up (D7) is checked when it is saved
       const blockers = checkBlockers({ needsLicence: false, requiredChecks: p.requiredChecks }, kept.get(p.supplier) ?? [], today)
       if (!blockers.length) continue
-      await db.update(product).set({ status: 'unpublished', licenceOnFile: false }).where(and(eq(product.id, p.id), eq(product.status, 'published')))
+      const changed = await db.update(product).set({ status: 'unpublished', licenceOnFile: false }).where(and(eq(product.id, p.id), eq(product.status, 'published'))).returning({ id: product.id })
+      // Another run or an editor got there first: nothing to audit
+      if (!changed.length) continue
       await logAuditEvent({
         userId: opts.actorId ?? undefined, category: 'catalogue', action: 'product.unpublish', targetType: 'product', targetId: p.id, status: 'success',
         details: JSON.stringify({ reason: opts.reason, blockers })
@@ -88,7 +90,10 @@ export async function checksDue(hostId: string, now = new Date()) {
     if (!had || k.expiresOn > had.expiresOn) latest.set(key, { ...k, kind: k.kind })
   }
   const due = [...latest.values()].filter(c => !inDate(checkStatus(c.expiresOn, today)) || checkStatus(c.expiresOn, today) === 'expiring')
-  if (!due.length) return { items: [] }
+  // Water and tour products with no checks chosen yet (published before #136): sold on the old tick until edited
+  const unset = await db.select({ id: product.id, name: product.name, status: product.status }).from(product)
+    .where(and(eq(product.organizationId, hostId), eq(product.needsLicence, true), ne(product.status, 'draft'), sql`cardinality(${product.requiredChecks}) = 0`))
+  if (!due.length) return { items: [], unset }
   const names = new Map((await db.select({ id: organization.id, name: organization.name }).from(organization).where(inArray(organization.id, due.map(d => d.partner)))).map(o => [o.id, o.name]))
   const products = await db.select({ id: product.id, name: product.name, supplier: product.supplierOrganizationId, status: product.status, requiredChecks: product.requiredChecks })
     .from(product).where(and(eq(product.organizationId, hostId), inArray(product.supplierOrganizationId, due.map(d => d.partner)), ne(product.status, 'draft')))
@@ -100,7 +105,8 @@ export async function checksDue(hostId: string, now = new Date()) {
         .innerJoin(booking, eq(booking.id, bookingLine.bookingId))
         .where(and(
           eq(bookingLine.organizationId, hostId), inArray(bookingLine.productId, needing.map(p => p.id)),
-          gte(bookingLine.onDate, sql`(${d.expiresOn}::date + 1)`),
+          // Stops from the first day it no longer covers, or today if that has passed
+          gte(bookingLine.onDate, sql`greatest(${d.expiresOn}::date + 1, ${today}::date)`),
           notInArray(bookingLine.status, ['declined', 'cancelled']),
           notInArray(booking.status, ['cancelled', 'refunded', 'expired', 'completed'])
         ))
@@ -110,5 +116,5 @@ export async function checksDue(hostId: string, now = new Date()) {
       status: checkStatus(d.expiresOn, today), products: needing.map(p => ({ id: p.id, name: p.name, status: p.status })), stopsAfter: n
     })
   }
-  return { items }
+  return { items, unset }
 }

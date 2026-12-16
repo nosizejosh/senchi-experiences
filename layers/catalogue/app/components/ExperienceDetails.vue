@@ -39,7 +39,6 @@ const trustLines = computed(() => {
   if (t.triedOn) out.push({ text: `I tried it in person on ${dayMonthYear(t.triedOn)}.` })
   else if (t.triedIn) out.push({ text: `I tried it in person in ${monthYear(t.triedIn)}.` })
   for (const c of t.checks ?? []) out.push({ text: `${c.line}, until ${monthYear(c.until)}.` })
-  if (t.licence === 'expired') out.push({ text: 'The licence I have on file has run out. I\'m checking the renewal and will confirm it before you pay.', warn: true })
   return out
 })
 const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.safety === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[e.value.trust.safety] } : null)

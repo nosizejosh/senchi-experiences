@@ -15,7 +15,7 @@
  */
 import { CHECK_KIND_KEYS } from './trust'
 
-export const API_V1_VERSION = '1.1.0'
+export const API_V1_VERSION = '1.2.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 

@@ -278,7 +278,7 @@ export function experienceLd(
   const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
   const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
   const credentials = credentialsLd(e.trust?.checks)
-  const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug), ...(credentials.length ? { hasCredential: credentials } : {}) }
+  const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
     '@type': types.length === 1 ? types[0] : types,
     'name': e.name,
@@ -286,7 +286,8 @@ export function experienceLd(
     'description': e.description ?? undefined,
     // brand on a Product or Service, provider on a trip or service: each where schema.org defines it
     ...(priced || kind === 'Service' ? { brand: { '@type': 'Organization', ...partner } } : {}),
-    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner } } : {})
+    // The partner's checks in date, on the one who runs it (#136)
+    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }

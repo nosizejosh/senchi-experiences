@@ -53,11 +53,16 @@ const bundleNote = computed(() => {
   ].filter(Boolean).join(' ')
 })
 
-// Safety notes before water and road stops (#136, D166): advice, once each, in the order the day meets them
-const safetyNotes = computed(() => {
-  const seen: Array<'water' | 'road'> = []
-  for (const i of t.value.bundle) if (i.safety && !seen.includes(i.safety)) seen.push(i.safety)
-  return seen.map(k => ({ key: k, title: k === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[k] }))
+// Safety notes on water and road stops (#136, D166): advice, on the first stop of each kind the day meets
+const safetyAt = computed(() => {
+  const at = new Map<number, { title: string, text: string }>()
+  const seen = new Set<string>()
+  t.value.bundle.forEach((i, n) => {
+    if (!i.safety || seen.has(i.safety)) return
+    seen.add(i.safety)
+    at.set(n, { title: i.safety === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[i.safety] })
+  })
+  return at
 })
 
 const groupLine = computed(() => {
@@ -100,6 +105,9 @@ const groupLine = computed(() => {
                 {{ b }}
               </li>
             </ul>
+            <p v-if="safetyAt.get(i)" class="mt-2 rounded-ds-m bg-theme-surface px-2.5 py-2 text-xs">
+              <strong>{{ safetyAt.get(i)!.title }}.</strong> {{ safetyAt.get(i)!.text }}
+            </p>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span v-if="stopPrice(item)" class="text-sm font-bold">{{ stopPrice(item) }}</span>
               <span v-if="item.booking" class="inline-flex items-center rounded-sm px-1.5 py-1 text-[10px]/3 font-medium ring ring-inset" :class="item.booking === 'instant' ? 'bg-(--ui-primary)/10 text-(--ui-primary) ring-(--ui-primary)/25' : 'bg-ds-surface-muted text-ds-ink ring-ds-line-strong'">{{ bookingModeLabel(item.booking) }}</span>
@@ -108,9 +116,6 @@ const groupLine = computed(() => {
           <div v-if="item.photo" class="ticket-photo"><ProductPhoto :photo="item.photo" sizes="5rem" decorative /></div>
         </li>
       </ol>
-      <div v-for="n in safetyNotes" :key="n.key" class="mt-3 rounded-ds-l bg-theme-surface p-3 text-sm">
-        <p><strong>{{ n.title }}.</strong> {{ n.text }}</p>
-      </div>
       <p class="mt-3 text-xs text-theme-muted">
         {{ bundleNote }}<template v-if="!total && t.bundle.some(i => i.guestPricePesewas != null)"> Your total depends on the group; I work it out when you plan.</template>
       </p>

@@ -27,14 +27,14 @@ export interface CheckKindInfo {
   setting?: 'water' | 'road'
 }
 
-/** Ghana's issuers (checked 16 Dec 2026): GTA licenses tour operators, GMA registers boats and enforces life jackets on inland waters, DVLA certifies roadworthiness, FDA certifies food hygiene */
+/** Ghana's issuers (checked 16 Dec 2026): GTA licenses tour operators, GMA registers boats and enforces life jackets on inland waters, DVLA certifies roadworthiness. A food hygiene certificate can come from the FDA or a district, so it names no issuer */
 export const CHECK_KINDS: Record<CheckKind, CheckKindInfo> = {
   gta_licence: { label: 'Ghana Tourism Authority licence', line: 'Licensed by the Ghana Tourism Authority', badge: 'GTA-licensed', needsFile: true, issuer: 'Ghana Tourism Authority', licence: true },
   boat_registration: { label: 'Boat registration (Ghana Maritime Authority)', line: 'Boat registered with the Ghana Maritime Authority', badge: 'Registered boat', needsFile: true, issuer: 'Ghana Maritime Authority', licence: true, setting: 'water' },
   life_jackets: { label: 'Life jackets for everyone on board (checked in person)', line: 'Life jackets for everyone on board, checked in person', badge: 'Life jackets for all', needsFile: false, setting: 'water' },
   insurance: { label: 'Public liability insurance', line: 'Insured (public liability)', badge: 'Insured', needsFile: true },
   vehicle_roadworthy: { label: 'Vehicle roadworthy certificate (DVLA)', line: 'Vehicle roadworthy, with a DVLA certificate', badge: 'Roadworthy vehicle', needsFile: true, issuer: 'Driver and Vehicle Licensing Authority', setting: 'road' },
-  food_hygiene: { label: 'Food hygiene certificate', line: 'Food hygiene certificate', badge: 'Food hygiene', needsFile: true, issuer: 'Food and Drugs Authority' }
+  food_hygiene: { label: 'Food hygiene certificate', line: 'Food hygiene certificate', badge: 'Food hygiene', needsFile: true }
 }
 
 export const isCheckKind = (k: string): k is CheckKind => (CHECK_KIND_KEYS as readonly string[]).includes(k)
@@ -90,6 +90,15 @@ export function checkBlockers(p: { needsLicence: boolean, requiredChecks: string
     if (s === 'expired') out.push(`Ran out on ${until}: ${CHECK_KINDS[k].label}`)
   }
   return out
+}
+
+/**
+ * D7 for a host's own product: water and tour products are run by licensed
+ * partners (the brief: never run anything on the water ourselves), so one of
+ * the host's own can't be one; it goes under the partner who runs it.
+ */
+export function ownProductProblems(p: { needsLicence: boolean }): string[] {
+  return p.needsLicence ? ['Water and tour products are run by licensed partners: add it under the partner who runs it'] : []
 }
 
 export interface TrustInput {
@@ -159,8 +168,8 @@ export function ticketBadges(t: Pick<TrustFacts, 'checks' | 'triedOn'>): string[
 
 /** The safety note shown before a water or road stop (D166): advice, never a claim about the partner */
 export const SAFETY_NOTES: Record<'water' | 'road', string> = {
-  water: 'On the water everyone wears a life jacket the whole time, children too: it is the law on the Volta. Tell me before the day if anyone in your group can\'t swim.',
-  road: 'On the road, seat belts stay on for the whole drive. Ask the driver to stop whenever you need to; there is no rush.'
+  water: 'Wear a life jacket the whole time on the water, children too: Ghana\'s rules on the Volta ask it of everyone on board. Tell me before the day if anyone in your group can\'t swim.',
+  road: 'Keep your seat belt on for the whole drive, and ask the driver to stop if you need a break.'
 }
 
 /** "November 2026" from YYYY-MM or YYYY-MM-DD */

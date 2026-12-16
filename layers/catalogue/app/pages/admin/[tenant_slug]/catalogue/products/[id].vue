@@ -107,7 +107,9 @@ const blockers = computed(() => [
     partnershipStatus: data.value?.partnership?.status ?? null
   }),
   // The partner's checks (#136, D166): what this product requires must be on file and in date
-  ...checkBlockers({ needsLicence: f.needsLicence, requiredChecks: f.requiredChecks }, (data.value?.checks ?? []).filter(x => x.expiresOn).map(x => ({ kind: x.kind, expiresOn: x.expiresOn! })), new Date().toISOString().slice(0, 10))
+  ...(data.value?.partnership
+    ? checkBlockers({ needsLicence: f.needsLicence, requiredChecks: f.requiredChecks }, (data.value?.checks ?? []).filter(x => x.expiresOn).map(x => ({ kind: x.kind, expiresOn: x.expiresOn! })), new Date().toISOString().slice(0, 10))
+    : ownProductProblems({ needsLicence: f.needsLicence }))
 ])
 // A water or tour product starts with what D7 asks: insurance and a licence (a boat's registration and life jackets on a cruise)
 watch(() => f.needsLicence, (on) => {
