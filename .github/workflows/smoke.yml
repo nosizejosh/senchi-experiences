@@ -876,7 +876,7 @@ jobs:
           NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
-        run: NODE_ENV=test node scripts/client-ip-check.mjs
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
       - name: Pages and assets sent compressed (#115)
         run: |
