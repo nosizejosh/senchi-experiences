@@ -1,5 +1,5 @@
 {
-  "id": "4c6c0490-6076-41f7-9367-20e5b749ef20",
+  "id": "9483188b-d78b-436a-b1c5-864f789190f3",
   "prevId": "b97f58b6-26b8-4590-a987-37b60e32d04f",
   "version": "7",
   "dialect": "postgresql",
@@ -543,18 +543,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "consent_wording": {
-          "name": "consent_wording",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "consent_version": {
-          "name": "consent_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "source": {
           "name": "source",
@@ -4500,12 +4488,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "terms_version": {
-          "name": "terms_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_via": {
           "name": "created_via",
           "type": "text",
@@ -4619,6 +4601,21 @@
             },
             {
               "expression": "hold_expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "booking_organization_idx": {
+          "name": "booking_organization_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5715,6 +5712,21 @@
           "columns": [
             {
               "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "payment_refund_booking_idx": {
+          "name": "payment_refund_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

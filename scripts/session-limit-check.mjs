@@ -16,8 +16,10 @@
  * Needs NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD.
  */
 import { checker } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
 const { NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
 if (!adminEmails || !adminPassword) {
   console.error('NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')

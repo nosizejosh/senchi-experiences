@@ -4,6 +4,7 @@ import { interestSignup, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
+import { consentTime } from '../../utils/consentTime'
 
 /**
  * POST /api/interest — public (#26, D2). A guest asks to hear when a theme
@@ -24,6 +25,8 @@ const body = z.object({
   offers: z.boolean().optional().default(false),
   /** The consent sentence the page showed (#439); a page from before #439 sends none */
   wording: z.string().max(500).optional(),
+  /** When the guest ticked the box, from their phone: a sign-up kept offline arrives later (D150) */
+  agreedAt: z.string().datetime().optional(),
   /** Honeypot: people never fill it in */
   website: z.string().max(0).optional().default('')
 })
@@ -64,7 +67,7 @@ export default defineEventHandler(async (event) => {
       name: input.name || null,
       phone,
       email,
-      consentAt: new Date(),
+      consentAt: consentTime(input.agreedAt),
       consentOffers: input.offers,
       consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
       consentVersion: PRIVACY_VERSION,

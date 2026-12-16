@@ -19,8 +19,10 @@
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
  */
 import { chromium } from 'playwright-core'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(base)
 const PLAN = '/plan/lake-day-out'
 const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }

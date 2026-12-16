@@ -12,8 +12,9 @@ const tenantSlug = route.params.tenant_slug as string
 const cedis = (pesewas?: number | null) =>
   typeof pesewas === 'number' ? `GH₵${(pesewas / 100).toFixed(2)}` : '—'
 
-function errMsg(e: any) {
-  return e?.data?.message || e?.data?.statusMessage || e?.message || 'Something went wrong'
+function errMsg(caught: unknown) {
+  const e = asApiError(caught)
+  return e.data?.message || e.data?.statusMessage || e.message || 'Something went wrong'
 }
 
 // ── 1. Checkout ──────────────────────────────────────────────────────────────

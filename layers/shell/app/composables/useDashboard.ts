@@ -11,7 +11,7 @@ const _useDashboard = () => {
   defineShortcuts({
     'g-h': () => router.push(`/admin/${tenantSlug.value}`),
     'g-i': () => router.push(`/admin/${tenantSlug.value}/inbox`),
-    'g-c': () => router.push(`/admin/${tenantSlug.value}/customers`),
+    'g-g': () => router.push(`/admin/${tenantSlug.value}/guests`),
     'g-s': () => router.push(`/admin/${tenantSlug.value}/settings`),
     'n': () => isNotificationsSlideoverOpen.value = !isNotificationsSlideoverOpen.value
   })

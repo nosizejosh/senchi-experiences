@@ -51,7 +51,8 @@ async function onSubmitSettings(event: FormSubmitEvent<OrgSchema>): Promise<void
     } else {
       await refreshCurrentOrg()
     }
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: 'Error', description: error.data?.message || 'Failed to update organization', color: 'error' })
   } finally {
     savingSettings.value = false
@@ -149,7 +150,8 @@ async function createOrg(): Promise<void> {
       await auth.fetchSession()
       await navigateTo(`/admin/${newSlug}/settings/organizations`)
     }
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     createError.value = e?.message ?? 'Failed to create organization'
   } finally {
     creating.value = false
@@ -195,7 +197,8 @@ async function saveEdit(): Promise<void> {
     editingOrg.value = null
     await fetchOrgs()
     if (wasActive) await navigateTo(`/admin/${slug}/settings/organizations`)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.message ?? 'Failed to update organization', color: 'error' })
   } finally {
     savingEdit.value = false
@@ -217,7 +220,8 @@ async function handleDeleteOrg(): Promise<void> {
     await $fetch('/api/org/delete', { method: 'DELETE' })
     toast.add({ title: 'Organization deleted', color: 'success' })
     await router.push(localePath('/'))
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to delete organization', color: 'error' })
   } finally {
     deleting.value = false
@@ -236,7 +240,8 @@ async function handleTransferOwnership(): Promise<void> {
     toast.add({ title: 'Ownership transfer initiated', color: 'success' })
     isTransferModalOpen.value = false
     transferEmail.value = ''
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to transfer ownership', color: 'error' })
   } finally {
     transferring.value = false
