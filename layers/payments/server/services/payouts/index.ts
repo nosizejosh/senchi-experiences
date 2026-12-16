@@ -17,6 +17,7 @@
 import { createPaystackPayoutAdapter } from './adapters/paystack'
 import { createFlutterwavePayoutAdapter } from './adapters/flutterwave'
 import { createPawapayPayoutAdapter } from './adapters/pawapay'
+import { payoutGatewayRefused } from '../../utils/liveKeys'
 import {
   PAYOUT_PROVIDERS,
   type CreateRecipientInput,
@@ -48,6 +49,8 @@ export function createPayoutService(config: PayoutConfig) {
   }
 
   const adapterFor = (country: string) => adapters[resolvePayoutProvider(country, config)]
+  // Live keys on the other gateways are refused outside production too (D132); Paystack's adapter checks its own
+  const refused = (country: string) => payoutGatewayRefused(resolvePayoutProvider(country, config), config)
 
   return {
     enabled: config.enabled,
@@ -60,6 +63,8 @@ export function createPayoutService(config: PayoutConfig) {
 
     createRecipient(input: CreateRecipientInput) {
       if (!config.enabled) throw new Error('Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)')
+      const no = refused(input.country)
+      if (no) throw new Error(no)
       return adapterFor(input.country).createRecipient(input)
     },
 
@@ -67,6 +72,8 @@ export function createPayoutService(config: PayoutConfig) {
       if (!config.enabled) {
         return { success: false, status: 'disabled', providerTxId: null, provider: 'disabled', fee: 0, error: 'Payouts are switched off (NUXT_PAYOUTS_ENABLED is not true)' }
       }
+      const no = refused(input.country)
+      if (no) return { success: false, status: 'failed', providerTxId: null, provider: resolvePayoutProvider(input.country, config), fee: 0, error: no }
       return adapterFor(input.country).disburse(input)
     },
 
