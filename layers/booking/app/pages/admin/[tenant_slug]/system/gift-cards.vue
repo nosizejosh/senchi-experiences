@@ -65,11 +65,14 @@ const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals
 // ---------------------------------------------------------------- affiliates
 interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, paidPesewas: number }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
-const affEdit = ref<{ id: string | null, slug: string, name: string, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
+const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
+const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
+const hostItems = computed(() => orgs.value.filter(o => o.isHost).map(o => ({ label: o.name, value: o.id })))
+const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
 function editAffiliate(a?: Aff) {
   affEdit.value = a
-    ? { id: a.id, slug: a.slug, name: a.name, share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
-    : { id: null, slug: '', name: '', share: 'setting', value: 0, recipient: '', active: true, reason: '' }
+    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
+    : { id: null, slug: '', name: '', partner: 'none', share: 'setting', value: 0, recipient: '', active: true, reason: '' }
 }
 async function saveAffiliate() {
   const a = affEdit.value!
@@ -78,13 +81,15 @@ async function saveAffiliate() {
     slug: a.slug, name: a.name, active: a.active, reason: a.reason,
     shareKind: a.share === 'setting' ? null : a.share,
     shareValue: a.share === 'setting' ? null : Math.round(a.value * 100),
-    payoutRecipientRef: a.recipient.trim() || null
+    partnerOrganizationId: a.partner === 'none' ? null : a.partner,
+    // Empty keeps the recipient on file
+    ...(a.recipient.trim() ? { payoutRecipientRef: a.recipient.trim() } : {})
   }
   try {
     await $fetch(a.id ? `/api/admin/affiliates/${a.id}` : '/api/admin/affiliates', { method: a.id ? 'PUT' : 'POST', body })
     toast.add({ title: a.id ? 'Affiliate changed' : 'Affiliate added', description: 'Bookings from now on follow these terms.' })
     affEdit.value = null
-    await refreshAffiliates()
+    await Promise.all([refreshAffiliates(), refreshSettings()])
   }
   catch (e) {
     toast.add({ title: 'Not saved', description: problem(e), color: 'error' })
@@ -144,7 +149,7 @@ async function saveOffer() {
     await $fetch('/api/admin/offer-codes', { method: 'PUT', body: { code: o.code, create: o.create, label: o.label, amounts: pick(o.off), minSpend: pick(o.min), maxUses: o.maxUses, startsOn: o.startsOn || null, endsOn: o.endsOn || null, active: o.active, reason: o.reason } })
     toast.add({ title: o.create ? 'Code added' : 'Code changed', description: 'Bookings already made keep the money off they had.' })
     offerEdit.value = null
-    await refreshOffers()
+    await Promise.all([refreshOffers(), refreshSettings()])
   }
   catch (e) {
     toast.add({ title: 'Not saved', description: problem(e), color: 'error' })
@@ -155,7 +160,8 @@ async function saveOffer() {
 }
 
 // ---------------------------------------------------------------- settings
-interface SettingsAnswer { settings: CodeSettings, updatedAt: string | null, defaults: CodeSettings, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, before: unknown, after: unknown }> }> }
+interface Change { id: string, what: string, at: string, by: string, reason: string, added: boolean, changes: Array<{ field: string, before: unknown, after: unknown }> }
+interface SettingsAnswer { settings: CodeSettings, updatedAt: string | null, defaults: CodeSettings, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, before: unknown, after: unknown }> }>, offerHistory: Change[], affiliateHistory: Change[] }
 const { data: current, refresh: refreshSettings } = await useFetch<SettingsAnswer>('/api/admin/codes/settings', { key: 'admin-code-settings' })
 const draft = ref<CodeSettings>(structuredClone(toRaw(current.value?.settings ?? DEFAULT_CODE_SETTINGS)))
 watch(current, c => { if (c) draft.value = structuredClone(toRaw(c.settings)) })
@@ -177,8 +183,18 @@ const fields = {
   friendOff: cedi('referral', 'friendOffPesewas'), friendMin: cedi('referral', 'friendMinPesewas'), reward: cedi('referral', 'referrerRewardPesewas'),
   guestOff: cedi('affiliate', 'guestOffPesewas'), minPayout: cedi('affiliate', 'minPayoutPesewas')
 }
+/** Every host (null), or the hosts chosen */
+const spendWhere = computed({
+  get: () => draft.value.giftCards.hostIds ? 'some' : 'all',
+  set: (v: string) => { draft.value.giftCards.hostIds = v === 'all' ? null : (draft.value.giftCards.hostIds ?? []) }
+})
+const hostPick = computed({
+  get: () => draft.value.giftCards.hostIds ?? [],
+  set: (v: string[]) => { draft.value.giftCards.hostIds = v }
+})
+const hostName = (id: string) => orgs.value.find(o => o.id === id)?.name ?? id
 const changes = computed(() => current.value ? settingsDiff(current.value.settings, draft.value) : [])
-const show = (v: unknown) => Array.isArray(v) ? v.join(', ') : v === null ? 'every host' : String(v)
+const show = (v: unknown) => Array.isArray(v) ? (v.every(x => typeof x === 'string') ? v.map(x => hostName(String(x))).join(', ') || 'no host' : v.join(', ')) : v === null ? 'every host' : String(v)
 const reviewing = ref(false)
 const reason = ref('')
 async function saveSettings() {
@@ -278,10 +294,13 @@ async function saveSettings() {
       </ul>
     </section>
 
+    <!-- Affiliates' history -->
+    <AdminCodeHistory v-if="tab === 'affiliates'" :rows="current?.affiliateHistory ?? []" />
+
     <!-- Offer codes -->
     <section v-else-if="tab === 'offers'" class="space-y-3" aria-label="Offer codes">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="max-w-3xl text-sm text-muted">Codes guests type on the Book sheet. One saved here is no longer changed by the seed file.</p>
+        <p class="max-w-3xl text-sm text-muted">Codes guests type on the Book sheet. The seed file loads a code once; after that it is changed only here.</p>
         <UButton label="Add a code" icon="i-lucide-plus" @click="editOffer()" />
       </div>
       <ul class="divide-y divide-default rounded-lg border border-default text-sm">
@@ -293,6 +312,7 @@ async function saveSettings() {
           <UButton size="xs" color="neutral" variant="ghost" label="Edit" @click="editOffer(o)" />
         </li>
       </ul>
+      <AdminCodeHistory :rows="current?.offerHistory ?? []" />
     </section>
 
     <!-- Settings -->
@@ -313,7 +333,11 @@ async function saveSettings() {
             <UFormField label="Tries a booking a day"><UInputNumber v-model="draft.giftCards.triesPerDayPerBooking" :min="1" :max="200" /></UFormField>
           </div>
           <UFormField label="Email me when a day's sales pass (GH₵)" help="0 for never"><UInputNumber v-model="fields.alert.value" :min="0" :step="1000" /></UFormField>
-          <p class="text-xs text-muted">Cards pay for {{ draft.giftCards.hostIds ? `${draft.giftCards.hostIds.length} hosts` : 'every host' }}. Never cashed or moved; issued only on a payment Paystack confirmed (fixed, D170).</p>
+          <UFormField label="Where cards can be spent" help="Every host, or only the hosts chosen">
+            <USelect v-model="spendWhere" :items="[{ label: 'Every host', value: 'all' }, { label: 'Chosen hosts', value: 'some' }]" class="w-full" />
+          </UFormField>
+          <UFormField v-if="spendWhere === 'some'" label="Hosts"><USelectMenu v-model="hostPick" :items="hostItems" value-key="value" multiple class="w-full" placeholder="Choose hosts" /></UFormField>
+          <p class="text-xs text-muted">Never cashed or moved; issued only on a payment Paystack confirmed (fixed, D170).</p>
         </fieldset>
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
           <legend class="px-1 text-sm font-semibold">Referral codes</legend>
@@ -394,6 +418,7 @@ async function saveSettings() {
         <div v-if="affEdit" class="space-y-3">
           <UFormField label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
           <UFormField label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
+          <UFormField label="Who they are"><USelect v-model="affEdit.partner" :items="partnerItems" class="w-full" /></UFormField>
           <UFormField label="Their share">
             <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>

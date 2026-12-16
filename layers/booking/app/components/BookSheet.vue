@@ -147,8 +147,16 @@ async function priceWith(code: string | null): Promise<SheetQuote | null> {
 async function applyCode(code = normaliseCode(codeText.value)) {
   codeNote.value = null
   codeSaid.value = ''
-  if (looksLikeGiftCard(codeText.value) || /^SNX[0-9A-Z]{12}$/.test(code)) {
-    codeNote.value = 'That\'s a gift card. Book first, then use it on your booking page when you pay.'
+  // A gift card (#62, D170): kept for this tab and put in the booking page's card field, where it pays
+  const card = looksLikeGiftCard(codeText.value) || /^SNX[0-9A-Z]{12}$/.test(code) ? normaliseGiftCode(codeText.value) : null
+  if (card || looksLikeGiftCard(codeText.value)) {
+    if (!card) {
+      codeNote.value = 'A gift card code looks like SNX-7K2Q-M4PA-9XRT.'
+      return
+    }
+    try { sessionStorage.setItem('senchi:gift-card', card) }
+    catch { /* storage blocked: the guest types it on the booking page */ }
+    codeNote.value = `Gift card ${card.slice(0, 4)}…${card.slice(-4)} noted: book, and it's ready to pay on your booking page.`
     return
   }
   if (!code) {

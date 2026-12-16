@@ -21,6 +21,17 @@ function show() {
   open.value = true
   nextTick(() => input.value?.focus())
 }
+// A card typed on the Book sheet (#62, D170) is waiting here, ready to pay with one tap
+onMounted(() => {
+  try {
+    const kept = sessionStorage.getItem('senchi:gift-card')
+    if (kept) {
+      typed.value = kept
+      open.value = true
+    }
+  }
+  catch { /* storage blocked */ }
+})
 async function payWithCard() {
   note.value = null
   said.value = ''
@@ -39,6 +50,8 @@ async function payWithCard() {
     said.value = `Your gift card paid ${cedis(r.paidPesewas)}.${r.leftOnCardPesewas ? ` ${cedis(r.leftOnCardPesewas)} is left on it for another time.` : ''}${r.stillDuePesewas ? ` ${cedis(r.stillDuePesewas)} is still to pay now.` : ''}`
     typed.value = ''
     open.value = false
+    try { sessionStorage.removeItem('senchi:gift-card') }
+    catch { /* nothing kept */ }
     emit('paid')
   }
   catch (e) {

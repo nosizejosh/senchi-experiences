@@ -46,6 +46,7 @@ async function copy() {
 const STATUS: Record<string, string> = {
   pending: 'Waiting for Paystack to confirm the payment. This page updates by itself.',
   failed: 'This payment didn\'t go through, so there is no card. Nothing was kept.',
+  mismatch: 'Paystack took a different amount from this card\'s, so no card was made. 82Brands has been told and will put it right: ask on WhatsApp.',
   frozen: 'This card is on hold. Ask on WhatsApp about it.',
   refunding: 'This card is being refunded to the buyer.',
   refunded: 'This card was refunded to the buyer.',
