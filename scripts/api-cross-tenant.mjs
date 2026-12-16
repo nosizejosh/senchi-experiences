@@ -258,6 +258,9 @@ try {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }
 
+  r = await b.call('GET', '/api/admin/files/archived?slug=senchi'); check(r.status === 403, `GET archived files as a host owner → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/admin/files/destroy', { slug: 'senchi', id: '00000000-0000-4000-8000-000000000000', expectName: 'x' }); check(r.status === 403, `POST destroy a file as a host owner → 403 (got ${r.status})`)
+
   console.log(`== partner logins (#64): another organisation's partner pages and stops`)
   const sPartnerOrg = await one(`SELECT id, slug FROM organization WHERE id = $1`, [sPartner])
   await q(`UPDATE booking_line SET supplier_organization_id = $2, unit_net_pesewas = 1500 WHERE id = $1`, [made.lineId, sPartner])

@@ -952,6 +952,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/trust-check.mjs http://localhost:3000
 
+      - name: Destroying an archived file is blocked until safe (#494, D190)
+        run: |
+          echo "== destroying a file for good: each block, then the deed"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/destroy-file-check.mjs http://localhost:3000
+          if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
