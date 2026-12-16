@@ -272,7 +272,9 @@ export async function checkPromo(code: string, themeSlug: string, today: string)
   if (row && row.kind === 'referral') {
     const r = (await getCodeSettings()).settings.referral
     const rule = { ...row, active: row.active && r.enabled, amounts: { [themeSlug]: r.friendOffPesewas }, minSpend: { [themeSlug]: r.friendMinPesewas }, maxUses: REFERRAL_USES }
-    return promoOutcome(rule, { code, theme: themeSlug, today, uses: 0 })
+    const out = promoOutcome(rule, { code, theme: themeSlug, today, uses: 0 })
+    // No count of uses left to show: each friend's first booking is checked at submit
+    return out.ok ? { ...out, left: null } : out
   }
   if (row && row.kind !== 'offer') return promoOutcome(null, { code, theme: themeSlug, today, uses: 0 })
   // Uses are only counted for a code that could still apply
@@ -294,7 +296,7 @@ export async function checkAffiliateLink(ref: { slug: string, days: number }): P
   if (!a.enabled || a.guestOffPesewas <= 0 || ref.days >= a.linkDays) return null
   const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
   if (!row) return null
-  return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: REFERRAL_USES, minSpendPesewas: null, affiliateId: row.id }
+  return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: null, minSpendPesewas: null, affiliateId: row.id }
 }
 
 /** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */

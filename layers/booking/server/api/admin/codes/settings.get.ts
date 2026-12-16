@@ -10,6 +10,6 @@ import { DEFAULT_CODE_SETTINGS } from '../../../../shared/utils/codes'
 export default defineEventHandler(async (event) => {
   await requireSysAdmin(event)
   setHeader(event, 'cache-control', 'private, no-store')
-  const current = await getCodeSettings()
+  const current = await getCodeSettings({ fresh: true })
   return { ...current, defaults: DEFAULT_CODE_SETTINGS, history: await codeSettingsHistory() }
 })

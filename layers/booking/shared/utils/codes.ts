@@ -298,3 +298,6 @@ export function offerProblem(o: OfferInput, themes: string[]): string | null {
   return null
 }
 
+
+/** The code a booking keeps for an affiliate link's money off (`AFF` and the link name): no guest can type it, nothing counts its uses */
+export const affiliateCodeOf = (slug: string) => `AFF${slug.toUpperCase().replace(/[^A-Z0-9]/g, '')}`.slice(0, 24)

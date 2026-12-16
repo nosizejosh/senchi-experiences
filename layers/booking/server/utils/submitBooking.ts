@@ -17,6 +17,7 @@ import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 import { getCodeSettings } from './codeSettings'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
+import { affiliateCodeOf } from '../../shared/utils/codes'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -159,7 +160,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null,
-          promoCode: promo?.code || null,
+          // An affiliate's money off is kept under a code naming the link, so the discount always has its reason (booking_discount_check)
+          promoCode: promo?.code || (promo?.affiliateId && trip.ref ? affiliateCodeOf(trip.ref.slug) : null),
           discountPesewas: promo?.discountPesewas ?? 0,
           affiliateId: codeTerms?.kind === 'affiliate' ? affiliateId : null,
           codeTerms,

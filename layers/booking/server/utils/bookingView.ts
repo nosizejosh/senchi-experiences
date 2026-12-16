@@ -44,7 +44,7 @@ export async function bookingView(id: string) {
     currency: b.currency,
     totalPesewas: b.totalPesewas,
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
-    promoCode: b.promoCode,
+    promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
     /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
     source: b.source,

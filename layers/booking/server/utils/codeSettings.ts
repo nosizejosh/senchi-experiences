@@ -8,10 +8,15 @@ import { BookingError } from './submitBooking'
 export const CODES_KEY = 'codes'
 
 /** The gift card, referral and affiliate settings (D170, D171), over their first values */
-export async function getCodeSettings(): Promise<{ settings: CodeSettings, updatedAt: string | null }> {
+export async function getCodeSettings(opts: { fresh?: boolean } = {}): Promise<{ settings: CodeSettings, updatedAt: string | null }> {
+  // Guest pages read these on every load: kept for 15 seconds in this process, and dropped on a save here
+  if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, CODES_KEY)).limit(1)
-  return { settings: withDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
+  const value = { settings: withDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
+  cached = { at: Date.now(), value }
+  return structuredClone(value)
 }
+let cached: { at: number, value: { settings: CodeSettings, updatedAt: string | null } } | null = null
 
 /**
  * Saves the settings (D170, D171): a sys-admin with two-step sign-in (the
@@ -41,6 +46,7 @@ export async function saveCodeSettings(next: CodeSettings, opts: { userId: strin
     await tx.insert(settingChange).values({ key: CODES_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
     return { changes, updatedAt: now.toISOString() }
   })
+  cached = null
   await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'codes.settings_changed', targetType: 'platform_setting', targetId: CODES_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
   return out
 }

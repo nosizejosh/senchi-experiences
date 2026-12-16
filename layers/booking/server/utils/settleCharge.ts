@@ -229,7 +229,8 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   if (takingPlaces && b.depositPesewas != null && money.netPesewas < b.depositPesewas) return { note: 'part of the deposit paid; waiting for the rest', code: b.code }
   // A late payment on an expired booking with an offer code: its use went back when the hold ran out,
   // so it only comes back to life if the code still has one free (#275, D100); otherwise it is refunded like a lost place
-  const codeFree = b.status === 'expired' && b.promoCode ? await promoStillFree(tx, b.promoCode, b.id) : true
+  // An affiliate link's money off has no uses to count (#62, D171)
+  const codeFree = b.status === 'expired' && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
   const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
   const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
 
@@ -263,6 +264,8 @@ export async function settleRefund(paystackRefundId: number, status: 'processed'
 
 /** Whether a code has a use left for this booking, counted under a lock on the code's row (#275, D100) */
 async function promoStillFree(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], code: string, bookingId: string) {
-  const [row] = (await tx.execute(sql`select max_uses from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number }>
+  const [row] = (await tx.execute(sql`select max_uses, kind, active from promo_code where code = ${code} for update`)).rows as Array<{ max_uses: number, kind: string, active: boolean }>
+  // A friend's referral code has no use limit (#62, D171): it still applies while it is on
+  if (row?.kind === 'referral') return row.active
   return !!row && await promoUses(tx, code, bookingId) < row.max_uses
 }
