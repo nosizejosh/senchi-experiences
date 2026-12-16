@@ -17,7 +17,7 @@ const props = defineProps<{
 }>()
 
 const form = reactive({ name: '', phone: '', email: '', consent: false, offers: false, website: '' })
-const state = ref<'idle' | 'sending' | 'done'>('idle')
+const state = ref<'idle' | 'sending' | 'done' | 'queued'>('idle')
 const error = ref<string | null>(null)
 
 // The same sentence POST /api/interest works out and stores (#439, D133)
@@ -35,10 +35,18 @@ async function send() {
   try {
     await $fetch('/api/interest', {
       method: 'POST',
-      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, wording: consentSentence.value, website: form.website }
+      // When they agreed: a sign-up kept on the phone may reach us up to a day later (D150)
+      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, wording: consentSentence.value, website: form.website, agreedAt: new Date().toISOString() }
     })
     state.value = 'done'
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
+    // No answer at all (no signal, or a signal too weak to carry it) and the app's worker has it:
+    // it keeps the sign-up and sends it when the signal returns (D150). A phone on a weak signal still says it is online
+    if (!e?.response && navigator.serviceWorker?.controller) {
+      state.value = 'queued'
+      return
+    }
     error.value = e?.data?.statusMessage || e?.statusMessage || 'That did not go through. Please try again.'
     state.value = 'idle'
   }
@@ -47,7 +55,15 @@ async function send() {
 
 <template>
   <div class="rounded-theme border border-theme-border bg-theme-surface p-4 sm:p-5">
-    <div v-if="state === 'done'" role="status" class="space-y-1">
+    <div v-if="state === 'queued'" role="status" class="space-y-1">
+      <p class="font-heading text-lg">
+        No signal, so I've kept it on this phone.
+      </p>
+      <p class="text-sm text-theme-muted">
+        I'll send your sign-up for {{ themeName }} as soon as you're back online, within a day. Opening the site again helps it go.
+      </p>
+    </div>
+    <div v-else-if="state === 'done'" role="status" class="space-y-1">
       <p class="font-heading text-lg">
         Thank you. You're on the list.
       </p>

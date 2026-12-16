@@ -71,3 +71,7 @@ Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the comp
 - White text at 80–85% opacity on the teal "make it a night" card and the home page's call to action: 4.2:1, now full white.
 - The occasion page's "Tell me in your own words" button pointed `aria-controls` at a box that wasn't there yet.
 - The privacy page's draft note used Nuxt UI's subtle warning alert (1.7:1); it's a plain note now. The same alert in the back office is #238.
+
+## Check scripts refuse a stale local build (#442, D138)
+
+Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked; CI builds fresh. `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.

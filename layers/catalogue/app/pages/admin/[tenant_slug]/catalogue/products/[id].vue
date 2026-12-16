@@ -135,7 +135,8 @@ async function save(extra: Record<string, unknown> = {}) {
     toast.add({ title: extra.status === 'published' ? 'Published' : extra.status === 'unpublished' ? 'Unpublished' : 'Saved', color: 'success' })
     // Off sale while a bookable occasion still names it (#428, D135): said here, flagged for 82Brands in System → Themes
     if (answer?.bookableThemes?.length) toast.add({ title: 'An occasion guests can book still has this', description: `${answer.bookableThemes.map(t => t.name).join(', ')} now shows this stop without a price, until it's published again or taken out of the occasion.`, color: 'warning' })
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
   } finally {
     saving.value = false
@@ -171,7 +172,8 @@ async function addRule() {
       }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not add the rule', color: 'error' })
   }
 }
@@ -180,7 +182,8 @@ async function setShowPlaces(on: boolean) {
     await $fetch(`/api/host/${slug.value}/products/${id.value}`, { method: 'PATCH', body: { showPlaces: on } })
     await refresh()
   }
-  catch (e: any) {
+  catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save that', color: 'error' })
   }
 }
@@ -195,7 +198,8 @@ async function addException() {
       body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save the date', color: 'error' })
   }
 }

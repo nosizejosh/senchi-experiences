@@ -60,7 +60,8 @@ async function preview() {
     })
     results.value = res.options
   }
-  catch (e: any) {
+  catch (caught) {
+    const e = asApiError(caught)
     previewError.value = e?.data?.statusMessage ?? 'Could not rank the stays'
   }
   finally {
@@ -80,7 +81,8 @@ async function save() {
     await refresh()
     toast.add({ title: 'Saved', description: res.changed.length ? res.changed.join(', ') : 'Nothing changed', color: 'success' })
   }
-  catch (e: any) {
+  catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', color: 'error' })
   }
   finally {

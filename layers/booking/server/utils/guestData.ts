@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingPayer, interestSignup, organization, payment, paymentRefund, receipt, theme } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, bookingPayer, interestSignup, organization, payment, paymentRefund, pushSubscription, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -33,7 +33,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields forgetting clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email']
+export const FORGOTTEN_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -204,7 +204,11 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
   await getAdminDB().transaction(async (tx) => {
     if (own.length) {
       await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: now }).where(inArray(booking.id, own))
+      // Staff notes may name them (#379, D147): the words go, the row and who wrote it stay
+      await tx.update(bookingNote).set({ body: 'Cleared when the guest asked to be forgotten.' }).where(inArray(bookingNote.bookingId, own))
       await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
+      // Phones that asked for reminders (#246, D149): ended, and the push address and keys cleared
+      await tx.update(pushSubscription).set({ endpoint: sql`'forgotten:' || ${pushSubscription.id}::text`, p256dh: '', auth: '', endedAt: sql`coalesce(${pushSubscription.endedAt}, now())`, endedWhy: 'forgotten' }).where(inArray(pushSubscription.bookingId, own))
     }
     if (payerIds.length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(bookingPayer.id, payerIds))
     if (m.signups.length) {

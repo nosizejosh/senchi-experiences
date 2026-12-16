@@ -44,15 +44,16 @@ Draft previews (`?preview=1`) carry no structured data.
 - an API link to `/api/v1/openapi.json` (`docs/code/31-public-api.md`);
 - an Optional link to `/llms-full.txt`.
 
-The full file adds each theme's tagline, summary and FAQs, and each experience's price (with "fees included"), duration, group size, booking mode, meeting point, description and inclusions. Link text has brackets and line breaks removed so records can't break the Markdown.
+The full file adds each theme's tagline, summary and FAQs, and each experience's price (with "fees included"), duration, group size, booking mode, meeting point, description and inclusions, then its page's **Questions** under `#### Questions`: the same `productFaqs()` list the page shows and marks up (D96, #391, D154). For that, `loadGeoRecords()` also loads each product's own terms and schedule as `GET /api/experiences/:slug` does (rules still in force, closed days in the next 90; two queries for all products), and `geoSite()` gives the seller's name. Link text has brackets and line breaks removed so records can't break the Markdown.
 
 ## Checks
 
-- Unit tests cover escaping, absolute URLs, the crawler list, the booking-open wording, and offers only when priced.
+- Unit tests cover escaping, absolute URLs, the crawler list, the booking-open wording, offers only when priced, and each product's Questions in llms-full.txt.
 - The smoke test checks:
   - robots.txt names GPTBot and ClaudeBot and points at the sitemap;
   - the sitemap lists themes but not the draft cruise, placeholders or `/admin`;
-  - both llms files answer;
+  - both llms files answer, and llms-full.txt has Questions;
+  - `scripts/llms-check.mjs`: every product's Questions in llms-full.txt match its page's FAQPage markup, in order;
   - the home and a theme page carry their JSON-LD.
 
 Measuring AI-referred visits comes later (#122). The public API that llms.txt will link to is #118.

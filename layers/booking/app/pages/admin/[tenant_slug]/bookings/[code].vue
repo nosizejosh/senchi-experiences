@@ -6,6 +6,7 @@
  * members read. docs/manual/17-bookings.md
  */
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
+import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
@@ -30,6 +31,7 @@ interface Staff {
   contact: { name: string, phone: string | null, email: string | null }
   createdVia: string
   agentName: string | null
+  quotedAt: string | null
   createdAt: string
   lines: Line[]
   payments: Payment[]
@@ -37,7 +39,7 @@ interface Staff {
   refundedPesewas: number
   refundPendingPesewas: number
   netPesewas: number
-  history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null }>
+  history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
   canEdit: boolean
   guestLink: string | null
   whatsapp: string | null
@@ -61,10 +63,41 @@ const quoting = computed(() => !!b.value?.canEdit && ['requested', 'quoted'].inc
 const answering = computed(() => !!b.value?.canEdit && ['awaiting_payment', 'awaiting_partner'].includes(b.value.status))
 const cancellable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
 const cancelOpen = ref(false)
+// A request, a quote, or a booked day not yet over can move to another day (#377, D145)
+const movable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
+const moveOpen = ref(false)
+
+// Send the quote or the booking again, by email (else SMS), through the outbox (#378, D146)
+const resendKind = computed<'quote' | 'booking' | null>(() => {
+  if (!b.value?.canEdit) return null
+  if (b.value.status === 'quoted') return 'quote'
+  return ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'].includes(b.value.status) ? 'booking' : null
+})
+const resendBy = computed(() => b.value?.contact.email ? 'email' : b.value?.contact.phone ? 'SMS' : null)
+const resendOpen = ref(false)
+const resending = ref(false)
+async function resend() {
+  if (!resendKind.value) return
+  resending.value = true
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${slug.value}/bookings/${code.value}/messages`, { method: 'POST', body: { kind: resendKind.value } })
+    toast.add(r.result === 'held'
+      ? { title: 'Held by the outbox', description: 'Messages aren\'t live yet, so only the team\'s addresses get them. It\'s in the history.', color: 'warning' }
+      : { title: 'Sent to the guest', description: 'It\'s in the history.', color: 'success' })
+    resendOpen.value = false
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not sent', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    resending.value = false
+  }
+}
 
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -76,7 +109,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
+const DETAIL_KEY: Record<string, string | null> = { kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
@@ -111,6 +144,26 @@ async function answer(l: Line, choice: 'accept' | 'decline') {
   }
   catch (e) {
     toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+}
+
+// Staff notes (#379, D147): any member of the host; never shown to the guest; no card or ID numbers
+const note = ref('')
+const noting = ref(false)
+const noteError = computed(() => note.value.trim() ? noteProblem(note.value) : null)
+async function addNote() {
+  if (!note.value.trim() || noteError.value) return
+  noting.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/notes`, { method: 'POST', body: { body: note.value } })
+    note.value = ''
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Note not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    noting.value = false
   }
 }
 
@@ -178,15 +231,16 @@ async function copyLink() {
             variant="subtle"
             icon="i-lucide-calendar-x"
             title="The day has passed"
-            :description="`This ${b.status === 'quoted' ? 'quote' : 'request'} was for ${b.date}, so it can't be priced now. Cancel it, or ask the guest to plan a new day.`"
+            :description="`This ${b.status === 'quoted' ? 'quote' : 'request'} was for ${b.date}, so it can't be priced now. Change the date, or cancel it.`"
           />
           <AdminBookingQuote
             v-else-if="quoting"
-            :key="`${b.status}-${b.quoteValidUntil}`"
+            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}`"
             :slug="slug"
             :code="b.code"
             :status="b.status"
             :date="b.date"
+            :nights="b.nights"
             :lines="b.lines"
             :quote-valid-until="b.quoteValidUntil"
             :quote-note="b.quoteNote"
@@ -202,12 +256,19 @@ async function copyLink() {
             <ol class="space-y-2 text-sm">
               <li v-for="(h, i) in b.history" :key="i" class="flex flex-wrap gap-x-2">
                 <span class="w-28 shrink-0 text-muted">{{ when(h.at) }}</span>
-                <span class="font-medium">{{ actionWords(h.action) }}</span>
+                <span class="font-medium">{{ h.action === 'note' ? 'Note' : actionWords(h.action) }}</span>
                 <span v-if="h.by" class="text-muted">by {{ h.by }}</span>
+                <span v-if="h.note" class="w-full whitespace-pre-line pl-30 sm:pl-30">{{ h.note }}</span>
                 <span v-if="detailWords(h.details)" class="w-full pl-30 text-xs text-muted sm:w-auto sm:pl-0">{{ detailWords(h.details) }}</span>
               </li>
               <li v-if="!b.history.length" class="text-muted">Nothing recorded yet.</li>
             </ol>
+            <form class="mt-4 space-y-2 border-t border-default pt-4" @submit.prevent="addNote">
+              <UFormField label="Add a note" :help="noteError ?? 'For staff only; the guest never sees it. No card or ID numbers.'" :error="!!noteError">
+                <UTextarea v-model="note" :rows="2" :maxlength="NOTE_MAX" placeholder="For example: guest asked for a vegetarian lunch" class="w-full" />
+              </UFormField>
+              <UButton type="submit" label="Add note" icon="i-lucide-sticky-note" size="sm" :loading="noting" :disabled="!note.trim() || !!noteError" />
+            </form>
           </UCard>
         </div>
 
@@ -223,6 +284,7 @@ async function copyLink() {
               <div v-if="b.canEdit" class="flex flex-wrap gap-2 pt-2">
                 <UButton v-if="b.whatsapp" :to="b.whatsapp" target="_blank" icon="i-simple-icons-whatsapp" :label="b.status === 'quoted' ? 'Send the quote on WhatsApp' : 'WhatsApp the guest'" size="sm" />
                 <UButton icon="i-lucide-link" label="Copy their link" color="neutral" variant="outline" size="sm" @click="copyLink" />
+                <UButton v-if="resendKind && resendBy" :icon="resendBy === 'email' ? 'i-lucide-mail' : 'i-lucide-message-square'" :label="`${resendBy === 'email' ? 'Email' : 'Text'} ${resendKind === 'quote' ? 'the quote' : 'their booking'}`" color="neutral" variant="outline" size="sm" @click="resendOpen = true" />
               </div>
               <p v-if="b.canEdit && !b.whatsapp" class="text-xs text-muted">No WhatsApp number: copy the link and send it by email.</p>
             </div>
@@ -252,11 +314,27 @@ async function copyLink() {
             <p v-if="b.policy" class="mt-3 border-t border-default pt-3 text-xs text-muted">{{ b.policy.name }}{{ b.policy.summary ? `: ${b.policy.summary}` : '' }}</p>
           </UCard>
 
+          <UButton v-if="movable" block color="neutral" variant="outline" icon="i-lucide-calendar-sync" label="Change the date" @click="moveOpen = true" />
           <UButton v-if="cancellable" block color="error" variant="outline" icon="i-lucide-ban" label="Cancel the booking" @click="cancelOpen = true" />
-          <p v-if="!b.canEdit" class="text-sm text-muted">You can see this booking. Owners and admins of this organisation can quote, answer for partners and cancel.</p>
+          <p v-if="!b.canEdit" class="text-sm text-muted">You can see this booking. Owners and admins of this organisation can quote, change the date, answer for partners and cancel.</p>
         </div>
       </div>
+      <AdminBookingMove v-if="b" v-model:open="moveOpen" :slug="slug" :code="b.code" :date="b.date" :staff-priced="['requested', 'quoted'].includes(b.status) || !!b.quotedAt" @done="refresh" />
       <AdminBookingCancel v-if="b" v-model:open="cancelOpen" :slug="slug" :code="b.code" @done="refresh" />
+      <UModal v-model:open="resendOpen" :title="`Send ${resendKind === 'quote' ? 'the quote' : 'their booking'} again?`" description="Through the outbox: until messages are live, only the team's addresses get it.">
+        <template #body>
+          <p class="text-sm">
+            {{ resendKind === 'quote' ? 'The stops, the total, what to pay and by when, your note, and their link' : 'The day, the stops, what\'s paid and what\'s left, and their link' }},
+            by {{ resendBy }} to {{ resendBy === 'email' ? b?.contact.email : b?.contact.phone }}.
+          </p>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Don't send" color="neutral" variant="ghost" @click="resendOpen = false" />
+            <UButton label="Send" icon="i-lucide-send" :loading="resending" @click="resend" />
+          </div>
+        </template>
+      </UModal>
       <UModal v-model:open="declineOpen" :title="`Did the partner say no to ${declining?.label ?? 'this stop'}?`" description="A no cancels the whole booking.">
         <template #body>
           <p class="text-sm">

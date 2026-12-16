@@ -38,7 +38,7 @@ It lists:
 
 **Forget this guest** needs two-step sign-in and typing FORGET, and can't be undone.
 
-- **What it clears:** on their own bookings, the name (it becomes "Forgotten guest"), phone, email and the quote note. Others who paid a share keep their own details. On someone else's booking, only their own payer details. On their sign-ups, name, phone and email. Afterwards it lists the other numbers and emails they used: search and forget each.
+- **What it clears:** on their own bookings, the name (it becomes "Forgotten guest"), phone, email, the quote note and the words of staff notes (#379). Others who paid a share keep their own details. On someone else's booking, only their own payer details. On their sign-ups, name, phone and email. Afterwards it lists the other numbers and emails they used: search and forget each.
 - **What stays, as the law requires:** the bookings, payments, refunds, partner payouts and the counts, without the guest's details. The audit log records the booking codes and the fields cleared, never the contact.
 - **When it can't run:** while a booking is still to come (until its last night or stop has passed) or has a refund on its way, and when what matches has changed since the search.
 - Reasons typed for a price change or a full refund stay in the audit log: never write a guest's name in them.

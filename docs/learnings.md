@@ -84,6 +84,15 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 | A receipt could have been sent twice: the queue's `singletonKey` deduped nothing (#41, found by the fresh review) | pg-boss 12 dedupes by `singletonKey` only on a queue created with the short, singleton, stately or exclusive policy (or with `singletonSeconds`); the receipts queue was standard | `createQueue(RECEIPT_QUEUE, { policy: 'stately' })`, plus an atomic claim on the `receipt` row | `tests/unit/platform/job-queues.test.ts` |
 | receipt-check's SMS payment was never settled locally: the webhook answered "duplicate" (#44) | Every check's stand-in Paystack numbered charges from 9,100,000, and a check that leaves its `payment_event` rows made the next one's notices look like repeats | `fakePaystack()` starts each run at its own random id | `scripts/lib/money-test.mjs` (every money check uses it) |
 
+## Claude Code sessions
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `npm ci`: "package.json and package-lock.json are not in sync" | CI installs with `--legacy-peer-deps`; the lockfile only matches that | `npm ci --legacy-peer-deps` |
+| `gh issue view`: "GraphQL is not available from Claude Code sessions" | The session's GitHub proxy allows REST only | `gh api repos/nosizejosh/senchi-experiences/issues/<n>` |
+| `git diff --merge-base origin/develop`: "no merge base found" | The clone is shallow | Diff against the sha the branch was cut from |
+| Every pull request appends its decision at the end of `docs/decisions.md`, so the second to merge conflicts there (found merging D136–D139) | Same insertion point | Merge in decision-number order; whoever merges later keeps both entries, in number order |
+
 ## Git on Josh's machine
 
 | Symptom | Cause | Fix |
@@ -94,7 +103,7 @@ Newest at the bottom of each section. Add an entry in the same pull request as a
 
 ## Checking UI changes
 
-Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). For a single page, build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
+Run `scripts/ui-sweep.mjs` (all dashboard pages, laptop and phone sizes). It also lists any section with text squeezed to under 4px or clipped by `overflow: hidden` (#437): Home's AI assistants card once rendered at zero height and the sweep said "none" (a flex child needs `shrink-0` when its parent column is taller than the page). For a single page, build, start the production server locally, and drive the page with Playwright and the sandbox's Chrome (`executablePath: '/usr/bin/google-chrome'`; Playwright is installed globally). Scroll with the mouse wheel and click as a person would, and take a screenshot. Requests and curl alone missed the scroll bug.
 
 ## Security (D27)
 

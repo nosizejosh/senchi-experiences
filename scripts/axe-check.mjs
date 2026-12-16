@@ -13,10 +13,14 @@
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(base)
 const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
 export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', ...themes]
+/** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
+const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 
 /** Pages that need published products; checked when the catalogue has them */
 async function catalogPages() {
@@ -36,7 +40,7 @@ const failures = []
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
-  for (const path of [...GUEST_PAGES, ...await catalogPages()]) {
+  for (const path of [...GUEST_PAGES, ...extra, ...await catalogPages()]) {
     const page = await ctx.newPage()
     await page.goto(base + path, { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
