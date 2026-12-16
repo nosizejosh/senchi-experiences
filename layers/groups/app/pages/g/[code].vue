@@ -93,7 +93,10 @@ const people = ref<null | 'people' | 'suggest'>(null)
 const roster = ref(false)
 /** How many go on a stop when people skip it (D176); null when it's the whole group */
 const goingOn = (slug: string) => view.value.skippable.includes(slug) ? (view.value.plan.stops.find(x => x.product === slug)?.guests ?? null) : null
+const comingBusy = ref(false)
 async function coming() {
+  if (comingBusy.value) return
+  comingBusy.value = true
   try {
     await api.act({ do: 'coming' })
   }
@@ -101,6 +104,7 @@ async function coming() {
     useGuestToast().add(groupError(e))
   }
   await refresh(true)
+  comingBusy.value = false
 }
 async function joined() {
   joining.value = false
@@ -165,7 +169,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       </button>
       <div v-if="me && !view.myPlace" class="answer mt-4">
         <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>
-        <button type="button" class="chip shrink-0" @click="coming">I'm coming</button>
+        <button type="button" class="chip shrink-0" :disabled="comingBusy" @click="coming">I'm coming</button>
       </div>
       <p v-if="openQuestions.length || view.suggestions.length" class="mt-4 text-sm">
         <b v-if="openQuestions.length">{{ openQuestions.length === 1 ? '1 question open' : `${openQuestions.length} questions open` }}</b><template v-if="openQuestions.length && view.suggestions.length"> · </template><span v-if="view.suggestions.length">{{ view.suggestions.length === 1 ? '1 suggestion' : `${view.suggestions.length} suggestions` }}</span>

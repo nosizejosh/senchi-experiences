@@ -5,7 +5,7 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
-import { bump, changeRoster, checkPlan, endsOn, leaveGroup, loadGroup, mayEdit, memberOf, notFound, staysAmong, withRoster } from '../../../utils/groupData'
+import { bump, changeRoster, checkPlan, endsOn, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, notFound, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -156,7 +156,7 @@ export default defineEventHandler(async (event) => {
         if (changed) {
           // Locked first, so the list's counts read here are the ones written (D176)
           await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
-          const counted = await withRoster(tx, g.id, plan)
+          const counted = await withRoster(tx, g.id, keepPlanned(g.plan, plan), { keepSize: true })
           const [moved] = await tx.update(groupPlan).set({ plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
           if (!moved) throw conflict('Someone changed the plan just now. Look again and settle it.')
         }
@@ -183,7 +183,7 @@ export default defineEventHandler(async (event) => {
         const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] })
         await db.transaction(async (tx) => {
           await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
-          const counted = await withRoster(tx, g.id, plan)
+          const counted = await withRoster(tx, g.id, keepPlanned(g.plan, plan), { keepSize: true })
           const [moved] = await tx.update(groupPlan).set({ plan: counted, planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
           if (!moved) throw conflict('Someone changed the plan just now. Look again and add it.')
         })
@@ -237,7 +237,7 @@ export default defineEventHandler(async (event) => {
     case 'note': {
       if (a.do === 'note') {
         const note = cleanNote(a.note)
-        if (note === false) throw bad('Keep the note to 200 characters, with no links.')
+        if (note === false) throw bad('Keep the note to 200 characters, with no links or phone numbers.')
       }
       if (a.do === 'choose') {
         if (!g.plan.stops.some(s => s.product === a.stop)) throw bad('That stop isn\'t in the plan.')
@@ -258,7 +258,7 @@ export default defineEventHandler(async (event) => {
         else {
           await tx.update(groupTraveller).set({ note: cleanNote(a.note) || null }).where(eq(groupTraveller.id, t.id))
         }
-      })
+      }, { keepPlaceIfStuck: a.do === 'drop' })
       return await done()
     }
   }

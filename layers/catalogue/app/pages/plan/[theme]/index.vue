@@ -226,7 +226,8 @@ async function fromGroup(): Promise<SavedPlan | null> {
   groupCode.value = g
   groupRev.value = v.planRev
   groupNamed.value = v.roster?.length ?? 0
-  return { ...v.plan, savedAt: '' } as SavedPlan
+  // The planner's own counts, not the list's (D176): the server works those out again on save
+  return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
 }
 async function saveForGroup() {
   if (!groupCode.value) return
