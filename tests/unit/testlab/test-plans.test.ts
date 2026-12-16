@@ -98,14 +98,18 @@ describe('docs/test-plans (#484, D156)', () => {
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([])
   })
 
-  it('never reuses a number: docs/test-plans/numbers.json lists every number each file has had', () => {
-    const known = JSON.parse(readFileSync(join(dir, 'numbers.json'), 'utf8')) as Record<string, string[]>
+  it('never reuses a number or renames a plan: docs/test-plans/numbers.json keeps every number, the retired ones and the name', () => {
+    const known = JSON.parse(readFileSync(join(dir, 'numbers.json'), 'utf8')) as Record<string, { name: string, numbers: string[], retired: string[] }>
     const problems: string[] = []
     for (const p of parsed) {
-      const listed = known[p.area] ?? []
-      const inFile = p.plan.tests.map(t => t.number)
-      for (const n of listed) if (!inFile.includes(n)) problems.push(`${p.file}: ${n} was published; keep it as "### ${n}. Title · retired" rather than removing or reusing it`)
-      for (const n of inFile) if (!listed.includes(n)) problems.push(`${p.file}: ${n} is new; run node scripts/test-plan-numbers.mjs`)
+      const k = known[p.area]
+      if (!k) { problems.push(`${p.file} is new; run node scripts/test-plan-numbers.mjs`); continue }
+      if (k.name !== p.plan.name) problems.push(`${p.file}: the plan is "${k.name}" in the Test Lab; its name is its key, so keep it`)
+      const inFile = new Map(p.plan.tests.map(t => [t.number, t]))
+      for (const n of k.numbers) if (!inFile.has(n)) problems.push(`${p.file}: ${n} was published; keep it as "### ${n}. Title · retired" rather than removing or reusing it`)
+      for (const n of k.retired) if (inFile.get(n) && !inFile.get(n)!.retired) problems.push(`${p.file}: ${n} was retired; a new test takes the next number in its section`)
+      for (const n of inFile.keys()) if (!k.numbers.includes(n)) problems.push(`${p.file}: ${n} is new; run node scripts/test-plan-numbers.mjs`)
+      for (const t of p.plan.tests) if (t.retired && !k.retired.includes(t.number)) problems.push(`${p.file}: ${t.number} is newly retired; run node scripts/test-plan-numbers.mjs`)
     }
     for (const area of Object.keys(known)) if (!parsed.some(p => p.area === area)) problems.push(`numbers.json names ${area}, which has no file; keep the file`)
     expect(problems).toEqual([])

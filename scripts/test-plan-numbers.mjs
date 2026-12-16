@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Keeps docs/test-plans/numbers.json: every test number each area has ever
- * published (#484, D156). Testers and Josh report failures by number, so a
- * number is never used for a different test: a test that goes stays in its
- * file as "### A3. Title · retired". The unit test fails when a file has a
- * number this list lacks, or lacks one it has.
+ * Keeps docs/test-plans/numbers.json (#484, D159): for each area, the plan's
+ * name, every test number it has ever published, and the numbers retired.
+ * Testers and Josh report failures by number, so a number always means the
+ * same test: a test that goes stays in its file as "### A3. Title · retired"
+ * and is never brought back, and the plan's name (its key in the Test Lab)
+ * never changes. The unit test fails on a file that breaks any of these.
  *
- *   node scripts/test-plan-numbers.mjs   ← after adding tests: adds the new numbers, never removes any
+ *   node scripts/test-plan-numbers.mjs   ← after adding or retiring tests; adds, never removes
  */
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,11 +18,15 @@ const known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
 let added = 0
 for (const f of readdirSync(dir).filter(f => f.endsWith('.md') && f !== 'README.md').sort()) {
   const area = f.replace(/\.md$/, '')
-  const numbers = [...readFileSync(join(dir, f), 'utf8').matchAll(/^### (\S+?)\. /gm)].map(m => m[1])
-  const list = known[area] ?? []
-  for (const n of numbers) if (!list.includes(n)) { list.push(n); added++ }
-  known[area] = list
+  const md = readFileSync(join(dir, f), 'utf8')
+  const entry = known[area] ?? { name: md.match(/^# (.+)$/m)?.[1]?.trim() ?? '', numbers: [], retired: [] }
+  for (const m of md.matchAll(/^### (\S+?)\. (.*)$/gm)) {
+    if (!entry.numbers.includes(m[1])) { entry.numbers.push(m[1]); added++ }
+    if (/ · retired\s*$/.test(m[2]) && !entry.retired.includes(m[1])) entry.retired.push(m[1])
+  }
+  known[area] = entry
 }
-const sorted = Object.fromEntries(Object.keys(known).sort().map(k => [k, known[k]]))
-writeFileSync(file, `${JSON.stringify(sorted, null, 1).replace(/\[\n\s+([^\]]*?)\n\s*\]/g, (_, inner) => `[${inner.replace(/\n\s+/g, ' ')}]`)}\n`)
+const line = a => `[${a.map(n => JSON.stringify(n)).join(', ')}]`
+const body = Object.keys(known).sort().map(k => `  ${JSON.stringify(k)}: {\n    "name": ${JSON.stringify(known[k].name)},\n    "numbers": ${line(known[k].numbers)},\n    "retired": ${line(known[k].retired)}\n  }`).join(',\n')
+writeFileSync(file, `{\n${body}\n}\n`)
 console.log(`docs/test-plans/numbers.json: ${added} new number${added === 1 ? '' : 's'}`)

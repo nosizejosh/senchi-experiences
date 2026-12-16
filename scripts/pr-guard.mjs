@@ -11,9 +11,9 @@
  *   Rules into checks (D87, #328): the base is `develop` (only release/* and
  *   hotfix/* go into `master`); a ready pull request names its Test plan
  *   sections; decision numbers in docs/decisions.md are unique and in order.
- *   Test plans in the repository (D159, #484): a ready pull request that names
- *   a plan changes its file in docs/test-plans/ too, and never names a Claude
- *   Doc as its plan.
+ *   Test plans in the repository (D159, #484): a ready pull request names its
+ *   plan by its file in docs/test-plans/ and changes that file, and never
+ *   names a Claude Doc as its plan.
  *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
  *   that touches a door is labelled `one-way-door` for Josh's review, and when
  *   ready it names the door and where its proof is.
@@ -119,8 +119,13 @@ export function checkTestPlanSections ({ body, files, draft }) {
   if (!labels['New sections'] && !labels['Changed sections']) {
     return [`Test plan sections: ${plan} is named but no sections are listed (D87). Fill in "New sections" or "Changed sections".`]
   }
-  if (!files.some(f => TEST_PLAN_FILE.test(f))) {
-    return [`Test plan sections: ${plan} is named, but no file in docs/test-plans/ changed (D159). Add or change the tests in docs/test-plans/<area>.md in this pull request.`]
+  const named = [...new Set(plan.match(/docs\/test-plans\/[a-z0-9-]+\.md/g) ?? [])].filter(f => TEST_PLAN_FILE.test(f))
+  if (!named.length) {
+    return [`Test plan sections: name the plan by its file, docs/test-plans/<area>.md (D159); got "${plan}".`]
+  }
+  const unchanged = named.filter(f => !files.includes(f))
+  if (unchanged.length) {
+    return [`Test plan sections: ${unchanged.join(', ')} is named, but this pull request doesn't change it (D159). Add or change the tests there in this pull request.`]
   }
   return []
 }
