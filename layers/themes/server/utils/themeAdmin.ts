@@ -82,8 +82,9 @@ export function parseRecord(body: unknown): ThemeRecord {
 export async function clearThemeCaches(slug: string) {
   const storage = useStorage('cache')
   const page = `nitro:handlers:theme-by-slug:${slug.replace(/\W/g, '')}`
-  // The occasion's page is a cached function since #493 (its consent signature is made per request)
-  const pageFn = `nitro:functions:theme-by-slug:${slug.replace(/\W/g, '')}`
+  // The occasion's page is a cached function since #493 (its consent signature is made per request).
+  // A function's key is stored as given (`lake-day-out.json`); a handler's has its \W stripped
+  const pageFn = `nitro:functions:theme-by-slug:${slug}.`
   const keys = [
     ...await storage.getKeys('nitro:handlers').catch(() => [] as string[]),
     ...await storage.getKeys('nitro:functions:theme-by-slug').catch(() => [] as string[]),
