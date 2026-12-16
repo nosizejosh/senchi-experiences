@@ -4,7 +4,7 @@
  * product selling; tickets get short badges; water and road stops a safety note.
  */
 import { describe, expect, it } from 'vitest'
-import { CHECK_KIND_KEYS, CHECK_KINDS, checkBlockers, checkStatus, latestByKind, monthYear, dayMonthYear, ticketBadges, trustFacts } from '../../../layers/catalogue/shared/utils/trust'
+import { CHECK_KIND_KEYS, CHECK_KINDS, checkBlockers, checkStatus, latestByKind, monthYear, dayMonthYear, ownProductProblems, SAFETY_NOTES, ticketBadges, trustFacts } from '../../../layers/catalogue/shared/utils/trust'
 
 const today = '2026-12-16'
 const base = { testedOn: null, needsLicence: false, requiredChecks: [] as string[], checks: [] as { kind: string, expiresOn: string }[] }
@@ -85,6 +85,13 @@ describe('checkBlockers', () => {
   })
 })
 
+describe('ownProductProblems', () => {
+  it('a host\'s own product can\'t be a water or tour product (D7)', () => {
+    expect(ownProductProblems({ needsLicence: true })).toHaveLength(1)
+    expect(ownProductProblems({ needsLicence: false })).toEqual([])
+  })
+})
+
 describe('ticketBadges', () => {
   it('up to three, the day tried last', () => {
     const checks = trustFacts({ ...base, checks: [{ kind: 'gta_licence', expiresOn: '2027-06-30' }, { kind: 'life_jackets', expiresOn: '2027-06-30' }, { kind: 'insurance', expiresOn: '2027-06-30' }] }, today).checks
@@ -105,6 +112,18 @@ describe('CHECK_KINDS', () => {
       expect(CHECK_KINDS[k].badge.split(' ').length).toBeLessThanOrEqual(4)
       expect(CHECK_KINDS[k].line).not.toMatch(/\b(safe|guarantee|always|we)\b/i)
     }
+  })
+
+  it('safety notes advise the guest; they promise nothing about the partner (D166)', () => {
+    for (const note of Object.values(SAFETY_NOTES)) {
+      expect(note).not.toMatch(/\b(safe|guarantee|always|we|everyone wears|no rush|will)\b/i)
+      expect(note).toMatch(/^(Wear|Keep)\b/)
+    }
+  })
+
+  it('only partner-issued kinds that name their issuer become credentials', () => {
+    expect(CHECK_KINDS.food_hygiene.issuer).toBeUndefined()
+    expect(CHECK_KINDS.life_jackets.issuer).toBeUndefined()
   })
 })
 

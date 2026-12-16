@@ -47,6 +47,7 @@ const day = n => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10
 let before = null
 const fileIds = []
 let dealId = null
+let otherHost = null
 
 try {
   const r0 = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
@@ -69,8 +70,14 @@ try {
   const [boatDoc, insuranceDoc, otherOrgDoc] = fileIds
   const checks = `/api/host/senchi/partners/${dealId}/checks`
 
+  console.log('== a water product sold before #136 with no checks chosen is on Home (D166)')
+  await q(`UPDATE product SET status = 'unpublished', needs_licence = true, required_checks = '{}' WHERE id = $1`, [p.id])
+  let r = await admin('GET', '/api/host/senchi/checks')
+  check(r.status === 200 && r.json?.unset?.some(x => x.id === p.id), `listed as needing its checks chosen (got ${r.status})`)
+  await q(`UPDATE product SET status = 'draft' WHERE id = $1`, [p.id])
+
   console.log('== a water product needs insurance and a licence, and each must be on file (D7, D166)')
-  let r = await admin('PATCH', base, { needsLicence: true, requiredChecks: [], status: 'published' })
+  r = await admin('PATCH', base, { needsLicence: true, requiredChecks: [], status: 'published' })
   check(r.status === 422 && r.text.includes('must require insurance and a licence'), `publish with nothing required → 422, says what D7 asks (got ${r.status})`)
   r = await admin('PATCH', base, { needsLicence: true, requiredChecks: ['boat_registration', 'life_jackets', 'insurance'], status: 'published' })
   check(r.status === 422 && r.text.includes('Not on file for this partner: Boat registration') && r.text.includes('Public liability insurance'), `publish with the checks missing → 422 naming them (got ${r.status})`)
@@ -106,11 +113,19 @@ try {
   check(r.status === 200 && r.text.includes('Boat registered with the Ghana Maritime Authority') && r.text.includes('On the water') && r.text.includes('EducationalOccupationalCredential') && r.text.includes('"expires"'), `the page shows the checks, the safety note and the credential in JSON-LD (got ${r.status})`)
   r = await guest('GET', '/api/v1/experiences/' + SLUG)
   check(r.status === 200 && r.json?.trust?.checks?.some(c => c.kind === 'life_jackets' && c.text === 'Life jackets for everyone on board, checked in person' && !('note' in c)), `v1 gives the checks as text (got ${r.status})`)
+  // Another host's record for the same partner never shows on Senchi's pages (D166: kept by the host)
+  otherHost = randomUUID()
+  await q(`INSERT INTO organization (id, name, slug, is_host) VALUES ($1, 'Trust check host', $2, true)`, [otherHost, `trust-host-${otherHost.slice(0, 8)}`])
+  const otherDeal = randomUUID()
+  await q(`INSERT INTO partnership (id, host_organization_id, partner_organization_id) VALUES ($1, $2, $3)`, [otherDeal, otherHost, p.supplier_organization_id])
+  await q(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on) VALUES ($1, $2, $3, $4, 'gta_licence', current_date, current_date + 900)`, [randomUUID(), otherHost, otherDeal, p.supplier_organization_id])
   r = await guest('GET', '/api/partners/dodi-world')
-  check(r.status === 200 && r.json?.checks?.length === 3, `the partner's public page lists 3 checks (got ${r.status} ${r.json?.checks?.length})`)
+  check(r.status === 200 && r.json?.checks?.length === 3 && !r.text.includes('Ghana Tourism Authority'), `the partner's public page lists Senchi's 3 checks, not another host's (got ${r.status} ${r.json?.checks?.length})`)
   r = await guest('GET', '/api/themes/lake-day-out')
   const ticket = r.json?.bundle?.find(i => i.product === SLUG)
   check(ticket && ticket.badges?.[0] === 'Registered boat' && ticket.badges.length === 3 && ticket.badges[2].startsWith('Tried ') && ticket.safety === 'water', `the occasion's ticket has its badges and setting (got ${JSON.stringify(ticket?.badges)})`)
+  r = await guest('GET', '/api/v1/openapi.json')
+  check(r.status === 200 && r.json?.info?.version === '1.2.0' && r.text.includes('triedOn'), `the API description says version 1.2.0 and has triedOn (got ${r.status} ${r.json?.info?.version})`)
   r = await guest('GET', '/lake-day-out')
   check(r.status === 200 && r.text.includes('Registered boat') && r.text.includes('On the water'), 'the occasion page shows the badges and the water note')
 
@@ -129,6 +144,11 @@ try {
   r = await admin('PATCH', base, { status: 'published' }); check(r.status === 422 && r.text.includes('Boat registration'), `republishing is refused until it is renewed (got ${r.status})`)
 } finally {
   if (dealId) await q(`DELETE FROM partner_check WHERE partnership_id = $1`, [dealId])
+  if (otherHost) {
+    await q(`DELETE FROM partner_check WHERE organization_id = $1`, [otherHost])
+    await q(`DELETE FROM partnership WHERE host_organization_id = $1`, [otherHost])
+    await q(`DELETE FROM organization WHERE id = $1`, [otherHost])
+  }
   for (const fid of fileIds) await q(`DELETE FROM file WHERE id = $1`, [fid])
   if (before) {
     await q(`UPDATE product SET status = $2, needs_licence = $3, licence_on_file = $4, required_checks = $5, rate_in_writing = $6, terms_on_file = $7, tested_on = $8,
