@@ -3,7 +3,7 @@
  * Files (#267, D164): the organisation's own store for partner documents
  * (agreements, licences, insurance) and photos. Owners, admins and
  * sys-admins; the server refuses everyone else the page and the API.
- * docs/manual/22-files.md
+ * docs/manual/23-files.md
  */
 interface OrgFile { id: string, name: string, type: string, size: number, createdAt: string, uploadedBy: string | null }
 

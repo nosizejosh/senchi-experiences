@@ -156,9 +156,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
     // Files: the organisation's owners and admins, and sys-admins (#267, D164).
     // The server refuses the page and the API the same way; this covers in-app navigation.
     if (to.path.split('/')[3] === 'files' && (auth.user.value as { role?: string } | null)?.role !== 'sys-admin') {
-      // useRequestFetch passes the cookie on the server render too
-      const mine = await useRequestFetch()<{ myRole: string | null }>('/api/org/profile', { query: { slug: tenantSlug } }).catch(() => null)
-      if (mine?.myRole !== 'owner' && mine?.myRole !== 'admin') {
+      // useRequestFetch passes the cookie on the server render too. Fail closed (D27 rule 5):
+      // no answer is a 503 with Try again, never a false "Page not found" for a real owner
+      let mine: { myRole: string | null }
+      try {
+        mine = await useRequestFetch()<{ myRole: string | null }>('/api/org/profile', { query: { slug: tenantSlug } })
+      } catch {
+        return abortNavigation(createError({ statusCode: 503, statusMessage: 'Could not check your access. Please try again.' }))
+      }
+      if (mine.myRole !== 'owner' && mine.myRole !== 'admin') {
         return abortNavigation(createError({ statusCode: 404, statusMessage: 'Page not found' }))
       }
     }
