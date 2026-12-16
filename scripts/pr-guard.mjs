@@ -16,6 +16,9 @@
  *   ready it names the door and where its proof is.
  *   Fresh review (D89, #330): a ready feature or one-way-door pull request
  *   reports its fresh review in Proof.
+ *   What's new (D93, #357): a ready pull request that changes pages,
+ *   components or server routes and names a test plan adds its line to
+ *   docs/unreleased.md, or says "no person-facing change".
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
  * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
@@ -213,6 +216,27 @@ export function checkFreshReview ({ body, files, draft, doors }) {
   return []
 }
 
+/** Pages, components, layouts and server routes: what a person can see or do (tests and docs are never these) */
+export const PERSON_FACING = /^(app|layers\/[^/]+\/app)\/(pages|components|layouts)\/.+\.vue$|^(server|layers\/[^/]+\/server)\/(api|routes)\//
+
+/**
+ * D93, #357: a ready pull request that changes pages, components or server
+ * routes and names a test plan (testers have something to try) changes
+ * docs/unreleased.md too, so What's new tells them. A chore says "no
+ * person-facing change" in the template's What's new line.
+ */
+export function checkUnreleased ({ body, files, draft }) {
+  if (draft || isDocsOnly(files)) return []
+  const changed = files.filter(f => PERSON_FACING.test(f))
+  if (!changed.length || files.includes('docs/unreleased.md')) return []
+  const text = section(body, 'Test plan sections')
+  if (text == null) return []
+  const { labels, other } = fields(text, [...PLAN_LABELS, "What's new"])
+  if (!labels.Plan || /^none\b/i.test(labels.Plan)) return []
+  if (/no person-facing change/i.test(`${labels["What's new"] ?? ''} ${other}`)) return []
+  return [`This pull request changes ${changed[0]}${changed.length > 1 ? ` and ${changed.length - 1} more` : ''} and names a test plan, but docs/unreleased.md is unchanged (D93, #357). Add its line there, with the plan under Retest; or, if no person can tell, write "no person-facing change" in the What's new line of Test plan sections.`]
+}
+
 /**
  * Dependabot's own pull requests (D109): GitHub's account, not a branch name
  * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
@@ -224,7 +248,7 @@ export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabo
 export function checkPullRequest (pr) {
   const body = isDependabot(pr)
     ? [...checkDoors(pr)]
-    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
   return [
     ...checkBase(pr),
     ...body,

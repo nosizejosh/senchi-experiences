@@ -820,6 +820,11 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** D101 keeps the sender, seller and links out of code until the brand and domain are settled; the seller was the one left.
 - **Replaces:** The `NUXT_PUBLIC_SELLER_NAME` default of D6 and D62's wording ("82Brands, Accra" until set).
 
+## 2026-12-15 — D142: The docs guard checks that a pull request adds its line to docs/unreleased.md
+- **Decision:** #357. `scripts/pr-guard.mjs` (`checkUnreleased`): a ready, not docs-only pull request that changes a page, component or layout (`.vue` under an `app/` folder) or a server route (`server/api`, `server/routes`, in a layer or not), and whose Test plan sections name a plan (not "none"), fails unless `docs/unreleased.md` is in its changed files. A pull request where no person can tell says "no person-facing change" in the template's What's new line; the template's own hint doesn't count. `tests/unit/platform/pr-guard.test.ts` shows each case.
+- **Why:** D93 asked each such pull request to add its line, with the plan's sections under Retest; only the template and CLAUDE.md said so (found by the fresh review of #352), so a line could be missed and testers not told.
+- **Replaces:** The "#357 adds the check" note in CLAUDE.md rule 4. Pull requests with plan "none" are not checked; the template still asks.
+
 ## 2026-12-15 — D143: Nuxt UI's warning colour is the design system's warning
 - **Decision:** #238. In light mode `app/assets/css/main.css` sets `--ui-warning: var(--ds-warning)`, so Nuxt UI's subtle and soft warning alerts and badges (the colour as text on its own 10% tint) use the design system's dark amber, not Nuxt UI's shade 500 (1.7:1). The design token `warning` goes from `#8a5a00` to `#865700` so the text passes AA (4.5:1) on its own tint over every back-office and partner surface (it was 4.47:1 on `surface-muted`). `tests/unit/themes/design-system.test.ts` holds both: the mapping and the ratios.
 - **Why:** The accessibility gate only covers guest pages, so back-office warning alerts failed contrast unnoticed.
