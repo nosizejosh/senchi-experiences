@@ -11,7 +11,7 @@ import { labCell, NETWORK_LABELS, type LabNetwork } from '../../../../../shared/
 
 interface Device { kind: string, model: string, os?: string, browsers?: string[] }
 interface Me { status: string, twoFactor: boolean, devices: Device[] }
-interface Round { id: string, name: string, dueOn: string, assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, sectionName: string | null, sectionHtml: string, setupHtml: string, cell: string, cellLabel: string, cases: Array<{ id: string, number: string, title: string, minutes: number, stepsHtml: string, expectedHtml: string, report: { id: string, status: string, reason: string | null } | null }> }> }
+interface Round { id: string, name: string, dueOn: string, assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, inFiles: boolean, sectionName: string | null, sectionHtml: string, setupHtml: string, cell: string, cellLabel: string, cases: Array<{ id: string, number: string, title: string, minutes: number, stepsHtml: string, expectedHtml: string, report: { id: string, status: string, reason: string | null } | null }> }> }
 interface Report { result: string, deviceKind: string, deviceModel: string, os: string | null, browser: string, network: string, downMbps: number, upMbps: number | null, latencyMs: number | null, town: string, build: string, notes: string | null, steps: string | null, minutes: number, evidence: string[], recordingUrl: string | null, reviewStatus: string, reviewReason: string | null }
 
 const route = useRoute()
@@ -162,7 +162,11 @@ const canSend = computed(() => !!form.result && fitting.value.length > 0 && !!fo
         <section>
           <h2 class="mb-1 font-semibold text-highlighted">Steps</h2>
           <TestlabPlanText v-if="found.c.stepsHtml" :html="found.c.stepsHtml" />
-          <p v-else class="text-muted">This test is no longer in the plan; ask in your round before running it.</p>
+          <p v-else-if="found.a.inFiles" class="text-muted">This test is no longer in the plan; ask in your round before running it.</p>
+          <p v-else class="text-muted">
+            This plan's steps aren't in the app yet: read test {{ found.c.number }} in
+            <a v-if="found.a.plan.docUrl" :href="found.a.plan.docUrl" target="_blank" rel="noopener" class="underline">{{ found.a.plan.name }}</a><span v-else>{{ found.a.plan.name }}</span>.
+          </p>
         </section>
         <section v-if="found.c.expectedHtml">
           <h2 class="mb-1 font-semibold text-highlighted">Expected</h2>

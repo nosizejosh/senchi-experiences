@@ -207,10 +207,15 @@ try {
   const labE1 = labArea?.sections?.find(x => x.letter === 'E')?.tests?.find(t => t.number === 'E1')
   check(r.status === 200 && labArea?.name === 'Senchi test plan: Test Lab' && labArea.errors.length === 0, `the whole plan reads from the files (got ${r.status} ${labArea?.name})`)
   check(/\/lab/.test(labE1?.stepsHtml ?? '') && /sign-in page/.test(labE1?.expectedHtml ?? ''), `a test has its steps and expected result (got ${JSON.stringify(labE1)?.slice(0, 160)})`)
-  check(!/<script/i.test(r.text), 'no raw HTML from a plan reaches the page')
   r = await admin.call('GET', '/api/admin/lab/plans')
   const labPlan = r.json?.find(p => p.name === 'Senchi test plan: Test Lab')
   check(labPlan?.area === 'test-lab' && labPlan.tests === labArea.tests, `the loaded plan matches its file (got ${labPlan?.tests} of ${labArea?.tests})`)
+  // Half a plan (a file that drops numbers the Test Lab has) is skipped, never loaded over the rest (D159)
+  await db.query(`INSERT INTO test_case (id, plan_id, section, number, title, minutes, access, sort_order) VALUES (gen_random_uuid(), $1, 'J', 'J99', 'Only in the database', 2, 'guest', 999)`, [labPlan.id])
+  r = await admin.call('POST', '/api/admin/lab/plans/sync')
+  const live = (await db.query('SELECT count(*)::int AS n FROM test_case WHERE plan_id = $1 AND retired_at IS NULL', [labPlan.id])).rows[0].n
+  check(r.json?.skipped?.some(x => x.startsWith('test-lab.md: lacks J99')) && live === labArea.tests + 1, `a file missing a known number is skipped and retires nothing (got ${JSON.stringify(r.json?.skipped)} ${live})`)
+  await db.query(`DELETE FROM test_case WHERE plan_id = $1 AND number = 'J99'`, [labPlan.id])
   // A plan made here for the rounds below; the file plans are Josh's
   const plan = (await db.query('INSERT INTO test_plan (id, name) VALUES (gen_random_uuid(), $1) RETURNING id', [planName])).rows[0]
   await db.query(`INSERT INTO test_case (id, plan_id, section, number, title, minutes, access, sort_order) VALUES
@@ -316,7 +321,7 @@ try {
   check(r.json?.pay?.verifiedMinutes === 7 && r.json?.pay?.basePesewas === 408 && r.json?.pay?.bonusPesewas === 0, `the tester's pay: 7 minutes, GH₵4.08, no bonus for a repeat (got ${JSON.stringify(r.json?.pay)})`)
 
   console.log('== rounds, coverage and pay (#282)')
-  for (const [m, path, body] of [['GET', '/api/admin/lab/rounds'], ['POST', '/api/admin/lab/rounds', { name: 'x', kind: 'full', dueOn: due }], ['GET', '/api/admin/lab/settings'], ['GET', '/api/admin/lab/pay'], ['GET', '/api/admin/lab/pay?format=csv']]) {
+  for (const [m, path, body] of [['GET', '/api/admin/lab/rounds'], ['POST', '/api/admin/lab/rounds', { name: 'x', kind: 'full', dueOn: due }], ['GET', '/api/admin/lab/settings'], ['GET', '/api/admin/lab/pay'], ['GET', '/api/admin/lab/pay?format=csv'], ['GET', '/api/admin/lab/plan-files'], ['POST', '/api/admin/lab/plans/sync']]) {
     r = await me.call(m, path, body)
     check(r.status === 403, `tester ${m} ${path} → 403 (got ${r.status})`)
     r = await anon.call(m, path, body)

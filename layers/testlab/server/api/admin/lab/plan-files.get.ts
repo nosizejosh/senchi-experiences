@@ -1,5 +1,6 @@
 import { requireLabAdmin } from '../../../utils/requireLabAdmin'
-import { ensureTestPlansLoaded, loadPlanFiles, planChanges, renderPlanMd } from '../../../utils/testPlanFiles'
+import { ensureTestPlansLoaded, loadPlanFiles, planChanges } from '../../../utils/testPlanFiles'
+import { renderPlanMd } from '../../../utils/planMarkdown'
 
 /**
  * GET /api/admin/lab/plan-files — sys-admins only (#484, D156): the whole

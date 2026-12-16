@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { and, eq, isNull, notInArray, sql } from 'drizzle-orm'
-import { Marked } from 'marked'
 import { platformSetting, testCase, testPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { areaOf, parseRetestLine, parseTestPlan, retestBlocks, type ParsedPlan, type PlanTest } from '../../shared/utils/testPlanMd'
@@ -15,25 +14,6 @@ import { areaOf, parseRetestLine, parseTestPlan, retestBlocks, type ParsedPlan, 
  * live (marked retired, or gone) retired, never deleted (D64).
  */
 
-const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-const marked = new Marked({
-  gfm: true,
-  renderer: {
-    link({ href, tokens }) {
-      const inner = this.parser.parseInline(tokens)
-      // Web links open in a new tab; links to other files in the repository stay words (as in the manual, D91)
-      return /^https?:\/\//.test(href) ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${inner}</a>` : `<span>${inner}</span>`
-    },
-    // Raw HTML in a plan is shown as text, never run
-    html({ text }) {
-      return escapeHtml(text)
-    },
-    image({ text }) {
-      return escapeHtml(text)
-    }
-  }
-})
-export const renderPlanMd = (md: string) => md.trim() ? (marked.parse(md, { async: false }) as string).trim() : ''
 
 export interface PlanFile { file: string, area: string, plan: ParsedPlan, errors: string[] }
 let cache: { files: PlanFile[], hash: string } | null = null
@@ -68,8 +48,11 @@ export interface SyncResult { plans: number, added: number, updated: number, unc
 
 /**
  * Load the files into the database. One server at a time (an advisory lock);
- * a plan with format errors is skipped whole, so a bad file never retires its
- * tests. `force` loads even when these files were loaded before.
+ * a plan with format errors, or one missing a number the Test Lab already has
+ * (half a plan), is skipped whole and named in the result, so a bad file
+ * never retires its tests. `force` loads even when these files were loaded
+ * before. With more than one server (a deploy's overlap), the last to load
+ * wins until the next start; Phase 0 runs one Railway instance.
  */
 export async function syncTestPlans(opts: { force?: boolean } = {}): Promise<SyncResult> {
   const { files, hash } = await loadPlanFiles()
@@ -80,12 +63,20 @@ export async function syncTestPlans(opts: { force?: boolean } = {}): Promise<Syn
     if (!opts.force && (done?.value as { hash?: string } | undefined)?.hash === hash) return { ...result, alreadyLoaded: true }
     for (const f of files) {
       if (f.errors.length || !f.plan.name) { result.skipped.push(`${f.file}: ${f.errors[0] ?? 'no name'}`); continue }
+      const [existing] = await tx.select({ id: testPlan.id }).from(testPlan).where(eq(testPlan.name, f.plan.name)).limit(1)
+      const before = existing ? await tx.select().from(testCase).where(eq(testCase.planId, existing.id)) : []
+      // A file never drops a number (D159): one that does is half a plan, so loading it would retire the rest
+      const inFile = new Set(f.plan.tests.map(t => t.number))
+      const missing = before.filter(c => !inFile.has(c.number)).map(c => c.number)
+      if (missing.length) {
+        result.skipped.push(`${f.file}: lacks ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''} that the Test Lab has; keep each as "· retired"`)
+        continue
+      }
       const [plan] = await tx.insert(testPlan).values({ name: f.plan.name, docUrl: null })
         .onConflictDoUpdate({ target: testPlan.name, set: { docUrl: null, updatedAt: new Date() } })
         .returning({ id: testPlan.id })
       const planId = plan!.id
       result.plans++
-      const before = await tx.select().from(testCase).where(eq(testCase.planId, planId))
       const byNumber = new Map(before.map(c => [c.number, c]))
       const live = f.plan.tests.filter(t => !t.retired)
       for (const t of live) {

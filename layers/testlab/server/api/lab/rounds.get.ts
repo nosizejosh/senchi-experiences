@@ -4,14 +4,16 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireTester } from '../../utils/tester'
 import { casesForAssignments } from '../../utils/labData'
 import { labCell } from '../../../shared/utils/labMatrix'
-import { ensureTestPlansLoaded, loadPlanFiles, renderPlanMd } from '../../utils/testPlanFiles'
+import { ensureTestPlansLoaded, loadPlanFiles } from '../../utils/testPlanFiles'
+import { renderPlanMd } from '../../utils/planMarkdown'
 
 /**
  * GET /api/lab/rounds — an active tester's open rounds (#280, D64): each
  * assignment with its tests and the tester's own report on each. Each test
  * carries its steps and expected result, and each assignment its section's
  * notes and the plan's test data (section 0), from the master test plan in
- * the deployed files (#484, D156). Only the tests assigned to them.
+ * the deployed files (#484, D156). Only the tests assigned to them; section
+ * 0's sysadmin set-up stays with Josh.
  */
 export default defineEventHandler(async (event) => {
   const { tester: me } = await requireTester(event)
@@ -33,10 +35,12 @@ export default defineEventHandler(async (event) => {
     const file = files.find(f => f.plan.name === r.plan.name)
     const section = file?.plan.sections.find(s => s.letter === r.a.section)
     const zero = file?.plan.sections.find(s => s.letter === '0')
-    const setup = zero && r.a.section !== '0' ? [zero.intro, ...zero.tests.filter(t => !t.retired).map(t => t.steps)].filter(Boolean).join('\n\n') : ''
+    const setup = zero && r.a.section !== '0' ? [zero.intro, ...zero.tests.filter(t => !t.retired && t.access !== 'sysadmin').map(t => t.steps)].filter(Boolean).join('\n\n') : ''
     const round = rounds.get(r.round.id) ?? { id: r.round.id, name: r.round.name, kind: r.round.kind, source: r.round.source, dueOn: r.round.dueOn, assignments: [] }
     round.assignments.push({
       id: r.a.id, plan: r.plan, section: r.a.section, cell: r.a.cell, cellLabel: labCell(r.a.cell)?.label ?? r.a.cell,
+      // A plan pasted before D156 has no file yet: its Claude Doc link stays until it moves
+      inFiles: !!file,
       sectionName: section?.name ?? null,
       sectionHtml: renderPlanMd(section?.intro ?? ''),
       setupHtml: renderPlanMd(setup),

@@ -20,7 +20,7 @@ interface Me {
 interface CaseRow { id: string, number: string, title: string, minutes: number, stepsHtml: string, expectedHtml: string, report: { id: string, result: string, status: string, reason: string | null, issueNumber: number | null } | null }
 interface Round {
   id: string, name: string, kind: string, source: string | null, dueOn: string
-  assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, sectionName: string | null, sectionHtml: string, setupHtml: string, cell: string, cellLabel: string, cases: CaseRow[] }>
+  assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, inFiles: boolean, sectionName: string | null, sectionHtml: string, setupHtml: string, cell: string, cellLabel: string, cases: CaseRow[] }>
 }
 interface Statement {
   month: string
@@ -105,7 +105,11 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
                 <span class="text-sm text-muted">{{ done(a) }} of {{ a.cases.length }} done</span>
               </div>
               <p class="text-sm text-muted mb-2">
-                {{ a.plan.name }}<span v-if="a.sectionName">, section {{ a.section }}: {{ a.sectionName }}</span>. Tap a test for its steps and the exact result to expect.
+                <template v-if="a.inFiles">{{ a.plan.name }}<span v-if="a.sectionName">, section {{ a.section }}: {{ a.sectionName }}</span>. Tap a test for its steps and the exact result to expect.</template>
+                <!-- A plan not moved into docs/test-plans yet keeps its doc (D157) -->
+                <template v-else>
+                  <a v-if="a.plan.docUrl" :href="a.plan.docUrl" target="_blank" rel="noopener" class="underline">{{ a.plan.name }}</a><span v-else>{{ a.plan.name }}</span>: read each test's steps and expected result there.
+                </template>
               </p>
               <!-- From the master test plan in the deployed files (#484, D156) -->
               <details v-if="a.setupHtml" class="mb-2 rounded-md border border-default p-3 text-sm">
