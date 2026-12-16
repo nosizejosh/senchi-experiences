@@ -5,6 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
 import { consentTime } from '../../utils/consentTime'
+import { checkConsentToken } from '../../utils/consentToken'
 
 /**
  * POST /api/interest — public (#26, D2). A guest asks to hear when a theme
@@ -14,7 +15,10 @@ import { consentTime } from '../../utils/consentTime'
  * echoed back, and a repeat sign-up looks the same as a new one.
  * The sentence ticked is stored with the privacy notice's version (#439,
  * D133): worked out here as the page works it out, and checked against the
- * words the page sent, so what is kept is what was shown.
+ * words the page sent, so what is kept is what was shown. Words changed in
+ * System → Themes since the page opened are still kept, as shown, when the
+ * page's signature proves this site showed them in the last 14 days: a
+ * sign-up kept on the phone with no signal is not lost (#493, D174).
  */
 const body = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
@@ -25,6 +29,8 @@ const body = z.object({
   offers: z.boolean().optional().default(false),
   /** The consent sentence the page showed (#439); a page from before #439 sends none */
   wording: z.string().max(500).optional(),
+  /** The page's signature over `wording` (#493, D174) */
+  wordingToken: z.string().max(100).optional(),
   /** When the guest ticked the box, from their phone: a sign-up kept offline arrives later (D150) */
   agreedAt: z.string().datetime().optional(),
   /** Honeypot: people never fill it in */
@@ -50,10 +56,21 @@ export default defineEventHandler(async (event) => {
   const db = getAdminDB()
   const [t] = await db.select({ id: theme.id, name: theme.name, status: theme.status, content: theme.content }).from(theme)
     .where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
-  if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
-  const sentence = interestConsentSentence(t)
+  if (!t) {
+    refusedLater(input.agreedAt, 404, input.theme)
+    throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
+  }
+  let sentence = interestConsentSentence(t)
+  // The privacy version the page was built with, when its signature proves it; else today's (D133, D174)
+  const signed = input.wording !== undefined ? checkConsentToken(input.theme, input.wording, input.wordingToken) : null
+  const version = signed ?? PRIVACY_VERSION
   if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
-    throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
+    // Words the site showed before they were changed: kept as shown (#493, D174)
+    if (!signed) {
+      refusedLater(input.agreedAt, 409, input.theme)
+      throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
+    }
+    sentence = input.wording.trim()
   }
 
   const contactMatch = [phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined]
@@ -61,14 +78,17 @@ export default defineEventHandler(async (event) => {
   const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
     .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
 
+  // What they agreed to and when (D133, D150, D174). An older version's offers
+  // sentence isn't in this release: the version names it
+  const agreed = {
+    consentAt: consentTime(input.agreedAt),
+    consentOffers: input.offers,
+    consentWording: input.offers && version === PRIVACY_VERSION ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+    consentVersion: version
+  }
   // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so the 24 months start again
   if (existing && !input.website) {
-    await db.update(interestSignup).set({
-      consentAt: new Date(),
-      consentOffers: input.offers,
-      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
-      consentVersion: PRIVACY_VERSION
-    }).where(eq(interestSignup.id, existing.id))
+    await db.update(interestSignup).set(agreed).where(eq(interestSignup.id, existing.id))
   }
   if (!existing && !input.website) {
     await db.insert(interestSignup).values({
@@ -76,12 +96,19 @@ export default defineEventHandler(async (event) => {
       name: input.name || null,
       phone,
       email,
-      consentAt: consentTime(input.agreedAt),
-      consentOffers: input.offers,
-      consentWording: input.offers ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
-      consentVersion: PRIVACY_VERSION,
+      ...agreed,
       source: 'theme-page'
     })
   }
   return { ok: true }
 })
+
+/**
+ * A sign-up the phone kept (agreed more than 5 minutes ago) that we refuse is
+ * lost for good: the phone drops it on any answer (D150). Say so in the log,
+ * with the occasion and the answer only, never who (#493, D174).
+ */
+function refusedLater(agreedAt: string | undefined, status: number, theme: string) {
+  const t = agreedAt ? Date.parse(agreedAt) : Number.NaN
+  if (Number.isFinite(t) && t < Date.now() - 5 * 60_000) console.warn(`[interest] a sign-up kept on a phone was refused: ${status} ${theme}`)
+}

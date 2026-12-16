@@ -898,7 +898,7 @@ jobs:
         run: |
           echo "== a guest's data and the monthly totals"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
       - name: Guests forgotten after 24 months unless they come back (#433)
         run: |
@@ -911,6 +911,14 @@ jobs:
           echo "== a bookable theme's bundle item off sale"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
+
+      - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
+        run: |
+          echo "== a plan shared with a group"
+          # Keeps its group for the axe and Lighthouse steps (.group-page)
+          KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+      - name: Rate limits can't be dodged by skipping Cloudflare (#359)
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
       - name: Pages and assets sent compressed (#115)
         run: |
@@ -928,7 +936,10 @@ jobs:
       - name: Accessibility gate, axe on every guest page (#115)
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node scripts/axe-check.mjs http://localhost:3000
+        run: |
+          # The group page needs a group's link (#99): the group check left one
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null)"
+          node scripts/axe-check.mjs http://localhost:3000
 
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
@@ -957,7 +968,9 @@ jobs:
           THING=$(echo "$EXP" | jq -r '[.[] | select(.kind!="stay_night")][0].slug // empty')
           # Warm those two as well (#243): the first visit compiles their server code
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}"
+          GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
+          for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP"
           npx lhci autorun --config=./lighthouserc.cjs
 
       - name: Lighthouse numbers per page
