@@ -91,7 +91,7 @@ const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 
             </fieldset>
             <label class="block text-sm font-bold" :for="`g-note-${r.id}`">A note for the organisers</label>
             <div class="flex gap-2">
-              <input :id="`g-note-${r.id}`" v-model="noteDraft" class="g-input flex-1" maxlength="200" placeholder="Vegetarian, arriving late…">
+              <input :id="`g-note-${r.id}`" v-model="noteDraft" class="g-input min-w-0 flex-1" maxlength="200" placeholder="Vegetarian, arriving late…">
               <button type="button" class="g-chip" :disabled="busy" @click="run({ do: 'note', person: r.id, note: noteDraft })">Save</button>
             </div>
             <button v-if="dropping !== r.id" type="button" class="text-sm font-semibold underline" @click="dropping = r.id">Take off the list</button>
@@ -114,13 +114,13 @@ const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 
         <label for="g-add-name" class="block text-sm font-bold">Add someone coming without the link</label>
         <p class="text-[0.8125rem] text-ds-ink-muted">A child, or a friend who isn't on the plan. First name only.</p>
         <div class="mt-1.5 flex gap-2">
-          <input id="g-add-name" v-model="newName" class="g-input flex-1" maxlength="30" autocomplete="off" placeholder="First name">
+          <input id="g-add-name" v-model="newName" class="g-input min-w-0 flex-1" maxlength="30" autocomplete="off" placeholder="First name">
           <button type="submit" class="g-chip" :disabled="busy || !newName.trim()">Add</button>
         </div>
       </form>
       <p v-else class="mt-4 text-sm text-ds-ink-muted">Join the plan to put yourself on the list.</p>
 
-      <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">Stays are shared by everyone. Parts are a guide; how the group pays is decided when it books.</p>
+      <p class="mt-3 text-[0.8125rem] text-ds-ink-muted">Stays are shared by everyone. Each part shows once the whole day is priced; it's a guide, and how the group pays is decided when it books.</p>
       <p v-if="error" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
       <button type="button" class="mt-5 w-full text-sm font-semibold text-ds-ink-muted underline" @click="dlg?.close()">Done</button>
     </div>

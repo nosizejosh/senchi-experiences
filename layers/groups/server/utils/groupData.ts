@@ -340,7 +340,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   // Each person's part, from the same quote lines the page shows (D176); unpriced stops are left out
   const people: RosterPerson[] = roster.map(r => ({ id: r.id, skips: r.skips }))
   const priced = plan.stops.map(s => ({ product: s.product, amountPesewas: quoteLines.get(s.product)?.amountPesewas ?? null }))
-  const parts = total ? partsByChoices(priced, people, plan.guests, stays) : null
+  // Only for a day priced in full: a part of a day still to confirm would look like the whole price
+  const parts = total?.totalPesewas != null ? partsByChoices(priced, people, plan.guests, stays) : null
   const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
