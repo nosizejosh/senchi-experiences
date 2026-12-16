@@ -310,11 +310,12 @@ jobs:
           echo "== search and AI discovery from published records only (#27, #117)"
           grep -q 'User-agent: GPTBot' /tmp/body; grep -q 'User-agent: ClaudeBot' /tmp/body; grep -q '^Sitemap: http.*/sitemap.xml' /tmp/body
           check $H/sitemap.xml; [ "$code" = 200 ]; grep -q '/lake-day-out</loc>' /tmp/body; grep -q '/funeral-weekend</loc>' /tmp/body
-          # Near a place (#131): its pages are in the sitemap once a published product has a place; a place we don't have is 404
-          if [ "$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from product where status = 'published' and lat is not null")" != 0 ]; then grep -q '/near/accra</loc>' /tmp/body; fi
-          check $H/near/accra; [ "$code" = 200 ]; grep -q 'Near Accra, by travel time' /tmp/body; grep -q '"@type":"ItemList"' /tmp/body; grep -q 'rel="canonical" href="[^"]*/near/accra"' /tmp/body
-          check $H/near/nowhere; [ "$code" = 404 ]
           nogrep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
+          # Near a place (#131): the seeded test stays have a place, so its pages are in the sitemap, with bands and an ItemList; a place we don't have is 404
+          grep -q '/near/accra</loc>' /tmp/body
+          check $H/near/accra; [ "$code" = 200 ]; grep -q 'Near Accra, by travel time' /tmp/body; grep -q 'Worth a night' /tmp/body; grep -q '"@type":"ListItem"' /tmp/body
+          grep -q 'rel="canonical" href="[^"]*/near/accra"' /tmp/body; grep -q 'index, follow' /tmp/body
+          check $H/near/nowhere; [ "$code" = 404 ]
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
