@@ -439,6 +439,73 @@ export const receipt = pgTable('receipt', {
 
 
 /**
+ * A phone that asked for reminders about one booking (#246, D149): the
+ * browser's web push subscription, given on the booking page when the guest
+ * taps "Remind me on this phone". The endpoint is a push service's address
+ * (Google, Mozilla, Apple, Microsoft) and the keys encrypt what we send; none
+ * of it names the guest. Ended (not deleted) when the push service says the
+ * phone has gone, when the guest turns it off, and when the guest is
+ * forgotten (D125), so an ended row is never sent to again.
+ */
+export const pushSubscription = pgTable('push_subscription', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  endpoint: text('endpoint').notNull(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** Why it ended: gone (the push service said 404 or 410), off (the guest), forgotten */
+  endedWhy: text('ended_why'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('push_subscription_booking_endpoint_unique').on(t.bookingId, t.endpoint),
+  index('push_subscription_booking_idx').on(t.bookingId),
+  foreignKey({
+    name: 'push_subscription_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('push_subscription_ended_why_check', sql`${t.endedWhy} is null or ${t.endedWhy} in ('gone', 'off', 'forgotten')`)
+])
+
+/**
+ * Each push reminder, once per booking, kind and date (#246, D149): claimed
+ * before it is sent, so a second run or a second server sends nothing.
+ * `due_on` is the date it is about (the trip day or the balance date), so a
+ * moved trip is reminded again. Status: sending, sent (to at least one
+ * phone), held (the outbox, D88), none (no phone could take it), failed.
+ */
+export const pushReminder = pgTable('push_reminder', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** trip | balance */
+  kind: text('kind').notNull(),
+  dueOn: date('due_on').notNull(),
+  status: text('status').notNull().default('sending'),
+  /** How many phones took it */
+  sent: integer('sent').notNull().default(0),
+  error: text('error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('push_reminder_booking_kind_due_unique').on(t.bookingId, t.kind, t.dueOn),
+  foreignKey({
+    name: 'push_reminder_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('push_reminder_kind_check', sql`${t.kind} in ('trip', 'balance')`),
+  check('push_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'none', 'failed')`)
+])
+
+/**
  * Payout (#46, D124): what a host owes one partner, built each Monday from
  * delivered stops and late guest cancellations (PRD Payouts, TRD Partner
  * payouts). A partner has at most one open (`owed`) payout per host: new
@@ -527,4 +594,28 @@ export const payoutItem = pgTable('payout_item', {
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
   check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+])
+
+/**
+ * Staff notes on a booking (#379, D147): host staff only, never shown to the
+ * guest, never card or ID numbers (refused on save). Kept with who wrote it;
+ * forgetting the guest (D125) clears the words, never the row.
+ */
+export const bookingNote = pgTable('booking_note', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  authorId: uuid('author_id').references(() => user.id, { onDelete: 'set null' }),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('booking_note_booking_idx').on(t.bookingId, t.createdAt),
+  foreignKey({
+    name: 'booking_note_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('booking_note_body_check', sql`char_length(${t.body}) between 1 and 1000`)
 ])

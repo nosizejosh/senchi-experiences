@@ -116,7 +116,7 @@ function serverFiles () {
 }
 
 // Anything that could reach a real person's inbox or phone
-const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel/i
+const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel|from ['"]web-push['"]/i
 // Guest data: bookings, their lines, payers, payments, refunds, interest sign-ups
 // theme too: deleting one cascades to its interest sign-ups
 const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup', 'theme']
@@ -124,8 +124,8 @@ const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s
 
 export const findSenders = (files: { file: string, text: string }[]) =>
   files.filter(f => !SENDER_FILES.includes(f.file) && SENDER.test(f.text)).map(f => f.file)
-/** The only files that talk to a message provider: email (Resend) and SMS (D102); each goes through the outbox */
-export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts']
+/** The only files that talk to a message provider: email (Resend), SMS (D102) and web push (D149); each goes through the outbox */
+export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts', 'server/utils/push.ts']
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -140,6 +140,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(findSenders(files)).toEqual([])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
+    // Pushes ask the outbox inside the sender, like email and SMS (D149)
+    expect(readFileSync(join(root, 'server/utils/push.ts'), 'utf8')).toMatch(/sendPush \([^\n]*\{\n {2}if \(!pushAllowed\(contact, env\)\) return \{ status: 'held'/)
     expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
   })
 

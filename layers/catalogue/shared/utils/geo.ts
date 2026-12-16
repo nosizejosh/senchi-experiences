@@ -154,6 +154,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
   lines.push('', '## API', '', `- [Public API (OpenAPI 3.1)](${url(site, '/api/v1/openapi.json')}): the same occasions, experiences and partners as JSON, plus day-by-day availability and the price for a group, and a booking path for assistants (quote, a 15-minute hold, a payment link the person opens to agree and pay); no key needed`)
+  lines.push(`- [MCP server](${url(site, '/mcp')}): the same as tools an assistant can call over Streamable HTTP (search, availability, a quote, a 15-minute hold with the payment link for the person, the booking's status); no key needed`)
   lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers and each experience's details`, '')
   return lines.join('\n')
 }

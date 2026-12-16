@@ -43,7 +43,8 @@ async function handleCancelInvitation(id: string) {
     await $fetch(`/api/org/invitations/${id}`, { method: 'DELETE' })
     toast.add({ title: 'Invitation cancelled', color: 'success' })
     await loadInvitations()
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to cancel invitation', color: 'error' })
   }
 }
@@ -89,7 +90,8 @@ async function handleInvite() {
     inviteEmail.value = ''
     inviteRole.value = 'member'
     await loadInvitations()
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to send invitation', color: 'error' })
   } finally {
     inviteLoading.value = false
@@ -102,7 +104,8 @@ async function handleRemoveMember(memberId: string) {
     await $fetch(`/api/org/members/${memberId}`, { method: 'DELETE' })
     toast.add({ title: 'Member removed', color: 'success' })
     refreshMembers()
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to remove member', color: 'error' })
   }
 }
@@ -116,7 +119,8 @@ async function handleUpdateRole(memberId: string, newRole: string) {
     })
     toast.add({ title: 'Role updated', color: 'success' })
     refreshMembers()
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({ title: error.data?.message || 'Failed to update role', color: 'error' })
   }
 }
