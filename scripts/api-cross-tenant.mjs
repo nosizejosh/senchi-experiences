@@ -258,6 +258,18 @@ try {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
   }
 
+  // The 82Brands Home (#524, D188): every host's figures, sys-admins only; a host owner and a signed-out caller are refused
+  const phQuery = `from=2026-01-01&to=${new Date().toISOString().slice(0, 10)}`
+  r = await b.call('GET', `/api/admin/platform/home?${phQuery}`)
+  check(r.status === 403 && !r.text.includes(made.bookingCode), `82Brands' platform Home as a host owner → 403 (got ${r.status})`)
+  r = await person().call('GET', `/api/admin/platform/home?${phQuery}`)
+  check(r.status === 401, `82Brands' platform Home signed out → 401 (got ${r.status})`)
+  r = await admin.call('GET', `/api/admin/platform/home?${phQuery}`)
+  check(r.status === 200 && r.json?.collected?.pesewas >= 0 && r.json?.margin?.pesewas >= 0 && Array.isArray(r.json?.latest) && r.json.latest.every(x => x.hostSlug && !('contactName' in x) && !('contactPhone' in x) && !('contactEmail' in x)) && !r.text.includes('XT guest') && !r.text.includes('+233200000000'),
+    `82Brands' platform Home as a sys-admin → figures across hosts, no guest details (got ${r.status})`)
+  r = await admin.call('GET', '/api/admin/platform/home?from=2026-12-31&to=2026-01-01')
+  check(r.status === 400, `82Brands' platform Home with the dates the wrong way round → 400 (got ${r.status})`)
+
   console.log(`== partner logins (#64): another organisation's partner pages and stops`)
   const sPartnerOrg = await one(`SELECT id, slug FROM organization WHERE id = $1`, [sPartner])
   await q(`UPDATE booking_line SET supplier_organization_id = $2, unit_net_pesewas = 1500 WHERE id = $1`, [made.lineId, sPartner])

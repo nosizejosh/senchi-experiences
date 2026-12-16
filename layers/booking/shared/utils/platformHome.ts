@@ -1,0 +1,34 @@
+/**
+ * The 82Brands Home's margin (#524, D188): what 82Brands keeps on partner
+ * stops, which is the guest's price less the partner's net rate (D35). Pure,
+ * so the sums are unit-tested. Integer pesewas.
+ */
+
+export interface MarginLine {
+  /** The partner supplying the stop; null for a host's own product, which earns 82Brands no margin */
+  supplierOrganizationId: string | null
+  status: string
+  units: number | null
+  amountPesewas: number | null
+  unitNetPesewas: number | null
+}
+
+/** Stops that don't count: the guest isn't paying for them, or never will */
+const NO_MARGIN = new Set(['declined', 'cancelled', 'to_price'])
+
+/**
+ * Margin on one stop: what the guest pays for it less what the partner is paid.
+ * Nothing for a host's own product, a stop booked before partner rates were
+ * copied (#46), one without a price, or one that fell through. Never negative.
+ */
+export function lineMarginPesewas(l: MarginLine): number {
+  if (!l.supplierOrganizationId || NO_MARGIN.has(l.status)) return 0
+  if (l.amountPesewas == null || l.unitNetPesewas == null || l.units == null) return 0
+  return Math.max(0, l.amountPesewas - l.units * l.unitNetPesewas)
+}
+
+/** Margin on a booking: its stops added up. A cancelled, refunded or let-go booking keeps none (its money went back). */
+export function bookingMarginPesewas(status: string, lines: MarginLine[]): number {
+  if (status === 'cancelled' || status === 'refunded' || status === 'expired') return 0
+  return lines.reduce((n, l) => n + lineMarginPesewas(l), 0)
+}
