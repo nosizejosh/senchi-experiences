@@ -24,6 +24,11 @@ export const START_PLACES: StartPlace[] = [
   { slug: 'ho', name: 'Ho', lat: 6.6008, lng: 0.4713 }
 ]
 
+/** What the /near pages list: things to go to, not add-ons or transfers (they come with a booking) */
+export const NEAR_KINDS = ['experience', 'meal', 'day_pass', 'stay_night']
+/** The Friday line only where it's true: leaving Accra (Tema and the airport too) */
+export const leavesAccra = (slug: string | null | undefined) => slug === 'accra' || slug === 'tema' || slug === 'kotoka-airport'
+
 export const startPlace = (slug: string | null | undefined) => START_PLACES.find(p => p.slug === slug) ?? null
 
 /** Road distance is about this many times the straight line in southern Ghana's roads (an estimate) */
@@ -48,11 +53,22 @@ export function travelMinutes(from: { lat: number, lng: number }, to: { lat: num
   return Math.round(START_MINUTES + (km * ROAD_FACTOR / ROAD_KMH) * 60)
 }
 
-/** "about 25 min", "about 1 h 40": 5 minutes under an hour, 10 above, never to the minute */
+/**
+ * The minutes a guest is shown: to 5 under an hour, to 10 above. The words,
+ * the bands and "How far will you go?" all use this, so "about 1 h" is never
+ * left out of "1 h".
+ */
+export function shownMinutes(minutes: number): number {
+  if (minutes < 5) return 0
+  const five = Math.max(5, Math.round(minutes / 5) * 5)
+  return five < 60 ? five : Math.round(minutes / 10) * 10
+}
+
+/** "about 25 min", "about 1 h 40": never to the minute */
 export function travelWords(minutes: number): string {
-  if (minutes < 5) return 'right here'
-  if (minutes < 60) return `about ${Math.max(5, Math.round(minutes / 5) * 5)} min`
-  const m = Math.round(minutes / 10) * 10
+  const m = shownMinutes(minutes)
+  if (m === 0) return 'right here'
+  if (m < 60) return `about ${m} min`
   const h = Math.floor(m / 60)
   const rest = m % 60
   return `about ${h} h${rest ? ` ${rest}` : ''}`
@@ -63,6 +79,7 @@ export const BAND_TITLES: Record<TravelBand, string> = { hour: 'Under 1 hour', t
 
 /** The /near pages' bands: a stay, or anything over 3 hours, is worth a night */
 export function travelBand(minutes: number, kind: string | null): TravelBand {
+  minutes = shownMinutes(minutes)
   if (kind === 'stay_night' || minutes > 180) return 'night'
   if (minutes < 60) return 'hour'
   if (minutes <= 120) return 'two'
@@ -110,4 +127,20 @@ export function clockWords(place: string, hours: number): string | null {
   if (!hours) return null
   const n = Math.abs(hours)
   return `${place} is ${n} ${n === 1 ? 'hour' : 'hours'} ${hours > 0 ? 'ahead' : 'behind'}`
+}
+
+/**
+ * The booking page's line for a guest abroad: how far their clock is from
+ * Ghana's over the trip's days; both ends when a clock change falls inside
+ * (late March, late October). Null at home or in a zone that matches Ghana.
+ */
+export function tripClockNote(timeZone: string | null | undefined, dates: Array<string | null | undefined>, dayWords: (iso: string) => string): string | null {
+  const days = [...new Set(dates.filter((d): d is string => !!d))].sort()
+  if (!days.length) return null
+  const at = (d: string) => hoursFromGhana(timeZone, new Date(`${d}T12:00:00Z`))
+  const where = (h: number) => clockWords('Your clock', h)?.replace('Your clock is ', '') ?? 'the same as Ghana'
+  const first = at(days[0]!)
+  const last = at(days.at(-1)!)
+  if (first !== last) return `Where you are, the clocks change during the trip: ${where(first)} on ${dayWords(days[0]!)}, ${where(last)} on ${dayWords(days.at(-1)!)}.`
+  return first ? `Where you are, it is ${where(first)} ${days.length > 1 ? 'on those days' : 'on the day'}.` : null
 }

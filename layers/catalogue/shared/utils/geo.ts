@@ -167,6 +167,11 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
       lines.push(`- [${md(e.name)}](${experienceUrl(site, e.slug)}): ${bits}`)
     }
   }
+  if (r.experiences.some(e => e.lat != null)) {
+    // Near a place (#131, D182): the same things by travel time from each starting place
+    lines.push('', '## By travel time', '')
+    for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
+  }
   if (r.partners.length) {
     lines.push('', '## Partners', '')
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)

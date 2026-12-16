@@ -21,10 +21,10 @@ const { data } = await useFetch<Card[]>('/api/experiences', { default: () => [] 
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const about = useApproxPrice()
 
-const sorted = computed(() => byTravel(data.value, place))
+const sorted = computed(() => byTravel(data.value.filter(c => NEAR_KINDS.includes(c.kind ?? '')), place))
 const placed = computed(() => sorted.value.filter(c => c.minutes != null))
 const unplaced = computed(() => sorted.value.length - placed.value.length)
-const shown = computed(() => within.value == null ? placed.value : placed.value.filter(c => c.kind !== 'stay_night' && c.minutes! <= within.value!))
+const shown = computed(() => within.value == null ? placed.value : placed.value.filter(c => c.kind !== 'stay_night' && shownMinutes(c.minutes!) <= within.value!))
 const bands = computed(() => (Object.keys(BAND_TITLES) as TravelBand[])
   .map(b => ({ band: b, title: BAND_TITLES[b], items: shown.value.filter(c => travelBand(c.minutes!, c.kind) === b) }))
   .filter(b => b.items.length))
@@ -36,12 +36,13 @@ useSeoMeta({
   title: `${title} · ${appName}`,
   description: `Day trips, meals and stays by the Volta, sorted by how long they take to reach by road from ${place.name}.`,
   ogTitle: title,
-  robots: 'index, follow'
+  // Nothing with a place yet: not for search engines (the pages link to each other)
+  robots: () => placed.value.length ? 'index, follow' : 'noindex, follow'
 })
 useHead(() => ({
   titleTemplate: null,
   link: [{ rel: 'canonical', href: nearUrl(site, place.slug) }],
-  script: ldScript([{
+  script: placed.value.length === 0 ? [] : ldScript([{
     '@type': 'ItemList',
     'name': title,
     'itemListElement': placed.value.map((c, i) => ({ '@type': 'ListItem', 'position': i + 1, 'url': experienceUrl(site, c.slug), 'name': c.name }))
@@ -52,7 +53,7 @@ useHead(() => ({
 <template>
   <div class="mx-auto max-w-5xl px-4 pb-16 pt-6 font-sans">
     <h1 class="font-heading text-[1.875rem] font-extrabold leading-[1.1] tracking-[-0.02em]">Near {{ place.name }}, by travel time</h1>
-    <p class="mt-2 text-sm text-ds-ink-muted">Times are my estimate by road from {{ place.name }} on an ordinary day, not a route; Friday evenings out of Accra can take an hour more.</p>
+    <p class="mt-2 text-sm text-ds-ink-muted">Times are my estimate by road from {{ place.name }} on an ordinary day, not a route<template v-if="leavesAccra(place.slug)">; Friday evenings out of Accra can take an hour more</template>.</p>
     <nav class="mt-4" aria-label="How far will you go?">
       <p class="text-xs font-extrabold uppercase tracking-wide text-ds-ink-muted">How far will you go?</p>
       <ul class="n-tabs mt-2">
