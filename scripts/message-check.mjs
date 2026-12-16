@@ -19,12 +19,14 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
   process.exit(2)
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
 const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword, NUXT_SMS_API_BASE: smsBase, NUXT_SMS_API_KEY: smsKey, NUXT_MESSAGES_ALLOWLIST: allowlist } = process.env
 if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword || !smsBase?.startsWith('http://localhost:') || !smsKey || !allowlist?.includes('+233240000099')) {
   console.error('Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, the super admin, NUXT_SMS_API_BASE=http://localhost:4011, NUXT_SMS_API_KEY and +233240000099 on NUXT_MESSAGES_ALLOWLIST')
