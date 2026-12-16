@@ -156,12 +156,19 @@ Signed in as the tester, on a phone.
 ### C8. What's new shows Test again first · 2 min · backoffice
 **Steps:** Back on /lab, press **What's new**.
 
-**Expected:** "On the test site now" with a "Not released yet" label. At the top, **Test again** lists three plans, each a link: Senchi test plan: Help and What's new: B, C, D, E; Senchi test plan: guest booking: E, F, G, H, J; Senchi test plan: Test Lab: B, E, G, H, I. Then The guest site, Booking and paying, For testers and Everyone with an account. No For hosts, no Platform, no version 0.1.0.
+**Expected:** "On the test site now" with a "Not released yet" label. At the top, **Test again** lists three plans, each named in words (not a link, #484): Senchi test plan: Help and What's new: B, C, D, E; Senchi test plan: guest booking: E, F, G, H, J; Senchi test plan: Test Lab: B, E, G, H, I. Then The guest site, Booking and paying, For testers and Everyone with an account. No For hosts, no Platform, no version 0.1.0.
 
-### C9. The plan link opens the plan · 1 min · backoffice
+### C9. The plan link opens the plan · retired
+Retired by #484 (D158): plans are no longer Claude Docs, so **Test again** names them in words; C10 replaces it. It was:
+
 **Steps:** In What's new, tap a plan link.
 
 **Expected:** That plan opens in a new tab.
+
+### C10. Test again names the plans, and the tests are in the round · 2 min · backoffice
+**Steps:** In What's new, look at **Test again**, then open /lab.
+
+**Expected:** Each plan's name is plain words, not a link. The tests to run are in your round on /lab, each with its steps and expected result.
 
 ## D. Who is refused
 

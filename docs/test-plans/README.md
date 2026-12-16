@@ -51,7 +51,22 @@ As the owner, the day after P1's trip.
 
 ## The plans
 
-| File | Plan |
-| --- | --- |
-| `test-lab.md` | Senchi test plan: Test Lab |
-| `smoke.md` | Senchi test plan: smoke (a short plan for trying the Test Lab itself) |
+| File | Plan | Live tests |
+| --- | --- | --- |
+| `ai-agents.md` | Senchi test plan: AI agents | 15 |
+| `back-office.md` | Senchi test plan: back office | 104 |
+| `booking-payment.md` | Senchi test plan: booking and payment | 160 |
+| `guest-booking.md` | Senchi test plan: guest booking | 79 |
+| `help-whats-new.md` | Senchi test plan: Help and What's new | 37 |
+| `motion-media.md` | Senchi test plan: motion and media | 48 |
+| `payouts.md` | Senchi test plan: payouts | 31 |
+| `planner.md` | Senchi test plan: the planner | 318 |
+| `reminders-offline.md` | Senchi test plan: reminders and offline | 35 |
+| `reports-guest-data.md` | Senchi test plan: reports and guest data | 26 |
+| `search-structured-data.md` | Senchi test plan: search and structured data | 18 |
+| `smoke.md` | Senchi test plan: smoke | 3 |
+| `test-lab.md` | Senchi test plan: Test Lab | 51 |
+| `theme-editing.md` | Senchi test plan: theme editing | 58 |
+| `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
+
+The 14 plans that were Claude Docs moved here word for word on 16 Dec 2026 (#484); each old doc says where it went. The planner and two-step sign-in plans had no CSV, so their titles, minutes and access are first estimates: correct them here.
