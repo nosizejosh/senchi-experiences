@@ -1,27 +1,73 @@
-# Test plans as CSV (D64)
+# The master test plan (D156 to D159)
 
-Each Senchi test plan is a Claude Doc ("Senchi test plan: <area>") that Josh reads, and a CSV here that the Test Lab loads. One CSV per plan, the same for every tester: a round gives each tester different **sections** of it, not a different file.
+Every Senchi test plan is a file here, one per area; together they are the one master test plan. The Test Lab loads them from the deployed files when the server starts (nothing is pasted): testers read their assigned tests' steps and expected results in /lab, and sys-admins read the whole plan, search it and see what changed in System → Test Lab → **Test plans**. Josh and testers report failures by test number. Claude Doc test plans are retired.
 
-- **Format:** `section,number,title,minutes,access`, one line per test, as in `manual/12-test-lab.md`. The title is a short name; the steps and the expected result stay in the Claude Doc.
-- **Who writes it:** the pull request that adds or changes a plan's tests updates its CSV here in the same pull request (CLAUDE.md rule 12), with section letters and test numbers matching the doc and never reused.
-- **Picking a section letter:** read the plan doc's headings first, not only this CSV. Another chat's open pull request may already have written its section into the doc (#415: section N of the booking plan was the SMS receipts' before its CSV lines were merged, so #384 took O).
-- **Loading:** after merging, a sys-admin opens System → Test Lab → Test plans, presses **Load again** beside the plan (or types its name the first time), pastes the whole file and loads it. Tests no longer listed are retired, not deleted.
-- **Minutes:** the time a careful tester needs, including setting up; pay counts at most 1.5 times this (D64).
-- **Access:** `guest` (the public site), `backoffice` (a test account in a test host organisation, or the tester's own /lab), `sysadmin` (stays with Josh; never assigned to testers).
+## When to write tests
 
-| File | Plan |
-| --- | --- |
-| `test-lab.csv` | [Senchi test plan: Test Lab](https://claude.ai/artifact/LkFJeihTZfY27cEav3zPDB) |
-| `guest-booking.csv` | [Senchi test plan: guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d) |
-| `booking-payment.csv` | [Senchi test plan: booking and payment](https://claude.ai/artifact/SBa8uQCeyreyMpAawW3ZGU) |
-| `help-whats-new.csv` | [Senchi test plan: Help and What's new](https://claude.ai/artifact/8HUhUgTsDW3aQ8kr497dCS) |
-| `motion-media.csv` | [Senchi test plan: motion and media](https://claude.ai/artifact/KZvEKmmsG6Kxe1zcmfePbV) |
-| `search-structured-data.csv` | [Senchi test plan: search and structured data](https://claude.ai/artifact/Gx4RLr5NVoXK6YTAT1dsR7) |
-| `back-office.csv` | [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV) |
-| `payouts.csv` | [Senchi test plan: payouts](https://claude.ai/artifact/C7tJF67dxgG1QGfqrFBptQ) |
-| `reports-guest-data.csv` | [Senchi test plan: reports and guest data](https://claude.ai/artifact/KZJijgZREiE4smhScYiRzj) |
-| `theme-editing.csv` | [Senchi test plan: theme editing](https://claude.ai/artifact/PBQTNxDtktfaot6KRUbXbx) |
-| `ai-agents.csv` | [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt) |
-| `partner-logins.csv` | [Senchi test plan: partner logins](https://claude.ai/artifact/QcryBq1kiLJES8NSFqA4fN) |
+A pull request that gives people something to try adds or changes its tests here, in the same pull request (CLAUDE.md rule 12). A new area is a new file. Its description's **Test plan sections** names the file and its new and changed sections, and its Retest line in `docs/unreleased.md` names the file too:
 
-The planner and two-step sign-in plans get their files when their first round is assigned (#282).
+```
+**Retest**
+- [Senchi test plan: payouts](test-plans/payouts.md): A, F (new)
+```
+
+The docs guard fails a ready pull request that names a plan but changes no file here (D159). Work every expected result out by running the code, never by hand.
+
+## The format
+
+```
+# Senchi test plan: payouts
+
+One or two lines: what the plan tests, and where (staging, the production build).
+
+## 0. Test data
+
+What to set up first, as a list or a table.
+
+### 0. Set up the bookings · 15 min · backoffice
+**Steps:** Book P1, P2 and P3 as below…
+
+## A. The list: what is owed
+
+As the owner, the day after P1's trip.
+
+### A1. Build the list · 3 min · backoffice
+**Steps:** Payouts → **Build the list now**.
+
+**Expected:** A message says how many stops joined how many payouts…
+
+### A2. An old test · retired
+```
+
+- **The first heading is the plan's name** and its key in the Test Lab: rounds and reports point at it, so don't rename it.
+- **Sections** are `## 0. Name` (the test data) then `## A. Name`, `## B. …`, in order (after Z come AA, AB …). Text under a section heading is its notes: testers see them with their tests.
+- **A test** is `### <number>. <short title> · <minutes> min · <access>`, then `**Steps:**` and `**Expected:**`. Either can run on with lists, tables or code. Section 0's set-up tests need only Steps.
+- **Numbers** start with their section (A1, AB12; 0 or 01 in section 0) and are unique in the file. Add new tests at the end of a section and run `node scripts/test-plan-numbers.mjs`: it adds them to `numbers.json`, which lists every number each file has published. **Never reuse a number:** a test that goes stays as `### A3. Title · retired` (its text can say why). The Test Lab retires it; its reports stay.
+- **Minutes:** the time a careful tester needs, setting up included; pay counts at most 1.5 times this (D64).
+- **Access:** `guest` (the public site, on a phone), `backoffice` (a test account in a test host organisation, or the tester's own /lab, on a laptop), `sysadmin` (stays with Josh; never given to testers).
+- Links to web pages open in the app; links to other files here show as words. Raw HTML shows as text.
+
+`tests/unit/testlab/test-plans.test.ts` checks every file's format, its numbers against `numbers.json`, and the Retest lines that name a file. The parser is `layers/testlab/shared/utils/testPlanMd.ts`.
+
+## The plans
+
+| File | Plan | Live tests |
+| --- | --- | --- |
+| `ai-agents.md` | Senchi test plan: AI agents | 15 |
+| `back-office.md` | Senchi test plan: back office | 104 |
+| `booking-payment.md` | Senchi test plan: booking and payment | 160 |
+| `guest-booking.md` | Senchi test plan: guest booking | 79 |
+| `help-whats-new.md` | Senchi test plan: Help and What's new | 37 |
+| `motion-media.md` | Senchi test plan: motion and media | 48 |
+| `payouts.md` | Senchi test plan: payouts | 31 |
+| `partner-logins.md` | Senchi test plan: partner logins | 30 |
+| `planner.md` | Senchi test plan: the planner | 318 |
+| `reminders-offline.md` | Senchi test plan: reminders and offline | 35 |
+| `reports-guest-data.md` | Senchi test plan: reports and guest data | 26 |
+| `search-structured-data.md` | Senchi test plan: search and structured data | 18 |
+| `smoke.md` | Senchi test plan: smoke | 3 |
+| `test-lab.md` | Senchi test plan: Test Lab | 51 |
+| `theme-editing.md` | Senchi test plan: theme editing | 58 |
+| `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
+
+The 14 plans that were Claude Docs moved here word for word on 16 Dec 2026 (#484); each old doc says where it went. The planner and two-step sign-in plans had no CSV, so their titles, minutes and access are first estimates: correct them here.
