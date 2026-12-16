@@ -111,7 +111,8 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
-const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
+// Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
+const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? Math.max(0, (v.value.depositPesewas ?? v.value.totalPesewas ?? 0) - (v.value.netPesewas ?? 0)) : left.value)
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
 const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))

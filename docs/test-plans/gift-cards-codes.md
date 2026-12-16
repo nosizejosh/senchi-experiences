@@ -20,17 +20,17 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### A1. The buy page · 3 min · guest
 **Steps:** Signed out, on a phone, open **/gift**.
 
-**Expected:** "Give a day at the lake", amounts **GH₵300.00, GH₵500.00, GH₵1,000.00, GH₵2,000.00** and **Another amount**, fields for who it's for, from, a message and where to send it. Below: use it within **12 months**; it's not cash; a card not used at all can be refunded within **14 days**; keep the code safe.
+**Expected:** "Give a day at the lake", amounts **GH₵300, GH₵500, GH₵1,000, GH₵2,000** and **Another amount**, fields for who it's for, from, a message and where to send it. Below: use it within **12 months**; it's not cash; a card not used at all can be refunded within **14 days**; keep the code safe.
 
 ### A2. An amount outside the range · 2 min · guest
 **Steps:** Tap **Another amount**, type **150**, fill the rest and tap Pay.
 
-**Expected:** "Choose a whole amount from GH₵200.00 to GH₵5,000.00." Nothing opens.
+**Expected:** "Choose a whole amount from GH₵200 to GH₵5,000." Nothing opens.
 
 ### A3. Buy a GH₵300 card · 6 min · guest
 **Steps:** Choose **GH₵300**, for **Esi**, from your name, message "Happy birthday", send it to **phone A**. Pay with Paystack's test mobile money.
 
-**Expected:** Back from Paystack, the card's page shows **GH₵300.00**, "For Esi, from …", "Happy birthday" and a code like **SNX-7K2Q-M4PA-9XRT** with **Copy code**; **GH₵300.00 left of GH₵300.00**, use by today's date next year. If it first says it's waiting for Paystack, it updates by itself within a minute.
+**Expected:** Back from Paystack, the card's page shows **GH₵300**, "For Esi, from …", "Happy birthday" and a code like **SNX-7K2Q-M4PA-9XRT** with **Copy code**; **GH₵300 left of GH₵300**, use by today's date next year. If it first says it's waiting for Paystack, it updates by itself within a minute.
 
 ### A4. The card arrives · 2 min · guest
 **Steps:** Check phone A's texts.
@@ -47,17 +47,17 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### B1. Part of a deposit · 8 min · guest
 **Steps:** Plan **Anniversary or birthday** with Test lake cruise for **6 people** about three weeks ahead and book (phone A's number). On the booking page, tap **Pay with a gift card**, type the A3 code in small letters with spaces instead of dashes, tap **Use it**.
 
-**Expected:** "Your gift card paid **GH₵300.00**. **GH₵150.00** is still to pay now." The places stay held and the countdown keeps going; Pay now says **Pay GH₵150.00** (the rest of the GH₵450 deposit). In Pay: **Deposit by gift card · SNCH-…-GC  GH₵300.00**.
+**Expected:** "Your gift card paid **GH₵300**. **GH₵150** is still to pay now." The places stay held and the countdown keeps going; Pay now says **Pay GH₵150** (the rest of the GH₵450 deposit). In Pay: **Deposit by gift card · SNCH-…-GC  GH₵300**.
 
 ### B2. The rest by Paystack · 4 min · guest
-**Steps:** Tap **Pay GH₵150.00** and pay with the test card.
+**Steps:** Tap **Pay GH₵150** and pay with the test card.
 
-**Expected:** The booking is confirmed. Paid **GH₵450.00** of **GH₵1,500.00**; the rest by the date 7 days before the trip.
+**Expected:** The booking is confirmed. Paid **GH₵450** of **GH₵1,500**; the rest by the date 7 days before the trip.
 
 ### B3. An empty card · 2 min · guest
 **Steps:** On the same booking, **Pay with a gift card** with the A3 code again.
 
-**Expected:** "There's nothing left on that gift card." The card's page says **GH₵0.00 left of GH₵300.00** and lists **Paid · SNCH-…  GH₵300.00**.
+**Expected:** "There's nothing left on that gift card." The card's page says **GH₵0 left of GH₵300** and lists **Paid · SNCH-…  GH₵300**.
 
 ### B4. A wrong code · 2 min · guest
 **Steps:** Type **SNX-0000-0000-0000**.
@@ -67,7 +67,7 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### B5. A card that covers the deposit · 8 min · guest
 **Steps:** Buy a second **GH₵300** card (A3's steps). Book Test lake cruise for **1 person** and pay with it.
 
-**Expected:** "Your gift card paid **GH₵75.00**. **GH₵225.00** is left on it for another time." The booking is confirmed straight away. The receipt says "Paid: GH₵75.00 by gift card ending …".
+**Expected:** "Your gift card paid **GH₵75**. **GH₵225** is left on it for another time." The booking is confirmed straight away. The receipt says "Paid: GH₵75.00 by gift card ending …".
 
 ### B6. A gift card typed as an offer code · 2 min · guest
 **Steps:** On the Book sheet, **Have an offer code?**, type the B5 card's code.
@@ -77,7 +77,7 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### B7. The places run out after a card paid part · 20 min · guest
 **Steps:** Buy a third **GH₵300** card. Book **6 people**, pay with the card (as B1), then wait 16 minutes without paying the rest.
 
-**Expected:** The booking says the time ran out. The card's page shows **GH₵300.00 left of GH₵300.00** again, with **Refunded onto the card**.
+**Expected:** The booking says the time ran out. The card's page shows **GH₵300 left of GH₵300** again, with **Refunded onto the card**.
 
 ## C. Refunds back onto the card
 
@@ -108,17 +108,17 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### E1. A guest's own code · 5 min · guest
 **Steps:** Pay the B2 booking in full (the balance). Wait up to an hour (the job runs at 20 past), then open its booking page → **Group**.
 
-**Expected:** **Send a friend your code** with a code from phone A's guest's first name, like **AKO-7K2Q**; a friend gets **GH₵100.00** off a first trip of **GH₵500.00** or more, and you get a **GH₵100.00** gift card once they've been. **Share on WhatsApp** opens WhatsApp with the message; **Copy code** says Copied.
+**Expected:** **Send a friend your code** with a code from phone A's guest's first name, like **AKO-7K2Q**; a friend gets **GH₵100** off a first trip of **GH₵500** or more, and you get a **GH₵100** gift card once they've been. **Share on WhatsApp** opens WhatsApp with the message; **Copy code** says Copied.
 
 ### E2. Not on your own phone · 3 min · guest
 **Steps:** Plan 2 people on Test lake cruise, type the E1 code under the total, book with **phone A**.
 
-**Expected:** The total shows **GH₵400.00** (GH₵500 less GH₵100). Booking with phone A is refused: "That's your own code: it's for friends you send it to." The price is without it.
+**Expected:** The total shows **GH₵400** (GH₵500 less GH₵100). Booking with phone A is refused: "That's your own code: it's for friends you send it to." The price is without it.
 
 ### E3. A friend's first booking · 6 min · guest
 **Steps:** Same plan, the E1 code, book with **phone B** and pay in full.
 
-**Expected:** **GH₵400.00** booked; the booking page shows the code and **−GH₵100.00**.
+**Expected:** **GH₵400** booked; the booking page shows the code and **−GH₵100**.
 
 ### E4. Not for a friend's second booking · 3 min · guest
 **Steps:** Book again with phone B and the same code.
@@ -130,17 +130,17 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### F1. The link takes money off · 4 min · guest
 **Steps:** In a fresh private window, open **/?ref=test-creator**, plan 2 people on Test lake cruise and open the Book sheet.
 
-**Expected:** The total is **GH₵450.00** with **Test Creator's link takes GH₵50.00 off.**, and no Remove button.
+**Expected:** The total is **GH₵450** with **Test Creator's link takes GH₵50 off.**, and no Remove button.
 
 ### F2. The booking is theirs · 5 min · guest
 **Steps:** Book and pay in full.
 
-**Expected:** The booking page shows **Your link's offer −GH₵50.00**. In the back office, the booking's source reads **affiliate**.
+**Expected:** The booking page shows **Your link's offer −GH₵50**. In the back office, the booking's source reads **affiliate**.
 
 ### F3. Another link · 3 min · guest
 **Steps:** In a fresh private window, open **/?ref=someone-else**, plan the same day.
 
-**Expected:** **GH₵500.00**: no money off.
+**Expected:** **GH₵500**: no money off.
 
 ## G. Affiliates and offer codes in the back office
 
@@ -162,7 +162,7 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 ### G4. Add an offer code · 5 min · sysadmin
 **Steps:** **Offer codes** → **Add a code**: **TESTRUN**, "Test run", GH₵50 off Anniversary or birthday, 5 uses, on, reason "test". Then type **testrun** on the Book sheet for 2 people.
 
-**Expected:** The list shows TESTRUN, **set here**. The Book sheet: **GH₵450.00**, "TESTRUN takes GH₵50.00 off. 5 left at this price."
+**Expected:** The list shows TESTRUN, **set here**. The Book sheet: **GH₵450**, "TESTRUN takes GH₵50 off. 5 left at this price."
 
 ## H. Settings
 

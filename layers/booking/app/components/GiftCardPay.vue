@@ -6,6 +6,8 @@
  * card that covers only part of a deposit leaves the rest to pay by Paystack
  * while the places are held. A guest page: no Nuxt UI, no i18n (D52, D58).
  */
+// Money as guest pages write it: GH₵1,500, pesewas only when there are some
+const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const props = defineProps<{ code: string, token: string, needsTerms: boolean, agreed: boolean, disabled?: boolean }>()
 const emit = defineEmits<{ paid: [], wantTerms: [] }>()
 

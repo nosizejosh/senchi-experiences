@@ -6,6 +6,8 @@
  * Paystack confirms the payment, then sent where the buyer asked. A guest
  * page: no Nuxt UI, no i18n, server-rendered (D52, D58).
  */
+// Money as guest pages write it: GH₵1,500, pesewas only when there are some
+const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
 const seller = useRuntimeConfig().public.sellerName as string

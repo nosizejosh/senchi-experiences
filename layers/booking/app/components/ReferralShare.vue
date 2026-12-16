@@ -5,6 +5,8 @@
  * once the friend's trip is done. Shared on WhatsApp in a tap. A guest page:
  * no Nuxt UI, no i18n.
  */
+// Money as guest pages write it: GH₵1,500, pesewas only when there are some
+const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const props = defineProps<{ referral: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } }>()
 const site = String(useRuntimeConfig().public.baseURL || '').replace(/\/$/, '')
 const message = computed(() => `Use my code ${props.referral.code} for ${cedis(props.referral.friendOffPesewas)} off your first Senchi trip${props.referral.friendMinPesewas ? ` of ${cedis(props.referral.friendMinPesewas)} or more` : ''}: ${site}/`)

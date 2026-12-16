@@ -6,6 +6,8 @@
  * (the page checks again for a minute after Paystack sends the buyer back).
  * Never the buyer's contact. Not indexed. A guest page: no Nuxt UI, no i18n.
  */
+// Money as guest pages write it: GH₵1,500, pesewas only when there are some
+const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'

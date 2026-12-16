@@ -20,7 +20,7 @@ const tabs = [
   { label: 'Settings', value: 'settings' }
 ]
 const problem = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'Something went wrong'
-const money = (p: number | null | undefined) => p == null ? '' : cedis(p)
+const money = (p: number | null | undefined) => formatCedis(p) ?? ''
 const site = String(useRuntimeConfig().public.baseURL || '').replace(/\/$/, '')
 
 // ---------------------------------------------------------------- gift cards
