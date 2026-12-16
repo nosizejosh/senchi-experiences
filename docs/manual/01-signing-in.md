@@ -64,8 +64,8 @@ Open it from the menu under your name → **Profile**. It shows the name and ema
 
 When 82Brands has turned on Google sign-in, **Link Google** lets you sign in with your Google account as well as your email and password. The Google address must be one that was invited.
 
-Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet; your initials show instead (#501).
+Change your name in **Settings → Profile** and your password there or in **Settings → Security**. The email you sign in with is shown there but not changed there: ask 82Brands. There is no photo upload yet (#501): your initials show, or the photo from your Google account if you linked one.
 
 ## Closing your account
 
-There is no Delete account button (D175). Ask 82Brands to close your account. An owner or admin of your organisation can also take you out of it in **Settings → Members**. What you did stays in your organisation's history.
+There is no Delete account button (D175). Ask 82Brands to turn your account off. An owner or admin of your organisation can also take you out of it in **Settings → Members**. What you did stays in your organisation's history.

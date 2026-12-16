@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
+import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
@@ -255,6 +256,11 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
+      // Settings → Profile saves the name only (#472, D175): no photo until #501, a name of 2 to 80 characters, trimmed
+      if (ctx.path === '/update-user') {
+        checkProfileUpdate(ctx.body)
+        return
+      }
       if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return

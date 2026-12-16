@@ -170,7 +170,7 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
   <!-- ── Account (#472, D175): no self-service delete; Better-Auth's account delete stays off ── -->
   <UPageCard
     title="Closing your account"
-    description="To close your account, ask 82Brands. An owner of your organisation can also take you out of it under Settings → Members. What you did stays in your organisation's history."
+    description="To close your account, ask 82Brands to turn it off. An owner or admin of your organisation can also take you out of it under Settings → Members. What you did stays in your organisation's history."
     variant="subtle"
   />
 </template>

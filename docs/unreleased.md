@@ -12,7 +12,7 @@ How to write it:
 ## Unreleased
 
 **Back office** <!-- for: host -->
-- **Settings → Profile** now saves only what it keeps: your name. The email you sign in with is shown with how to change it (ask 82Brands). The photo picker, Username and Bio are gone (a picked photo was lost when you closed the tab, and Bio was never saved), and so is **Delete account**, which did nothing; ask 82Brands to close an account (#472, D175).
+- **Settings → Profile** now saves only what it keeps: your name (2 to 80 characters) and your password. The email you sign in with is shown with how to change it (ask 82Brands). The photo picker, Username and Bio are gone (a picked photo was lost when you closed the tab, and Bio was never saved), and so is **Delete account**, which did nothing; ask 82Brands to turn an account off (#472, D175).
 - Customers is now **Guests** everywhere: the menu, the page title, the shortcut (**g** then **g**) and the address (`/guests`). An old link to `/customers` still takes you there (#421).
 
 **AI assistants** <!-- for: tester, host -->

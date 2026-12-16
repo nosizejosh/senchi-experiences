@@ -587,11 +587,18 @@ jobs:
           check -b /tmp/cja -H 'content-type: application/json' -H "origin: $H" -d '{"currentPassword":"Acct-Reset-9x!","newPassword":"Acct-Third-9x!"}' $H/api/auth/change-password; [ "$code" = 200 ]
           sleep 11
           check -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"acct@example.com","password":"Acct-Third-9x!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
-          # A9 (#472, D175): no self-service delete (Better-Auth's deleteUser stays off): refused, the account is still there;
-          # the photo isn't set from Settings, and a name is saved trimmed and read back
-          check -X POST -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"password":"Acct-Third-9x!"}' $H/api/auth/delete-user; [ "$code" != 200 ]
+          # A9 (#472, D175): no self-service delete (Better-Auth's deleteUser stays off): 404, the account is still there
+          check -X POST -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"password":"Acct-Third-9x!"}' $H/api/auth/delete-user; [ "$code" = 404 ]
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email='acct@example.com'"); [ "$n" = 1 ]
-          check -b /tmp/cja2 $H/admin/82brands/settings; [ "$code" = 200 ]; nogrep -q 'Delete account' /tmp/body; nogrep -q 'type="file"' /tmp/body; grep -q 'ask 82Brands' /tmp/body
+          # No photo and no email change through the API; a name is 2 to 80 characters and saved trimmed
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"image":"https://tracker.example/x.png"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"email":"other@example.com"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"newEmail":"other@example.com"}' $H/api/auth/change-email; [ "$code" != 200 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"x"}' $H/api/auth/update-user; [ "$code" = 400 ]
+          check -b /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{"name":"  Acct Trimmed  "}' $H/api/auth/update-user; [ "$code" = 200 ]
+          row=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select name || '|' || coalesce(image, '') || '|' || email from \"user\" where email='acct@example.com'"); echo "$row"; [ "$row" = 'Acct Trimmed||acct@example.com' ]
+          # The page (an admin's: acct is in no organisation) offers no delete and no file picker, and says ask 82Brands
+          check -b /tmp/cj $H/admin/82brands/settings; [ "$code" = 200 ]; nogrep -q 'Delete account' /tmp/body; nogrep -q 'type="file"' /tmp/body; grep -q 'ask 82Brands' /tmp/body
           # A10: signing out ends the session, and a cookie jar that held it is no longer signed in
           check -X POST -b /tmp/cja2 -c /tmp/cja2 -H 'content-type: application/json' -H "origin: $H" -d '{}' $H/api/auth/sign-out; [ "$code" = 200 ]
           check -b /tmp/cja2 $H/api/auth/get-session; [ "$code" = 200 ]; nogrep -q 'acct@example.com' /tmp/body
