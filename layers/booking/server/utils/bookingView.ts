@@ -1,5 +1,5 @@
 import { asc, eq } from 'drizzle-orm'
-import { booking, bookingLine, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { booking, bookingLine, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
@@ -37,7 +37,7 @@ export async function bookingView(id: string) {
     termsAccepted: b.termsAcceptedAt != null,
     theme: b.themeSlug,
     /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
-    surprise: b.surprise,
+    surprise: b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,
@@ -94,3 +94,9 @@ export async function bookingView(id: string) {
   }
 }
 export type BookingView = NonNullable<Awaited<ReturnType<typeof bookingView>>>
+
+/** Whether the shared plan a booking came from is a surprise now (#134, D180) */
+export async function isSurprisePlan(groupPlanId: string): Promise<boolean> {
+  const [g] = await getAdminDB().select({ surprise: groupPlan.surprise }).from(groupPlan).where(eq(groupPlan.id, groupPlanId)).limit(1)
+  return !!g?.surprise
+}

@@ -68,7 +68,8 @@ const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00
 export async function partnerStops(partnerId: string, w: { from?: string, to?: string, order?: 'asc' | 'desc', limit?: number, askedOnly?: boolean } = {}): Promise<PartnerStop[]> {
   const rows = (await getAdminDB().execute(sql`
     select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas,
-      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason, b.surprise
+      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason,
+      exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization h on h.id = b.organization_id
@@ -188,7 +189,7 @@ export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
-      b.code, b.surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
+      b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization p on p.id = l.supplier_organization_id
