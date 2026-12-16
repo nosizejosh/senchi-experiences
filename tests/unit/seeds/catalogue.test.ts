@@ -35,7 +35,13 @@ const product = z.object({
   netRatePesewas: z.number().int().min(0).nullable(),
   estimateSource: z.string().min(10),
   meetingPoint: z.string().optional(),
-  durationMinutes: z.number().int().positive().optional()
+  durationMinutes: z.number().int().positive().optional(),
+  // Where it happens (#131, D182): the travel times from a starting place
+  place: z.object({
+    lat: z.number().min(4.5).max(11.2),
+    lng: z.number().min(-3.3).max(1.2),
+    note: z.string().min(3)
+  }).strict().optional()
 }).strict()
 
 const partner = z.object({
@@ -54,6 +60,15 @@ const products = partners.flatMap(p => p.products.map(x => ({ ...x, partnerKey: 
 /** Percentage that applies at `days` notice: the tier with the largest minDaysBefore not above it */
 const at = <T extends { minDaysBefore: number }>(tiers: T[], days: number) =>
   [...tiers].sort((a, b) => b.minDaysBefore - a.minDaysBefore).find(t => days >= t.minDaysBefore)
+
+describe('product places (#131)', () => {
+  it('every experience, meal and day pass has a place in Ghana; transfers have none', () => {
+    for (const x of products) {
+      if (x.kind === 'transfer') expect((x as any).place, x.key).toBeUndefined()
+      else if (['experience', 'meal', 'day_pass'].includes(x.kind)) expect((x as any).place, x.key).toBeDefined()
+    }
+  })
+})
 
 describe('policy presets seed (#24)', () => {
   it('has the five presets of the PRD', () => {
