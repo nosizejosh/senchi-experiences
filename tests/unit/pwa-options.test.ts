@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pwaOptions } from '../../pwa-options'
+import { BACKGROUND_SYNC_PATHS, pwaOptions } from '../../pwa-options'
 
 /** What the service worker keeps (#33, D50): guest pages and the public catalogue only */
 type Match = (o: { request: { mode?: string, method?: string }, url: URL, sameOrigin: boolean }) => boolean
@@ -31,5 +31,39 @@ describe('pwa-options (#33, D50)', () => {
     expect(pwaOptions.registerType).toBe('prompt')
     expect(pwaOptions.disable).toBe(false)
     expect(pwaOptions.manifest.icons.some(i => i.purpose === 'maskable')).toBe(true)
+  })
+
+  it('keeps a sign-up or a save sent with no signal and sends it later, for a day (D150)', () => {
+    const sync = rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync) as unknown as { urlPattern: Match, method: string, handler: string, options: { backgroundSync: { name: string, options: { maxRetentionTime: number } } } }
+    expect(sync.method).toBe('POST')
+    expect(sync.handler).toBe('NetworkOnly')
+    expect(sync.options.backgroundSync).toEqual({ name: 'senchi-sends', options: { maxRetentionTime: 1440 } })
+    const queued = (path: string, sameOrigin = true) => sync.urlPattern({ request: { method: 'POST' }, url: new URL(`https://senchi.test${path}`), sameOrigin })
+    expect(queued('/api/interest')).toBe(true)
+    expect(queued('/api/saves')).toBe(true)
+    expect(queued('/api/interest', false)).toBe(false)
+  })
+  it('never queues a booking, a payment, a quote, reminders or anything signed in: the guest sees those go through or tries again', () => {
+    expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/saves'])
+    for (const p of BACKGROUND_SYNC_PATHS) expect(rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match)
+      .toSatisfy((m: Match) => m({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }))
+    const sync = rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match
+    for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/savesx']) {
+      expect(sync({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }), p).toBe(false)
+    }
+  })
+  it('leaves reminders to their own worker at /push/, where no page lives (#246)', () => {
+    // The app's worker has no push code: no rule's source names push or notifications
+    for (const r of rules) expect(String(r.urlPattern)).not.toMatch(/push|notification/i)
+    expect(Object.keys(pwaOptions.generateSW)).not.toContain('importScripts')
+  })
+
+  it('every urlPattern works on its own: the worker gets only its source text, so nothing from this file is in scope (#246)', () => {
+    // generateSW writes each function into sw.js as text; a constant it names is undefined there
+    for (const r of rules) {
+      if (typeof r.urlPattern !== 'function') continue
+      const alone = new Function(`return (${r.urlPattern.toString()})`)() as Match
+      expect(() => alone({ request: { mode: 'navigate', method: 'POST' }, url: new URL('https://senchi.test/api/interest'), sameOrigin: true }), r.urlPattern.toString().slice(0, 60)).not.toThrow()
+    }
   })
 })

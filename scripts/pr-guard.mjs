@@ -144,8 +144,8 @@ export const DOORS = [
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|notify)\.ts$/],
-    lines: /resendInstance|emails\.send\(|sendSms\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_/i,
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/pushReminders\.ts$/],
+    lines: /resendInstance|emails\.send\(|sendSms\(|sendPush\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {

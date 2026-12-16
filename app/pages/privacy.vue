@@ -35,6 +35,10 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
     <h2 class="font-heading text-xl">Your booking's link and the trip card</h2>
     <p>Your booking page opens from a private link, with no account. It shows your booking and what's paid, but never your name or contact details, and search engines don't list it. If you use <strong>Plan it with your group</strong>, the trip card you share shows the occasion, the date, the day's stops and where to meet, and no names, numbers, prices or payments.</p>
 
+    <h2 class="font-heading text-xl">Reminders on your phone</h2>
+    <p>If you tap <strong>Remind me on this phone</strong> on your booking page and allow notifications, your browser gives us an address at its push service (Google, Apple, Mozilla or Microsoft, depending on your phone) and a key to lock what we send. We keep them with that booking only, to send a reminder two days before your trip and before a balance is due; they don't say who you are. Your phone also remembers which bookings you turned reminders on for. <strong>Turn off reminders</strong> stops them for that booking and deletes the address and key we held for it; we do the same when the push service says your phone has gone, or when you ask us to forget you.</p>
+    <p>If you join a list or save something with no signal, your phone keeps it for up to a day and sends it when the signal returns.</p>
+
     <h2 class="font-heading text-xl">Your choices</h2>
     <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>
   </article>
