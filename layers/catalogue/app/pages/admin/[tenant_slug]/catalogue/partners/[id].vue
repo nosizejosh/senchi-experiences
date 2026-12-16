@@ -19,7 +19,7 @@ interface Detail {
   checks: PartnerCheckRow[]
   checkKinds: { kind: string, label: string, needsFile: boolean, line: string }[]
 }
-interface PartnerCheckRow { id: string, kind: string, checkedOn: string, expiresOn: string, note: string | null, fileId: string | null, fileName: string | null, checkedBy: string | null, archivedAt: string | null, status: 'valid' | 'expiring' | 'expired' | 'archived' }
+interface PartnerCheckRow { id: string, kind: string, checkedOn: string, expiresOn: string, note: string | null, fileId: string | null, fileName: string | null, fileDestroyed?: boolean, checkedBy: string | null, archivedAt: string | null, status: 'valid' | 'expiring' | 'expired' | 'archived' }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/partners/${id.value}`)
 useHead({ title: computed(() => data.value ? `${data.value.partner.name} · Catalogue` : 'Partner') })
@@ -217,7 +217,8 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
                   <p class="text-sm text-muted">
                     Checked {{ shortDay(x.checkedOn) }}<template v-if="x.checkedBy"> by {{ x.checkedBy }}</template> · runs out {{ shortDay(x.expiresOn) }}
                   </p>
-                  <p v-if="x.fileId" class="text-sm"><a :href="fileUrl(x.fileId)" target="_blank" rel="noopener" class="text-primary hover:underline">{{ x.fileName ?? 'Document' }}</a></p>
+                  <p v-if="x.fileId && x.fileDestroyed" class="text-sm text-muted">The document was destroyed.</p>
+                  <p v-else-if="x.fileId" class="text-sm"><a :href="fileUrl(x.fileId)" target="_blank" rel="noopener" class="text-primary hover:underline">{{ x.fileName ?? 'Document' }}</a></p>
                   <p v-if="x.note" class="text-sm text-muted">{{ x.note }}</p>
                 </div>
                 <UBadge :color="STATUS[x.status]!.color" variant="subtle" size="sm">{{ STATUS[x.status]!.label }}</UBadge>
