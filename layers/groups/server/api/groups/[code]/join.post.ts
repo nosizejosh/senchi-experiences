@@ -3,7 +3,7 @@ import { groupMember, groupPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
-import { bump, checkJoiner, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound } from '../../../utils/groupData'
+import { bump, checkJoiner, groupPhone, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound, phoneKey, refuseGuestOfHonour } from '../../../utils/groupData'
 
 /**
  * POST /api/groups/:code/join — public with the link's code (#99, D160,
@@ -13,7 +13,8 @@ import { bump, checkJoiner, hashToken, joinCodeOn, loadGroup, newMemberToken, no
  * token stops working: with the switch off, whoever types a member's number
  * takes their place, which is why the code is on by default. Someone who left
  * joins again as someone new. A plan with no organiser left makes the next
- * joiner one. 20 an hour per address; 200 people in a plan at most.
+ * joiner one. 20 an hour per address; 200 people in a plan at most. The
+ * guest of honour's number can't join a surprise plan that names it (403).
  * Answers { token, memberId }.
  */
 export default defineEventHandler(async (event) => {
@@ -23,7 +24,11 @@ export default defineEventHandler(async (event) => {
   const code = String(getRouterParam(event, 'code') ?? '')
   if (!GROUP_CODE.test(code)) throw notFound()
   const g = await loadGroup(code)
-  const who = await checkJoiner(await readBody(event).catch(() => null))
+  const body = await readBody(event).catch(() => null)
+  // The guest of honour's number can't join a surprise plan that names it (D180); asked before any code is used up
+  const asked = groupPhone((body as { phone?: unknown } | null)?.phone)
+  if (asked) refuseGuestOfHonour(g, phoneKey(asked))
+  const who = await checkJoiner(body)
   const token = newMemberToken()
   const db = getAdminDB()
   const memberId = await db.transaction(async (tx) => {

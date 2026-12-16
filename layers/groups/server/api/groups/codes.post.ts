@@ -4,7 +4,7 @@ import { theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { GROUP_CODE } from '../../../shared/utils/groupPlan'
-import { groupPhone, joinCodeOn, loadGroup, sendJoinCode } from '../../utils/groupData'
+import { groupPhone, joinCodeOn, loadGroup, phoneKey, refuseGuestOfHonour, sendJoinCode } from '../../utils/groupData'
 
 /**
  * POST /api/groups/codes — public (#99, D161). Texts a 6-digit code to a
@@ -15,15 +15,19 @@ import { groupPhone, joinCodeOn, loadGroup, sendJoinCode } from '../../utils/gro
  * and 3 an hour per number; the number is never logged or echoed. Answers
  * { sent: true }, or { sent: false, why } where why is `off` or `not_ghana`
  * (no code is needed then) or the outbox's reason (held, not_configured,
- * failed).
+ * failed). The guest of honour's number, for a surprise plan that names it,
+ * is refused (403, D180).
  */
 export default defineEventHandler(async (event) => {
   if (!joinCodeOn()) return { sent: false, why: 'off' }
   const body = await readBody<{ phone?: unknown, group?: unknown, theme?: unknown }>(event).catch(() => null)
   const phone = groupPhone(body?.phone)
   if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
-  const slug = typeof body?.group === 'string' && GROUP_CODE.test(body.group)
-    ? (await loadGroup(body.group)).themeSlug
+  const g = typeof body?.group === 'string' && GROUP_CODE.test(body.group) ? await loadGroup(body.group) : null
+  // The guest of honour's number gets no code to a surprise plan (D180)
+  if (g) refuseGuestOfHonour(g, phoneKey(phone))
+  const slug = g
+    ? g.themeSlug
     : typeof body?.theme === 'string' && /^[a-z0-9-]{2,60}$/.test(body.theme) ? body.theme : null
   const [t] = slug ? await getAdminDB().select({ name: theme.name }).from(theme).where(eq(theme.slug, slug)).limit(1) : []
   if (!t) throw createError({ statusCode: 400, statusMessage: 'Which plan is the code for?' })
