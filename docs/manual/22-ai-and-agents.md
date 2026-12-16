@@ -14,7 +14,7 @@ A visit counts when a guest's first page in a browser tab came from an assistant
 
 ## Calls to the public API
 
-Every call to the public API (`/api/v1`) counts under the assistant its browser name says, for fetches a person asked for and its search (ChatGPT-User, OAI-SearchBot, Claude-User, Perplexity-User and so on). **AI training crawlers** (GPTBot, ClaudeBot and the like) gather pages to train models. **Other or unnamed** is everything else: scripts, search engines and assistants that don't say who they are; Copilot fetches as Bing, so it lands here. An assistant checking a booking's status counts each time it asks.
+Every call to the public API (`/api/v1`) counts under the assistant its browser name says, for fetches a person asked for and its search (ChatGPT-User, OAI-SearchBot, Claude-User, Perplexity-User and so on). **AI training crawlers** (GPTBot, ClaudeBot and the like) gather pages to train models. **Other or unnamed** is everything else: scripts, search engines and assistants that don't say who they are; Copilot fetches as Bing, so it lands here. An assistant checking a booking's status counts each time it asks. Assistants that add Senchi as a connector (the MCP server, `/mcp`) count here too, one for each tool they use (a search, a quote, a hold), under the same names; asking which tools there are counts nothing.
 
 ## Bookings
 
