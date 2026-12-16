@@ -16,6 +16,19 @@ export function nextWeekday(from: string, weekday: number): string {
   return iso(d)
 }
 
+/**
+ * The weekday a plan starts on when the guest hasn't chosen a day (#167, D187),
+ * 0 = Sunday … 6 = Saturday. An occasion that says what its days are starts on one:
+ * business trips are "midweek nights" (Tuesday), the romantic and funeral weekends
+ * are two nights (Friday to Sunday). Every other occasion starts on Saturday. Keyed
+ * by the occasion's slug; the tests fail a slug that isn't a seeded occasion.
+ */
+export const OCCASION_START_DAY: Record<string, number> = { 'business-trip': 2, 'romantic-weekend': 5, 'funeral-weekend': 5 }
+export const startDayOf = (slug?: string): number => OCCASION_START_DAY[slug ?? ''] ?? 6
+
+/** The planner's first date for an occasion: its start day on or after three days from today (partners need notice) */
+export const defaultStartDate = (slug: string | undefined, today: string): string => nextWeekday(addDays(today, 3), startDayOf(slug))
+
 export type WhenChoice = 'this-weekend' | 'next-weekend' | 'midweek'
 
 /** Arrival dates for the tap answers, from today: this weekend's Saturday, the one after, the next Tuesday */

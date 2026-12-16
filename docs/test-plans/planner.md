@@ -1914,3 +1914,13 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 **Steps:** With reduce motion on (iPhone: Settings, Accessibility, Motion), repeat AK1.
 
 **Expected:** No typing pause and no sliding tiles; everything just appears.
+
+### AK19. A business trip starts midweek · 3 min · guest
+**Steps:** In a private tab, open Business trip and tap Plan your trip. Look at the day tiles, then tap Show me my day.
+
+**Expected:** The tiles read "This Tuesday" and "Next Tuesday" with a Tuesday's date at least three days away (never "Saturday"), and the pass shows a Tuesday.
+
+### AK20. A romantic weekend starts on a Friday · 3 min · guest
+**Steps:** In a private tab, open Romantic weekend and tap Plan your trip. Look at the day tiles. Then open Lake day-out the same way.
+
+**Expected:** Romantic weekend offers "This Friday" and "Next Friday". Lake day-out still offers "This Saturday" and "Next Saturday".

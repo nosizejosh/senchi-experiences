@@ -1084,3 +1084,10 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - A photo upload (images only, re-encoded on the server, stored on R2/S3) and an email change with verification are #501.
 - **Why:** the button did nothing. The photo picker saved a `blob:` address that only existed in that browser tab, so the photo vanished everywhere else. Bio and Username were never stored, yet "Profile updated" said they were. Deleting a staff account is a one-way door (D88) touching memberships, ownership of organisations and the audit trail; nobody has asked for it, and 82Brands can remove people today. `/api/file/upload` takes any file type from any signed-in user, so building the photo on it would invite script-carrying files on our own address.
 - **Replaces:** the starter's profile form (photo, Username, Bio, Delete account).
+
+## 2026-12-16 — D187: Each occasion starts its plan on its own day
+- **Decision:** #167. When a guest hasn't chosen a day, the planner, the ideas deck and the chat's day tiles start on the occasion's own weekday, at least three days from today: Tuesday for the business trip ("midweek nights"), Friday for the two-night romantic and funeral weekends, Saturday for every other occasion. The table is `OCCASION_START_DAY` in `layers/catalogue/shared/utils/stayDates.ts`; the chat tiles read "This Tuesday / Next Tuesday" (or Friday) to match.
+  - A saved plan, `?date=` and a day the guest picks still win.
+  - A unit test fails a slug in the table that isn't a seeded occasion.
+- **Why:** a business trip asked for a Saturday, which is the one day it isn't for. Kept in code, not a seed field, so no schema or seed change and no Josh-edited value to get wrong; moving it to a theme field is a later step if hosts need to set it.
+- **Replaces:** one hard-coded "next Saturday" in the planner, the ideas deck and the chat tiles.
