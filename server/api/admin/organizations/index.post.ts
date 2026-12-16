@@ -14,7 +14,7 @@ import { logAuditEvent } from '../../../utils/auditLogger'
 const bodySchema = z.object({
   name: z.string().trim().min(2).max(100),
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{1,48}$/, 'Lowercase letters, numbers and dashes')
-    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking'].includes(s), 'That address is reserved'),
+    .refine(s => !['admin', 'api', 'signin', 'signup', 'experiences', 'partners', 'plan', 'checkout', 'booking', 'help', 'near'].includes(s), 'That address is reserved'),
   kind: z.enum(['host', 'partner']),
   ownerEmail: z.email().optional()
 })
