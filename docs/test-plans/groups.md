@@ -1,6 +1,6 @@
 # Senchi test plan: groups
 
-Tests for planning together: sharing a plan, joining, votes, comments, suggestions and organisers (#99, D160, D161). Run them on staging with two phones. Report failures by number (B2, C5). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026), not by hand.
+Tests for planning together: sharing a plan, joining, votes, comments, suggestions, organisers (#99, D160, D161) and who's coming (#100, D176). Run them on staging with two phones. Report failures by number (B2, C5). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026), not by hand.
 
 ## 0. Test data
 
@@ -156,3 +156,82 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 1. On Phone A tap **Change or book**, then **Book** (or **Ask to book**) in the planner's dock.
 
 **Expected:** the usual Book sheet for the group's plan, as in the guest booking plan, section A.
+
+## F. Who's coming
+
+The list of who's coming, each person's choices and their part of the price (#100, D176). Use the plan from A to E with Phone A (Ama, organiser) and Phone B (Kwame, a member who isn't an organiser: if E1 made him one, use a new plan from A1 and B2). Expected results were worked out by running the code (`scripts/group-check.mjs` and the production build, 16 Dec 2026).
+
+### F1. I'm coming · 2 min · guest
+**Steps:**
+1. On Phone A open the group page. Under the pass, a card says **Are you coming?** Tap **I'm coming**.
+
+**Expected:** the card goes. The chip reads **Who's coming · 1 of 6**. Tap it: the sheet lists "Ama (you)" with "about GH₵…" beside it when the day is priced, and "5 places nobody has named yet".
+
+### F2. A friend puts themselves on · 2 min · guest
+**Steps:**
+1. On Phone B tap **Who's coming**, then **I'm coming**.
+
+**Expected:** Kwame is on the list; the title says "Who's coming · 2 of 6". On Phone A, within 15 seconds and without reloading, the chip says **Who's coming · 2 of 6**. The pass still says 6 people: a name fills a place, it doesn't add one.
+
+### F3. Adding someone without the link · 2 min · guest
+**Steps:**
+1. On Phone A, in **Who's coming**, type Kofi under **Add someone coming without the link** and tap **Add**.
+2. Type a name with digits (Kofi 2) and tap **Add**.
+
+**Expected:** after 1: "Who's coming · 3 of 6", Kofi on the list, "3 places nobody has named yet". After 2: "Give their first name (up to 30 letters)." and nobody is added.
+
+### F4. Skipping a stop · 3 min · guest
+**Steps:**
+1. On Phone B, in **Who's coming**, tap **Choices** under Kwame and untick the cruise.
+2. Close the sheet and look at the day.
+
+**Expected:** under Kwame, "Skips Island cruise on the Volta". On the day, the cruise card says **5 of 6 going**; a per-person cruise's price falls by one person's price, and the dock's total by the same. In **Who's coming**, Kwame's "about GH₵…" is lower than Ama's by his share of the cruise. Phone A sees it within 15 seconds.
+
+### F5. Who may change whom · 2 min · guest
+**Steps:**
+1. On Phone B open **Who's coming**.
+2. On Phone A open **Who's coming**.
+
+**Expected:** Phone B shows **Choices** under Kwame only (not under Ama or Kofi, whom Ama added). Phone A, an organiser, shows **Choices** under everyone.
+
+### F6. A note for the organisers · 3 min · guest
+**Steps:**
+1. On Phone B, under Kwame's **Choices**, type "Vegetarian" in **A note for the organisers** and tap **Save**.
+2. Type "see www.example.com" and tap **Save**.
+3. In a private window that hasn't joined, open the plan's link and tap **Who's coming**.
+
+**Expected:** after 1: "Vegetarian" shows in italics under Kwame on both phones. After 2: "Keep the note to 200 characters, with no links." and the note stays "Vegetarian". After 3: the names and "Skips …" show, but no notes, no **Choices** and no **Add**; it says "Join the plan to put yourself on the list."
+
+### F7. The planner can't go below the list · 4 min · guest
+**Steps:**
+1. On Phone A tap **Change or book**.
+2. Set the group to 2 people and tap **Save for the group**.
+3. Set it to 3 people and tap **Save for the group**.
+
+**Expected:** the planner says "3 people are on the list of who's coming, so the group can't be smaller. How many go on each stop follows their choices." After 2: "3 people are on the list, so the group can't be smaller than that. Take someone off the list first." and nothing is saved. After 3: back on the group page with "3 people"; the cruise says **2 of 3 going**; **Who's coming · 3 of 3** with no unnamed places.
+
+### F8. One more name adds a place · 2 min · guest
+**Steps:**
+1. On Phone A add Yaw in **Who's coming**.
+
+**Expected:** "Who's coming · 4 of 4"; the pass says 4 people; the total rises by what a fourth person adds (per-person stops by one person each); Phone B sees it within 15 seconds.
+
+### F9. Taking someone off · 2 min · guest
+**Steps:**
+1. On Phone A tap **Choices** under Yaw, then **Take off the list**.
+2. Tap **Take off**.
+
+**Expected:** after 1: "Yaw comes off the list and the group becomes 3. The price follows." After 2: Yaw is gone, "Who's coming · 3 of 3", the pass says 3 people and the total is back to what it was in F7.
+
+### F10. A stop nobody would go to · 3 min · guest
+**Steps:**
+1. On Phone A, untick the cruise under Ama's **Choices** (Kwame skips it from F4).
+2. Untick the cruise under Kofi's **Choices**.
+
+**Expected:** after 1: the cruise says **1 of 3 going**. After 2: "Someone has to go to Island cruise on the Volta, or ask the group whether to skip it." and Kofi still joins it (ticked again when the sheet refreshes); the cruise still says **1 of 3 going**.
+
+### F11. Leaving takes you off the list · 2 min · guest
+**Steps:**
+1. On Phone B tap **Who's in**, **Leave this plan**, then **Leave**.
+
+**Expected:** on Phone A within 15 seconds: Kwame is no longer in **Who's coming**, which says "2 of 2", and the pass says 2 people.
