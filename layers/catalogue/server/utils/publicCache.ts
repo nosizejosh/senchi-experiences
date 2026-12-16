@@ -9,6 +9,8 @@
 const PREFIXES = [
   'cache:nitro:functions:geo-records',
   'cache:nitro:handlers:theme-by-slug',
+  // The occasion page is a cached function since #504; both until every branch has it (#520)
+  'cache:nitro:functions:theme-by-slug',
   'cache:nitro:handlers:themes-list'
 ]
 

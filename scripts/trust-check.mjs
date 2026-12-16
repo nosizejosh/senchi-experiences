@@ -83,6 +83,9 @@ try {
   check(r.status === 422 && r.text.includes('Not on file for this partner: Boat registration') && r.text.includes('Public liability insurance'), `publish with the checks missing → 422 naming them (got ${r.status})`)
   check((await q(`SELECT status, required_checks FROM product WHERE id = $1`, [p.id]))[0].status === 'draft', 'still a draft')
 
+  // Load the occasion page now, so it is cached: the ticket below must show the change at once (#177, #520)
+  await person(H)('GET', '/api/themes/lake-day-out')
+
   console.log('== recording checks: documents from the host\'s own Files, notes without ID numbers')
   r = await admin('POST', checks, { kind: 'insurance', checkedOn: day(0), expiresOn: day(200) }); check(r.status === 400 && r.text.includes('Attach the document'), `insurance without its document → 400 (got ${r.status})`)
   r = await admin('POST', checks, { kind: 'insurance', checkedOn: day(0), expiresOn: day(200), fileId: otherOrgDoc }); check(r.status === 400 && r.text.includes('isn\'t in your Files'), `another organisation's document → 400 (got ${r.status})`)
