@@ -1,6 +1,6 @@
 # Senchi test plan: reminders and offline
 
-Tests for #246: **Remind me on this phone** on the booking page (D149) and sign-ups and saves sent later when there is no signal (D150). Report failures by number (B3, D2).
+Tests for #246: **Remind me on this phone** on the booking page (D149) sign-ups and saves sent later when there is no signal (D150), and the offline page for a page the phone never kept (#235, D185). Report failures by number (B3, D2, E1).
 
 *Moved word for word from its Claude Doc (first written 15 Dec 2026) on 16 Dec 2026 (#484, D156).*
 
@@ -205,3 +205,37 @@ Open the site once with a signal first, so the app's worker is on the phone.
 **Steps:** Do D1 on an occasion that is not open yet (Wellness reset). Leave airplane mode on. On a laptop, as sys-admin, System → Themes → that occasion → Edit: change its consent sentence, then Publish. Back on the phone, airplane mode off (iPhone: open the site again). (#493, D174)
 
 **Expected:** The sign-up arrives, once. In Supabase its `consent_wording` is the sentence the phone showed before you published, not the new one. A new sign-up on the reloaded page stores the new sentence.
+
+## E. The offline page
+
+On a phone with the app's worker running: open the site once with a signal, then reload it, so the worker controls the page. The planner needs one change saved on the phone (E2). "A page you never opened" below means one the phone has not shown since the site was first opened on it: **Terms** (`/terms`) works.
+
+### E1. A page you never opened says so · 4 min · guest
+**Steps:** Android, Chrome, with a signal: open the site's home page. Turn on airplane mode. In the address bar go to the site's `/terms` page.
+
+**Expected:** Not Chrome's "No internet" page. The page says **No signal right now.** with "Here's what's saved on your phone." under it, and a **Try again** button. The address bar still shows `/terms`.
+
+### E2. It lists your saved plan and the pages kept · 5 min · guest
+**Steps:** With a signal: open **Lake day out**'s planner (`/plan/lake-day-out`) and tap **One more person** once, so a plan is saved on the phone. Turn on airplane mode, then go to `/terms` as in E1.
+
+**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people". Under **Pages I kept** the pages you opened, each by its title, for example "Plan your lake day-out · Senchi Experiences". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
+
+### E3. Try again · 3 min · guest
+**Steps:** On the offline page (E1) tap **Try again** with airplane mode still on. Then turn airplane mode off and tap **Try again** again.
+
+**Expected:** With no signal it stays on the offline page. With the signal back it loads the Terms page itself, with no extra tap.
+
+### E4. Nothing saved yet · 4 min · guest
+**Steps:** In Chrome's site settings for the site, clear its storage (this empties the saved plans and the kept pages). Open `/terms` with a signal, then with airplane mode on, go to `/privacy`.
+
+**Expected:** **No signal right now.** and the line "Nothing saved yet. Open a page while you have signal and I'll keep it for next time." with no **Your plans** or **Pages I kept** headings.
+
+### E5. The back office and sign-in keep the browser's own message · 3 min · guest
+**Steps:** With airplane mode on, go to `/signin`, then `/admin`.
+
+**Expected:** Chrome's own "No internet" page for each, not the offline page: nothing from the back office or sign-in is ever kept on the phone.
+
+### E6. It reads well and works with a screen reader · 5 min · guest
+**Steps:** On the offline page with a plan and pages listed (E2), at a phone width and on a laptop: look at it, then turn on TalkBack or VoiceOver and move through it.
+
+**Expected:** The heading is read first, then the line, **Try again**, **Your plans** and **Pages I kept**, each card as one link naming the plan or page. Text is easy to read, the buttons are easy to tap, and nothing is cut off at either size.
