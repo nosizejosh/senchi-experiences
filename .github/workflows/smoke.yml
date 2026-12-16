@@ -596,6 +596,44 @@ jobs:
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and target_id = '$PAR' and status = 'success'"); [ "$n" -ge 1 ]
           n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from audit_log where action = 'partner.update' and details ~ '\\+?[0-9]{9,}|RCP_'"); [ "$n" = 0 ]
           check -X PATCH -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "$(body $W0 $G0)" $P; [ "$code" = 200 ]
+          echo "== System pages' data: audit log sorting, paging and search; users banned and promoted; sys-admin counts; database numbers (#339, feature map S1, S3, S4, S5)"
+          A=$H/api/admin/audit-logs
+          check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=asc"; [ "$code" = 200 ]
+          jq -e '.total >= 10 and (.data | length) > 1 and ((.data | map(.createdAt)) == (.data | map(.createdAt) | sort))' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?limit=100&sortBy=createdAt&sortDir=desc"; [ "$code" = 200 ]
+          jq -e '(.data | map(.createdAt)) == (.data | map(.createdAt) | sort | reverse)' /tmp/body > /dev/null
+          TOTAL=$(jq .total /tmp/body)
+          check -b /tmp/cj "$A?limit=5&page=1"; [ "$code" = 200 ]; jq -r '.data[].id' /tmp/body > /tmp/page1; jq -e --argjson t "$TOTAL" '.limit == 5 and .page == 1 and (.data | length) == 5 and .totalPages == (($t + 4) / 5 | floor)' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?limit=5&page=2"; [ "$code" = 200 ]; jq -r '.data[].id' /tmp/body > /tmp/page2; [ "$(wc -l < /tmp/page2)" = 5 ]
+          [ "$(cat /tmp/page1 /tmp/page2 | sort -u | wc -l)" = 10 ]
+          check -b /tmp/cj "$A?limit=10&page=1"; [ "$code" = 200 ]; [ "$(jq -r '.data[].id' /tmp/body | sort)" = "$(cat /tmp/page1 /tmp/page2 | sort)" ]
+          check -b /tmp/cj "$A?search=reset_password&limit=100"; [ "$code" = 200 ]; jq -e --argjson t "$TOTAL" '.total >= 1 and .total < $t' /tmp/body > /dev/null
+          check -b /tmp/cj "$A?sortBy=password"; [ "$code" = 400 ]
+          check -b /tmp/cjp "$A"; [ "$code" = 403 ]
+          check "$A"; [ "$code" = 401 ]
+          # S3 and S4: create, ban (cannot sign in), unban, promote to sys-admin (counted), and back to user, as the System pages do through Better-Auth's admin API
+          check -b /tmp/cj $H/api/admin/count/user/role; [ "$code" = 200 ]; SA0=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body)
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" \
+            -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!","name":"Sys3","role":"user"}' $H/api/auth/admin/create-user
+          [ "$code" = 200 ]; UID3=$(jq -r '.user.id' /tmp/body); [ -n "$UID3" ] && [ "$UID3" != null ]
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update \"user\" set email_verified=true where email='sys3@example.com'"
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/ban-user; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" != 200 ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/unban-user; [ "$code" = 200 ]
+          sleep 11
+          check -H 'content-type: application/json' -H "origin: $H" -d '{"email":"sys3@example.com","password":"Sys3-Passw0rd!"}' $H/api/auth/sign-in/email; [ "$code" = 200 ]
+          check -X POST -b /tmp/cjp -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\"}" $H/api/auth/admin/ban-user; [ "$code" != 200 ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\",\"role\":\"sys-admin\"}" $H/api/auth/admin/set-role; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/admin/count/user/role; SA1=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body); echo "sys-admins: $SA0 -> $SA1"; [ "$SA1" = "$((SA0 + 1))" ]
+          check -X POST -b /tmp/cj -H 'content-type: application/json' -H "origin: $H" -d "{\"userId\":\"$UID3\",\"role\":\"user\"}" $H/api/auth/admin/set-role; [ "$code" = 200 ]
+          check -b /tmp/cj $H/api/admin/count/user/role; SA2=$(jq '[.[] | select(.column == "sys-admin")][0].count // 0' /tmp/body); [ "$SA2" = "$SA0" ]
+          n=$(PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "select count(*) from \"user\" where email = 'sys3@example.com' and role = 'user'"); [ "$n" = 1 ]
+          # S5: the numbers are numbers a live database can have
+          check -b /tmp/cj $H/api/admin/db-stats; [ "$code" = 200 ]
+          jq -e '.activeBackends >= 1 and .transactions.commits > 0 and .tuples.inserted > 0 and .cacheHitRatio >= 0 and .cacheHitRatio <= 100 and .deadlocks == 0' /tmp/body > /dev/null
+          check -b /tmp/cjp $H/api/admin/db-stats; [ "$code" = 403 ]
+          check $H/api/admin/db-stats; [ "$code" = 401 ]
 
           echo "== the manual: signed out gets nothing; sys-admin pages only for sys-admins, never named to others (#332, D92)"
           sleep 11  # session checks are rate-limited (D21)
