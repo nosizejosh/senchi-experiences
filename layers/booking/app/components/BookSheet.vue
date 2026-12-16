@@ -51,6 +51,8 @@ const props = defineProps<{
   quote: SheetQuote
   /** Signed in as a sys-admin before booking opens to guests (D69) */
   staff?: boolean
+  /** Booking a shared plan (#101, D177): its code. The server books the group's saved plan, and the organiser goes back to the group page to choose how the group pays */
+  group?: string | null
 }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -224,7 +226,8 @@ async function submit() {
   }
   state.value = 'sending'
   try {
-    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, ...(attribution ? { attribution } : {}), idempotencyKey: sheetKey.key } })
+    const groupToken = props.group ? readGroupToken(props.group) : null
+    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey: sheetKey.key } })
     answer.value = a
     // Booked: the code went with this booking, so the next one starts without it
     keep('')
@@ -267,6 +270,8 @@ async function submit() {
  */
 const openHub = (a: BookingAnswer) => window.location.assign(bookingLink(a))
 async function go(a: BookingAnswer) {
+  // A shared plan: the group page, where the organiser pays it all or splits it (#101)
+  if (props.group) return window.location.assign(`/g/${props.group}`)
   if (a.status !== 'awaiting_payment') return openHub(a)
   state.value = 'paying'
   try {
