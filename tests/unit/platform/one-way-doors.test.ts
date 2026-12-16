@@ -8,6 +8,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
+import { is } from 'drizzle-orm'
+import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
+import * as schema from '../../../server/database/schema'
 
 const root = join(__dirname, '../../..')
 
@@ -118,7 +121,7 @@ function serverFiles () {
 // Anything that could reach a real person's inbox or phone
 const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel|from ['"]web-push['"]/i
 // Guest data: bookings, their lines, payers, payments, refunds, interest sign-ups
-// theme too: deleting one cascades to its interest sign-ups
+// theme too: since #347 (D173) the database refuses to delete one that has sign-ups, and nothing deletes themes
 const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup', 'theme']
 const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup|theme)"?\\b`, 'i')
 
@@ -150,6 +153,22 @@ describe('hard blocks in the code (D88)', () => {
     expect(findHardDeletes([{ file: 'x.ts', text: 'await db.delete(bookingPayer).where(eq(bookingPayer.id, id))' }])).toHaveLength(1)
     expect(findHardDeletes([{ file: 'x.ts', text: 'await db.execute(sql`DELETE FROM interest_signup WHERE id = ${id}`)' }])).toHaveLength(1)
     expect(findHardDeletes([{ file: 'x.ts', text: 'await db.delete(testEvidence).where(x)' }])).toHaveLength(0)
+  })
+
+  it('no foreign key deletes guest data along with something else (#347, D173)', () => {
+    const guest = new Set(['booking', 'booking_line', 'booking_payer', 'payment', 'payment_refund', 'interest_signup'])
+    const cascades: string[] = []
+    for (const t of Object.values(schema)) {
+      if (!is(t, PgTable)) continue
+      const c = getTableConfig(t)
+      if (!guest.has(c.name)) continue
+      for (const fk of c.foreignKeys) {
+        const to = getTableConfig(fk.reference().foreignTable).name
+        if (fk.onDelete === 'cascade' && !guest.has(to)) cascades.push(`${c.name} -> ${to}`)
+      }
+    }
+    expect(cascades).toEqual([])
+    expect(getTableConfig(schema.interestSignup).foreignKeys.map(fk => fk.onDelete)).toEqual(['restrict'])
   })
 
   it('keeps Better-Auth\'s organisation delete switched off', () => {
