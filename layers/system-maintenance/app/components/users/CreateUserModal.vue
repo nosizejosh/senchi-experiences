@@ -59,7 +59,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       state.role = 'user'
       emit('created')
     }
-  } catch (error: any) {
+  } catch (caught) {
+    const error = asApiError(caught)
     toast.add({
       title: t('userMgmt.modals.createError'),
       description: error?.message || 'An unexpected error occurred',

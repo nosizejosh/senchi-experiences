@@ -27,7 +27,8 @@ onMounted(async () => {
   try {
     const res = await $fetch<{ success: boolean, data: any }>(`/api/org/invitations/${invitationId}`)
     invitation.value = res.data
-  } catch (err: any) {
+  } catch (caught) {
+    const err = asApiError(caught)
     error.value = err.data?.message || 'Invalid or expired invitation'
   } finally {
     loading.value = false

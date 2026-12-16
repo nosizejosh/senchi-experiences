@@ -40,7 +40,8 @@ export function useFileManager(config: FileManagerConfig = {}) {
       })
       config.onSuccess?.(response.file)
       return response.file
-    } catch (err: any) {
+    } catch (caught) {
+      const err = asApiError(caught)
       const errorMsg = err.data?.message || 'Upload failed'
       error.value = errorMsg
       config.onError?.(new Error(errorMsg))
@@ -58,7 +59,8 @@ export function useFileManager(config: FileManagerConfig = {}) {
       try {
         const result = await uploadToServer(file)
         results.push(result)
-      } catch (err: any) {
+      } catch (caught) {
+        const err = asApiError(caught)
         results.push({ error: err.message })
       }
     }
