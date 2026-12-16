@@ -22,6 +22,10 @@ A booking someone else in your team has answered, or whose time ran out, leaves 
 
 **A surprise.** Some bookings are surprises (a birthday or a proposal). The text, the email and the booking on your Home and in **Trips** say so first: "It's a SURPRISE: don't contact the person it's for. Reply only through us." Don't ring or message anyone in the group about it; answer here, and call us if you need to.
 
+## Moves because of the weather
+
+If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer.
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. Each says where it stands:

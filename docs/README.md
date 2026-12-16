@@ -77,5 +77,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [42 Production: where real guests book, how the code tells it from staging, the live-key block, its cost and Josh's set-up steps](code/42-production.md)
 - [43 Partner logins: who answers, what partners see, the notice, the routes and pages](code/43-partner-logins.md)
 - [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
+- [45 Weather-aware plans: forecasts, the warning, moves and the partner's answer](code/45-weather.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

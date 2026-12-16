@@ -67,6 +67,10 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
 
+## The weather
+
+For outdoor stops with a place and the partner's lines set (Catalogue, a product's page), the site watches MET Norway's forecast from 7 days before the trip, every hour on the day (#135, D181). Each stop on the booking page shows its forecast in a few words. When rain or wind crosses the partner's line, the guest gets one text and email, and the booking page suggests the closest departure that day that looks dry and has room (**Move to 10:00**), with **Other options** and **Keep 14:00**. A move is asked of the partner; nothing changes until they say yes, and the booking page shows their answer. The price stays the same. It works only once `NUXT_WEATHER_USER_AGENT` is set (Platform).
+
 ## Sign-ups
 
 A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.

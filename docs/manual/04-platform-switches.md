@@ -26,6 +26,7 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
 | `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
+| `NUXT_WEATHER_USER_AGENT` | not set | Weather-aware plans (#135, D181): forecasts from MET Norway for outdoor stops, warnings to guests and moves. Off until set. Set it to the site's name and a contact, like `SenchiExperiences/1.0 (bookings@yourdomain)`, only after a person has read and accepted MET Norway's terms (https://docs.api.met.no/doc/TermsOfService). |
 | `NUXT_GROUP_JOIN_CODE` | `true` | Shared trip plans (D161): `true` texts a 6-digit code to a Ghana mobile before someone starts or joins a group plan, so nobody votes as someone else. `false`: a first name and number are enough (use on staging while texts are held, or if SMS costs too much). |
 | `NUXT_PWA_SELF_DESTROY` | unset | The guest app's kill switch: `true` and redeploy removes the app's saved copies and service worker from every phone. Only when a release breaks the app itself; delete it and redeploy afterwards. See `10-guest-app.md`. |
 
