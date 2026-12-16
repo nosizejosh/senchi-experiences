@@ -5,6 +5,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 ## 2026-11-28 — D1: Brand and domain
 - **Decision:** A regional brand that can grow beyond Senchi, with Senchi Retreat as the flagship stay. The brand name, domain, seller name and support number are configuration values. Working name `senchi-experiences` until a shortlist is approved. Avoid "Volta Escape(s)": Volta Escape Resort already trades at Old Akrade-Senchi.
 - **Why:** The same site can later sell other properties and regions; the build is not blocked by the name.
+  - The admin suggestions page keeps its own Saturday: it is fixed to one occasion and isn't a guest default.
 - **Replaces:** Open item "Name and domain" in the Experiences site plan.
 
 ## 2026-11-28 — D2: Themes at launch
@@ -1086,7 +1087,7 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Replaces:** the starter's profile form (photo, Username, Bio, Delete account).
 
 ## 2026-12-16 — D187: Each occasion starts its plan on its own day
-- **Decision:** #167. When a guest hasn't chosen a day, the planner, the ideas deck and the chat's day tiles start on the occasion's own weekday, at least three days from today: Tuesday for the business trip ("midweek nights"), Friday for the two-night romantic and funeral weekends, Saturday for every other occasion. The table is `OCCASION_START_DAY` in `layers/catalogue/shared/utils/stayDates.ts`; the chat tiles read "This Tuesday / Next Tuesday" (or Friday) to match.
+- **Decision:** #167. When a guest hasn't chosen a day, the planner, the ideas deck and the chat's day tiles start on the occasion's own weekday, after today (the planner and ideas deck from three days on, as before; the chat tiles from tomorrow): Tuesday for the business trip ("midweek nights"), Friday for the two-night romantic and funeral weekends, Saturday for every other occasion. The table is `OCCASION_START_DAY` in `layers/catalogue/shared/utils/stayDates.ts`; the chat tiles read "This Tuesday / Next Tuesday" (or Friday) to match.
   - A saved plan, `?date=` and a day the guest picks still win.
   - A unit test fails a slug in the table that isn't a seeded occasion.
 - **Why:** a business trip asked for a Saturday, which is the one day it isn't for. Kept in code, not a seed field, so no schema or seed change and no Josh-edited value to get wrong; moving it to a theme field is a later step if hosts need to set it.

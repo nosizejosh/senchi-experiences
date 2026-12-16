@@ -136,7 +136,7 @@ These are test values: ticking the publishing checks here doesn't mean the rates
 ### B11. Business trip planner · 2 min · guest
 **Steps:** Business trip planner.
 
-**Expected:** 07:00 Return transfer from Accra · drive · **14:00** Midweek nights with breakfast · The night by the Volta. (It starts on a Saturday for now; a midweek default is issue #167.)
+**Expected:** 07:00 Return transfer from Accra · drive · **14:00** Midweek nights with breakfast · The night by the Volta. (Its day starts on a Tuesday, #167.)
 
 ### B12. Anniversary or birthday planner · 2 min · guest
 **Steps:** Anniversary or birthday planner.
@@ -1918,7 +1918,7 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 ### AK19. A business trip starts midweek · 3 min · guest
 **Steps:** In a private tab, open Business trip and tap Plan your trip. Look at the day tiles, then tap Show me my day.
 
-**Expected:** The tiles read "This Tuesday" and "Next Tuesday" with a Tuesday's date at least three days away (never "Saturday"), and the pass shows a Tuesday.
+**Expected:** The tiles read "This Tuesday" and "Next Tuesday" with a Tuesday's date from tomorrow on (never "Saturday"), and the pass shows a Tuesday.
 
 ### AK20. A romantic weekend starts on a Friday · 3 min · guest
 **Steps:** In a private tab, open Romantic weekend and tap Plan your trip. Look at the day tiles. Then open Lake day-out the same way.
