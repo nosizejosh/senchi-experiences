@@ -17,10 +17,10 @@ interface Me {
   momoNumber?: string | null
   momoNetwork?: string | null
 }
-interface CaseRow { id: string, number: string, title: string, minutes: number, report: { id: string, result: string, status: string, reason: string | null, issueNumber: number | null } | null }
+interface CaseRow { id: string, number: string, title: string, minutes: number, stepsHtml: string, expectedHtml: string, report: { id: string, result: string, status: string, reason: string | null, issueNumber: number | null } | null }
 interface Round {
   id: string, name: string, kind: string, source: string | null, dueOn: string
-  assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, cell: string, cellLabel: string, cases: CaseRow[] }>
+  assignments: Array<{ id: string, plan: { name: string, docUrl: string | null }, section: string, sectionName: string | null, sectionHtml: string, setupHtml: string, cell: string, cellLabel: string, cases: CaseRow[] }>
 }
 interface Statement {
   month: string
@@ -105,9 +105,17 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
                 <span class="text-sm text-muted">{{ done(a) }} of {{ a.cases.length }} done</span>
               </div>
               <p class="text-sm text-muted mb-2">
-                <a v-if="a.plan.docUrl" :href="a.plan.docUrl" target="_blank" rel="noopener" class="underline">{{ a.plan.name }}</a>
-                <span v-else>{{ a.plan.name }}</span>: read each test's steps and expected result there.
+                {{ a.plan.name }}<span v-if="a.sectionName">, section {{ a.section }}: {{ a.sectionName }}</span>. Tap a test for its steps and the exact result to expect.
               </p>
+              <!-- From the master test plan in the deployed files (#484, D156) -->
+              <details v-if="a.setupHtml" class="mb-2 rounded-md border border-default p-3 text-sm">
+                <summary class="cursor-pointer font-medium">Test data to set up first (section 0)</summary>
+                <TestlabPlanText :html="a.setupHtml" class="mt-2" />
+              </details>
+              <details v-if="a.sectionHtml" class="mb-2 rounded-md border border-default p-3 text-sm">
+                <summary class="cursor-pointer font-medium">About section {{ a.section }}</summary>
+                <TestlabPlanText :html="a.sectionHtml" class="mt-2" />
+              </details>
               <ul class="divide-y divide-default rounded-md border border-default">
                 <li v-for="c in a.cases" :key="c.id">
                   <NuxtLink :to="`/lab/report/${a.id}/${c.id}`" class="flex items-center justify-between gap-3 p-3 hover:bg-elevated">

@@ -145,7 +145,7 @@ try {
   check(r.status === 200, `/lab opens (got ${r.status})`)
   r = await me.call('PATCH', '/api/lab/me', { momoNumber: '0241234567' })
   check(r.status === 403 && /two-step/i.test(r.text), `saving needs two-step sign-in (got ${r.status})`)
-  for (const [method, path] of [['GET', '/api/admin/lab/testers'], ['GET', '/api/admin/lab/plans'], ['POST', '/api/admin/lab/plans'], ['PATCH', `/api/admin/lab/testers/${testerId}`]]) {
+  for (const [method, path] of [['GET', '/api/admin/lab/testers'], ['GET', '/api/admin/lab/plans'], ['GET', '/api/admin/lab/plan-files'], ['POST', '/api/admin/lab/plans/sync'], ['PATCH', `/api/admin/lab/testers/${testerId}`]]) {
     r = await me.call(method, path, method === 'GET' ? undefined : { status: 'active' })
     check(r.status === 403, `tester ${method} ${path} → 403 (got ${r.status})`)
   }
@@ -197,16 +197,24 @@ try {
   r = await me.call('GET', '/api/lab/me')
   check(r.status === 200 && r.json?.status === 'paused', `lab/me says paused (got ${r.status})`)
 
-  console.log('== plans')
-  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, docUrl: 'https://claude.ai/artifact/example', csv: 'section,number,title,minutes,access\nA,A1,Open the planner\nA,A2,"Keep, then skip",8\nB,B1,Edit a product,10,backoffice' })
-  check(r.status === 200 && r.json?.added === 3, `a plan loads (got ${r.status} ${r.text.slice(0, 120)})`)
-  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, csv: 'A,A1,Open the planner\nA,B9,Wrong' })
-  check(r.status === 400 && /start with its section/.test(r.text), `a wrong line → 400 and nothing saved (got ${r.status})`)
-  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, csv: 'A,A1,Open the planner again\nA,A2,"Keep, then skip",8' })
-  check(r.json?.updated === 1 && r.json?.unchanged === 1 && r.json?.retired === 1, `loading again updates and retires (got ${r.text.slice(0, 120)})`)
+  console.log('== the master test plan, from the deployed files (#484, D156)')
+  r = await admin.call('POST', '/api/admin/lab/plans', { name: planName, csv: 'A,A1,Open the planner' })
+  check(r.status === 404 || r.status === 405, `pasting a plan is gone (got ${r.status})`)
+  r = await admin.call('POST', '/api/admin/lab/plans/sync')
+  check(r.status === 200 && r.json?.plans >= 1 && r.json?.skipped?.length === 0, `the plans load from the files (got ${r.status} ${r.text.slice(0, 160)})`)
+  r = await admin.call('GET', '/api/admin/lab/plan-files')
+  const labArea = r.json?.areas?.find(a => a.area === 'test-lab')
+  const labE1 = labArea?.sections?.find(x => x.letter === 'E')?.tests?.find(t => t.number === 'E1')
+  check(r.status === 200 && labArea?.name === 'Senchi test plan: Test Lab' && labArea.errors.length === 0, `the whole plan reads from the files (got ${r.status} ${labArea?.name})`)
+  check(/\/lab/.test(labE1?.stepsHtml ?? '') && /sign-in page/.test(labE1?.expectedHtml ?? ''), `a test has its steps and expected result (got ${JSON.stringify(labE1)?.slice(0, 160)})`)
+  check(!/<script/i.test(r.text), 'no raw HTML from a plan reaches the page')
   r = await admin.call('GET', '/api/admin/lab/plans')
-  const plan = r.json?.find(p => p.name === planName)
-  check(plan?.tests === 2, `retired tests aren't counted (got ${plan?.tests})`)
+  const labPlan = r.json?.find(p => p.name === 'Senchi test plan: Test Lab')
+  check(labPlan?.area === 'test-lab' && labPlan.tests === labArea.tests, `the loaded plan matches its file (got ${labPlan?.tests} of ${labArea?.tests})`)
+  // A plan made here for the rounds below; the file plans are Josh's
+  const plan = (await db.query('INSERT INTO test_plan (id, name) VALUES (gen_random_uuid(), $1) RETURNING id', [planName])).rows[0]
+  await db.query(`INSERT INTO test_case (id, plan_id, section, number, title, minutes, access, sort_order) VALUES
+    (gen_random_uuid(), $1, 'A', 'A1', 'Open the planner', 5, 'guest', 0), (gen_random_uuid(), $1, 'A', 'A2', 'Keep, then skip', 8, 'guest', 1), (gen_random_uuid(), $1, 'B', 'B1', 'Edit a product', 10, 'backoffice', 2)`, [plan.id])
 
   console.log('== rounds and reports (#280)')
   r = await admin.call('PATCH', `/api/admin/lab/testers/${testerId}`, { status: 'active' })
@@ -218,6 +226,13 @@ try {
   const mine = r.json?.find(x => x.id === roundId)
   check(r.status === 200 && mine?.assignments?.[0]?.cases?.length === 2, `the tester sees the round with section A's 2 tests (got ${r.status} ${JSON.stringify(mine?.assignments?.[0]?.cases?.map(c => c.number))})`)
   const caseA1 = mine?.assignments[0].cases.find(c => c.number === 'A1')?.id
+  const fileRound = (await db.query(`INSERT INTO test_round (id, name, kind, due_on, status) VALUES (gen_random_uuid(), $1, 'full', $2, 'open') RETURNING id`, [`Smoke round ${suffix} plan`, due])).rows[0].id
+  await db.query(`INSERT INTO test_assignment (id, round_id, tester_id, plan_id, section, cell) VALUES (gen_random_uuid(), $1, $2, $3, 'E', 'tecno-chrome-slow')`, [fileRound, testerId, labPlan.id])
+  r = await me.call('GET', '/api/lab/rounds')
+  const fromFile = r.json?.find(x => x.id === fileRound)?.assignments?.[0]
+  check(fromFile?.cases?.map(c => c.number).join(',') === 'E1' && /sign-in page/.test(fromFile.cases[0].expectedHtml) && /\/lab/.test(fromFile.cases[0].stepsHtml), `the tester sees the steps and expected result of their test (got ${JSON.stringify(fromFile?.cases)?.slice(0, 200)})`)
+  check(fromFile?.sectionName === "Who can't get in" && /sys-admin account/.test(fromFile?.setupHtml ?? ''), `and the section's name and the plan's test data (got ${fromFile?.sectionName})`)
+  await db.query('DELETE FROM test_round WHERE id = $1', [fileRound])
   r = await plain.call('GET', '/api/lab/rounds')
   check(r.status === 404, `a non-tester gets no rounds (got ${r.status})`)
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
