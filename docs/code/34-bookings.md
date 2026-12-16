@@ -153,6 +153,15 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **For the guest screens (#311):** the view has `quoteValidUntil` and `quoteNote`; a `quoted` booking shows the quote, its lines' amounts and "Pay GH₵… by <date>"; a `requested` one says a quote is coming. Submit can now answer `requested` for any occasion when the group is above 10.
 - **Tests:** `scripts/quote-check.mjs`.
 
+## Moving a booking to another day (#377, D145)
+
+- **Routes** (host owners and admins or a sys-admin): `GET /api/host/:slug/bookings/:code/move?date=&keepPrice=` previews, `POST …/move` `{ date, reason, keepPrice?, partnersAgreed? }` moves. Both run `planMove()` (`layers/booking/server/utils/moveBooking.ts`); the money is `moveMoney()` in `layers/booking/shared/utils/move.ts` (pure, `tests/unit/booking/move.test.ts`).
+- **Movable:** `requested`, `quoted`, `confirmed`, `balance_due`, `paid` (`cantMove()` words the rest); no line in a payout.
+- **Price:** kept when staff priced it (`staffPriced()`: a request, a quote, or `quoted_at` set) or `keepPrice`; else `planDay()` on the new date, less the booking's `discount_pesewas` (floor 100). Booked totals below net paid are refused.
+- **Places:** `movePlaces()` releases the booking's `converted` holds (slot `booked −`), makes the new days' slots from the stops' rules, locks old and new slots in id order, `allocate()`s the same quantity (same departure, else first with room) and inserts `converted` holds (slot `booked +`). Not fitting throws before anything is written.
+- **Saved** under the booking's lock, refused (409) if the booking changed since the preview: line dates (and engine prices), the booking's date, status, total, deposit, balance, due date and quote's last day. Audited `booking.date_changed`.
+- **Tests:** `scripts/move-check.mjs` (smoke), `scripts/api-cross-tenant.mjs`.
+
 ## The daily check with Paystack (#312, D82)
 
 - **Job:** `payments.reconcile` at 02:13 Africa/Accra (`layers/booking/server/plugins/reconcile.ts`) runs `reconcileDay(yesterday())` (`layers/booking/server/utils/reconcile.ts`).

@@ -792,6 +792,11 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
 
+      - name: Moving a booking to another day, its places and price (#377)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
+
       - name: Back office Today, bookings list and one booking (#45)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
