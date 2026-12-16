@@ -69,7 +69,7 @@ async function look() {
   preview.value = await run(() => api.split({ do: 'preview', ...request() }) as Promise<NonNullable<typeof preview.value>>)
 }
 async function confirm() {
-  if (await run(() => api.split({ do: 'start', ...request() }))) {
+  if (await run(() => api.split({ do: 'start', ...request(), expect: preview.value?.shares.map(x => x.sharePesewas) }))) {
     choosing.value = false
     preview.value = null
     emit('changed')
@@ -126,7 +126,7 @@ async function pay() {
     </template>
 
     <template v-else-if="canChoose">
-      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share.</p>
+      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them for a day more.</p>
       <div v-if="!choosing" class="mt-3 flex flex-wrap gap-2">
         <a v-if="b.link" :href="b.link" class="g-chip inline-flex items-center">I'll pay it all</a>
         <button type="button" class="g-chip" :disabled="!candidates.length" @click="choosing = true">Split it</button>
@@ -156,6 +156,7 @@ async function pay() {
         </div>
       </div>
     </template>
+    <p v-else-if="b.status === 'expired'" class="mt-2 text-sm">Nothing was paid or split in time, so the places were let go. Book again from <b>Change or book</b>.</p>
     <p v-else-if="organiser && b.link" class="mt-2 text-sm"><a :href="b.link" class="font-semibold underline">Open the booking</a></p>
     <p v-if="error" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
   </section>

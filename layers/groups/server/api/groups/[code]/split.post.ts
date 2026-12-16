@@ -8,7 +8,7 @@ import { changeShare, payerFor, previewSplit, startSplit } from '../../../../../
 
 const ID = z.string().uuid()
 const body = z.discriminatedUnion('do', [
-  z.object({ do: z.enum(['preview', 'start']), method: z.enum(['equal', 'choices', 'custom']), members: z.array(ID).max(199), amounts: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional() }),
+  z.object({ do: z.enum(['preview', 'start']), method: z.enum(['equal', 'choices', 'custom']), members: z.array(ID).max(199), amounts: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional(), expect: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional() }),
   z.object({ do: z.literal('cover'), payer: z.number().int().min(2).max(200) }),
   z.object({ do: z.literal('drop'), payer: z.number().int().min(2).max(200) })
 ])
@@ -20,7 +20,8 @@ const body = z.discriminatedUnion('do', [
  * worked out on the server from the booking.
  * - Organisers: `preview` the shares for a method (equal, by what each joins,
  *   or custom amounts in pesewas that must add up to the total) and the
- *   members who pay; `start` saves them, adds each as a payer and holds the
+ *   members who pay; `start`, with the shares the preview showed (`expect`;
+ *   409 if they've changed since), saves them, adds each as a payer and holds the
  *   places until the deadline; `cover` a payer's unpaid share (it moves to
  *   the organiser who booked); `drop` a payer who hasn't paid (their share
  *   goes to the others).
@@ -46,7 +47,7 @@ export default defineEventHandler(async (event) => {
   try {
     if (a.do === 'preview') return await previewSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts })
     if (a.do === 'start') {
-      const r = await startSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts }, me.id)
+      const r = await startSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts, expect: a.expect }, me.id)
       await bump(getAdminDB(), g.id)
       return { ok: true, deadline: r.deadline.toISOString() }
     }
