@@ -199,8 +199,10 @@ try {
   check(r.status === 422 && r.text.includes('giftCards.maxPesewas'), `a GH₵2,000,000 card is refused (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   r = await save(x => { x.giftCards.selling = true }, '')
   check(r.status === 400, `a save needs a reason (got ${r.status})`)
+  if ((await settings()).settings.giftCards.selling) await save(x => { x.giftCards.selling = false })
+  await sleep(16_000) // each server process keeps the settings 15 seconds
   r = await guest('POST', '/api/gift', { amountPesewas: 30000, recipientName: 'Esi', fromName: 'Kofi', sendTo: BUYER }, '10.82.0.250')
-  check((await settings()).settings.giftCards.selling || r.status === 409, `while sales are off, buying is refused (got ${r.status})`)
+  check(r.status === 409 && /aren't on sale/.test(r.text), `while sales are off, buying is refused (got ${r.status})`)
   r = await save(x => {
     Object.assign(x.giftCards, { selling: true, minPesewas: 20000, maxPesewas: 500000, refundDays: 14, extendDays: 30, triesPerMinute: 10, triesPerDayPerBooking: 30, cardsPerBuyerPerDay: 10, hostIds: null })
     Object.assign(x.referral, { enabled: true, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'paid_booking' })
@@ -228,7 +230,7 @@ try {
   check(r.status === 400, `nowhere to send it is refused (got ${r.status})`)
   const wrong = await buyCard(30000, 20000)
   check(wrong.r.status === 200 && /^GC-[0-9A-F]{8}-1$/.test(wrong.r.json.reference) && !!wrong.r.json.authorizationUrl, `the buyer goes to Paystack (${wrong.r.json?.reference})`)
-  check(wrong.card?.status === 'failed' && wrong.card.code === null && wrong.card.balance_pesewas === 0, `Paystack took 200.00 for a 300.00 card: nothing issued (${wrong.card?.status})`)
+  check(wrong.card?.status === 'mismatch' && wrong.card.code === null && wrong.card.balance_pesewas === 0, `Paystack took 200.00 for a 300.00 card: nothing issued (${wrong.card?.status})`)
   const raised = (await db.query(`SELECT 1 FROM money_attention WHERE dedupe_key = $1`, [`gift_mismatch:${wrong.r.json.reference}`])).rows.length
   check(raised === 1, 'and it is raised for Josh')
   const pending = await guest('POST', '/api/gift', { amountPesewas: 30000, recipientName: 'Esi', fromName: 'Kofi', sendTo: BUYER }, '10.82.0.253')
@@ -268,11 +270,12 @@ try {
   check(gcPay?.status === 'success' && gcPay.amount_pesewas === 30000 && gcPay.gift_card_id === c1.card.id && /-GC$/.test(gcPay.reference), 'the card\'s payment is recorded, tied to the card')
 
   console.log('== a refund of a card payment goes back onto the card at once')
+  const paystackRefundsBefore = paystack.state.refunds.length
   r = await admin('POST', '/api/payments/refunds', { reference: gcPay.reference, amountPesewas: 10000 })
   check(r.status === 200 && r.json.status === 'processed', `a 100.00 refund of the card payment: processed (${r.status} ${r.json?.status})`)
   let card = await cardRow(c1.card.id)
   const floor = new Date(Date.now() + 29 * 86_400_000).toISOString().slice(0, 10)
-  check(card.balance_pesewas === 10000 && String(card.valid_until).slice(0, 10) >= floor && paystack.state.refunds.every(x => x.amount !== 10000 || x.transaction !== gcPay.paystack_transaction_id), `back on the card, not to Paystack; use-by at least 30 days out (${card.balance_pesewas}, ${card.valid_until})`)
+  check(card.balance_pesewas === 10000 && String(card.valid_until).slice(0, 10) >= floor && paystack.state.refunds.length === paystackRefundsBefore, `back on the card, not to Paystack; use-by at least 30 days out (${card.balance_pesewas}, ${card.valid_until})`)
 
   console.log('== a hold that runs out after a card paid part gives the card its money back')
   const c2 = await buyCard(30000)
@@ -327,6 +330,37 @@ try {
   r = await admin('GET', '/api/admin/gift-cards')
   check(r.status === 200 && !r.text.includes(c1.card.code) && !r.text.includes(BUYER) && r.json.cards.some(c => c.last4 === c1.card.code_last4), 'the back office lists cards by their last four, never the code or the buyer')
 
+  console.log('== expiry, a code used twice at once, settings that apply only to new cards')
+  const c4 = await buyCard(30000)
+  const [x1, x2] = [(await book({ guests: 6 })).json, (await book({ guests: 6 })).json]
+  const both = await Promise.all([payCard(x1, c4.card.code), payCard(x2, c4.card.code)])
+  const spent = both.filter(x => x.status === 200).reduce((n, x) => n + x.json.paidPesewas, 0)
+  const ledger = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM gift_card_entry WHERE gift_card_id = $1 AND kind = 'spend'`, [c4.card.id])).rows[0].n
+  check(spent === 30000 && ledger === -30000 && (await cardRow(c4.card.id)).balance_pesewas === 0 && both.some(x => x.status === 409), `the same code on two bookings at once spends 300.00 once (${both.map(x => x.status).join(',')}, spent ${spent}, ledger ${ledger})`)
+  const c5 = await buyCard(30000)
+  await db.query(`UPDATE gift_card SET valid_until = current_date - 1 WHERE id = $1`, [c5.card.id])
+  r = await payCard(x2, c5.card.code)
+  check(r.status === 409 && /run out of time/.test(r.text), `a card past its use-by date can't pay (got ${r.status})`)
+  view = await guest('GET', `/api/gift/${c5.r.json.token}`)
+  check(view.json?.status === 'expired', `its page says it has run out (${view.json?.status})`)
+  const until = async id => (await db.query('SELECT valid_until::text AS d FROM gift_card WHERE id = $1', [id])).rows[0].d
+  const c1Until = await until(c1.card.id)
+  r = await save(x => { x.giftCards.validMonths = 6 })
+  await sleep(16_000)
+  const c6 = await buyCard(30000)
+  const sixMonths = new Date(); sixMonths.setUTCMonth(sixMonths.getUTCMonth() + 6)
+  const c6Until = await until(c6.card.id)
+  check(r.status === 200 && await until(c1.card.id) === c1Until && c6Until.slice(0, 7) === sixMonths.toISOString().slice(0, 7), `6 months from now on: a new card ends ${c6Until}, an older one keeps ${c1Until}`)
+  await save(x => { x.giftCards.validMonths = 12 })
+
+  console.log('== every change route: signed out 401, a host owner 403')
+  for (const [method, path, body] of [['POST', '/api/admin/affiliates', { slug: 'x-nope', name: 'x', reason: 'nope' }], ['PUT', `/api/admin/affiliates/${randomUUID()}`, { slug: 'x-nope', name: 'x', reason: 'nope' }], ['POST', `/api/admin/affiliates/${randomUUID()}/paid`, { reference: 'nope', confirm: true }], ['POST', `/api/admin/gift-cards/${c6.card.id}/action`, { action: 'freeze', reason: 'nope', confirm: true }], ['PUT', '/api/admin/offer-codes', { code: 'NOPE', create: true, label: 'x', amounts: {}, maxUses: 1, active: true, reason: 'nope' }], ['PUT', '/api/admin/codes/settings', { settings: {}, reason: 'nope', basedOn: null }]]) {
+    const a = await anon(method, path, body)
+    const o = await owner(method, path, body)
+    check(a.status === 401 && o.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')}: signed out 401, a host owner 403 (got ${a.status}, ${o.status})`)
+  }
+  check((await cardRow(c6.card.id)).status === 'active', 'and nothing changed')
+
   console.log('== referral codes: earned, shown, a friend\'s first booking only, the reward once the trip is done')
   r = await book({ guests: 2, contact: { name: 'Akosua Gift-check', phone: OWNER_PHONE } })
   const ownerBooking = r.json
@@ -344,6 +378,8 @@ try {
   const friend = r.json
   check(r.status === 201 && friend.discountPesewas === 10000 && friend.totalPesewas === 40000, `a friend's first booking takes 100.00 off (${r.status} ${friend?.discountPesewas})`)
   check((await bookingRow(friend.code)).code_terms?.kind === 'referral', 'and copies the referral terms')
+  r = await book({ guests: 2, code: ref, contact: { name: 'Yaw Friend', phone: FRIEND_PHONE } })
+  check(r.status === 409 && /first booking/.test(r.text), `a second booking held at the same time can't use it (got ${r.status})`)
   await payInFull(friend)
   r = await book({ guests: 2, code: ref, contact: { name: 'Yaw Friend', phone: FRIEND_PHONE } })
   check(r.status === 409 && /first booking/.test(r.text), `the friend's second booking can't use it (got ${r.status})`)
@@ -416,10 +452,16 @@ try {
   r = await guest('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [STOP], code: OFFER.toLowerCase() }, '10.86.0.200')
   check(r.json?.totalPesewas === 45000, `it takes its amount off (${r.json?.totalPesewas})`)
 
+  console.log('== forgetting the buyer clears where cards went, and the cards keep working')
+  r = await admin('POST', '/api/admin/guests/forget', { q: BUYER, expect: { bookings: 0, signups: 0 } })
+  card = await cardRow(c6.card.id)
+  check(r.status === 200 && card.send_to === null && card.recipient_name === null && card.note === null && card.status === 'active' && card.balance_pesewas === 30000, `forgotten: no address, names or message on the card; still 300.00 to spend (${r.status})`)
+  check(paystack.state.inits.filter(i => /^GC-/.test(i.reference)).every(i => i.email !== BUYER), 'Paystack was never given the card\'s address')
+
   console.log('== nothing that spends a card, or reaches the buyer, is in the audit log')
   const logs = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE created_at >= $1`, [started])).rows
   const text = JSON.stringify(logs)
-  const fullCodes = [c1.card.code, c2.card.code, c3.card.code].filter(Boolean)
+  const fullCodes = [c1.card.code, c2.card.code, c3.card.code, c4.card.code, c6.card.code].filter(Boolean)
   check(fullCodes.every(c => !text.includes(c)) && !text.includes(BUYER) && !text.includes('5550201'), 'no full card code, buyer email or phone in the audit log')
 }
 catch (err) {

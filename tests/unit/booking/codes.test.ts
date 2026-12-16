@@ -151,13 +151,15 @@ describe('gift card rules (D170)', () => {
     expect(cardPays(50000, 45000)).toBe(45000)
   })
 
-  it('goes back to the buyer only unused, bought, active and within its window', () => {
-    const c = { status: 'active', source: 'sale', amountPesewas: 30000, balancePesewas: 30000, refundUntil: '2027-01-01' }
+  it('goes back to the buyer only never used, bought, active and within its window', () => {
+    const c = { status: 'active', source: 'sale', amountPesewas: 30000, balancePesewas: 30000, refundUntil: '2027-01-01', used: false }
     expect(buyerRefundable(c, '2027-01-01')).toBe(true)
     expect(buyerRefundable(c, '2027-01-02')).toBe(false)
     expect(buyerRefundable({ ...c, balancePesewas: 29999 }, '2027-01-01')).toBe(false)
     expect(buyerRefundable({ ...c, source: 'referral' }, '2027-01-01')).toBe(false)
     expect(buyerRefundable({ ...c, refundUntil: null }, '2027-01-01')).toBe(false)
+    // Spent, then filled again by a refund onto the card: still not the buyer's to take back (D170)
+    expect(buyerRefundable({ ...c, used: true }, '2027-01-01')).toBe(false)
   })
 
   it('after a card paid part of a deposit, asks for the rest of the deposit, then the balance', () => {
@@ -171,11 +173,12 @@ describe('gift card rules (D170)', () => {
 })
 
 describe('affiliate share (D171)', () => {
-  it('takes a share of margin in basis points, rounded down, or a fixed amount, never more than the margin', () => {
+  it('takes a share of margin in basis points, rounded down, or the fixed amount a booking', () => {
     expect(affiliateShare(100000, { kind: 'margin_percent', value: 1000 })).toBe(10000)
     expect(affiliateShare(33333, { kind: 'margin_percent', value: 1000 })).toBe(3333)
-    expect(affiliateShare(4000, { kind: 'fixed', value: 5000 })).toBe(4000)
-    expect(affiliateShare(-100, { kind: 'fixed', value: 5000 })).toBe(0)
+    expect(affiliateShare(-100, { kind: 'margin_percent', value: 1000 })).toBe(0)
+    expect(affiliateShare(4000, { kind: 'fixed', value: 5000 })).toBe(5000)
+    expect(affiliateShare(0, { kind: 'fixed', value: 5000 })).toBe(5000)
   })
 })
 
