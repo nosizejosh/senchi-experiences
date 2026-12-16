@@ -14,6 +14,8 @@ const props = defineProps<{
   cta?: string
   /** The consent sentence the guest ticks */
   consentText?: string
+  /** The server's signature over the sentence below (#493, D174): sent with it */
+  consentToken?: string
 }>()
 
 const form = reactive({ name: '', phone: '', email: '', consent: false, offers: false, website: '' })
@@ -36,7 +38,7 @@ async function send() {
     await $fetch('/api/interest', {
       method: 'POST',
       // When they agreed: a sign-up kept on the phone may reach us up to a day later (D150)
-      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, wording: consentSentence.value, website: form.website, agreedAt: new Date().toISOString() }
+      body: { theme: props.themeSlug, name: form.name, phone: form.phone, email: form.email, consent: true, offers: form.offers, wording: consentSentence.value, wordingToken: props.consentToken, website: form.website, agreedAt: new Date().toISOString() }
     })
     state.value = 'done'
   } catch (caught) {

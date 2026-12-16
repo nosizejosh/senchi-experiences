@@ -5,6 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
 import { consentTime } from '../../utils/consentTime'
+import { checkConsentToken } from '../../utils/consentToken'
 
 /**
  * POST /api/interest — public (#26, D2). A guest asks to hear when a theme
@@ -14,7 +15,10 @@ import { consentTime } from '../../utils/consentTime'
  * echoed back, and a repeat sign-up looks the same as a new one.
  * The sentence ticked is stored with the privacy notice's version (#439,
  * D133): worked out here as the page works it out, and checked against the
- * words the page sent, so what is kept is what was shown.
+ * words the page sent, so what is kept is what was shown. Words changed in
+ * System → Themes since the page opened are still kept, as shown, when the
+ * page's signature proves this site showed them in the last 14 days: a
+ * sign-up kept on the phone with no signal is not lost (#493, D174).
  */
 const body = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
@@ -25,6 +29,8 @@ const body = z.object({
   offers: z.boolean().optional().default(false),
   /** The consent sentence the page showed (#439); a page from before #439 sends none */
   wording: z.string().max(500).optional(),
+  /** The page's signature over `wording` (#493, D174) */
+  wordingToken: z.string().max(60).optional(),
   /** When the guest ticked the box, from their phone: a sign-up kept offline arrives later (D150) */
   agreedAt: z.string().datetime().optional(),
   /** Honeypot: people never fill it in */
@@ -51,9 +57,13 @@ export default defineEventHandler(async (event) => {
   const [t] = await db.select({ id: theme.id, name: theme.name, status: theme.status, content: theme.content }).from(theme)
     .where(and(eq(theme.slug, input.theme), ne(theme.status, 'hidden'))).limit(1)
   if (!t) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
-  const sentence = interestConsentSentence(t)
+  let sentence = interestConsentSentence(t)
   if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
-    throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
+    // Words the site showed before they were changed: kept as shown (#493, D174)
+    if (!checkConsentToken(input.theme, input.wording, input.wordingToken)) {
+      throw createError({ statusCode: 409, statusMessage: 'The words on this page changed since you opened it. Reload the page and tick the box again.' })
+    }
+    sentence = input.wording.trim()
   }
 
   const contactMatch = [phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined]
