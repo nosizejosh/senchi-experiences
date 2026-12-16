@@ -237,6 +237,8 @@ function addAddOn(h: ProductHit) {
 }
 const stateOf = (p: string) => known[p] === 'published' ? 'published' : known[p] ? 'draft' : productState(p)
 const STATE_LABEL = { published: 'Published', draft: 'Not published yet', missing: 'Not in any catalogue' } as const
+// The live theme as guests have it: bookable, with bundle products not on sale (#428, D135)
+const liveUnready = computed(() => data.value?.live.status === 'bookable' ? data.value.live.defaultBundle.filter(b => productState(b.product) !== 'published') : [])
 
 // --- Review and publish -----------------------------------------------------
 const reviewing = ref(false)
@@ -293,6 +295,16 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
     <UAlert v-if="error" color="error" variant="subtle" title="Could not load the theme" :description="error.message" />
 
     <div v-else-if="data && form" class="space-y-5">
+      <!-- A bookable theme whose bundle lost a product in Catalogue since it was published (#428, D135) -->
+      <UAlert
+        v-if="liveUnready.length"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        title="Guests can book this, but part of its bundle isn't on sale"
+        :description="`${liveUnready.map(b => `${b.label}${productState(b.product) === 'missing' ? ' (in no catalogue)' : ''}`).join(', ')} ${liveUnready.length === 1 ? 'isn\'t' : 'aren\'t'} on sale in Catalogue: guests see ${liveUnready.length === 1 ? 'that stop' : 'those stops'} without a price. Publish ${liveUnready.length === 1 ? 'it' : 'them'} in Catalogue, or take ${liveUnready.length === 1 ? 'it' : 'them'} out of the default bundle and publish the theme.`"
+      />
+
       <!-- Header -->
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="space-y-1">
