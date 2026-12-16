@@ -163,8 +163,9 @@ export function coverShare(payers: SplitPayer[], payments: SplitPayment[], numbe
 
 /**
  * Payer `number` drops out before paying anything: equal and by-choices
- * splits spread their share over everyone still due (the organiser first
- * for odd pesewas); a custom split gives it to the organiser.
+ * splits spread their share over everyone who still owes something (the
+ * organiser first for odd pesewas), never someone who has paid in full; a
+ * custom split, or nobody left owing, gives it to the organiser.
  */
 export function dropShare(payers: SplitPayer[], payments: SplitPayment[], number: number, method: SplitMethod): { changes: PayerChange[], movedPesewas: number } | { error: string } {
   const p = payers.find(x => x.number === number)
@@ -172,8 +173,10 @@ export function dropShare(payers: SplitPayer[], payments: SplitPayment[], number
   if (p.status !== 'due') return { error: 'That share is settled already.' }
   if (paidBy(payments, p.id) > 0) return { error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' }
   const share = p.sharePesewas ?? 0
-  const others = payers.filter(x => x.status === 'due' && x.id !== p.id).sort((a, b) => a.number - b.number)
-  const takers = method === 'custom' ? others.filter(x => x.number === 1) : others
+  // Only people who still owe something take it on: someone who has paid in full is never asked again. Nobody: the booker
+  const others = payers.filter(x => x.status === 'due' && x.id !== p.id && paidBy(payments, x.id) < (x.sharePesewas ?? 0)).sort((a, b) => a.number - b.number)
+  const booker = payers.find(x => x.number === 1)
+  const takers = method === 'custom' || !others.length ? (booker ? [booker] : []) : others
   if (!takers.length) return { error: 'Nobody else is left to pay.' }
   const extra = shareOut(share, takers.length)
   return {

@@ -74,6 +74,18 @@ describe('covering and dropping out keep the total', () => {
     expect(cu).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p2', status: 'dropped', sharePesewas: null }] })
     expect(dropShare(payers, [{ payerId: 'p2', amountPesewas: 1, status: 'success' }], 2, 'equal')).toEqual({ error: 'They\'ve paid towards their share, so they can\'t drop out here. Ask Senchi to refund them.' })
   })
+  it('someone who has paid in full never takes on a share that drops out; with nobody else owing, the organiser does', () => {
+    const paidP2: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }]
+    expect(dropShare(payers, paidP2, 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
+    const allPaid: SplitPayment[] = [...paidP2, { payerId: 'p1', amountPesewas: 40_000, status: 'success' }]
+    expect(dropShare(payers, allPaid, 3, 'equal')).toEqual({ movedPesewas: 30_000, changes: [{ id: 'p1', sharePesewas: 70_000 }, { id: 'p3', status: 'dropped', sharePesewas: null }] })
+  })
+  it('a payer whose share rose between two checkouts: the part beyond their share is extra', () => {
+    const rose = withChanges(payers, [{ id: 'p2', sharePesewas: 45_000 }])
+    const both: SplitPayment[] = [{ payerId: 'p2', amountPesewas: 30_000, status: 'success' }, { payerId: 'p2', amountPesewas: 45_000, status: 'success' }]
+    expect(overpaidBy(rose[1]!, both)).toBe(30_000)
+    expect(paidTowardShares(rose, both)).toBe(45_000)
+  })
   it('money from someone covered or dropped afterwards is extra: it never stands in for a share', () => {
     const covered = withChanges(payers, (coverShare(payers, [], 3) as { changes: never[] }).changes)
     const late: SplitPayment[] = [{ payerId: 'p3', amountPesewas: 30_000, status: 'success' }]
