@@ -10,6 +10,7 @@
  * Two doors (#196): Experiences (this page) or Stays (/?start=stays,
  * StaysHome), with Make it a night on the Experiences side.
  */
+import type { NearFrom } from '../../layers/catalogue/shared/utils/nearYou'
 definePageMeta({ layout: 'guest', auth: false })
 
 interface ThemeTile {
@@ -28,6 +29,8 @@ interface ExperienceCard {
   durationMinutes: number | null
   photo: { src: string, alt: string, credit?: string } | null
   kind: string | null
+  /** Where it happens, for travel times (#131) */
+  place?: { lat: number, lng: number } | null
 }
 type Choice = 'escaping' | 'celebrating'
 
@@ -41,7 +44,35 @@ const [{ data: themes }, { data: experiences }] = await Promise.all([
 /* The two doors (#196): /?start=stays opens the Stays door; everything else is Experiences */
 const route = useRoute()
 const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experiences')
-const nearYou = computed(() => experiences.value.filter(e => e.kind !== 'stay_night'))
+/*
+ * Near you, from where the guest starts (#131, D182): a place they chose or
+ * their phone's area, kept on this phone only, read after the page loads so
+ * the first paint is the same for everyone; closest first once chosen.
+ */
+const from = useState<NearFrom | null>('near-from', () => null)
+const nearOpen = ref(false)
+const NEAR_KEY = 'senchi:near-from'
+onMounted(() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NEAR_KEY) ?? 'null')
+    if (saved && roundSpot(saved.lat, saved.lng)) from.value = { slug: startPlace(saved.slug)?.slug ?? null, name: String(saved.name ?? 'where you are').slice(0, 40), ...roundSpot(saved.lat, saved.lng)! }
+  }
+  catch { /* nothing kept */ }
+})
+const nearRail = ref<{ toStart: () => void } | null>(null)
+function nearChosen(f: NearFrom | null) {
+  from.value = f
+  nextTick(() => nearRail.value?.toStart())
+  try {
+    if (f) localStorage.setItem(NEAR_KEY, JSON.stringify(f))
+    else localStorage.removeItem(NEAR_KEY)
+  }
+  catch { /* storage off: for this visit only */ }
+}
+const nearYou = computed(() => {
+  const list = experiences.value.filter(e => e.kind !== 'stay_night')
+  return from.value ? byTravel(list, from.value) : list.map(e => ({ ...e, minutes: null as number | null }))
+})
 const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
 
 const inMood = (m: Mood) => themes.value.filter(t => moodOf(t.slug) === m)
@@ -239,12 +270,16 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         <h2 id="exp-heading" class="font-heading text-xl font-bold tracking-[-0.01em]">
           Near you
         </h2>
+        <button type="button" class="near-chip" @click="nearOpen = true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
+          {{ from ? `From ${from.name}` : 'Where are you starting from?' }}
+        </button>
         <p v-if="!config.bookingOpen" class="text-sm text-ds-ink-muted">
           Booking opens in {{ config.bookingOpensText }}
         </p>
       </div>
       <!-- Four across on laptops, a swipe row on phones, no browser scrollbar (#225) -->
-      <CardRail label="Experiences near you" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
+      <CardRail ref="nearRail" label="Experiences near you" :count="nearYou.length" class="mx-auto mt-4 max-w-5xl">
         <li v-for="e in nearYou" :key="e.slug" class="relative">
           <NuxtLink :to="`/experiences/${e.slug}`" class="group block rounded-ds-l">
             <div class="relative h-44 overflow-hidden rounded-ds-l bg-ds-calm">
@@ -262,6 +297,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
             <p class="text-sm text-ds-ink-muted">
               {{ e.partnerName }}<template v-if="hours(e.durationMinutes)">, {{ hours(e.durationMinutes) }}</template>
             </p>
+            <p v-if="e.minutes != null" class="text-sm font-bold">{{ travelWords(e.minutes) }} by road</p>
             <p v-if="priceLine(e)" class="mt-1 text-sm">
               <span class="font-bold">{{ priceLine(e) }}</span><span v-if="about(e.guestPricePesewas)" class="text-ds-ink-muted"> ({{ about(e.guestPricePesewas) }})</span>
             </p>
@@ -270,6 +306,13 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
         </li>
       </CardRail>
     </section>
+
+    <p v-if="from" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
+      Travel times are my estimate by road on an ordinary day; Friday evenings out of Accra can take an hour more.
+      <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
+      <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? Use Ask a person at the top to arrange a pick-up.</template>
+    </p>
+    <LazyNearYouSheet v-if="nearOpen" @chose="nearChosen" @close="nearOpen = false" />
 
     <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
 
@@ -415,4 +458,6 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
   .tab:active { transform: none; }
   .answer, .answer:hover, .answer.is-on { transition: none; transform: none; }
 }
+.near-chip { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-size: 0.875rem; font-weight: 700; color: var(--ds-ink); align-self: flex-start; }
+.near-chip:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 </style>
