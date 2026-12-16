@@ -48,6 +48,17 @@ try {
       const offered = items.map(s => s.trim()).filter(s => /^(Theme|Appearance|Primary|Neutral|Light|Dark)$/.test(s))
       expect(items.length > 0 && offered.length === 0, `the user menu offers no Theme or Appearance (${items.map(s => s.trim()).join(', ')})`)
     }
+    if (scheme === 'light') {
+      // Every partner's page draws in the browser (#512: a select item with an empty value
+      // threw while hydrating, so the server's 200 hid "Something went wrong")
+      const list = await (await ctx.request.get(`${base}/api/host/senchi/partners`)).json().catch(() => ({ partners: [] }))
+      for (const pt of (list.partners ?? []).slice(0, 3)) {
+        await page.goto(`${base}/admin/senchi/catalogue/partners/${pt.partnershipId}`, { waitUntil: 'networkidle' })
+        const title = await page.title()
+        expect(!/went wrong/i.test(title) && title.includes(pt.name), `the partner page for ${pt.name} draws (tab: ${title})`)
+      }
+      expect((list.partners ?? []).length > 0, 'found Senchi\'s partners to open')
+    }
     await ctx.close()
   }
   expect(tokens && typeof tokens === 'object', 'read the design tokens')

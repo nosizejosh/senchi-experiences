@@ -57,8 +57,21 @@ describe('v1 mappers', () => {
     expectNoPrivate(d)
     expect(keysOf(d).has('licenceNumber')).toBe(false)
     expect(keysOf(d).has('capacityPerSlot')).toBe(false)
-    expect(d.trust).toEqual({ triedIn: '2026-10', licence: 'valid', licenceUntil: '2027-06-30', insuranceUntil: null })
+    // #136 adds the day tried and the checks in date; the #194 fields stay as they were (v1 is additive, D55)
+    expect(d.trust).toEqual({ triedIn: '2026-10', licence: 'valid', licenceUntil: '2027-06-30', insuranceUntil: null, triedOn: null, checks: [] })
     expect(d.schedule?.rules[0]).toEqual({ daysOfWeek: [6], startTimes: ['10:00'], from: '2026-11-01', until: null, places: 12 })
+  })
+
+  it('the trust layer gives each check its text, day and issuer, never the record (#136)', () => {
+    const d = v1ExperienceDetail({
+      ...product,
+      trust: { triedIn: '2026-10', triedOn: '2026-10-02', licence: 'valid', licenceUntil: '2027-06-30', insuranceUntil: null,
+        checks: [{ kind: 'boat_registration', line: 'Boat registered with the Ghana Maritime Authority', badge: 'Registered boat', until: '2027-06-30', issuer: 'Ghana Maritime Authority', fileId: 'f', note: 'n' }] }
+    } as never, origin)
+    expect(d.trust?.checks).toEqual([{ kind: 'boat_registration', text: 'Boat registered with the Ghana Maritime Authority', until: '2027-06-30', issuer: 'Ghana Maritime Authority' }])
+    expect(d.trust?.triedOn).toBe('2026-10-02')
+    expect(keysOf(d).has('fileId')).toBe(false)
+    expect(keysOf(d).has('note')).toBe(false)
   })
 
   it('an occasion names its status in plain words and drops the theme internals', () => {
