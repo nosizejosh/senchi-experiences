@@ -21,7 +21,7 @@ export interface PromoRule {
 export type PromoRefusal = 'unknown' | 'not_this_occasion' | 'not_yet' | 'ended' | 'used_up' | 'below_minimum'
 
 export type PromoOutcome =
-  | { ok: true, code: string, label: string, amountPesewas: number, left: number, minSpendPesewas: number | null }
+  | { ok: true, code: string, label: string, amountPesewas: number, left: number, minSpendPesewas: number | null, affiliateId?: string }
   | { ok: false, code: string, reason: PromoRefusal, minSpendPesewas?: number }
 
 /** As a guest types it, the way it is stored: upper case, no spaces or dashes. '' when it can't be a code */

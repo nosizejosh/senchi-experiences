@@ -4,8 +4,9 @@
  *
  * - seeds/themes.json and seeds/policy-presets.json are platform content kept
  *   in the repository: upserted by slug, so the repository wins.
- * - seeds/promo-codes.json: offer codes (#275, D100), platform content too,
- *   upserted by code.
+ * - seeds/promo-codes.json: offer codes (#275, D100), upserted by code until a
+ *   sys-admin changes one in the dashboard (edited_at set): after that the
+ *   dashboard wins and the seed leaves it alone (#62, D171).
  * - seeds/partners.json creates Senchi Retreat (if missing), the launch
  *   partners, their profiles, partnerships and draft products, but only what
  *   does not exist yet. Once seeded, partners and products belong to the
@@ -109,7 +110,8 @@ try {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        ON CONFLICT (code) DO UPDATE SET
          label = EXCLUDED.label, amounts = EXCLUDED.amounts, min_spend = EXCLUDED.min_spend, max_uses = EXCLUDED.max_uses,
-         starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, active = EXCLUDED.active, updated_at = now()`,
+         starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, active = EXCLUDED.active, updated_at = now()
+       WHERE promo_code.edited_at IS NULL AND promo_code.kind = 'offer'`,
       [randomUUID(), c.code, c.label, json(c.amounts), c.maxUses, c.startsOn ?? null, c.endsOn ?? null, c.active !== false, json(c.minSpend ?? {})]
     )
     count.codes++
