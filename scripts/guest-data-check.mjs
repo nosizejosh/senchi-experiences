@@ -61,6 +61,7 @@ const eventKeys = []
 const userIds = []
 let twoFactorUser = null
 let signupTheme = null
+let restoreWording = null
 let ip = 0
 const month = new Date().toISOString().slice(0, 7)
 
@@ -179,6 +180,28 @@ try {
   r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: said })
   const su19 = (await db.query(`SELECT consent_wording, consent_version FROM interest_signup WHERE phone = '+233240000019'`)).rows[0]
   check(r.status === 200 && su19?.consent_wording === said && su19?.consent_version === WORDING.PRIVACY_VERSION, `the page's own words: stored as sent, no offers line (${r.status}, ${JSON.stringify(su19)})`)
+  // #493, D174: a sign-up kept on the phone, then the occasion's words change before it is sent
+  const iTheme = (await db.query(`SELECT id, slug, content FROM theme WHERE status = 'interest' AND content->'interest' ? 'consentText' ORDER BY slug LIMIT 1`)).rows[0]
+  const pageNow = (await anon('GET', `/api/themes/${iTheme.slug}`)).json
+  const oldWords = pageNow?.content?.interest?.consentText
+  check(typeof pageNow?.consentToken === 'string' && oldWords?.length > 20, `the occasion page /${iTheme.slug} carries a signature over its sentence (${pageNow?.consentToken ? 'yes' : 'no'})`)
+  restoreWording = { id: iTheme.id, content: iTheme.content }
+  await db.query(`UPDATE theme SET content = jsonb_set(content, '{interest,consentText}', to_jsonb($2::text)) WHERE id = $1`, [iTheme.id, `${oldWords.replace(/\.\s*$/, '')}, with dates and prices. Changed by guest-data-check.`])
+  const kept = { theme: iTheme.slug, phone: '+233240000021', consent: true, wording: oldWords, agreedAt: new Date(Date.now() - 3 * 3600_000).toISOString() }
+  r = await anon('POST', '/api/interest', kept, '10.83.0.1')
+  check(r.status === 409, `kept on the phone, sent without the signature after the words changed: refused (${r.status})`)
+  r = await anon('POST', '/api/interest', { ...kept, wording: `${oldWords} Plus words never shown.`, wordingToken: pageNow.consentToken }, '10.83.0.2')
+  check(r.status === 409, `the signature with words it doesn't cover: refused (${r.status})`)
+  const otherTok = (await anon('GET', '/api/themes/honeymoon')).json?.consentToken
+  r = await anon('POST', '/api/interest', { ...kept, wordingToken: iTheme.slug === 'honeymoon' ? 'x.y' : otherTok }, '10.83.0.3')
+  check(r.status === 409, `another occasion's signature: refused (${r.status})`)
+  r = await anon('POST', '/api/interest', { ...kept, wordingToken: pageNow.consentToken }, '10.83.0.4')
+  const su21 = (await db.query(`SELECT consent_wording, consent_version, consent_at FROM interest_signup WHERE phone = '+233240000021'`)).rows
+  check(r.status === 200 && su21.length === 1 && su21[0].consent_wording === oldWords && su21[0].consent_version === WORDING.PRIVACY_VERSION && Math.abs(new Date(su21[0].consent_at) - new Date(kept.agreedAt)) < 2000, `with the page's signature: kept, with the words it showed and when they ticked (${r.status}, ${su21.length} row)`)
+  await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content])
+  restoreWording = null
+  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`)
+
   r = await admin('POST', '/api/admin/guests/find', { q: EMAIL.toUpperCase() })
   check(r.status === 200 && r.json.bookings.map(b => b.code).sort().join() === [b1.code, b2.code].sort().join(), `by email, whatever its case: both their bookings (${r.json?.bookings?.map(b => b.code)})`)
   check((await admin('POST', '/api/admin/guests/find', { q: 'not a phone' })).status === 400, 'neither a phone nor an email: 400')
@@ -271,6 +294,8 @@ finally {
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
   if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone IN ('+233240000011', '+233240000019') OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
+  if (restoreWording) await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content])
+  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`)
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
   for (const id of userIds) {
