@@ -4,7 +4,7 @@
  * the price, which always adds up to the total.
  */
 import { describe, expect, it } from 'vitest'
-import { applyRoster, cleanNote, partsByChoices, shareOut, sizeAfter } from '../../../layers/groups/shared/utils/groupRoster'
+import { applyRoster, cleanNote, partsByChoices, plannerView, shareOut, sizeAfter } from '../../../layers/groups/shared/utils/groupRoster'
 import type { GroupPlanShape } from '../../../layers/groups/shared/utils/groupPlan'
 
 const plan: GroupPlanShape = {
@@ -34,19 +34,40 @@ describe('the group size', () => {
 })
 
 describe('headcounts from choices', () => {
-  it('an empty list leaves the plan as it is', () => {
+  it('an empty list keeps the planner\'s counts on stops that aren\'t stays', () => {
     const withCount = { ...plan, stops: plan.stops.map(s => s.product === 'dodi-island-cruise' ? { ...s, guests: 4 } : s) }
-    expect(applyRoster(withCount, [], none)).toEqual({ plan: withCount })
+    const r = applyRoster(withCount, [], none)
+    expect('plan' in r && r.plan.stops.map(s => [s.guests, s.planned])).toEqual([[undefined, null], [4, 4], [undefined, null]])
+  })
+  it('an empty list still keeps split rooms adding up when the group shrinks', () => {
+    const stays = new Set(['lodge-a', 'lodge-b'])
+    const p: GroupPlanShape = { ...plan, guests: 5, nights: 1, stops: [{ product: 'lodge-a', label: 'Lodge A', guests: 4 }, { product: 'lodge-b', label: 'Lodge B', guests: 2 }] }
+    const r = applyRoster(p, [], stays)
+    expect('plan' in r && r.plan.stops.map(s => s.guests)).toEqual([3, 2])
   })
   it('a stop is for the group less those who skip it; no count when nobody does', () => {
     const r = applyRoster(plan, [{ id: 'a', skips: ['dodi-island-cruise'] }, { id: 'b', skips: ['dodi-island-cruise', 'afrikiko-riverside-lunch'] }, { id: 'c', skips: [] }], none)
     expect('plan' in r && r.plan.stops.map(s => s.guests)).toEqual([undefined, 4, 5])
     expect('plan' in r && r.plan.guests).toBe(6)
   })
-  it('a planner count on a stop gives way to the list once people are on it', () => {
-    const withCount = { ...plan, stops: plan.stops.map(s => s.product === 'afrikiko-riverside-lunch' ? { ...s, guests: 2 } : s) }
-    const r = applyRoster(withCount, [{ id: 'a', skips: [] }], none)
-    expect('plan' in r && r.plan.stops[2]!.guests).toBeUndefined()
+  it('a stop the planner kept for part of the group: names fill its places first, never raising it by themselves', () => {
+    const lunchFor2 = { ...plan, stops: plan.stops.map(s => s.product === 'afrikiko-riverside-lunch' ? { ...s, guests: 2 } : s) }
+    const count = (people: Array<{ id: string, skips: string[] }>, p = lunchFor2) => {
+      const r = applyRoster(p, people, none)
+      return 'plan' in r ? r.plan.stops[2]!.guests : r.error
+    }
+    expect(count([{ id: 'ama', skips: [] }])).toBe(2)
+    expect(count([{ id: 'ama', skips: ['afrikiko-riverside-lunch'] }])).toBe(2)
+    expect(count([{ id: 'a', skips: [] }, { id: 'b', skips: [] }, { id: 'c', skips: [] }])).toBe(3)
+    // Applied twice, the planner's count is kept, not the list's
+    const once = applyRoster(lunchFor2, [{ id: 'a', skips: [] }, { id: 'b', skips: [] }, { id: 'c', skips: [] }], none)
+    expect('plan' in once && once.plan.stops[2]!.planned).toBe(2)
+    expect('plan' in once && count([{ id: 'a', skips: [] }], once.plan)).toBe(2)
+  })
+  it('the planner sees its own counts, not the list\'s', () => {
+    const r = applyRoster({ ...plan, stops: plan.stops.map(s => s.product === 'afrikiko-riverside-lunch' ? { ...s, guests: 2 } : s) }, [{ id: 'a', skips: ['dodi-island-cruise'] }], none)
+    expect('plan' in r && plannerView(r.plan).stops.map(s => s.guests)).toEqual([undefined, undefined, 2])
+    expect('plan' in r && r.plan.stops.map(s => s.guests)).toEqual([undefined, 5, 2])
   })
   it('a stop nobody would go to is refused', () => {
     const small = { ...plan, guests: 2 }
@@ -84,6 +105,12 @@ describe('each person\'s part', () => {
     expect(r.unpriced).toBe(1)
     expect(Object.values(r.parts).reduce((n, x) => n + x, 0) + r.unnamedPesewas).toBe(140_800 + 4 * 41_100)
   })
+  it('a stop the planner kept small is shared by the people and unnamed places on it only', () => {
+    const stops = [{ product: 'lunch', guests: 2, planned: 2 }]
+    const r = partsByChoices([{ product: 'lunch', amountPesewas: 50_000 }], [{ id: 'ama', skips: [] }, { id: 'kwame', skips: ['lunch'] }], 6, none, stops)
+    expect(r.parts).toEqual({ ama: 25_000, kwame: 0 })
+    expect(r.unnamedPesewas).toBe(25_000)
+  })
   it('stays are shared by everyone, even someone who asked to skip one', () => {
     const r = partsByChoices([{ product: 'lodge-a', amountPesewas: 90_001 }], [{ id: 'a', skips: ['lodge-a'] }, { id: 'b', skips: [] }], 2, new Set(['lodge-a']))
     expect(r.parts).toEqual({ a: 45_001, b: 45_000 })
@@ -101,5 +128,8 @@ describe('notes', () => {
     expect(cleanNote('x'.repeat(201))).toBe(false)
     expect(cleanNote('see https://x.y')).toBe(false)
     expect(cleanNote('<b>hi</b>')).toBe(false)
+    expect(cleanNote('call me on 024 412 3456')).toBe(false)
+    expect(cleanNote('+233-24-412-3456')).toBe(false)
+    expect(cleanNote('arriving 14:30, 2 kids')).toBe('arriving 14:30, 2 kids')
   })
 })

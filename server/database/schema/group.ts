@@ -22,7 +22,16 @@ import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 
 /** A stop as the planner keeps it (`SavedPlan` in usePlanStore) */
-export interface GroupPlanStop { product: string, label: string, at?: string, day?: number, guests?: number, auto?: boolean }
+export interface GroupPlanStop {
+  product: string
+  label: string
+  at?: string
+  day?: number
+  guests?: number
+  auto?: boolean
+  /** The planner's own count for this stop (null: the whole group), kept once a list of who's coming sets `guests` (D176) */
+  planned?: number | null
+}
 /** The plan itself, the same shape the planner saves on the phone */
 export interface GroupPlanBody { theme: string, name?: string, date: string, guests: number, nights?: number, stops: GroupPlanStop[] }
 

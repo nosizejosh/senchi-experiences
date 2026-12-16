@@ -24,11 +24,12 @@ export const ROSTER_NOTE_MAX = 200
 
 export interface RosterPerson { id: string, skips: string[] }
 
-/** A note as kept: trimmed, single spaces, up to 200 characters, no links or markup; null when empty */
+/** A note as kept: trimmed, single spaces, up to 200 characters, no links, markup or phone numbers; null when empty */
 export function cleanNote(raw: unknown): string | null | false {
   const s = String(raw ?? '').replace(/\s+/g, ' ').trim()
   if (!s) return null
-  if (s.length > ROSTER_NOTE_MAX || /[<>]|https?:|www\./i.test(s)) return false
+  // No links or markup, and no phone numbers (7 digits or more, spaces and dashes allowed): numbers are never shown to the group (D160)
+  if (s.length > ROSTER_NOTE_MAX || /[<>]|https?:|www\./i.test(s) || /(?:\d[\s\-.()]*){7}/.test(s)) return false
   return s
 }
 
@@ -43,20 +44,45 @@ export function sizeAfter(guests: number, before: number, after: number): number
 }
 
 /**
+ * The planner's own count for a stop: what the organiser set in the planner
+ * ("for part of the group"), or null for the whole group. Kept as `planned`
+ * once the list sets the stop's count; before that, the stop's count is the
+ * planner's.
+ */
+export const plannedOf = (s: { guests?: number, planned?: number | null }): number | null =>
+  s.planned !== undefined ? s.planned : (s.guests ?? null)
+
+/**
+ * How many of the places nobody has named go on a stop. Stays: all of them.
+ * A stop the planner set for part of the group fills up to that count with
+ * the named people on it first, so putting a name on the list never adds
+ * someone to a stop the planner kept small. Otherwise: all of them.
+ */
+export function unnamedOn(s: { product: string, guests?: number, planned?: number | null }, guests: number, people: RosterPerson[], stays: Set<string>): number {
+  const unnamed = Math.max(0, guests - people.length)
+  const planned = stays.has(s.product) ? null : plannedOf(s)
+  if (planned == null || planned >= guests) return unnamed
+  const named = people.filter(p => !p.skips.includes(s.product)).length
+  return Math.min(unnamed, Math.max(0, planned - named))
+}
+
+/**
  * The plan with its headcounts from the list: each stop that isn't a stay is
- * for the group less those who skip it (no count when nobody does), and stays
- * split over rooms still add up to the group. An empty list changes nothing.
- * An error when a stop would be left with nobody, or the rooms outnumber the
- * people.
+ * for the named people on it plus the unnamed places on it (`unnamedOn()`);
+ * no count when that's the whole group, and the planner's own count is kept
+ * as `planned`. Stays split over rooms still add up to the group, also when
+ * nobody is named. An error when a stop would be left with nobody, or the
+ * rooms outnumber the people.
  */
 export function applyRoster(plan: GroupPlanShape, people: RosterPerson[], stays: Set<string>): { plan: GroupPlanShape } | { error: string } {
-  if (!people.length) return { plan }
   const guests = plan.guests
   const stops = plan.stops.map(s => ({ ...s }))
   for (const s of stops) {
     if (stays.has(s.product)) continue
-    const n = guests - people.filter(p => p.skips.includes(s.product)).length
+    const planned = plannedOf(s)
+    const n = people.filter(p => !p.skips.includes(s.product)).length + unnamedOn(s, guests, people, stays)
     if (n < 1) return { error: `Someone has to go to ${s.label}, or ask the group whether to skip it.` }
+    s.planned = planned
     if (n < guests) s.guests = n
     else delete s.guests
   }
@@ -74,6 +100,16 @@ export function applyRoster(plan: GroupPlanShape, people: RosterPerson[], stays:
   return { plan: { ...plan, stops } }
 }
 
+/** The plan as the planner shows it: each stop with the planner's own count, not the list's (D176) */
+export const plannerView = (plan: GroupPlanShape): GroupPlanShape => ({
+  ...plan,
+  stops: plan.stops.map(({ planned, ...s }) => {
+    const own = planned !== undefined ? planned : (s.guests ?? null)
+    const { guests: _g, ...rest } = s
+    return own == null ? rest : { ...rest, guests: own }
+  })
+})
+
 /** Shares `amount` over `n` places to the pesewa: the first `amount % n` get one more */
 export function shareOut(amount: number, n: number): number[] {
   if (n <= 0) return []
@@ -85,14 +121,16 @@ export function shareOut(amount: number, n: number): number[] {
 /**
  * Each named person's part of the priced stops, and what the places nobody
  * has named yet come to. A stop is shared by the people on it (stays by
- * everyone) and the unnamed places, who join every stop. Stops with no price
- * yet are left out and counted in `unpriced`.
+ * everyone) and the unnamed places on it (`unnamedOn()`, from `stops`, the
+ * plan's stops; without them every unnamed place is on every stop). Stops
+ * with no price yet are left out and counted in `unpriced`.
  */
 export function partsByChoices(
   lines: Array<{ product: string, amountPesewas: number | null }>,
   people: RosterPerson[],
   guests: number,
-  stays: Set<string>
+  stays: Set<string>,
+  stops: Array<{ product: string, guests?: number, planned?: number | null }> = []
 ): { parts: Record<string, number>, unnamedPesewas: number, unnamed: number, unpriced: number } {
   const unnamed = Math.max(0, guests - people.length)
   const parts: Record<string, number> = Object.fromEntries(people.map(p => [p.id, 0]))
@@ -103,10 +141,14 @@ export function partsByChoices(
       unpriced++
       continue
     }
-    const skipping = people.filter(p => !p.skips.includes(l.product))
+    const stop = stops.find(s => s.product === l.product) ?? { product: l.product }
+    const others = unnamedOn(stop, guests, people, stays)
+    const joining = people.filter(p => !p.skips.includes(l.product))
     // Nobody left on a stop can't be priced as such (applyRoster refuses it); shared by all, so no pesewa is lost
-    const on = stays.has(l.product) || skipping.length + unnamed === 0 ? people : skipping
-    const shares = shareOut(l.amountPesewas, on.length + unnamed)
+    const empty = joining.length + others === 0
+    const on = stays.has(l.product) || empty ? people : joining
+    const places = stays.has(l.product) || empty ? unnamed : others
+    const shares = shareOut(l.amountPesewas, on.length + places)
     on.forEach((p, i) => { parts[p.id]! += shares[i]! })
     unnamedPesewas += shares.slice(on.length).reduce((n, x) => n + x, 0)
   }
