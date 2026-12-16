@@ -49,7 +49,8 @@ describe('guest help topics (#334)', () => {
     expect(fillHelpFacts('a {{no-such-fact}} b')).toBe('a {{no-such-fact}} b')
   })
 
-  it('says only deposits the policy presets have', () => {
+  it('says only deposits the policy presets have, and not that any kind of trip is paid in full (presets differ by occasion)', () => {
+    expect(topics.find(t => t.slug === 'paying')!.questions.map(q => q.text).join(' ')).not.toMatch(/day trips are paid in full/)
     const paying = topics.find(t => t.slug === 'paying')!.questions.map(q => q.text).join(' ')
     const said = [...paying.matchAll(/(\d+)%/g)].map(m => Number(m[1]))
     expect(said.length).toBeGreaterThan(0)
@@ -81,5 +82,22 @@ describe('"everyone" still means people with an account (#334)', () => {
     expect(readersTag('## Steps <!-- for: everyone -->')).not.toContain('guest')
     const [r] = parseReleases('## Unreleased\n\n**For all** <!-- for: everyone -->\n\n- a line\n')
     expect(JSON.stringify(r)).not.toContain('guest')
+  })
+})
+
+describe('guest help after the review (#334)', () => {
+  it('a section tagged for other readers is never a guest question', () => {
+    const t = helpTopic('99-help-x.md', '---\naudience: [guest]\n---\n## Can I? <!-- for: guest -->\n\nYes.\n\n## Refund steps <!-- for: sys-admin -->\n\nStaff only.\n\n## Everyone? <!-- for: everyone -->\n\nAccounts only.\n\n## Is it open?\n\nYes, it is.\n')
+    expect(t.questions.map(q => q.question)).toEqual(['Can I?', 'Is it open?'])
+    expect(JSON.stringify(t)).not.toContain('Staff only')
+  })
+  it('guest pages hold no code blocks (a `## ` in one would split a question)', () => {
+    for (const f of files.filter(f => /^audience:\s*\[[^\]]*\bguest\b/m.test(f.md))) expect(f.md, f.file).not.toMatch(/^\s*(```|~~~)/m)
+  })
+  it('the FAQPage words keep punctuation and paragraphs apart', () => {
+    const q = findQuestion(topics, 'where-is-senchi')!.question
+    expect(q.words).toContain('see things by travel time.')
+    expect(q.words).not.toMatch(/ [.,;:]/)
+    expect(q.words).toMatch(/Friday evening\. For travel times/)
   })
 })

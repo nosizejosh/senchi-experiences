@@ -13,7 +13,7 @@
 import { Marked } from 'marked'
 import { headingSlug } from '../../../shared/shared/utils/featureMap'
 import { LAUNCH_TERMS, termsLine } from '../../../catalogue/shared/utils/cancellation'
-import { escapeHtml, manualSlug, parseFrontmatter } from './manualDoc'
+import { escapeHtml, manualSlug, parseFrontmatter, readersTag } from './manualDoc'
 
 /** The placeholders help pages may use, and what they become */
 export const HELP_FACTS: Record<string, () => string> = {
@@ -30,6 +30,8 @@ export interface HelpQuestion {
   answer: string
   /** The answer and its detail, as HTML */
   html: string
+  /** The answer and its detail as plain words, for FAQPage */
+  words: string
   /** Everything a search looks at, lower case */
   text: string
 }
@@ -61,14 +63,16 @@ const marked = new Marked({
 export function helpTopic(file: string, md: string): HelpTopic {
   const { data, body } = parseFrontmatter(md)
   const blurb = md.match(/^---[\s\S]*?\nblurb:\s*(.+)\n[\s\S]*?---/)?.[1]?.trim() ?? ''
-  const text = fillHelpFacts(body.replace(/<!--[\s\S]*?-->/g, ''))
   const questions: HelpQuestion[] = []
-  // Split at `## ` outside code fences; what comes before the first is the page's own intro (not shown)
-  const parts = text.split(/^## +/m).slice(1)
+  // Split at each `## ` line; what comes before the first is the page's own intro (not shown). Help pages hold no code blocks.
+  const parts = body.split(/^## +/m).slice(1)
   for (const part of parts) {
     const nl = part.indexOf('\n')
-    const question = part.slice(0, nl < 0 ? undefined : nl).trim()
-    const rest = nl < 0 ? '' : part.slice(nl + 1).trim()
+    // A section tagged for other readers (`<!-- for: sys-admin -->`, or `everyone`, which means people with an account) is never guest help
+    const tag = readersTag(part.slice(0, nl < 0 ? undefined : nl))
+    if (tag && !tag.includes('guest')) continue
+    const question = part.slice(0, nl < 0 ? undefined : nl).replace(/<!--[\s\S]*?-->/g, '').trim()
+    const rest = fillHelpFacts((nl < 0 ? '' : part.slice(nl + 1)).replace(/<!--[\s\S]*?-->/g, '')).trim()
     const html = (marked.parse(rest, { async: false }) as string).trim()
     const first = html.match(/<p>([\s\S]*?)<\/p>/)
     questions.push({
@@ -76,6 +80,8 @@ export function helpTopic(file: string, md: string): HelpTopic {
       question,
       answer: first ? plain(first[1]!) : '',
       html,
+      // A space where a block ends, so paragraphs don't run together; none where a link or bold ends
+      words: plain(html.replace(/<\/(p|li|h\d)>/g, ' $&')),
       text: `${question} ${plain(html)}`.toLowerCase()
     })
   }
@@ -105,9 +111,12 @@ export function findQuestion(topics: HelpTopic[], slug: string) {
   return null
 }
 
-/** Topics with only the questions matching every word of `q` (two letters or more); topics with none are left out */
+/** The words a search looks for: two letters or more, at most eight */
+export const searchWords = (q: string) => q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1).slice(0, 8)
+
+/** Topics with only the questions matching every word of `q`; topics with none are left out. No usable words: every topic */
 export function searchHelp(topics: HelpTopic[], q: string): HelpTopic[] {
-  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1).slice(0, 8)
+  const words = searchWords(q)
   if (!words.length) return topics
   return topics
     .map(t => ({ ...t, questions: t.questions.filter(x => words.every(w => x.text.includes(w))) }))

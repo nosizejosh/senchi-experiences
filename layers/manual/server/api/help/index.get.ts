@@ -3,11 +3,13 @@
  * each answer's first paragraph. Public by design: it serves only the manual
  * pages written for guests (`audience: [guest]`), never a staff page.
  */
-import { searchHelp } from '../../lib/guestHelp'
+import { searchHelp, searchWords } from '../../lib/guestHelp'
 
 export default defineEventHandler(async (event) => {
   const raw = getQuery(event).q
-  const q = typeof raw === 'string' ? raw.slice(0, 80) : ''
+  // A search with no word of two letters or more is no search: the whole list, and the page says nothing was searched
+  const asked = typeof raw === 'string' ? raw.slice(0, 80).trim() : ''
+  const q = searchWords(asked).length ? asked : ''
   const topics = searchHelp(await loadGuestHelp(), q)
   setHeader(event, 'cache-control', 'public, max-age=600')
   return {
