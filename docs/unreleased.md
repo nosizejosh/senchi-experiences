@@ -30,6 +30,10 @@ How to write it:
 **Booking and paying** <!-- for: everyone -->
 - A payer who gave a Ghana mobile number gets the receipt by SMS, and by email too when they gave one (#401, D148).
 
+**Partners** <!-- for: partner, host -->
+- **Partner logins:** a partner's owners and admins sign in and answer the stops they're asked to confirm. A guest who has paid shows on the partner's **Home** with the time to answer by and what they're paid; **Yes, we can** confirms it in one tap, **No, we can't** asks why and confirms first, because it cancels and refunds the guest's booking. Partners are told by SMS to their business WhatsApp number and by email, once. **Trips** lists their stops by day; **Your money** shows what they're owed, their payouts and a statement per month. They never see the guest's name, number or price (#64).
+
 **Retest**
 - [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt): A (new), B (new)
 - [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
+- [Senchi test plan: partner logins](https://claude.ai/artifact/QcryBq1kiLJES8NSFqA4fN): A (new), B (new), C (new), D (new), E (new), F (new), G (new)
