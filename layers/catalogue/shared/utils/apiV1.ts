@@ -13,8 +13,9 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { CHECK_KIND_KEYS } from './trust'
 
-export const API_V1_VERSION = '1.1.0'
+export const API_V1_VERSION = '1.2.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -121,7 +122,7 @@ interface ScheduleIn {
   rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, minNights?: number, places?: number }>
   closedDates: string[]
 }
-interface TrustIn { triedIn?: string | null, licence?: string | null, licenceUntil?: string | null, insuranceUntil?: string | null }
+interface TrustIn { triedOn?: string | null, triedIn?: string | null, checks?: Array<{ kind: string, line: string, until: string, issuer: string | null }>, licence?: string | null, licenceUntil?: string | null, insuranceUntil?: string | null }
 
 /** One product with when it runs and what's on file about who runs it */
 export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, trust?: TrustIn | null }, origin: string) {
@@ -133,9 +134,16 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
           closedDates: e.schedule.closedDates
         }
       : null,
-    // Facts on file only (#194), field by field
+    // Facts on file only (#194), field by field; the day tried and each check in date added by #136 (D166)
     trust: e.trust
-      ? { triedIn: e.trust.triedIn ?? null, licence: e.trust.licence ?? null, licenceUntil: e.trust.licenceUntil ?? null, insuranceUntil: e.trust.insuranceUntil ?? null }
+      ? {
+          triedIn: e.trust.triedIn ?? null,
+          licence: e.trust.licence ?? null,
+          licenceUntil: e.trust.licenceUntil ?? null,
+          insuranceUntil: e.trust.insuranceUntil ?? null,
+          triedOn: e.trust.triedOn ?? null,
+          checks: (e.trust.checks ?? []).map(c => ({ kind: c.kind, text: c.line, until: c.until, issuer: c.issuer }))
+        }
       : null
   }
 }
@@ -423,7 +431,13 @@ export function openApiSpec(origin: string) {
                   triedIn: { type: ['string', 'null'], description: 'The month Senchi tried it, YYYY-MM' },
                   licence: { type: ['string', 'null'], enum: ['valid', 'on_file', 'expired', null], description: 'Only for products that need a licence' },
                   licenceUntil: { type: ['string', 'null'], format: 'date' },
-                  insuranceUntil: { type: ['string', 'null'], format: 'date' }
+                  insuranceUntil: { type: ['string', 'null'], format: 'date' },
+                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day Senchi tried it in person' },
+                  checks: {
+                    type: 'array',
+                    description: 'The partner\'s licences, certificates and safety checks on file and in date, as a guest reads them',
+                    items: { type: 'object', properties: { kind: { type: 'string', enum: [...CHECK_KIND_KEYS] }, text: str, until: { type: 'string', format: 'date' }, issuer: strN }, required: ['kind', 'text', 'until'] }
+                  }
                 }
               }
             }

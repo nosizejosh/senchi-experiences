@@ -293,6 +293,21 @@ try {
   r = await b.call('POST', `/api/org/invitations/${made.invitationId}/accept`); check(refused(r), `accept an invitation to someone else → refused (got ${r.status})`)
   check((await one(`SELECT status FROM invitation WHERE id = $1`, [made.invitationId]))?.status === 'pending', `Senchi's invitation unchanged`)
 
+  console.log(`== host B's owner and Senchi Retreat's partner checks (#136)`)
+  const sDealRow = await one(`SELECT id, partner_organization_id FROM partnership WHERE id = $1`, [sDeal.id])
+  made.checkId = randomUUID()
+  await q(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on)
+           VALUES ($1, $2, $3, $4, 'life_jackets', current_date, current_date + 10)`, [made.checkId, senchi.id, sDeal.id, sDealRow.partner_organization_id])
+  const checkBody = { kind: 'life_jackets', checkedOn: new Date().toISOString().slice(0, 10), expiresOn: '2031-01-01' }
+  r = await b.call('POST', `/api/host/senchi/partners/${sDeal.id}/checks`, checkBody); check(r.status === 403, `record a check for Senchi's partner under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/partners/${sDeal.id}/checks`, checkBody); check(r.status === 404, `record a check for Senchi's partner under host B's address → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `/api/host/senchi/partners/${sDeal.id}/checks/${made.checkId}`); check(r.status === 403, `archive Senchi's check under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/partners/${sDeal.id}/checks/${made.checkId}`); check(r.status === 404, `archive Senchi's check under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', '/api/host/senchi/checks'); check(r.status === 403, `Senchi's checks running out → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/checks`); check(r.status === 200 && r.json?.items?.length === 0, `host B's checks running out: none of Senchi's (got ${r.status})`)
+  check((await one(`SELECT archived_at FROM partner_check WHERE id = $1`, [made.checkId]))?.archived_at === null, `Senchi's check unchanged`)
+  check(Number((await one(`SELECT count(*) AS n FROM partner_check WHERE partnership_id = $1`, [sDeal.id])).n) === 1, `no check was added to Senchi's partner`)
+
   console.log(`== host B's owner and Senchi Retreat's files (#267)`)
   made.fileId = randomUUID()
   await q(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider)
@@ -321,6 +336,7 @@ try {
   r = await leaver.call('GET', '/api/org/current'); check(r.status === 403, `after removal, GET /api/org/current → 403 (got ${r.status})`)
   r = await leaver.call('GET', '/api/org/invitations'); check(refused(r), `after removal, GET /api/org/invitations → refused (got ${r.status})`)
 } finally {
+  if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])

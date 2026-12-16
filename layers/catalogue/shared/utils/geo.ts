@@ -266,9 +266,20 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
 
 const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }
 
+/** A partner's checks in date that have an issuer, as schema.org credentials (#136): the same facts the page shows */
+type LdCheck = { line: string, until: string, issuer: string | null }
+export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
+  return (checks ?? []).filter(c => c.issuer).map(c => ({
+    '@type': 'EducationalOccupationalCredential',
+    'name': c.line,
+    'recognizedBy': { '@type': 'GovernmentOrganization', 'name': c.issuer },
+    'expires': c.until
+  }))
+}
+
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>>,
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>> & { trust?: { checks?: LdCheck[] } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -280,6 +291,7 @@ export function experienceLd(
   const priced = !!e.guestPricePesewas
   const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
   const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
+  const credentials = credentialsLd(e.trust?.checks)
   const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
     '@type': types.length === 1 ? types[0] : types,
@@ -288,7 +300,8 @@ export function experienceLd(
     'description': e.description ?? undefined,
     // brand on a Product or Service, provider on a trip or service: each where schema.org defines it
     ...(priced || kind === 'Service' ? { brand: { '@type': 'Organization', ...partner } } : {}),
-    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner } } : {})
+    // The partner's checks in date, on the one who runs it (#136)
+    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
@@ -312,11 +325,13 @@ export function experienceLd(
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 
-export function partnerLd(site: GeoSite, p: { slug: string, name: string, products: { slug: string, name: string }[] }): Ld[] {
+export function partnerLd(site: GeoSite, p: { slug: string, name: string, products: { slug: string, name: string }[], checks?: LdCheck[] }): Ld[] {
+  const credentials = credentialsLd(p.checks)
   return [{
     '@type': 'LocalBusiness',
     'name': p.name,
     'url': partnerUrl(site, p.slug),
+    ...(credentials.length ? { hasCredential: credentials } : {}),
     'areaServed': { '@type': 'Place', 'name': 'Senchi and the Volta, Ghana' },
     'makesOffer': p.products.map(x => ({ '@type': 'Offer', 'itemOffered': { '@type': 'Service', 'name': x.name, 'url': experienceUrl(site, x.slug) } }))
   }, breadcrumbLd(site, [{ name: p.name, path: `/partners/${p.slug}` }])]

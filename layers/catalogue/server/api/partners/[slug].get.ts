@@ -1,13 +1,14 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { organization, partnerProfile, product } from '~~/server/database/schema'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { organization, partnerCheck, partnerProfile, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 /**
  * GET /api/partners/:slug — public (#26). A partner's public page: name,
  * type and its published products. A partner with nothing published is 404
  * to guests (so placeholders like "Launch driver" never show), but a
- * sys-admin can preview it with ?preview=1. No contacts, licences, payout
- * details or agreement terms are returned.
+ * sys-admin can preview it with ?preview=1. No contacts, documents, payout
+ * details or agreement terms are returned; of the checks hosts keep (#136),
+ * only each kind's guest sentence and expiry while in date.
  */
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
@@ -24,16 +25,24 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, status: product.status })
+    .select({ slug: product.slug, name: product.name, kind: product.kind, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
     .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), eq(product.status, 'published')))
     .orderBy(asc(product.name))
 
   if (!products.length && !preview) throw createError({ statusCode: 404, statusMessage: 'Not found' })
+  // Only what the hosts selling its published products keep (D166): never another host's record
+  const hostIds = [...new Set(products.filter(x => x.status === 'published').map(x => x.hostId))]
+  const kept = hostIds.length
+    ? await db.select({ kind: partnerCheck.kind, expiresOn: partnerCheck.expiresOn }).from(partnerCheck)
+      .where(and(eq(partnerCheck.partnerOrganizationId, partner.id), inArray(partnerCheck.organizationId, hostIds), isNull(partnerCheck.archivedAt)))
+    : []
+  const { checks } = trustFacts({ testedOn: null, needsLicence: false, requiredChecks: [], checks: kept }, new Date().toISOString().slice(0, 10))
   const { id: _id, ...publicPartner } = partner
   return {
     ...publicPartner,
+    checks,
     draft: !products.some(p => p.status === 'published'),
-    products: products.map(({ status, ...p }) => ({ ...p, draft: status !== 'published' }))
+    products: products.map(({ status, hostId: _host, ...p }) => ({ ...p, draft: status !== 'published' }))
   }
 })

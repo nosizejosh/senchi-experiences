@@ -1,10 +1,10 @@
 import { and, asc, eq } from 'drizzle-orm'
-import { organization, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
+import { organization, partnerProfile, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 
-/** GET /api/host/:slug/products/:id — one product with its schedule and publishing checks (#28), and the bookable themes whose bundle names it (#428) */
+/** GET /api/host/:slug/products/:id — one product with its schedule, publishing checks (#28), the bookable themes whose bundle names it (#428) and the partner's checks on file (#136) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
   const id = routeId(event)
@@ -12,7 +12,8 @@ export default defineEventHandler(async (event) => {
   const [p] = await db.select().from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
 
-  const [supplier] = await db.select({ name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, p.supplierOrganizationId)).limit(1)
+  const [supplier] = await db.select({ name: organization.name, slug: organization.slug, partnerType: partnerProfile.partnerType }).from(organization)
+    .leftJoin(partnerProfile, eq(partnerProfile.organizationId, organization.id)).where(eq(organization.id, p.supplierOrganizationId)).limit(1)
   const [deal] = p.partnershipId
     ? await db.select({ id: partnership.id, rateBasis: partnership.rateBasis, commissionPercent: partnership.commissionPercent, status: partnership.status, cancellationScale: partnership.cancellationScale })
       .from(partnership).where(eq(partnership.id, p.partnershipId)).limit(1)
@@ -21,6 +22,10 @@ export default defineEventHandler(async (event) => {
   const exceptions = await db.select().from(scheduleException).where(eq(scheduleException.productId, p.id)).orderBy(asc(scheduleException.onDate))
 
   const rateBasis = deal?.rateBasis ?? 'net_rate'
+  // The partner's checks this host keeps (#136): each kind's latest expiry and status, for the picker
+  const today = ghanaToday()
+  const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
+  const latest = latestByKind(kept)
   return {
     canEdit,
     product: p,
@@ -28,7 +33,8 @@ export default defineEventHandler(async (event) => {
     partnership: deal ?? null,
     rateBasis,
     margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }),
-    blockers: publishBlockers({ ...p, partnershipStatus: deal?.status ?? null }),
+    blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p))],
+    checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today) })),
     rules,
     exceptions,
     /** Unpublishing it leaves these bookable occasions with an unpriced stop (#428, D135) */

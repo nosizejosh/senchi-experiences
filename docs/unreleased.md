@@ -34,6 +34,15 @@ How to write it:
 **Files** <!-- for: host, partner -->
 - **Files** is back in the menu for owners and admins: your organisation's own private store for partners' agreements, licences, insurance and photos. Add a PDF or photo (up to 10 MB), open it, or remove it from the list (archived, not destroyed). Members, other organisations and guests can't see it (#267, D164).
 
+**Licences and checks** <!-- for: host -->
+- On a partner's page, **Licences and checks**: record their GTA licence, boat registration, life jackets, insurance, vehicle roadworthy or food hygiene certificate with the day it runs out and its document from Files; archive one recorded by mistake (#136, D166).
+- A product's **Checks this needs** (Publishing panel): it can't be published, and comes off sale once one runs out (#136, D167). A water or tour product must need insurance and a licence.
+- **Home** lists partner checks that ran out or run out within 30 days, with the products that need them and the booked stops after that day; the Partners tab marks them (#136, D167).
+- A partner's page no longer shows "Something went wrong" (#512).
+
+**Guest site** <!-- for: everyone -->
+- Each ticket on an occasion page shows what's checked about who runs it ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"); experience and partner pages list the checks in date; boat trips and drives carry a short safety note (#136, D166). `/api/v1` is version 1.2.0 with `trust.triedOn` and `trust.checks`.
+
 **Back office: bookings** <!-- for: host -->
 - Building a quote, owners and admins can **Add a stop** from their published catalogue (on a day of the trip) and take stops off; the change is saved with the quote and shown in the history (#376).
 - **Change the date** on a booking: owners and admins move a request, quote or booked day to another day. The server works out the new day's price (or keeps today's), moves the places and the balance date, and keeps what's paid; the reason is in the history (#377).
@@ -62,5 +71,5 @@ How to write it:
 - [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
-- [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new)
+- [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new), B (new), C (new), D (new), E (new)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): 0 (new), A (new), B (new), C (new), D (new), E (new), F (new), G (new)

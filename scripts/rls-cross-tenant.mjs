@@ -140,6 +140,15 @@ try {
       [id(), org, by]
     )
   }
+  // Partner checks (#136): host A keeps one for P, with a document from A's own store
+  const fileA = id()
+  await client.query(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider)
+    VALUES ($1, $2, 'gta.pdf', 'g.pdf', 'application/pdf', 'application', 1, 'rls/g.pdf', 'local')`, [fileA, A])
+  await client.query(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on, file_id)
+    VALUES ($1, $2, $3, $4, 'gta_licence', current_date, current_date + 365, $5)`, [id(), A, partnershipAP, P, fileA])
+  const fileB = id()
+  await client.query(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider)
+    VALUES ($1, $2, 'b.pdf', 'b.pdf', 'application/pdf', 'application', 1, 'rls/b.pdf', 'local')`, [fileB, B])
   await client.query(`INSERT INTO audit_log (user_id, category, action, created_at) VALUES ($1, 'rls', 'check', now())`, [uA])
 
   // Bookings (#35): A's booking has its own stop and one P supplies; B has its own
@@ -220,9 +229,11 @@ try {
     ['member', 1, 1, 1, 0],
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
-    // A's own legacy upload (no organisation), not the one A's member put in B's store;
-    // B's two and P's one, by membership (#267)
-    ['file', 1, 2, 1, 0],
+    // A's own legacy upload (no organisation), not the one A's member put in B's store, and A's
+    // check document; B's two and its own document; P's one, by membership (#267, #136)
+    ['file', 2, 3, 1, 0],
+    // Partner checks: the host that keeps them; never the partner or another host (#136)
+    ['partner_check', 1, 0, 0, 0],
     ['audit_log', 1, 0, 0, 0],
     // The partner sees the line it supplies, never the booking (guest contact) or its holds
     ['booking', 1, 1, 0, 0],
@@ -296,6 +307,15 @@ try {
   await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${uB}@example.invalid`])
   check(await visible('invitation', uB) === 0, 'invitation: someone else\'s email sees none of it')
   await client.query('ROLLBACK TO SAVEPOINT inv')
+
+  // Partner checks (#136): the database refuses mixed or impossible ones
+  check(await refused(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on, file_id)
+    VALUES ($1, $2, $3, $4, 'insurance', current_date, current_date + 365, $5)`, [id(), A, partnershipAP, P, fileB]), 'a partner check with another organisation\'s document is refused')
+  check(await refused(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on)
+    VALUES ($1, $2, $3, $4, 'insurance', current_date, current_date + 365)`, [id(), B, partnershipAP, P]), 'a partner check filed under a host not in the partnership is refused')
+  check(await refused(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on)
+    VALUES ($1, $2, $3, $4, 'insurance', current_date, current_date - 1)`, [id(), A, partnershipAP, P]), 'a partner check that runs out before it was checked is refused')
+  check(await refused(`UPDATE product SET required_checks = '{fire_report}' WHERE id = $1`, [prodAP]), 'a required check of an unknown kind is refused')
 
   // Through RLS, no one puts a file into another organisation's store, even as its uploader (#267)
   for (const [org, label] of [[B, 'host B\'s store'], [null, 'no organisation (their own upload)']]) {

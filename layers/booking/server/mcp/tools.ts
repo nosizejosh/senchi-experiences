@@ -82,7 +82,7 @@ export function mcpTools(): McpToolDef[] {
     {
       name: 'get_experience',
       title: 'Get an experience',
-      description: 'One published product in full: what is included and not, the meeting point, its schedule (days, start times, closed dates in the next 90 days) and what is on file about who runs it (when Senchi tried it, licence and insurance).',
+      description: 'One published product in full: what is included and not, the meeting point, its schedule (days, start times, closed dates in the next 90 days) and what is on file about who runs it (the day Senchi tried it, and the partner\'s licences and safety checks in date).',
       inputSchema: { type: 'object', properties: { slug: slug('experience') }, required: ['slug'], additionalProperties: false },
       annotations: read
     },

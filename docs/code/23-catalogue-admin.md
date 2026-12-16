@@ -8,7 +8,7 @@ Back-office screens for a host's partners, products and schedules. Layer `layers
 | --- | --- | --- |
 | `/admin/<host>/catalogue` | `app/pages/admin/[tenant_slug]/catalogue/index.vue` | Products tab (table: partner rate with Estimate badge, guest price, ready-to-publish count) and Partners tab (cards). New product; new partner for sys-admins |
 | `/admin/<host>/catalogue/products/<id>` | `…/products/[id].vue` | Details, price with a live guest price and margin, included and logistics, schedule rules and closed dates, publishing checks with the reasons it can't publish yet |
-| `/admin/<host>/catalogue/partners/<id>` | `…/partners/[id].vue` | Agreement terms (rate basis, commission, rates fixed until, confirmation window, cancellation scale, guest-data days, estimates flag, status) and partner details (type, WhatsApp, licence and insurance expiry, payout method and Paystack recipient code) |
+| `/admin/<host>/catalogue/partners/<id>` | `…/partners/[id].vue` | Agreement terms (rate basis, commission, rates fixed until, confirmation window, cancellation scale, guest-data days, estimates flag, status) and partner details (type, WhatsApp, payout method and Paystack recipient code) and **Licences and checks** (#136, D166: record with a document from Files, archive, history) |
 
 The **Catalogue** menu item shows only in host organisations.
 
@@ -40,13 +40,13 @@ Every change writes an audit entry (`category: catalogue`).
   - the partner's terms are on file;
   - it has been tested in person;
   - it has a guest price;
-  - for water and tour products, the licence is on file;
+  - every required partner check on file and in date, and for water and tour products insurance and a licence among them (`checkBlockers()`, D166);
   - its partnership is active.
 
 ## Not yet
 
-- **File upload** for agreements, Schedule A and B, licences: use Files; linking a file to a partner comes with the files tenant scoping (#73).
-- **Licence-expiry reminders and automatic unpublish:** slice 4 jobs.
+- **File upload** for agreements, Schedule A and B, licences: each organisation's Files (#267, D164); a partner check links its document (#136).
+- **Licence-expiry reminders and automatic unpublish:** done in #136 (D167): Home's Licences and checks card and the nightly `catalogue.partner-checks` job. Emailing the reminders waits for live messages (#518).
 
 ## Checks
 

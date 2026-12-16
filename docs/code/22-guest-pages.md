@@ -87,15 +87,15 @@ The stay's page groups what's open by day ("Saturday", "Sunday, the day you leav
 
 `AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
 
-## Who runs this (#194)
+## Who runs this (#194, #136)
 
 Experience pages have a **Who runs this** box under what's included: the partner (linked) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
 
-- the month the host tried it in person (`product.tested_on`, a publishing check);
-- for products that need a licence and have it on file: valid until the partner's `licence_expires_on`, or "on file" with no date; past that date, a warning that I'm checking the renewal and will confirm before the guest pays;
-- insurance, only while the partner's `insurance_expires_on` is in the future.
+- the day the host tried it in person (`product.tested_on`, a publishing check): "I tried it in person on 12 January 2027";
+- each partner check the product's host keeps that is in date (`partner_check`, D166), required ones first, in its kind's own sentence with the month it runs to ("Boat registered with the Ghana Maritime Authority, until June 2027"); a check that ran out is not shown;
+- a safety note for a water stop (a boat check is required, or the partner runs cruises) or a road stop (a transfer, a driver, or a roadworthy check), from `SAFETY_NOTES`: advice, not a claim about the partner.
 
-Nothing else is claimed: no file ids, contacts or rates leave the server. Life jackets and other kit show only when the product's Included list says so. The trust layer on tickets and partner checks (#136) builds on this in Phase 1.
+Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show up to three `badges` per stop from `ticketBadges()` (checks first, "Tried 12 Jan" last) and the safety note inside the first water stop's ticket and the first road stop's ticket; `buildThemePage()` returns `badges` and `safety` per bundle item. Partner pages list the partner's checks in date kept by the hosts of its published products (never another host's record). JSON-LD gives checks with an issuer as the provider's `hasCredential` (`credentialsLd()` in `geo.ts`). Nothing else is claimed: no record ids, notes, documents, contacts or rates leave the server. Life jackets show on the page only from the check (or the product's Included list).
 
 ## Photos (#193)
 

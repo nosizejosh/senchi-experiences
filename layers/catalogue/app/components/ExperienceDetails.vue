@@ -14,7 +14,7 @@ const props = defineProps<{
     partnerName: string
     partnerSlug: string
     partnerType: string | null
-    trust: { triedIn: string | null, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null } | null
+    trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null } | null
     draft: boolean
     minNights?: number
     schedule: { rules: Rule[], closedDates: string[], changedDates?: Array<{ date: string, places: number }> } | null
@@ -31,18 +31,17 @@ const runs = computed(() => (e.value.schedule?.rules ?? []).map(r => ({
   minNights: r.minNights,
   dates: [r.from > today ? `from ${niceDay(r.from)}` : '', r.until ? `until ${niceDay(r.until)}` : ''].filter(Boolean).join(' ')
 })))
-/** Who runs this (#194): one line per fact on file; the guide speaks as "I" */
+/** Who runs this (#194, #136): one line per fact on file and in date; the guide speaks as "I" */
 const trustLines = computed(() => {
   const t = e.value.trust
   if (!t) return []
   const out: Array<{ text: string, warn?: boolean }> = []
-  if (t.triedIn) out.push({ text: `I tried it in person in ${monthYear(t.triedIn)}.` })
-  if (t.licence === 'valid' && t.licenceUntil) out.push({ text: `Their operator's licence is on file, valid until ${monthYear(t.licenceUntil)}.` })
-  if (t.licence === 'on_file') out.push({ text: 'Their operator\'s licence is on file.' })
-  if (t.licence === 'expired') out.push({ text: 'The licence I have on file has run out. I\'m checking the renewal and will confirm it before you pay.', warn: true })
-  if (t.insuranceUntil) out.push({ text: `They're insured until ${monthYear(t.insuranceUntil)}.` })
+  if (t.triedOn) out.push({ text: `I tried it in person on ${dayMonthYear(t.triedOn)}.` })
+  else if (t.triedIn) out.push({ text: `I tried it in person in ${monthYear(t.triedIn)}.` })
+  for (const c of t.checks ?? []) out.push({ text: `${c.line}, until ${monthYear(c.until)}.` })
   return out
 })
+const safety = computed(() => e.value.trust?.safety ? { title: e.value.trust.safety === 'water' ? 'On the water' : 'On the road', text: SAFETY_NOTES[e.value.trust.safety] } : null)
 </script>
 
 <template>
@@ -75,6 +74,10 @@ const trustLines = computed(() => {
           <span>{{ l.text }}</span>
         </li>
       </ul>
+      <!-- Before a water or road stop (#136, D166) -->
+      <p v-if="safety" class="mt-4 rounded-ds-l bg-ds-surface p-3 text-sm">
+        <strong>{{ safety.title }}.</strong> {{ safety.text }}
+      </p>
     </section>
 
     <section class="mt-8" aria-labelledby="when-h">
