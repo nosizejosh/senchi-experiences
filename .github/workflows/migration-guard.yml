@@ -40,6 +40,15 @@ jobs:
               echo "::error file=$f::Destructive statement in $f"
               bad=1
             fi
+            # A constraint may be dropped only to put it back in the same file with new rules,
+            # e.g. a foreign key's ON DELETE (#347, D173); migrations run in one transaction,
+            # so there is no moment without it. A drop alone loosens the data the code relies on
+            for c in $(grep -oEi 'DROP[[:space:]]+CONSTRAINT[[:space:]]+(IF[[:space:]]+EXISTS[[:space:]]+)?"?[A-Za-z0-9_]+' "$f" | grep -oE '"?[A-Za-z0-9_]+$' | tr -d '"'); do
+              if ! grep -qEi "ADD[[:space:]]+CONSTRAINT[[:space:]]+\"?$c\"?[[:space:]]" "$f"; then
+                echo "::error file=$f::$f drops constraint $c without adding it back"
+                bad=1
+              fi
+            done
           done
           if [ "$bad" = 1 ] && [ "$APPROVED" != "true" ]; then
             echo "Migrations must only add (CLAUDE.md rule 6, D29). Split the change: add the new shape, move the code, drop later with Josh's approval label."
