@@ -36,6 +36,8 @@ export async function bookingView(id: string) {
     /** False for a booking an agent made until the person agrees to the terms on the booking page; send acceptTerms with pay then (#119, D85) */
     termsAccepted: b.termsAcceptedAt != null,
     theme: b.themeSlug,
+    /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
+    surprise: b.surprise,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,

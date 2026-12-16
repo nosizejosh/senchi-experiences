@@ -51,6 +51,8 @@ const props = defineProps<{
   quote: SheetQuote
   /** Signed in as a sys-admin before booking opens to guests (D69) */
   staff?: boolean
+  /** The shared plan this is booked from (#134, D180): a surprise plan's booking tells partners so */
+  group?: string | null
 }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -205,6 +207,7 @@ async function submit() {
   if (problem.value) return
   const trip = {
     ...props.request,
+    ...(props.group ? { group: props.group } : {}),
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,

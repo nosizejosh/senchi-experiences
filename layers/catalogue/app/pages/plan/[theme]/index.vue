@@ -1379,7 +1379,7 @@ useHead({ titleTemplate: null })
     <!-- Plan it together (#99): loaded on tap -->
     <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
-    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" @close="bookOpen = false" />
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookOpen = false" />
 
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">

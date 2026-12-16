@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, groupPlan, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -34,7 +34,9 @@ export const submitBody = planRequest.extend({
   /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
   expectedTotalPesewas: z.number().int().nonnegative().optional(),
   /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused */
-  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown() }).partial().optional()
+  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown() }).partial().optional(),
+  /** The shared plan it was booked from (#134, D180): a surprise plan marks the booking a surprise; nothing else is taken from it */
+  group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
 })
 export type SubmitBody = z.infer<typeof submitBody>
 
@@ -67,7 +69,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group, ...trip } = body as SubmitBody
   // The terms changed since the page opened (a release in between): agree to the new words first (#439, D133)
   if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
@@ -77,6 +79,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
   if (existing) return replay(existing, hash)
+  // Booked from a surprise plan: partners are told not to contact the guest of honour (D180)
+  const surprise = group ? (await db.select({ id: groupPlan.id }).from(groupPlan).where(and(eq(groupPlan.code, group), isNotNull(groupPlan.surprise))).limit(1)).length > 0 : false
 
   let plan = await planDay(trip)
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
@@ -123,6 +127,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           requestHash: hash,
           themeId: plan.theme.id,
           themeSlug: plan.theme.slug,
+          surprise,
           status,
           onDate: quote.date,
           nights: trip.nights ?? null,
