@@ -921,3 +921,13 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - The MCP route, the functions it shares with v1 and v1's agent routes join the Publishing door (D88): Josh reviews changes to them.
 - **Why:** D34: "most travel MCP servers in 2026 only search, so a bookable one stands out". Sharing v1's functions keeps one place where the rules live, so the two doors can't drift. Stateless fits Railway (any instance answers) and the 2026-07-28 revision; answering the older handshake keeps the assistants still on it working.
 - **Replaces:** Nothing.
+
+## 2026-12-16 — D172: One function decides a request's address for every rate limit, and trusts CF-Connecting-IP only from Cloudflare's own addresses
+- **Decision:** #359. `resolveClientIp()` (`server/utils/rateLimit.ts`) decides the address every rate limit counts, ours and Better-Auth's:
+  - **On Railway** (`RAILWAY_ENVIRONMENT_*` set), the address that reached Railway's edge is `X-Real-IP`, which the edge overwrites on every request. When that address is in Cloudflare's published ranges (kept in the file with the date checked), the guest is `CF-Connecting-IP`; otherwise the request skipped Cloudflare and `CF-Connecting-IP` and `X-Forwarded-For` are ignored.
+  - **Off Railway**, only a caller on the machine itself (the smoke test's scripts) may name an address in `CF-Connecting-IP`, `X-Real-IP` or `X-Forwarded-For`; anyone else is their socket address.
+  - Our limits count an IPv6 address by its /64, as Better-Auth does.
+  - Better-Auth reads the same answer: `server/middleware/0.client-ip.ts` writes it to `x-senchi-client-ip`, replacing any copy sent, and that is Better-Auth's only IP header and the auth audit line's address.
+  - Checked by `tests/unit/server/client-ip.test.ts` and, on a second copy of the production build that believes it is on Railway, `scripts/client-ip-check.mjs` in the smoke test.
+- **Why:** before #359 a request sent straight to Railway could set its own `CF-Connecting-IP` or `X-Forwarded-For` and get a fresh bucket each time, so the 10 agent bookings a minute (each holding places for 15 minutes) and every other public limit could be bypassed. Railway's staff answer that the edge overwrites `X-Real-IP` and it is the header to use; Railway publishes no proxy ranges. Behind Cloudflare, `X-Real-IP` alone would put every guest at one Cloudflare edge (most of Accra) in one sign-in bucket. Capping live holds per product per contact, #359's other idea, is left for later.
+- **Replaces:** `clientIp()` taking `CF-Connecting-IP`, then `X-Forwarded-For`, from anyone; Better-Auth's `ipAddressHeaders: ['x-real-ip', 'x-forwarded-for']` (D21) and the audit line's `X-Forwarded-For`.
