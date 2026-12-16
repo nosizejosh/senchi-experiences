@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  affiliateShare, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil,
+  affiliateShare, bookingMargin, offerProblem, referralCode, showReferralCode, buyerRefundable, cardAmountOk, cardPays, cardTerms, CODE_ALPHABET, DEFAULT_CODE_SETTINGS, extendedUntil,
   giftCardCode, looksLikeGiftCard, normaliseGiftCode, settingsDiff, settingsProblems, spendRefusal, withDefaults
 } from '../../../layers/booking/shared/utils/codes'
 import { nextCharge } from '../../../layers/booking/shared/utils/payments'
@@ -189,5 +189,46 @@ describe('receipts for gift card money (D170)', async () => {
     const t = receiptMessage({ ...base, kind: 'refund', giftCardLast4: '4E5F', refundedPesewas: 20000 }).text
     expect(t).toContain('back onto the gift card ending 4E5F')
     expect(t).not.toContain('working days')
+  })
+})
+
+describe('referral codes (D171)', () => {
+  it('starts with up to three letters of the first name, then four random characters', () => {
+    const r = new Uint8Array([7, 20, 2, 26])
+    expect(referralCode('Ama', r)).toBe('AMA7M2T')
+    expect(showReferralCode(referralCode('Ama', r))).toBe('AMA-7M2T')
+    expect(referralCode('Jo', r)).toBe('JO7M2T')
+    expect(showReferralCode('JO7M2T')).toBe('JO-7M2T')
+    expect(referralCode('Ẹ̀kọ́', r)).toBe('EKO7M2T')
+    expect(referralCode('李', r)).toBe('FRND7M2T')
+    expect(referralCode('Akosua', r)).toMatch(/^[A-Z0-9]{3,24}$/)
+  })
+})
+
+describe('what 82Brands kept, for an affiliate (D171)', () => {
+  it('is each partner stop less what the partner is paid, less money off and Paystack\'s 1.95%', () => {
+    const lines = [
+      { amountPesewas: 60000, units: 4, unitNetPesewas: 12000, status: 'accepted' }, // kept 12,000
+      { amountPesewas: 100000, units: 1, unitNetPesewas: null, status: 'held' }, // the host's own: not counted
+      { amountPesewas: 30000, units: 2, unitNetPesewas: 10000, status: 'cancelled' } // gone: not counted
+    ]
+    expect(bookingMargin(lines, 0, 0)).toBe(12000)
+    expect(bookingMargin(lines, 5000, 160000)).toBe(12000 - 5000 - 3120)
+    expect(bookingMargin(lines, 20000, 0)).toBe(0)
+  })
+})
+
+describe('offer codes set in the dashboard (D171)', () => {
+  const ok = { label: 'Launch', amounts: { 'birthday-getaway': 10000 }, minSpend: {}, maxUses: 50, startsOn: '2027-01-01', endsOn: '2027-03-31', active: true }
+  const themes = ['birthday-getaway', 'lakeside-day']
+  it('takes a good code', () => expect(offerProblem(ok, themes)).toBeNull())
+  it('refuses an unknown occasion, part cedis, no amounts, a minimum at or below the money off, and dates the wrong way round', () => {
+    expect(offerProblem({ ...ok, amounts: { nope: 10000 } }, themes)).toMatch(/isn't an occasion/)
+    expect(offerProblem({ ...ok, amounts: { 'birthday-getaway': 10050 } }, themes)).toMatch(/whole cedis/)
+    expect(offerProblem({ ...ok, amounts: {} }, themes)).toMatch(/at least one/)
+    expect(offerProblem({ ...ok, minSpend: { 'birthday-getaway': 10000 } }, themes)).toMatch(/always pays/)
+    expect(offerProblem({ ...ok, minSpend: { 'lakeside-day': 50000 } }, themes)).toMatch(/goes with an occasion/)
+    expect(offerProblem({ ...ok, endsOn: '2026-12-31' }, themes)).toMatch(/on or after/)
+    expect(offerProblem({ ...ok, maxUses: -1 }, themes)).toMatch(/Uses/)
   })
 })

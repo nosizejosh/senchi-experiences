@@ -11,7 +11,8 @@ import { buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND
 import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { cedis, ghanaDate, ghs, receiptSettings } from '../../shared/utils/receipt'
 import { getCodeSettings } from './codeSettings'
-import { ghanaToday, lockCard, moveBalance } from './giftCardLedger'
+import { lockCard, moveBalance } from './giftCardLedger'
+import { ghanaToday } from '../../shared/utils/cancel'
 import { attentionRecipients, raiseAttention } from './attention'
 import { BookingError } from './submitBooking'
 import { advanceAfterPayment, refundIfOwed } from './settleCharge'
@@ -139,7 +140,7 @@ export async function settleGiftPurchase(reference: string, verified: VerifyTran
 }
 
 /** The card goes to where the buyer asked, through the outbox (D88); the text is never logged */
-async function sendCard(id: string) {
+export async function sendCard(id: string) {
   const db = getAdminDB()
   const [card] = await db.select().from(giftCard).where(eq(giftCard.id, id)).limit(1)
   if (!card?.code || !card.sendTo) return

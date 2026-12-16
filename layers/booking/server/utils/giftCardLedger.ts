@@ -3,13 +3,12 @@ import { giftCard, giftCardEntry } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { extendedUntil } from '../../shared/utils/codes'
+import { ghanaToday } from '../../shared/utils/cancel'
 import type { PreparedRefund } from './refundPayment'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 type Card = typeof giftCard.$inferSelect
 
-/** Ghana's date (GMT all year) */
-export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
 
 /** Locks a card's row for the rest of `tx` and reads it */
 export async function lockCard(tx: Tx, where: { id?: string, code?: string }): Promise<Card | null> {

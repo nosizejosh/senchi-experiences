@@ -1,0 +1,350 @@
+import { randomBytes } from 'node:crypto'
+import { and, desc, eq, sql } from 'drizzle-orm'
+import { affiliate, affiliateEarning, booking, giftCard, promoCode, settingChange } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { affiliateShare, bookingMargin, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
+import { getCodeSettings } from './codeSettings'
+import { lockCard, moveBalance } from './giftCardLedger'
+import { ghanaToday } from '../../shared/utils/cancel'
+import { sendCard } from './giftCards'
+import { BookingError } from './submitBooking'
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/** Bookings whose trip happened: paid, and every day of it is behind us (Ghana's date) */
+const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
+/** What came in on a booking and stayed: successful payments less processed refunds */
+const NET_IN = sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success')
+  - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r where r.booking_id = b.id and r.status = 'processed')`
+
+// ---------------------------------------------------------------------------
+// At submit (submitBooking): who may use a code, and the terms a booking copies
+// ---------------------------------------------------------------------------
+
+/**
+ * Why a friend's code can't come off this booking, or null (D171): it isn't
+ * on the owner's own phone or email, and it is for the guest's first booking
+ * (no earlier booking on that phone or email with a payment that went in).
+ */
+export async function referralRefusal(tx: Pick<Tx, 'execute'>, ownerBookingId: string | null, contact: { phone: string | null, email: string | null }): Promise<string | null> {
+  if (ownerBookingId) {
+    const [o] = (await tx.execute(sql`select contact_phone, contact_email from booking where id = ${ownerBookingId}::uuid`)).rows as Array<{ contact_phone: string | null, contact_email: string | null }>
+    if (o && ((contact.phone && o.contact_phone === contact.phone) || (contact.email && o.contact_email?.toLowerCase() === contact.email))) {
+      return 'That\'s your own code: it\'s for friends you send it to.'
+    }
+  }
+  const before = (await tx.execute(sql`
+    select 1 from booking b where ((${contact.phone}::text is not null and b.contact_phone = ${contact.phone}) or (${contact.email}::text is not null and lower(b.contact_email) = ${contact.email}))
+      and exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success') limit 1`)).rows
+  return before.length ? 'A friend\'s code is for a first booking with us.' : null
+}
+
+/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window */
+export async function linkedAffiliate(ref: { slug: string, days: number }, settings: CodeSettings): Promise<string | null> {
+  if (!settings.affiliate.enabled || ref.days >= settings.affiliate.linkDays) return null
+  const [row] = await getAdminDB().select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  return row?.id ?? null
+}
+
+/** The affiliate terms a booking copies at submit (D171): their own share, or the setting's */
+export async function affiliateTerms(tx: Pick<Tx, 'select'>, affiliateId: string, settings: CodeSettings) {
+  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
+  const own = a?.shareKind && a.shareValue != null
+  return {
+    kind: 'affiliate',
+    affiliateId,
+    shareKind: (own ? a!.shareKind : settings.affiliate.shareKind) as ShareKind,
+    shareValue: own ? a!.shareValue! : settings.affiliate.shareValue
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Referral codes (D171)
+// ---------------------------------------------------------------------------
+
+/** The referral code a booking's guest owns (by their phone or email), with what it gives, or null */
+export async function referralFor(bookingId: string) {
+  const { settings } = await getCodeSettings()
+  if (!settings.referral.enabled) return null
+  const rows = (await getAdminDB().execute(sql`
+    select c.code from promo_code c join booking o on o.id = c.owner_booking_id, booking b
+    where b.id = ${bookingId}::uuid and c.kind = 'referral' and c.active
+      and ((b.contact_phone is not null and o.contact_phone = b.contact_phone) or (b.contact_email is not null and lower(o.contact_email) = lower(b.contact_email)))
+    limit 1`)).rows as Array<{ code: string }>
+  if (!rows[0]) return null
+  const r = settings.referral
+  return { code: showReferralCode(rows[0].code), friendOffPesewas: r.friendOffPesewas, friendMinPesewas: r.friendMinPesewas, rewardPesewas: r.referrerRewardPesewas }
+}
+
+/**
+ * Gives a code to each guest who has earned one and has none (D171): after
+ * their first completed trip, or their first paid booking (the setting). One
+ * code per phone or email; the code is shown on their booking page, never
+ * sent, so nothing goes out to anyone here.
+ */
+async function issueReferralCodes(s: CodeSettings) {
+  if (!s.referral.enabled) return 0
+  const db = getAdminDB()
+  const earned = s.referral.codeAfter === 'paid_booking' ? sql`b.status in ('paid', 'completed')` : TRIP_DONE
+  const rows = (await db.execute(sql`
+    select distinct on (coalesce(b.contact_phone, lower(b.contact_email))) b.id, b.contact_name
+    from booking b
+    where ${earned} and (b.contact_phone is not null or b.contact_email is not null) and ${NET_IN} > 0
+      and not exists (select 1 from promo_code c join booking o on o.id = c.owner_booking_id
+        where c.kind = 'referral' and ((b.contact_phone is not null and o.contact_phone = b.contact_phone) or (b.contact_email is not null and lower(o.contact_email) = lower(b.contact_email))))
+    order by coalesce(b.contact_phone, lower(b.contact_email)), b.created_at
+    limit 200`)).rows as Array<{ id: string, contact_name: string }>
+  let made = 0
+  for (const r of rows) {
+    for (let i = 0; i < 5; i++) {
+      const code = referralCode(r.contact_name.split(/\s+/)[0] ?? '', randomBytes(4))
+      const [row] = await db.insert(promoCode).values({ code, label: 'A friend\'s code', amounts: {}, maxUses: 0, kind: 'referral', ownerBookingId: r.id })
+        .onConflictDoNothing({ target: promoCode.code }).returning({ id: promoCode.id })
+      if (row) {
+        made++
+        await logAuditEvent({ category: 'booking', action: 'referral.code_issued', targetType: 'booking', targetId: r.id, details: JSON.stringify({ code }) })
+        break
+      }
+    }
+  }
+  return made
+}
+
+/**
+ * The referrer's gift card once a friend's trip is completed (D171), never
+ * before, under the terms the friend's booking copied, within the yearly
+ * cap. A booking refunded in full earns nothing. Each friend's booking is
+ * settled once (`referral_settled_at`), whatever the outcome.
+ */
+async function rewardReferrers(s: CodeSettings) {
+  const db = getAdminDB()
+  const due = (await db.execute(sql`
+    select b.id, b.code, b.code_terms, ${NET_IN}::int as net_in from booking b
+    where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (${TRIP_DONE} or b.status in ('cancelled', 'refunded', 'expired'))
+    limit 200`)).rows as Array<{ id: string, code: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number }, net_in: number }>
+  let given = 0
+  for (const d of due) {
+    const t = d.code_terms
+    const result = await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(booking).set({ referralSettledAt: new Date() }).where(and(eq(booking.id, d.id), sql`${booking.referralSettledAt} is null`)).returning({ id: booking.id })
+      if (!claimed) return 'already settled'
+      if (d.net_in <= 0) return 'refunded or not paid: nothing earned'
+      if (!t.referrerRewardPesewas) return 'no reward set'
+      const [owner] = (await tx.execute(sql`select contact_phone, contact_email, contact_name from booking where id = ${t.ownerBookingId}::uuid`)).rows as Array<{ contact_phone: string | null, contact_email: string | null, contact_name: string }>
+      const sendTo = owner?.contact_email?.toLowerCase() ?? owner?.contact_phone ?? null
+      if (!sendTo) return 'the referrer has no contact'
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`referral:${t.code}`}))`)
+      const [{ n }] = (await tx.execute(sql`select count(*)::int as n from gift_card where referral_code = ${t.code} and source = 'referral' and created_at > now() - interval '365 days'`)).rows as [{ n: number }]
+      if (n >= t.referrerCapPerYear) return 'the yearly cap is reached'
+      const terms = cardTerms(ghanaToday(), { ...s.giftCards, refundDays: 0 })
+      const [card] = await tx.insert(giftCard).values({
+        source: 'referral',
+        amountPesewas: t.referrerRewardPesewas,
+        balancePesewas: 0,
+        validUntil: terms.validUntil,
+        refundUntil: null,
+        extendDays: terms.extendDays,
+        hostIds: terms.hostIds,
+        recipientName: (owner!.contact_name.split(/\s+/)[0] ?? '').slice(0, 60) || null,
+        fromName: 'Senchi',
+        note: 'Thank you for sending a friend our way.',
+        sendTo,
+        referralCode: t.code
+      }).returning()
+      const code = await freshCardCode(tx)
+      const locked = (await lockCard(tx, { id: card!.id }))!
+      await moveBalance(tx, locked, { kind: 'issue', amountPesewas: t.referrerRewardPesewas, bookingCode: d.code, reason: 'referral reward', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date() } })
+      return { cardId: card!.id }
+    })
+    if (typeof result === 'object') {
+      given++
+      await logAuditEvent({ category: 'payment', action: 'referral.rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, amountPesewas: t.referrerRewardPesewas }) })
+      await sendCard(result.cardId)
+    }
+    else if (result !== 'already settled') {
+      await logAuditEvent({ category: 'booking', action: 'referral.not_rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, why: result }) })
+    }
+  }
+  return given
+}
+
+async function freshCardCode(tx: Tx) {
+  for (let i = 0; i < 5; i++) {
+    const code = giftCardCode(randomBytes(12))
+    const [taken] = await tx.select({ id: giftCard.id }).from(giftCard).where(eq(giftCard.code, code)).limit(1)
+    if (!taken) return code
+  }
+  throw new Error('Could not make a unique gift card code')
+}
+
+// ---------------------------------------------------------------------------
+// Affiliates (D171)
+// ---------------------------------------------------------------------------
+
+/** Each completed, unrefunded affiliate booking earns its share once, under the terms it copied */
+async function recordAffiliateEarnings() {
+  const db = getAdminDB()
+  const due = (await db.execute(sql`
+    select b.id, b.code, b.affiliate_id, b.code_terms, b.discount_pesewas, (select max(l.on_date) from booking_line l where l.booking_id = b.id)::text as on_date,
+      (select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.method = 'paystack')
+        - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status = 'processed' and p.method = 'paystack') as paystack_in,
+      ${NET_IN}::int as net_in
+    from booking b
+    where b.affiliate_id is not null and ${TRIP_DONE}
+      and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
+    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { shareKind: ShareKind, shareValue: number } | null, discount_pesewas: number, on_date: string, paystack_in: number, net_in: number }>
+  let made = 0
+  for (const d of due) {
+    if (d.net_in <= 0 || !d.code_terms) continue
+    const lines = (await db.execute(sql`select amount_pesewas, units, unit_net_pesewas, status from booking_line where booking_id = ${d.id}::uuid`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, status: string }>
+    const margin = bookingMargin(lines.map(l => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status })), d.discount_pesewas, Number(d.paystack_in))
+    const amount = affiliateShare(margin, { kind: d.code_terms.shareKind, value: d.code_terms.shareValue })
+    const [row] = await db.insert(affiliateEarning).values({ affiliateId: d.affiliate_id, bookingId: d.id, bookingCode: d.code, onDate: d.on_date, marginPesewas: margin, amountPesewas: amount })
+      .onConflictDoNothing({ target: affiliateEarning.bookingId }).returning({ id: affiliateEarning.id })
+    if (row) {
+      made++
+      await logAuditEvent({ category: 'payment', action: 'affiliate.earned', targetType: 'booking', targetId: d.code, details: JSON.stringify({ marginPesewas: margin, amountPesewas: amount }) })
+    }
+  }
+  return made
+}
+
+/** The hourly job (`codes.daily`): referral codes, referral rewards, affiliate earnings. Safe to run twice */
+export async function runCodeJobs() {
+  const { settings } = await getCodeSettings()
+  const codes = await issueReferralCodes(settings)
+  const rewards = await rewardReferrers(settings)
+  const earnings = await recordAffiliateEarnings()
+  return `${codes} referral codes, ${rewards} rewards, ${earnings} affiliate earnings`
+}
+
+// ---------------------------------------------------------------------------
+// Back office (sys-admins; changes need two-step sign-in, D171)
+// ---------------------------------------------------------------------------
+
+export async function listReferralCodes(limit = 200) {
+  const rows = (await getAdminDB().execute(sql`
+    select c.code, c.active, c.created_at, split_part(o.contact_name, ' ', 1) as first_name,
+      (select count(*)::int from booking f where f.promo_code = c.code and f.status not in ('expired', 'requested')) as bookings,
+      (select count(*)::int from gift_card g where g.referral_code = c.code and g.source = 'referral') as rewards,
+      (select coalesce(sum(g.amount_pesewas), 0)::int from gift_card g where g.referral_code = c.code and g.source = 'referral') as rewarded
+    from promo_code c left join booking o on o.id = c.owner_booking_id
+    where c.kind = 'referral' order by c.created_at desc limit ${limit}`)).rows as Array<{ code: string, active: boolean, created_at: Date | string, first_name: string | null, bookings: number, rewards: number, rewarded: number }>
+  return rows.map(r => ({ code: showReferralCode(r.code), active: r.active, since: new Date(r.created_at).toISOString(), firstName: r.first_name, bookings: r.bookings, rewards: r.rewards, rewardedPesewas: r.rewarded }))
+}
+
+export async function listAffiliates() {
+  const db = getAdminDB()
+  const rows = await db.select().from(affiliate).orderBy(affiliate.name)
+  const sums = (await db.execute(sql`
+    select affiliate_id, count(*)::int as bookings,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed'), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
+    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, paid: number }>
+  const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
+  return rows.map(a => {
+    const s = sums.find(x => x.affiliate_id === a.id)
+    return {
+      id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
+      shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
+      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, paidPesewas: s?.paid ?? 0
+    }
+  })
+}
+
+export interface AffiliateInput { slug: string, name: string, partnerOrganizationId: string | null, shareKind: ShareKind | null, shareValue: number | null, payoutRecipientRef: string | null, active: boolean }
+
+function affiliateProblem(a: AffiliateInput): string | null {
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(a.slug)) return 'The link name: lower case letters, digits and dashes, 2 to 41 characters.'
+  if ((a.shareKind == null) !== (a.shareValue == null)) return 'Give the share as a kind and a value, or leave both for the setting.'
+  if (a.shareKind === 'margin_percent' && (a.shareValue! < 0 || a.shareValue! > 5000)) return 'A share of margin is 0% to 50%.'
+  if (a.shareKind === 'fixed' && (a.shareValue! < 0 || a.shareValue! > 100000 || a.shareValue! % 100 !== 0)) return 'A fixed share is whole cedis, GH₵0 to GH₵1,000.'
+  if (a.payoutRecipientRef && !/^RCP_[a-z0-9]{6,40}$/i.test(a.payoutRecipientRef)) return 'The payout recipient is Paystack\'s code (RCP_…), never a phone number.'
+  return null
+}
+
+/** Adds or changes an affiliate: a reason, the history and the audit log; affects bookings made after it */
+export async function saveAffiliate(id: string | null, input: AffiliateInput, opts: { userId: string, reason: string }) {
+  const problem = affiliateProblem(input)
+  if (problem) throw new BookingError(422, problem)
+  const db = getAdminDB()
+  const out = await db.transaction(async (tx) => {
+    const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).limit(1) : [null]
+    if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
+    if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
+    const [row] = id
+      ? await tx.update(affiliate).set(input).where(eq(affiliate.id, id)).returning()
+      : await tx.insert(affiliate).values(input).returning()
+    await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? { ...before } : null, after: { ...row! }, reason: opts.reason, changedBy: opts.userId })
+    return row!
+  })
+  await logAuditEvent({ userId: opts.userId, category: 'settings', action: id ? 'affiliate.changed' : 'affiliate.added', targetType: 'affiliate', targetId: out.slug, details: JSON.stringify({ reason: opts.reason }) })
+  return { id: out.id }
+}
+
+/** An affiliate's earnings, newest first */
+export async function affiliateEarnings(id: string) {
+  return getAdminDB().select().from(affiliateEarning).where(eq(affiliateEarning.affiliateId, id)).orderBy(desc(affiliateEarning.onDate)).limit(200)
+}
+
+/**
+ * Marks an affiliate's owed earnings paid, once their total reaches the
+ * smallest payout (the setting; less carries to next month, D171). The money
+ * itself goes by Paystack transfer or by hand; `reference` records which.
+ */
+export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string }) {
+  const { settings } = await getCodeSettings()
+  const db = getAdminDB()
+  const out = await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from affiliate where id = ${id}::uuid for update`)
+    const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed')))
+    const total = owed.reduce((n, e) => n + e.amountPesewas, 0)
+    if (!owed.length) throw new BookingError(409, 'Nothing is owed.')
+    if (total < settings.affiliate.minPayoutPesewas) throw new BookingError(409, 'Less than the smallest payout: it carries to next month.')
+    await tx.update(affiliateEarning).set({ status: 'paid', paidAt: new Date(), paidBy: opts.userId, reference: opts.reference }).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed')))
+    return { total, count: owed.length }
+  })
+  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, earnings: out.count, reference: opts.reference }) })
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Offer codes (D100), now set in the dashboard (D171)
+// ---------------------------------------------------------------------------
+
+export async function listOfferCodes() {
+  const rows = (await getAdminDB().execute(sql`
+    select c.*, (select count(*)::int from booking b where b.promo_code = c.code and b.status not in ('expired', 'requested')) as used
+    from promo_code c where c.kind = 'offer' order by c.created_at`)).rows as Array<Record<string, unknown>>
+  return rows.map(r => ({
+    code: r.code as string, label: r.label as string, amounts: r.amounts as Record<string, number>, minSpend: r.min_spend as Record<string, number>,
+    maxUses: r.max_uses as number, startsOn: r.starts_on ? String(r.starts_on).slice(0, 10) : null, endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
+    active: r.active as boolean, used: r.used as number, fromDashboard: !!r.edited_at
+  }))
+}
+
+/**
+ * Adds or changes an offer code (D171): a reason, the history, the audit log;
+ * marked as set in the dashboard so the seed leaves it alone. Bookings keep
+ * the money off they were made with.
+ */
+export async function saveOfferCode(code: string, input: OfferInput, opts: { userId: string, reason: string, create: boolean }) {
+  const db = getAdminDB()
+  const themes = ((await db.execute(sql`select slug from theme`)).rows as Array<{ slug: string }>).map(t => t.slug)
+  const problem = offerProblem(input, themes)
+  if (problem) throw new BookingError(422, problem)
+  if (!/^[A-Z0-9]{3,24}$/.test(code)) throw new BookingError(422, 'A code is 3 to 24 letters and digits.')
+  await db.transaction(async (tx) => {
+    const [before] = await tx.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
+    if (opts.create && before) throw new BookingError(409, 'That code is taken.')
+    if (!opts.create && (!before || before.kind !== 'offer')) throw new BookingError(404, 'Offer code not found')
+    const values = { label: input.label.trim(), amounts: input.amounts, minSpend: input.minSpend, maxUses: input.maxUses, startsOn: input.startsOn, endsOn: input.endsOn, active: input.active, editedAt: new Date() }
+    if (before) await tx.update(promoCode).set(values).where(eq(promoCode.code, code))
+    else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
+    await tx.insert(settingChange).values({ key: `promo:${code}`, before: before ? { ...before } : null, after: { code, ...values }, reason: opts.reason, changedBy: opts.userId })
+  })
+  await logAuditEvent({ userId: opts.userId, category: 'settings', action: opts.create ? 'promo.added' : 'promo.changed', targetType: 'promo_code', targetId: code, details: JSON.stringify({ reason: opts.reason }) })
+  return { code }
+}

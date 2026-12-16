@@ -1,3 +1,5 @@
+import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
+
 /**
  * Gift cards, referral and affiliate codes (#62, D170, D171): the dashboard
  * settings, their bounds and the card rules. Pure and unit-tested
@@ -190,13 +192,13 @@ const addMonths = (date: string, n: number) => {
   d.setUTCDate(Math.min(day, last))
   return d.toISOString().slice(0, 10)
 }
-export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The terms a card copies when it is made (D170): they never change with the settings */
 export function cardTerms(today: string, g: GiftCardSettings) {
   return {
     validUntil: addMonths(today, g.validMonths),
-    refundUntil: g.refundDays > 0 ? addDays(today, g.refundDays) : null,
+    refundUntil: g.refundDays > 0 ? plusDays(today, g.refundDays) : null,
     extendDays: g.extendDays,
     hostIds: g.hostIds
   }
@@ -204,7 +206,7 @@ export function cardTerms(today: string, g: GiftCardSettings) {
 
 /** After a booking refund goes back onto a card: its use-by date is at least `extendDays` away */
 export const extendedUntil = (validUntil: string, today: string, extendDays: number) => {
-  const floor = addDays(today, extendDays)
+  const floor = plusDays(today, extendDays)
   return floor > validUntil ? floor : validUntil
 }
 
@@ -247,3 +249,52 @@ export function affiliateShare(marginPesewas: number, share: { kind: ShareKind, 
   const raw = share.kind === 'margin_percent' ? Math.floor(marginPesewas * share.value / 10000) : share.value
   return Math.max(0, Math.min(raw, marginPesewas))
 }
+
+// ---------------------------------------------------------------------------
+// Referral codes, margins and offer codes (D171)
+// ---------------------------------------------------------------------------
+
+/** `AMA7K2Q`, shown as AMA-7K2Q: up to 3 letters of the first name, then 4 random characters */
+export function referralCode(firstName: string, random: Uint8Array): string {
+  const letters = String(firstName ?? '').normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3)
+  const prefix = letters.length >= 2 ? letters : 'FRND'
+  return prefix + Array.from(random.slice(0, 4), b => CODE_ALPHABET[b % 32]).join('')
+}
+export const showReferralCode = (code: string) => code.replace(/^([A-Z]+)([0-9A-Z]{4})$/, '$1-$2')
+
+/**
+ * What 82Brands kept on a booking, for an affiliate's share: what each
+ * partner stop sold for less what the partner is paid for it, less the money
+ * off, less Paystack's fee on what came in by Paystack. Only stops still on
+ * the booking count. Never below 0.
+ */
+export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string }>, discountPesewas: number, paystackInPesewas: number) {
+  const kept = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
+    .reduce((n, l) => n + (l.amountPesewas! - l.units! * l.unitNetPesewas!), 0)
+  return Math.max(0, kept - discountPesewas - Math.round(paystackInPesewas * PAYSTACK_FEE_GH))
+}
+
+export interface OfferInput { label: string, amounts: Record<string, number>, minSpend: Record<string, number>, maxUses: number, startsOn: string | null, endsOn: string | null, active: boolean }
+
+const isDay = (d: string | null) => d === null || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)))
+const wholeCedis = (n: unknown, max: number) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= max && (n as number) % 100 === 0
+
+export function offerProblem(o: OfferInput, themes: string[]): string | null {
+  if (!o.label.trim() || o.label.length > 80) return 'Give the code a name guests see, up to 80 characters.'
+  const occasions = Object.keys(o.amounts)
+  if (!occasions.length) return 'Give an amount off for at least one occasion.'
+  for (const [t, n] of Object.entries(o.amounts)) {
+    if (!themes.includes(t)) return `${t} isn't an occasion.`
+    if (!wholeCedis(n, 1_000_000)) return 'Each amount off is whole cedis, up to GH₵10,000.'
+  }
+  for (const [t, n] of Object.entries(o.minSpend)) {
+    if (!occasions.includes(t)) return 'A minimum goes with an occasion that has an amount off.'
+    if (!wholeCedis(n, 10_000_000)) return 'Each minimum is whole cedis, up to GH₵100,000.'
+    if (n <= o.amounts[t]!) return 'A minimum is more than the amount off, so a guest always pays something.'
+  }
+  if (!Number.isInteger(o.maxUses) || o.maxUses < 0 || o.maxUses > 100_000) return 'Uses: 0 to 100,000.'
+  if (!isDay(o.startsOn) || !isDay(o.endsOn)) return 'Dates as YYYY-MM-DD.'
+  if (o.startsOn && o.endsOn && o.endsOn < o.startsOn) return 'The last day is on or after the first.'
+  return null
+}
+
