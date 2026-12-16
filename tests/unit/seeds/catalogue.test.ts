@@ -62,10 +62,10 @@ const at = <T extends { minDaysBefore: number }>(tiers: T[], days: number) =>
   [...tiers].sort((a, b) => b.minDaysBefore - a.minDaysBefore).find(t => days >= t.minDaysBefore)
 
 describe('product places (#131)', () => {
-  it('every experience, meal and day pass has a place in Ghana; transfers have none', () => {
+  it('every experience, meal and day pass has a place in Ghana; transfers and add-ons have none', () => {
     for (const x of products) {
-      if (x.kind === 'transfer') expect((x as any).place, x.key).toBeUndefined()
-      else if (['experience', 'meal', 'day_pass'].includes(x.kind)) expect((x as any).place, x.key).toBeDefined()
+      if (x.kind === 'transfer' || x.kind === 'add_on') expect(x.place, x.key).toBeUndefined()
+      else if (['experience', 'meal', 'day_pass'].includes(x.kind)) expect(x.place, x.key).toBeDefined()
     }
   })
 })

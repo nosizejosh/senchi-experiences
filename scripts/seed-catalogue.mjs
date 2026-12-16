@@ -267,6 +267,11 @@ try {
       [host.id, 'senchi-f4-studio', testStays.hostUnits.find(u => u.slug === 'senchi-f4-studio')?.description]
     )
     count.stayFits += studio.rowCount
+    // Where each test stay is (#131), only where it was never set (the back office wins once it sets one)
+    for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
+      if (!p.place) continue
+      await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat IS NULL AND lng IS NULL', [p.place.lat, p.place.lng, host.id, p.slug])
+    }
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue
