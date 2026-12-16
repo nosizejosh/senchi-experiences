@@ -155,4 +155,10 @@ describe('hard blocks in the code (D88)', () => {
   it('keeps Better-Auth\'s organisation delete switched off', () => {
     expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/disableOrganizationDeletion: true/)
   })
+
+  it('has no self-service account delete: Better-Auth\'s deleteUser stays off and Settings has no button (#472, D175)', () => {
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).not.toMatch(/deleteUser/)
+    const settings = readFileSync(join(root, 'layers/settings/app/pages/admin/[tenant_slug]/settings/index.vue'), 'utf8')
+    expect(settings).not.toMatch(/Delete account|deleteUser|type="file"|createObjectURL/)
+  })
 })
