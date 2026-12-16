@@ -11,7 +11,9 @@ import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, 
 import { fetchProblem } from '../../shared/utils/staff'
 
 interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
-interface Home { asks: Stop[], comingUp: Stop[], owedPesewas: number, canAnswer: boolean, partner: string }
+/** A move a guest asked for because of the weather (#135, D181) */
+interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -43,6 +45,20 @@ const hosts = computed(() => new Set([...(data.value?.asks ?? []), ...(data.valu
 
 const busy = ref('')
 const done = ref<Stop | null>(null)
+async function answerMove(m: Move, answer: 'yes' | 'no') {
+  busy.value = m.lineId
+  try {
+    await $fetch(`/api/partner/${props.slug}/lines/${m.lineId}/move`, { method: 'POST', body: { answer } })
+    toast.add({ title: answer === 'yes' ? `Moved to ${m.moveTo}` : 'Kept as it was', color: 'success' })
+  }
+  catch (e) {
+    toast.add({ title: 'Not answered', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    await refresh()
+  }
+}
 async function yes(s: Stop) {
   busy.value = s.lineId
   try {
@@ -159,6 +175,23 @@ async function no() {
       <p v-if="data.asks.length" class="text-sm text-muted px-1">
         No answer by the time shown counts as no: the guest's booking is cancelled and refunded.
       </p>
+
+      <!-- Moves asked because of the weather (#135, D181) -->
+      <article v-for="m in data.moves ?? []" :key="`move-${m.lineId}`" class="rounded-xl border border-warning bg-elevated p-4 flex flex-col gap-3" :aria-label="`Move ${m.label}, ${shortDay(m.onDate)}`">
+        <p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-bold text-warning">
+          <UIcon name="i-lucide-cloud-rain" class="size-4 shrink-0" />
+          Weather: the guest asks to move this
+        </p>
+        <div class="flex flex-col">
+          <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ m.label }}</h3>
+          <span><b>{{ shortDay(m.onDate) }}: {{ m.startTime.slice(0, 5) }} → {{ m.moveTo }}</b> · {{ m.code }}</span>
+        </div>
+        <p class="text-sm text-muted">Nothing changes unless you say yes. The guest's places move with it.</p>
+        <div v-if="data.canAnswer" class="flex flex-col gap-2">
+          <UButton block size="xl" :label="`Yes, move it to ${m.moveTo}`" :loading="busy === m.lineId" :disabled="!!busy && busy !== m.lineId" @click="answerMove(m, 'yes')" />
+          <UButton block size="lg" color="neutral" variant="outline" :label="`No, keep ${m.startTime.slice(0, 5)}`" :disabled="!!busy" @click="answerMove(m, 'no')" />
+        </div>
+      </article>
 
       <section class="flex flex-col mt-2" aria-labelledby="coming-up">
         <h2 id="coming-up" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">

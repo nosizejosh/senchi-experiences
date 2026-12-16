@@ -34,7 +34,13 @@ interface View {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
-  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
+  lines: Array<{
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
+    weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
+    weatherKept?: boolean
+    move?: { to: string | null, answer: string | null } | null
+  }>
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
@@ -118,6 +124,12 @@ const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance'
 const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
 
 /* The day: the trip card's stops once booked, else the booking's own lines */
+/* Weather (#135, D181): a stop's forecast in a few words, and whether any stop needs the guest's eye */
+const weatherOf = (product: string) => v.value.lines.find(l => l.product === product)?.weather ?? null
+const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
+  ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
+  : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || l.move))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
@@ -294,6 +306,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- Booked from a surprise plan (#134, D180) -->
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
+      <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
+      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
+
       <!-- Next up: the one thing to do now -->
       <section class="next mt-3" aria-labelledby="next-h">
         <p class="next-label">Next up</p>
@@ -336,7 +351,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <ul class="space-y-3">
               <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
                 <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
-                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span></span>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product)!.over }">{{ forecastWords(weatherOf(s.product)!) }}</span></span>
                 <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
               </li>
             </ul>
@@ -442,5 +457,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
+.wx-pill { display: inline-block; margin-top: 0.25rem; padding: 1px 8px; border-radius: 999px; background: #eef4fb; color: #1c3d5a; font-size: 0.75rem; font-weight: 700; }
+.wx-pill.is-wet { background: #fdecc8; color: #6b4200; }
 .surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>
