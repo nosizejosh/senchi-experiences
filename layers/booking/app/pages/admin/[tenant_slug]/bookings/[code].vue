@@ -66,9 +66,37 @@ const cancelOpen = ref(false)
 const movable = computed(() => !!b.value?.canEdit && ['requested', 'quoted', 'confirmed', 'balance_due', 'paid'].includes(b.value.status))
 const moveOpen = ref(false)
 
+// Send the quote or the booking again, by email (else SMS), through the outbox (#378, D146)
+const resendKind = computed<'quote' | 'booking' | null>(() => {
+  if (!b.value?.canEdit) return null
+  if (b.value.status === 'quoted') return 'quote'
+  return ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'].includes(b.value.status) ? 'booking' : null
+})
+const resendBy = computed(() => b.value?.contact.email ? 'email' : b.value?.contact.phone ? 'SMS' : null)
+const resendOpen = ref(false)
+const resending = ref(false)
+async function resend() {
+  if (!resendKind.value) return
+  resending.value = true
+  try {
+    const r = await $fetch<{ result: string }>(`/api/host/${slug.value}/bookings/${code.value}/messages`, { method: 'POST', body: { kind: resendKind.value } })
+    toast.add(r.result === 'held'
+      ? { title: 'Held by the outbox', description: 'Messages aren\'t live yet, so only the team\'s addresses get them. It\'s in the history.', color: 'warning' }
+      : { title: 'Sent to the guest', description: 'It\'s in the history.', color: 'success' })
+    resendOpen.value = false
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not sent', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    resending.value = false
+  }
+}
+
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
-  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -80,7 +108,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
+const DETAIL_KEY: Record<string, string | null> = { kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
@@ -228,6 +256,7 @@ async function copyLink() {
               <div v-if="b.canEdit" class="flex flex-wrap gap-2 pt-2">
                 <UButton v-if="b.whatsapp" :to="b.whatsapp" target="_blank" icon="i-simple-icons-whatsapp" :label="b.status === 'quoted' ? 'Send the quote on WhatsApp' : 'WhatsApp the guest'" size="sm" />
                 <UButton icon="i-lucide-link" label="Copy their link" color="neutral" variant="outline" size="sm" @click="copyLink" />
+                <UButton v-if="resendKind && resendBy" :icon="resendBy === 'email' ? 'i-lucide-mail' : 'i-lucide-message-square'" :label="`${resendBy === 'email' ? 'Email' : 'Text'} ${resendKind === 'quote' ? 'the quote' : 'their booking'}`" color="neutral" variant="outline" size="sm" @click="resendOpen = true" />
               </div>
               <p v-if="b.canEdit && !b.whatsapp" class="text-xs text-muted">No WhatsApp number: copy the link and send it by email.</p>
             </div>
@@ -264,6 +293,20 @@ async function copyLink() {
       </div>
       <AdminBookingMove v-if="b" v-model:open="moveOpen" :slug="slug" :code="b.code" :date="b.date" :staff-priced="['requested', 'quoted'].includes(b.status) || !!b.quotedAt" @done="refresh" />
       <AdminBookingCancel v-if="b" v-model:open="cancelOpen" :slug="slug" :code="b.code" @done="refresh" />
+      <UModal v-model:open="resendOpen" :title="`Send ${resendKind === 'quote' ? 'the quote' : 'their booking'} again?`" description="Through the outbox: until messages are live, only the team's addresses get it.">
+        <template #body>
+          <p class="text-sm">
+            {{ resendKind === 'quote' ? 'The stops, the total, what to pay and by when, your note, and their link' : 'The day, the stops, what\'s paid and what\'s left, and their link' }},
+            by {{ resendBy }} to {{ resendBy === 'email' ? b?.contact.email : b?.contact.phone }}.
+          </p>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Don't send" color="neutral" variant="ghost" @click="resendOpen = false" />
+            <UButton label="Send" icon="i-lucide-send" :loading="resending" @click="resend" />
+          </div>
+        </template>
+      </UModal>
       <UModal v-model:open="declineOpen" :title="`Did the partner say no to ${declining?.label ?? 'this stop'}?`" description="A no cancels the whole booking.">
         <template #body>
           <p class="text-sm">
