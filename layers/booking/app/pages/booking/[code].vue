@@ -36,7 +36,11 @@ interface View {
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean }>
+  /** Gift cards can pay here (#62, D170) */
+  giftCards?: boolean
+  /** The guest's own code for friends, once earned (#62, D171) */
+  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   quoteNote?: string | null
@@ -214,6 +218,12 @@ const tickPanel = ref<{ focus: () => void } | null>(null)
 const ownTerms = computed(() => [...new Map(v.value.lines.filter(l => l.refundTiers?.length).map(l => [l.product, { product: l.product, label: l.label, line: termsLine(l.refundTiers) }])).values()])
 const termsProblem = ref<string | null>(null)
 const focusTick = () => nextTick(() => (tickNext.value ?? tickPanel.value)?.focus())
+/** A gift card needs the terms ticked first, like Pay (D85) */
+function askTerms() {
+  serverWantsTerms.value = true
+  termsProblem.value = 'Tick the box to agree to the booking terms.'
+  focusTick()
+}
 
 const paying = ref(false)
 const payProblem = ref<string | null>(null)
@@ -298,6 +308,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
         <TermsAgree v-if="next.action === 'pay' && canPay && needsTerms" ref="tickNext" v-model="agreed" id-for="agree-next" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
         <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
+        <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
@@ -355,7 +366,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <!-- An offer code (#384): the day, the code's amount off, then the total they add up to -->
           <template v-if="v.totalPesewas != null && v.discountPesewas">
             <p class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
-            <p class="row"><span>Code {{ v.promoCode }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+            <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
@@ -364,10 +375,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
           <TermsAgree v-if="canPay && next.action !== 'pay' && needsTerms" ref="tickPanel" v-model="agreed" id-for="agree-panel" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
           <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('panel')">{{ payLabel }}</button>
+          <LazyGiftCardPay v-if="canPay && next.action !== 'pay' && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
           <p v-if="payProblem && payFrom === 'panel'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
           <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
             <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">
-              <span>{{ PURPOSE[p.purpose] ?? 'Payment' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
+              <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
@@ -382,6 +394,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
         </div>
+        <LazyReferralShare v-if="v.referral" hydrate-on-visible :referral="v.referral" class="mt-3" />
       </section>
 
       <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" class="panel" :class="{ 'is-active': tab === 'help' }">
