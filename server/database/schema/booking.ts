@@ -95,6 +95,8 @@ export const booking = pgTable('booking', {
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   /** When the guest agreed to the terms: at submit, or for an agent's booking when the human ticks them before paying (#119, D85) */
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  /** Which booking terms they agreed to (#439, D133): BOOKING_TERMS_VERSION, set with terms_accepted_at; null before #439 */
+  termsVersion: text('terms_version'),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
   /** Which assistant brought an agent's booking, as it named itself (#119, D85) */
