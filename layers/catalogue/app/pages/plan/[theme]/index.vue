@@ -534,8 +534,8 @@ function lockedReply(product: string): boolean {
 
 /* The When picker: open the calendar from anywhere on the field, laptops included (#171) */
 const dateInput = ref<HTMLInputElement | null>(null)
-function openPicker() {
-  openDatePicker(dateInput.value)
+function openPicker(e?: Event) {
+  openDatePicker(dateInput.value, e)
 }
 
 /* Wishes: what the guest wants in free time that I can't book yet, kept for their host (#175) */
