@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingPayer, interestSignup, organization, payment, paymentRefund, receipt, theme } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, bookingPayer, interestSignup, organization, payment, paymentRefund, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -187,6 +187,8 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   await getAdminDB().transaction(async (tx) => {
     if (own.length) {
       await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: now }).where(inArray(booking.id, own))
+      // Staff notes may name them (#379, D147): the words go, the row and who wrote it stay
+      await tx.update(bookingNote).set({ body: 'Cleared when the guest asked to be forgotten.' }).where(inArray(bookingNote.bookingId, own))
       await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
     }
     if (payerIds.length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(bookingPayer.id, payerIds))

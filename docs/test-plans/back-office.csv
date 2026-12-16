@@ -93,3 +93,8 @@ J,J4,Sending twice within two minutes is refused,2,backoffice
 J,J5,Email their booking after changing the date,4,backoffice
 J,J6,No send button on a request or a cancelled booking,2,backoffice
 J,J7,A member sees no send button,1,backoffice
+K,K1,Add a note as an owner and as a member,3,backoffice
+K,K2,A card number or Ghana Card number is refused,2,backoffice
+K,K3,Notes and the history in time order,2,backoffice
+K,K4,The guest's page and emails never show notes,3,backoffice
+K,K5,Forgetting the guest clears the note's words,5,sysadmin

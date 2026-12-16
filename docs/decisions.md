@@ -866,6 +866,19 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** #378 and the PRD's admin table ("resend messages"). A guest who lost the WhatsApp message, or who wants it by email for their company, gets it without staff retyping anything.
 - **Replaces:** D104's left-for-later item; D145's "an email through the outbox is #378" (staff can now email the booking after moving it).
 
+## 2026-12-15 — D147: Staff notes on a booking, in their own tenant table, never shown to guests, never card or ID numbers
+- **Decision:** #379, from D104's list. **Add a note** under a booking's history.
+  - **Who:** every member of the host (members too: they run the day and read the booking already, D104), and sys-admins. Partners don't see them (they never see the booking, D24).
+  - **Where:** a new tenant table `booking_note` (`organization_id`, the booking, the author, the words, when), with RLS on and a read policy for the host's members (D24; `rls-cross-tenant.mjs`); the server writes it after its own checks. `POST /api/host/:slug/bookings/:code/notes`.
+  - **What it can hold:** 1 to 1000 characters; a card number (13 to 19 digits passing the card check, any spacing) or a Ghana Card, passport, voter's ID or driver's licence number is refused with a sentence saying why (`noteProblem()`, checked on the page and on the server). Phone numbers are allowed: the booking already holds the guest's.
+  - **Shown** in the booking's history to staff, in time order, as **Note**, with who wrote it. Never in the guest's view, the guest's emails, the audit log or the server log.
+  - **Forgetting a guest (D125)** clears the words of the notes on their own bookings ("Cleared when the guest asked to be forgotten."); the row, who wrote it and when stay. A forgotten guest's booking takes no new notes.
+  - **Not editable or deletable** for now: a note is a record, like the history around it. A wrong note is corrected by another.
+  - **The check is a guard, not a guarantee:** it catches card numbers in any grouping (also right after a phone number or a date) and ID numbers with the GHA prefix or named as passport, Ghana Card, voter's ID or driver's licence; staff are told not to write them.
+  - **Open (Josh, with the lawyer):** whether staff notes belong in a guest's copy of their data (D125), and whether forgetting someone who only paid a share of another person's booking should clear notes on that booking (today only the organiser's own bookings are cleared). Both left as they are for now.
+- **Why:** #379 and the PRD's admin table ("add notes"): what the organiser asked for on the phone, what the driver needs to know, kept where the booking is.
+- **Replaces:** D104's left-for-later item (the last one).
+
 ## 2026-12-15 — D152: An MCP server at /mcp gives assistants the public API's rules as tools; listing it in the MCP registry waits for the domain
 - **Decision:** #120 (part of #116, D34's step 4). A remote MCP server at `/mcp` (Streamable HTTP), public with no key, like `/api/v1`.
   - **Tools:** `list_occasions`, `get_occasion`, `search_experiences`, `get_experience`, `check_availability`, `build_quote`, `hold_and_get_payment_link`, `get_booking_status`. #120 named six; the two occasion tools are added because a quote needs an occasion's slug, and its policy and stops are what an assistant shows the person. Arguments are v1's own request shapes, taken from its OpenAPI description (`QuoteRequest`, `BookingRequest` plus `idempotencyKey`); answers are v1's own responses (the hold adds `held`, false for a day the host prices, and `retried`, since a tool has no 200 or 201).

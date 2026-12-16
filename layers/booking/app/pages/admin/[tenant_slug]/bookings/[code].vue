@@ -6,6 +6,7 @@
  * members read. docs/manual/17-bookings.md
  */
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
+import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
@@ -38,7 +39,7 @@ interface Staff {
   refundedPesewas: number
   refundPendingPesewas: number
   netPesewas: number
-  history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null }>
+  history: Array<{ at: string, action: string, by: string | null, details: Record<string, unknown> | null, note: string | null }>
   canEdit: boolean
   guestLink: string | null
   whatsapp: string | null
@@ -146,6 +147,26 @@ async function answer(l: Line, choice: 'accept' | 'decline') {
   }
 }
 
+// Staff notes (#379, D147): any member of the host; never shown to the guest; no card or ID numbers
+const note = ref('')
+const noting = ref(false)
+const noteError = computed(() => note.value.trim() ? noteProblem(note.value) : null)
+async function addNote() {
+  if (!note.value.trim() || noteError.value) return
+  noting.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/notes`, { method: 'POST', body: { body: note.value } })
+    note.value = ''
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Note not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    noting.value = false
+  }
+}
+
 async function copyLink() {
   if (!b.value?.guestLink) return
   await navigator.clipboard.writeText(b.value.guestLink)
@@ -235,12 +256,19 @@ async function copyLink() {
             <ol class="space-y-2 text-sm">
               <li v-for="(h, i) in b.history" :key="i" class="flex flex-wrap gap-x-2">
                 <span class="w-28 shrink-0 text-muted">{{ when(h.at) }}</span>
-                <span class="font-medium">{{ actionWords(h.action) }}</span>
+                <span class="font-medium">{{ h.action === 'note' ? 'Note' : actionWords(h.action) }}</span>
                 <span v-if="h.by" class="text-muted">by {{ h.by }}</span>
+                <span v-if="h.note" class="w-full whitespace-pre-line pl-30 sm:pl-30">{{ h.note }}</span>
                 <span v-if="detailWords(h.details)" class="w-full pl-30 text-xs text-muted sm:w-auto sm:pl-0">{{ detailWords(h.details) }}</span>
               </li>
               <li v-if="!b.history.length" class="text-muted">Nothing recorded yet.</li>
             </ol>
+            <form class="mt-4 space-y-2 border-t border-default pt-4" @submit.prevent="addNote">
+              <UFormField label="Add a note" :help="noteError ?? 'For staff only; the guest never sees it. No card or ID numbers.'" :error="!!noteError">
+                <UTextarea v-model="note" :rows="2" :maxlength="NOTE_MAX" placeholder="For example: guest asked for a vegetarian lunch" class="w-full" />
+              </UFormField>
+              <UButton type="submit" label="Add note" icon="i-lucide-sticky-note" size="sm" :loading="noting" :disabled="!note.trim() || !!noteError" />
+            </form>
           </UCard>
         </div>
 
