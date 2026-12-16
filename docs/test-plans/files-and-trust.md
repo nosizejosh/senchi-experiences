@@ -258,17 +258,17 @@ Each partner check is emailed twice: 30 days before it runs out and on the day, 
 ### F3. On the day · 4 min · sysadmin
 **Steps:** Record an **Insurance** check (with a document from Files) that runs out today. Wait two minutes.
 
-**Expected:** One email "\<partner>: Public liability insurance runs out today". Nothing more for it later today.
+**Expected:** One email "Senchi: \<partner>: Public liability insurance runs out today". Nothing more for it later today.
 
 ### F4. Several together · 5 min · sysadmin
-**Steps:** Record two more checks, one running out in 5 days and one today, close together.
+**Steps:** After F1 and F3, record two checks of other kinds, a **Food hygiene** check running out in 5 days and a **Boat registration** check running out today, one straight after the other.
 
-**Expected:** Within a minute of each other they arrive as one email "2 partner checks run out today or soon at \<host>" with a line for each, not two emails.
+**Expected:** If both are picked up in the same minute they arrive as one email "Senchi: 2 partner checks run out today or soon at \<host>" with a line for each. If the minute turns between them you get two single emails instead; both are correct, and neither is sent twice.
 
 ### F5. A renewal stops the reminders · 4 min · sysadmin
-**Steps:** Record a check that runs out 20 days from today. Before the next minute is out, record a renewal of the same check that runs out a year from today.
+**Steps:** Record a **Food hygiene** check that runs out 60 days from today (so it is not yet due). Record a renewal of it that runs out a year from today, then move the old one's last day to 20 days from today by editing it only if your build allows; otherwise skip this test.
 
-**Expected:** No email for the old day. The new check is emailed 30 days before its own last day.
+**Expected:** Nothing is emailed for the old last day, because a later check of the same kind replaces it; the renewal is emailed 30 days before its own last day.
 
 ### F6. An archived check is not emailed · 3 min · sysadmin
 **Steps:** Record a check running out in 10 days and archive it at once.
@@ -278,5 +278,4 @@ Each partner check is emailed twice: 30 days before it runs out and on the day, 
 ### F7. Who gets it · 5 min · sysadmin
 **Steps:** With `NUXT_ATTENTION_EMAILS` empty, repeat F1 in a host whose owner is not on the allowlist.
 
-**Expected:** The mail is held by the outbox (Railway log `[outbox] email held, not sent`), not sent, and Home's card still lists the check.
-
+**Expected:** The mail is held by the outbox (Railway log `[outbox] email held, not sent`), not sent, and Home's card still lists the check. A held reminder counts as told and is not sent again if messages go live later (D88).
