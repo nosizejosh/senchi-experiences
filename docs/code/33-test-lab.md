@@ -1,6 +1,6 @@
 # 33 Test Lab: paid remote testers
 
-Decision D64. Built in #279 (testers and plans) #280 (rounds, the report form, screenshots, the tester's pay), #281 (review and GitHub issues) and #282 (rounds, assignments, coverage, pay rates and the payout list). User guide: `manual/12-test-lab.md`.
+Decisions D64 and D156 to D159 (the master test plan, #484). Built in #279 (testers and plans) #280 (rounds, the report form, screenshots, the tester's pay), #281 (review and GitHub issues) and #282 (rounds, assignments, coverage, pay rates and the payout list). User guide: `manual/12-test-lab.md`.
 
 ## Where things are
 
@@ -10,14 +10,16 @@ Decision D64. Built in #279 (testers and plans) #280 (rounds, the report form, s
 | Tables | `server/database/schema/testlab.ts`: `tester`, `test_plan`, `test_case` (migration 0021); `test_round`, `test_assignment`, `test_report`, `test_evidence` (0022) |
 | Matrix and pay | `layers/testlab/shared/utils/labMatrix.ts` (the five cells, which tests each needs, whether a report fits); `labPay.ts` (rates, verified-minute cap, monthly pay); unit tests in `tests/unit/testlab/lab-rules.test.ts` |
 | Guards | `requireLabAdmin()` (sys-admin), `requireTester()` (tester row; active and two-step sign-in unless told otherwise), `findTester()` |
-| Plan CSV | `layers/testlab/shared/utils/testPlanCsv.ts`, used by the route and the page's preview; each plan's file in `docs/test-plans/` |
-| Admin API | `GET/POST /api/admin/lab/testers`, `PATCH /api/admin/lab/testers/:id`, `GET/POST /api/admin/lab/plans`, `GET /api/admin/lab/plans/:id`; `GET /api/admin/lab/reports` (the queue, or `?report=`), `POST /api/admin/lab/reports/:id/review`; `GET/POST /api/admin/lab/rounds`, `GET/PATCH /api/admin/lab/rounds/:id` (detail with load and coverage), `POST /api/admin/lab/rounds/:id/assignments`, `DELETE /api/admin/lab/assignments/:id`; `GET/PUT /api/admin/lab/settings` (pay rates); `GET /api/admin/lab/pay?month=[&format=csv]` |
+| Test plans | `docs/test-plans/<area>.md`, bundled as server assets (`layers/testlab/nuxt.config.ts`); format and parser `layers/testlab/shared/utils/testPlanMd.ts`; loading, rendering and the Retest changes `layers/testlab/server/utils/testPlanFiles.ts`; loaded at start by `server/plugins/test-plans.ts` |
+| Admin API | `GET/POST /api/admin/lab/testers`, `PATCH /api/admin/lab/testers/:id`, `GET /api/admin/lab/plans`, `GET /api/admin/lab/plans/:id`, `POST /api/admin/lab/plans/sync` (load the files again), `GET /api/admin/lab/plan-files` (the whole plan, rendered, with what changed); `GET /api/admin/lab/reports` (the queue, or `?report=`), `POST /api/admin/lab/reports/:id/review`; `GET/POST /api/admin/lab/rounds`, `GET/PATCH /api/admin/lab/rounds/:id` (detail with load and coverage), `POST /api/admin/lab/rounds/:id/assignments`, `DELETE /api/admin/lab/assignments/:id`; `GET/PUT /api/admin/lab/settings` (pay rates); `GET /api/admin/lab/pay?month=[&format=csv]` |
 | GitHub | `layers/testlab/server/utils/github.ts` (REST, `NUXT_GITHUB_ISSUES_TOKEN`, `NUXT_GITHUB_REPO`); the issue's title and body in `shared/utils/labIssue.ts` (unit test `lab-issue.test.ts`) |
-| Tester API | `GET /api/lab/me` (answers before two-step sign-in and when paused; MoMo details only with two-step sign-in), `PATCH /api/lab/me` (devices and MoMo; active and two-step sign-in); `GET /api/lab/rounds`, `POST /api/lab/reports`, `GET /api/lab/reports/:id`, `POST /api/lab/evidence`, `GET /api/lab/evidence/:id`, `GET /api/lab/pay?month=` |
+| Tester API | `GET /api/lab/me` (answers before two-step sign-in and when paused; MoMo details only with two-step sign-in), `PATCH /api/lab/me` (devices and MoMo; active and two-step sign-in); `GET /api/lab/rounds` (each test with its steps and expected result, each assignment with its section's notes and the plan's section 0), `POST /api/lab/reports`, `GET /api/lab/reports/:id`, `POST /api/lab/evidence`, `GET /api/lab/evidence/:id`, `GET /api/lab/pay?month=` |
 | Pages | System → Test Lab (`/admin/<platform>/system/test-lab`); `/lab` (Rounds, My pay, My details) and `/lab/report/:assignment/:case` for testers |
-| Checks | `scripts/test-lab-check.mjs` in the smoke test; `tests/unit/testlab/plan-csv.test.ts`; RLS in `tests/unit/schema/rls-coverage.test.ts` |
+| Checks | `scripts/test-lab-check.mjs` in the smoke test; `tests/unit/testlab/test-plans.test.ts` (the format of every file, numbers never reused, Retest lines); RLS in `tests/unit/schema/rls-coverage.test.ts` |
 
 ## Rules
+
+- **Test plans (D156, D157).** The files are the source. Each file's first heading is the plan's name and its key in `test_plan`. Loading (at start, in the background, and from Load again) runs in one transaction under an advisory lock and is skipped when a hash of the files matches the last load (`platform_setting` `testlab.plans.synced`). Tests are matched by number: added, updated (section, title, minutes, access, order), or retired when marked `· retired` or gone; never deleted. A file with format errors is skipped whole. Steps and expected results are not stored: routes read them from the parsed files and render them with `marked`, raw HTML escaped and repository links shown as words. Testers get only the tests their assignments cover (D158).
 
 - **Platform tables.** No `organization_id`; RLS on, no policy, revoked from `anon` and `authenticated`. Only server routes read them. `tester` is not in `ADMIN_READABLE_TABLES`.
 - **Who gets in.** `/lab` is refused on the server (`server/middleware/2.lab-page.ts`): signed out → sign-in, not a tester → 404, check fails → 503. `/api/lab/*` answers 404 to non-testers, 403 when paused or without two-step sign-in. Admin routes are 401 signed out, 403 for everyone but sys-admins.

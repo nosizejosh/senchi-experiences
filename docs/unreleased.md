@@ -17,7 +17,11 @@ How to write it:
 **AI assistants** <!-- for: tester, host -->
 - **Senchi as a connector:** AI assistants such as Claude add Senchi (at `/mcp`) as a connector by its address, with no key, and can list occasions, search experiences and stays, check availability, price a day, hold it for 15 minutes and give the person the booking page to agree to the terms and pay, then read its status. Same prices, gate and limits as the public API (#120, D152).
 
+**For testers** <!-- for: tester -->
+- In /lab, a test's page shows its **Steps** and **Expected** result, and each section of a round offers the plan's test data and the section's notes: no separate doc to open (#484, D158).
+
 **Platform**
+- **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
 - **System → AI and agents:** Calls also count each tool an assistant uses through the MCP server, under the same assistants (#413).
 
 **Back office: bookings** <!-- for: host -->
@@ -31,5 +35,6 @@ How to write it:
 - A payer who gave a Ghana mobile number gets the receipt by SMS, and by email too when they gave one (#401, D148).
 
 **Retest**
+- [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: AI agents](https://claude.ai/artifact/1gNPvUd8bZ8Hwp76aJ6CZt): A (new), B (new)
 - [Senchi test plan: back office](https://claude.ai/artifact/5Qq3vYXEiLxAtA4emxHtTV): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)

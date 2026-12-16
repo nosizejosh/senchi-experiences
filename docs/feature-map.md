@@ -100,8 +100,8 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | --- | --- | --- | --- | --- | --- |
 | T1 | Turn on two-step sign-in before the Test Lab opens | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs | Test Lab B |
 | T2 | List their phones and browsers, and their mobile money details | `/lab` | [13 Before your first round](manual/13-lab-rounds.md#before-your-first-round) | scripts/test-lab-check.mjs<br>tests/unit/testlab/lab-rules.test.ts | Test Lab C |
-| T3 | See their rounds, sections and tests | `/lab` | [13 Your rounds](manual/13-lab-rounds.md#your-rounds) | scripts/test-lab-check.mjs | Test Lab G |
-| T4 | Report a test with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [14 Sending a report](manual/14-lab-reporting.md#sending-a-report) | scripts/test-lab-check.mjs | Test Lab G |
+| T3 | See their rounds, sections and tests, with the plan's test data and the section's notes | `/lab` | [13 Your rounds](manual/13-lab-rounds.md#your-rounds) | scripts/test-lab-check.mjs | Test Lab G, J |
+| T4 | Read a test's steps and expected result, and report it with device, network, speed, steps and screenshots | `/lab/report/[assignmentId]/[caseId]` | [14 Sending a report](manual/14-lab-reporting.md#sending-a-report) | scripts/test-lab-check.mjs | Test Lab G, J |
 | T5 | See their pay for a month and why each report was accepted or rejected | `/lab` | [15 Reading My pay](manual/15-lab-pay.md#reading-my-pay) | scripts/test-lab-check.mjs | Test Lab I |
 
 ## Sys-admins (S): 82Brands staff with the platform role
@@ -117,7 +117,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S8 | Check each theme's look and wording | `/admin/[tenant_slug]/system/themes` | [07 Themes](manual/07-themes.md) | smoke: themes are public<br>tests/unit/themes/theme-skin.test.ts | Theme editing A |
 | S15 | Edit a theme as a draft, preview it on a phone and publish it: wording, photos, look, bundle, add-ons, questions, status; history | `/admin/[tenant_slug]/system/themes/[slug]` | [07 Themes](manual/07-themes.md#edit-a-theme) | smoke: System → Themes<br>tests/unit/themes/theme-rules.test.ts | Theme editing A–G |
 | S9 | Tune the points the planner gives stays | `/admin/[tenant_slug]/system/suggestions` | [04 Platform switches](manual/04-platform-switches.md) | smoke: System → Suggestions | Planner U |
-| S10 | Run the Test Lab: testers, plans, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/plan-csv.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, D, F, H, I |
+| S10 | Run the Test Lab: testers, read the master test plan, rounds, review, pay | `/admin/[tenant_slug]/system/test-lab` | [12 Test Lab](manual/12-test-lab.md) | scripts/test-lab-check.mjs<br>tests/unit/testlab/test-plans.test.ts<br>tests/unit/testlab/lab-issue.test.ts | Test Lab A, F, H, I, J |
 | S11 | Upload and manage files | `/admin/[tenant_slug]/files` | — | smoke: Files page | — |
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 | S13 | See what AI assistants bring by month: visits, API and MCP calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |

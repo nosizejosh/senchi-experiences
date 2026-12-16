@@ -89,39 +89,17 @@ Tests for the Test Lab (D64) on the live site: sections A to E for testers and p
 
 ## D. Loading a test plan (your window, Test plans tab)
 
-Paste these four lines for D1:
+Retired: plans are no longer pasted. They load from the deployed files, `docs/test-plans/` (#484, D156); section J tests that.
 
-```csv
-A,A1,Open a lake day-out,5
-A,A2,Keep then skip a stop,6
-B,B1,Shape the day,8
-C,C1,Edit a product price,10,backoffice
-```
+### D1. The CSV preview counts tests and minutes · retired
 
-### D1. The CSV preview counts tests and minutes · 3 min · sysadmin
-**Steps:** Plan name `Senchi test plan: smoke`, any `https://` link, paste the four lines.
+### D2. Load a plan · retired
 
-**Expected:** Under the box: "4 tests in 3 sections, 29 minutes." **Load tests** is enabled.
+### D3. Load again: update and retire · retired
 
-### D2. Load a plan · 2 min · sysadmin
-**Steps:** **Load tests**.
+### D4. A wrong test number is named and blocks loading · retired
 
-**Expected:** Green "4 added, 0 updated, 0 unchanged, 0 retired". Plans list: "Senchi test plan: smoke" as a link, "4 tests: A 2 · B 1 · C 1".
-
-### D3. Load again: update and retire · 3 min · sysadmin
-**Steps:** **Load again** beside it; paste the first three lines with A2's title changed to `Keep then skip two stops`; **Load tests**.
-
-**Expected:** "0 added, 1 updated, 2 unchanged, 1 retired". The list shows "3 tests: A 2 · B 1".
-
-### D4. A wrong test number is named and blocks loading · 2 min · sysadmin
-**Steps:** Paste just `A,B9,Wrong`.
-
-**Expected:** In red: `Line 1: test number "B9" should start with its section, like A1`. **Load tests** is greyed out.
-
-### D5. Minutes over 240 are refused · 2 min · sysadmin
-**Steps:** Paste `A,A1,Open,500`.
-
-**Expected:** In red: "Line 1: A1 minutes should be a whole number from 1 to 240".
+### D5. Minutes over 240 are refused · retired
 
 ## E. Who can't get in
 
@@ -147,7 +125,7 @@ C,C1,Edit a product price,10,backoffice
 
 ## F. Making a round (your window, System → Test Lab → Rounds)
 
-Needs sections A to E done first: the tester from B with the Spark 20 (Chrome and Opera) and the plan "Senchi test plan: smoke" from D3 (A1 5 min, A2 6 min, B1 8 min).
+Needs sections A to E done first: the tester from B with the Spark 20 (Chrome and Opera) and the plan "Senchi test plan: smoke" (`docs/test-plans/smoke.md`: A1 5 min, A2 6 min, B1 8 min), which loads by itself.
 
 ### F1. Make a round · 3 min · sysadmin
 **Steps:** New round: name `Smoke round 1`, kind Full, what it tests `release 0.1.0`, due a week from today. **Make the round**.
@@ -179,7 +157,7 @@ Needs sections A to E done first: the tester from B with the Spark 20 (Chrome an
 ### G1. The tester's round and sections · 3 min · backoffice
 **Steps:** Open /lab.
 
-**Expected:** Rounds tab: "Smoke round 1", due date and "release 0.1.0". "Section A · Tecno or Infinix · Chrome · 3G or patchy", "0 of 2 done", A1 (about 5 min) and A2 (about 6 min); then Section B with B1. The plan's name links to its doc.
+**Expected:** Rounds tab: "Smoke round 1", due date and "release 0.1.0". "Section A · Tecno or Infinix · Chrome · 3G or patchy", "0 of 2 done", A1 (about 5 min) and A2 (about 6 min); then Section B with B1. Under each section's heading: "Senchi test plan: smoke, section A: Opening the planner. Tap a test for its steps and the exact result to expect."
 
 ### G2. The report page offers only the right phone and network · 3 min · backoffice
 **Steps:** Tap A1.
@@ -274,3 +252,53 @@ Needs sections A to E done first: the tester from B with the Spark 20 (Chrome an
 **Steps:** **Close the round**, then in the tester's window try to send B1 (its page still open).
 
 **Expected:** The tester gets "This round is closed"; their Rounds tab, reloaded, says "No rounds for you yet".
+
+## J. The master test plan in the app (#484, D156)
+
+Plans live in the repository as `docs/test-plans/<area>.md` and load from the deployed files when the server starts. Your window is System → Test Lab → **Test plans**; the tester's window is /lab, with the round from F (still open, or make another the same way).
+
+### J1. The plan, area by area · 3 min · sysadmin
+**Steps:** Open the **Test plans** tab. In **Plan**, choose Test Lab.
+
+**Expected:** "The master test plan" with **Load again from files**, then "On the test site now, not released yet" naming Test Lab: J (new). Below, "Senchi test plan: Test Lab", `docs/test-plans/test-lab.md` and its sections 0 and A to J in order. Section J has a yellow "New, not released" badge. Each test shows its number, title, minutes and access (guest orange, backoffice grey, sysadmin yellow).
+
+### J2. A test's steps and expected result · 2 min · sysadmin
+**Steps:** Tap E1.
+
+**Expected:** It opens: **Steps** "In a signed-out private window, open `/lab`." and **Expected** "The sign-in page." side by side on a laptop, one under the other on a phone.
+
+### J3. Retired tests stay, struck through · 2 min · sysadmin
+**Steps:** Turn on **Show retired tests** and look at section D.
+
+**Expected:** D1 to D5, struck through, each marked "retired", with no minutes or access. Turn it off: section D shows only its note.
+
+### J4. Search every plan · 3 min · sysadmin
+**Steps:** Type `forgot-password` in **Search every plan**.
+
+**Expected:** The Plan list goes; "N tests found" with every test whose title, steps or expected result has the words, grouped by plan with its steps and expected result. Test Lab's A2 and B1 are among them. Type `E1`: every plan's E1. Clear the box: back to the Test Lab plan.
+
+### J5. Load again from files · 2 min · sysadmin
+**Steps:** Press **Load again from files**.
+
+**Expected:** A green message: "N plans loaded: 0 added, 0 updated, M unchanged, 0 retired" (N and M are the plans and their live tests). Nothing on the page changes.
+
+### J6. What the Test Lab has loaded · 2 min · sysadmin
+**Steps:** Read **Loaded in the Test Lab** at the foot.
+
+**Expected:** Each plan with its file, such as "Senchi test plan: smoke · docs/test-plans/smoke.md", "3 live tests: A 2 · B 1". A plan pasted before D156 with no file says "no file: loaded by CSV before D156, kept for its reports".
+
+### J7. The tester reads the test data and the section · 3 min · backoffice
+**Steps:** In the tester's window, open /lab.
+
+**Expected:** Under Section A: "Senchi test plan: smoke, section A: Opening the planner. Tap a test for its steps and the exact result to expect.", then **Test data to set up first (section 0)**, closed; open it: "Nothing to set up: the planner's seeded lake day-out."
+
+### J8. The tester reads the test on the report page · 3 min · backoffice
+**Steps:** Tap A1.
+
+**Expected:** Above "What happened", a card with **Steps**: "Home → tap the Lake day-out postcard → on its page tap **Plan your day** (the dashed box under the price)." and **Expected**: "`/plan/lake-day-out` opens in the occasion's colours with "Back to Lake day-out" at the top." The line under the title reads "On Tecno or Infinix · Chrome · 3G or patchy. Senchi test plan: smoke, test A1."
+
+### J9. Only the tester's own tests · 2 min · sysadmin
+**Steps:** Signed out, open `/api/admin/lab/plan-files`; then as the tester.
+
+**Expected:** Signed out: 401. As the tester: 403. The tester's /lab never lists a sysadmin test.
+
