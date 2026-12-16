@@ -46,6 +46,8 @@ async function lockBooking(tx: Tx, groupId: string) {
 }
 
 export interface SplitRequest {
+  /** start: the shares the organiser saw in the preview, payer 1 first; anything else since (the list, a choice) is 409 */
+  expect?: number[]
   method: SplitMethod
   /** The other members who pay a share (group_member ids); the organiser who booked is always payer 1 */
   members: string[]
@@ -129,6 +131,7 @@ export async function startSplit(groupId: string, req: SplitRequest, by: string)
     const { b, now } = await lockBooking(tx, groupId)
     const plan = await planSplit(tx, groupId, req, b, now)
     if ('error' in plan) throw new BookingError(400, plan.error)
+    if (!req.expect || req.expect.join() !== plan.payers.map(p => p.sharePesewas).join()) throw new BookingError(409, 'The shares have changed since you looked (someone changed their choices or the list). Look at them again.')
     await tx.update(booking).set({ split: req.method, holdExpiresAt: plan.deadline }).where(eq(booking.id, b.id))
     // The places stay held until the deadline; a hold that already ran out isn't brought back
     await tx.execute(sql`update hold set expires_at = ${plan.deadline.toISOString()}::timestamptz, updated_at = now() where booking_id = ${b.id}::uuid and status = 'active' and expires_at > now()`)
@@ -200,6 +203,8 @@ export async function splitView(groupId: string, memberId: string | null) {
   const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const progress = splitProgress(payers, payments)
+  // What the group has in: payments less what went back (an extra payment refunded doesn't show as paid)
+  const kept = refunds.filter(r => r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
   return {
     code: b.code,
@@ -207,7 +212,7 @@ export async function splitView(groupId: string, memberId: string | null) {
     split: b.split as SplitMethod | null,
     totalPesewas: b.totalPesewas,
     deadline: b.holdExpiresAt?.toISOString() ?? null,
-    paidPesewas: progress.paidPesewas,
+    paidPesewas: Math.max(0, progress.paidPesewas - kept),
     refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0),
     payers: b.split
       ? progress.rows.map((r) => {
@@ -226,15 +231,17 @@ export async function splitView(groupId: string, memberId: string | null) {
  * let the places go and marked the booking expired; here everyone who paid
  * gets it back in full. Each refund is reserved under the booking's lock
  * (pending rows say what is owed even if the process stops), then sent;
- * one Paystack refuses is raised for Josh (D83). Safe to run again: only
- * what is still refundable is refunded.
+ * one Paystack refuses is raised for Josh (D83) and never sent again from
+ * here (a payment with a failed refund is skipped). Safe to run again: only
+ * what's still refundable is refunded.
  */
 export async function refundEndedSplits(): Promise<number> {
   const db = getAdminDB()
   const owed = (await db.execute(sql`
     select distinct b.id from booking b join payment p on p.booking_id = b.id
     where b.split is not null and b.status = 'expired' and p.status = 'success'
-      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas) from payment_refund r where r.payment_id = p.id and r.status <> 'failed'), 0)
+      and not exists (select 1 from payment_refund r where r.payment_id = p.id and r.status = 'failed')
+      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas) from payment_refund r where r.payment_id = p.id), 0)
   `)).rows as Array<{ id: string }>
   let sent = 0
   for (const { id } of owed) {
@@ -245,8 +252,11 @@ export async function refundEndedSplits(): Promise<number> {
       const pays = await tx.select().from(payment).where(and(eq(payment.bookingId, id), eq(payment.status, 'success')))
       const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, id))
       const prepared: PreparedRefund[] = []
+      // A payment with a failed refund is left alone: the refusal was raised for Josh, who checks Paystack before
+      // anything is sent again (D83, D84); sending it again every minute could pay twice. What's left of one
+      // refunded in part (an extra payment) is refunded now
       for (const p of pays) {
-        if (paymentNet(p, refunds).refundable > 0) prepared.push(await prepareRefund(tx, p.id, { reason: 'cancelled' }))
+        if (!refunds.some(r => r.paymentId === p.id && r.status === 'failed') && paymentNet(p, refunds).refundable > 0) prepared.push(await prepareRefund(tx, p.id, { reason: 'cancelled' }))
       }
       return { code: b.code, prepared }
     })
