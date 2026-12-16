@@ -57,14 +57,16 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - **Plan it together:** under the day in the planner, share the plan with a group at its own link. Friends join with a first name and phone number (a texted code for Ghana numbers), answer the open questions as quick this-or-that cards, vote on the day, comment on any stop and suggest things; organisers ask about a stop (what time, this or something else, keep or skip), settle it, add suggestions, make others organisers, and change or book the plan in the planner. Nobody sees anyone's number (#99, D160, D161).
+- **Make it a surprise:** organisers of a shared plan name the guest of honour and send them a link of their own: a teaser ("Keep Saturday free."), what to wear and a countdown, then on the day each stop opens 30 minutes before it starts (or all at once), with the organisers' clues on the sealed ones. The group's own link shows nothing until you join, the guest of honour's number can be kept out, and partners are told not to contact them (#134, D180).
 - `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
 - A "Tell me when" sign-up kept on the phone with no signal is no longer lost if the occasion's words are changed before the signal returns: it is kept with the words the guest saw (#493, D174).
 
 **Partners** <!-- for: partner, host -->
 - **Partner logins:** a partner's owners and admins sign in and answer the stops they're asked to confirm. A guest who has paid shows on the partner's **Home** with the time to answer by and what they're paid; **Yes, we can** confirms it in one tap, **No, we can't** asks why and confirms first, because it cancels and refunds the guest's booking. Partners are told by SMS to their business WhatsApp number and by email, once. **Trips** lists their stops by day; **Your money** shows what they're owed, their payouts and a statement per month. They never see the guest's name, number or price (#64).
+- A booking that is a **surprise** says so first on the partner's Home, in Trips, and in the text and email: "It's a SURPRISE: don't contact the person it's for. Reply only through us." The person it's for is never named (#134, D180).
 
 **Retest**
-- [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new)
+- [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new)
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
