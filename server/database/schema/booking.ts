@@ -108,6 +108,8 @@ export const booking = pgTable('booking', {
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
+  /** Booked from a surprise plan (#134, D180): partners are told not to contact the guest of honour */
+  surprise: boolean('surprise').notNull().default(false),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
   source: text('source'),
   medium: text('medium'),
