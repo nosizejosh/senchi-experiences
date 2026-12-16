@@ -2,15 +2,13 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, notInArray, sql } from 'd
 import { booking, bookingLine, file, organization, partnerCheck, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { ghanaToday } from '../../../booking/shared/utils/cancel'
 
 /**
  * Partner checks (#136, D166, D167): the licences, certificates and safety
  * checks a host keeps for each partner, and what follows from them: which
  * products may be published and stay on sale, and what guests are told.
  */
-
-/** Today in Ghana (GMT all year), YYYY-MM-DD */
-export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
 
 /** The checks a host keeps, not archived, by partner organisation */
 export async function keptChecks(hostId: string, partnerOrgIds: string[]): Promise<Map<string, KeptCheck[]>> {
