@@ -178,6 +178,8 @@ try {
     await client.query(`INSERT INTO receipt (id, organization_id, booking_id, kind, subject_id, status) VALUES ($1, $2, $3, 'payment', $4, 'sent')`, [id(), org, bid, pay])
     // Today items that turned red (#397)
     await client.query(`INSERT INTO late_alert (id, organization_id, item_key, kind, booking_code, what, due) VALUES ($1, $2, $3, 'quote_request', $4, 'x', '2026-01-01')`, [id(), org, `quote_request:${code}`, code])
+    // A partner check's reminders (#518)
+    await client.query(`INSERT INTO check_reminder (id, organization_id, item_key, stage, partner_organization_id, kind, expires_on) VALUES ($1, $2, $3, 'warn', $4, 'insurance', '2026-01-31')`, [id(), org, `warn:${P}:insurance:${code}`, P])
     // Push reminders (#246): the phone's subscription is the server's alone; the host sees which reminders went
     await client.query(`INSERT INTO push_subscription (id, organization_id, booking_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, 'k', 'a')`, [id(), org, bid, `https://fcm.googleapis.com/fcm/send/${code}`])
     await client.query(`INSERT INTO push_reminder (id, organization_id, booking_id, kind, due_on, status) VALUES ($1, $2, $3, 'trip', '2026-01-01', 'sent')`, [id(), org, bid])
@@ -249,6 +251,7 @@ try {
     ['payout', 1, 1, 0, 0],
     ['payout_item', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
+    ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
     ['push_reminder', 1, 1, 0, 0]
   ]
