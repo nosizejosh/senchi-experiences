@@ -38,8 +38,15 @@ Migration 0037 lets the contact checks pass for a forgotten row; 0038 adds `book
 | `POST /api/admin/guests/export` `{ q }` | sys-admin with two-step sign-in |
 | `POST /api/admin/guests/forget` `{ q, expect: { bookings, signups } }` | sys-admin with two-step sign-in |
 
+**Retention (#433, D134).** `retentionSweep()` in `guestData.ts`, run by the singleton queue `guests.retention` on the 1st of each month at 03:23 Accra time (`layers/booking/server/plugins/retention.ts`, `missed: 'once'`). `contactRows()` reads every unforgotten row with a phone or email: organisers' bookings, payer rows that aren't the organiser's (on any booking, forgotten or not) and sign-ups, each with its day (a booking's last night or stop, a sign-up's `consent_at`) and `live` (an open status with that day today or later, or a refund pending or failed). `guestsOf()` groups rows that share a phone or a lower-cased email, followed to the end (union-find). A guest is forgotten when nothing is live and every day is before the cutoff (`retentionCutoff()`: today less `GUEST_RETENTION_MONTHS` = 24, `oldEnough()`, `layers/booking/shared/utils/retention.ts`). Each is forgotten in its own transaction: `pg_advisory_xact_lock(hashtext('guests.retention'))`, that guest's rows read again by their contacts and decided again, then the same fields as a request cleared (the organiser's payer row with their booking), with a `guest.forgotten` audit row (`user_id` null, `reason: 'retention'`, `bookings`, `asPayer`, no contact). A dry run decides and counts only. A repeat sign-up for the same theme renews `consent_at`, `consent_wording`, `consent_version` and offers (`POST /api/interest`).
+
+| Route | Who |
+| --- | --- |
+| `GET /api/admin/guests/retention` | sys-admin: a dry run, counts only, nothing changes (the page's line) |
+| `POST /api/admin/guests/retention` `{ confirm: true }` | sys-admin with two-step sign-in: runs it now |
+
 They are POSTs, so a phone or email never sits in an address. The page is System → Guests and data (`layers/booking/app/pages/admin/[tenant_slug]/system/guests.vue`). A receipt for a forgotten booking finds no address and is `no_address`.
 
 ## Checks
 
-`tests/unit/booking/totals.test.ts`; `scripts/guest-data-check.mjs` (smoke step "A guest's data, forgetting a guest, and the monthly totals"); `scripts/api-cross-tenant.mjs` (another host's totals 403, guest routes 403 to hosts).
+`tests/unit/booking/totals.test.ts`; `scripts/guest-data-check.mjs` (smoke step "A guest's data, forgetting a guest, and the monthly totals"); `scripts/api-cross-tenant.mjs` (another host's totals 403, guest routes 403 to hosts); `tests/unit/booking/retention.test.ts` and `scripts/retention-check.mjs` (smoke step "Guests forgotten after 24 months unless they come back").

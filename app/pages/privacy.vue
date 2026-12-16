@@ -38,6 +38,8 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
     <h2 class="font-heading text-xl">Reminders on your phone</h2>
     <p>If you tap <strong>Remind me on this phone</strong> on your booking page and allow notifications, your browser gives us an address at its push service (Google, Apple, Mozilla or Microsoft, depending on your phone) and a key to lock what we send. We keep them with that booking only, to send a reminder two days before your trip and before a balance is due; they don't say who you are. Your phone also remembers which bookings you turned reminders on for. <strong>Turn off reminders</strong> stops them for that booking and deletes the address and key we held for it; we do the same when the push service says your phone has gone, or when you ask us to forget you.</p>
     <p>If you join a list or save something with no signal, your phone keeps it for up to a day and sends it when the signal returns.</p>
+    <h2 class="font-heading text-xl">How long we keep it</h2>
+    <p>We keep your name, phone number and email for 24 months after your last trip or sign-up with us, then remove them at our next monthly clear-out. The bookings and payments stay without them, as the law on accounts requires. If you book or sign up again, the 24 months start again from then, and we keep them while a trip is still to come or we still owe you a refund. You can ask us to remove them sooner (below).</p>
 
     <h2 class="font-heading text-xl">Your choices</h2>
     <p>You can stop messages at any time by replying STOP on WhatsApp or using the link in an email. You can ask for a copy of what we hold about you, or for it to be deleted, by messaging us.</p>
