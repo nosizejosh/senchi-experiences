@@ -188,9 +188,12 @@ jobs:
           printf '%s' 'MZ this is not a PDF' > /tmp/fake.pdf
           check -b /tmp/cj -H "origin: $H" -F "file=@/tmp/fake.pdf;type=application/pdf" "$H/api/org/files?slug=82brands"; [ "$code" = 415 ]
           check -b /tmp/cj "$H/api/org/files?slug=no-such-org"; [ "$code" = 404 ]
+          { printf '%s' '%PDF-'; head -c 10485760 /dev/zero; } > /tmp/big.pdf   # 10 MB and 5 bytes
+          check -b /tmp/cj -H "origin: $H" -F "file=@/tmp/big.pdf" "$H/api/org/files?slug=82brands"; [ "$code" = 413 ]
           check -b /tmp/cj $H/admin/82brands/files; [ "$code" = 200 ]
           check -b /tmp/cj -H "origin: $H" -X DELETE "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 200 ]
-          check -b /tmp/cj "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 404 ]
+          check -b /tmp/cj "$H/api/org/files?slug=82brands"; [ "$code" = 200 ]; nogrep -q "$fid" /tmp/body   # off the list
+          check -b /tmp/cj "$H/api/org/files/$fid?slug=82brands"; [ "$code" = 200 ]; grep -q 'smoke licence' /tmp/body   # archived, not destroyed: a sys-admin still opens it
 
           echo "== themes are public; hidden or unknown themes are 404 (#25)"
           check $H/api/themes; [ "$code" = 200 ]; grep -q '"slug":"lake-day-out"' /tmp/body || grep -q '"slug": "lake-day-out"' /tmp/body
@@ -708,6 +711,9 @@ jobs:
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 200 ]; grep -q 'Add a file' /tmp/body
           check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 200 ]
           check -b /tmp/cjp "$H/api/org/files?slug=82brands"; [ "$code" = 403 ]
+          check -b /tmp/cjp -H "origin: $H" -F "file=@/tmp/smoke.pdf" "$H/api/org/files?slug=senchi"; [ "$code" = 200 ]; ofid=$(jq -r '.file.id' /tmp/body)
+          check -b /tmp/cjp -H "origin: $H" -X DELETE "$H/api/org/files/$ofid?slug=senchi"; [ "$code" = 200 ]
+          check -b /tmp/cjp "$H/api/org/files/$ofid?slug=senchi"; [ "$code" = 404 ]   # an owner can't open an archived file
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'member' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
           check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 403 ]

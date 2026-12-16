@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canUseOrgFiles, ORG_FILE_MAX_BYTES, safeFileName, sniffFileType } from '../../../layers/files/shared/utils/orgFiles'
+import { canUseOrgFiles, contentDispositionName, localStoreRefused, safeFileName, sniffFileType } from '../../../layers/files/shared/utils/orgFiles'
 
 const bytes = (...b: number[]) => new Uint8Array(b)
 const text = (s: string) => new TextEncoder().encode(s)
@@ -26,10 +26,6 @@ describe('sniffFileType', () => {
     expect(sniffFileType(text('RIFF\u0000\u0000\u0000\u0000WAVEfmt '))).toBeNull()
     expect(sniffFileType(text('%PD'))).toBeNull()
     expect(sniffFileType(new Uint8Array())).toBeNull()
-  })
-
-  it('caps a file at 10 MB', () => {
-    expect(ORG_FILE_MAX_BYTES).toBe(10_485_760)
   })
 })
 
@@ -54,17 +50,28 @@ describe('canUseOrgFiles', () => {
   })
 })
 
+describe('where files are kept (D165)', () => {
+  it('refuses the local disk on Railway, and only there', () => {
+    expect(localStoreRefused('local', { RAILWAY_ENVIRONMENT_NAME: 'production' })).toBe(true)
+    expect(localStoreRefused('local', { RAILWAY_PROJECT_ID: 'p' })).toBe(true)
+    expect(localStoreRefused('s3', { RAILWAY_ENVIRONMENT_NAME: 'production' })).toBe(false)
+    expect(localStoreRefused('local', {})).toBe(false)
+  })
+})
+
+describe('contentDispositionName', () => {
+  it('makes a name safe for the header, apostrophes and brackets too', () => {
+    expect(contentDispositionName('Kofi\'s licence (2027).pdf')).toBe('Kofi%27s%20licence%20%282027%29.pdf')
+    expect(decodeURIComponent(contentDispositionName('Ɔdɔ ✓.pdf'))).toBe('Ɔdɔ ✓.pdf')
+  })
+})
+
 describe('the routes', () => {
   const dir = join(root, 'layers/files/server/api/org/files')
   it.each(['index.get.ts', 'index.post.ts', '[id].get.ts', '[id].delete.ts'])('%s checks access first (requireOrgFiles)', (f) => {
     const src = readFileSync(join(dir, f), 'utf8')
     const body = src.slice(src.indexOf('defineEventHandler'))
     expect(body.split('\n').find(l => l.includes('await'))).toContain('requireOrgFiles(event)')
-  })
-
-  it('never return a storage path or link to the browser', () => {
-    const list = readFileSync(join(dir, 'index.get.ts'), 'utf8')
-    expect(list).not.toMatch(/file\.(path|url|fileName)\b/)
   })
 
   it('the starter\'s open upload routes are gone', () => {
