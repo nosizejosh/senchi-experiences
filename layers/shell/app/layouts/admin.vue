@@ -22,8 +22,9 @@ const isHostOrg = computed(() => !!orgProfile.value?.isHost)
 const isPartnerOrg = computed(() => !!orgProfile.value?.isPartner)
 const partnerOnly = computed(() => isPartnerOrg.value && !isHostOrg.value && !orgProfile.value?.isPlatform)
 // Design system mode (D36): partner colours for a partner-only organisation,
-// back office for hosts and the platform (an organisation that is both is a host)
-const dsMode = computed(() => orgProfile.value?.isPartner && !orgProfile.value?.isHost && !orgProfile.value?.isPlatform ? 'partner' : 'backoffice')
+// back office for hosts and the platform (an organisation that is both is a host), except on its partner pages (#64, D169)
+const onPartnerPage = computed(() => /^\/admin\/[^/]+\/partner(\/|$)/.test(route.path))
+const dsMode = computed(() => orgProfile.value?.isPartner && (onPartnerPage.value || (!orgProfile.value?.isHost && !orgProfile.value?.isPlatform)) ? 'partner' : 'backoffice')
 useHead(() => ({ htmlAttrs: { 'data-mode': dsMode.value } }))
 
 const links = computed<NavigationMenuItem[][]>(() => [[{

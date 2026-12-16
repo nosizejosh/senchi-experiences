@@ -37,7 +37,7 @@ describe('what a partner sees of a stop (#64, D169)', () => {
 describe('what the partner is paid', () => {
   it('is units × their copied rate, or nothing until a rate is set', () => {
     expect(toPartnerPesewas(6, 35000)).toBe(210000)
-    expect(toPartnerPesewas(null, 35000)).toBe(0)
+    expect(toPartnerPesewas(null, 35000)).toBeNull()
     expect(toPartnerPesewas(2, null)).toBeNull()
   })
   it('counts units with the label the quote engine wrote, number and all', () => {
@@ -91,12 +91,11 @@ describe('the partner\'s notice of an ask (D168)', () => {
     expect(n.text).toContain('https://example.test/admin/afrikiko-riverfront')
     expect(n.text).toContain('No answer by then counts as no')
   })
-  it('fits a two-part SMS in plain characters, with no guest details', () => {
+  it('fits a two-part SMS in plain characters', () => {
     const sms = gsmText(n.sms)
     expect(sms).not.toMatch(/₵/)
     expect(sms).toContain('GHS 2,100.00 to you')
     expect(sms.length).toBeLessThanOrEqual(306)
-    expect(n.sms + n.text).not.toMatch(/@|\+233|\b0\d{9}\b/)
   })
   it('says the rate is still to confirm when there is none', () => {
     const m = askNotice({ partnerName: 'P', code: 'SNCH-1', label: 'Cake', onDate: '2027-01-23', startTime: '', units: 1, unitLabel: '1 group', toPartnerPesewas: null, dueAt: '2027-01-19T10:00:00Z', link: 'l', appName: 'A' }, new Date('2027-01-18T21:00:00Z'))

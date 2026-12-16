@@ -16,10 +16,10 @@ export const PARTNER_REASONS = {
 export type PartnerReason = keyof typeof PARTNER_REASONS
 export const isPartnerReason = (r: unknown): r is PartnerReason => typeof r === 'string' && r in PARTNER_REASONS
 
-/** What the partner is paid for a stop: units × their copied rate (D124); null while there's no rate */
+/** What the partner is paid for a stop: units × their copied rate (D124); null while there's no rate or no count yet */
 export function toPartnerPesewas(units: number | null, unitNetPesewas: number | null): number | null {
-  if (unitNetPesewas == null) return null
-  return Math.max(0, units ?? 0) * unitNetPesewas
+  if (unitNetPesewas == null || units == null) return null
+  return Math.max(0, units) * unitNetPesewas
 }
 
 export type PartnerTripState = 'to_answer' | 'booked' | 'said_yes' | 'guest_cancelled' | 'said_no' | 'timed_out' | 'cancelled'

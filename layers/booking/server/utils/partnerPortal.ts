@@ -72,9 +72,11 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
     join organization h on h.id = b.organization_id
     where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
       and b.status not in ('requested', 'quoted', 'awaiting_payment', 'expired')
+      -- A cancelled or refunded booking only if the guest had paid for it (D169: unpaid bookings are never shown)
+      and (b.status not in ('cancelled', 'refunded') or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success'))
       ${w.from ? sql`and l.on_date >= ${w.from}::date` : sql``}
       ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}
-      ${w.askedOnly ? sql`and l.status = 'requested' and b.status = 'awaiting_partner'` : sql``}
+      ${w.askedOnly ? sql`and l.status = 'requested' and b.status = 'awaiting_partner' and (l.partner_due_at is null or l.partner_due_at > now())` : sql``}
     order by l.on_date ${w.order === 'desc' ? sql`desc` : sql`asc`}, l.start_time, b.code
     limit ${Math.min(w.limit ?? 200, 500)}
   `)).rows as unknown as StopRow[]
@@ -115,7 +117,7 @@ export async function partnerHome(partnerId: string, now = new Date()) {
   const d = today(now)
   const [asks, week, owedPesewas] = await Promise.all([
     partnerStops(partnerId, { askedOnly: true, limit: 100 }),
-    partnerStops(partnerId, { from: d, to: plusDays(d, 7), limit: 100 }),
+    partnerStops(partnerId, { from: d, to: plusDays(d, 6), limit: 100 }),
     unpaid(partnerId)
   ])
   asks.sort((a, b) => (a.partnerDueAt ?? '').localeCompare(b.partnerDueAt ?? ''))
@@ -206,7 +208,8 @@ export async function notifyPartnerAsks(now = new Date()) {
       unitLabel: r.unit_label,
       toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas),
       dueAt: r.partner_due_at,
-      link: `${s.base}/admin/${r.partner_slug}`,
+      // To answer works for every partner, and is the right page when the partner is a host too (D169)
+      link: `${s.base}/admin/${r.partner_slug}/partner`,
       appName: s.appName || 'Senchi Experiences'
     }, now)
     const result: Record<string, string> = {}

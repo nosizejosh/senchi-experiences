@@ -107,7 +107,7 @@ async function no() {
         variant="subtle"
         icon="i-lucide-circle-check"
         title="Booked. Thank you."
-        :description="`${done.label}, ${shortDay(done.onDate)}${done.startTime ? ` at ${done.startTime}` : ''}, ${unitsText(done.units, done.unitLabel)}. ${done.toPartnerPesewas != null ? `${formatCedis(done.toPartnerPesewas)} goes on your payout the Monday after.` : ''} The guest is told it's confirmed.`"
+        :description="`${done.label}, ${shortDay(done.onDate)}${done.startTime ? ` at ${done.startTime}` : ''}, ${unitsText(done.units, done.unitLabel)}. ${done.toPartnerPesewas != null ? `${formatCedis(done.toPartnerPesewas)} goes on your payout the Monday after.` : ''} The guest's booking page now shows it confirmed.`"
         close
         @update:open="done = null"
       />
@@ -143,7 +143,10 @@ async function no() {
             for {{ s.host }}
           </template>.
         </p>
-        <div v-if="data.canAnswer" class="flex flex-col gap-2">
+        <p v-if="data.canAnswer && s.partnerDueAt && left(s.partnerDueAt) === 0" class="text-sm font-bold text-muted">
+          The time ran out, so this counts as no. It leaves this list within a minute.
+        </p>
+        <div v-else-if="data.canAnswer" class="flex flex-col gap-2">
           <UButton block size="xl" label="Yes, we can" :loading="busy === s.lineId" :disabled="!!busy && busy !== s.lineId" @click="yes(s)" />
           <UButton block size="lg" color="neutral" variant="outline" label="No, we can't" :disabled="!!busy" @click="askNo(s)" />
         </div>
