@@ -46,7 +46,7 @@ Every change writes an audit entry (`category: catalogue`).
 ## Not yet
 
 - **File upload** for agreements, Schedule A and B, licences: each organisation's Files (#267, D164); a partner check links its document (#136).
-- **Licence-expiry reminders and automatic unpublish:** done in #136 (D167): Home's Licences and checks card and the nightly `catalogue.partner-checks` job. Emailing the reminders waits for live messages.
+- **Licence-expiry reminders and automatic unpublish:** done in #136 (D167): Home's Licences and checks card and the nightly `catalogue.partner-checks` job. Emailing the reminders waits for live messages (#518).
 
 ## Checks
 

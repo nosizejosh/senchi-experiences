@@ -92,9 +92,9 @@ Experience pages have a **Who runs this** box under what's included: the partner
 
 - the day the host tried it in person (`product.tested_on`, a publishing check): "I tried it in person on 12 January 2027";
 - each partner check the product's host keeps that is in date (`partner_check`, D166), required ones first, in its kind's own sentence with the month it runs to ("Boat registered with the Ghana Maritime Authority, until June 2027"); a check that ran out is not shown;
-- a safety note before a water stop (a boat check is required, or the partner runs cruises) or a road stop (a transfer, a driver, or a roadworthy check), from `SAFETY_NOTES`: advice, not a claim about the partner.
+- a safety note for a water stop (a boat check is required, or the partner runs cruises) or a road stop (a transfer, a driver, or a roadworthy check), from `SAFETY_NOTES`: advice, not a claim about the partner.
 
-Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show up to three `badges` per stop from `ticketBadges()` (checks first, "Tried 12 Jan" last) and, under the tickets, each safety note once; `buildThemePage()` returns `badges` and `safety` per bundle item. Partner pages list the partner's checks in date. JSON-LD gives checks with an issuer as the provider's `hasCredential` (`credentialsLd()` in `geo.ts`). Nothing else is claimed: no record ids, notes, documents, contacts or rates leave the server. Life jackets show on the page only from the check (or the product's Included list).
+Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show up to three `badges` per stop from `ticketBadges()` (checks first, "Tried 12 Jan" last) and the safety note inside the first water stop's ticket and the first road stop's ticket; `buildThemePage()` returns `badges` and `safety` per bundle item. Partner pages list the partner's checks in date kept by the hosts of its published products (never another host's record). JSON-LD gives checks with an issuer as the provider's `hasCredential` (`credentialsLd()` in `geo.ts`). Nothing else is claimed: no record ids, notes, documents, contacts or rates leave the server. Life jackets show on the page only from the check (or the product's Included list).
 
 ## Photos (#193)
 

@@ -59,7 +59,7 @@ A guest leaves a WhatsApp number or email and ticks the consent box; offers are 
 
 A published product's photos show on its Near you card, its ticket on occasion pages, the planner and the top of its page, with the credits under them. Until real photos are taken they are stock photos (catalogue manual, Photos). A product without a photo, or whose photo fails to load, shows the lake drawing.
 
-**What's checked (#136).** Each ticket on an occasion page shows up to three short facts about who runs the stop ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"), the experience page lists each of the partner's licences and checks in date with the month it runs to, and the partner's page lists them too. Before a boat trip or a drive, a short safety note says what to expect on the water or the road. Only checks the host recorded and that are still in date show; their words are fixed for each kind (catalogue manual, Licences and checks).
+**What's checked (#136).** Each ticket on an occasion page shows up to three short facts about who runs the stop ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"), the experience page lists each of the partner's licences and checks in date with the month it runs to, and the partner's page lists them too. A boat trip's or a drive's ticket and page carry a short safety note for the guest (wear a life jacket; keep your seat belt on). Only checks the host recorded and that are still in date show; their words are fixed for each kind (catalogue manual, Licences and checks).
 
 ## Motion, photos and Data and motion
 

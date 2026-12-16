@@ -104,7 +104,7 @@ Expected: "Published"; the badge says Published.
 Signed out, after C4.
 
 **D1. The ticket.** Open the occasion that includes the cruise (Lake day-out).
-Expected: under "Run by Dodi World", small ticks: "Registered boat", "Life jackets for all" and "Tried (day month)" (the day the product was marked tested). Under the tickets, a box: "**On the water.** On the water everyone wears a life jacket the whole time, children too: it is the law on the Volta. Tell me before the day if anyone in your group can't swim."
+Expected: under "Run by Dodi World", small ticks: "Registered boat", "Life jackets for all" and "Tried (day month)" (the day the product was marked tested), and in the same ticket a note: "**On the water.** Wear a life jacket the whole time on the water, children too: Ghana's rules on the Volta ask it of everyone on board. Tell me before the day if anyone in your group can't swim."
 
 **D2. The experience page.** Tap the cruise.
 Expected: in **Who runs this**: "I tried it in person on (day month year)." then "Boat registered with the Ghana Maritime Authority, until (month year)." "Life jackets for everyone on board, checked in person, until (month year)." "Insured (public liability), until (month year)." and the On the water box. No note, document or file name anywhere.
@@ -113,12 +113,12 @@ Expected: in **Who runs this**: "I tried it in person on (day month year)." then
 Expected: the same three lines (with "until (month year)") under the name.
 
 **D4. A road stop.** If an occasion with a published transfer is available, open it.
-Expected: a box "**On the road.** On the road, seat belts stay on for the whole drive. Ask the driver to stop whenever you need to; there is no rush."
+Expected: in the first road stop's ticket, a note "**On the road.** Keep your seat belt on for the whole drive, and ask the driver to stop if you need a break."
 
 ## E. Running out (#136, D167)
 
 **E1. Home.** As the owner, open Home.
-Expected: a card **Licences and checks** with "Dodi World: Public liability insurance runs out (date in 12 days)" and "Comes off sale once it runs out: Island cruise on the Volta." (plus "(n) booked stops after that day: get the renewal before then." if any are booked). Tapping it opens the partner's page at Licences and checks.
+Expected: a card **Licences and checks** with "Dodi World: Public liability insurance runs out (date in 12 days)" and "Comes off sale once it runs out: Island cruise on the Volta." (plus "(n) booked stops after that day: get the renewal before then." if any are booked). Tapping it opens the partner's page at Licences and checks. A water or tour product published before this change with no checks chosen shows as "(product): choose the checks it needs".
 
 **E2. Partners tab.** Catalogue → Partners.
 Expected: Dodi World's card shows an amber "1 check runs out soon".
