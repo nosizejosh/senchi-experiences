@@ -102,6 +102,8 @@ export interface LiveStop {
   transfer: boolean
   /** Where to meet, in words, for a stop that has one */
   place: string | null
+  /** A partner (not the host itself) runs it, so someone can tap its status; false means no taps will come */
+  tappable?: boolean
 }
 
 export interface NowWords {
@@ -117,7 +119,8 @@ export interface NowWords {
 
 /** Is a pick-up late: no Here or Picked up tap this long after its time (D205) */
 export function pickupLate(stop: LiveStop, events: TripEvent[], now: Date): boolean {
-  if (!stop.transfer || !/^\d\d:\d\d$/.test(stop.time)) return false
+  // Nobody can tap a stop the host runs itself: silence then means nothing (#132 review)
+  if (!stop.transfer || stop.tappable === false || !/^\d\d:\d\d$/.test(stop.time)) return false
   const last = latest(events, stop.lineId)
   if (last && (last.kind === 'here' || last.kind === 'picked_up')) return false
   return now.getTime() - Date.parse(`${stop.date}T${stop.time}:00Z`) >= LATE_MS
@@ -144,13 +147,13 @@ export function nowWords(stop: LiveStop, events: TripEvent[], now: Date): NowWor
       case 'picked_up':
         return { title: 'You\'re on your way', line: `Picked up at ${clock(last.at)}.`, step: 3, late: false, updated }
       default:
-        return { title: `Your driver will collect you at ${stop.time || 'the time we agreed'}`, line: 'I\'ll tell you when they start.', step: 0, late: false, updated }
+        return { title: `Your driver will collect you at ${stop.time || 'the time we agreed'}`, line: stop.tappable === false ? 'Your host arranges it.' : 'I\'ll tell you when they start.', step: 0, late: false, updated }
     }
   }
   switch (last?.kind) {
     case 'guests_arrived':
     case 'checked_in':
-      return { title: 'You\'re checked in', line: `${stop.who} knows you're here${last.kind === 'checked_in' ? '' : ' (they tapped Guests arrived)'}. ${stop.label} is at ${stop.time}.`, step: null, late: false, updated }
+      return { title: 'You\'re checked in', line: `${stop.who} knows you're here${last.kind === 'checked_in' ? '' : ' (they tapped Guests arrived)'}.${stop.time ? ` ${stop.label} is at ${stop.time}.` : ''}`, step: null, late: false, updated }
     case 'boarding':
       return { title: `${stop.label}: boarding now`, line: `${stop.who} tapped Boarding at ${clock(last.at)}.`, step: null, late: false, updated }
     case 'back':
@@ -164,16 +167,36 @@ export function nowWords(stop: LiveStop, events: TripEvent[], now: Date): NowWor
 }
 
 /** In the order they happen: by date, then time */
-const inOrder = (stops: LiveStop[]) => [...stops].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`))
+/** In the order they happen: by date, then time; an all-day stop after the timed ones of its day */
+const keyOf = (s: LiveStop) => `${s.date}T${s.time || '24:00'}`
+const inOrder = (stops: LiveStop[]) => [...stops].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))
+const startsAt = (s: LiveStop) => /^\d\d:\d\d$/.test(s.time) ? Date.parse(`${s.date}T${s.time}:00Z`) : null
 
-/** The stop the Now card is about: the first not finished (not Picked up or Back), else the last */
-export function currentStop(stops: LiveStop[], events: TripEvent[]): LiveStop | null {
+/** A stop is behind us once it was tapped Picked up or Back, or the next stop has started (taps may never come) */
+function finished(s: LiveStop, next: LiveStop | undefined, events: TripEvent[], now: Date): boolean {
+  const k = latest(events, s.lineId)?.kind
+  if (k === 'picked_up' || k === 'back') return true
+  const t = next ? startsAt(next) : null
+  return t != null && now.getTime() >= t
+}
+
+/** The stop the Now card is about: the first not behind us, else the last. Without `now`, only taps move it on */
+export function currentStop(stops: LiveStop[], events: TripEvent[], now?: Date): LiveStop | null {
   const sorted = inOrder(stops)
-  const open = sorted.find((s) => {
-    const k = latest(events, s.lineId)?.kind
-    return k !== 'picked_up' && k !== 'back'
-  })
+  const open = sorted.find((s, i) => !finished(s, sorted[i + 1], events, now ?? new Date(0)))
   return open ?? sorted.at(-1) ?? null
+}
+
+/** The day is over: every stop is behind us, and the last one was tapped Back or Picked up or started 3 hours ago */
+export function dayOver(stops: LiveStop[], events: TripEvent[], now: Date): boolean {
+  const sorted = inOrder(stops)
+  const last = sorted.at(-1)
+  if (!last) return false
+  if (!sorted.slice(0, -1).every((s, i) => finished(s, sorted[i + 1], events, now))) return false
+  const k = latest(events, last.lineId)?.kind
+  if (k === 'back' || k === 'picked_up') return true
+  const t = startsAt(last)
+  return t == null ? now.toISOString().slice(0, 10) > last.date : now.getTime() >= t + 3 * 3_600_000
 }
 
 /** The stops after the current one, each with the time until it ("in 38 min") */
@@ -253,7 +276,8 @@ export function statusLabel(kind: EventKind | undefined | null, minutes?: number
  * the same taps. Never a place beyond the stop's own name, never a number.
  */
 export function familyHeadline(name: string, stops: LiveStop[], events: TripEvent[], now: Date): { title: string, updated: string | null } {
-  const cur = currentStop(stops, events)
+  const cur = currentStop(stops, events, now)
+  if (cur && dayOver(stops, events, now)) return { title: `${name}'s day is done.`, updated: null }
   if (!cur) return { title: `${name}'s day hasn't started yet.`, updated: null }
   const last = latest(events, cur.lineId)
   const updated = last ? clock(last.at) : null
@@ -263,8 +287,6 @@ export function familyHeadline(name: string, stops: LiveStop[], events: TripEven
     if (last?.kind === 'picked_up') return { title: `${name} is on the road.`, updated }
     return { title: `${name} is being picked up at ${cur.time || 'the agreed time'}.`, updated }
   }
-  const allDone = stops.every(s => latest(events, s.lineId)?.kind === 'back' || latest(events, s.lineId)?.kind === 'picked_up')
-  if (allDone && last?.kind === 'back') return { title: `${name} is back from ${cur.label}.`, updated }
   if (last?.kind === 'boarding') return { title: `${name} is boarding: ${cur.label}.`, updated }
   if (last?.kind === 'guests_arrived' || last?.kind === 'checked_in') return { title: `${name} has arrived for ${cur.label}.`, updated }
   const m = minutesUntil(cur.date, cur.time, now)

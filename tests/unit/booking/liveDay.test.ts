@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  canUndo, contactWindowOpen, currentStop, distanceMetres, farWords, isLiveDay, latest, minutesUntil, nearMeetingPlace, nowWords, pickupLate,
+  canUndo, contactWindowOpen, currentStop, dayOver, distanceMetres, farWords, isLiveDay, latest, minutesUntil, nearMeetingPlace, nowWords, pickupLate,
   shareEndsAt, shareState, standing, tapProblem, tapsFor, thenList, untilWords, type LiveStop, type TripEvent
 } from '../../../layers/booking/shared/utils/liveDay'
 
@@ -143,6 +143,30 @@ describe('which stop is current, and what comes then', () => {
     expect(currentStop(stops, done)?.lineId).toBe('L3')
     expect(thenList(stops, currentStop(stops, []), at('06:22')).map(t => t.lineId)).toEqual(['L2', 'L3'])
   })
+  it('moves on by the clock when no tap comes: the next stop has started', () => {
+    const stops = [pickup, cruise]
+    expect(currentStop(stops, [], at('08:59'))?.lineId).toBe('L1')
+    expect(currentStop(stops, [], at('09:00'))?.lineId).toBe('L2')
+    // and a late pick-up stops being the Now card once the cruise starts
+    expect(currentStop(stops, [], at('09:30'))?.transfer).toBe(false)
+  })
+  it('puts an all-day stop after the timed ones of its day', () => {
+    const allDay: LiveStop = { ...cruise, lineId: 'L9', time: '', label: 'Day pass' }
+    expect(currentStop([allDay, pickup], [], at('06:00'))?.lineId).toBe('L1')
+    expect(nowWords({ ...allDay }, [ev('L9', 'checked_in', '10:00', { source: 'guest' })], at('10:01')).line).toBe('Dodi World knows you\'re here.')
+  })
+  it('says the day is over once every stop is behind us', () => {
+    const stops = [pickup, cruise]
+    expect(dayOver(stops, [], at('11:59'))).toBe(false)
+    expect(dayOver(stops, [], at('12:00'))).toBe(true)
+    expect(dayOver(stops, [ev('L2', 'back', '11:00')], at('11:01'))).toBe(true)
+    expect(dayOver([], [], at('12:00'))).toBe(false)
+  })
+  it('never says nothing was heard on a pick-up the host runs itself', () => {
+    const own = { ...pickup, tappable: false }
+    expect(pickupLate(own, [], at('08:00'))).toBe(false)
+    expect(nowWords(own, [], at('06:00')).line).toBe('Your host arranges it.')
+  })
   it('stays on the last stop when everything is done', () => {
     expect(currentStop([pickup, cruise], [ev('L1', 'picked_up', '07:04'), ev('L2', 'back', '11:30')])?.lineId).toBe('L2')
     expect(currentStop([], [])).toBeNull()
@@ -169,8 +193,10 @@ describe('near the meeting place', () => {
   })
   it('counts 300 m as arrived and 301 m as not', () => {
     const d = (m: number) => ({ lat: port.lat + m / 111_195, lng: port.lng })
-    expect(nearMeetingPlace(d(250), port)).toBe(true)
-    expect(nearMeetingPlace(d(400), port)).toBe(false)
+    expect(distanceMetres(d(300), port)).toBe(300)
+    expect(nearMeetingPlace(d(300), port)).toBe(true)
+    expect(distanceMetres(d(301), port)).toBe(301)
+    expect(nearMeetingPlace(d(301), port)).toBe(false)
   })
   it('says how far without claiming precision', () => {
     expect(farWords(2900)).toBe('about 3 km')
@@ -212,7 +238,10 @@ describe('the family\'s page', () => {
     const up = ev('L1', 'picked_up', '07:04')
     expect(familyHeadline('Efua', stops, [up], at('07:30')).title).toBe('Next for Efua: Island cruise, in 1 h 30.')
     expect(familyHeadline('Efua', stops, [up, ev('L2', 'boarding', '08:50')], at('08:51')).title).toBe('Efua is boarding: Island cruise.')
-    expect(familyHeadline('Efua', stops, [up, ev('L2', 'back', '11:30')], at('11:31')).title).toBe('Efua is back from Island cruise.')
+    expect(familyHeadline('Efua', stops, [up, ev('L2', 'back', '11:30')], at('11:31')).title).toBe('Efua\'s day is done.')
+    // No taps at all: the clock still moves it on, and ends it 3 hours after the last stop starts
+    expect(familyHeadline('Efua', stops, [], at('09:10')).title).toBe('Efua is at Island cruise.')
+    expect(familyHeadline('Efua', stops, [], at('12:00')).title).toBe('Efua\'s day is done.')
     expect(familyHeadline('Efua', [], [], at('06:00')).title).toBe('Efua\'s day hasn\'t started yet.')
     expect(firstName('  Efua Mensah ')).toBe('Efua')
     expect(firstName('')).toBe('Your traveller')

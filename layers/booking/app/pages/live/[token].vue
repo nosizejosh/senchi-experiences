@@ -11,7 +11,7 @@
 definePageMeta({ layout: 'guest', auth: false })
 
 interface Family {
-  state: 'on' | 'stopped' | 'ended'
+  state: 'on' | 'stopped' | 'ended' | 'called_off'
   name: string
   headline?: string
   updated?: string | null
@@ -78,7 +78,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="f.endsAt" class="mt-1 text-[0.8125rem] muted">This link stops working at the end of {{ new Date(f.endsAt).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) }}.</p>
     </template>
     <section v-else class="card" aria-labelledby="ended-h">
-      <h1 id="ended-h" class="text-xl font-extrabold">{{ f.state === 'ended' ? `${f.name}'s trip is over` : `${f.name} has stopped sharing this trip` }}</h1>
+      <h1 id="ended-h" class="text-xl font-extrabold">{{ f.state === 'ended' ? `${f.name}'s trip is over` : f.state === 'called_off' ? `${f.name}'s trip isn't going ahead` : `${f.name} has stopped sharing this trip` }}</h1>
       <p class="mt-2 text-sm">There's nothing more to see on this link.</p>
     </section>
     <p class="mt-6 text-[0.8125rem] muted">

@@ -174,6 +174,18 @@ try {
   r = await staff.member('POST', `${P}/lines/${pickup}/status`, { kind: 'on_my_way', minutes: 40 }); check(r.status === 403, `a member can't tap (got ${r.status})`)
   r = await staff.member('GET', `${P}/lines/${pickup}/contact`); check(r.status === 403, `a member can't read the guest's number (got ${r.status})`)
 
+  r = await admin('POST', `${P}/lines/${pickup}/status`, { kind: 'here' }); check(r.status === 403, `a sys-admin who isn't a member can't tap (got ${r.status})`)
+
+  console.log('== a stop still to answer can\'t be tapped, and shows no number')
+  await db.query(`UPDATE booking SET status = 'awaiting_partner' WHERE code = $1`, [b.code])
+  await db.query(`UPDATE booking_line SET status = 'requested', asked = true WHERE id = $1`, [pickup])
+  r = await owner('POST', `${P}/lines/${pickup}/status`, { kind: 'on_my_way', minutes: 40 }); check(r.status === 409, `tap a pick-up still to answer → 409 (got ${r.status})`)
+  r = await owner('GET', `${P}/lines/${pickup}/contact`); check(r.status === 409 && !r.text.includes(PHONE_E164), `its guest's number → 409 (got ${r.status})`)
+  r = await owner('GET', `${P}/home`); check(!r.json?.today?.some(s => s.lineId === pickup), 'Today leaves it out')
+  const paidStatus = (await db.query(`SELECT status FROM booking WHERE code = $1`, [b.code])).rows[0].status
+  await db.query(`UPDATE booking_line SET status = 'held', asked = false WHERE id = $1`, [pickup])
+  await db.query(`UPDATE booking SET status = $2 WHERE code = $1`, [b.code, paidStatus === 'awaiting_partner' ? 'paid' : paidStatus])
+
   console.log('== the partner taps')
   r = await owner('POST', `${P}/lines/${pickup}/status`, { kind: 'on_my_way' }); check(r.status === 400, `On my way without minutes → 400 (got ${r.status})`)
   r = await owner('POST', `${P}/lines/${pickup}/status`, { kind: 'on_my_way', minutes: 45 }); check(r.status === 400, `45 minutes → 400 (got ${r.status})`)
@@ -215,6 +227,8 @@ try {
   console.log('== the guest checks in')
   const checkin = body => anon('POST', `/api/bookings/${b.code}/checkin`, { token: b.token, ...body }, `10.94.0.${++ip}`)
   r = await checkin({ line: pickup, how: 'tap' }); check(r.status === 409, `check in at a pick-up → 409 (got ${r.status})`)
+  r = await anon('POST', `/api/bookings/${b.code}/checkin`, { token: 'nope.nope-nope-nope', line: boat, how: 'tap' }); check(r.status === 404, `check in with a wrong token → 404 (got ${r.status})`)
+  r = await anon('POST', `/api/bookings/${b.code}/share`, { token: 'nope.nope-nope-nope', on: true }); check(r.status === 404, `share with a wrong token → 404 (got ${r.status})`)
   r = await checkin({ line: boat, how: 'tap', lat: 6.29, lng: 0.04 }); check(r.status === 400, `a body with a position → 400 (got ${r.status})`)
   r = await checkin({ line: boat, how: 'tap' }); check(r.status === 200 && r.json?.events?.at(-1)?.kind === 'checked_in', `I'm here (got ${r.status} ${r.text.slice(0, 80)})`)
   const mine = r.json?.events?.at(-1)?.id
@@ -270,8 +284,12 @@ try {
   }
 
   console.log('== the pages render')
+  const owed = (await anon('GET', `/api/bookings/${b.code}?token=${encodeURIComponent(b.token)}`)).json
   r = await anon('GET', `/booking/${b.code}?token=${encodeURIComponent(b.token)}`)
   check(r.status === 200 && r.text.includes('Right now') && r.text.includes('See the whole day'), `the booking page leads with Now (got ${r.status})`)
+  // The server decides: Now or Next up in the first HTML, never both (Next up stays only while money is owed)
+  if (owed?.netPesewas >= owed?.totalPesewas) check(!r.text.includes('id="next-h"'), 'paid in full: the server sends no Next up on the day')
+  else check(r.text.includes('id="next-h"') && r.text.includes('Pay'), 'money still owed: Next up and Pay stay on the day')
   r = await share(true)
   r = await anon('GET', r.json.path)
   check(r.status === 200 && /Efua(&#39;|')s trip/.test(r.text), `the family page renders (got ${r.status})`)

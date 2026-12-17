@@ -29,6 +29,13 @@ describe('trip companion on guest pages', () => {
       expect(s, f).not.toMatch(/\buseToast\(|\buseI18n\(|\$t\(/)
     }
   })
+  it('uses no Nuxt UI colour utilities in guest templates (they would be unstyled)', () => {
+    const semantic = /(?<![\w(-])(?:hover:|focus-visible:|focus:)?(?:bg|text|ring|border|outline|divide)-(?:primary|secondary|muted|dimmed|toned|highlighted|elevated|accented|inverted|default)(?:\/\d+)?(?![\w-])/
+    for (const f of guest.filter(x => x.endsWith('.vue'))) {
+      const s = read(f)
+      expect(s.slice(s.indexOf('<template>')), f).not.toMatch(semantic)
+    }
+  })
   it('watches location only after Allow, never on load', () => {
     const live = read('layers/booking/app/components/LiveDay.vue')
     expect(live).not.toMatch(/navigator\.geolocation/)

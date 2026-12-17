@@ -31,7 +31,7 @@ export interface LiveStopOut extends LiveStop {
 interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null }
 
 /** A booking's stops with their times (each line's held departure, else the trip card's layout), each tied to its line, with who runs it */
-export async function liveStops(b: { id: string, onDate: string, nights: number | null }, o: { withPhones?: boolean } = {}): Promise<LiveStopOut[]> {
+export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean } = {}): Promise<LiveStopOut[]> {
   const db = getAdminDB()
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
@@ -75,6 +75,8 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
       who: names.get(line.supplierId ?? '') ?? 'Your host',
       transfer: s.transfer,
       place: s.place,
+      // A partner can tap it; a stop the host runs itself (or nobody named) gets no taps (D205)
+      tappable: !!line.supplierId && (!b.organizationId || line.supplierId !== b.organizationId),
       lat: p?.lat ?? null,
       lng: p?.lng ?? null,
       phone: s.transfer ? (phones.get(line.supplierId ?? '') ?? null) : null
@@ -131,7 +133,8 @@ export async function setShare(b: Booked, on: boolean, now = new Date()): Promis
   // An ended link that was never stopped: close it so a new one can open
   await db.update(tripShare).set({ stoppedAt: now }).where(and(eq(tripShare.bookingId, b.id), isNull(tripShare.stoppedAt)))
   const id = uuidv7()
-  await db.insert(tripShare).values({ id, organizationId: b.organizationId, bookingId: b.id, tokenHash: hashOf(shareToken(id)), endsAt })
+  // Two taps at once: the one-open-link index refuses the second, which then gets the first's link
+  await db.insert(tripShare).values({ id, organizationId: b.organizationId, bookingId: b.id, tokenHash: hashOf(shareToken(id)), endsAt }).onConflictDoNothing()
   return shareFor(b.id, now)
 }
 
@@ -140,14 +143,16 @@ export async function familyView(token: string, o: { count: boolean }, now = new
   const db = getAdminDB()
   const [s] = await db.select().from(tripShare).where(eq(tripShare.tokenHash, hashOf(token))).limit(1)
   if (!s) return null
-  const [b] = await db.select({ id: booking.id, status: booking.status, onDate: booking.onDate, nights: booking.nights, contactName: booking.contactName, forgottenAt: booking.forgottenAt })
+  const [b] = await db.select({ id: booking.id, organizationId: booking.organizationId, status: booking.status, onDate: booking.onDate, nights: booking.nights, contactName: booking.contactName, forgottenAt: booking.forgottenAt })
     .from(booking).where(eq(booking.id, s.bookingId)).limit(1)
   if (!b) return null
   const name = b.forgottenAt ? 'Your traveller' : firstName(b.contactName)
   const state = shareState({ stoppedAt: s.stoppedAt?.toISOString() ?? null, endsAt: s.endsAt.toISOString() }, now)
-  if (state !== 'on' || !TRIP_STATUSES.has(b.status)) return { state: state === 'on' ? 'stopped' as const : state, name }
+  if (state !== 'on') return { state, name }
+  // Cancelled or refunded by the host: not the guest stopping it
+  if (!TRIP_STATUSES.has(b.status)) return { state: 'called_off' as const, name }
   if (o.count) await db.update(tripShare).set({ opened: sql`${tripShare.opened} + 1` }).where(eq(tripShare.id, s.id))
-  const stops = await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights })
+  const stops = await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights, organizationId: b.organizationId })
   const events = await liveEvents(b.id)
   const head = familyHeadline(name, stops, events, now)
   return {
@@ -207,11 +212,14 @@ export async function guestCheckin(b: Booked, input: { line: string, how?: 'tap'
 
 /* ---------- The partner's taps (D205) ---------- */
 
-interface PartnerLineRow { id: string, booking_id: string, organization_id: string, on_date: string, status: string, booking_status: string, kind: string | null }
+interface PartnerLineRow { id: string, booking_id: string, organization_id: string, on_date: string, start_time: string | null, status: string, booking_status: string, kind: string | null }
+
+/** A line the partner has booked: instant (held), priced by a quote, or one they said yes to; never one still to answer (D205, D169) */
+const BOOKED_LINES = ['held', 'quoted', 'accepted']
 
 async function partnerLiveLine(partnerId: string, lineId: string): Promise<PartnerLineRow | null> {
   const [r] = (await getAdminDB().execute(sql`
-    select l.id, l.booking_id, l.organization_id, l.on_date::text as on_date, l.status, b.status as booking_status, p.kind
+    select l.id, l.booking_id, l.organization_id, l.on_date::text as on_date, l.start_time, l.status, b.status as booking_status, p.kind
     from booking_line l join booking b on b.id = l.booking_id left join product p on p.id = l.product_id
     where l.id = ${lineId}::uuid and l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
   `)).rows as unknown as PartnerLineRow[]
@@ -222,9 +230,12 @@ async function partnerLiveLine(partnerId: string, lineId: string): Promise<Partn
 export async function partnerTap(partnerId: string, lineId: string, input: { kind?: string, minutes?: number | null, undo?: string }, userId: string, now = new Date()) {
   const line = await partnerLiveLine(partnerId, lineId)
   if (!line) throw new BookingError(404, 'Stop not found')
-  if (!TRIP_STATUSES.has(line.booking_status) || line.status === 'cancelled' || line.status === 'declined') throw new BookingError(409, 'This stop isn\'t booked.')
-  if (!isLiveDay([line.on_date], today(now))) throw new BookingError(409, 'Status taps open on the day of the stop.')
+  if (!TRIP_STATUSES.has(line.booking_status) || !BOOKED_LINES.includes(line.status)) throw new BookingError(409, 'This stop isn\'t booked.')
   const transfer = line.kind === 'transfer'
+  // A pick-up just after midnight opens with its 2-hour window the evening before
+  const at = (await laidOutTimes([line.booking_id])).get(lineId)
+  const early = transfer && contactWindowOpen({ date: at?.date ?? line.on_date, time: at?.time ?? (line.start_time ?? '').slice(0, 5), transfer }, now)
+  if (!isLiveDay([line.on_date], today(now)) && !early) throw new BookingError(409, 'Status taps open on the day of the stop.')
   const db = getAdminDB()
   const events = (await liveEvents(line.booking_id)).filter(e => e.lineId === lineId)
   if (input.undo) {
@@ -240,7 +251,8 @@ export async function partnerTap(partnerId: string, lineId: string, input: { kin
     })
   }
   const after = (await liveEvents(line.booking_id)).filter(e => e.lineId === lineId)
-  return { lineId, taps: tapsFor(transfer), latest: latest(after, lineId), undo: after.at(-1)?.source === 'partner' ? after.at(-1)!.id : null }
+  const last = latest(after, lineId)
+  return { lineId, taps: tapsFor(transfer), latest: last, undo: last && canUndo(after, last.id, 'partner', now) ? last.id : null }
 }
 
 export interface PartnerTodayStop {
@@ -276,14 +288,15 @@ async function laidOutTimes(bookingIds: string[]): Promise<Map<string, { date: s
 export async function partnerToday(partnerId: string, now = new Date()): Promise<PartnerTodayStop[]> {
   const d = today(now)
   const y = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
+  const t = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10)
   const rows = (await getAdminDB().execute(sql`
     select l.id, l.booking_id, b.code, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, p.kind,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l join booking b on b.id = l.booking_id left join product p on p.id = l.product_id
     where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
-      and l.on_date between ${y}::date and ${d}::date
+      and l.on_date between ${y}::date and ${t}::date
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')
-      and l.status not in ('cancelled', 'declined')
+      and l.status in ('held', 'quoted', 'accepted')
     order by l.on_date, l.start_time, b.code limit 100
   `)).rows as unknown as Array<{ id: string, booking_id: string, code: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, kind: string | null, surprise: boolean }>
   if (!rows.length) return []
@@ -291,7 +304,9 @@ export async function partnerToday(partnerId: string, now = new Date()): Promise
     .from(tripEvent).where(inArray(tripEvent.bookingLineId, rows.map(r => r.id))).orderBy(asc(tripEvent.createdAt))
   const events: TripEvent[] = evRows.map(r => ({ id: r.id, lineId: r.lineId, kind: r.kind as EventKind, minutes: r.minutes, undoes: r.undoes, at: new Date(r.at).toISOString(), source: r.source as 'partner' | 'guest' }))
   const times = await laidOutTimes(rows.map(r => r.booking_id))
-  return rows.map((r) => {
+  // Tomorrow's stops only while a pick-up's window is already open (just after midnight)
+  const shown = rows.filter(r => r.on_date <= d || (r.kind === 'transfer' && contactWindowOpen({ date: r.on_date, time: times.get(r.id)?.time ?? '', transfer: true }, now)))
+  return shown.map((r) => {
     const transfer = r.kind === 'transfer'
     const last = latest(events, r.id)
     const time = times.get(r.id)?.time ?? (r.start_time ?? '').slice(0, 5)
@@ -328,7 +343,7 @@ export async function transferContact(partnerId: string, lineId: string, userId:
   `)).rows as unknown as Array<{ id: string, booking_id: string, organization_id: string, on_date: string, start_time: string | null, status: string, kind: string | null, booking_status: string, contact_name: string, contact_phone: string | null, forgotten_at: string | null }>
   if (!r) throw new BookingError(404, 'Stop not found')
   if (r.kind !== 'transfer') throw new BookingError(403, 'Only a pick-up shows the guest\'s number.')
-  if (!TRIP_STATUSES.has(r.booking_status) || r.status === 'cancelled' || r.status === 'declined' || r.forgotten_at) throw new BookingError(409, 'This pick-up isn\'t booked.')
+  if (!TRIP_STATUSES.has(r.booking_status) || !BOOKED_LINES.includes(r.status) || r.forgotten_at) throw new BookingError(409, 'This pick-up isn\'t booked.')
   const at = (await laidOutTimes([r.booking_id])).get(r.id)
   if (!contactWindowOpen({ date: at?.date ?? r.on_date, time: at?.time ?? (r.start_time ?? '').slice(0, 5), transfer: true }, now)) throw new BookingError(403, 'The guest\'s number shows from 2 hours before the pick-up to 2 hours after.')
   await db.insert(tripContactView).values({ organizationId: r.organization_id, bookingLineId: r.id, partnerOrganizationId: partnerId, userId })

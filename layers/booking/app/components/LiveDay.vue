@@ -8,7 +8,7 @@
  * guest's own, with its time; nothing is tracked. Asks again every 30
  * seconds while the page is open and showing. Guest page: no Nuxt UI.
  */
-import { currentStop, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type TripEvent } from '../../shared/utils/liveDay'
+import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type TripEvent } from '../../shared/utils/liveDay'
 import type { ArrivalWatch } from '../utils/arrivalWatch'
 
 interface Stop extends LiveStop { lat: number | null, lng: number | null, phone: string | null }
@@ -16,11 +16,10 @@ interface Share { on: boolean, path: string | null, endsAt: string | null, opene
 type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean }
 
 const props = defineProps<{ code: string, token: string, occasion: string, ask: string | null }>()
-const emit = defineEmits<{ live: [boolean] }>()
 
+// The booking page fetched this already (same key), so it decides Next up or Now before its first render
 const { data, refresh } = await useFetch<Live>(`/api/bookings/${props.code}/live`, { query: { token: props.token }, key: `live-${props.code}` })
 const on = computed(() => data.value?.live === true ? data.value : null)
-watch(() => !!on.value, v => emit('live', v), { immediate: true })
 
 /* The clock starts at the server's time, so the first words match on both sides */
 const now = ref(on.value ? Date.parse(on.value.now) : 0)
@@ -49,26 +48,31 @@ onBeforeUnmount(() => {
 const stops = computed(() => on.value?.stops ?? [])
 const events = computed(() => on.value?.events ?? [])
 const at = computed(() => new Date(now.value))
-const cur = computed(() => currentStop(stops.value, events.value) as Stop | null)
-const words = computed(() => cur.value ? nowWords(cur.value, events.value, at.value) : null)
+const cur = computed(() => currentStop(stops.value, events.value, at.value) as Stop | null)
+const over = computed(() => dayOver(stops.value, events.value, at.value))
+const words = computed(() => {
+  if (!cur.value) return null
+  if (over.value) return { title: 'Hope you loved it', line: 'That\'s the day. Thank you for coming.', step: null, late: false, updated: null }
+  return nowWords(cur.value, events.value, at.value)
+})
 const then = computed(() => thenList(stops.value, cur.value, at.value).slice(0, 4))
 const STEPS = ['Booked', 'On the way', 'Here', 'Picked up']
 
 /* Check-in at the current stop (D206) */
 const last = computed(() => cur.value ? latest(events.value, cur.value.lineId) : null)
 const arrived = computed(() => !!last.value && ['checked_in', 'guests_arrived', 'boarding', 'back'].includes(last.value.kind))
-const canCheckIn = computed(() => !!cur.value && !cur.value.transfer && !arrived.value)
+const canCheckIn = computed(() => !!cur.value && !cur.value.transfer && !arrived.value && !over.value)
 const myUndo = computed(() => last.value?.source === 'guest' && last.value.kind === 'checked_in' && now.value - Date.parse(last.value.at) <= UNDO_MS ? last.value.id : null)
 const busy = ref(false)
 const problem = ref<string | null>(null)
 const errorOf = (e: unknown) => (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'That didn\'t go through. Check your signal and try again.'
 
-async function checkIn(how: 'tap' | 'noticed', undo?: string) {
-  if (!cur.value) return
+async function checkIn(how: 'tap' | 'noticed', undo?: string, line = cur.value?.lineId) {
+  if (!line) return
   busy.value = true
   problem.value = null
   try {
-    await $fetch(`/api/bookings/${props.code}/checkin`, { method: 'POST', body: { token: props.token, line: cur.value.lineId, ...(undo ? { undo } : { how }) } })
+    await $fetch(`/api/bookings/${props.code}/checkin`, { method: 'POST', body: { token: props.token, line, ...(undo ? { undo } : { how }) } })
     confirmFar.value = false
     await refresh()
   }
@@ -101,15 +105,25 @@ async function allowWatch() {
   explaining.value = false
   const place = cur.value
   if (!place?.lat || !place.lng) return
+  // The stop being watched, kept: the Now card may move on while the phone is on its way
+  const line = place.lineId
   const { watchArrival } = await import('../utils/arrivalWatch')
   watching.value = true
   refused.value = false
   watcher = watchArrival({ lat: place.lat, lng: place.lng }, {
     distance: (m) => { distance.value = m },
-    near: () => { watching.value = false; checkIn('noticed') },
+    near: () => { watching.value = false; checkIn('noticed', undefined, line) },
     refused: () => { watching.value = false; refused.value = true }
   })
 }
+/* The Now card moved to another stop: stop watching for the old one */
+watch(() => cur.value?.lineId, () => {
+  if (!watcher) return
+  watcher.stop()
+  watcher = null
+  watching.value = false
+  distance.value = null
+})
 function imHere() {
   if (distance.value != null && distance.value > 300) confirmFar.value = true
   else checkIn('tap')
@@ -119,8 +133,9 @@ function imHere() {
 const share = computed(() => on.value?.share ?? null)
 const sharing = ref(false)
 const copied = ref(false)
-const site = computed(() => import.meta.client ? window.location.origin : '')
-const shareUrl = computed(() => share.value?.path ? `${site.value}${share.value.path}` : '')
+// The same on the server and the phone, so the WhatsApp link is whole from the first render
+const site = useRequestURL().origin
+const shareUrl = computed(() => share.value?.path ? `${site}${share.value.path}` : '')
 const shareMessage = computed(() => `Follow my ${props.occasion} today, as it happens: ${shareUrl.value}`)
 async function setShare(v: boolean) {
   sharing.value = true
@@ -186,12 +201,12 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
           </div>
         </div>
         <div v-if="cur.lat != null && cur.lng != null" class="mt-3 flex items-center gap-3">
-          <span class="flex-1 text-sm"><b>Tell me when I arrive</b><br>
+          <span class="flex-1 text-sm"><b id="arrive-h">Tell me when I arrive</b><br>
             <span v-if="watching">On while this page is open<template v-if="distance != null">. You're {{ farWords(distance) }} away.</template></span>
             <span v-else-if="refused">Location is off, so I can't notice. I'm here works the same.</span>
             <span v-else>Off. Uses your location while this page is open.</span>
           </span>
-          <button type="button" role="switch" :aria-checked="watching" class="switch" :class="{ 'is-on': watching }" @click="toggleWatch"><span class="sr-only">Tell me when I arrive</span><i aria-hidden="true" /></button>
+          <button type="button" role="switch" :aria-checked="watching" aria-labelledby="arrive-h" class="switch" :class="{ 'is-on': watching }" @click="toggleWatch"><i aria-hidden="true" /></button>
         </div>
         <div v-if="explaining" class="sheet mt-3" role="dialog" aria-labelledby="ask-h">
           <p id="ask-h" class="text-lg font-extrabold">Let me notice when you arrive?</p>
@@ -209,7 +224,8 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
       <button v-if="myUndo" type="button" class="mt-3 text-sm font-bold underline" :disabled="busy" @click="checkIn('tap', myUndo!)">Undo, I'm not there yet</button>
 
       <p class="mt-4 text-[0.8125rem]">
-        <template v-if="words.updated">From {{ cur.who }}'s tap at {{ words.updated }}, not a map. </template>Checked {{ checkedAt ?? nowClock }}.
+        <template v-if="words.updated && last?.source === 'guest'">From your check-in at {{ words.updated }}. </template>
+        <template v-else-if="words.updated">From {{ cur.who }}'s tap at {{ words.updated }}, not a map. </template>Checked {{ checkedAt ?? nowClock }}.
       </p>
       <p v-if="problem" class="mt-2 text-sm font-bold" role="alert">{{ problem }}</p>
     </section>
@@ -246,7 +262,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
     <section v-if="on.canShare" class="card mt-4" aria-labelledby="share-h">
       <div class="flex items-center gap-3">
         <h2 id="share-h" class="flex-1 text-base font-extrabold">Let family follow along</h2>
-        <button type="button" role="switch" :aria-checked="!!share?.on" class="switch" :class="{ 'is-on': share?.on }" :disabled="sharing" @click="setShare(!share?.on)"><span class="sr-only">Share my trip</span><i aria-hidden="true" /></button>
+        <button type="button" role="switch" :aria-checked="!!share?.on" aria-labelledby="share-h" class="switch" :class="{ 'is-on': share?.on }" :disabled="sharing" @click="setShare(!share?.on)"><i aria-hidden="true" /></button>
       </div>
       <p class="mt-1 text-sm">They see where your day is and the times, and your first name. Never anyone else's name, phone numbers, prices or a map.</p>
       <template v-if="share?.on && shareUrl">
