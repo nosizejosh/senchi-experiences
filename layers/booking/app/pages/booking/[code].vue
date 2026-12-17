@@ -23,6 +23,8 @@ interface View {
   code: string
   status: string
   theme: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
   date: string
   nights: number | null
   guests: number
@@ -264,7 +266,7 @@ const canPay = computed(() => PAYABLE.has(v.value.status) && !!payAmount.value &
 const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${v.value.theme}-${v.value.date}.ics`
@@ -300,6 +302,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
+      <!-- Booked from a surprise plan (#134, D180) -->
+      <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
       <!-- Next up: the one thing to do now -->
       <section class="next mt-3" aria-labelledby="next-h">
@@ -391,7 +395,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 class="panel-h">Group</h2>
         <div class="card text-sm">
           <p><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b> on this booking.</p>
-          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-3" />
+          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status) && !v.surprise" :code="v.code" :token="token" class="mt-3" />
           <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
         </div>
@@ -452,4 +456,5 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
+.surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>

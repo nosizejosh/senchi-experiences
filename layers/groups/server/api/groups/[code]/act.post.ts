@@ -5,8 +5,9 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
 import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
+import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
 import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
-import { bump, changeRoster, checkPlan, endsOn, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, notFound, staysAmong, withRoster } from '../../../utils/groupData'
+import { bump, changeRoster, checkPlan, endsOn, groupPhone, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -27,9 +28,24 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
   z.object({ do: z.literal('drop'), person: ID }),
   z.object({ do: z.literal('choose'), person: ID, stop: SLUG, join: z.boolean() }),
-  z.object({ do: z.literal('note'), person: ID, note: z.string().max(400) })
+  z.object({ do: z.literal('note'), person: ID, note: z.string().max(400) }),
+  z.object({
+    do: z.literal('surprise'),
+    on: z.boolean(),
+    forName: z.string().max(60).optional(),
+    tease: z.string().max(400).optional(),
+    wear: z.string().max(200).optional(),
+    showDate: z.boolean().optional(),
+    showPickup: z.boolean().optional(),
+    reveal: z.enum(['each', 'all']).optional(),
+    revealTime: z.string().max(5).optional(),
+    /** The guest of honour's number: '' forgets it; left out keeps it */
+    phone: z.string().max(24).optional()
+  }),
+  z.object({ do: z.literal('clue'), stop: SLUG, clue: z.string().max(400) }),
+  z.object({ do: z.literal('open'), stop: z.union([SLUG, z.literal('all')]) })
 ])
-const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan'])
+const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'surprise', 'clue', 'open'])
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
@@ -46,6 +62,8 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   anyone's comment, make another member an organiser, and replace the plan
  *   from the planner (`plan`, with the `planRev` they started from: 409 when
  *   someone changed the plan meanwhile; votes, comments and the list don't count);
+ *   surprise mode (#134, D180): turn it on or off and set it (`surprise`),
+ *   a clue on a sealed stop (`clue`), open a stop early or all (`open`).
  * - who is coming (#100, D176): any member puts themselves on the list
  *   (`coming`) or adds someone by first name (`add`); the person, whoever put
  *   them on, or an organiser changes their choices (`choose`: join or skip a
@@ -197,6 +215,50 @@ export default defineEventHandler(async (event) => {
     case 'organiser': {
       const [m] = await db.update(groupMember).set({ role: 'organiser' }).where(and(eq(groupMember.id, a.member), eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).returning({ id: groupMember.id })
       if (!m) throw notFound()
+      return await done()
+    }
+    case 'surprise': {
+      if (!a.on) {
+        // Off: the guest of honour's link stops working and their number is forgotten
+        await db.update(groupPlan).set({ surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+        return await done()
+      }
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select({ surprise: groupPlan.surprise, surpriseCode: groupPlan.surpriseCode, surprisePhoneKey: groupPlan.surprisePhoneKey }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        const next = checkSurprise(a, row?.surprise ?? null)
+        if (typeof next === 'string') throw bad(next)
+        let key = row?.surprisePhoneKey ?? null
+        if (a.phone !== undefined) {
+          if (a.phone.trim() === '') key = null
+          else {
+            const phone = groupPhone(a.phone)
+            if (!phone) throw bad('Give their number like 024 555 0199, or leave it empty.')
+            // Their number already in the plan means they can already see it
+            const [inPlan] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.phone, phone), isNull(groupMember.leftAt))).limit(1)
+            if (inPlan) throw conflict('That number is already in this plan, so they can see it. Ask them to leave it first.')
+            key = phoneKey(phone)
+          }
+        }
+        await tx.update(groupPlan).set({ surprise: next, surpriseCode: row?.surpriseCode ?? newGroupCode(), surprisePhoneKey: key }).where(eq(groupPlan.id, g.id))
+      })
+      return await done()
+    }
+    case 'clue':
+    case 'open': {
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select({ surprise: groupPlan.surprise, plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        if (!row?.surprise) throw conflict('This plan isn\'t a surprise.')
+        if (a.stop !== 'all' && !row.plan.stops.some(x => x.product === a.stop)) throw bad('That stop isn\'t in the plan.')
+        let next = row.surprise
+        if (a.do === 'clue') {
+          if (a.stop === 'all') throw bad('A clue is for one stop.')
+          const clues = setClue(row.surprise.clues, a.stop, a.clue)
+          if (typeof clues === 'string') throw bad(clues)
+          next = { ...row.surprise, clues }
+        }
+        else if (!row.surprise.opened.includes(a.stop)) next = { ...row.surprise, opened: [...row.surprise.opened, a.stop] }
+        await tx.update(groupPlan).set({ surprise: next }).where(eq(groupPlan.id, g.id))
+      })
       return await done()
     }
     case 'plan': {

@@ -7,11 +7,12 @@ import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
-import { tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
+import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
  * Shared trip plans (#99, D160, D161). Everything the group routes share:
@@ -35,7 +36,8 @@ export function newGroupCode(): string {
 }
 export const newMemberToken = () => randomBytes(32).toString('base64url')
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
-const phoneKey = (phone: string) => createHmac('sha256', secret()).update(`group-phone:${phone}`).digest('hex')
+/** HMAC of a phone, as join codes and the guest of honour's number are kept (D161, D180) */
+export const phoneKey = (phone: string) => createHmac('sha256', secret()).update(`group-phone:${phone}`).digest('hex')
 const codeKey = (phone: string, code: string) => createHmac('sha256', secret()).update(`group-code:${phone}:${code}`).digest('hex')
 
 /** A phone as stored: E.164, Ghana's 0… read as +233; anything else null */
@@ -47,6 +49,11 @@ export function groupPhone(raw: unknown): string | null {
 
 /** A short tag for a group in logs: the code itself would let anyone who reads the log open the plan */
 export const logTag = (code: string) => createHash('sha256').update(`group-log:${code}`).digest('hex').slice(0, 8)
+
+/** The guest of honour's number on a surprise plan that names it (D180) */
+export const isGuestOfHonour = (g: { surprisePhoneKey: string | null }, key: string) => !!g.surprisePhoneKey && g.surprisePhoneKey === key
+/** What the guest of honour's number is told when it tries to join: the same words as a wrong code, so nothing says why (D180) */
+export const WRONG_CODE = 'That code didn\'t work. Check the text, or ask for a new code.'
 
 export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
 
@@ -127,13 +134,14 @@ const CODE_TRIES = 5
  * hashes are stored. Returns why not when it can't go (the switch is off,
  * the number isn't a Ghana mobile, SMS isn't set up, the outbox held it).
  */
-export async function sendJoinCode(phone: string, occasion: string): Promise<{ sent: boolean, why?: string }> {
+export async function sendJoinCode(phone: string, occasion: string | null): Promise<{ sent: boolean, why?: string }> {
   if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   const db = getAdminDB()
   await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
   // The words come from the database (the occasion's name), never from the request, so nobody can text their own message
-  const r = await sendSms(phone, gsmText(`${code} is your code to plan a ${occasion} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  // A surprise plan's text says only "a plan" (D180)
+  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
   if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
   return { sent: false, why: r.status }
 }
@@ -312,6 +320,13 @@ export interface GroupView {
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
   booking: (NonNullable<Awaited<ReturnType<typeof splitView>>> & { stamp: string, link: string | null }) | null
+  /**
+   * Surprise mode (#134, D180). Members see the settings; organisers also
+   * get the guest of honour's link code. Null when not a surprise.
+   */
+  surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
+  /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
+  locked: boolean
 }
 
 /** Changes when the group's booking or its money does, so an open page knows to look again */
@@ -327,8 +342,27 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   return { ...v, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
+/** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
+export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
+  const db = getAdminDB()
+  const slugs = plan.stops.map(s => s.product)
+  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
+  const bySlug = new Map(products.map(p => [p.slug, p]))
+  const layout: LayoutStop[] = plan.stops.map(s => ({
+    product: s.product,
+    label: s.label,
+    kind: (bySlug.get(s.product)?.kind ?? null) as StopKind | null,
+    durationMinutes: bySlug.get(s.product)?.durationMinutes ?? null,
+    ...(s.at ? { at: s.at } : {}),
+    ...(s.day ? { day: s.day } : {})
+  }))
+  return tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+}
+
 /** Everything the group page needs, for whoever is asking (`me` null for a reader) */
 export async function groupView(g: GroupRow, me: MemberRow | null): Promise<GroupView> {
+  // A surprise plan shows nothing of itself to someone who hasn't joined: the guest of honour may have the link (D180)
+  if (g.surprise && !me) return lockedView(g)
   const db = getAdminDB()
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
@@ -356,18 +390,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
 
-  const slugs = plan.stops.map(s => s.product)
-  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
-  const bySlug = new Map(products.map(p => [p.slug, p]))
-  const layout: LayoutStop[] = plan.stops.map(s => ({
-    product: s.product,
-    label: s.label,
-    kind: (bySlug.get(s.product)?.kind ?? null) as StopKind | null,
-    durationMinutes: bySlug.get(s.product)?.durationMinutes ?? null,
-    ...(s.at ? { at: s.at } : {}),
-    ...(s.day ? { day: s.day } : {})
-  }))
-  const laid = tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+  const laid = await planStops(plan)
   const stops: GroupViewStop[] = laid.map(s => {
     const l = quoteLines.get(s.product)
     return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
@@ -441,8 +464,55 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     plannerPlan: plannerView(plan) as GroupPlanBody,
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
-    booking: await bookingFor(g, me)
+    booking: await bookingFor(g, me),
+    surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
+    locked: false
   }
+}
+
+/**
+ * A surprise plan for someone with the link but no token: no name, date,
+ * stops, prices, people or comments; the occasion stays generic and the
+ * page's look plain. Joining still works (and the guest of honour's number
+ * can't join, D180).
+ */
+function lockedView(g: GroupRow): GroupView {
+  return {
+    code: g.code,
+    version: g.version,
+    planRev: 0,
+    theme: '',
+    occasion: 'A plan shared with you',
+    tokens: null,
+    name: null,
+    date: '',
+    nights: null,
+    guests: 0,
+    plan: { theme: '', date: '', guests: 0, stops: [] },
+    stops: [],
+    total: null,
+    members: [],
+    questions: [],
+    comments: [],
+    suggestions: [],
+    me: null,
+    joinCode: joinCodeOn(),
+    roster: [],
+    unnamed: { places: 0, pesewas: null },
+    plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
+    skippable: [],
+    myPlace: null,
+    booking: null,
+    surprise: null,
+    locked: true
+  }
+}
+
+/** What the guest of honour's link shows now (D180); null when the plan isn't a surprise any more */
+export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
+  if (!g.surprise || g.forgottenAt) return null
+  const stops = await planStops(g.plan)
+  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now)
 }
 
 /* ----- Forgetting (D160) ----- */
@@ -467,7 +537,8 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
       // The list too (D176): names, choices and notes go; the stops stay
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
-      await tx.update(groupPlan).set({ forgottenAt: new Date() }).where(eq(groupPlan.id, g.id))
+      // The guest of honour's name, the organisers' words and their link go too (D180)
+      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
     })
   }
   const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
@@ -526,6 +597,6 @@ export async function checkJoiner(body: { firstName?: unknown, phone?: unknown, 
   const phone = groupPhone(body?.phone)
   if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
   if (!joinCodeOn() || !ghanaMobile(phone)) return { firstName, phone, checked: false }
-  if (!(await useJoinCode(phone, String(body?.code ?? '').trim()))) throw createError({ statusCode: 403, statusMessage: 'That code didn\'t work. Check the text, or ask for a new code.' })
+  if (!(await useJoinCode(phone, String(body?.code ?? '').trim()))) throw createError({ statusCode: 403, statusMessage: WRONG_CODE })
   return { firstName, phone, checked: true }
 }

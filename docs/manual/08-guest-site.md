@@ -60,6 +60,15 @@ A guest can share their plan with a group (#99, D160). Under the day in the plan
 - **Booking and paying together** (#101, D177, D178): an organiser books from **Change or book**; the booking is the plan as saved for the group, with who's coming. Back on the group page, members see the booking and who has paid. An organiser chooses **I'll pay it all** (the booking page) or **Split it**: equal, by what each person joins, or amounts they type that add up to the total, between themselves and the members on the list they tick, seeing each share before **Split it like this**. Everyone then has until the deadline (24 hours, or 12 hours before the trip, whichever is sooner) to tap **Pay my share** (mobile money or card on Paystack); the places are held until then, and the booking is confirmed when the last share is in. Someone who can't pay taps **I can't pay** (or leaves the plan) and their share goes to the others; an organiser can **Cover** someone's share or take them out. If a share is still missing at the deadline, the places go and everyone who paid gets it back in full. A cancellation refunds each payer their own part, by the booking's terms.
 - Nobody ever sees anyone's number. A note on the list is read only by the organisers, the person and whoever added them; notes can't hold links or phone numbers. Someone who leaves, or is taken off the list, is forgotten at once; everyone in a plan is forgotten 60 days after the trip.
 
+### A surprise
+
+An organiser can make a plan a surprise (a birthday, a proposal, an anniversary) with **Make it a surprise** on the group page (#134, D180):
+
+- They give the guest of honour's first name, what their link says ("Keep Saturday free."), what to wear if they like, and whether the link shows the date and the pick-up time. They can add the guest of honour's number, so it can't join the plan.
+- **Send their link** gives the guest of honour a link of their own (`/s/<code>`). Before the day it shows the teaser and a countdown. On the day it lists the stops sealed, each with the organisers' clue, and opens each one 30 minutes before it starts (or all at once at a time the organisers choose). Organisers can open any stop early from the stop, or everything with **Open it all now**.
+- While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
+- A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
+
 ## Sign-ups
 
 A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. The list will appear in the back office with the messaging work (slice 4). Until then it is in the database table `interest_signup`.

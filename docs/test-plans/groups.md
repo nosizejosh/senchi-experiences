@@ -335,3 +335,98 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 2. Wait 31 minutes, tap **Pay my share** again and pay with a test card.
 
 **Expected:** after 2: a new Paystack page opens (its reference ends -P3-2 in the back office, not -P3-1); once paid Esi's row says **Paid**, and the first, unpaid attempt charges nothing.
+
+## H. A surprise: the organisers' side
+
+A plan made a surprise for its guest of honour (#134, D180). Use the plan from A with Phone A as its organiser and Phone B as a member. **Phone C** is the guest of honour: a third phone or browser, with a number that is not in the plan.
+
+### H1. Making it a surprise · 4 min · guest
+**Steps:**
+1. On Phone A, on the group page, tap **Make it a surprise**.
+2. Type Kojo as the first name, "Keep Saturday free." as what their link says, "Something for the water" as what to wear. Leave the date and pick-up time ticked and **One stop at a time** chosen. Type Phone C's number.
+3. Tap **Make it a surprise**.
+
+**Expected:** the sheet's title becomes "A surprise for Kojo" and **Send Kojo their link** appears. Behind the sheet, the group page shows "A surprise for Kojo" with "Don't send this page to Kojo. Kojo gets a link of their own, and each stop opens 30 minutes before it starts."
+
+### H2. What a member sees · 2 min · guest
+**Steps:**
+1. On Phone B open the group page.
+
+**Expected:** "A surprise for Kojo" with the same line, but no settings button. The plan, votes and comments are as before.
+
+### H3. The group's link without joining · 3 min · guest
+**Steps:**
+1. On Phone C open the group's own link (`/g/<code>`, as if someone forwarded it).
+
+**Expected:** the pass says "A plan shared with you" with no date or group size; the box says **Join to see the plan** and "This plan is kept for the people planning it." No stops, prices, names, comments or total; no dock. A preview of the link in WhatsApp says "A plan shared with you. Join to see it."
+
+### H4. The guest of honour can't join · 2 min · guest
+**Steps:**
+1. On Phone C tap **Join**, type Kojo and Phone C's number, and go on.
+
+**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the text, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
+
+### H5. A clue, and opening a stop early · 3 min · guest
+**Steps:**
+1. On Phone A tap a stop. Under **For Kojo**, type "Bring sunglasses" and tap **Save**.
+2. Tap **Open it for Kojo now**.
+
+**Expected:** after Save the clue stays in the box. After **Open it for Kojo now** the sheet says "Open for Kojo." (the guest of honour's page shows this stop on the day; see I3).
+
+### H6. A number already in the plan · 2 min · guest
+**Steps:**
+1. On Phone A open the surprise settings, type Phone B's number as Kojo's number and tap **Save**.
+
+**Expected:** "That number is already in this plan, so they can see it. Ask them to leave it first." Nothing else changes.
+
+### H7. Booking a surprise · 6 min · guest
+**Steps:**
+1. On Phone A book the plan as in G1; back on the group page tap **I'll pay it all** and pay with a test card.
+2. Back on the group page, tap **Open the booking** under the card.
+
+**Expected:** under the pass: "A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them." There is no **Plan it with your group**, and **Add to my calendar** gives a file with no link in it. On the back office's booking page a red "A surprise" box says the same to staff. In the back office, the partner's Home and Trips show the stop with "It's a SURPRISE: don't contact the person it's for. Reply only through us." (and the partner's text and email start with it). Kojo's name appears nowhere on the partner's side.
+
+### H8. Turning it off · 2 min · guest
+**Steps:**
+1. On Phone A open the surprise settings and tap **Not a surprise any more**.
+2. On Phone C reload the guest of honour's link and the group's link.
+
+**Expected:** the guest of honour's link says the page isn't there any more. The group's link shows the plan to anyone again, and Phone C's number can now join. The booking from H7 no longer says it's a surprise, on its page or the partner's.
+
+### H9. Made a surprise after booking · 4 min · guest
+**Steps:**
+1. Share a new plan, book and pay it from the group as in H7, before making it a surprise.
+2. Then on Phone A tap **Make it a surprise** and save as in H1.
+
+**Expected:** from then on the booking page and the partner's Home and Trips say it's a surprise, as in H7, and **Plan it with your group** is gone from the booking page.
+
+## I. A surprise: the guest of honour's link
+
+Phone C opens the link from **Send Kojo their link** (H1), `/s/<code>`.
+
+### I1. Before the day · 3 min · guest
+**Steps:**
+1. On Phone C open the link a day or more before the trip.
+
+**Expected:** a card: "Kojo, your friends have planned something", "Keep Saturday free.", "Wear: Something for the water", the date and pick-up time, and a countdown in days, hours and minutes. Under it: "That's all for now. Come back on the day: the plan opens one part at a time." No stops, prices or names, and nothing about how many stops there are.
+
+### I2. Hiding the date and pick-up · 2 min · guest
+**Steps:**
+1. On Phone A untick **The date** and **The pick-up time** in the surprise settings and **Save**.
+2. Reload Phone C.
+
+**Expected:** the teaser and what to wear only: no date, pick-up time or countdown.
+
+### I3. On the day, one stop at a time · 5 min · guest
+**Steps:**
+1. Use a plan whose date is today (share a new one from the planner with today's date, make it a surprise as in H1).
+2. Open the guest of honour's link at different times of the day.
+
+**Expected:** "Your day · N of M open". A stop shows its time, name and place from 30 minutes before it starts; before that it says "Sealed until HH:MM" (30 minutes before its time) with its clue. A stop opened early (H5) shows at once. The page updates by itself within a minute while it's open.
+
+### I4. All at once · 3 min · guest
+**Steps:**
+1. On Phone A choose **All at once** in the surprise settings with a time a few minutes from now, and **Save**.
+2. Watch Phone C.
+
+**Expected:** every stop says "Sealed until" that time; at the time (within a minute) all of them open. With no time set they say "Sealed for now" until an organiser taps **Open it all now**.

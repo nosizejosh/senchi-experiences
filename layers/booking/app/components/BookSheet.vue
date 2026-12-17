@@ -51,7 +51,7 @@ const props = defineProps<{
   quote: SheetQuote
   /** Signed in as a sys-admin before booking opens to guests (D69) */
   staff?: boolean
-  /** Booking a shared plan (#101, D177): its code. The server books the group's saved plan, and the organiser goes back to the group page to choose how the group pays */
+  /** Booking a shared plan (#101, D177): its code. The server books the group's saved plan, and the organiser goes back to the group page to choose how the group pays; a surprise plan's booking tells partners so (#134, D180) */
   group?: string | null
 }>()
 const emit = defineEmits<{ close: [] }>()

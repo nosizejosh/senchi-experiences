@@ -55,10 +55,11 @@ const userIds = []
 let partnerId = null
 let productId = null
 let payoutId = null
+const groupPlans = []
 let ip = 0
 
-async function book(guests = 2, date = inDays(30)) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.80.0.${++ip}`)
+async function book(guests = 2, date = inDays(30), extra = {}, headers = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true, ...extra }, `10.80.0.${++ip}`, headers)
   if (r.json?.code) codes.add(r.json.code)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   return r.json
@@ -150,6 +151,39 @@ try {
   check(l1.status === 'accepted' && l1.answered_by === userIds[1], 'the line is accepted, by the partner\'s owner')
   r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
   check(r.status === 409, `a second answer → 409 (got ${r.status})`)
+
+  console.log('== a booking from a surprise plan tells the partner (#134, D180)')
+  const groupCall = async (path, body, token) => {
+    const res = await fetch(H + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.82.0.${++ip}`, ...(token ? { 'x-group-member': token } : {}) }, body: JSON.stringify(body) })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  const sharePlan = phone => groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone })
+  const shared = await sharePlan('+44 7700 900310')
+  const plainPlan = await sharePlan('+44 7700 900311')
+  const gCode = shared.json?.code
+  // Booked first, made a surprise after: the booking says so from then on, read from the plan.
+  // Only an organiser books a shared plan, by their token (#101, D177)
+  const bs = await book(2, inDays(30), { group: gCode }, { 'x-group-member': shared.json?.token })
+  const bp = await book(2, inDays(30), { group: plainPlan.json?.code }, { 'x-group-member': plainPlan.json?.token })
+  await payNow(bs)
+  check((await view(bs)).surprise === false, 'before the plan is a surprise, its booking isn\'t')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)
+  check(shared.status === 201 && r.status === 200, `the shared plan made a surprise after booking (${shared.status}, ${r.status})`)
+  r = await owner('GET', `${P}/home`)
+  const sAsk = r.json?.asks?.find(a => a.code === bs.code)
+  check(sAsk?.surprise === true && !r.text.includes('Kojo'), `the partner's Home marks it a surprise and never names the guest of honour (${sAsk?.surprise})`)
+  r = await owner('GET', `${P}/trips?when=upcoming`)
+  check(r.json?.stops?.find(x => x.code === bs.code)?.surprise === true && !r.text.includes('Kojo'), `Trips marks it too (${r.json?.stops?.find(x => x.code === bs.code)?.surprise})`)
+  check((await view(bs)).surprise === true && (await view(bp)).surprise === false, 'the booker\'s page knows it is a surprise; a plain plan\'s booking isn\'t')
+  const tripOf = async b => (await admin('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`)).json?.path
+  const sPath = await tripOf(bs)
+  check(!!sPath && (await admin('GET', `/api/trips/${sPath.slice(3)}`)).status === 404, `a surprise has no trip card to forward: its link answers 404 (${sPath})`)
+  const b1Path = await tripOf(b1)
+  check(!!b1Path && (await admin('GET', `/api/trips/${b1Path.slice(3)}`)).status === 200, 'a plain booking\'s trip card still opens')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: false }, shared.json?.token)
+  check((await view(bs)).surprise === false, 'turned off: the booking is no longer a surprise')
+  // Its bookings keep the plan (ON DELETE restrict, D177): the plans go after the bookings, at the end
+  groupPlans.push(gCode, plainPlan.json?.code)
 
   console.log('== no needs a reason and the confirm; then cancels and refunds in full')
   const b2 = await book(2)
@@ -252,6 +286,7 @@ finally {
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
+  if (groupPlans.some(Boolean)) await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [groupPlans.filter(Boolean)])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])

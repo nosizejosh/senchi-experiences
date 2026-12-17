@@ -379,6 +379,13 @@
       "when": 1797491611499,
       "tag": "0053_gift_cards_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797491871231,
+      "tag": "0054_surprise_mode",
+      "breakpoints": true
     }
   ]
 }

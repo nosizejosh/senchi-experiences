@@ -39,7 +39,8 @@ export const submitBody = planRequest.extend({
   /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused.
    * `days`: how long ago the link was first clicked; older than the link window setting, the tags aren't kept (#62, D171) */
   attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional(),
-  /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps */
+  /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps.
+   * A surprise plan's booking says so because of this link (#134, D180) */
   group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
 })
 export type SubmitBody = z.infer<typeof submitBody>

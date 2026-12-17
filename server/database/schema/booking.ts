@@ -123,7 +123,11 @@ export const booking = pgTable('booking', {
   quoteNote: text('quote_note'),
   quotedAt: timestamp('quoted_at', { withTimezone: true }),
   quotedBy: uuid('quoted_by').references(() => user.id, { onDelete: 'set null' }),
-  /** Booked from a shared plan (#101, D177): the group whose page shows it and whose members can pay a share */
+  /**
+   * Booked from a shared plan (#101, D177): the group whose page shows it and whose members can pay a share.
+   * Whether the booking is a surprise is read from the plan each time (#134, D180), so a plan made a surprise
+   * after booking (or no longer one) says so everywhere.
+   */
   groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'restrict' }),
   /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
   split: text('split'),

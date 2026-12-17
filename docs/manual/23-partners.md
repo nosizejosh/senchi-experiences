@@ -20,6 +20,8 @@ You have 4 hours between 07:00 and 20:00. Anything asked later waits until 10:00
 
 A booking someone else in your team has answered, or whose time ran out, leaves your Home; **Trips** shows what happened to it.
 
+**A surprise.** Some bookings are surprises (a birthday or a proposal). The text, the email and the booking on your Home and in **Trips** say so first: "It's a SURPRISE: don't contact the person it's for. Reply only through us." Don't ring or message anyone in the group about it; answer here, and call us if you need to.
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. Each says where it stands:
