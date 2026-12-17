@@ -32,3 +32,21 @@ On the home page, choose **Kotoka airport** under **Where are you starting from?
 Each stop's page says where to meet, under "Where do we meet?", and your booking page lists your day in order with its times.
 
 Times are in Ghana time (GMT); each partner confirms theirs.
+
+## Can I see where my driver is on the day?
+
+In words, not on a map: on the day your booking page says what your driver has told us, such as "on the way, about 40 minutes" or "outside", with the time they said it.
+
+We don't track drivers. If we haven't heard from your driver 15 minutes after the pick-up time, the page says so and gives you their business number to call.
+
+## Can my family follow our trip?
+
+Yes: on the day, turn on **Let family follow along** on your booking page and send the link on WhatsApp. They see your first name, the day's stops and times, and how it's going, with no sign-in.
+
+They never see anyone else's name, phone numbers, prices or your location. You can stop it any time, and it stops by itself the day after your trip.
+
+## Do I have to share my location to check in?
+
+No. Tap **I'm here** when you arrive.
+
+If you'd rather your phone noticed for you, turn on **Tell me when I arrive**: it compares where you are with the meeting place on your phone, only while the page is open, and your location is never sent or kept.
