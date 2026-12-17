@@ -96,7 +96,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
         </table>
       </div>
       <p class="mt-3 text-xs text-muted">
-        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Kept: takings less refunds, the fee estimate and partners owed. Partners paid: payouts paid that month.
+        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Taxes in it: each payment's share of its booking's taxes, less refunds' share. Kept: takings less refunds, the fee estimate, partners owed and taxes. Partners paid: payouts paid that month.
       </p>
     </template>
   </UDashboardPanel>

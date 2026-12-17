@@ -308,8 +308,10 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                     <template v-for="t in previewParts.taxes" :key="t.key"><dt>{{ t.label }} {{ percentOf(t.rateBp) }} in it</dt><dd class="text-right tabular-nums">−{{ formatCedis(t.amountPesewas) }}</dd></template>
                     <dt>Paystack fee 1.95%</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.feePesewas) }}</dd>
                     <dt>{{ commission ? 'The partner, after our commission' : 'The partner\'s rate' }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.partnerPesewas) }}</dd>
-                    <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums text-default">{{ formatCedis(previewParts.keptPesewas) }}</dd>
+                    <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums" :class="previewParts.keptPesewas < 0 ? 'text-error' : 'text-default'">{{ previewParts.keptPesewas < 0 ? `−${formatCedis(-previewParts.keptPesewas)}` : formatCedis(previewParts.keptPesewas) }}</dd>
                   </dl>
+                  <!-- Taxes come out of the price (D191): a markup that covered the fee may not cover them (#549) -->
+                  <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
