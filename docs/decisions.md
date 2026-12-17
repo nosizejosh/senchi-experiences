@@ -1304,3 +1304,9 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - Checked by `tests/unit/booking/platform-home.test.ts` and, in the smoke test, `scripts/api-cross-tenant.mjs` (a host owner 403, signed out 401, a sys-admin 200 with no guest details, bad dates 400).
 - **Why:** #45 (D104) put each host's real figures on Home, and 82Brands, being the platform and not a host, got a one-line note; Josh wants Home's interface kept (#49) and 82Brands needs its own view of the business: how much money moved, what we kept, what we owe partners and what needs us. Margin is the one figure no host may see (D35), so it has its own route that only sys-admins can call, not a field on the host's.
 - **Replaces:** the note "Bookings, guests and money show here in a host organisation" as 82Brands' whole Home (D104).
+
+## 2026-12-17 — D212: Nuxt UI's error and success colours follow the design system too
+- **Decision:** #499, as D143 did for warning. In light mode `app/assets/css/main.css` sets `--ui-error: var(--ds-danger)` and `--ui-success: var(--ds-success)`, so solid error buttons (white text) and subtle error and success badges and alerts pass AA (4.5:1). The design token `success` goes from `#1e7b4a` to `#197044`: its text on its own 10% tint was 4.32:1 over the plain surface. `design-system.test.ts` holds the mapping and the ratios for both.
+- **Why:** The accessibility gate covers guest pages only; back-office and partner pages (the partner's **Yes, say no**, staff's cancel and refund buttons) used Nuxt UI's shade 500.
+- **Replaces:** D36's `success` value `#1e7b4a`; D143 covered warning only. Every back-office and partner page changes colour slightly. Dark mode keeps Nuxt UI's palette; the guest page's own green stamp in `plan/[theme]/ideas.vue` is unchanged.
+
