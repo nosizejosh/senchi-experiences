@@ -1,6 +1,6 @@
 {
-  "id": "16967137-bb6d-4825-bf6f-c7df60d475ab",
-  "prevId": "3fb4d49e-b55b-4713-bb12-4d446d6c76aa",
+  "id": "668b136b-a4c2-4093-8c2e-c229c0dc2c9a",
+  "prevId": "5bd07ae1-a505-49b1-b457-a9d89247d228",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1256,37 +1256,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "lat": {
-          "name": "lat",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lng": {
-          "name": "lng",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "outdoors": {
-          "name": "outdoors",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "weather_rain_mm": {
-          "name": "weather_rain_mm",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weather_wind_kmh": {
-          "name": "weather_wind_kmh",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "min_guests": {
           "name": "min_guests",
           "type": "integer",
@@ -1532,14 +1501,6 @@
         "product_kind_check": {
           "name": "product_kind_check",
           "value": "\"product\".\"kind\" in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')"
-        },
-        "product_place_check": {
-          "name": "product_place_check",
-          "value": "(\"product\".\"lat\" is null) = (\"product\".\"lng\" is null) and (\"product\".\"lat\" is null or (\"product\".\"lat\" between -90 and 90 and \"product\".\"lng\" between -180 and 180))"
-        },
-        "product_weather_check": {
-          "name": "product_weather_check",
-          "value": "(\"product\".\"weather_rain_mm\" is null or \"product\".\"weather_rain_mm\" > 0) and (\"product\".\"weather_wind_kmh\" is null or \"product\".\"weather_wind_kmh\" > 0)"
         },
         "product_price_basis_check": {
           "name": "product_price_basis_check",
@@ -4849,12 +4810,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "group_plan_id": {
-          "name": "group_plan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "discount_pesewas": {
           "name": "discount_pesewas",
           "type": "integer",
@@ -4901,6 +4856,18 @@
         "quoted_by": {
           "name": "quoted_by",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "group_plan_id": {
+          "name": "group_plan_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "split": {
+          "name": "split",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -5029,19 +4996,6 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "booking_group_plan_id_group_plan_id_fk": {
-          "name": "booking_group_plan_id_group_plan_id_fk",
-          "tableFrom": "booking",
-          "tableTo": "group_plan",
-          "columnsFrom": [
-            "group_plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "booking_quoted_by_user_id_fk": {
           "name": "booking_quoted_by_user_id_fk",
           "tableFrom": "booking",
@@ -5053,6 +5007,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "booking_group_plan_id_group_plan_id_fk": {
+          "name": "booking_group_plan_id_group_plan_id_fk",
+          "tableFrom": "booking",
+          "tableTo": "group_plan",
+          "columnsFrom": [
+            "group_plan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
@@ -5122,6 +5089,10 @@
         "booking_cancel_reason_check": {
           "name": "booking_cancel_reason_check",
           "value": "\"booking\".\"cancel_reason\" is null or \"booking\".\"cancel_reason\" in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')"
+        },
+        "booking_split_check": {
+          "name": "booking_split_check",
+          "value": "\"booking\".\"split\" is null or \"booking\".\"split\" in ('equal', 'choices', 'custom')"
         },
         "booking_awaiting_payment_check": {
           "name": "booking_awaiting_payment_check",
@@ -5283,54 +5254,6 @@
         },
         "partner_notified_at": {
           "name": "partner_notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weather": {
-          "name": "weather",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weather_told": {
-          "name": "weather_told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weather_kept_at": {
-          "name": "weather_kept_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "move_to": {
-          "name": "move_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "move_asked_at": {
-          "name": "move_asked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "move_notified_at": {
-          "name": "move_notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "move_answer": {
-          "name": "move_answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "move_answered_at": {
-          "name": "move_answered_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -5510,10 +5433,6 @@
         "booking_line_partner_reason_check": {
           "name": "booking_line_partner_reason_check",
           "value": "\"booking_line\".\"partner_reason\" is null or \"booking_line\".\"partner_reason\" in ('full', 'closed', 'too_many', 'other')"
-        },
-        "booking_line_move_check": {
-          "name": "booking_line_move_check",
-          "value": "(\"booking_line\".\"move_to\" is null or \"booking_line\".\"move_to\" ~ '^[0-2][0-9]:[0-5][0-9]$') and (\"booking_line\".\"move_answer\" is null or \"booking_line\".\"move_answer\" in ('yes', 'no'))"
         },
         "booking_line_mode_check": {
           "name": "booking_line_mode_check",
@@ -5714,6 +5633,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "group_member_id": {
+          "name": "group_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'due'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5735,6 +5667,19 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "booking_payer_group_member_id_group_member_id_fk": {
+          "name": "booking_payer_group_member_id_group_member_id_fk",
+          "tableFrom": "booking_payer",
+          "tableTo": "group_member",
+          "columnsFrom": [
+            "group_member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "booking_payer_booking_same_org_fk": {
@@ -5785,6 +5730,10 @@
         "booking_payer_share_check": {
           "name": "booking_payer_share_check",
           "value": "\"booking_payer\".\"share_pesewas\" is null or \"booking_payer\".\"share_pesewas\" > 0"
+        },
+        "booking_payer_status_check": {
+          "name": "booking_payer_status_check",
+          "value": "\"booking_payer\".\"status\" in ('due', 'covered', 'dropped') and (\"booking_payer\".\"status\" = 'due' or \"booking_payer\".\"number\" > 1)"
         }
       },
       "isRLSEnabled": false
@@ -7931,24 +7880,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "surprise": {
-          "name": "surprise",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "surprise_code": {
-          "name": "surprise_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "surprise_phone_key": {
-          "name": "surprise_phone_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7990,22 +7921,10 @@
           "columns": [
             "code"
           ]
-        },
-        "group_plan_surprise_code_unique": {
-          "name": "group_plan_surprise_code_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "surprise_code"
-          ]
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "group_plan_surprise_code_check": {
-          "name": "group_plan_surprise_code_check",
-          "value": "(\"group_plan\".\"surprise\" is null) = (\"group_plan\".\"surprise_code\" is null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.group_question": {
@@ -8297,6 +8216,169 @@
         "group_suggestion_status_check": {
           "name": "group_suggestion_status_check",
           "value": "\"group_suggestion\".\"status\" in ('open', 'added', 'declined')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.group_traveller": {
+      "name": "group_traveller",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "skips": {
+          "name": "skips",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "group_traveller_group_idx": {
+          "name": "group_traveller_group_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "group_traveller_one_per_member": {
+          "name": "group_traveller_one_per_member",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"group_traveller\".\"member_id\" is not null and \"group_traveller\".\"removed_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "group_traveller_group_id_group_plan_id_fk": {
+          "name": "group_traveller_group_id_group_plan_id_fk",
+          "tableFrom": "group_traveller",
+          "tableTo": "group_plan",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "group_traveller_member_id_group_member_id_fk": {
+          "name": "group_traveller_member_id_group_member_id_fk",
+          "tableFrom": "group_traveller",
+          "tableTo": "group_member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "group_traveller_added_by_group_member_id_fk": {
+          "name": "group_traveller_added_by_group_member_id_fk",
+          "tableFrom": "group_traveller",
+          "tableTo": "group_member",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "group_traveller_first_name_check": {
+          "name": "group_traveller_first_name_check",
+          "value": "char_length(\"group_traveller\".\"first_name\") between 1 and 30"
+        },
+        "group_traveller_note_check": {
+          "name": "group_traveller_note_check",
+          "value": "\"group_traveller\".\"note\" is null or char_length(\"group_traveller\".\"note\") <= 200"
         }
       },
       "isRLSEnabled": false

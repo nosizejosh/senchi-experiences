@@ -1,5 +1,5 @@
 ---
-title: "Offer codes: the launch code, why a code may not apply, and how to change one"
+title: "Offer codes: the launch code, why a code may not apply, and how to change one in the back office"
 order: 20
 audience: [sys-admin]
 ---
@@ -42,10 +42,12 @@ Example of a minimum (from the same check): with a GH₵900 minimum on Lake day-
 
 ## How to change a code
 
-Codes live in the repository, in `seeds/promo-codes.json`, not in the back office.
+Since #62 (D171), offer codes are set in the back office: **System → Gift cards and codes → Offer codes** (sys-admins with two-step sign-in). See [25 Gift cards and codes](25-gift-cards-and-codes.md#offer-codes).
 
-1. Ask Claude Code in the Senchi project, for example: "Set LAUNCH's minimum spend to GH₵600 on Lake day-out and GH₵1,500 on Romantic weekend", or "Add a code FRIENDS for GH₵100 off a Team day-out, 30 bookings, until 31 March". Claude edits the file (amounts and minimums are in pesewas: GH₵600 is `60000`), adds a dated line to `docs/decisions.md`, updates this page and opens a pull request.
-2. Merge into `develop`. The Migrate workflow re-runs the seed script, which updates the code in the database by its name. No one runs anything by hand.
+1. **Add a code** or **Edit** one: the name guests see, the amount off and the minimum for each occasion (in cedis), how many bookings, the first and last day, and whether it is on. Say why: the reason goes in the history and the audit log.
+2. The change applies at once to new quotes and bookings. Bookings that already carry a code keep their discount.
 3. Check: in the planner, build a day for that occasion and type the code under the total.
 
-To withdraw a code, set `"active": false`. Guests then read it as a code we don't know. Bookings that already carry a code keep their discount whatever changes later.
+`seeds/promo-codes.json` loads a code only the first time, when it isn't in the database yet. After that, changing the file changes nothing: change the code here.
+
+To withdraw a code, switch it off. Guests then read it as a code we don't know.

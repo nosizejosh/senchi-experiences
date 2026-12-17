@@ -74,7 +74,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
+  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code', 'group_traveller'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

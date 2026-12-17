@@ -32,6 +32,8 @@ export interface ReceiptInput {
   balanceDueDate?: string | null
   /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
   goingBack?: 'late_payment' | 'overpaid' | null
+  /** Paid from a gift card (#62, D170): its last four characters; a refund of it goes back onto the card */
+  giftCardLast4?: string | null
 }
 
 /**
@@ -62,14 +64,15 @@ export function ghanaDate(d: Date | string): string {
   return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]} ${x.getUTCFullYear()}`
 }
 
-const CHANNELS: Record<string, string> = { mobile_money: 'mobile money', card: 'card', bank: 'bank', bank_transfer: 'bank transfer', ussd: 'USSD' }
+const CHANNELS: Record<string, string> = { mobile_money: 'mobile money', card: 'card', bank: 'bank', bank_transfer: 'bank transfer', ussd: 'USSD', gift_card: 'gift card' }
 
 export function receiptMessage(r: ReceiptInput): { subject: string, text: string } {
   const lines: string[] = []
   if (r.kind === 'payment') {
     lines.push('Thank you. Your payment is in.', '')
     lines.push(`Booking: ${r.code}, for ${ghanaDate(r.tripDate)}`)
-    lines.push(`Paid: ${cedis(r.amountPesewas)}${r.channel && CHANNELS[r.channel] ? ` by ${CHANNELS[r.channel]}` : ''} on ${ghanaDate(r.at)}`)
+    const by = r.giftCardLast4 ? ` by gift card ending ${r.giftCardLast4}` : r.channel && CHANNELS[r.channel] ? ` by ${CHANNELS[r.channel]}` : ''
+    lines.push(`Paid: ${cedis(r.amountPesewas)}${by} on ${ghanaDate(r.at)}`)
     lines.push(`Reference: ${r.reference}`)
     const net = r.paidPesewas - r.refundedPesewas
     if (r.goingBack) {
@@ -86,8 +89,14 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
   else {
     lines.push('Your refund is on its way.', '')
     lines.push(`Booking: ${r.code}, for ${ghanaDate(r.tripDate)}`)
-    lines.push(`Refunded: ${cedis(r.amountPesewas)} on ${ghanaDate(r.at)}, to the card or mobile money account that paid ${r.reference}`)
-    lines.push('It can take a few working days to show, depending on your bank or network.')
+    if (r.giftCardLast4) {
+      lines.push(`Refunded: ${cedis(r.amountPesewas)} on ${ghanaDate(r.at)}, back onto the gift card ending ${r.giftCardLast4} that paid ${r.reference}`)
+      lines.push('It is on the card now, ready to use again.')
+    }
+    else {
+      lines.push(`Refunded: ${cedis(r.amountPesewas)} on ${ghanaDate(r.at)}, to the card or mobile money account that paid ${r.reference}`)
+      lines.push('It can take a few working days to show, depending on your bank or network.')
+    }
     lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
   }
   lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}.`, r.appName)
