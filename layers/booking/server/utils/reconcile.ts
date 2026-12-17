@@ -5,6 +5,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { listTransactions, verifyTransaction } from '../../../payments/server/utils/paystack'
 import { compareDay } from '../../shared/utils/reconcile'
 import { settleCharge } from './settleCharge'
+import { settleGiftPurchase } from './giftCards'
 import { raiseAttention } from './attention'
 
 export const RECONCILE_QUEUE = 'payments.reconcile'
@@ -30,15 +31,20 @@ export async function reconcileDay(day: string, ranBy: 'schedule' | 'admin' = 's
   try {
     if (!secretKey) throw new Error('Paystack is not configured')
     const theirs = await listTransactions(`${day}T00:00:00.000Z`, `${day}T23:59:59.999Z`, secretKey)
-    const refs = theirs.map(t => t.reference)
+    // Gift card purchases (#62, D170) aren't booking payments: a paid one whose card is still pending is applied here
+    for (const t of theirs.filter(x => x.reference.startsWith('GC-') && x.status === 'success')) {
+      const v = await verifyTransaction(t.reference, secretKey)
+      if (v.status === 'success') await settleGiftPurchase(t.reference, v)
+    }
+    const refs = theirs.filter(t => !t.reference.startsWith('GC-')).map(t => t.reference)
     const listed = refs.length ? sql`reference in (${sql.join(refs.map(r => sql`${r}`), sql`, `)})` : sql`false`
     const ours = (await db.execute(sql`
       select reference, amount_pesewas, currency, status, (paid_at >= ${day}::date and paid_at < ${day}::date + 1) as paid_on_day
       from payment
-      where ${listed} or (status = 'success' and paid_at >= ${day}::date and paid_at < ${day}::date + 1)
+      where method = 'paystack' and (${listed} or (status = 'success' and paid_at >= ${day}::date and paid_at < ${day}::date + 1))
     `)).rows as Array<{ reference: string, amount_pesewas: number, currency: string, status: string, paid_on_day: boolean | null }>
     const r = compareDay(
-      theirs.map(t => ({ reference: t.reference, amount: t.amount, currency: t.currency, status: t.status })),
+      theirs.filter(t => !t.reference.startsWith('GC-')).map(t => ({ reference: t.reference, amount: t.amount, currency: t.currency, status: t.status })),
       ours.map(p => ({ reference: p.reference, amountPesewas: p.amount_pesewas, currency: p.currency, status: p.status, paidOnDay: !!p.paid_on_day }))
     )
     let settled = 0

@@ -21,8 +21,10 @@ useHead(() => {
 })
 onMounted(() => prefs.readPhone())
 // Where the guest came from (#384, D112): read the address as the first page loads, before a page
-// tidies its query away; the Book sheet sends it with the booking
-if (import.meta.client) rememberCameFrom()
+// tidies its query away; the Book sheet sends it with the booking. The link window is a setting (D171),
+// read with the page on the server (plugins/linkDays.server.ts) so the phone keeps tags as long as the privacy notice says
+const linkDays = useState<number>('link-days', () => CAME_FROM_DAYS)
+if (import.meta.client) rememberCameFrom(undefined, undefined, linkDays.value)
 const settingsOpen = ref(false)
 const settingsWanted = ref(false)
 function openSettings() {

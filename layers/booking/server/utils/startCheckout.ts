@@ -46,6 +46,9 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
 
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, opts.payer))).limit(1)
     if (!payer) throw new BookingError(404, 'Payer not found')
+    // Split payment (#101, D178): a share the organiser covered, or someone who dropped out, isn't asked for again
+    if (payer.status !== 'due') throw new BookingError(409, 'This share is settled: there is nothing for you to pay.')
+    if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
     const charge = nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')

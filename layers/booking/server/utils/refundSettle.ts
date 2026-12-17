@@ -1,0 +1,35 @@
+import { eq, sql } from 'drizzle-orm'
+import { booking, payment, paymentRefund } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { bookingMoney } from '../../shared/utils/payments'
+import { statusAfterRefund } from '../../shared/utils/settle'
+import { raiseAttention } from './attention'
+import { queueReceipt } from './receipts'
+
+/**
+ * A refund row is processed or failed: Paystack's notice for a card or
+ * mobile-money refund, or at once for money that went back onto a gift card
+ * (#62, D170). An ended booking with nothing kept becomes refunded; the
+ * guest's receipt is queued (D101); a failure raises money attention (D83).
+ */
+export async function settleRefundRow(refundId: string, status: 'processed' | 'failed', ref: { paystackRefundId?: number } = {}): Promise<string> {
+  const db = getAdminDB()
+  const [r] = await db.select().from(paymentRefund).where(eq(paymentRefund.id, refundId)).limit(1)
+  if (!r) return 'not ours'
+  const out = await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = ${r.bookingId}::uuid for update`)
+    await tx.update(paymentRefund).set({ status, ...(status === 'processed' ? { processedAt: sql`coalesce(${paymentRefund.processedAt}, now())` } : {}) }).where(eq(paymentRefund.id, r.id))
+    const [b] = await tx.select().from(booking).where(eq(booking.id, r.bookingId)).limit(1)
+    const payments = await tx.select().from(payment).where(eq(payment.bookingId, r.bookingId))
+    const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, r.bookingId))
+    const next = statusAfterRefund(b!.status, bookingMoney(payments, refunds))
+    if (next !== b!.status) await tx.update(booking).set({ status: next }).where(eq(booking.id, b!.id))
+    return { code: b!.code, from: b!.status, to: next }
+  })
+  await logAuditEvent({ category: 'payment', action: `payment.refund_${status}`, targetType: 'booking', targetId: out.code, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId: ref.paystackRefundId ?? null, amountPesewas: r.amountPesewas }) })
+  if (status === 'processed') await queueReceipt('refund', r.id)
+  if (status === 'failed') await raiseAttention({ kind: 'refund_failed', key: `refund_failed:${ref.paystackRefundId ?? r.id}`, bookingCode: out.code, amountPesewas: r.amountPesewas, detail: `Paystack says refund ${ref.paystackRefundId ?? ''} failed. The guest hasn't got this money back yet.` })
+  if (out.to !== out.from) await logAuditEvent({ category: 'booking', action: `booking.${out.to}`, targetType: 'booking', targetId: out.code, details: JSON.stringify({ from: out.from }) })
+  return status === 'processed' ? (out.to !== out.from ? `refund processed; booking ${out.to}` : 'refund processed') : 'refund failed'
+}
