@@ -3,6 +3,7 @@
  * preview staff see and the cancellation itself use the same sums.
  */
 import { cancellationRefund, daysBefore as daysBetween, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
+import { refundByPayer } from './split'
 
 /** guest: they asked, their terms apply. full_refund: a partner or the weather stopped the day (PRD: a full refund) */
 export type CancelWhy = 'guest' | 'full_refund'
@@ -20,7 +21,8 @@ const TERMS_APPLY = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'pa
 const UNCOMMITTED = new Set(['requested', 'to_price', 'declined', 'cancelled'])
 
 export interface CancelLine { amountPesewas: number | null, status: string, refundTiers: RefundTier[] | null }
-export interface CancelPayment { id: string, reference: string, paidAt: Date | string | null, refundable: number }
+/** `payerId` names who paid it: with several payers (split payment, #101) each gets back their own part */
+export interface CancelPayment { id: string, reference: string, paidAt: Date | string | null, refundable: number, payerId?: string }
 
 export interface CancelPlan {
   /** Whole days from today to the trip's first day */
@@ -77,8 +79,23 @@ function discounted(amount: number | null, total: number | null | undefined, dis
   return Math.floor(amount * total / (total + discount))
 }
 
-/** Spreads a refund over payments, newest first, each up to what it still has, so at most one is refunded in part */
+/**
+ * Spreads a refund over payments, newest first, each up to what it still
+ * has, so at most one is refunded in part. With several payers (split
+ * payment, #101, D179) the refund is first shared over the payers in
+ * proportion to what each still has to refund (`refundByPayer()`), then
+ * spread over each payer's own payments the same way.
+ */
 export function splitRefund(amount: number, payments: CancelPayment[]): CancelPlan['perPayment'] {
+  const payers = [...new Set(payments.map(p => p.payerId ?? ''))]
+  if (payers.length > 1) {
+    const byPayer = refundByPayer(amount, payers.map(id => ({ payerId: id, refundable: payments.filter(p => (p.payerId ?? '') === id).reduce((n, p) => n + Math.max(0, p.refundable), 0) })))
+    return payers.flatMap(id => newestFirst(byPayer.get(id) ?? 0, payments.filter(p => (p.payerId ?? '') === id)))
+  }
+  return newestFirst(amount, payments)
+}
+
+function newestFirst(amount: number, payments: CancelPayment[]): CancelPlan['perPayment'] {
   const time = (p: CancelPayment) => p.paidAt ? new Date(p.paidAt).getTime() : 0
   const out: CancelPlan['perPayment'] = []
   let left = amount

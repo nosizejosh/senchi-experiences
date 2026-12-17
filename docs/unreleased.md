@@ -57,6 +57,8 @@ How to write it:
 
 **The guest site** <!-- for: tester, host -->
 - **Plan it together:** under the day in the planner, share the plan with a group at its own link. Friends join with a first name and phone number (a texted code for Ghana numbers), answer the open questions as quick this-or-that cards, vote on the day, comment on any stop and suggest things; organisers ask about a stop (what time, this or something else, keep or skip), settle it, add suggestions, make others organisers, and change or book the plan in the planner. Nobody sees anyone's number (#99, D160, D161).
+- **Who's coming** on a shared plan: members put themselves on the list or add someone without the link by first name, tick the stops each person joins and leave a note for the organisers. The group size and each stop's headcount follow, the prices are worked out again on the server, and everyone sees their part of the price (#100, D176).
+- **Paying together:** an organiser books the group's plan as saved, then pays it all or splits it, equal, by what each person joins or in amounts they choose. Each member pays their own share from the group page by mobile money or card, by a deadline (24 hours, or 12 hours before the trip); the booking is confirmed when the last share is in. Organisers can cover a share; someone who can't pay drops out and the others' shares go up. If a share is missing at the deadline, the places go and everyone who paid is refunded in full (#101, D177, D178, D179).
 - `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
 - A "Tell me when" sign-up kept on the phone with no signal is no longer lost if the occasion's words are changed before the signal returns: it is kept with the words the guest saw (#493, D174).
 
@@ -64,7 +66,7 @@ How to write it:
 - **Partner logins:** a partner's owners and admins sign in and answer the stops they're asked to confirm. A guest who has paid shows on the partner's **Home** with the time to answer by and what they're paid; **Yes, we can** confirms it in one tap, **No, we can't** asks why and confirms first, because it cancels and refunds the guest's booking. Partners are told by SMS to their business WhatsApp number and by email, once. **Trips** lists their stops by day; **Your money** shows what they're owed, their payouts and a statement per month. They never see the guest's name, number or price (#64).
 
 **Retest**
-- [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new)
+- [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new)
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)

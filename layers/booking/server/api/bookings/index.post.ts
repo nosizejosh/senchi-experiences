@@ -5,6 +5,7 @@ import { PLAN_REQUEST_HELP } from '../../../../catalogue/server/utils/planQuote'
 import { BookingError, submitBody, submitBooking } from '../../utils/submitBooking'
 import { bookingView } from '../../utils/bookingView'
 import { bookingToken } from '../../utils/bookingLink'
+import { loadGroup, memberOf } from '../../../../groups/server/utils/groupData'
 
 /**
  * POST /api/bookings — public by design once booking opens (#35, D32).
@@ -21,6 +22,10 @@ import { bookingToken } from '../../utils/bookingLink'
  * Until NUXT_PUBLIC_BOOKING_OPEN=true only a signed-in sys-admin may submit,
  * so staging can be tested before guests can book. Rate-limited per address.
  * Contact details are stored on the booking and never logged.
+ * With `group` (#101, D177), an organiser of that shared plan (by the
+ * `x-group-member` token) books the plan the server keeps, and the booking
+ * is linked to the group so its members can pay their shares; a group
+ * books one plan at a time (409 while one is live).
  */
 export default defineEventHandler(async (event) => {
   const session = await getAuthSession(event).catch(() => null)
@@ -41,8 +46,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: msg })
   }
 
+  // From a shared plan (#101, D177): only an organiser of the group, by the token on their phone; the trip is
+  // the plan the server keeps, so the booking prices the same day the group sees, with the list's counts (D176)
+  let body = parsed.data
+  let group: { planId: string, memberId: string } | undefined
+  if (body.group) {
+    const g = await loadGroup(body.group)
+    const me = await memberOf(event, g.id)
+    if (!me || me.role !== 'organiser') throw createError({ statusCode: 403, statusMessage: 'Only an organiser of the group can book its plan.' })
+    const p = g.plan
+    body = { ...body, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) }
+    group = { planId: g.id, memberId: me.id }
+  }
+
   try {
-    const r = await submitBooking(parsed.data, { via: admin ? 'admin' : 'guest', userId: admin ? session!.user.id : undefined })
+    const r = await submitBooking(body, { via: admin ? 'admin' : 'guest', userId: admin ? session!.user.id : undefined, group })
     const view = (await bookingView(r.bookingId))!
     setHeader(event, 'cache-control', 'no-store')
     setResponseStatus(event, r.created ? 201 : 200)
