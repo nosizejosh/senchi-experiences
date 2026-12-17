@@ -93,5 +93,10 @@
     "name": "Senchi test plan: two-step sign-in",
     "numbers": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "B1", "B2", "B3", "B4", "B5", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "D4", "D5", "D6", "E1", "E2", "E3", "F1", "F2", "F3"],
     "retired": []
+  },
+  "weather": {
+    "name": "Senchi test plan: weather",
+    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "C1", "C2", "C3", "C4", "C5", "B3"],
+    "retired": []
   }
 }

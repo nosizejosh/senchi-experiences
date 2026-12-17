@@ -17,11 +17,13 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  real,
   smallint,
   text,
   timestamp,
@@ -256,6 +258,14 @@ export const product = pgTable('product', {
   excluded: jsonb('excluded').$type<string[]>().notNull().default([]),
   meetingPoint: text('meeting_point'),
   durationMinutes: integer('duration_minutes'),
+  /** Where the stop happens, for forecasts and travel times (#135, D181; #131): decimal degrees, both or neither */
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  /** Happens outdoors, so the weather can spoil it (#135, D181) */
+  outdoors: boolean('outdoors').notNull().default(false),
+  /** The partner's lines for a weather warning (#135, D181): rain in an hour (mm) and wind (km/h); null means not that one. Both null: no warnings */
+  weatherRainMm: real('weather_rain_mm'),
+  weatherWindKmh: integer('weather_wind_kmh'),
   minGuests: integer('min_guests').notNull().default(1),
   maxGuests: integer('max_guests'),
   noticeHours: integer('notice_hours').notNull().default(24),
@@ -308,6 +318,8 @@ export const product = pgTable('product', {
     foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
   }).onDelete('restrict'),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
+  check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
+  check('product_weather_check', sql`(${t.weatherRainMm} is null or ${t.weatherRainMm} > 0) and (${t.weatherWindKmh} is null or ${t.weatherWindKmh} > 0)`),
   check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
   check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('product_status_check', sql`${t.status} in ('draft', 'published', 'unpublished')`),

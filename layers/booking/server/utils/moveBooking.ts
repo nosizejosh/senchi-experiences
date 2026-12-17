@@ -133,6 +133,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
       const p = priced?.get(l.productSlug)
       await tx.update(bookingLine).set({
         onDate: addDaysIso(input.date, l.day),
+        // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
+        moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, weather: null, weatherTold: null, weatherKeptAt: null,
         ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas } : {})
       }).where(eq(bookingLine.id, l.id))
     }

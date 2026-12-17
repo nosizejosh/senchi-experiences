@@ -77,7 +77,13 @@ export async function bookingView(id: string) {
       /** partner | timeout, on a declined stop */
       declineReason: l.declineReason,
       /** This stop's own cancellation terms, copied at submit (D75, D84); null when the booking's policy applies */
-      refundTiers: l.refundTiers ?? null
+      refundTiers: l.refundTiers ?? null,
+      /** The latest forecast for an outdoor stop (#135, D181); null until checked */
+      weather: l.weather ?? null,
+      /** The guest kept the time after a warning */
+      weatherKept: l.weatherKeptAt != null,
+      /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
+      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,

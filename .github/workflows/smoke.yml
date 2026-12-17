@@ -78,6 +78,9 @@ jobs:
       NUXT_PUSH_PRIVATE_KEY: ciSmokeStandInPrivateKeyciSmokeStandInPriva
       NUXT_PUSH_SUBJECT: mailto:ci@example.com
       NUXT_APP_STORAGE: local
+      # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
+      NUXT_WEATHER_API_BASE: http://localhost:4012
+      NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
       PORT: '3000'
 
     steps:
