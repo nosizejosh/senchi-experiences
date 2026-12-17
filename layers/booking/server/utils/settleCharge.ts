@@ -1,12 +1,13 @@
 import { promoUses } from '../../../catalogue/server/utils/planQuote'
 import { eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, payment, paymentEvent, paymentRefund } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { settleTransfer } from './payoutList'
 import { verifyTransaction, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { bookingMoney } from '../../shared/utils/payments'
+import { overpaidBy, paidTowardShares } from '../../shared/utils/split'
 import { outcomeOfCharge } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
 import { refundPayment, type RefundReason } from './refundPayment'
@@ -157,12 +158,17 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
   const keep = ended ? 0 : (b!.totalPesewas ?? 0)
-  if (money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
+  // A split booking still running (#101): a payer's second payment for the same share goes back to them, whatever the others owe
+  const payer = b!.split && !ended ? (await db.select().from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0] : null
+  const ownExtra = payer ? overpaidBy(payer, payments.filter(p => p.payerId === payer.id).map(p => ({ ...p, amountPesewas: p.status === 'success' ? p.amountPesewas - refunds.filter(r => r.paymentId === p.id && r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0) : p.amountPesewas }))) : 0
+  // A split payer's extra goes back even when it's only part of this payment (their share rose between two checkouts)
+  if (payer ? ownExtra <= 0 : money.netPesewas - money.refundPendingPesewas - keep < pay.amountPesewas) return null
+  const partial = payer && ownExtra < pay.amountPesewas ? ownExtra : undefined
   const reason: RefundReason = b!.status === 'expired' ? 'late_payment' : ended ? 'cancelled' : 'overpaid'
-  await refundPayment(pay.id, { reason })
+  await refundPayment(pay.id, { reason, ...(partial ? { amountPesewas: partial } : {}) })
   await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason }) })
-  const why = reason === 'late_payment' ? 'It was paid after its 15 minutes ran out and its places had gone' : reason === 'overpaid' ? 'It was a second payment for a booking already paid' : 'It arrived for a booking that had ended'
-  await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: `${why}, so it was refunded in full (${reason}).` })
+  const why = reason === 'late_payment' ? (b!.split ? 'It was a share paid after the group\'s deadline' : 'It was paid after its 15 minutes ran out and its places had gone') : reason === 'overpaid' ? (payer ? 'It was a second payment for a share already paid' : 'It was a second payment for a booking already paid') : 'It arrived for a booking that had ended'
+  await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: partial ?? pay.amountPesewas, detail: `${why}, so ${partial ? `${(partial / 100).toFixed(2)} cedis of it was` : 'it was'} refunded (${reason}).` })
   return { reason }
 }
 
@@ -223,7 +229,14 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const money = bookingMoney(payments, refunds)
   const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
-  const takingPlaces = b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired'
+  // A split booking takes its places only when the last share makes the total, and never after it ended (#101, D178).
+  // Each payer counts up to their share: someone paying twice never stands in for someone who hasn't paid
+  const toward = b.split ? paidTowardShares(await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)), payments) : money.paidPesewas
+  // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
+  const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
+  const splitEnded = !!b.split && (b.status === 'expired' || (b.status === 'awaiting_payment' && !!past))
+  const splitWaiting = !!b.split && (splitEnded || toward < (b.totalPesewas ?? 0))
+  const takingPlaces = !splitWaiting && (b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired')
   // Part of a deposit (a gift card that didn't cover it): keep the holds, wait for the rest (#62). Net of refunds, so a
   // late payment after the card's part went back onto the card doesn't revive an expired booking short of its deposit
   if (takingPlaces && b.depositPesewas != null && money.netPesewas < b.depositPesewas) return { note: 'part of the deposit paid; waiting for the rest', code: b.code }
@@ -232,7 +245,7 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   // An affiliate link's money off has no uses to count (#62, D171)
   const codeFree = b.status === 'expired' && b.promoCode && b.codeTerms?.kind !== 'affiliate' ? await promoStillFree(tx, b.promoCode, b.id) : true
   const placesTaken = takingPlaces ? codeFree && await takePlaces(tx, b.id) : true
-  const outcome = outcomeOfCharge(b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: money.paidPesewas, totalPesewas: b.totalPesewas })
+  const outcome = outcomeOfCharge(splitEnded ? 'expired' : b.status, { placesTaken, anyRequested: lines.some(l => l.status === 'requested'), paidPesewas: toward, totalPesewas: b.totalPesewas, split: !!b.split })
 
   if (outcome.kind === 'refund') {
     // Its places are gone, so the booking has ended even if the sweep hasn't reached it yet
