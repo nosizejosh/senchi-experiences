@@ -71,6 +71,8 @@ describe('indented lines under a Proof label are its content (#491)', () => {
     expect(nested.labels.Screenshots).toBe('none')
     expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
     expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
+  })
+})
 
 describe('the branch number matches the issue (#479)', () => {
   it('fails a ready feature branch whose description names another issue, or none', () => {
