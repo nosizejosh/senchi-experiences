@@ -195,6 +195,13 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: feature.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false })).toHaveLength(1)
   })
 
+  it('fails a ready pull request carrying the one-way-door label with a chore or empty review (#478)', () => {
+    expect(checkFreshReview({ body: filled.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([expect.stringMatching(/one-way-door/)])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['one-way-door'] })).toHaveLength(1)
+    expect(checkFreshReview({ body: reviewed(filled), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['chore'] })).toEqual([])
+  })
+
   it('passes a reported review, and skips chores, drafts and docs-only', () => {
     expect(checkFreshReview({ body: reviewed(feature), files: code, draft: false })).toEqual([])
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [] })).toEqual([])
