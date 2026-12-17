@@ -6,7 +6,7 @@
  * for receipts; when a gift card is taxed; withholding tax on payouts. A
  * worked example shows what a change does to a price before it's saved.
  * Saving needs two-step sign-in and a reason; changes apply from then on.
- * docs/manual/26-taxes.md
+ * docs/manual/30-taxes.md
  */
 import { DEFAULT_TAX_SETTINGS, ITEM_KINDS, KIND_LABEL, TAX_KEYS, percentOf, taxBreakdown, taxDiff, withholdingOn, type TaxKey, type TaxSettings, type WhtKind } from '../../../../../shared/utils/tax'
 
