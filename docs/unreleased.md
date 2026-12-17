@@ -39,6 +39,9 @@ How to write it:
 - **Guests are forgotten after 24 months by themselves:** on the 1st of each month, anyone whose last trip and sign-up were more than 24 months ago, unless they came back; System → Guests and data says how many are that old now. The privacy notice says so (#433, D134).
 - **System → Themes** marks a bookable theme whose bundle has products not on sale in Catalogue, and names them; the editor warns at the top. In Catalogue, a product in a bookable occasion's bundle says so before and after **Unpublish**. The theme stays bookable: nothing changes by itself (#428, D135).
 
+**Privacy notice** <!-- for: tester, host -->
+- The privacy notice now has a **Memories** section and says how long an album is kept (#133, D208 to D211): only the people on the trip see it, the site never asks for the camera, a removed photo is deleted for good, an album is kept 13 months after the trip, nothing in it is used for marketing without written agreement, and a public link to a story has a 24-hour wait. Memories itself is not built yet; this wording is ready for it.
+
 **Files** <!-- for: host, partner -->
 - **Files** is back in the menu for owners and admins: your organisation's own private store for partners' agreements, licences, insurance and photos. Add a PDF or photo (up to 10 MB), open it, or remove it from the list (archived, not destroyed). Members, other organisations and guests can't see it (#267, D164).
 

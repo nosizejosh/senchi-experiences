@@ -46,16 +46,22 @@ export const stripComments = s => String(s ?? '').replace(/<!--[\s\S]*?(-->|$)/g
 
 /**
  * The template's "- Label: value" lines in a section, comments removed.
+ * Indented lines under a label (sub-bullets) are part of its value (#491).
  * Returns { labels: { label: value }, other: text that isn't a label line }.
  */
 export function fields (text, labels) {
   const found = {}
   const other = []
+  let current = null
   for (const line of stripComments(text).split('\n')) {
     const m = line.match(/^\s*[-*]\s*([^:]+):(.*)$/)
     const label = m && labels.find(l => l.toLowerCase() === m[1].trim().toLowerCase())
-    if (label) found[label] = m[2].trim()
-    else if (line.trim()) other.push(line.trim())
+    if (label) { found[label] = m[2].trim(); current = label }
+    else if (current && /^\s+\S/.test(line)) found[current] = `${found[current]} ${line.trim()}`.trim()
+    else {
+      if (!/^\s*$/.test(line)) current = null
+      if (line.trim()) other.push(line.trim())
+    }
   }
   return { labels: found, other: other.join('\n') }
 }
@@ -93,6 +99,18 @@ export function checkBase ({ base, head }) {
     return [`This pull request goes into master from ${head}. Only release/* and hotfix/* go into master; change the base to develop (D28, D87).`]
   }
   return []
+}
+
+/**
+ * #479: a feature/<n>-… branch's pull request says "Closes #n" or "Part of #n",
+ * so commits for another issue on the branch are noticed before review.
+ */
+export function checkBranchIssue ({ head, body, draft }) {
+  const m = head?.match(/^feature\/(\d+)-/)
+  if (draft || !m) return []
+  const named = [...(body ?? '').matchAll(/\b(?:closes|part of|fixes|resolves)\s+#(\d+)/gi)].map(x => x[1])
+  if (named.includes(m[1])) return []
+  return [`The branch ${head} is for issue #${m[1]}, but the description doesn't say "Closes #${m[1]}" or "Part of #${m[1]}" (#479). Commits for another issue may have landed on this branch: check git branch --show-current before each commit, and move them.`]
 }
 
 export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
@@ -187,6 +205,12 @@ export const DOORS = [
     paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
   },
   {
+    door: "Sharing guests' photos publicly",
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/],
+    lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
+    within: /^(server|layers\/[^/]+\/server)\//
+  },
+  {
     door: 'Auth, permissions and RLS',
     paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
@@ -227,13 +251,15 @@ export function checkDoors ({ body, draft, doors }) {
 export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
 
 /** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
-export function checkFreshReview ({ body, files, draft, doors }) {
-  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+export function checkFreshReview ({ body, files, draft, doors, labels }) {
+  // A pull request Josh or the guard labelled one-way-door is reviewed too, whatever the files say (#478)
+  const labelled = labels?.includes('one-way-door')
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length || labelled)) return []
   const text = section(body, 'Proof')
   if (text == null) return []
   const review = fields(text, ['Fresh review']).labels['Fresh review']
   if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
-    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length || labelled ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
   }
   return []
 }
@@ -270,7 +296,7 @@ export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabo
 export function checkPullRequest (pr) {
   const body = isDependabot(pr)
     ? [...checkDoors(pr)]
-    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr), ...checkBranchIssue(pr)]
   return [
     ...checkBase(pr),
     ...body,
@@ -311,7 +337,9 @@ function main (argv) {
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
+  let labels = []
+  try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
