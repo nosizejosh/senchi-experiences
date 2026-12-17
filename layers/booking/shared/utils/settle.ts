@@ -17,6 +17,10 @@ export type ChargeOutcome =
  *   otherwise `confirmed`, and on to `paid` when the whole total is in.
  * - Confirmed or balance due: to `paid` once the whole total is in.
  * - Awaiting the partner: stays there; the money is kept.
+ * - Split payment (#101, D178): a share on a booking awaiting payment keeps
+ *   it waiting, places held, until the whole total is in; then as above.
+ *   A share for a split booking that ended (expired) goes back: the group
+ *   didn't pay in full by the deadline.
  * - Paid or completed: this is a second payment for the same thing, so it
  *   goes back (`overpaid`). Cancelled or refunded: it goes back (`cancelled`).
  * `placesTaken` says whether the holds were (re)taken; false on a late
@@ -24,9 +28,12 @@ export type ChargeOutcome =
  */
 export function outcomeOfCharge(
   current: BookingStatus,
-  o: { placesTaken: boolean, anyRequested: boolean, paidPesewas: number, totalPesewas: number | null }
+  o: { placesTaken: boolean, anyRequested: boolean, paidPesewas: number, totalPesewas: number | null, split?: boolean }
 ): ChargeOutcome {
   const full = o.totalPesewas != null && o.paidPesewas >= o.totalPesewas
+  // Split payment (#101, D178): the booking waits, places held, until every share is in; one that ended keeps nothing
+  if (o.split && current === 'expired') return { kind: 'refund', reason: 'late_payment' }
+  if (o.split && current === 'awaiting_payment' && !full) return { kind: 'advance', status: 'awaiting_payment', steps: [] }
   switch (current) {
     case 'awaiting_payment':
     case 'quoted':

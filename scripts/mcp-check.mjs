@@ -26,6 +26,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, inDays } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { unpublishThenClear } from './lib/public-cache.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -222,6 +223,15 @@ finally {
   const ids = [...codes]
   if (ids.length) await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   if (productId) {
+    // Unpublish through the API first: it clears the guest caches, which a SQL delete doesn't, and llms-check runs next (#521)
+    if (!cookie) {
+      try {
+        const res = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
+        if (res.status === 200) cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
+      }
+      catch { /* the unpublish below is skipped */ }
+    }
+    await unpublishThenClear(H, cookie, productId)
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])
   }
