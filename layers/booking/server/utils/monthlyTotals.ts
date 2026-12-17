@@ -50,8 +50,10 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
         union all
         select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM'), b.theme_slug,
           -round(r.amount_pesewas::numeric * (select coalesce(sum((t->>'amountPesewas')::int), 0) from jsonb_array_elements(coalesce(b.tax_breakdown->'taxes', '[]'::jsonb)) t) / nullif(b.total_pesewas, 0))
-        from payment_refund r join booking b on b.id = r.booking_id
+        from payment_refund r join booking b on b.id = r.booking_id join payment rp on rp.id = r.payment_id
         where r.organization_id = ${orgId}::uuid and r.status = 'processed'
+          -- A refund of a payment that carried no taxes here (a card taxed at its sale) takes none back
+          and not exists (select 1 from gift_card g where g.id = rp.gift_card_id and g.tax_breakdown is not null)
       ) x where pesewas is not null group by 1, 2),
     owed as (
       select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
