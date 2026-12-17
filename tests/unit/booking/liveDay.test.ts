@@ -195,3 +195,21 @@ describe('a shared link', () => {
     expect(shareState({ stoppedAt: '2027-03-13T10:00:00Z', endsAt: shareEndsAt('2027-03-13') }, new Date('2027-03-13T11:00:00Z'))).toBe('stopped')
   })
 })
+
+describe('the family\'s page', () => {
+  it('says where the day is in the third person, from the taps', async () => {
+    const { familyHeadline, firstName, statusLabel } = await import('../../../layers/booking/shared/utils/liveDay')
+    const stops = [pickup, cruise]
+    expect(familyHeadline('Efua', stops, [], at('06:00')).title).toBe('Efua is being picked up at 07:00.')
+    expect(familyHeadline('Efua', stops, [ev('L1', 'on_my_way', '06:20', { minutes: 40 })], at('06:22'))).toEqual({ title: 'Efua\'s driver is on the way, about 40 minutes as of 06:20.', updated: '06:20' })
+    const up = ev('L1', 'picked_up', '07:04')
+    expect(familyHeadline('Efua', stops, [up], at('07:30')).title).toBe('Next for Efua: Island cruise, in 1 h 30.')
+    expect(familyHeadline('Efua', stops, [up, ev('L2', 'boarding', '08:50')], at('08:51')).title).toBe('Efua is boarding: Island cruise.')
+    expect(familyHeadline('Efua', stops, [up, ev('L2', 'back', '11:30')], at('11:31')).title).toBe('Efua is back from Island cruise.')
+    expect(familyHeadline('Efua', [], [], at('06:00')).title).toBe('Efua\'s day hasn\'t started yet.')
+    expect(firstName('  Efua Mensah ')).toBe('Efua')
+    expect(firstName('')).toBe('Your traveller')
+    expect(statusLabel('on_my_way', 40)).toBe('On the way, about 40 min')
+    expect(statusLabel(null)).toBeNull()
+  })
+})

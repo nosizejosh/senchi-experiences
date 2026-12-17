@@ -230,3 +230,43 @@ export function shareState(s: { stoppedAt: string | null, endsAt: string }, now:
   if (s.stoppedAt) return 'stopped'
   return now.getTime() > Date.parse(s.endsAt) ? 'ended' : 'on'
 }
+
+/** A stop's status in two or three words, for the sky view and the family's page; null before any tap */
+export function statusLabel(kind: EventKind | undefined | null, minutes?: number | null): string | null {
+  switch (kind) {
+    case 'on_my_way': return minutes ? `On the way, about ${minutes} min` : 'On the way'
+    case 'here': return 'Driver is here'
+    case 'picked_up': return 'Picked up'
+    case 'guests_arrived':
+    case 'checked_in': return 'Arrived'
+    case 'boarding': return 'Boarding'
+    case 'back': return 'Back'
+    default: return null
+  }
+}
+
+/**
+ * The family's headline (D207): where the day is, in the third person, from
+ * the same taps. Never a place beyond the stop's own name, never a number.
+ */
+export function familyHeadline(name: string, stops: LiveStop[], events: TripEvent[], now: Date): { title: string, updated: string | null } {
+  const cur = currentStop(stops, events)
+  if (!cur) return { title: `${name}'s day hasn't started yet.`, updated: null }
+  const last = latest(events, cur.lineId)
+  const updated = last ? clock(last.at) : null
+  if (cur.transfer) {
+    if (last?.kind === 'on_my_way') return { title: `${name}'s driver is on the way, about ${last.minutes} minutes as of ${clock(last.at)}.`, updated }
+    if (last?.kind === 'here') return { title: `${name}'s driver has arrived for the pick-up.`, updated }
+    if (last?.kind === 'picked_up') return { title: `${name} is on the road.`, updated }
+    return { title: `${name} is being picked up at ${cur.time || 'the agreed time'}.`, updated }
+  }
+  const allDone = stops.every(s => latest(events, s.lineId)?.kind === 'back' || latest(events, s.lineId)?.kind === 'picked_up')
+  if (allDone && last?.kind === 'back') return { title: `${name} is back from ${cur.label}.`, updated }
+  if (last?.kind === 'boarding') return { title: `${name} is boarding: ${cur.label}.`, updated }
+  if (last?.kind === 'guests_arrived' || last?.kind === 'checked_in') return { title: `${name} has arrived for ${cur.label}.`, updated }
+  const m = minutesUntil(cur.date, cur.time, now)
+  return { title: m != null && m > 0 ? `Next for ${name}: ${cur.label}, ${untilWords(m)}.` : `${name} is at ${cur.label}.`, updated }
+}
+
+/** The first name of a contact name, for the family's page (never the rest of it) */
+export const firstName = (full: string | null | undefined): string => (full ?? '').trim().split(/\s+/)[0]?.slice(0, 40) || 'Your traveller'
