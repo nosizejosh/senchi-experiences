@@ -184,11 +184,11 @@ try {
     for (const p of partner.products) {
       const res = await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis,
-           booking_mode, needs_licence, net_rate_pesewas, rate_is_estimate, meeting_point, duration_minutes, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, 'draft')
+           booking_mode, needs_licence, net_rate_pesewas, rate_is_estimate, meeting_point, duration_minutes, lat, lng, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, $14, $15, 'draft')
          ON CONFLICT (organization_id, slug) DO NOTHING`,
         [randomUUID(), host.id, org.id, deal.id, p.key, p.kind, p.name, p.priceBasis, p.bookingMode,
-          p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null]
+          p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null, p.place?.lat ?? null, p.place?.lng ?? null]
       )
       count.productsCreated += res.rowCount
     }
@@ -266,6 +266,11 @@ try {
       [host.id, 'senchi-f4-studio', testStays.hostUnits.find(u => u.slug === 'senchi-f4-studio')?.description]
     )
     count.stayFits += studio.rowCount
+    // Where each test stay is (#131), only where it was never set (the back office wins once it sets one)
+    for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
+      if (!p.place) continue
+      await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat IS NULL AND lng IS NULL', [p.place.lat, p.place.lng, host.id, p.slug])
+    }
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue

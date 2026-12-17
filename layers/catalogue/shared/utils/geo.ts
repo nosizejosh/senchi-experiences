@@ -7,6 +7,7 @@
  */
 import { bookingModeLabel, formatCedis, priceBasisLabel } from './money'
 import { productFaqs, type FaqFacts } from './productFaqs'
+import { START_PLACES } from './nearYou'
 import type { RefundTier } from './cancellation'
 
 export interface GeoTheme {
@@ -40,6 +41,9 @@ export interface GeoExperience {
   excluded: string[]
   photos: { src: string, alt: string, credit?: string }[]
   meetingPoint: string | null
+  /** Where it happens (#131, #135), when the host set it (optional for older fixtures) */
+  lat?: number | null
+  lng?: number | null
   bookingMode: string
   updatedAt: string
   /** Its own cancellation terms as guest terms (D75); null when the booking's apply (optional for older fixtures) */
@@ -82,6 +86,8 @@ const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.
 
 export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
+/** The /near pages (#131, D182): one per starting place */
+export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
@@ -93,7 +99,9 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords): string
     { loc: url(site, '/'), lastmod: newest && day(newest) },
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
-    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) }))
+    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    // Near a place (#131): only once something has a place, dated like the newest of those
+    ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : [])
   ]
   const body = entries
     .map(e => `  <url><loc>${xml(e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ''}</url>`)
@@ -158,6 +166,11 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
       const bits = [`run by ${md(e.partnerName)}`, priceText(e), hoursText(e.durationMinutes)].filter(Boolean).join(', ')
       lines.push(`- [${md(e.name)}](${experienceUrl(site, e.slug)}): ${bits}`)
     }
+  }
+  if (r.experiences.some(e => e.lat != null)) {
+    // Near a place (#131, D182): the same things by travel time from each starting place
+    lines.push('', '## By travel time', '')
+    for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
   }
   if (r.partners.length) {
     lines.push('', '## Partners', '')
