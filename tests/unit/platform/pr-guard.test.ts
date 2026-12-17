@@ -158,6 +158,12 @@ describe('one-way doors (D88, #329)', () => {
     // The MCP server and the cores it shares with /api/v1 (#120, D152)
     for (const f of ['layers/booking/server/routes/mcp.ts', 'layers/booking/server/mcp/tools.ts', 'layers/booking/server/utils/agentPath.ts', 'layers/catalogue/server/utils/v1Read.ts', 'layers/booking/server/api/v1/quotes.post.ts']) expect(doorsOpened([f])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
+    expect(doorsOpened(['layers/memories/server/utils/publishStory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/utils/destroyMemory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/api/memories/[code]/link.post.ts'])).toEqual(["Sharing guests' photos publicly"])
+    const q = 'layers/memories/server/utils/albumItems.ts'
+    expect(doorsOpened([q], { [q]: ['  await db.delete(memoryItem).where(eq(memoryItem.id, id))'] })).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened([q], { [q]: ['  await db.select().from(memoryItem)'] })).toEqual([])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
 
