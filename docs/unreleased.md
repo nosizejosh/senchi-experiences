@@ -61,6 +61,7 @@ How to write it:
 - **Paying together:** an organiser books the group's plan as saved, then pays it all or splits it, equal, by what each person joins or in amounts they choose. Each member pays their own share from the group page by mobile money or card, by a deadline (24 hours, or 12 hours before the trip); the booking is confirmed when the last share is in. Organisers can cover a share; someone who can't pay drops out and the others' shares go up. If a share is missing at the deadline, the places go and everyone who paid is refunded in full (#101, D177, D178, D179).
 - `/llms-full.txt`, the file AI assistants read, carries each experience's and stay's **Questions** with the same answers as its page (#391).
 - A "Tell me when" sign-up kept on the phone with no signal is no longer lost if the occasion's words are changed before the signal returns: it is kept with the words the guest saw (#493, D174).
+- **An offline page:** a page you've never opened, with no signal, now says "No signal right now. Here's what's saved on your phone." and lists your saved plans and the pages the phone kept, each a tap away, with **Try again** (#235, D185).
 
 **Partners** <!-- for: partner, host -->
 - **Partner logins:** a partner's owners and admins sign in and answer the stops they're asked to confirm. A guest who has paid shows on the partner's **Home** with the time to answer by and what they're paid; **Yes, we can** confirms it in one tap, **No, we can't** asks why and confirms first, because it cancels and refunds the guest's booking. Partners are told by SMS to their business WhatsApp number and by email, once. **Trips** lists their stops by day; **Your money** shows what they're owed, their payouts and a statement per month. They never see the guest's name, number or price (#64).
@@ -71,7 +72,7 @@ How to write it:
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
 - [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
-- [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
+- [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new), E (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
 - [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new), B (new), C (new), D (new), E (new)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): 0 (new), A (new), B (new), C (new), D (new), E (new), F (new), G (new)
