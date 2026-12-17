@@ -1,0 +1,62 @@
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { z } from '../../../../../shared/app/utils/zod'
+import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
+import { loadGroup, memberOf, notFound, bump } from '../../../utils/groupData'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { BookingError } from '../../../../../booking/server/utils/submitBooking'
+import { changeShare, payerFor, previewSplit, startSplit } from '../../../../../booking/server/utils/splitPayment'
+
+const ID = z.string().uuid()
+const body = z.discriminatedUnion('do', [
+  z.object({ do: z.enum(['preview', 'start']), method: z.enum(['equal', 'choices', 'custom']), members: z.array(ID).max(199), amounts: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional(), expect: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional() }),
+  z.object({ do: z.literal('cover'), payer: z.number().int().min(2).max(200) }),
+  z.object({ do: z.literal('drop'), payer: z.number().int().min(2).max(200) })
+])
+
+/**
+ * POST /api/groups/:code/split — split payment on the group's booking
+ * (#101, D177, D178), by the member's token in `x-group-member`. A one-way
+ * door (money, D88): no amount a person sends is charged; every share is
+ * worked out on the server from the booking.
+ * - Organisers: `preview` the shares for a method (equal, by what each joins,
+ *   or custom amounts in pesewas that must add up to the total) and the
+ *   members who pay; `start`, with the shares the preview showed (`expect`;
+ *   409 if they've changed since), saves them, adds each as a payer and holds the
+ *   places until the deadline; `cover` a payer's unpaid share (it moves to
+ *   the organiser who booked); `drop` a payer who hasn't paid (their share
+ *   goes to the others).
+ * - A payer may `drop` themselves before paying ("I can't pay").
+ * No token: 401; a member doing an organiser's move: 403; a refused change
+ * says why (409). 20 a minute per member, 60 per address.
+ */
+export default defineEventHandler(async (event) => {
+  if (!allowRequest(`group-split-ip:${clientIp(event)}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
+  const code = String(getRouterParam(event, 'code') ?? '')
+  if (!GROUP_CODE.test(code)) throw notFound()
+  const g = await loadGroup(code)
+  const me = await memberOf(event, g.id)
+  if (!me) throw createError({ statusCode: 401, statusMessage: 'Join the plan first.' })
+  const parsed = body.safeParse(await readBody(event).catch(() => null))
+  if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'I didn\'t understand that.' })
+  if (!allowRequest(`group-split:${me.id}`, 20, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Slow down a little and try again.' })
+  const a = parsed.data
+  setHeader(event, 'cache-control', 'no-store')
+  // Taking yourself out is yours to do; everything else is the organisers'
+  const self = a.do === 'drop' && (await payerFor(g.id, me.id))?.payer.number === a.payer
+  if (me.role !== 'organiser' && !self) throw createError({ statusCode: 403, statusMessage: 'Only the organisers can do that.' })
+  try {
+    if (a.do === 'preview') return await previewSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts })
+    if (a.do === 'start') {
+      const r = await startSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts, expect: a.expect }, me.id)
+      await bump(getAdminDB(), g.id)
+      return { ok: true, deadline: r.deadline.toISOString() }
+    }
+    await changeShare(g.id, a.payer, a.do)
+    await bump(getAdminDB(), g.id)
+    return { ok: true }
+  }
+  catch (err) {
+    if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message })
+    throw err
+  }
+})

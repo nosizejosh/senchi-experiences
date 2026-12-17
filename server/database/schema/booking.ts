@@ -38,6 +38,7 @@ import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import { groupPlan } from './group'
@@ -109,13 +110,12 @@ export const booking = pgTable('booking', {
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
-  /**
-   * The shared plan it was booked from (#134, D180). Whether the booking is a
-   * surprise is read from the plan each time, so a plan made a surprise after
-   * booking (or no longer one) says so everywhere.
-   */
-  groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'set null' }),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
+  /** The affiliate whose link brought the booking (#62, D171), and the code terms it was made under, copied at submit */
+  affiliateId: uuid('affiliate_id'),
+  codeTerms: jsonb('code_terms').$type<Record<string, unknown>>(),
+  /** When the referrer's gift card for this booking was made, or 'none' was decided (D171) */
+  referralSettledAt: timestamp('referral_settled_at', { withTimezone: true }),
   source: text('source'),
   medium: text('medium'),
   campaign: text('campaign'),
@@ -124,6 +124,14 @@ export const booking = pgTable('booking', {
   quoteNote: text('quote_note'),
   quotedAt: timestamp('quoted_at', { withTimezone: true }),
   quotedBy: uuid('quoted_by').references(() => user.id, { onDelete: 'set null' }),
+  /**
+   * Booked from a shared plan (#101, D177): the group whose page shows it and whose members can pay a share.
+   * Whether the booking is a surprise is read from the plan each time (#134, D180), so a plan made a surprise
+   * after booking (or no longer one) says so everywhere.
+   */
+  groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'restrict' }),
+  /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
+  split: text('split'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -141,9 +149,10 @@ export const booking = pgTable('booking', {
   check('booking_discount_check', sql`${t.discountPesewas} >= 0 and (${t.discountPesewas} = 0 or ${t.promoCode} is not null)`),
   check('booking_attribution_check', sql`coalesce(${t.source}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.medium}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.campaign}, '') ~ '^[a-z0-9._-]{0,60}$'`),
   index('booking_promo_idx').on(t.promoCode).where(sql`${t.promoCode} is not null`),
-  index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
+  index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
+  check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
 
@@ -282,6 +291,14 @@ export const bookingPayer = pgTable('booking_payer', {
   /** This payer asked to be forgotten (#47, #348, D125): name, phone and email were cleared */
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   sharePesewas: integer('share_pesewas'),
+  /** The group member this payer is (#101, D177), so the group page offers them their share; null for the organiser's own row only when not from a group */
+  groupMemberId: uuid('group_member_id').references(() => groupMember.id, { onDelete: 'set null' }),
+  /**
+   * due: owes their share; covered: the organiser took on what they hadn't paid;
+   * dropped: dropped out before paying, their share spread over the others (D178).
+   * A covered or dropped payer's share counts as what they paid.
+   */
+  status: text('status').notNull().default('due'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_payer_id_org_unique').on(t.id, t.organizationId),
@@ -293,7 +310,8 @@ export const bookingPayer = pgTable('booking_payer', {
   }).onDelete('cascade'),
   check('booking_payer_number_check', sql`${t.number} between 1 and 200`),
   check('booking_payer_organiser_check', sql`${t.isOrganiser} = (${t.number} = 1)`),
-  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`)
+  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`),
+  check('booking_payer_status_check', sql`${t.status} in ('due', 'covered', 'dropped') and (${t.status} = 'due' or ${t.number} > 1)`)
 ])
 
 /**
@@ -322,10 +340,14 @@ export const payment = pgTable('payment', {
   paystackTransactionId: bigint('paystack_transaction_id', { mode: 'number' }),
   channel: text('channel'),
   paidAt: timestamp('paid_at', { withTimezone: true }),
+  /** paystack | gift_card (#62, D170): a gift card pays with no Paystack reference; its refunds go back onto the card */
+  method: text('method').notNull().default('paystack'),
+  giftCardId: uuid('gift_card_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   unique('payment_id_org_unique').on(t.id, t.organizationId),
+  check('payment_method_check', sql`${t.method} in ('paystack', 'gift_card') and (${t.method} = 'paystack') = (${t.giftCardId} is null)`),
   unique('payment_payer_attempt_unique').on(t.payerId, t.attempt),
   foreignKey({
     name: 'payment_booking_same_org_fk',
@@ -406,10 +428,19 @@ export const promoCode = pgTable('promo_code', {
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
   active: boolean('active').notNull().default(true),
+  /** offer (D100) | referral | affiliate (#62, D171) */
+  kind: text('kind').notNull().default('offer'),
+  /** A referral code's owner: the booking that earned it; the owner's own phone and email can't use it (D171) */
+  ownerBookingId: uuid('owner_booking_id'),
+  affiliateId: uuid('affiliate_id'),
+  /** Set once a sys-admin changes the code in the dashboard: the seed file no longer overwrites it (D171) */
+  editedAt: timestamp('edited_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   check('promo_code_code_check', sql`${t.code} ~ '^[A-Z0-9]{3,24}$'`),
+  check('promo_code_kind_check', sql`${t.kind} in ('offer', 'referral', 'affiliate')`),
+  index('promo_code_owner_idx').on(t.ownerBookingId),
   check('promo_code_max_uses_check', sql`${t.maxUses} >= 0`)
 ])
 

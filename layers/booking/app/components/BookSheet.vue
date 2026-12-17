@@ -28,7 +28,7 @@ interface SheetQuote {
   /** What the quote engine said about the code sent with it */
   promo?: Promo | null
 }
-type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number }
+type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null }
   | { code: string, applied: false, reason?: string, message: string | null }
 interface BookingAnswer {
   code: string
@@ -51,7 +51,7 @@ const props = defineProps<{
   quote: SheetQuote
   /** Signed in as a sys-admin before booking opens to guests (D69) */
   staff?: boolean
-  /** The shared plan this is booked from (#134, D180): a surprise plan's booking tells partners so */
+  /** Booking a shared plan (#101, D177): its code. The server books the group's saved plan, and the organiser goes back to the group page to choose how the group pays; a surprise plan's booking tells partners so (#134, D180) */
   group?: string | null
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -136,9 +136,11 @@ const codeSaid = ref('')
 const codeInput = ref<HTMLInputElement | null>(null)
 const removeBtn = ref<HTMLButtonElement | null>(null)
 const openBtn = ref<HTMLButtonElement | null>(null)
+/** A partner's or affiliate's link that brought the guest (#62, D171): the server decides whether it takes money off */
+const linkRef = import.meta.client ? cameFromRef(cameFromNow()) : null
 async function priceWith(code: string | null): Promise<SheetQuote | null> {
   try {
-    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : {}) } })
+    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
   }
   catch {
     return null
@@ -147,6 +149,18 @@ async function priceWith(code: string | null): Promise<SheetQuote | null> {
 async function applyCode(code = normaliseCode(codeText.value)) {
   codeNote.value = null
   codeSaid.value = ''
+  // A gift card (#62, D170): kept for this tab and put in the booking page's card field, where it pays
+  const card = looksLikeGiftCard(codeText.value) || /^SNX[0-9A-Z]{12}$/.test(code) ? normaliseGiftCode(codeText.value) : null
+  if (card || looksLikeGiftCard(codeText.value)) {
+    if (!card) {
+      codeNote.value = 'A gift card code looks like SNX-7K2Q-M4PA-9XRT.'
+      return
+    }
+    try { sessionStorage.setItem('senchi:gift-card', card) }
+    catch { /* storage blocked: the guest types it on the booking page */ }
+    codeNote.value = `Gift card ${card.slice(0, 4)}…${card.slice(-4)} noted: book, and it's ready to pay on your booking page.`
+    return
+  }
   if (!code) {
     codeNote.value = 'Codes are letters and numbers, like LAUNCH.'
     return
@@ -194,9 +208,16 @@ function openCode() {
   nextTick(() => codeInput.value?.focus())
 }
 // A code kept from before is priced again as the sheet opens; Book waits for it (codeBusy)
-onMounted(() => {
+onMounted(async () => {
   const k = readKept()
   if (k && priced.value) applyCode(k)
+  // Arrived by an affiliate's link: price it with the link, so the total shown is the one booked
+  else if (linkRef && priced.value) {
+    codeBusy.value = true
+    const next = await priceWith(null)
+    codeBusy.value = false
+    if (next?.promo?.applied) q.value = next
+  }
 })
 
 const bookingLink = (a: BookingAnswer) => `/booking/${a.code}?token=${encodeURIComponent(a.token)}`
@@ -207,13 +228,12 @@ async function submit() {
   if (problem.value) return
   const trip = {
     ...props.request,
-    ...(props.group ? { group: props.group } : {}),
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
     termsVersion: BOOKING_TERMS_VERSION,
     ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
-    ...(applied.value ? { code: applied.value.code } : {})
+    ...(applied.value?.code ? { code: applied.value.code } : linkRef ? { ref: linkRef } : {})
   }
   // Where the guest came from: tags only, and never part of what makes a retry the same booking
   const attribution = cameFromNow()
@@ -227,7 +247,8 @@ async function submit() {
   }
   state.value = 'sending'
   try {
-    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', body: { ...trip, ...(attribution ? { attribution } : {}), idempotencyKey: sheetKey.key } })
+    const groupToken = props.group ? readGroupToken(props.group) : null
+    const a = await $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey: sheetKey.key } })
     answer.value = a
     // Booked: the code went with this booking, so the next one starts without it
     keep('')
@@ -242,7 +263,7 @@ async function submit() {
     await go(a)
   }
   catch (e) {
-    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[], promo?: string } } }
+    const err = e as { statusCode?: number, status?: number, data?: { statusMessage?: string, data?: { full?: string[], promo?: string, code?: string } } }
     const code = err.statusCode ?? err.status
     if (!code) {
       state.value = 'offline'
@@ -258,7 +279,8 @@ async function submit() {
       return
     }
     state.value = 'refused'
-    problem.value = code === 409
+    // A shared plan already booked (#101): say so, with its code
+    problem.value = code === 409 && !err.data?.data?.code
       ? 'Part of your day just filled up or closed on that date. Change it on your day and try again.'
       : err.data?.statusMessage ?? 'I couldn\'t book that just now. Try again in a minute.'
   }
@@ -270,6 +292,8 @@ async function submit() {
  */
 const openHub = (a: BookingAnswer) => window.location.assign(bookingLink(a))
 async function go(a: BookingAnswer) {
+  // A shared plan: the group page, where the organiser pays it all or splits it (#101)
+  if (props.group) return window.location.assign(`/g/${props.group}`)
   if (a.status !== 'awaiting_payment') return openHub(a)
   state.value = 'paying'
   try {
@@ -321,8 +345,8 @@ async function go(a: BookingAnswer) {
         <p class="sr-only" role="status">{{ codeSaid }}</p>
         <template v-if="applied">
           <p class="code-ok">
-            <span><b>{{ applied.code }}</b> takes {{ cedis(applied.discountPesewas) }} off. {{ applied.left === 1 ? 'The last one at this price.' : `${applied.left} left at this price.` }}</span>
-            <button ref="removeBtn" type="button" class="link" :disabled="codeBusy" @click="removeCode">Remove</button>
+            <span><b>{{ applied.code || applied.label }}</b> takes {{ cedis(applied.discountPesewas) }} off.{{ applied.left == null ? '' : applied.left === 1 ? ' The last one at this price.' : ` ${applied.left} left at this price.` }}</span>
+            <button v-if="applied.code" ref="removeBtn" type="button" class="link" :disabled="codeBusy" @click="removeCode">Remove</button>
           </p>
           <p v-if="codeNote" class="mt-1.5 text-sm" role="alert">{{ codeNote }}</p>
         </template>
