@@ -8,7 +8,8 @@
  *   read; the history keeps the change;
  * - all off at first: a quote carries no tax and its total doesn't move;
  * - on: the same GH₵500 day is still GH₵500, split into VAT, NHIL, GETFund,
- *   the tourism levy and the amount before taxes, the parts adding up;
+ *   the tourism levy and the amount before taxes, the parts adding up; an
+ *   agent's /api/v1 quote carries the same lines;
  * - a booking copies the terms and the breakdown; the booking page and the
  *   staff view itemise it; a later rate change leaves it alone; a move at a
  *   new price works them out again;
@@ -167,6 +168,8 @@ try {
   const lines = r.json?.taxes?.lines ?? []
   check(r.json?.totalPesewas === 50000, `still 500.00 (${r.json?.totalPesewas})`)
   check(JSON.stringify(lines.map(l => [l.label, l.rateBp, l.amountPesewas])) === JSON.stringify([['VAT', 1500, 6198], ['NHIL', 250, 1033], ['GETFund levy', 250, 1033], ['Tourism levy', 100, 413]]) && r.json.taxes.more === false, `includes VAT 61.98, NHIL 10.33, GETFund 10.33, tourism levy 4.13 (${JSON.stringify(lines)})`)
+  r = await anon('POST', '/api/v1/quotes', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [STOP] }, `10.90.1.${++ip}`)
+  check(r.status === 200 && r.json?.totalPesewas === 50000 && JSON.stringify(r.json.taxes?.lines?.map(l => l.amountPesewas)) === '[6198,1033,1033,413]', `an agent's quote (/api/v1) carries the same lines (${r.status} ${JSON.stringify(r.json?.taxes)})`)
   r = await owner('GET', `/api/host/senchi/products/${productId}`)
   check(r.json?.taxes?.length === 4 && r.json.margin < marginOff, `the pricing page: four taxes on it, and the margin after them is lower (${marginOff} → ${r.json?.margin})`)
 
@@ -199,6 +202,9 @@ try {
   await save((x) => { x.show.breakdown = true; x.show.lines.tourism = true })
 
   console.log('== a booking whose total changes gets its taxes worked out again')
+  const month = today.slice(0, 7)
+  const taxesInMonth = async () => ((await owner('GET', `/api/host/senchi/reports/monthly?from=${month}&to=${month}`)).json?.rows ?? []).find?.(x => x.theme === 'anniversary-or-birthday')?.taxesPesewas ?? 0
+  const before = await taxesInMonth()
   const b2 = (await book()).json
   await pay(b2)
   await db.query(`UPDATE product SET guest_price_pesewas = 30000 WHERE id = $1`, [productId])
@@ -209,10 +215,9 @@ try {
 
   console.log('== the Kept figures take out each payment\'s share of taxes')
   const deposit = await pay(b)
-  const month = today.slice(0, 7)
-  r = await owner('GET', `/api/host/senchi/reports/monthly?from=${month}&to=${month}`)
-  const anniv = (r.json?.rows ?? r.json ?? []).find?.(x => x.theme === 'anniversary-or-birthday')
-  check(deposit.amountPesewas === 15000 && anniv && anniv.taxesPesewas >= 2603, `a 150.00 deposit carries 26.03 of taxes, in the month's taxes (${anniv?.taxesPesewas})`)
+  const added = (await taxesInMonth()) - before
+  // b's 150.00 of 500.00 carries 150 × 86.77 / 500 = 26.03; the moved b2's 150.00 of 600.00 carries 150 × 104.14 / 600 = 26.04 (rounded half up)
+  check(deposit.amountPesewas === 15000 && added === 5207, `the month's taxes grow by exactly 26.03 + 26.04 = 52.07 (${added})`)
   r = await owner('GET', `/api/host/senchi/reports/monthly?from=${month}&to=${month}&format=csv`)
   check(r.text.split('\r\n')[0].endsWith(',taxes_ghs'), 'the CSV has a taxes column, last')
 
@@ -226,6 +231,15 @@ try {
   r = await admin('GET', '/api/host/senchi/payouts')
   const listed = r.json?.payouts?.find(p => p.id === po?.id)
   check(listed?.withheldPesewas === 3000 && listed.whtRateBp === 750, 'the list shows it')
+  // A change of settings reaches an owed payout at the next build, even with no new stops on it
+  await save((x) => { x.withholding.partners[partnerId] = 'exempt' })
+  await admin('POST', '/api/host/senchi/payouts/build')
+  let again = (await db.query(`SELECT withheld_pesewas, wht_kind FROM payout WHERE id = $1`, [po.id])).rows[0]
+  check(again?.withheld_pesewas === 0 && again.wht_kind === 'exempt', `the partner marked exempt: rebuilt, nothing withheld (${JSON.stringify(again)})`)
+  await save((x) => { delete x.withholding.partners[partnerId] })
+  await admin('POST', '/api/host/senchi/payouts/build')
+  again = (await db.query(`SELECT withheld_pesewas FROM payout WHERE id = $1`, [po.id])).rows[0]
+  check(again?.withheld_pesewas === 3000, `back to services: 30.00 withheld again (${again?.withheld_pesewas})`)
   r = await admin('POST', `/api/host/senchi/payouts/${po.id}/paid`, { reference: 'momo-tax-check', expectPesewas: 40000 })
   check(r.status === 409, `Mark paid for the full 400.00 is refused: 370.00 is what's sent (got ${r.status})`)
   r = await admin('POST', `/api/host/senchi/payouts/${po.id}/paid`, { reference: 'momo-tax-check', expectPesewas: 37000 })

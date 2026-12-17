@@ -115,7 +115,7 @@ try {
   check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
   const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
   // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
-  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
+  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
   check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0), `fees 1.95% of takings; kept = takings − refunds − fees − partners owed − taxes (#549) (${row.feesPesewas}, ${row.keptPesewas})`)
   r = await report(admin, 'senchi', 'csv')
   const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
