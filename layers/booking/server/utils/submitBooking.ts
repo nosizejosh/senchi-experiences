@@ -142,7 +142,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           depositPesewas: quote.depositPesewas,
           balancePesewas: quote.balancePesewas,
           balanceDueDate: quote.balanceDueDate,
-          // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548)
+          // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,

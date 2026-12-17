@@ -574,7 +574,7 @@ const previewPhoto = computed(() => cleanThemeMedia(shown.value.content.media).p
               <UFormField label="Policy">
                 <USelect :model-value="r.policyPreset ?? undefined" :items="presetItems" placeholder="Choose" class="w-full" @update:model-value="v => r.policyPreset = String(v)" />
               </UFormField>
-              <UFormField label="When a group splits the bill" help="Bookings made from now on. All at once: each share by the deadline. Deposit: each share's deposit part by the deadline, the rest by the balance date.">
+              <UFormField label="When a group splits the bill" help="Bookings made from now on. All at once: each share by the deadline. Deposit first: each share's deposit part by the deadline, the rest by the balance date. Does nothing when the policy takes everything up front.">
                 <USelect :model-value="r.splitPays ?? 'full'" :items="SPLIT_PAYS_ITEMS" class="w-full" @update:model-value="v => r.splitPays = (v === 'deposit' ? 'deposit' : undefined)" />
               </UFormField>
               <div class="grid grid-cols-2 gap-2">

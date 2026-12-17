@@ -133,7 +133,7 @@ async function pay() {
     </template>
 
     <template v-else-if="canChoose">
-      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them for a day more.</p>
+      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them longer, until its own deadline.</p>
       <div v-if="!choosing" class="mt-3 flex flex-wrap gap-2">
         <a v-if="b.link" :href="b.link" class="g-chip inline-flex items-center">I'll pay it all</a>
         <button type="button" class="g-chip" :disabled="!candidates.length" @click="choosing = true">Split it</button>

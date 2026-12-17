@@ -6,6 +6,7 @@ import { initializeCheckout } from '../../../payments/server/utils/paystack'
 import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { splitDue } from '../../shared/utils/split'
 import { splitPaysOf } from './splitPayment'
+import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
 
 /** A checkout link stays good for reuse this long, so a second tap opens the same one */
@@ -52,8 +53,8 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (payer.status !== 'due') throw new BookingError(409, 'This share is settled: there is nothing for you to pay.')
     if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
-    // A split payer owes what's due now (#548, D192): their deposit part while the deposit is collected, else what's left of their share
-    const splitNow = b!.split ? splitDue(b!, splitPaysOf(b!), await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments).rows.find(r => r.id === payer.id)?.nowPesewas ?? 0 : null
+    // A split payer owes what's due now (#548, D192): their deposit part while the deposit is collected, else what's left of their share; never under the smallest share (askNow)
+    const splitNow = b!.split ? splitDue(b!, splitPaysOf(b!), await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments, (await getSplitSettings()).minSharePesewas).rows.find(r => r.id === payer.id)?.nowPesewas ?? 0 : null
     const charge = splitNow != null ? (splitNow > 0 ? { amountPesewas: splitNow, purpose: 'share' as const } : null) : nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 

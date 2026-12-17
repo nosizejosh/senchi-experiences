@@ -21,6 +21,8 @@ export default defineEventHandler(async (event) => {
   await requireTwoStep(user.id, 'change the split-payment settings')
   const checked = checkSplitSettings(await readBody(event).catch(() => null))
   if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+  // The saved row, not this process's cached copy, so the audit lists the real changes
+  clearSplitSettings()
   const before = await getSplitSettings()
   const next = checked.settings
   await getAdminDB().insert(platformSetting).values({ key: SPLIT_SETTINGS_KEY, value: next, updatedBy: user.id })

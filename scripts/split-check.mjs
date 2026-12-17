@@ -337,6 +337,8 @@ try {
   check(r.status === 403 && /Two-step/.test(r.text), `saving needs two-step sign-in (${r.status})`)
   await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [sysAdmin])
   try {
+    r = await call('PUT', '/api/admin/split-settings', { payHours: 48 })
+    check(r.status === 400 && /missing/.test(r.json?.statusMessage ?? ''), `a save with numbers left out is refused, not filled with defaults (${r.json?.statusMessage})`)
     r = await call('PUT', '/api/admin/split-settings', { payHours: 48, leadHours: 12, minMinutes: 60, minSharePesewas: 99, chooseMinutes: 30 })
     check(r.status === 400 && /Smallest share/.test(r.json?.statusMessage ?? ''), `a number outside its bounds is refused (${r.json?.statusMessage})`)
     r = await call('PUT', '/api/admin/split-settings', { payHours: 48, leadHours: 12, minMinutes: 60, minSharePesewas: 100, chooseMinutes: 30 })
@@ -367,13 +369,25 @@ try {
     const did = ['Kobby', 'Mansa'].map(n => v.members.find(m => m.firstName === n).id)
     const pd = (await split(D.code, D.tokens[0], { do: 'preview', method: 'equal', members: did })).json
     check(Math.abs(Date.parse(pd.deadline) - (Date.now() + 48 * 3_600_000)) < 120_000, `the deadline is now 48 hours away (${pd.deadline})`)
+    check(pd.pays === 'deposit', `with the balance date after the deadline, the split is paid by deposit (${pd.pays})`)
+    // A balance date on the deadline's day: the deposit couldn't come first, so all at once (D192)
+    const { balance_due_date: balanceD } = (await db.query('SELECT balance_due_date::text FROM booking WHERE code = $1', [codeD])).rows[0]
+    await db.query('UPDATE booking SET balance_due_date = $2::date WHERE code = $1', [codeD, pd.deadline.slice(0, 10)])
+    const early = (await split(D.code, D.tokens[0], { do: 'preview', method: 'equal', members: did })).json
+    await db.query('UPDATE booking SET balance_due_date = $2::date WHERE code = $1', [codeD, balanceD])
+    check(early?.pays === 'full', `with the balance due on the deadline's day, each share is paid all at once (${early?.pays})`)
     await split(D.code, D.tokens[0], { do: 'start', method: 'equal', members: did, expect: pd.shares.map(x => x.sharePesewas) })
     v = await view(D.code, D.tokens[1])
-    const deposit = Math.round(3 * PRICE * 0.3)
-    check(v.booking.pays === 'deposit' && v.booking.phase === 'deposit' && v.booking.depositPesewas === deposit && v.booking.payers.every(x => x.nowPesewas === deposit / 3) && v.booking.balanceDueDate, `the occasion pays by deposit: each owes their deposit part now, ${deposit / 3} of ${PRICE}, the rest by ${v.booking.balanceDueDate}`)
-    for (const t of D.tokens.slice(1)) {
+    // The deposit is the booking's own (its policy), not a number assumed here; each part is its share scaled to it, to the pesewa
+    const { deposit_pesewas: deposit, total_pesewas: totalD } = (await db.query('SELECT deposit_pesewas, total_pesewas FROM booking WHERE code = $1', [codeD])).rows[0]
+    const sharesD = pd.shares.map(x => x.sharePesewas)
+    const partOf = v.booking.payers.map(x => x.nowPesewas)
+    check(v.booking.pays === 'deposit' && v.booking.phase === 'deposit' && v.booking.depositPesewas === deposit && deposit < totalD && v.booking.balanceDueDate
+      && partOf.reduce((n, x) => n + x, 0) === deposit && partOf.every((x, i) => Math.abs(x - sharesD[i] * deposit / totalD) < 1),
+    `the occasion pays by deposit: the parts ${partOf} add up to the deposit ${deposit} of ${totalD}, each its share scaled; the rest by ${v.booking.balanceDueDate}`)
+    for (const [i, t] of D.tokens.slice(1).entries()) {
       const co = (await payShare(D.code, t)).json
-      check(co?.amountPesewas === deposit / 3, `a deposit part's checkout is for the part (${co?.amountPesewas})`)
+      check(co?.amountPesewas === partOf[i + 1], `a deposit part's checkout is for that payer's part (${co?.amountPesewas})`)
       await paid(co.reference, co.amountPesewas)
     }
     check((await bookingRow(codeD)).status === 'awaiting_payment', 'two deposit parts in: still waiting')
@@ -382,7 +396,7 @@ try {
     await paid(co.reference, co.amountPesewas)
     b = await bookingRow(codeD)
     v = await view(D.code, D.tokens[1])
-    check(b.status === 'confirmed' && v.booking.phase === 'share' && v.booking.payers.every(x => x.nowPesewas === PRICE - deposit / 3), `the last deposit part confirms it; each now owes the rest of their share (${b.status}, ${v.booking.payers.map(x => x.nowPesewas)})`)
+    check(b.status === 'confirmed' && v.booking.phase === 'share' && v.booking.payers.every((x, i) => x.nowPesewas === sharesD[i] - partOf[i]), `the last deposit part confirms it; each now owes the rest of their share (${b.status}, ${v.booking.payers.map(x => x.nowPesewas)})`)
     for (const t of D.tokens.slice(1)) {
       co = (await payShare(D.code, t)).json
       await paid(co.reference, co.amountPesewas)
