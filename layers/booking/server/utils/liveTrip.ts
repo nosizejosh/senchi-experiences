@@ -14,7 +14,7 @@ import { isSurprisePlan } from './bookingView'
 
 /**
  * The trip on the day (#132, D204 to D207). Every status is a tap, kept in
- * trip_event; nothing here reads or keeps a location. docs/code/49-trip-companion.md.
+ * trip_event; nothing here reads or keeps a location. docs/code/50-trip-companion.md.
  */
 
 /** Accra's date (GMT all year) */

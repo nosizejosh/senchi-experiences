@@ -5,7 +5,7 @@
  * link stops. Pure and unit-tested; every status comes from a tap (a
  * partner's, or the guest's own), never from tracking. Accra is GMT all
  * year, so a time in UTC is the clock on the wall (as in weather.ts).
- * docs/code/49-trip-companion.md.
+ * docs/code/50-trip-companion.md.
  */
 
 export type PartnerKind = 'on_my_way' | 'here' | 'picked_up' | 'guests_arrived' | 'boarding' | 'back'

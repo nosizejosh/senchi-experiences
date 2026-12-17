@@ -1,4 +1,4 @@
-# 49 Trip companion: the day itself (#132, D204 to D207)
+# 50 Trip companion: the day itself (#132, D204 to D207)
 
 On the day of a trip, the trip hub leads with **Now**: what is happening, how long, who to call. Partners tap each stop's status; the guest checks in at a meeting place; family follow a link. Every status is a tap with its time. Nothing is tracked, and no location is ever sent or kept. Design: the "Trip companion (#132)" row of the v2 guest concepts canvas (B's Now card, A's sky as See the whole day).
 
