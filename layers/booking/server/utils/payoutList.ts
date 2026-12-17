@@ -148,9 +148,12 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
         rateFromToday: i.rateFromToday
       }))).onConflictDoNothing({ target: payoutItem.bookingLineId })
       await tx.update(payout).set({ amountPesewas: sql`(select coalesce(sum(amount_pesewas), 0) from payout_item where payout_id = ${open!.id})` }).where(eq(payout.id, open!.id))
-      await withholdOn(tx, open!.id, g.partner, wht)
       touched.push(open!.code)
     }
+    // Every owed payout, not only those with new stops (D192): a change of settings or a partner's kind applies at the next build
+    const owedNow = await tx.select({ id: payout.id, partner: payout.partnerOrganizationId }).from(payout)
+      .where(and(eq(payout.status, 'owed'), opts.orgId ? eq(payout.organizationId, opts.orgId) : sql`true`))
+    for (const o of owedNow) await withholdOn(tx, o.id, o.partner, wht)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0)
     if (added) {
       await logAuditEvent({ userId: opts.by ?? undefined, category: 'payment', action: 'payout.list_built', targetType: 'payout', targetId: weekOf, details: JSON.stringify({ weekOf, upTo, payouts: touched, stops: added, noRate }) })
@@ -249,7 +252,7 @@ export async function markPaid(orgId: string, id: string, o: { reference: string
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : p.amountPesewas - p.withheldPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, reference: o.reference }) })
+  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, sentPesewas: p.amountPesewas - p.withheldPesewas, reference: o.reference }) })
   return { code: p.code, status: 'paid' as const }
 }
 

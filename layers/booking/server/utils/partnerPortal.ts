@@ -111,9 +111,10 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
 
 /** Payouts not paid yet, across every host the partner supplies (D124) */
 async function unpaid(partnerId: string) {
-  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas })
+  const rows = await getAdminDB().select({ status: payout.status, amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas })
     .from(payout).where(and(eq(payout.partnerOrganizationId, partnerId), inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))
-  return rows.reduce((n, r) => n + r.amountPesewas, 0)
+  // What they'll receive: what's due less withholding tax (D192), as the Money page shows
+  return rows.reduce((n, r) => n + r.amountPesewas - r.withheldPesewas, 0)
 }
 
 /** Home: what to answer first, then the next 7 days, then what they're owed */
