@@ -86,6 +86,11 @@ const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.
 
 export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
+/** Guest help (#334, D183): /help, and one page per question */
+export const helpUrl = (site: Pick<GeoSite, 'origin'>, slug?: string) => url(site, slug ? `/help/${slug}` : '/help')
+/** A guest help question, for the sitemap and llms.txt */
+export interface HelpLink { slug: string, question: string, topic: string, answer: string }
+
 /** The /near pages (#131, D182): one per starting place */
 export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
@@ -93,7 +98,7 @@ export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(s
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 const day = (iso: string) => iso.slice(0, 10)
 
-export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords): string {
+export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = []): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
   const entries: { loc: string, lastmod?: string }[] = [
     { loc: url(site, '/'), lastmod: newest && day(newest) },
@@ -101,7 +106,9 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords): string
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
-    ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : [])
+    ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
+    // Guest help (#334): written in the repository, so no date of its own
+    ...(help.length ? [{ loc: helpUrl(site) }, ...help.map(h => ({ loc: helpUrl(site, h.slug) }))] : [])
   ]
   const body = entries
     .map(e => `  <url><loc>${xml(e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ''}</url>`)
@@ -154,7 +161,7 @@ function intro(site: GeoSite): string[] {
   ]
 }
 
-export function llmsTxt(site: GeoSite, r: GeoRecords): string {
+export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
   const lines = [...intro(site), '', '## Occasions', '']
   for (const t of r.themes) {
     const note = md([t.tagline, t.status === 'interest' ? 'Coming soon' : null].filter(Boolean).join(' '))
@@ -176,13 +183,18 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
     lines.push('', '## Partners', '')
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
+  if (help.length) {
+    // Guest help (#334, D183): each answer on its own page, answer first
+    lines.push('', '## Help', '', `- [Help](${helpUrl(site)}): cancelling, paying, getting there and what to bring`)
+    for (const h of help) lines.push(`- [${md(h.question)}](${helpUrl(site, h.slug)}): ${md(h.topic)}`)
+  }
   lines.push('', '## API', '', `- [Public API (OpenAPI 3.1)](${url(site, '/api/v1/openapi.json')}): the same occasions, experiences and partners as JSON, plus day-by-day availability and the price for a group, and a booking path for assistants (quote, a 15-minute hold, a payment link the person opens to agree and pay); no key needed`)
   lines.push(`- [MCP server](${url(site, '/mcp')}): the same as tools an assistant can call over Streamable HTTP (search, availability, a quote, a 15-minute hold with the payment link for the person, the booking's status); no key needed`)
   lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers, and each experience's and stay's details and Questions`, '')
   return lines.join('\n')
 }
 
-export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
+export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
   const lines = [...intro(site)]
   lines.push('', '## Occasions')
   for (const t of r.themes) {
@@ -211,6 +223,11 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
       if (faqs.length) lines.push('', '#### Questions')
       for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
+  }
+  if (help.length) {
+    // Guest help (#334): each answer's first paragraph, with its page for the detail
+    lines.push('', '## Help')
+    for (const h of help) lines.push('', `**${line(h.question)}**`, `${line(h.answer)} [More](${helpUrl(site, h.slug)})`)
   }
   lines.push('')
   return lines.join('\n')
