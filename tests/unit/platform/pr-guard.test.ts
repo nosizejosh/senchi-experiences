@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkBranchIssue, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -60,6 +60,17 @@ describe('Proof in every pull request (D86, #327)', () => {
     expect(isDocsOnly(['docs/x.md', 'README.md'])).toBe(true)
     expect(isDocsOnly(['docs/x.md', 'scripts/x.mjs'])).toBe(false)
     expect(isDocsOnly([])).toBe(false)
+  })
+})
+
+describe('indented lines under a Proof label are its content (#491)', () => {
+  it('reads sub-bullets as the field, and still sees an empty one', () => {
+    const labels = ['Red first', 'Screenshots']
+    const nested = fields('- Red first:\n  - npm run test:run: 3 failed\n  - reverted the fix\n- Screenshots: none\n', labels)
+    expect(nested.labels['Red first']).toBe('- npm run test:run: 3 failed - reverted the fix')
+    expect(nested.labels.Screenshots).toBe('none')
+    expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
+    expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
   })
 })
 
