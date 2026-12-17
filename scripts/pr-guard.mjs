@@ -162,7 +162,7 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
   },
   {
     door: 'Messages to real people',
