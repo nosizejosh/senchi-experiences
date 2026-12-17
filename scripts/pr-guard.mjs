@@ -227,13 +227,15 @@ export function checkDoors ({ body, draft, doors }) {
 export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
 
 /** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
-export function checkFreshReview ({ body, files, draft, doors }) {
-  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+export function checkFreshReview ({ body, files, draft, doors, labels }) {
+  // A pull request Josh or the guard labelled one-way-door is reviewed too, whatever the files say (#478)
+  const labelled = labels?.includes('one-way-door')
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length || labelled)) return []
   const text = section(body, 'Proof')
   if (text == null) return []
   const review = fields(text, ['Fresh review']).labels['Fresh review']
   if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
-    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length || labelled ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
   }
   return []
 }
@@ -311,7 +313,9 @@ function main (argv) {
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
+  let labels = []
+  try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)
