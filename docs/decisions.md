@@ -1209,3 +1209,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - **Data:** a payer's first name and number come from their group membership and are kept on `booking_payer`, read by the host's members as a booking's contact is; never logged, never in an audit row (the split is audited with the method, how many pay and the deadline), never in a stored notice. Forgetting a guest (D125) clears a payer's name and number as it does now. Each payment gets its receipt to its payer (D101, D148), through the outbox.
 - **Why:** D31: "Refunds go back to each payer by the booking's policy." Proportional is the only split where nobody gets back more than their share of what was kept.
 - **Replaces:** "newest payment first" for refunds over several payers; it stays for one payer's several payments.
+
+## 2026-12-16 — D184: A committed merge conflict marker fails the unit tests
+- **Decision:** #519. `tests/unit/platform/no-conflict-markers.test.ts` reads every tracked file (not binaries, not `node_modules`) and fails on a line that starts with seven `<` or seven `>` and a space, or a line of only seven `=` inside such a block. A lone line of `=` outside a block is a Markdown heading underline and passes. The failure names the file and lines.
+- **Why:** on 16 Dec develop held markers in `docs/unreleased.md` (a merge in #509) and #464 had pushed some in `docs/decisions.md` the day before; lint, build and the docs guard read past them.
+- **Replaces:** nothing; resolving a merge fully was only a habit.
