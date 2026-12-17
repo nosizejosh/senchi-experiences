@@ -1304,3 +1304,9 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - Checked by `tests/unit/files/destroy-file.test.ts` (the order of the refusals before the deletion, two-step, no name in the audit), `scripts/destroy-file-check.mjs` in the smoke test (signed out 401, no two-step 403, still on the list 409, a current check 409, a changed name 409, then the copy gone from the store, the row blank, 404 on open, the check's page, the audit, a second try 409) and `tests/unit/platform/pr-guard.test.ts` (the route labels a pull request `one-way-door`).
 - **Why:** a partner or person may ask for their documents to be erased, and the accountant's and the Data Protection Commission's retention rules (D134) may require it. Archiving keeps evidence safe, so deleting needs a separate, deliberate, audited step that can't catch a live licence by accident.
 - **Replaces:** D164's "destroying a file for good waits for #494".
+
+## 2026-12-17 — D212: Nuxt UI's error and success colours follow the design system too
+- **Decision:** #499, as D143 did for warning. In light mode `app/assets/css/main.css` sets `--ui-error: var(--ds-danger)` and `--ui-success: var(--ds-success)`, so solid error buttons (white text) and subtle error and success badges and alerts pass AA (4.5:1). The design token `success` goes from `#1e7b4a` to `#197044`: its text on its own 10% tint was 4.32:1 over the plain surface. `design-system.test.ts` holds the mapping and the ratios for both.
+- **Why:** The accessibility gate covers guest pages only; back-office and partner pages (the partner's **Yes, say no**, staff's cancel and refund buttons) used Nuxt UI's shade 500.
+- **Replaces:** D36's `success` value `#1e7b4a`; D143 covered warning only. Every back-office and partner page changes colour slightly. Dark mode keeps Nuxt UI's palette; the guest page's own green stamp in `plan/[theme]/ideas.vue` is unchanged.
+

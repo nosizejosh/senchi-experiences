@@ -50,6 +50,9 @@ html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
   --ui-primary: var(--ds-primary);
   /* Warning text and its 10% tints (UAlert, UBadge subtle and soft) pass AA: Nuxt UI's own shade 500 is 1.7:1 (#238, D143) */
   --ui-warning: var(--ds-warning);
+  /* Error and success likewise: solid buttons (white text) and subtle badges and alerts pass AA (#499) */
+  --ui-error: var(--ds-danger);
+  --ui-success: var(--ds-success);
 }
 html[data-mode='backoffice']:not(.dark),
 html[data-mode='partner']:not(.dark) {
