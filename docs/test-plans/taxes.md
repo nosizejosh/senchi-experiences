@@ -109,6 +109,11 @@ The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholdin
 
 **Expected:** It lists the guest price, each tax "in it" (VAT 15%, NHIL 2.5%, GETFund levy 2.5%, Tourism levy 1%), Paystack's fee, the partner's rate and what we keep, which is lower than with the taxes off.
 
+### C6. A markup that doesn't cover the taxes · 3 min · backoffice
+**Steps:** Make a new experience in Catalogue with the partner's net rate **GH₵200** and markup **15%**, with every tax on.
+
+**Expected:** Guest price **GH₵235** a person. The preview lists VAT 15% −GH₵29.13, NHIL 2.5% −GH₵4.86, GETFund levy 2.5% −GH₵4.86, Tourism levy 1% −GH₵1.94, Paystack fee −GH₵4.58, the partner's rate −GH₵200, and **We keep −GH₵10.37** in red, with "We lose GH₵10.37 on each sale once taxes are taken out. Raise the markup to keep something."
+
 ## D. Withholding tax on payouts
 
 ### D1. The payout list · 5 min · sysadmin
