@@ -17,7 +17,7 @@ git diff --merge-base origin/develop > /tmp/review-<n>/diff.patch     # stacked 
 # in a shallow clone there is no merge base ("fatal: no merge base found"): diff against the commit the branch was cut from, `git diff <that sha> HEAD`
 gh api repos/nosizejosh/senchi-experiences/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
 cp CLAUDE.md /tmp/review-<n>/
-awk '/— D(<n1>|<n2>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md > /tmp/review-<n>/decisions.md
+cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
 
 Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.

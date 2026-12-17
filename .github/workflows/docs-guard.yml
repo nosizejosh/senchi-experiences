@@ -49,7 +49,7 @@ jobs:
             echo "::error::This pull request changes schema, seeds, pricing, policies or payments without a docs/ change."
             echo "Guarded files:"
             echo "$guarded"
-            echo "Add a decision entry to docs/decisions.md (or update the relevant doc) in this pull request."
+            echo "Add a decision file in docs/decisions/ (or update the relevant doc) in this pull request."
             exit 1
           fi
           echo "Docs guard passed."

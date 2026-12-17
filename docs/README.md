@@ -7,7 +7,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `manual/` | People using the app (82Brands staff, host owners and staff, later partners) and AI agents acting for them | How each screen and flow works, step by step |
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
 | `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
-| `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
+| `decisions.md`, `decisions/` | Everyone | Approved decisions: D1 to D213 in `decisions.md`, then one file each in `decisions/` (D214). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
 | `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
