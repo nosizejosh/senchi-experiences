@@ -30,7 +30,7 @@ What each section checks:
 - **Default bundle:** the items picked for the guest, in order, each with the label guests see, how it confirms and whether it's optional. Search any host's products to add one. Each shows whether it's published in Catalogue.
 - **Add-ons:** extras offered with the plan, and whether extras are offered at all.
 - **Questions and search:** questions and answers on the page, and the search title (up to 70) and description (up to 170).
-- **Status:** Hidden, Interest list or Bookable, the order on the home page, how it books, the policy, **When a group splits the bill** (*All at once*: each share by the deadline; or *Deposit first*: the deposit part by the deadline and the rest by the balance date, D192; bookings keep the choice they were made with) and the group size. **History** lists every version published here.
+- **Status:** Hidden, Interest list or Bookable, the order on the home page, how it books, the policy, **When a group splits the bill** (*All at once*: each share by the deadline; or *Deposit first*: the deposit part by the deadline and the rest by the balance date. It does nothing when the policy takes everything up front, such as a day trip, D192; bookings keep the choice they were made with) and the group size. **History** lists every version published here.
 
 ## Bookable needs every item published
 

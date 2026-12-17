@@ -360,7 +360,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 
 ### H4. Saving · 3 min · sysadmin
 **Steps:**
-1. Set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
+1. Tap **Undo changes** (H3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
 2. Open System → Audit log.
 
 **Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
@@ -376,13 +376,13 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 
 ### H6. An occasion that pays by deposit · 4 min · sysadmin
 **Steps:**
-1. System → Themes → the occasion of your plan → **Status**: set **When a group splits the bill** to *Deposit first*; publish.
+1. System → Themes → **Anniversary or birthday** → **Status**: set **When a group splits the bill** to *Deposit first*; publish. (Not Lake day-out: its day-trip policy takes everything up front, so there's no deposit to split.)
 
 **Expected:** the review lists "How a split is paid" as a change; after publishing, History has the new version.
 
 ### H7. Paying the deposit parts · 6 min · guest
 **Steps:**
-1. On a new plan for 3 on that occasion, at least a fortnight ahead, book it (G1) and split it equally (G3, G4).
+1. On a new plan for 3 for an anniversary or birthday, at least a fortnight ahead (so the balance date comes after the split's deadline), book it (G1) and split it equally (G3, G4).
 2. On Phone B tap **Pay my deposit** and pay with a test card; then on Phone C with a test mobile money number.
 
 **Expected:** after 1: the card says "Deposit now (GH₵… in all), the rest of each share by <the balance date>", each row "GH₵… deposit to pay" (each share's deposit part: the policy's deposit percent of the share, the parts adding up to the deposit), and **Pay my deposit · GH₵…**. After 2: those two rows say "Deposit paid"; the card still says **Waiting for payment**.
@@ -403,4 +403,4 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 **Steps:**
 1. Set the occasion back to *All at once* and publish. Book and split a new plan on it.
 
-**Expected:** the new booking asks for each whole share by the deadline (section G); the booking from H7 keeps paying by deposit.
+**Expected:** the new booking asks for each whole share by the deadline (section G), with no deposit.
