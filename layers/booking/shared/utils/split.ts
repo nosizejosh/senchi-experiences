@@ -63,10 +63,13 @@ export const SPLIT_LABELS: Record<keyof SplitSettings, string> = {
 }
 
 /** The settings as saved, checked: every key a whole number inside its bounds, and the time to pay longer than the least time to offer a split */
-export function checkSplitSettings(input: unknown): { settings: SplitSettings } | { error: string } {
-  const raw = (input ?? {}) as Record<string, unknown>
+export function checkSplitSettings(input: unknown, fill = false): { settings: SplitSettings } | { error: string } {
+  if (input == null || typeof input !== 'object') return { error: 'Send every setting.' }
+  const raw = input as Record<string, unknown>
   const out = { ...SPLIT_DEFAULTS }
   for (const k of Object.keys(SPLIT_DEFAULTS) as Array<keyof SplitSettings>) {
+    // A save sends every number (D191: refused whole); only the stored value falls back key by key
+    if (raw[k] == null && !fill) return { error: `${SPLIT_LABELS[k]}: missing. Send every setting.` }
     const v = raw[k] ?? SPLIT_DEFAULTS[k]
     const [lo, hi] = SPLIT_BOUNDS[k]
     if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) return { error: k === 'minSharePesewas' ? `Smallest share: from GH₵${lo / 100} to GH₵${(hi / 100).toLocaleString('en-GB')}, in whole pesewas.` : `${SPLIT_LABELS[k]}: a whole number from ${lo} to ${hi}.` }
@@ -78,7 +81,7 @@ export function checkSplitSettings(input: unknown): { settings: SplitSettings } 
 
 /** The saved setting as the server uses it: anything that doesn't pass the check falls back to the defaults, whole */
 export const splitSettingsFrom = (raw: unknown): SplitSettings => {
-  const r = checkSplitSettings(raw)
+  const r = checkSplitSettings(raw ?? {}, true)
   return 'settings' in r ? r.settings : { ...SPLIT_DEFAULTS }
 }
 
@@ -201,12 +204,47 @@ export function splitProgress(payers: SplitPayer[], payments: SplitPayment[]) {
  */
 export type SplitPays = 'full' | 'deposit'
 
-/** Each payer's deposit part: their share as it counts now, scaled to the deposit */
-export const depositParts = (payers: SplitPayer[], deposit: number) => scaleTo(payers.map(p => effectiveShare(p)), deposit)
+/**
+ * Each payer's deposit part: their share as it counts now, scaled to the
+ * deposit. Worked out in payer-number order so an odd pesewa lands on the same
+ * payer whatever order the rows come in; returned in the order given.
+ */
+export function depositParts(payers: SplitPayer[], deposit: number) {
+  const order = [...payers].sort((a, b) => a.number - b.number)
+  const parts = scaleTo(order.map(p => effectiveShare(p)), deposit)
+  const byId = new Map(order.map((p, i) => [p.id, parts[i]!]))
+  return payers.map(p => byId.get(p.id)!)
+}
+
+/**
+ * How a split set now is paid (#548, D192): by deposit only when the occasion
+ * says so, the deposit is below the total, and the balance date falls after
+ * the deadline's day (Ghana is GMT). Otherwise the deposit couldn't come before
+ * the balance, so each share is paid all at once by the deadline.
+ */
+export function paysWhenSplit(pays: SplitPays, b: { depositPesewas: number | null, totalPesewas: number | null, balanceDueDate: string | null }, deadline: Date): SplitPays {
+  return pays === 'deposit' && b.depositPesewas != null && b.totalPesewas != null && b.depositPesewas < b.totalPesewas
+    && !!b.balanceDueDate && b.balanceDueDate > deadline.toISOString().slice(0, 10)
+    ? 'deposit'
+    : 'full'
+}
 
 /** Whether the booking is collecting deposit parts now: deposit mode, still awaiting payment, and a deposit below the total */
 export const inDepositPhase = (b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined) =>
   pays === 'deposit' && b.status === 'awaiting_payment' && b.depositPesewas != null && b.totalPesewas != null && b.depositPesewas < b.totalPesewas
+
+/**
+ * What to ask a payer for now (#548): what the phase needs (`need`), but never
+ * a charge under the smallest share (`min`) nor one that leaves less than it
+ * of their share for later; capped at what's left of their share. A deposit
+ * part of 30 pesewas, or a few pesewas a dropped share added after someone
+ * paid their part, become a charge of at least `min`, or the whole share left.
+ */
+export function askNow(need: number, shareLeft: number, min: number) {
+  if (need <= 0 || shareLeft <= 0) return 0
+  const ask = Math.max(need, min)
+  return ask >= shareLeft || shareLeft - ask < min ? shareLeft : ask
+}
 
 /**
  * What each payer owes now, and whether the booking has what it needs to
@@ -214,10 +252,10 @@ export const inDepositPhase = (b: { status: string, depositPesewas: number | nul
  * paid, ready when every part is in. Otherwise: each share less what they've
  * paid, ready when every share is in (each payer counted up to their share).
  */
-export function splitDue(b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined, payers: SplitPayer[], payments: SplitPayment[]) {
+export function splitDue(b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined, payers: SplitPayer[], payments: SplitPayment[], min = 100) {
   const deposit = inDepositPhase(b, pays)
   const targets = deposit ? depositParts(payers, b.depositPesewas!) : payers.map(p => effectiveShare(p))
-  const rows = payers.map((p, i) => ({ id: p.id, number: p.number, nowPesewas: p.status === 'due' ? Math.max(0, targets[i]! - paidBy(payments, p.id)) : 0, targetPesewas: targets[i]! }))
+  const rows = payers.map((p, i) => ({ id: p.id, number: p.number, nowPesewas: p.status === 'due' ? askNow(targets[i]! - paidBy(payments, p.id), effectiveShare(p) - paidBy(payments, p.id), min) : 0, targetPesewas: targets[i]! }))
   const ready = payers.every((p, i) => Math.min(paidBy(payments, p.id), effectiveShare(p)) >= targets[i]!)
   return { phase: deposit ? 'deposit' as const : 'share' as const, rows, ready }
 }

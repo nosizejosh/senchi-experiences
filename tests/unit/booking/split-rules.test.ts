@@ -7,7 +7,7 @@
  * beyond what was paid.
  */
 import { describe, expect, it } from 'vitest'
-import { checkSplitSettings, coverShare, customShares, depositParts, dropShare, effectiveShare, equalShares, refundByPayer, splitDeadline, splitDue, splitSettingsFrom, SPLIT_DEFAULTS, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { askNow, paysWhenSplit, checkSplitSettings, coverShare, customShares, depositParts, dropShare, effectiveShare, equalShares, overpaidBy, refundByPayer, splitDeadline, splitDue, splitSettingsFrom, SPLIT_DEFAULTS, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 describe('the settings (D191)', () => {
   it('the defaults are D178\'s numbers', () => {
@@ -19,7 +19,10 @@ describe('the settings (D191)', () => {
     expect(checkSplitSettings({ ...SPLIT_DEFAULTS, payHours: 2.5 })).toEqual({ error: 'Hours the group has to pay after splitting: a whole number from 1 to 168.' })
     expect(checkSplitSettings({ ...SPLIT_DEFAULTS, chooseMinutes: 600 })).toEqual({ error: 'Minutes a group booking is held while the organiser chooses how to pay: a whole number from 15 to 120.' })
     expect(checkSplitSettings({ ...SPLIT_DEFAULTS, payHours: 1, minMinutes: 90 })).toEqual({ error: 'The least time to offer a split can\'t be longer than the time the group has to pay.' })
-    expect(checkSplitSettings({})).toEqual({ settings: SPLIT_DEFAULTS })
+    // A save sends every number; one left out is refused, never filled with its default (D191)
+    expect(checkSplitSettings({ payHours: 48 })).toEqual({ error: 'Deadline at least this many hours before the trip: missing. Send every setting.' })
+    expect(checkSplitSettings(null)).toEqual({ error: 'Send every setting.' })
+    expect(checkSplitSettings({}, true)).toEqual({ settings: SPLIT_DEFAULTS })
   })
   it('a saved value that fails the check is ignored whole', () => {
     expect(splitSettingsFrom({ ...SPLIT_DEFAULTS, payHours: 0 })).toEqual(SPLIT_DEFAULTS)
@@ -116,5 +119,101 @@ describe('the fixed rules hold over many random groups (D193)', () => {
       for (const p of ps) expect(back.get(p.id) ?? 0).toBeLessThanOrEqual(pays.filter(x => x.payerId === p.id).reduce((t, x) => t + x.amountPesewas, 0))
       expect([...back.values()].reduce((t, x) => t + x, 0)).toBeLessThanOrEqual(paid)
     }
+  })
+})
+
+describe('paying by deposit, over many random groups (D192, D193)', () => {
+  const paidOf = (pays: SplitPayment[], id: string) => pays.filter(p => p.payerId === id).reduce((t, p) => t + p.amountPesewas, 0)
+  it('the parts add up to the deposit whatever order the payers come in; no charge is under the smallest share unless it is all that is left; paying what is asked confirms it, then pays it', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = rng(seed)
+      const n = 2 + r(8)
+      const min = 100 + r(300)
+      const total = min * n + r(400_000)
+      // Uneven shares, each at least the smallest share
+      const weights = Array.from({ length: n }, () => 1 + r(9))
+      const spare = total - min * n
+      const extra = weights.map(w => Math.floor(spare * w / weights.reduce((a, b) => a + b, 0)))
+      extra[0]! += spare - extra.reduce((a, b) => a + b, 0)
+      const ps: SplitPayer[] = extra.map((e, i) => ({ id: `p${i + 1}`, number: i + 1, status: 'due', sharePesewas: min + e }))
+      const deposit = 1 + r(total - 1)
+      const b = { status: 'awaiting_payment', depositPesewas: deposit, totalPesewas: total }
+
+      const parts = depositParts(ps, deposit)
+      expect(parts.reduce((t, x) => t + x, 0)).toBe(deposit)
+      const shuffled = [...ps].sort(() => r(3) - 1)
+      const again = depositParts(shuffled, deposit)
+      for (const [i, p] of shuffled.entries()) expect(again[i]).toBe(parts[ps.indexOf(p)])
+
+      const pays: SplitPayment[] = []
+      const askedOk = (rows: ReturnType<typeof splitDue>['rows']) => rows.forEach((row) => {
+        const left = effectiveShare(ps.find(p => p.id === row.id)!) - paidOf(pays, row.id)
+        expect(row.nowPesewas).toBeLessThanOrEqual(Math.max(0, left))
+        if (row.nowPesewas > 0) expect(row.nowPesewas >= min || row.nowPesewas === left).toBe(true)
+        // What's left after paying it is none, or at least the smallest share
+        if (row.nowPesewas > 0) expect(left - row.nowPesewas === 0 || left - row.nowPesewas >= min).toBe(true)
+      })
+      let due = splitDue(b, 'deposit', ps, pays, min)
+      expect(due.phase).toBe('deposit')
+      askedOk(due.rows)
+      // Everyone but the last pays what they're asked, in random order: not ready yet unless the last's part is nothing
+      const order = [...ps].sort(() => r(3) - 1)
+      for (const p of order.slice(0, -1)) {
+        const ask = due.rows.find(x => x.id === p.id)!.nowPesewas
+        if (ask > 0) pays.push({ payerId: p.id, amountPesewas: ask, status: 'success' })
+      }
+      const last = order.at(-1)!
+      due = splitDue(b, 'deposit', ps, pays, min)
+      expect(due.ready).toBe(due.rows.find(x => x.id === last.id)!.targetPesewas === 0)
+      const lastAsk = due.rows.find(x => x.id === last.id)!.nowPesewas
+      if (lastAsk > 0) pays.push({ payerId: last.id, amountPesewas: lastAsk, status: 'success' })
+      expect(splitDue(b, 'deposit', ps, pays, min).ready).toBe(true)
+
+      // Confirmed: each is asked for the rest of their share, and paying it all completes every share
+      const after = { ...b, status: 'confirmed' }
+      due = splitDue(after, 'deposit', ps, pays, min)
+      expect(due.phase).toBe('share')
+      askedOk(due.rows)
+      for (const row of due.rows) if (row.nowPesewas > 0) pays.push({ payerId: row.id, amountPesewas: row.nowPesewas, status: 'success' })
+      for (const p of ps) expect(paidOf(pays, p.id)).toBe(effectiveShare(p))
+      expect(splitDue(after, 'deposit', ps, pays, min).ready).toBe(true)
+
+      // Money beyond a share goes back to whoever paid it
+      const over = ps[r(n)]!
+      const more = 1 + r(5_000)
+      pays.push({ payerId: over.id, amountPesewas: more, status: 'success' })
+      expect(overpaidBy(over, pays)).toBe(more)
+
+      // Refunds go back in proportion to what each paid, to the pesewa
+      const paidAll = pays.reduce((t, p) => t + p.amountPesewas, 0)
+      const amount = 1 + r(paidAll)
+      const back = refundByPayer(amount, ps.map(p => ({ payerId: p.id, refundable: paidOf(pays, p.id) })))
+      expect([...back.values()].reduce((t, x) => t + x, 0)).toBe(amount)
+      for (const p of ps) expect(Math.abs((back.get(p.id) ?? 0) - amount * paidOf(pays, p.id) / paidAll)).toBeLessThan(1)
+    }
+  })
+
+  it('a charge is never a few pesewas: under the smallest share it becomes the smallest share, or the whole share left', () => {
+    expect(askNow(30, 100, 100)).toBe(100)
+    expect(askNow(36, 120, 100)).toBe(120)
+    expect(askNow(3, 50_000, 100)).toBe(100)
+    expect(askNow(12_330, 41_100, 100)).toBe(12_330)
+    expect(askNow(41_050, 41_100, 100)).toBe(41_100)
+    expect(askNow(0, 500, 100)).toBe(0)
+  })
+})
+
+describe('a deposit split only when the balance comes after the deadline (D192)', () => {
+  const deadline = new Date('2027-03-02T15:00:00Z')
+  const b = { depositPesewas: 30_000, totalPesewas: 100_000, balanceDueDate: '2027-03-10' }
+  it('pays by deposit when the occasion says so and the balance date is after the deadline\'s day', () => {
+    expect(paysWhenSplit('deposit', b, deadline)).toBe('deposit')
+    expect(paysWhenSplit('full', b, deadline)).toBe('full')
+  })
+  it('pays all at once when the balance date is on or before the deadline\'s day, or the deposit is the whole total', () => {
+    expect(paysWhenSplit('deposit', { ...b, balanceDueDate: '2027-03-02' }, deadline)).toBe('full')
+    expect(paysWhenSplit('deposit', { ...b, balanceDueDate: '2027-03-01' }, deadline)).toBe('full')
+    expect(paysWhenSplit('deposit', { ...b, balanceDueDate: null }, deadline)).toBe('full')
+    expect(paysWhenSplit('deposit', { ...b, depositPesewas: 100_000 }, deadline)).toBe('full')
   })
 })
