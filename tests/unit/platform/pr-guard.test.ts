@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkBranchIssue, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -60,6 +60,17 @@ describe('Proof in every pull request (D86, #327)', () => {
     expect(isDocsOnly(['docs/x.md', 'README.md'])).toBe(true)
     expect(isDocsOnly(['docs/x.md', 'scripts/x.mjs'])).toBe(false)
     expect(isDocsOnly([])).toBe(false)
+  })
+})
+
+describe('indented lines under a Proof label are its content (#491)', () => {
+  it('reads sub-bullets as the field, and still sees an empty one', () => {
+    const labels = ['Red first', 'Screenshots']
+    const nested = fields('- Red first:\n  - npm run test:run: 3 failed\n  - reverted the fix\n- Screenshots: none\n', labels)
+    expect(nested.labels['Red first']).toBe('- npm run test:run: 3 failed - reverted the fix')
+    expect(nested.labels.Screenshots).toBe('none')
+    expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
+    expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
   })
 })
 
@@ -158,6 +169,12 @@ describe('one-way doors (D88, #329)', () => {
     // The MCP server and the cores it shares with /api/v1 (#120, D152)
     for (const f of ['layers/booking/server/routes/mcp.ts', 'layers/booking/server/mcp/tools.ts', 'layers/booking/server/utils/agentPath.ts', 'layers/catalogue/server/utils/v1Read.ts', 'layers/booking/server/api/v1/quotes.post.ts']) expect(doorsOpened([f])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
+    expect(doorsOpened(['layers/memories/server/utils/publishStory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/utils/destroyMemory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/api/memories/[code]/link.post.ts'])).toEqual(["Sharing guests' photos publicly"])
+    const q = 'layers/memories/server/utils/albumItems.ts'
+    expect(doorsOpened([q], { [q]: ['  await db.delete(memoryItem).where(eq(memoryItem.id, id))'] })).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened([q], { [q]: ['  await db.select().from(memoryItem)'] })).toEqual([])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
 
