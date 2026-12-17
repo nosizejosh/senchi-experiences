@@ -4,7 +4,7 @@
  * organisers "Make organiser" (a plan never has just one planner, D31).
  * Also Suggest something (any published experience, for the organisers to
  * add or decline) and Leave, which forgets the member's name and number.
- * Loaded only when tapped. The fuller roster with choices is #100.
+ * Loaded only when tapped. Who's coming, with choices, is GroupRosterSheet (#100).
  */
 import { groupError, keepGroupToken, useGroupApi, type GroupView } from '../composables/useGroup'
 

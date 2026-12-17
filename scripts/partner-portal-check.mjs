@@ -60,8 +60,8 @@ let wxProductId = null
 let payoutId = null
 let ip = 0
 
-async function book(guests = 2, date = inDays(30), extra = {}) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true, ...extra }, `10.80.0.${++ip}`)
+async function book(guests = 2, date = inDays(30), extra = {}, headers = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true, ...extra }, `10.80.0.${++ip}`, headers)
   if (r.json?.code) codes.add(r.json.code)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   return r.json
@@ -163,9 +163,10 @@ try {
   const shared = await sharePlan('+44 7700 900310')
   const plainPlan = await sharePlan('+44 7700 900311')
   const gCode = shared.json?.code
-  // Booked first, made a surprise after: the booking says so from then on, read from the plan
-  const bs = await book(2, inDays(30), { group: gCode })
-  const bp = await book(2, inDays(30), { group: plainPlan.json?.code })
+  // Booked first, made a surprise after: the booking says so from then on, read from the plan.
+  // Only an organiser books a shared plan, by their token (#101, D177)
+  const bs = await book(2, inDays(30), { group: gCode }, { 'x-group-member': shared.json?.token })
+  const bp = await book(2, inDays(30), { group: plainPlan.json?.code }, { 'x-group-member': plainPlan.json?.token })
   await payNow(bs)
   check((await view(bs)).surprise === false, 'before the plan is a surprise, its booking isn\'t')
   r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)

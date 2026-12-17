@@ -1,4 +1,4 @@
-# 47 Guest help (#334, D183)
+# 48 Guest help (#334, D183)
 
 `/help` and `/help/<question>`: answers for guests, written in the manual. Design: "Help · B" on the v2 guest concepts canvas. User-facing note: `manual/08-guest-site.md#guest-help`.
 

@@ -1,4 +1,4 @@
-# 45 Weather-aware plans (#135, D181)
+# 46 Weather-aware plans (#135, D181)
 
 Forecasts for the outdoor stops of booked trips, a warning to the guest when one crosses the partner's lines, and a move the partner says yes or no to. Design: the "Weather-aware plans (#135)" row of the v2 guest concepts canvas (A's card, B's options).
 
@@ -7,7 +7,7 @@ Forecasts for the outdoor stops of booked trips, a warning to the guest when one
 | File | What it does |
 | --- | --- |
 | `server/database/schema/catalogue.ts` | `product.lat`, `lng` (both or neither), `outdoors`, `weather_rain_mm`, `weather_wind_kmh` (either may be null) |
-| `server/database/schema/booking.ts` | `booking_line.weather` (`LineWeather`: when checked, rain, wind, temperature, over, the better departure and every option), `weather_told` (per channel), `weather_kept_at`, `move_to`, `move_asked_at`, `move_notified_at`, `move_answer`, `move_answered_at`. Migration `0052_weather_plans.sql` |
+| `server/database/schema/booking.ts` | `booking_line.weather` (`LineWeather`: when checked, rain, wind, temperature, over, the better departure and every option), `weather_told` (per channel), `weather_kept_at`, `move_to`, `move_asked_at`, `move_notified_at`, `move_answer`, `move_answered_at`. Migration `0055_weather_plans.sql` |
 | `layers/booking/shared/utils/weather.ts` | The rules: reading MET Norway's JSON, the hours a stop touches, the worst of them, crossing a line, `lineWeather()` (over, options, the better one), `weatherDue()` (7 days; daily, hourly on the day), and the words of the guest's warning and the partner's notice. Unit tests: `tests/unit/booking/weather.test.ts` |
 | `layers/booking/server/utils/weatherPlans.ts` | `weatherConfig()` (on with `NUXT_WEATHER_USER_AGENT`; a stand-in base only on localhost outside production), `forecastHours()` (cached per place until Expires, at most an hour), `checkWeather()` (the job), `guestWeatherChoice()` (keep, or ask to move), `notifyPartnerMoves()`, `answerMove()` (moves the places under slot locks), `partnerMoves()` |
 | `layers/booking/server/plugins/weather.ts` | The hourly job at 17 minutes past (Accra) |

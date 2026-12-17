@@ -1,6 +1,6 @@
 ---
 title: Cancelling and changes
-order: 25
+order: 26
 audience: [guest]
 blurb: Refunds, changing your date, bad weather
 ---

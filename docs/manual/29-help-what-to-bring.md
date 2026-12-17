@@ -1,6 +1,6 @@
 ---
 title: What to bring
-order: 28
+order: 29
 audience: [guest]
 blurb: Boats, days out, dinners
 ---

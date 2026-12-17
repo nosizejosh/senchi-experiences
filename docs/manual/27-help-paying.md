@@ -1,6 +1,6 @@
 ---
 title: Paying
-order: 26
+order: 27
 audience: [guest]
 blurb: Mobile money, card, deposits, receipts
 ---

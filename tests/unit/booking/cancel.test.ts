@@ -111,6 +111,23 @@ describe('splitting a refund over payments', () => {
   it('skips payments with nothing left', () => {
     expect(splitRefund(10_000, [pay('a', 0, '2027-01-03T00:00:00Z'), pay('b', 30_000, '2027-01-02T00:00:00Z')]).map(x => x.id)).toEqual(['b'])
   })
+  it('with several payers (split payment, #101, D179), each gets back their own part, in proportion', () => {
+    const payments = [
+      { ...pay('a1', 20_000, '2027-01-01T00:00:00Z'), payerId: 'ama' },
+      { ...pay('a2', 20_000, '2027-01-03T00:00:00Z'), payerId: 'ama' },
+      { ...pay('k1', 40_000, '2027-01-02T00:00:00Z'), payerId: 'kwame' },
+      { ...pay('e1', 20_000, '2027-01-04T00:00:00Z'), payerId: 'esi' }
+    ]
+    // Half of 100,000 paid goes back: 20,000 to Ama (newest first), 20,000 to Kwame, 10,000 to Esi
+    expect(splitRefund(50_000, payments)).toEqual([
+      { id: 'a2', reference: 'SNCH-ABCDEF-a2', amountPesewas: 20_000 },
+      { id: 'k1', reference: 'SNCH-ABCDEF-k1', amountPesewas: 20_000 },
+      { id: 'e1', reference: 'SNCH-ABCDEF-e1', amountPesewas: 10_000 }
+    ])
+  })
+  it('one payer, several payments: unchanged, newest first', () => {
+    expect(splitRefund(25_000, [{ ...pay('a', 30_000, '2027-01-01T00:00:00Z'), payerId: 'p1' }, { ...pay('b', 30_000, '2027-01-02T00:00:00Z'), payerId: 'p1' }]).map(x => [x.id, x.amountPesewas])).toEqual([['b', 25_000]])
+  })
   it('gives the date in Ghana', () => {
     expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
   })

@@ -1,14 +1,17 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
+import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { splitView } from '../../../booking/server/utils/splitPayment'
+import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
+import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
@@ -162,6 +165,105 @@ export async function useJoinCode(phone: string, code: string): Promise<boolean>
   return used.length === 1
 }
 
+/* ----- Who is coming (#100, D176) ----- */
+
+type Db = ReturnType<typeof getAdminDB>
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+export type TravellerRow = typeof groupTraveller.$inferSelect
+
+/** The stays among these products: shared by the whole group, never skipped (D176) */
+export async function staysAmong(db: Db | Tx, slugs: string[]): Promise<Set<string>> {
+  if (!slugs.length) return new Set()
+  const rows = await db.select({ slug: product.slug }).from(product).where(and(inArray(product.slug, slugs), eq(product.priceBasis, 'night')))
+  return new Set(rows.map(r => r.slug))
+}
+
+/** The people on the list, in the order they were put on */
+export const rosterOf = (db: Db | Tx, groupId: string) =>
+  db.select().from(groupTraveller).where(and(eq(groupTraveller.groupId, groupId), isNull(groupTraveller.removedAt))).orderBy(asc(groupTraveller.createdAt), asc(groupTraveller.id))
+
+const rosterError = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
+
+/**
+ * A plan with its headcounts from the list (D176), inside the caller's
+ * transaction, after it has locked the plan's row. `keepSize` takes the
+ * group size as it stands (settling and adding a suggestion never set it;
+ * only the planner's save does). Skips of stops no longer in the plan, or of stays, are
+ * dropped from each person, then each stop's count follows the choices.
+ * 409 when a stop would be left with nobody.
+ */
+export async function withRoster(tx: Tx, groupId: string, plan: GroupPlanBody, opts: { keepSize?: boolean } = {}): Promise<GroupPlanBody> {
+  // Settling or adding a suggestion never sets the size: the size as it stands now, read under the caller's lock, stays
+  if (opts.keepSize) {
+    const [now] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId))
+    if (now) plan = { ...plan, guests: now.plan.guests }
+  }
+  const people = await rosterOf(tx, groupId)
+  if (!people.length) return plan
+  const stays = await staysAmong(tx, plan.stops.map(s => s.product))
+  const skippable = new Set(plan.stops.map(s => s.product).filter(p => !stays.has(p)))
+  for (const p of people) {
+    const kept = p.skips.filter(x => skippable.has(x))
+    if (kept.length !== p.skips.length) {
+      await tx.update(groupTraveller).set({ skips: kept }).where(eq(groupTraveller.id, p.id))
+      p.skips = kept
+    }
+  }
+  if (people.length > plan.guests) throw rosterError(`${people.length} people are on the list, so the group can't be smaller than that. Take someone off the list first.`)
+  const r = applyRoster(plan, people, stays)
+  if ('error' in r) throw rosterError(r.error)
+  return r.plan as GroupPlanBody
+}
+
+/**
+ * Carries each stop's planner count (`planned`) from the plan as it was to
+ * a plan the quote engine has just checked (which drops it), for changes
+ * that aren't the planner's: settling and adding a suggestion. A stop that
+ * wasn't there before is for the whole group.
+ */
+export function keepPlanned(prev: GroupPlanBody, next: GroupPlanBody): GroupPlanBody {
+  return { ...next, stops: next.stops.map((s) => {
+    const was = prev.stops.find(x => x.product === s.product)
+    return { ...s, planned: was ? plannedOf(was) : null }
+  }) }
+}
+
+/**
+ * Changes the list under a lock on the plan, so two changes at once never
+ * miscount: `change` adds, edits or takes people off inside the transaction;
+ * then the group size follows (`sizeAfter()`: joining fills an unnamed
+ * place, dropping out takes one away) and each stop's count follows the
+ * choices (`applyRoster()`). With `keepPlaceIfStuck` (taking someone off),
+ * a smaller group that would leave a stop with nobody keeps their place
+ * unnamed instead. The plan's revision doesn't move, so an
+ * organiser's open planner isn't put out of date (the planner's save takes
+ * the list's counts too). 409 when the change would leave a stop with
+ * nobody; then nothing changes.
+ */
+export async function changeRoster(groupId: string, change: (tx: Tx, people: TravellerRow[]) => Promise<void>, opts: { keepPlaceIfStuck?: boolean } = {}) {
+  const db = getAdminDB()
+  await db.transaction(async (tx) => {
+    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+    if (!g) throw notFound()
+    const before = await rosterOf(tx, groupId)
+    await change(tx, before)
+    const after = await rosterOf(tx, groupId)
+    const guests = sizeAfter(g.plan.guests, before.length, after.length)
+    if (after.length > guests) throw rosterError('The list is full: a plan can name 200 people.')
+    const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
+    let next = applyRoster({ ...g.plan, guests }, after, stays)
+    // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
+    if ('error' in next && opts.keepPlaceIfStuck && guests < g.plan.guests) next = applyRoster(g.plan, after, stays)
+    if ('error' in next) throw rosterError(next.error)
+    if (JSON.stringify(next.plan) !== JSON.stringify(g.plan)) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
+    await bump(tx as unknown as Db, groupId)
+  })
+}
+
+/** Who may change a person's choices, note or place on the list: themselves, whoever put them on, or an organiser */
+export const mayEdit = (t: Pick<TravellerRow, 'memberId' | 'addedBy'>, me: Pick<MemberRow, 'id' | 'role'>) =>
+  me.role === 'organiser' || t.memberId === me.id || t.addedBy === me.id
+
 /* ----- What the page shows ----- */
 
 export interface GroupViewStop extends TripStop {
@@ -206,6 +308,18 @@ export interface GroupView {
   suggestions: Array<{ id: string, product: string, label: string, memberId: string | null, firstName: string }>
   me: { id: string, firstName: string, organiser: boolean } | null
   joinCode: boolean
+  /** Who is coming (#100, D176): first names, the stops each skips, their part of the price; a note only for those who may change the person */
+  roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, canEdit: boolean }>
+  /** Places in the group nobody has named yet, and what they come to */
+  unnamed: { places: number, pesewas: number | null }
+  /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
+  plannerPlan: GroupPlanBody
+  /** The stops a person can skip: everything but stays */
+  skippable: string[]
+  /** I'm on the list (my own entry's id) */
+  myPlace: string | null
+  /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
+  booking: (NonNullable<Awaited<ReturnType<typeof splitView>>> & { stamp: string, link: string | null }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
    * get the guest of honour's link code. Null when not a surprise.
@@ -213,6 +327,19 @@ export interface GroupView {
   surprise: (GroupSurprise & { link: string | null, hasPhone: boolean }) | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
+}
+
+/** Changes when the group's booking or its money does, so an open page knows to look again */
+export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
+  v ? `${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}`).join(',')}` : ''
+
+/** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
+export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
+  if (!me) return null
+  const v = await splitView(g.id, me.id)
+  if (!v) return null
+  const [row] = me.role === 'organiser' ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
+  return { ...v, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
@@ -238,12 +365,14 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   if (g.surprise && !me) return lockedView(g)
   const db = getAdminDB()
   const plan = g.plan
-  const [[t], members, questions, comments, suggestions] = await Promise.all([
+  const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
     db.select({ id: groupMember.id, firstName: groupMember.firstName, role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
     db.select().from(groupQuestion).where(eq(groupQuestion.groupId, g.id)).orderBy(asc(groupQuestion.createdAt)),
     db.select({ id: groupComment.id, target: groupComment.target, memberId: groupComment.memberId, body: groupComment.body, at: groupComment.createdAt }).from(groupComment).where(and(eq(groupComment.groupId, g.id), isNull(groupComment.deletedAt))).orderBy(desc(groupComment.createdAt)).limit(300),
-    db.select({ id: groupSuggestion.id, product: groupSuggestion.product, label: groupSuggestion.label, memberId: groupSuggestion.memberId }).from(groupSuggestion).where(and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).orderBy(asc(groupSuggestion.createdAt))
+    db.select({ id: groupSuggestion.id, product: groupSuggestion.product, label: groupSuggestion.label, memberId: groupSuggestion.memberId }).from(groupSuggestion).where(and(eq(groupSuggestion.groupId, g.id), eq(groupSuggestion.status, 'open'))).orderBy(asc(groupSuggestion.createdAt)),
+    rosterOf(db, g.id),
+    staysAmong(db, plan.stops.map(s => s.product))
   ])
   const names = new Map(members.map(m => [m.id, m.firstName]))
   // Only people still in the plan count (D160: someone who leaves is forgotten at once)
@@ -273,6 +402,13 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     return [q.id, swapped ?? q.stop]
   }))
   const commentStop = (target: string) => target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null)
+
+  // Each person's part, from the same quote lines the page shows (D176); unpriced stops are left out
+  const people: RosterPerson[] = roster.map(r => ({ id: r.id, skips: r.skips }))
+  const priced = plan.stops.map(s => ({ product: s.product, amountPesewas: quoteLines.get(s.product)?.amountPesewas ?? null }))
+  // Only for a day priced in full: a part of a day still to confirm would look like the whole price
+  const parts = total?.totalPesewas != null ? partsByChoices(priced, people, plan.guests, stays, plan.stops) : null
+  const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
   return {
@@ -313,6 +449,22 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     suggestions: suggestions.map(s => ({ ...s, firstName: s.memberId ? (names.get(s.memberId) ?? 'Guest') : 'Guest' })),
     me: me ? { id: me.id, firstName: me.firstName, organiser: me.role === 'organiser' } : null,
     joinCode: joinCodeOn(),
+    roster: roster.map(r => ({
+      id: r.id,
+      firstName: r.firstName,
+      face: faceLetters(r.firstName, rosterNames),
+      memberId: r.memberId,
+      skips: r.skips,
+      // A note is for the organisers: they, the person and whoever put them on read it; other members and readers don't
+      note: me && mayEdit(r, me) ? r.note : null,
+      partPesewas: parts ? parts.parts[r.id] ?? null : null,
+      canEdit: !!me && mayEdit(r, me)
+    })),
+    unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
+    plannerPlan: plannerView(plan) as GroupPlanBody,
+    skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
+    myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
+    booking: await bookingFor(g, me),
     surprise: g.surprise ? { ...g.surprise, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     locked: false
   }
@@ -345,6 +497,12 @@ function lockedView(g: GroupRow): GroupView {
     suggestions: [],
     me: null,
     joinCode: joinCodeOn(),
+    roster: [],
+    unnamed: { places: 0, pesewas: null },
+    plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
+    skippable: [],
+    myPlace: null,
+    booking: null,
     surprise: null,
     locked: true
   }
@@ -362,8 +520,9 @@ export async function surpriseFor(g: GroupRow, now = new Date()): Promise<Surpri
 export const GROUP_FORGET_QUEUE = 'groups.forget'
 
 /**
- * Every group whose trip ended more than 60 days ago: members become
- * "Guest" with no phone or token, comments are emptied, codes older than a
+ * Every group whose trip ended more than 60 days ago: members and the people
+ * on the list become "Guest" with no phone, token, choices or note, comments
+ * are emptied, codes older than a
  * day go. The plan's stops stay (no personal data). Counts only.
  */
 export async function forgetOldGroups(today = new Date()): Promise<{ groups: number, members: number, codes: number }> {
@@ -376,6 +535,8 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
       members += m.length
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
+      // The list too (D176): names, choices and notes go; the stops stay
+      await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
       // The guest of honour's name, the organisers' words and their link go too (D180)
       await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
     })
@@ -386,7 +547,8 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
 
 /**
  * A member leaving: gone from the group, name and phone forgotten, their
- * votes on undecided questions taken back, their comments kept as "Guest".
+ * votes on undecided questions taken back, their comments kept as "Guest",
+ * and off the list of who's coming (D176). People they put on the list stay.
  * The plan's row is locked so two organisers leaving at once can't both
  * miss the hand-over: the last organiser hands over to the member who
  * joined first (D160).
@@ -394,8 +556,21 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
 export async function leaveGroup(groupId: string, memberId: string) {
   const db = getAdminDB()
   await db.transaction(async (tx) => {
-    await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
     const [me] = await tx.select({ role: groupMember.role }).from(groupMember).where(eq(groupMember.id, memberId))
+    // Off the list too (D176): forgotten like the member, and the group one smaller; if that would leave a
+    // stop with nobody on it, their place stays in the group unnamed instead, so leaving never fails
+    const before = await rosterOf(tx, groupId)
+    const mine = before.find(r => r.memberId === memberId)
+    if (mine && g) {
+      await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.id, mine.id))
+      const after = before.filter(r => r.id !== mine.id)
+      const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
+      const smaller = sizeAfter(g.plan.guests, before.length, after.length)
+      let next = applyRoster({ ...g.plan, guests: smaller }, after, stays)
+      if ('error' in next) next = applyRoster(g.plan, after, stays)
+      if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
+    }
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, role: 'member' }).where(eq(groupMember.id, memberId))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))

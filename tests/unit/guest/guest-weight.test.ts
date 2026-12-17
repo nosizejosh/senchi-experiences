@@ -59,4 +59,18 @@ describe('guest pages without Nuxt UI', () => {
     }
     expect(offenders).toEqual([])
   })
+  it('the laptop calendar is loaded only on a tap: reka-ui and the date library are named nowhere else, and the calendar is only ever imported dynamically (#297, D186)', () => {
+    const offenders: string[] = []
+    for (const f of guestFiles) {
+      const s = read(f)
+      if (/(?:from|import\s*\()\s*['"](?:reka-ui|@internationalized\/date)/.test(s) && !f.includes('/calendar/')) offenders.push(`${f}: imports reka-ui or the date library`)
+      // A static import of the calendar would put it in the page's own JavaScript
+      if (/^\s*import\s[^;(]*?from\s+['"][^'"]*calendar\//m.test(s)) offenders.push(`${f}: imports the calendar statically`)
+      if (!f.includes('/calendar/') && /<(?:Lazy)?LaptopCalendar/.test(s)) offenders.push(`${f}: uses the calendar as a component`)
+    }
+    expect(offenders).toEqual([])
+    const util = read('layers/catalogue/app/utils/datePicker.ts')
+    expect(util).toMatch(/import\(['"]\.\.\/calendar\/laptopCalendar['"]\)/)
+    expect(util).toMatch(/hover: hover\) and \(pointer: fine/)
+  })
 })
