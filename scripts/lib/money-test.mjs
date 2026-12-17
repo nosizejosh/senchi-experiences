@@ -117,11 +117,11 @@ export async function notify(H, sk, event, data) {
   return { status: res.status, json: await res.json().catch(() => null) }
 }
 
-/** A person with a cookie jar; `ip` sets the address the rate limiter sees */
+/** A person with a cookie jar; `ip` sets the address the rate limiter sees; `more` adds headers (a group member's token) */
 export function person(H) {
   const jar = new Map()
-  return async function call(method, path, body, ip) {
-    const headers = { origin: H }
+  return async function call(method, path, body, ip, more = {}) {
+    const headers = { origin: H, ...more }
     if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
     if (body !== undefined) headers['content-type'] = 'application/json'
     if (ip) headers['x-forwarded-for'] = ip

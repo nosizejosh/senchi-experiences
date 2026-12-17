@@ -6,6 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
 import { parseReleases, type Release } from '../lib/releases'
+import { fillHelpFacts } from '../lib/guestHelp'
 
 let cache: { pages: ManualPage[], featureMap: string, releases: Release[] } | null = null
 
@@ -17,7 +18,8 @@ export async function loadManual() {
   const pages: ManualPage[] = []
   for (const file of files) {
     const md = String(await store.getItem(file) ?? '')
-    pages.push(renderManualPage(file, md, files))
+    // Facts from code (guest help's placeholders, #334) read the same here
+    pages.push(renderManualPage(file, fillHelpFacts(md), files))
   }
   pages.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
   const docs = useStorage('assets:docs')

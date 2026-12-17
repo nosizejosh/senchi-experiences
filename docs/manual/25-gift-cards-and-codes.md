@@ -21,7 +21,7 @@ A guest opens **/gift**, picks an amount (the amounts on sale, or another whole-
 - The card's own page (its link in the message) shows who it's for, the message, the code, what's left and the use-by date. It never shows the buyer's email or number.
 - Codes look like `SNX-7K2Q-M4PA-9XRT`. Capitals, spaces and the letters O, I and L typed for 0 and 1 don't matter.
 
-Example: a GH₵300 card bought on 16 December 2026 can be used until 16 December 2027 (12 months), and refunded to the buyer until 30 December 2026 (14 days) if it hasn't been used at all. Set the months to 0 and a card never runs out. Whether a card is taxed when it's sold or when it's spent is set in System → Taxes ([26 Taxes](26-taxes.md)).
+Example: a GH₵300 card bought on 16 December 2026 can be used until 16 December 2027 (12 months), and refunded to the buyer until 30 December 2026 (14 days) if it hasn't been used at all. Set the months to 0 and a card never runs out. Whether a card is taxed when it's sold or when it's spent is set in System → Taxes ([30 Taxes](30-taxes.md)).
 
 ## Paying with a gift card
 

@@ -23,6 +23,8 @@ interface View {
   code: string
   status: string
   theme: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
   date: string
   nights: number | null
   guests: number
@@ -32,7 +34,13 @@ interface View {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
-  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
+  lines: Array<{
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
+    weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
+    weatherKept?: boolean
+    move?: { to: string | null, answer: string | null } | null
+  }>
   /** The taxes in the total, as guests may see them (#549, D191) */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   paidPesewas: number
@@ -125,6 +133,18 @@ const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance'
 const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
 
 /* The day: the trip card's stops once booked, else the booking's own lines */
+/* Weather (#135, D181): a stop's forecast in a few words, and whether any stop needs the guest's eye */
+const weatherOf = (product: string, day: number) => v.value.lines.find(l => l.product === product && l.day === day)?.weather ?? null
+const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
+  ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
+  : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
+/* Planning from abroad (#131, D182): Ghana time beside the guest's own clock, worked out on the phone after the page loads */
+const clockNote = ref<string | null>(null)
+onMounted(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
+})
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
@@ -268,7 +288,7 @@ const canPay = computed(() => PAYABLE.has(v.value.status) && !!payAmount.value &
 const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${v.value.theme}-${v.value.date}.ics`
@@ -304,6 +324,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
+      <!-- Booked from a surprise plan (#134, D180) -->
+      <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
+
+      <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
+      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
       <!-- Next up: the one thing to do now -->
       <section class="next mt-3" aria-labelledby="next-h">
@@ -348,7 +373,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <ul class="space-y-3">
               <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
                 <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
-                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span></span>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product, s.day)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product, s.day)!.over }">{{ forecastWords(weatherOf(s.product, s.day)!) }}</span></span>
                 <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
               </li>
             </ul>
@@ -358,7 +383,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
-          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
+          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan, in Ghana time (GMT); each partner confirms theirs.<template v-if="clockNote"> {{ clockNote }}</template></p>
           <LazyPushReminders v-if="remindable" :code="v.code" :token="token" />
         </div>
       </section>
@@ -399,7 +424,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 class="panel-h">Group</h2>
         <div class="card text-sm">
           <p><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b> on this booking.</p>
-          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-3" />
+          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status) && !v.surprise" :code="v.code" :token="token" class="mt-3" />
           <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
         </div>
@@ -460,4 +485,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
+.wx-pill { display: inline-block; margin-top: 0.25rem; padding: 1px 8px; border-radius: 999px; background: var(--ds-calm); color: var(--ds-ink); font-size: 0.75rem; font-weight: 700; }
+.wx-pill.is-wet { background: var(--ds-surface-tint); color: var(--ds-warning); }
+.surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>

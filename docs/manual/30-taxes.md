@@ -1,10 +1,10 @@
 ---
 title: "Taxes: what's in a price, what guests see, and withholding on payouts"
-order: 26
+order: 30
 audience: [sys-admin]
 ---
 
-# 26 Taxes
+# 30 Taxes
 
 Who this is for: 82Brands staff. The rules are decisions D191 and D192 in `docs/decisions.md` (#549). The rates below are first values from the VAT Act 2025 (Act 1151) and GRA's withholding table, looked up on 17 December 2026. They are not tax advice: the accountant confirms each one before it is switched on.
 

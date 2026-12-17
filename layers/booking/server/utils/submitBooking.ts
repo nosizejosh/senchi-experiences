@@ -38,7 +38,10 @@ export const submitBody = planRequest.extend({
   expectedTotalPesewas: z.number().int().nonnegative().optional(),
   /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused.
    * `days`: how long ago the link was first clicked; older than the link window setting, the tags aren't kept (#62, D171) */
-  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional()
+  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional(),
+  /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps.
+   * A surprise plan's booking says so because of this link (#134, D180) */
+  group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
 })
 export type SubmitBody = z.infer<typeof submitBody>
 
@@ -67,11 +70,11 @@ export interface SubmitResult {
  * same idempotency key returns the same booking; the same key with a
  * different trip is refused.
  */
-export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string }): Promise<SubmitResult> {
+export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string, group?: { planId: string, memberId: string } }): Promise<SubmitResult> {
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
   // The terms changed since the page opened (a release in between): agree to the new words first (#439, D133)
   if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
@@ -117,6 +120,12 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
       const id = await db.transaction(async (tx) => {
         const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${HOLD_MINUTES}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
+        // A shared plan books once at a time (#101, D177): locked, so two organisers booking at once can't both
+        if (who.group) {
+          await tx.execute(sql`select id from group_plan where id = ${who.group.planId}::uuid for update`)
+          const [live] = (await tx.execute(sql`select code from booking where group_plan_id = ${who.group.planId}::uuid and status not in ('cancelled', 'refunded', 'expired', 'completed') limit 1`)).rows as Array<{ code: string }>
+          if (live) throw new BookingError(409, `The group has booked this plan already (${live.code}). Open the group's page to pay.`, { code: live.code })
+        }
         // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
         let codeTerms: Record<string, unknown> | null = null
         if (promo?.code) {
@@ -174,12 +183,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           taxBreakdown: plan.taxes as unknown as Record<string, unknown>,
           source: from?.source ?? null,
           medium: affiliateId ? 'affiliate' : from?.medium ?? null,
-          campaign: from?.campaign ?? null
+          campaign: from?.campaign ?? null,
+          groupPlanId: who.group?.planId ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
         // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
-        await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true })
+        await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true, groupMemberId: who.group?.memberId ?? null })
 
         const lines = await tx.insert(bookingLine).values(quote.lines.map((l, i) => {
           const p = plan.products.get(l.product)

@@ -1,5 +1,5 @@
 import { asc, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { booking, bookingLine, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
@@ -42,6 +42,8 @@ export async function bookingView(id: string) {
     /** False for a booking an agent made until the person agrees to the terms on the booking page; send acceptTerms with pay then (#119, D85) */
     termsAccepted: b.termsAcceptedAt != null,
     theme: b.themeSlug,
+    /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
+    surprise: b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,
@@ -81,7 +83,13 @@ export async function bookingView(id: string) {
       /** partner | timeout, on a declined stop */
       declineReason: l.declineReason,
       /** This stop's own cancellation terms, copied at submit (D75, D84); null when the booking's policy applies */
-      refundTiers: l.refundTiers ?? null
+      refundTiers: l.refundTiers ?? null,
+      /** The latest forecast for an outdoor stop (#135, D181); null until checked */
+      weather: l.weather ?? null,
+      /** The guest kept the time after a warning */
+      weatherKept: l.weatherKeptAt != null,
+      /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
+      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
@@ -106,3 +114,9 @@ export async function bookingView(id: string) {
   }
 }
 export type BookingView = NonNullable<Awaited<ReturnType<typeof bookingView>>>
+
+/** Whether the shared plan a booking came from is a surprise now (#134, D180) */
+export async function isSurprisePlan(groupPlanId: string): Promise<boolean> {
+  const [g] = await getAdminDB().select({ surprise: groupPlan.surprise }).from(groupPlan).where(eq(groupPlan.id, groupPlanId)).limit(1)
+  return !!g?.surprise
+}

@@ -9,7 +9,7 @@ All the rules live in one `platform_setting` row, key `codes`, read through `get
 - Saving (`PUT /api/admin/codes/settings`): `requireMoneyAdmin` (a sys-admin with two-step sign-in), a reason of 3 to 300 characters, `settingsProblems()` empty (422 lists each problem: the bounds are D170's and D171's tables), and `basedOn` equal to the stored `updatedAt` (409 otherwise). One save at a time (an advisory lock). Each save writes a `setting_change` row (before, after, reason, who) and an audit row with the changed fields.
 - Each server process keeps the settings for 15 seconds (guest pages read them on every load); a save in that process drops the copy. Admin reads are always fresh.
 - Forward only: a card copies `valid_until`, `refund_until`, `extend_days` and `host_ids` when made; a booking copies the referral or affiliate terms into `booking.code_terms` at submit.
-- No end date (#549): months of 0 gives `valid_until` = `NO_END` (`9999-12-31`); pages and messages say it never runs out. Taxes on a card (at the sale or when spent) are in doc 46.
+- No end date (#549): months of 0 gives `valid_until` = `NO_END` (`9999-12-31`); pages and messages say it never runs out. Taxes on a card (at the sale or when spent) are in doc 50.
 - `GET /api/codes/site` is the public part: the link window, whether cards are sold and the friend's offer. `plugins/linkDays.server.ts` reads it once per page into `useState('link-days')`, which the guest layout, the Book sheet and the privacy notice use.
 
 ## Gift cards (D170)

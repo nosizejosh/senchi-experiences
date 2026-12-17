@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-GH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b7a78">
+<title>No signal right now · Senchi</title>
+<style>
+  :root { --ink: #222222; --muted: #6a6a6a; --line: #ebebeb; --raised: #ffffff; --soft: #f7f7f7; --primary: #c8481a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 400 17px/1.5 "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 2.5rem 1.25rem 3rem; }
+  h1 { margin: 0 0 .5rem; font-size: 34px; line-height: 36px; font-weight: 800; letter-spacing: -1px; }
+  h2 { margin: 2rem 0 .5rem; font-size: 20px; line-height: 26px; font-weight: 800; }
+  p { margin: 0 0 1rem; }
+  .muted { color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { margin: 0 0 .5rem; }
+  a.item { display: block; padding: .75rem 1rem; min-height: 44px; border: 1px solid var(--line); border-radius: 18px; background: var(--raised); color: var(--ink); text-decoration: none; }
+  a.item:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  a.item strong { display: block; font-weight: 700; }
+  a.item span { display: block; color: var(--muted); font-size: 15px; }
+  button { min-height: 48px; padding: 0 1.5rem; border: 0; border-radius: 12px; background: var(--primary); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>No signal right now.</h1>
+  <p>Here's what's saved on your phone.</p>
+  <p><button type="button" id="again">Try again</button></p>
+  <section id="plans" hidden>
+    <h2>Your plans</h2>
+    <ul id="plan-list"></ul>
+  </section>
+  <section id="pages" hidden>
+    <h2>Pages I kept</h2>
+    <ul id="page-list"></ul>
+  </section>
+  <p id="empty" class="muted" hidden>Nothing saved yet. Open a page while you have signal and I'll keep it for next time.</p>
+</main>
+<script src="/offline.js" defer></script>
+</body>
+</html>

@@ -32,6 +32,13 @@ const body = z.object({
   photos: z.array(z.unknown()).max(20).optional(),
   meetingPoint: z.string().trim().max(200).nullable().optional(),
   durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
+  /** Where it happens (#135, #131): both or neither */
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  /** Outdoors, and the partner's lines for a weather warning (#135, D181) */
+  outdoors: z.boolean().optional(),
+  weatherRainMm: z.number().min(0.1).max(100).nullable().optional(),
+  weatherWindKmh: z.number().int().min(1).max(200).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
   /** Stays: the fewest nights, whatever the arrival day (#215) */
@@ -81,6 +88,7 @@ export default defineEventHandler(async (event) => {
   if (tested === true && !p.testedOn) Object.assign(next, { testedOn: new Date().toISOString().slice(0, 10), testedBy: user.id })
   if (tested === false) Object.assign(next, { testedOn: null, testedBy: null })
   if (next.maxGuests != null && next.maxGuests < next.minGuests) throw createError({ statusCode: 400, statusMessage: 'Maximum guests is below the minimum' })
+  if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
 
   next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent })
 
@@ -100,7 +108,7 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation

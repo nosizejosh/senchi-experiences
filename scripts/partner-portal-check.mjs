@@ -23,7 +23,9 @@
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import pg from 'pg'
+import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
@@ -54,11 +56,13 @@ const eventKeys = []
 const userIds = []
 let partnerId = null
 let productId = null
+let wxProductId = null
 let payoutId = null
+const groupPlans = []
 let ip = 0
 
-async function book(guests = 2, date = inDays(30)) {
-  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.80.0.${++ip}`)
+async function book(guests = 2, date = inDays(30), extra = {}, headers = {}) {
+  const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date, guests, stops: [ASK], idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true, ...extra }, `10.80.0.${++ip}`, headers)
   if (r.json?.code) codes.add(r.json.code)
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   return r.json
@@ -151,6 +155,39 @@ try {
   r = await owner('POST', `${P}/lines/${ask.lineId}/answer`, { answer: 'accept' })
   check(r.status === 409, `a second answer → 409 (got ${r.status})`)
 
+  console.log('== a booking from a surprise plan tells the partner (#134, D180)')
+  const groupCall = async (path, body, token) => {
+    const res = await fetch(H + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.82.0.${++ip}`, ...(token ? { 'x-group-member': token } : {}) }, body: JSON.stringify(body) })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  const sharePlan = phone => groupCall('/api/groups', { plan: { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [{ product: ASK, label: 'Ask' }] }, firstName: 'Efua', phone })
+  const shared = await sharePlan('+44 7700 900310')
+  const plainPlan = await sharePlan('+44 7700 900311')
+  const gCode = shared.json?.code
+  // Booked first, made a surprise after: the booking says so from then on, read from the plan.
+  // Only an organiser books a shared plan, by their token (#101, D177)
+  const bs = await book(2, inDays(30), { group: gCode }, { 'x-group-member': shared.json?.token })
+  const bp = await book(2, inDays(30), { group: plainPlan.json?.code }, { 'x-group-member': plainPlan.json?.token })
+  await payNow(bs)
+  check((await view(bs)).surprise === false, 'before the plan is a surprise, its booking isn\'t')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' }, shared.json?.token)
+  check(shared.status === 201 && r.status === 200, `the shared plan made a surprise after booking (${shared.status}, ${r.status})`)
+  r = await owner('GET', `${P}/home`)
+  const sAsk = r.json?.asks?.find(a => a.code === bs.code)
+  check(sAsk?.surprise === true && !r.text.includes('Kojo'), `the partner's Home marks it a surprise and never names the guest of honour (${sAsk?.surprise})`)
+  r = await owner('GET', `${P}/trips?when=upcoming`)
+  check(r.json?.stops?.find(x => x.code === bs.code)?.surprise === true && !r.text.includes('Kojo'), `Trips marks it too (${r.json?.stops?.find(x => x.code === bs.code)?.surprise})`)
+  check((await view(bs)).surprise === true && (await view(bp)).surprise === false, 'the booker\'s page knows it is a surprise; a plain plan\'s booking isn\'t')
+  const tripOf = async b => (await admin('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`)).json?.path
+  const sPath = await tripOf(bs)
+  check(!!sPath && (await admin('GET', `/api/trips/${sPath.slice(3)}`)).status === 404, `a surprise has no trip card to forward: its link answers 404 (${sPath})`)
+  const b1Path = await tripOf(b1)
+  check(!!b1Path && (await admin('GET', `/api/trips/${b1Path.slice(3)}`)).status === 200, 'a plain booking\'s trip card still opens')
+  r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: false }, shared.json?.token)
+  check((await view(bs)).surprise === false, 'turned off: the booking is no longer a surprise')
+  // Its bookings keep the plan (ON DELETE restrict, D177): the plans go after the bookings, at the end
+  groupPlans.push(gCode, plainPlan.json?.code)
+
   console.log('== no needs a reason and the confirm; then cancels and refunds in full')
   const b2 = await book(2)
   await payNow(b2)
@@ -228,6 +265,107 @@ try {
   r = await owner('GET', `${P}/statement?host=${randomUUID()}&month=${week.slice(0, 7)}&format=csv`)
   check(r.status === 404, `a host they don't supply → 404 (got ${r.status})`)
 
+  console.log('== weather: a warning, a move asked, the partner\'s yes and no (#135, D181; up to 75 s)')
+  if (!process.env.NUXT_WEATHER_API_BASE?.startsWith('http://localhost:')) {
+    failures.push('NUXT_WEATHER_API_BASE must be a stand-in on localhost (here and on the server)')
+  }
+  else {
+    const WX = `test-portal-wx-${suffix}`
+    const day = inDays(3)
+    wxProductId = (await db.query(`
+      INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Portal check cruise', 'per_person', 20000, 26300, 'instant', 'published', true, true, current_date, 120, 6.2546, 0.0839, true, 2, 30) RETURNING id`,
+    [host, partnerId, pship, WX])).rows[0].id
+    await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from)
+      VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00,14:00,16:00}', 6, current_date)`, [host, wxProductId])
+    // The stand-in forecast: dry until 13:00, a storm from 14:00 (rain 4.2 mm an hour, wind 10 m/s)
+    const hours = []
+    for (let h = 0; h < 24; h++) hours.push({ time: `${day}T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: h >= 14 ? 10 : 3, air_temperature: 30 } }, next_1_hours: { details: { precipitation_amount: h >= 14 ? 4.2 : 0 } } } })
+    const asked = []
+    const met = createServer((req, res) => {
+      asked.push({ url: req.url, ua: req.headers['user-agent'] })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ properties: { timeseries: hours } }))
+    })
+    await new Promise(ok => met.listen(Number(new URL(process.env.NUXT_WEATHER_API_BASE).port), ok))
+    try {
+      const bw = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: day, guests: 2, stops: [WX], times: { [WX]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.83.0.${++ip}`)
+      if (bw.json?.code) codes.add(bw.json.code)
+      check(bw.status === 201, `booked the cruise at 14:00 (${bw.status} ${bw.text.slice(0, 80)})`)
+      await payNow(bw.json)
+      const boss = new PgBoss({ connectionString: url })
+      boss.on('error', () => {})
+      await boss.start()
+      await boss.send('booking.weather', {})
+      let line = null
+      for (let i = 0; i < 25 && !line?.weather; i++) {
+        await sleep(2000)
+        line = (await db.query(`SELECT l.weather, l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
+      }
+      // A second run within the hour: nothing is due, so no new forecast request and no second warning
+      await boss.send('booking.weather', {})
+      await sleep(6000)
+      await boss.stop({ graceful: false })
+      const again = (await db.query(`SELECT l.weather_told FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bw.json.code])).rows[0]
+      check(JSON.stringify(again?.weather_told) === JSON.stringify(line?.weather_told) && asked.length === 1, `a second run asks again for nothing and warns no one twice (${asked.length} requests, ${JSON.stringify(again?.weather_told)})`)
+      check(line?.weather?.askable === true, 'a move can be asked: before the day, with a partner who can answer')
+      check(line?.weather?.over === true && line.weather.better?.time === '10:00' && line.weather.rainMm === 4.2 && line.weather.windKmh === 36, `the forecast crosses the lines and 10:00 is better (${JSON.stringify(line?.weather)?.slice(0, 160)})`)
+      check(asked.length === 1 && asked[0].url.includes('lat=6.255') && asked[0].url.includes('lon=0.084') && !!asked[0].ua, `one forecast asked for, at the stop's place, with a User-Agent (${asked[0]?.url})`)
+      check(!!line?.weather_told && Object.values(line.weather_told).every(v => ['held', 'not_configured', 'sent', 'no_address'].includes(v)), `the guest warned once per channel (${JSON.stringify(line?.weather_told)})`)
+      let gv = await view(bw.json)
+      check(gv.lines[0].weather?.over === true && gv.lines[0].weather.options.some(o => o.time === '10:00' && o.room && !o.over) && gv.lines[0].weather.options.some(o => o.time === '16:00' && o.over), 'the booking page gets the forecast and the other departures')
+      const wx = (body, tok = bw.json.token) => admin('POST', `/api/bookings/${bw.json.code}/weather`, { token: tok, product: WX, day: 0, ...body }, `10.84.0.${++ip}`)
+      r = await wx({ to: '10:00' }, 'nope-nope-nope')
+      check(r.status === 404, `a wrong token → 404 (${r.status})`)
+      r = await wx({ to: '11:00' })
+      check(r.status === 400, `a time it doesn't run → 400 (${r.status})`)
+      await db.query(`UPDATE slot SET booked = capacity WHERE product_id = $1 AND on_date = $2 AND start_time = '10:00'`, [wxProductId, day])
+      r = await wx({ to: '10:00' })
+      check(r.status === 409, `a full departure → 409 (${r.status} ${r.text.slice(0, 80)})`)
+      await db.query(`UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = $2 AND start_time = '10:00'`, [wxProductId, day])
+      r = await wx({ to: '10:00' })
+      check(r.status === 200 && r.json?.asked === true, `the guest asks to move to 10:00 (${r.status} ${r.text.slice(0, 80)})`)
+      r = await wx({ to: '16:00' })
+      check(r.status === 409, `a second ask while one waits → 409 (${r.status})`)
+      gv = await view(bw.json)
+      check(gv.lines[0].startTime?.startsWith('14:00') && gv.lines[0].move?.to === '10:00' && gv.lines[0].move.answer === null, 'nothing moves before the partner says yes')
+      r = await owner('GET', `${P}/home`)
+      const mv = r.json?.moves?.find(m => m.code === bw.json.code)
+      check(!!mv && mv.moveTo === '10:00' && !r.text.includes(GUEST), 'the partner\'s Home lists the move, with no guest details')
+      let told = null
+      for (let i = 0; i < 25 && !told; i++) {
+        told = (await db.query(`SELECT status, details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0]
+        if (!told) await sleep(3000)
+      }
+      const tellings = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bw.json.code])).rows[0].n
+      check(!!told && tellings === 1 && !/@|\+233|0205550101/.test(told.details), `the partner told once by the minute job (${tellings}), no address in the audit (${told?.details})`)
+      r = await staff.member('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
+      check(r.status === 403, `a member's yes → 403 (${r.status})`)
+      r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
+      const slots = Object.fromEntries((await db.query(`SELECT start_time, booked FROM slot WHERE product_id = $1 AND on_date = $2`, [wxProductId, day])).rows.map(x => [x.start_time, x.booked]))
+      gv = await view(bw.json)
+      check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'yes' && slots['10:00'] === 2 && slots['14:00'] === 0, `yes moves the stop and its 2 places from 14:00 to 10:00 (${r.status}, slots ${JSON.stringify(slots)})`)
+      r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'yes' })
+      check(r.status === 409, `answering again → 409 (${r.status})`)
+      // The forecast crosses the line again, so the only thing in the way is the one ask a stop has had
+      await db.query(`UPDATE booking_line SET weather = $1 WHERE id = $2`, [line.weather, mv.lineId])
+      r = await wx({ to: '16:00' })
+      check(r.status === 409 && r.text.includes('already been asked'), `one move asked per stop: asking again → 409 (${r.status} ${r.json?.statusMessage})`)
+      // A fresh ask on the same stop, to see a no (as if it were another booking's)
+      await db.query(`UPDATE booking_line SET move_to = NULL, move_asked_at = NULL, move_notified_at = now(), move_answer = NULL, move_answered_at = NULL, weather = $1 WHERE id = $2`, [line.weather, mv.lineId])
+      r = await wx({ to: '16:00' })
+      check(r.status === 200, `asked for 16:00 (${r.status} ${r.text.slice(0, 80)})`)
+      r = await owner('POST', `${P}/lines/${mv.lineId}/move`, { answer: 'no' })
+      gv = await view(bw.json)
+      check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'no', `no leaves it at 10:00 (${r.status})`)
+      r = await wx({ keep: true })
+      check(r.status === 200 && (await view(bw.json)).lines[0].weatherKept === true, 'the guest keeps the time')
+    }
+    finally {
+      met.close()
+    }
+  }
+
   console.log('== their pages render')
   for (const page of [`/admin/${PSLUG}`, `/admin/${PSLUG}/partner/trips`, `/admin/${PSLUG}/partner/money`]) {
     r = await owner('GET', page)
@@ -252,10 +390,11 @@ finally {
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
+  if (groupPlans.some(Boolean)) await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [groupPlans.filter(Boolean)])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
-  if (productId) {
-    await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
-    await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  for (const pid of [productId, wxProductId].filter(Boolean)) {
+    await db.query(`DELETE FROM slot WHERE product_id = $1`, [pid])
+    await db.query(`DELETE FROM product WHERE id = $1`, [pid])
   }
   for (const uid of userIds) {
     await db.query(`DELETE FROM member WHERE user_id = $1`, [uid])

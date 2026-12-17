@@ -58,10 +58,13 @@ As the owner, the day after P1's trip.
 | `booking-payment.md` | Senchi test plan: booking and payment | 160 |
 | `files-and-trust.md` | Senchi test plan: files and trust | 36 |
 | `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 32 |
-| `groups.md` | Senchi test plan: groups | 22 |
+| `groups.md` | Senchi test plan: groups | 61 |
 | `guest-booking.md` | Senchi test plan: guest booking | 79 |
+| `guest-help.md` | Senchi test plan: guest help | 12 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 37 |
+| `memories.md` | Senchi test plan: memories | 39 |
 | `motion-media.md` | Senchi test plan: motion and media | 48 |
+| `near-you.md` | Senchi test plan: near you | 13 |
 | `partner-logins.md` | Senchi test plan: partner logins | 30 |
 | `payouts.md` | Senchi test plan: payouts | 31 |
 | `planner.md` | Senchi test plan: the planner | 318 |
@@ -73,5 +76,6 @@ As the owner, the day after P1's trip.
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 58 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
+| `weather.md` | Senchi test plan: weather | 12 |
 
 The 14 plans that were Claude Docs moved here word for word on 16 Dec 2026 (#484); each old doc says where it went. The planner and two-step sign-in plans had no CSV, so their titles, minutes and access are first estimates: correct them here.

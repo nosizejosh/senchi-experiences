@@ -35,7 +35,7 @@ useHead({ title: computed(() => data.value ? `${data.value.product.name} · Cata
 const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
-  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null,
+  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
@@ -49,7 +49,7 @@ function load() {
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
-    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
+    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
@@ -82,6 +82,26 @@ const photosChanged = computed(() => {
 
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
+/* Where it is (#135, #131): "lat, lng" as Google Maps copies it */
+const placeParts = computed(() => {
+  const t = f.place.trim()
+  if (!t) return null
+  const m = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/)
+  if (!m) return 'bad'
+  const lat = Number(m[1])
+  const lng = Number(m[2])
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : 'bad'
+})
+const placeError = computed(() => placeParts.value === 'bad' ? 'Write it as latitude, longitude, like 6.2546, 0.0839' : null)
+function placeBody() {
+  const p = placeParts.value
+  return {
+    ...(p === 'bad' ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null }),
+    outdoors: f.outdoors,
+    weatherRainMm: f.outdoors ? (f.weatherRainMm || null) : null,
+    weatherWindKmh: f.outdoors ? (f.weatherWindKmh || null) : null
+  }
+}
 const toPesewas = (cedis: number | null) => (cedis == null || Number.isNaN(cedis) ? null : Math.round(cedis * 100))
 const previewInput = computed(() => ({
   rateBasis: data.value?.rateBasis ?? 'net_rate',
@@ -145,7 +165,7 @@ async function save(extra: Record<string, unknown> = {}) {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
-        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
+        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
@@ -358,6 +378,14 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Not included" hint="One per line"><UTextarea v-model="f.excluded" :rows="4" class="w-full" /></UFormField>
               </div>
               <UFormField label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Where on the map" hint="Latitude, longitude: copy from Google Maps" :error="placeError ?? undefined"><UInput v-model="f.place" placeholder="6.2546, 0.0839" class="w-full" /></UFormField>
+                <UFormField label="Outdoors" hint="Weather warnings for guests (#135)"><USwitch v-model="f.outdoors" label="Happens outdoors" /></UFormField>
+              </div>
+              <div v-if="f.outdoors" class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" class="w-full" /></UFormField>
+                <UFormField label="Warn guests at wind of (km/h)" hint="The partner's line; empty = not wind"><UInputNumber v-model="f.weatherWindKmh" :min="1" class="w-full" /></UFormField>
+              </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
                 <UFormField label="Minutes"><UInputNumber v-model="f.durationMinutes" :min="5" class="w-full" /></UFormField>
                 <UFormField label="Min guests"><UInputNumber v-model="f.minGuests" :min="1" class="w-full" /></UFormField>

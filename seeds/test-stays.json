@@ -8,6 +8,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-riverside-room",
+        "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, made up for the test lodge" },
         "fit": { "suits": ["romantic-weekend", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle" },
         "name": "Riverside room with breakfast",
         "description": "A double room a short walk from the river, with breakfast. Test data.",
@@ -37,6 +38,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-hilltop-chalet",
+        "place": { "lat": 6.2959, "lng": 0.051, "note": "Akosombo, made up for the test lodge" },
         "fit": { "suits": ["graduation", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["lively", "family", "group"], "band": "treat" },
         "name": "Hilltop chalet for four",
         "description": "A chalet that sleeps four, open on Friday and Saturday nights. Two chalets. Test data.",
@@ -65,6 +67,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-lakeside-family-room",
+        "place": { "lat": 6.2959, "lng": 0.051, "note": "Akosombo, made up for the test lodge" },
         "fit": { "suits": ["funeral-weekend", "diaspora-homecoming", "stay-by-the-volta"], "feel": ["family"], "band": "middle" },
         "name": "Family room for three",
         "description": "A room for three by the lake, every night except 31 December. Four rooms. Test data.",
@@ -94,6 +97,7 @@
       "partnerType": "lodge",
       "product": {
         "slug": "test-weekend-cabin",
+        "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, made up for the test lodge" },
         "fit": { "suits": ["romantic-weekend", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle" },
         "name": "Cabin for two",
         "description": "A cabin for two among the trees, every night, three cabins. Arrive on a Friday or Saturday and it's at least 2 nights; any other day, 1 is fine. Test data.",
@@ -124,6 +128,7 @@
   "hostUnits": [
     {
       "slug": "senchi-f1",
+      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
       "name": "F1, the big flat",
       "description": "Two en-suite bedrooms and a large living room that sleeps more: a family or a group of up to 8. Test listing; opens 2028.",
       "fit": { "suits": ["team-day-out", "graduation", "funeral-weekend", "diaspora-homecoming", "anniversary-or-birthday", "stay-by-the-volta"], "feel": ["family", "group", "lively"], "band": "middle", "together": "senchi-retreat" },
@@ -143,6 +148,7 @@
     },
     {
       "slug": "senchi-f2",
+      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
       "name": "F2, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
@@ -161,6 +167,7 @@
     },
     {
       "slug": "senchi-f3",
+      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
       "name": "F3, a flat for two",
       "description": "One bedroom, a hall, a kitchen with an island and a porch. For couples. Test listing; opens 2028.",
       "fit": { "suits": ["romantic-weekend", "honeymoon", "anniversary-or-birthday", "wellness-reset", "business-trip", "stay-by-the-volta"], "feel": ["quiet", "romantic"], "band": "middle", "together": "senchi-retreat" },
@@ -178,6 +185,7 @@
     },
     {
       "slug": "senchi-f4-family",
+      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
       "name": "F4, the garden flat",
       "description": "Two bedrooms, the big kitchen, the deck and the private water garden: a family of four. Test listing; opens 2028.",
       "fit": { "suits": ["romantic-weekend", "honeymoon", "diaspora-homecoming", "anniversary-or-birthday", "graduation", "stay-by-the-volta"], "feel": ["quiet", "family", "romantic"], "band": "treat", "together": "senchi-retreat" },
@@ -197,6 +205,7 @@
     },
     {
       "slug": "senchi-f4-studio",
+      "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, the retreat itself" },
       "name": "Compact studio",
       "description": "A small studio with its own door, a double bed, a shower room and a tea counter: best for one, tight for two. Test listing; opens 2028.",
       "fit": { "suits": ["business-trip", "wellness-reset", "lake-day-out", "stay-by-the-volta"], "feel": ["quiet", "solo", "work"], "band": "light", "together": "senchi-retreat", "comfortableFor": 1 },
