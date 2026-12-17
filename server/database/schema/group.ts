@@ -22,9 +22,39 @@ import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 
 /** A stop as the planner keeps it (`SavedPlan` in usePlanStore) */
-export interface GroupPlanStop { product: string, label: string, at?: string, day?: number, guests?: number, auto?: boolean }
+export interface GroupPlanStop {
+  product: string
+  label: string
+  at?: string
+  day?: number
+  guests?: number
+  auto?: boolean
+  /** The planner's own count for this stop (null: the whole group), kept once a list of who's coming sets `guests` (D176) */
+  planned?: number | null
+}
 /** The plan itself, the same shape the planner saves on the phone */
 export interface GroupPlanBody { theme: string, name?: string, date: string, guests: number, nights?: number, stops: GroupPlanStop[] }
+
+/**
+ * Surprise mode (#134, D180), set by the organisers. `forName` is the guest
+ * of honour's first name; `tease` and `wear` are what their link says before
+ * the day; `showDate` and `showPickup` say whether it gives the date and the
+ * pick-up time. `reveal` is `each` (a stop opens 30 minutes before it starts)
+ * or `all` (everything opens at `revealTime`, Ghana time on the first day).
+ * `opened` lists stops an organiser opened early (`all` opens every one);
+ * `clues` are the organisers' hints on sealed stops, by product slug.
+ */
+export interface GroupSurprise {
+  forName: string
+  tease: string
+  wear?: string
+  showDate: boolean
+  showPickup: boolean
+  reveal: 'each' | 'all'
+  revealTime?: string
+  opened: string[]
+  clues: Record<string, string>
+}
 
 export const groupPlan = pgTable('group_plan', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -40,10 +70,21 @@ export const groupPlan = pgTable('group_plan', {
   /** Goes up only when the plan's stops, date or group change: what an organiser editing in the planner must still have */
   planRev: integer('plan_rev').notNull().default(1),
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
+  /**
+   * Surprise mode (#134, D180): who it's for, the teaser, clues and how the
+   * day is revealed. Null when the plan isn't a surprise. While set, the plan
+   * is shown only to members, and the guest of honour reads /s/<surprise_code>.
+   */
+  surprise: jsonb('surprise').$type<GroupSurprise>(),
+  /** The guest of honour's link: 12 letters and digits like the group's own, a different code; null when not a surprise */
+  surpriseCode: text('surprise_code').unique(),
+  /** HMAC of the guest of honour's number when an organiser gave it: that number can't join or get a code */
+  surprisePhoneKey: text('surprise_phone_key'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  index('group_plan_ends_on_idx').on(t.endsOn)
+  index('group_plan_ends_on_idx').on(t.endsOn),
+  check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
 
 export const groupMember = pgTable('group_member', {
@@ -147,4 +188,41 @@ export const groupJoinCode = pgTable('group_join_code', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   index('group_join_code_phone_idx').on(t.phoneHash)
+])
+
+/**
+ * Who is coming (#100, D176): the trip's headcount by name. A member who
+ * taps "I'm coming" is on it as themselves; any member can add someone
+ * without a phone (a child, a friend who isn't on the link) by first name.
+ * Each person's choices are the stops they skip (`skips`, product slugs;
+ * everyone joins every stop unless they skip it) and a short note for the
+ * organisers. The plan's group size and each stop's headcount follow it on
+ * the server (`applyRoster()`), so the prices do too.
+ *
+ * Personal data: a first name, the choices and the note. No phone is kept
+ * here (a member's is on group_member). Someone dropping out is forgotten at
+ * once (name "Guest", note and choices emptied, `removed_at` set), and the
+ * whole list 60 days after the trip with the rest of the plan.
+ */
+export const groupTraveller = pgTable('group_traveller', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  /** The member this person is, when they put themselves on; null for someone added by name */
+  memberId: uuid('member_id').references(() => groupMember.id, { onDelete: 'set null' }),
+  /** Who put them on: themselves, or the member who added them */
+  addedBy: uuid('added_by').references(() => groupMember.id, { onDelete: 'set null' }),
+  firstName: text('first_name').notNull(),
+  /** Stops this person skips: product slugs in the plan (never stays, which the whole group shares) */
+  skips: jsonb('skips').$type<string[]>().notNull().default([]),
+  /** Up to 200 characters for the organisers ("no fish", "arriving late"); members only, never link readers */
+  note: text('note'),
+  removedAt: timestamp('removed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  index('group_traveller_group_idx').on(t.groupId),
+  // A member is on the list once (D176); the database keeps it so two taps at once can't add them twice
+  uniqueIndex('group_traveller_one_per_member').on(t.groupId, t.memberId).where(sql`${t.memberId} is not null and ${t.removedAt} is null`),
+  check('group_traveller_first_name_check', sql`char_length(${t.firstName}) between 1 and 30`),
+  check('group_traveller_note_check', sql`${t.note} is null or char_length(${t.note}) <= 200`)
 ])

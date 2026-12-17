@@ -26,7 +26,7 @@ export function cleanFirstName(raw: unknown): string | null {
 
 export type GroupQuestionKind = 'time' | 'swap' | 'keep'
 
-export interface GroupStop { product: string, label: string, at?: string, day?: number, guests?: number, auto?: boolean }
+export interface GroupStop { product: string, label: string, at?: string, day?: number, guests?: number, auto?: boolean, planned?: number | null }
 export interface GroupPlanShape { theme: string, name?: string, date: string, guests: number, nights?: number, stops: GroupStop[] }
 export interface GroupOptionShape { id: string, label: string, at?: string, product?: string }
 

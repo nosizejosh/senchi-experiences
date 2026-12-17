@@ -83,6 +83,8 @@ export function nextCharge(
   const paid = paidBy(() => true)
   if (paid >= b.totalPesewas) return null
   if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
+  // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance
+  if (paid < b.depositPesewas) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas - paid, purpose: 'full' } : { amountPesewas: b.depositPesewas - paid, purpose: 'deposit' }
   return { amountPesewas: b.totalPesewas - paid, purpose: 'balance' }
 }
 

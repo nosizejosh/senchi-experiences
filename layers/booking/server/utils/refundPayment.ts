@@ -5,11 +5,13 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { createRefund } from '../../../payments/server/utils/paystack'
 import { paymentNet } from '../../shared/utils/payments'
 import { BookingError } from './submitBooking'
+import { settleRefundRow } from './refundSettle'
+import { creditCardForRefund } from './giftCardLedger'
 
 export type RefundReason = 'admin' | 'late_payment' | 'partner_declined' | 'cancelled' | 'overpaid'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
-export interface PreparedRefund { refundId: string, transactionId: string, reference: string, amount: number, full: boolean }
+export interface PreparedRefund { refundId: string, transactionId: number | null, reference: string, amount: number, full: boolean, giftCardId: string | null }
 
 /**
  * The first half of a refund, inside the caller's transaction: the amount is
@@ -23,7 +25,8 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
   await tx.execute(sql`select id from payment where id = ${paymentId}::uuid for update`)
   const [p] = await tx.select().from(payment).where(eq(payment.id, paymentId)).limit(1)
   if (!p) throw new BookingError(404, 'Payment not found')
-  if (p.status !== 'success' || !p.paystackTransactionId) throw new BookingError(409, 'Only a successful payment can be refunded')
+  // A gift card payment has no Paystack transaction: its refund goes back onto the card (#62, D170)
+  if (p.status !== 'success' || (p.method === 'paystack' && !p.paystackTransactionId)) throw new BookingError(409, 'Only a successful payment can be refunded')
   const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.paymentId, p.id))
   const left = paymentNet(p, refunds).refundable
   const amount = opts.amountPesewas ?? left
@@ -37,17 +40,26 @@ export async function prepareRefund(tx: Tx, paymentId: string, opts: { amountPes
     reason: opts.reason,
     requestedBy: opts.userId ?? null
   }).returning({ id: paymentRefund.id })
-  return { refundId: r!.id, transactionId: p.paystackTransactionId, reference: p.reference, amount, full: amount === p.amountPesewas }
+  return { refundId: r!.id, transactionId: p.paystackTransactionId, reference: p.reference, amount, full: amount === p.amountPesewas, giftCardId: p.method === 'gift_card' ? p.giftCardId : null }
 }
 
-/** The second half: asks Paystack for a prepared refund. A refusal marks the row failed and throws */
+/**
+ * The second half: asks Paystack for a prepared refund. A refusal marks the
+ * row failed and throws. A gift card payment's refund goes back onto the
+ * card at once, never to cash (#62, D170), and the refund is processed.
+ */
 export async function sendRefund(prepared: PreparedRefund, opts: { reason: RefundReason, userId?: string }) {
   const db = getAdminDB()
+  if (prepared.giftCardId) {
+    const back = await creditCardForRefund(prepared, opts)
+    await settleRefundRow(prepared.refundId, 'processed')
+    return { refundId: prepared.refundId, paystackRefundId: null, amountPesewas: prepared.amount, status: 'processed', reference: prepared.reference, giftCardBalancePesewas: back.balancePesewas }
+  }
   const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
   try {
     if (!secretKey) throw new BookingError(500, 'Paystack is not configured')
     // A full refund is sent without an amount, as Paystack prefers; a partial one names it
-    const res = await createRefund(prepared.transactionId, secretKey, prepared.full ? undefined : prepared.amount)
+    const res = await createRefund(prepared.transactionId!, secretKey, prepared.full ? undefined : prepared.amount)
     await db.update(paymentRefund).set({ paystackRefundId: res.id }).where(eq(paymentRefund.id, prepared.refundId))
     await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'payment.refund_requested', targetType: 'payment', targetId: prepared.reference, details: JSON.stringify({ amountPesewas: prepared.amount, reason: opts.reason, paystackRefundId: res.id }) })
     return { refundId: prepared.refundId, paystackRefundId: res.id, amountPesewas: prepared.amount, status: res.status, reference: prepared.reference }
@@ -66,7 +78,10 @@ export async function sendRefund(prepared: PreparedRefund, opts: { reason: Refun
  * Paystack's refund.processed or refund.failed (#37).
  */
 export async function refundPayment(paymentId: string, opts: { amountPesewas?: number, reason: RefundReason, userId?: string }) {
-  if (!useRuntimeConfig().paystackSecretKey) throw new BookingError(500, 'Paystack is not configured')
   const prepared = await getAdminDB().transaction(tx => prepareRefund(tx, paymentId, opts))
+  if (!prepared.giftCardId && !useRuntimeConfig().paystackSecretKey) {
+    await getAdminDB().update(paymentRefund).set({ status: 'failed' }).where(eq(paymentRefund.id, prepared.refundId))
+    throw new BookingError(500, 'Paystack is not configured')
+  }
   return sendRefund(prepared, opts)
 }

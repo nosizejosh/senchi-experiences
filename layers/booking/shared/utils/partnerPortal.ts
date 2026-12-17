@@ -100,20 +100,26 @@ export interface AskNotice {
   dueAt: Date | string
   link: string
   appName: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
 }
+
+/** What a partner is told about a surprise booking (D180): the guest of honour isn't named anywhere */
+export const SURPRISE_PARTNER_NOTE = 'It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.'
 
 /**
  * The partner's notice of a new ask (D168): an email and a short SMS. Booking
  * code, stop, day, units, what they're paid, the deadline and the link. No
- * guest details.
+ * guest details. A surprise booking says so first (D180).
  */
 export function askNotice(a: AskNotice, now: Date = new Date()): { subject: string, text: string, sms: string } {
   const when = `${shortDay(a.onDate)}${a.startTime ? `, ${a.startTime}` : ''}`
   const what = `${a.label}, ${when}, ${unitsText(a.units, a.unitLabel)}`
   const by = answerBy(a.dueAt, now)
   return {
-    subject: `Please answer by ${by}: ${a.label}, ${when} (${a.code})`,
+    subject: `${a.surprise ? 'Surprise · ' : ''}Please answer by ${by}: ${a.label}, ${when} (${a.code})`,
     text: [
+      ...(a.surprise ? [SURPRISE_PARTNER_NOTE, ''] : []),
       `A guest has paid for ${what}.`,
       a.toPartnerPesewas != null ? `You're paid ${cedis(a.toPartnerPesewas)}.` : 'Your rate for this is still to be confirmed with 82Brands.',
       '',
@@ -124,6 +130,6 @@ export function askNotice(a: AskNotice, now: Date = new Date()): { subject: stri
       `Booking ${a.code}, for ${a.partnerName}.`,
       a.appName
     ].join('\n'),
-    sms: `${a.appName}: please answer by ${by}. ${what}${a.toPartnerPesewas != null ? `, ${ghs(a.toPartnerPesewas)} to you` : ''}. ${a.code}. ${a.link}`
+    sms: `${a.appName}: please answer by ${by}.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} ${what}${a.toPartnerPesewas != null ? `, ${ghs(a.toPartnerPesewas)} to you` : ''}. ${a.code}. ${a.link}`
   }
 }
