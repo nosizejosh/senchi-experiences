@@ -59,6 +59,8 @@ export interface BookingPolicySnapshot {
   refundTiers: RefundTier[]
   usesPartnerTerms: boolean
   wording: Record<string, string>
+  /** How a split of this booking is paid (#548, D192), from the occasion when booked; missing = all at once */
+  splitPays?: 'full' | 'deposit'
 }
 
 export const booking = pgTable('booking', {
