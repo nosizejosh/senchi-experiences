@@ -67,6 +67,16 @@ export function parseFrontmatter(md: string) {
 /** Raw HTML in a page is shown as text, never run (pages are ours, but nothing enforces what they hold) */
 export const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+/**
+ * A web link as an anchor, or null. Only `http(s)://` addresses with no
+ * quotes, spaces or angle brackets are linked, so an address can't leave its
+ * `href` attribute (#502); the same rule as the test plans' (#500).
+ */
+export function webLink(href: string, inner: string) {
+  if (!/^https?:\/\/[^\s"'<>]+$/.test(href)) return null
+  return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${inner}</a>`
+}
+
 /** `<!-- for: host, partner -->` (or `everyone`) → its readers; anything else → null */
 export function readersTag(line: string): Audience[] | null {
   const m = line.match(/<!--\s*for:\s*([^>]*?)\s*-->/)
@@ -121,7 +131,8 @@ export function renderManualPage(file: string, md: string, files: string[]): Man
       },
       link({ href, tokens }) {
         const inner = this.parser.parseInline(tokens)
-        if (/^https?:\/\//.test(href)) return `<a href="${href}" target="_blank" rel="noopener">${inner}</a>`
+        const web = webLink(href, inner)
+        if (web) return web
         const m = href.match(/^(?:\.\/)?([\w-]+\.md)(?:#([\w-]+))?$/)
         if (m && known.has(m[1]!)) return `<a href="manual:${manualSlug(m[1]!)}${m[2] ? `#${m[2]}` : ''}">${inner}</a>`
         // Anything else (code docs, decisions, files outside the manual) isn't in the app: keep the words
