@@ -23,6 +23,10 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 | `layers/groups/app/components/Group*.vue` | Sheets, each loaded only when opened: join or start (`GroupJoinSheet`), one stop (`GroupStopSheet`: vote, settle, comments, ask), this or that (`GroupDeck`), who's in and suggest (`GroupPeopleSheet`), who's coming with choices and parts (`GroupRosterSheet`) |
 | `layers/groups/app/composables/useGroup.ts` | The member's token on the phone and the calls with it |
 | `layers/catalogue/app/pages/plan/[theme]/index.vue` | **Plan it together** under the day; `?g=<code>` opens the group's plan for an organiser to change or book |
+| `layers/groups/shared/utils/surprise.ts` | Surprise mode (#134, D180): checking the organisers' settings and clues, when a stop opens, and `surpriseView()`, what the guest of honour's link shows at a given moment. Unit tests: `tests/unit/groups/surprise.test.ts` |
+| `layers/groups/server/api/surprise/[code].get.ts` | `GET /api/surprise/:code`: the guest of honour's link, worked out on each request |
+| `layers/groups/app/pages/s/[code].vue` | The guest of honour's page: teaser and countdown, then the day opening stop by stop |
+| `layers/groups/app/components/GroupSurpriseSheet.vue` | Make it a surprise: name, teaser, what shows, how it opens, their number; send their link |
 | `scripts/group-check.mjs` | The flow against a running server (smoke test) |
 
 ## Who may do what
@@ -59,6 +63,15 @@ One undecided question a stop (a partial unique index, `group_question_one_per_s
 
 `NUXT_GROUP_JOIN_CODE` (default on). `POST /api/groups/codes` takes the group's code (join) or the occasion's slug (start), and the text names the occasion from the database, never words from the request. A Ghana mobile (also written `00233…`) gets a 6-digit code through `sendSms()` and the outbox: on staging, only allowlisted numbers receive it (others get `why: 'held'` and can't join while the switch is on). A number outside Ghana joins without one, but while the code is on it can't take over a member it already is (409). Each try is counted, in one statement, before the code is compared. Stored: HMAC of the phone, HMAC of phone and code, expiry (10 minutes), tries (5). Codes older than a day are deleted nightly.
 
+## Surprise mode (#134, D180)
+
+`group_plan.surprise` (jsonb: `forName`, `tease`, `wear`, `showDate`, `showPickup`, `reveal` each or all, `revealTime`, `opened`, `clues`), `surprise_code` (the guest of honour's link, unique, set exactly when `surprise` is: a check constraint) and `surprise_phone_key` (HMAC of their number, or null). Organisers change them through `act`: `surprise` (`on: false` clears all three), `clue` and `open` (a stop, or `all`), each under the plan's row lock.
+
+- **Locked view:** `groupView()` answers `lockedView()` to anyone without a member's token while `surprise` is set: no name, date, stops, prices, people, questions or comments, the occasion "A plan shared with you" and no theme. The page shows **Join to see the plan**; after joining it fetches the full view with the token.
+- **Their number:** `isGuestOfHonour()`. `POST /api/groups/codes` answers `{ sent: true }` and makes no code (after its rate limits, so numbers can't be probed faster than codes); `join` answers 403 with the wrong-code words (`WRONG_CODE`), before the code and again under the plan's row lock. Setting a number that is already a member's is 409. On a surprise plan an unchecked number never takes over a member, even with the code switch off. The code's text says "to plan a trip together" on a surprise plan.
+- **What opens when:** `surpriseView(surprise, { date, stops, pickup }, now)`. Nothing before the first day (Ghana time = UTC). Then each stop is open when it's 30 minutes before its start (`each`), at `revealTime` on the first day (`all`), when it's in `opened`, or once the trip's last day is over. A sealed stop carries only `opensAt` and its clue. The stops come from `planStops()`, the same layout the group page uses.
+- **Booking:** the Book sheet sends `group` (the plan's code) when the planner was opened from a group; `submitBooking()` keeps the plan's id in `booking.group_plan_id`. Whether a booking is a surprise is read from the plan each time: `isSurprisePlan()` for `bookingView()` (the booker's page and staff's), an `exists` in `partnerStops()` and `notifyPartnerAsks()`. `askNotice()` puts `SURPRISE_PARTNER_NOTE` first in the email, the subject and the SMS. `GET /api/trips/:token` answers 404 for a surprise; the booking page hides **Plan it with your group** and leaves the link out of the calendar file.
+
 ## Data and logs
 
 First name, phone (E.164), votes and comment text; on the list, first names, choices and notes (no phone). Phones are never returned by any route and never logged; logs say `[groups] new group <tag>: N stops` (a short hash, not the code) and the nightly counts. Leaving forgets the member at once and takes back their votes on undecided questions (votes count only people still in the plan); the last organiser to leave hands over to the member who joined first, and a plan with no organiser makes the next joiner one; 60 days after the trip's last day everyone in the plan is "Guest", numbers and tokens are gone, comments are emptied and the list keeps no name, note or choice; someone taken off the list is forgotten the same way at once. The stops stay (no personal data).
@@ -67,4 +80,7 @@ First name, phone (E.164), votes and comment text; on the list, first names, cho
 
 - `tests/unit/groups/group-plan.test.ts`: the rules; `tests/unit/groups/group-roster.test.ts`: the list's sizes, counts and parts.
 - `scripts/group-check.mjs` (smoke): codes (no occasion, the words, 00233, wrong, missing, used, held, outside Ghana, a takeover refused), reading without a token and with one, no phone in any answer or the server log, 401 and 403, asking, voting, comments, suggestions, settling, `plan_rev` conflicts, organisers, leaving (votes stop counting, hand-over to the next joiner), who's coming (coming, adding, choices, notes for members only, who may change whom, the size and counts following, parts adding up to the total, the planner refused below the list, a stop left with nobody refused, leaving taking a member off), and the nightly job forgetting a plan, and its list, 60 days after the trip.
-- The page is in the axe and Lighthouse runs (`AXE_EXTRA`, `LHCI_EXTRA` from `.group-page`).
+- `tests/unit/groups/surprise.test.ts`: what the guest of honour's link shows before the day, on the day and after; settings and clues.
+- `tests/unit/booking/partner-portal.test.ts`: the surprise line in a partner's notice, and none on a plain booking.
+- `scripts/group-check.mjs` (smoke): the locked view, the guest of honour's link before and on the day, their number refused, clues and opening early, turning it off.
+- The page is in the axe and Lighthouse runs (`AXE_EXTRA`, `LHCI_EXTRA` from `.group-page`), and so are a surprise's locked group page and its guest of honour's link, on the day and a month ahead (the group check writes all four to `.group-page`).

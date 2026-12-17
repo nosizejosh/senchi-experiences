@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
+import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
 import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -31,7 +32,9 @@ export const planRequest = z.object({
   ])).min(1).max(12)
     .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional(),
   /** An offer code as the guest typed it (#275, D100); one that doesn't apply prices the day without it */
-  code: z.string().max(40).optional()
+  code: z.string().max(40).optional(),
+  /** The partner or affiliate link that brought the guest (`?ref=`, D112) and how many days ago they first clicked it (#62, D171) */
+  ref: z.object({ slug: z.string().regex(/^[a-z0-9._-]{1,60}$/), days: z.number().int().min(0).max(400) }).optional()
 })
 export type PlanRequest = z.infer<typeof planRequest>
 
@@ -190,7 +193,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   const code = input.code ? normaliseCode(input.code) : ''
   let promo: PromoOutcome | null = input.code
     ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
-    : null
+    : input.ref ? await checkAffiliateLink(input.ref) : null
   const terms = { date: input.date, guests: input.guests, nights: input.nights, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today }
   let quote = quoteDay(stops, terms)
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
@@ -256,13 +259,44 @@ export async function promoUses(db: Pick<ReturnType<typeof getAdminDB>, 'execute
   return Number((r.rows[0] as { n: number }).n)
 }
 
-/** A code's outcome for an occasion today, from its row and its uses */
+/**
+ * A code's outcome for an occasion today, from its row and its uses. A
+ * friend's referral code (#62, D171) takes its amount and minimum from the
+ * settings, for any occasion, as long as referral codes are on; whether it
+ * is the guest's first booking and not the owner's own is checked at submit,
+ * where the contact is known.
+ */
 export async function checkPromo(code: string, themeSlug: string, today: string): Promise<PromoOutcome> {
   const db = getAdminDB()
   const [row] = await db.select().from(promoCode).where(eq(promoCode.code, code)).limit(1)
+  if (row && row.kind === 'referral') {
+    const r = (await getCodeSettings()).settings.referral
+    const rule = { ...row, active: row.active && r.enabled, amounts: { [themeSlug]: r.friendOffPesewas }, minSpend: { [themeSlug]: r.friendMinPesewas }, maxUses: REFERRAL_USES }
+    const out = promoOutcome(rule, { code, theme: themeSlug, today, uses: 0 })
+    // No count of uses left to show: each friend's first booking is checked at submit
+    return out.ok ? { ...out, left: null } : out
+  }
+  if (row && row.kind !== 'offer') return promoOutcome(null, { code, theme: themeSlug, today, uses: 0 })
   // Uses are only counted for a code that could still apply
   const uses = row ? await promoUses(db, code) : 0
   return promoOutcome(row ?? null, { code, theme: themeSlug, today, uses })
+}
+
+/** A referral code has no use limit of its own: each friend's first booking is checked at submit */
+const REFERRAL_USES = 1_000_000
+
+/**
+ * Money off for arriving by an affiliate's link (#62, D171): only with
+ * affiliate links on, an amount set, the affiliate active and the first
+ * click inside the link window. Anything else prices the day as it is,
+ * silently: a link is not a code the guest typed.
+ */
+export async function checkAffiliateLink(ref: { slug: string, days: number }): Promise<PromoOutcome | null> {
+  const a = (await getCodeSettings()).settings.affiliate
+  if (!a.enabled || a.guestOffPesewas <= 0 || ref.days >= a.linkDays) return null
+  const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  if (!row) return null
+  return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: null, minSpendPesewas: null, affiliateId: row.id }
 }
 
 /** What the partner is paid per unit and keeps on a cancellation, from its agreement (#46, D124); nothing for the host's own products */

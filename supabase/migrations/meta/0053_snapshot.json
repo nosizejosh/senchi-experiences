@@ -1,5 +1,5 @@
 {
-  "id": "645e2a84-a690-49a6-ad7b-705009a9738b",
+  "id": "d1133633-d7a4-453c-a979-e88c88da67d1",
   "prevId": "668b136b-a4c2-4093-8c2e-c229c0dc2c9a",
   "version": "7",
   "dialect": "postgresql",
@@ -2093,12 +2093,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "split_pays": {
-          "name": "split_pays",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "group_size": {
           "name": "group_size",
           "type": "jsonb",
@@ -2174,10 +2168,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "theme_split_pays_check": {
-          "name": "theme_split_pays_check",
-          "value": "\"theme\".\"split_pays\" is null or \"theme\".\"split_pays\" in ('full', 'deposit')"
-        },
         "theme_status_check": {
           "name": "theme_status_check",
           "value": "\"theme\".\"status\" in ('bookable', 'interest', 'hidden')"
@@ -4827,6 +4817,24 @@
           "notNull": true,
           "default": 0
         },
+        "affiliate_id": {
+          "name": "affiliate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code_terms": {
+          "name": "code_terms",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "referral_settled_at": {
+          "name": "referral_settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source": {
           "name": "source",
           "type": "text",
@@ -6028,6 +6036,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'paystack'"
+        },
+        "gift_card_id": {
+          "name": "gift_card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6133,6 +6154,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "payment_method_check": {
+          "name": "payment_method_check",
+          "value": "\"payment\".\"method\" in ('paystack', 'gift_card') and (\"payment\".\"method\" = 'paystack') = (\"payment\".\"gift_card_id\" is null)"
+        },
         "payment_amount_check": {
           "name": "payment_amount_check",
           "value": "\"payment\".\"amount_pesewas\" > 0"
@@ -6832,6 +6857,31 @@
           "notNull": true,
           "default": true
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'offer'"
+        },
+        "owner_booking_id": {
+          "name": "owner_booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "affiliate_id": {
+          "name": "affiliate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "edited_at": {
+          "name": "edited_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6847,7 +6897,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "promo_code_owner_idx": {
+          "name": "promo_code_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
@@ -6864,6 +6930,10 @@
         "promo_code_code_check": {
           "name": "promo_code_code_check",
           "value": "\"promo_code\".\"code\" ~ '^[A-Z0-9]{3,24}$'"
+        },
+        "promo_code_kind_check": {
+          "name": "promo_code_kind_check",
+          "value": "\"promo_code\".\"kind\" in ('offer', 'referral', 'affiliate')"
         },
         "promo_code_max_uses_check": {
           "name": "promo_code_max_uses_check",
@@ -8469,6 +8539,736 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.affiliate": {
+      "name": "affiliate",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_organization_id": {
+          "name": "partner_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "share_kind": {
+          "name": "share_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "share_value": {
+          "name": "share_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payout_recipient_ref": {
+          "name": "payout_recipient_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "affiliate_partner_organization_id_organization_id_fk": {
+          "name": "affiliate_partner_organization_id_organization_id_fk",
+          "tableFrom": "affiliate",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "partner_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "affiliate_slug_unique": {
+          "name": "affiliate_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "affiliate_slug_check": {
+          "name": "affiliate_slug_check",
+          "value": "\"affiliate\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,40}$'"
+        },
+        "affiliate_share_check": {
+          "name": "affiliate_share_check",
+          "value": "(\"affiliate\".\"share_kind\" is null and \"affiliate\".\"share_value\" is null) or (\"affiliate\".\"share_kind\" in ('margin_percent', 'fixed') and \"affiliate\".\"share_value\" >= 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.affiliate_earning": {
+      "name": "affiliate_earning",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "affiliate_id": {
+          "name": "affiliate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_code": {
+          "name": "booking_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "on_date": {
+          "name": "on_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "margin_pesewas": {
+          "name": "margin_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'owed'"
+        },
+        "paid_at": {
+          "name": "paid_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paid_by": {
+          "name": "paid_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "affiliate_earning_affiliate_idx": {
+          "name": "affiliate_earning_affiliate_idx",
+          "columns": [
+            {
+              "expression": "affiliate_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "affiliate_earning_affiliate_id_affiliate_id_fk": {
+          "name": "affiliate_earning_affiliate_id_affiliate_id_fk",
+          "tableFrom": "affiliate_earning",
+          "tableTo": "affiliate",
+          "columnsFrom": [
+            "affiliate_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "affiliate_earning_paid_by_user_id_fk": {
+          "name": "affiliate_earning_paid_by_user_id_fk",
+          "tableFrom": "affiliate_earning",
+          "tableTo": "user",
+          "columnsFrom": [
+            "paid_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "affiliate_earning_booking_unique": {
+          "name": "affiliate_earning_booking_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "booking_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "affiliate_earning_status_check": {
+          "name": "affiliate_earning_status_check",
+          "value": "\"affiliate_earning\".\"status\" in ('owed', 'paid')"
+        },
+        "affiliate_earning_money_check": {
+          "name": "affiliate_earning_money_check",
+          "value": "\"affiliate_earning\".\"amount_pesewas\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.gift_card": {
+      "name": "gift_card",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "code_last4": {
+          "name": "code_last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'sale'"
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "balance_pesewas": {
+          "name": "balance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "valid_until": {
+          "name": "valid_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refund_until": {
+          "name": "refund_until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "extend_days": {
+          "name": "extend_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host_ids": {
+          "name": "host_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipient_name": {
+          "name": "recipient_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_name": {
+          "name": "from_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "send_to": {
+          "name": "send_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_reference": {
+          "name": "purchase_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "purchase_attempt": {
+          "name": "purchase_attempt",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "authorization_url": {
+          "name": "authorization_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paystack_transaction_id": {
+          "name": "paystack_transaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "buyer_refund_paystack_id": {
+          "name": "buyer_refund_paystack_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "referral_code": {
+          "name": "referral_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "frozen_at": {
+          "name": "frozen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "frozen_reason": {
+          "name": "frozen_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gift_card_send_to_idx": {
+          "name": "gift_card_send_to_idx",
+          "columns": [
+            {
+              "expression": "send_to",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "gift_card_code_unique": {
+          "name": "gift_card_code_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code"
+          ]
+        },
+        "gift_card_purchase_reference_unique": {
+          "name": "gift_card_purchase_reference_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "purchase_reference"
+          ]
+        },
+        "gift_card_buyer_refund_paystack_id_unique": {
+          "name": "gift_card_buyer_refund_paystack_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "buyer_refund_paystack_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "gift_card_status_check": {
+          "name": "gift_card_status_check",
+          "value": "\"gift_card\".\"status\" in ('pending', 'active', 'frozen', 'refunding', 'refunded', 'failed', 'mismatch')"
+        },
+        "gift_card_source_check": {
+          "name": "gift_card_source_check",
+          "value": "\"gift_card\".\"source\" in ('sale', 'referral')"
+        },
+        "gift_card_money_check": {
+          "name": "gift_card_money_check",
+          "value": "\"gift_card\".\"amount_pesewas\" > 0 and \"gift_card\".\"balance_pesewas\" >= 0 and \"gift_card\".\"balance_pesewas\" <= \"gift_card\".\"amount_pesewas\""
+        },
+        "gift_card_code_check": {
+          "name": "gift_card_code_check",
+          "value": "\"gift_card\".\"code\" is null or \"gift_card\".\"code\" ~ '^SNX-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.gift_card_entry": {
+      "name": "gift_card_entry",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "gift_card_id": {
+          "name": "gift_card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "balance_after_pesewas": {
+          "name": "balance_after_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_code": {
+          "name": "booking_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_id": {
+          "name": "refund_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_user": {
+          "name": "by_user",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "gift_card_entry_card_idx": {
+          "name": "gift_card_entry_card_idx",
+          "columns": [
+            {
+              "expression": "gift_card_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "gift_card_entry_gift_card_id_gift_card_id_fk": {
+          "name": "gift_card_entry_gift_card_id_gift_card_id_fk",
+          "tableFrom": "gift_card_entry",
+          "tableTo": "gift_card",
+          "columnsFrom": [
+            "gift_card_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "gift_card_entry_by_user_user_id_fk": {
+          "name": "gift_card_entry_by_user_user_id_fk",
+          "tableFrom": "gift_card_entry",
+          "tableTo": "user",
+          "columnsFrom": [
+            "by_user"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "gift_card_entry_refund_id_unique": {
+          "name": "gift_card_entry_refund_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "refund_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "gift_card_entry_kind_check": {
+          "name": "gift_card_entry_kind_check",
+          "value": "\"gift_card_entry\".\"kind\" in ('issue', 'spend', 'refund_back', 'buyer_refund', 'freeze', 'unfreeze')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.setting_change": {
+      "name": "setting_change",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changed_by": {
+          "name": "changed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "setting_change_key_idx": {
+          "name": "setting_change_key_idx",
+          "columns": [
+            {
+              "expression": "key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "setting_change_changed_by_user_id_fk": {
+          "name": "setting_change_changed_by_user_id_fk",
+          "tableFrom": "setting_change",
+          "tableTo": "user",
+          "columnsFrom": [
+            "changed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

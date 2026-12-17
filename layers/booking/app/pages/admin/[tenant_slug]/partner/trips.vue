@@ -8,7 +8,7 @@ import { formatCedis } from '../../../../../../catalogue/shared/utils/money'
 import { TRIP_STATE_LABEL, answerBy, unitsText, type PartnerTripState } from '../../../../../shared/utils/partnerPortal'
 import { ghanaDate } from '../../../../../shared/utils/receipt'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, toPartnerPesewas: number | null, partnerDueAt: string | null, state: PartnerTripState }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, toPartnerPesewas: number | null, partnerDueAt: string | null, state: PartnerTripState, surprise?: boolean }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -62,6 +62,7 @@ const tabs = [{ label: 'Coming up', value: 'upcoming' }, { label: 'Past', value:
             <span class="text-sm text-muted">
               {{ unitsText(s.units, s.unitLabel) }} · {{ s.toPartnerPesewas != null ? `${formatCedis(s.toPartnerPesewas)} to you` : 'rate to be confirmed' }} · {{ s.code }}<template v-if="hosts > 1"> · {{ s.host }}</template><template v-if="s.state === 'to_answer' && s.partnerDueAt"> · answer by {{ answerBy(s.partnerDueAt) }}</template>
             </span>
+            <span v-if="s.surprise" class="text-sm font-bold text-error">Surprise: don't contact the person it's for</span>
             <ULink v-if="s.state === 'to_answer'" :to="`/admin/${slug}/partner`" class="text-sm font-bold text-primary">Answer it</ULink>
           </div>
         </section>

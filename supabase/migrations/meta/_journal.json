@@ -376,8 +376,29 @@
     {
       "idx": 53,
       "version": "7",
-      "when": 1797491030086,
-      "tag": "0053_split_settings",
+      "when": 1797491611499,
+      "tag": "0053_gift_cards_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797491871231,
+      "tag": "0054_surprise_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797492234963,
+      "tag": "0055_weather_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797495046196,
+      "tag": "0056_split_settings",
       "breakpoints": true
     }
   ]

@@ -33,7 +33,7 @@ function files(dir: string): string[] {
 const EXAMPLE = /@(example\.(com|org|net|test)|[a-z0-9.-]+\.test|b\.c)$/i
 // Other people's services the code may name. Anything else is ours (our domain isn't settled, #40) and belongs in settings
 const THIRD_PARTY = new Set(['api.paystack.co', 'api.flutterwave.com', 'api.sandbox.pawapay.io', 'api.pawapay.io', 'docs.pawapay.io', 'sms.arkesel.com',
-  'api.github.com', 'open.er-api.com', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
+  'api.github.com', 'open.er-api.com', 'api.met.no', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
   'nuxt.com', 'www.google.com', 'zoom.us', 'www.better-auth.com', 'www.cloudflare.com', 'localhost', '127.0.0.1', 'staging.example.com', 'example.com'])
 
 describe('no sender, seller or domain written into code (#41, D101)', () => {

@@ -24,7 +24,7 @@ const AI_COUNTED = 'senchi:ai-visit'
  * A visit from an AI assistant (#122, D113) counts as its source, medium `ai`,
  * when the link has no tags of its own, and is counted once a tab.
  */
-export function rememberCameFrom(search = import.meta.client ? window.location.search : '', referrer = import.meta.client ? document.referrer : ''): void {
+export function rememberCameFrom(search = import.meta.client ? window.location.search : '', referrer = import.meta.client ? document.referrer : '', days = CAME_FROM_DAYS): void {
   if (!import.meta.client) return
   try {
     const now = new Date()
@@ -36,15 +36,21 @@ export function rememberCameFrom(search = import.meta.client ? window.location.s
       sessionStorage.setItem(AI_COUNTED, '1')
       navigator.sendBeacon?.('/api/visits/ai', new Blob([JSON.stringify({ assistant })], { type: 'application/json' }))
     }
-    const next = nextCameFrom(saved, read, now)
+    const next = nextCameFrom(saved, read, now, days)
     if (next && next !== saved) localStorage.setItem(CAME_FROM_KEY, JSON.stringify(next))
     else if (!next && saved) localStorage.removeItem(CAME_FROM_KEY)
   }
   catch { /* storage blocked: nothing kept */ }
 }
 
-/** The tags a booking sends now, or null */
-export function cameFromNow(): Attribution | null {
+/** The tags a booking sends now, with how many days ago the link was clicked, or null */
+export function cameFromNow(days = linkDaysKept()): (Attribution & { days: number }) | null {
   if (!import.meta.client) return null
-  return cameFromTags(readSaved(), new Date())
+  return cameFromTags(readSaved(), new Date(), days)
+}
+
+/** The link window the guest layout read from the settings (#62, D171) */
+function linkDaysKept(): number {
+  const d = useState<number>('link-days').value
+  return Number.isInteger(d) && d > 0 ? d : CAME_FROM_DAYS
 }

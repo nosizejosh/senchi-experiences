@@ -5,6 +5,12 @@
  * - Pages are network first: online, a guest always gets the latest page;
  *   offline, the last copy of a guest page they opened. Back office, sign-in
  *   and draft previews are never cached.
+ * - A guest page that was never opened can't load with no signal: the worker
+ *   answers with /offline.htm, precached, which lists the saved plans and the
+ *   kept pages (#235, D185). It is a static file with its own script, so it needs
+ *   nothing from the network. Its name ends .htm, not .html: @vite-pwa/nuxt
+ *   writes every precached .html file without the extension (for prerendered pages), so
+ *   /offline.html would be precached as /offline, which the server doesn't have.
  * - Build files (hashed, never change) are kept after first use; the
  *   public catalogue APIs are network first with a copy for offline.
  *   Prices (/api/stays, /api/plan/quote) and anything signed in are never
@@ -64,8 +70,8 @@ export const pwaOptions = {
     installPrompt: 'senchi:hide-install'
   },
   generateSW: {
-    // Precache only the icons: pages and build files are cached as they're used, so installing costs a guest almost no data
-    globPatterns: ['icons/*.png'],
+    // Precache only the icons and the offline page (about 5 KB): pages and build files are cached as they're used, so installing costs a guest almost no data
+    globPatterns: ['icons/*.png', 'offline.htm', 'offline.js'],
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [
@@ -81,9 +87,10 @@ export const pwaOptions = {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
-        options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }
+        // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
+        options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }
       },
       {
         // Build files have the content's hash in their name; keep them once used. builds/latest.json (the new-version check) always goes to the network

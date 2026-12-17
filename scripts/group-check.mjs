@@ -27,8 +27,14 @@
  * - the nightly job forgets everyone 60 days after the trip, the list too;
  * - no phone number in any answer or in the server log (SERVER_LOG).
  *
- * Writes a second group's page address to .group-page for the axe and
- * Lighthouse steps; removes it at the end unless KEEP_GROUP=1.
+ * - a surprise (#134, D180): organisers only; the plan locked to anyone
+ *   without a token; the guest of honour's link before and on the day,
+ *   sealed stops with no names, a clue, opening one and all early; their
+ *   number refused; turning it off.
+ *
+ * Writes a second group's page address, and two surprises' group pages and
+ * links (on the day, and a month ahead), to .group-page for the axe and Lighthouse steps; removes them at the end
+ * unless KEEP_GROUP=1.
  *
  * Usage: SERVER_LOG=server.log node scripts/group-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL and the catalogue seeds; the server needs
@@ -95,6 +101,9 @@ const db = new pg.Client({ connectionString: url })
 await db.connect()
 let groupCode = null
 let pageCode = null
+let surpriseGroup = null
+let surprisePage = null
+let surpriseLater = null
 const PRICED_A = `test-group-check-a-${Math.random().toString(36).slice(2, 8)}`
 const PRICED_B = `test-group-check-b-${Math.random().toString(36).slice(2, 8)}`
 try {
@@ -343,6 +352,56 @@ try {
   view = (await call('GET', `/api/groups/${groupCode}`, undefined, r.json?.token)).json
   check(view.me?.firstName === 'Abena' && view.me.organiser && view.members.length === 1, 'every organiser gone: the next to join organises')
 
+  console.log('== a surprise (#134, D180)')
+  r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900230' })
+  surpriseGroup = r.json?.code
+  const surpriseEfua = r.json?.token
+  const surpriseYaw = (await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Yaw', phone: '+44 7700 900231' })).json?.token
+  r = await act(surpriseGroup, surpriseYaw, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' })
+  check(r.status === 403, `only organisers make it a surprise (${r.status})`)
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'x'.repeat(121) })
+  check(r.status === 400, `a teaser over 120 characters is refused (${r.status})`)
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900231' })
+  check(r.status === 409, `a guest of honour's number already in the plan is refused (${r.status})`)
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900232' })
+  check(r.status === 200, `an organiser makes it a surprise (${r.status})`)
+  r = await call('GET', `/api/groups/${surpriseGroup}`)
+  check(r.status === 200 && r.json.locked === true && r.json.stops.length === 0 && r.json.members.length === 0 && r.json.name === null && r.json.date === '' && !r.text.includes('Kojo') && !r.text.includes('Keep Saturday'), 'without a token the plan shows nothing: no stops, people, name, date or teaser')
+  r = await call('GET', `/g/${surpriseGroup}`)
+  check(r.status === 200 && r.text.includes('Join to see the plan') && !r.text.includes('Kojo') && !r.text.includes(plan.name), 'the page says join to see it, and names nobody')
+  let surpriseSv = (await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseEfua)).json
+  const link = surpriseSv.surprise?.link
+  check(surpriseSv.surprise?.hasPhone === true && surpriseSv.locked === false && surpriseSv.stops.length === stops.length && surpriseSv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
+  check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseYaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
+  r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })
+  check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the text, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
+  const codesBefore = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
+  r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900232', group: surpriseGroup })
+  const codesAfter = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
+  check(r.status === 200 && r.json?.sent === true && codesAfter === codesBefore, `asking for a code with that number looks sent, and none is made (${r.status} ${r.text.slice(0, 60)}, codes ${codesBefore} → ${codesAfter})`)
+  r = await call('GET', `/api/surprise/${link}`)
+  check(r.status === 200 && r.json.tease === 'Keep Saturday free.' && r.json.wear === 'Dress for the water' && r.json.date === day && r.json.onTheDay === false && r.json.stops.length === 0, 'before the day the link shows the teaser and the date, and no stops')
+  check(!r.text.includes(plan.name) && !r.text.includes('Efua') && !r.text.includes('Yaw') && !r.text.includes(surpriseGroup) && !/Pesewas/.test(r.text), 'no plan name, names, group link or prices')
+  r = await call('GET', `/s/${link}`)
+  check(r.status === 200 && r.text.includes('Keep Saturday free.') && r.text.includes('noindex'), 'the guest of honour\'s page is server-rendered, not indexed')
+  // On the day: the trip moved to today, all at once with no time set, so every stop is sealed until an organiser opens it
+  await db.query("UPDATE group_plan SET plan = jsonb_set(plan, '{date}', to_jsonb(current_date::text)) WHERE code = $1", [surpriseGroup])
+  await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', reveal: 'all' })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'clue', stop: cruise, clue: 'Bring sunglasses' })
+  check(r.status === 200, `an organiser sets a clue (${r.status})`)
+  r = await call('GET', `/api/surprise/${link}`)
+  const sealed = r.json?.stops ?? []
+  check(r.json?.onTheDay === true && sealed.length === stops.length && sealed.every(x => x.open === false && !('label' in x)) && sealed.some(x => x.clue === 'Bring sunglasses'), 'on the day every stop is sealed, with no label, and the clue shows')
+  check(!stops.some(x => r.text.includes(x.label)), 'no stop\'s name in the answer while sealed')
+  r = await act(surpriseGroup, surpriseEfua, { do: 'open', stop: cruise })
+  surpriseSv = (await call('GET', `/api/surprise/${link}`)).json
+  check(surpriseSv.stops.filter(x => x.open).length === 1 && surpriseSv.stops.find(x => x.open)?.label === stops[1].label, 'an organiser opens one stop early: only that one shows')
+  await act(surpriseGroup, surpriseEfua, { do: 'open', stop: 'all' })
+  check((await call('GET', `/api/surprise/${link}`)).json.stops.every(x => x.open), 'Open it all now opens every stop')
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: false })
+  check(r.status === 200 && (await call('GET', `/api/surprise/${link}`)).status === 404 && (await call('GET', `/api/groups/${surpriseGroup}`)).json.locked === false, 'turned off: the link is gone and the plan reads as before')
+  check((await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })).status === 200, 'turned off: their number is forgotten and can join')
+
   console.log('== forgetting 60 days after the trip')
   const nightly = new PgBoss({ connectionString: url })
   nightly.on('error', () => {})
@@ -377,7 +436,21 @@ try {
   await act(pageCode, org, { do: 'coming' })
   await act(pageCode, friend, { do: 'coming' })
   check(r.status === 201 && (await call('GET', `/g/${pageCode}`)).status === 200, 'a plan for the page checks')
-  writeFileSync('.group-page', `/g/${pageCode}\n`)
+  // A surprise's page for the same steps (#134): its link on its first day, one stop opened
+  r = await call('POST', '/api/groups', { plan: { ...plan, date: new Date().toISOString().slice(0, 10) }, firstName: 'Efua', phone: '+44 7700 900220' })
+  surprisePage = r.json?.code
+  await act(surprisePage, r.json?.token, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', reveal: 'all' })
+  await act(surprisePage, r.json?.token, { do: 'clue', stop: cruise, clue: 'Bring sunglasses' })
+  await act(surprisePage, r.json?.token, { do: 'open', stop: stops[0].product })
+  const sLink = (await call('GET', `/api/groups/${surprisePage}`, undefined, r.json?.token)).json?.surprise?.link
+  check((await call('GET', `/s/${sLink}`)).status === 200, 'a surprise for the page checks')
+  // and one a month ahead: its locked group page and the countdown before the day
+  r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900221' })
+  surpriseLater = r.json?.code
+  await act(surpriseLater, r.json?.token, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water' })
+  const laterLink = (await call('GET', `/api/groups/${surpriseLater}`, undefined, r.json?.token)).json?.surprise?.link
+  check((await call('GET', `/s/${laterLink}`)).text.includes('Come back on the day'), 'a surprise before the day for the page checks')
+  writeFileSync('.group-page', `/g/${pageCode} /s/${sLink} /g/${surpriseLater} /s/${laterLink}\n`)
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
@@ -388,7 +461,9 @@ try {
 finally {
   // The check's own groups only; the page's group stays for axe and Lighthouse with KEEP_GROUP=1
   if (groupCode) await db.query('DELETE FROM group_plan WHERE code = $1', [groupCode])
+  if (surpriseGroup) await db.query('DELETE FROM group_plan WHERE code = $1', [surpriseGroup])
   if (pageCode && process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = $1', [pageCode])
+  if (process.env.KEEP_GROUP !== '1') await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[surprisePage, surpriseLater].filter(Boolean)])
   await db.query('DELETE FROM group_join_code WHERE created_at >= $1', [started])
   await db.query('DELETE FROM product WHERE slug IN ($1, $2)', [PRICED_A, PRICED_B])
   await db.end()

@@ -336,70 +336,165 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 
 **Expected:** after 2: a new Paystack page opens (its reference ends -P3-2 in the back office, not -P3-1); once paid Esi's row says **Paid**, and the first, unpaid attempt charges nothing.
 
-## H. Split settings and paying by deposit
+## H. A surprise: the organisers' side
 
-System → Groups and split payment (#548, D191, D193) and an occasion that pays a split by deposit (D192). The settings tests need Josh's sys-admin account with two-step sign-in on; the paying tests use three phones as in section G, on staging in Paystack test mode. Put the settings back to the defaults after H4 (H5 does it). Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 17 Dec 2026).
+A plan made a surprise for its guest of honour (#134, D180). Use the plan from A with Phone A as its organiser and Phone B as a member. **Phone C** is the guest of honour: a third phone or browser, with a number that is not in the plan.
 
-### H1. Reading the settings · 2 min · sysadmin
+### H1. Making it a surprise · 4 min · guest
+**Steps:**
+1. On Phone A, on the group page, tap **Make it a surprise**.
+2. Type Kojo as the first name, "Keep Saturday free." as what their link says, "Something for the water" as what to wear. Leave the date and pick-up time ticked and **One stop at a time** chosen. Type Phone C's number.
+3. Tap **Make it a surprise**.
+
+**Expected:** the sheet's title becomes "A surprise for Kojo" and **Send Kojo their link** appears. Behind the sheet, the group page shows "A surprise for Kojo" with "Don't send this page to Kojo. Kojo gets a link of their own, and each stop opens 30 minutes before it starts."
+
+### H2. What a member sees · 2 min · guest
+**Steps:**
+1. On Phone B open the group page.
+
+**Expected:** "A surprise for Kojo" with the same line, but no settings button. The plan, votes and comments are as before.
+
+### H3. The group's link without joining · 3 min · guest
+**Steps:**
+1. On Phone C open the group's own link (`/g/<code>`, as if someone forwarded it).
+
+**Expected:** the pass says "A plan shared with you" with no date or group size; the box says **Join to see the plan** and "This plan is kept for the people planning it." No stops, prices, names, comments or total; no dock. A preview of the link in WhatsApp says "A plan shared with you. Join to see it."
+
+### H4. The guest of honour can't join · 2 min · guest
+**Steps:**
+1. On Phone C tap **Join**, type Kojo and Phone C's number, and go on.
+
+**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the text, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
+
+### H5. A clue, and opening a stop early · 3 min · guest
+**Steps:**
+1. On Phone A tap a stop. Under **For Kojo**, type "Bring sunglasses" and tap **Save**.
+2. Tap **Open it for Kojo now**.
+
+**Expected:** after Save the clue stays in the box. After **Open it for Kojo now** the sheet says "Open for Kojo." (the guest of honour's page shows this stop on the day; see I3).
+
+### H6. A number already in the plan · 2 min · guest
+**Steps:**
+1. On Phone A open the surprise settings, type Phone B's number as Kojo's number and tap **Save**.
+
+**Expected:** "That number is already in this plan, so they can see it. Ask them to leave it first." Nothing else changes.
+
+### H7. Booking a surprise · 6 min · guest
+**Steps:**
+1. On Phone A book the plan as in G1; back on the group page tap **I'll pay it all** and pay with a test card.
+2. Back on the group page, tap **Open the booking** under the card.
+
+**Expected:** under the pass: "A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them." There is no **Plan it with your group**, and **Add to my calendar** gives a file with no link in it. On the back office's booking page a red "A surprise" box says the same to staff. In the back office, the partner's Home and Trips show the stop with "It's a SURPRISE: don't contact the person it's for. Reply only through us." (and the partner's text and email start with it). Kojo's name appears nowhere on the partner's side.
+
+### H8. Turning it off · 2 min · guest
+**Steps:**
+1. On Phone A open the surprise settings and tap **Not a surprise any more**.
+2. On Phone C reload the guest of honour's link and the group's link.
+
+**Expected:** the guest of honour's link says the page isn't there any more. The group's link shows the plan to anyone again, and Phone C's number can now join. The booking from H7 no longer says it's a surprise, on its page or the partner's.
+
+### H9. Made a surprise after booking · 4 min · guest
+**Steps:**
+1. Share a new plan, book and pay it from the group as in H7, before making it a surprise.
+2. Then on Phone A tap **Make it a surprise** and save as in H1.
+
+**Expected:** from then on the booking page and the partner's Home and Trips say it's a surprise, as in H7, and **Plan it with your group** is gone from the booking page.
+
+## I. A surprise: the guest of honour's link
+
+Phone C opens the link from **Send Kojo their link** (H1), `/s/<code>`.
+
+### I1. Before the day · 3 min · guest
+**Steps:**
+1. On Phone C open the link a day or more before the trip.
+
+**Expected:** a card: "Kojo, your friends have planned something", "Keep Saturday free.", "Wear: Something for the water", the date and pick-up time, and a countdown in days, hours and minutes. Under it: "That's all for now. Come back on the day: the plan opens one part at a time." No stops, prices or names, and nothing about how many stops there are.
+
+### I2. Hiding the date and pick-up · 2 min · guest
+**Steps:**
+1. On Phone A untick **The date** and **The pick-up time** in the surprise settings and **Save**.
+2. Reload Phone C.
+
+**Expected:** the teaser and what to wear only: no date, pick-up time or countdown.
+
+### I3. On the day, one stop at a time · 5 min · guest
+**Steps:**
+1. Use a plan whose date is today (share a new one from the planner with today's date, make it a surprise as in H1).
+2. Open the guest of honour's link at different times of the day.
+
+**Expected:** "Your day · N of M open". A stop shows its time, name and place from 30 minutes before it starts; before that it says "Sealed until HH:MM" (30 minutes before its time) with its clue. A stop opened early (H5) shows at once. The page updates by itself within a minute while it's open.
+
+### I4. All at once · 3 min · guest
+**Steps:**
+1. On Phone A choose **All at once** in the surprise settings with a time a few minutes from now, and **Save**.
+2. Watch Phone C.
+
+**Expected:** every stop says "Sealed until" that time; at the time (within a minute) all of them open. With no time set they say "Sealed for now" until an organiser taps **Open it all now**.
+
+## J. Split settings and paying by deposit
+
+System → Groups and split payment (#548, D191, D193) and an occasion that pays a split by deposit (D192). The settings tests need Josh's sys-admin account with two-step sign-in on; the paying tests use three phones as in section G, on staging in Paystack test mode. Put the settings back to the defaults after J4 (J5 does it). Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 17 Dec 2026).
+
+### J1. Reading the settings · 2 min · sysadmin
 **Steps:**
 1. Open System → **Groups and split payment**.
 
 **Expected:** five settings with the defaults: 24 hours to pay, 12 hours before the trip, 60 minutes, 15 minutes for a group booking, smallest share 1 cedi; "Using the defaults: nothing saved yet." (or when last saved). On the right, **Fixed rules**, seven of them.
 
-### H2. Saving needs two-step sign-in · 2 min · sysadmin
+### J2. Saving needs two-step sign-in · 2 min · sysadmin
 **Steps:**
 1. With two-step sign-in off for your account, change 24 to 48 and tap **Save**.
 
 **Expected:** "Two-step sign-in required", with how to turn it on in Settings → Security; nothing saved.
 
-### H3. A number outside its range · 2 min · sysadmin
+### J3. A number outside its range · 2 min · sysadmin
 **Steps:**
 1. With two-step sign-in on, set the hours to pay to 1 and the minutes to offer a split to 90, and tap **Save**.
 
 **Expected:** "The least time to offer a split can't be longer than the time the group has to pay." and nothing saved.
 
-### H4. Saving · 3 min · sysadmin
+### J4. Saving · 3 min · sysadmin
 **Steps:**
-1. Tap **Undo changes** (H3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
+1. Tap **Undo changes** (J3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
 2. Open System → Audit log.
 
 **Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
 
-### H5. The settings at work · 10 min · sysadmin
+### J5. The settings at work · 10 min · sysadmin
 **Steps:**
-1. With H4's settings, book a shared plan (G1).
+1. With J4's settings, book a shared plan (G1).
 2. Split it (G3, G4).
 3. Book any other day from the planner, not from a group.
 4. Back in System → Groups and split payment, tap **Back to the defaults**, then **Save**.
 
 **Expected:** after 1: the card says "Choose by <30 minutes from now>". After 2: "every share by <48 hours from now>". After 3: the booking page holds the places for 15 minutes, as before. After 4: the defaults are saved, and a split set in 2 keeps its 48-hour deadline.
 
-### H6. An occasion that pays by deposit · 4 min · sysadmin
+### J6. An occasion that pays by deposit · 4 min · sysadmin
 **Steps:**
 1. System → Themes → **Anniversary or birthday** → **Status**: set **When a group splits the bill** to *Deposit first*; publish. (Not Lake day-out: its day-trip policy takes everything up front, so there's no deposit to split.)
 
 **Expected:** the review lists "How a split is paid" as a change; after publishing, History has the new version.
 
-### H7. Paying the deposit parts · 6 min · guest
+### J7. Paying the deposit parts · 6 min · guest
 **Steps:**
 1. On a new plan for 3 for an anniversary or birthday, at least a fortnight ahead (so the balance date comes after the split's deadline), book it (G1) and split it equally (G3, G4).
 2. On Phone B tap **Pay my deposit** and pay with a test card; then on Phone C with a test mobile money number.
 
 **Expected:** after 1: the card says "Deposit now (GH₵… in all), the rest of each share by <the balance date>", each row "GH₵… deposit to pay" (each share's deposit part: the policy's deposit percent of the share, the parts adding up to the deposit), and **Pay my deposit · GH₵…**. After 2: those two rows say "Deposit paid"; the card still says **Waiting for payment**.
 
-### H8. The last deposit part confirms it · 4 min · sysadmin
+### J8. The last deposit part confirms it · 4 min · sysadmin
 **Steps:**
 1. On Phone A tap **Pay my deposit** and pay.
 
 **Expected:** within a minute the card says **Confirmed** and "Confirmed. The rest of each share by <the balance date>."; each row "GH₵… to pay" (the rest of the share), and each payer's button reads **Pay my share · GH₵…** for the rest.
 
-### H9. Paying the rest · 6 min · guest
+### J9. Paying the rest · 6 min · guest
 **Steps:**
 1. On each phone tap **Pay my share** and pay the rest.
 
 **Expected:** after the last: **Paid in full**, every row **Paid**.
 
-### H10. Back to all at once · 2 min · sysadmin
+### J10. Back to all at once · 2 min · sysadmin
 **Steps:**
 1. Set the occasion back to *All at once* and publish. Book and split a new plan on it.
 

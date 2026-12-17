@@ -30,6 +30,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Organisations', icon: 'i-lucide-building-2', path: 'organizations' },
       { label: 'Payments', icon: 'i-lucide-credit-card', path: 'payments' },
       { label: 'Groups and split payment', icon: 'i-lucide-users-round', path: 'split-payment' },
+      { label: 'Gift cards and codes', icon: 'i-lucide-gift', path: 'gift-cards' },
       { label: 'Themes', icon: 'i-lucide-palette', path: 'themes' },
       { label: 'Suggestions', icon: 'i-lucide-sparkles', path: 'suggestions' },
       { label: 'Test Lab', icon: 'i-lucide-flask-conical', path: 'test-lab' }

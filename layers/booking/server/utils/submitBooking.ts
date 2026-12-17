@@ -16,6 +16,9 @@ import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
+import { getCodeSettings } from './codeSettings'
+import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
+import { affiliateCodeOf } from '../../shared/utils/codes'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -34,9 +37,11 @@ export const submitBody = planRequest.extend({
   times: z.record(z.string().regex(/^[a-z0-9-]{2,80}$/), z.string().regex(/^\d{2}:\d{2}$/)).optional(),
   /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
   expectedTotalPesewas: z.number().int().nonnegative().optional(),
-  /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused */
-  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown() }).partial().optional(),
-  /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps */
+  /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused.
+   * `days`: how long ago the link was first clicked; older than the link window setting, the tags aren't kept (#62, D171) */
+  attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional(),
+  /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps.
+   * A surprise plan's booking says so because of this link (#134, D180) */
   group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
 })
 export type SubmitBody = z.infer<typeof submitBody>
@@ -74,7 +79,10 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // The terms changed since the page opened (a release in between): agree to the new words first (#439, D133)
   if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
-  const from = cleanAttribution(attribution) ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
+  const settings = (await getCodeSettings()).settings
+  const linkAge = Number.isInteger(attribution?.days) ? Number(attribution!.days) : 0
+  const tagged = linkAge < settings.affiliate.linkDays ? cleanAttribution(attribution) : null
+  const from = tagged ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
 
   const db = getAdminDB()
@@ -85,7 +93,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
   if (plan.promo?.applied && startingStatus(plan.quote, plan.theme.bookingMode) === 'requested') plan = await planDay({ ...trip, code: undefined })
   const { quote } = plan
-  const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas } : null
+  const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
+  // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
+  const affiliateId = promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
       lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
@@ -120,12 +130,25 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           if (live) throw new BookingError(409, `The group has booked this plan already (${live.code}). Open the group's page to pay.`, { code: live.code })
         }
         // The code's last uses go one booking at a time: its row is locked while this booking counts and takes one
-        if (promo) {
-          const [row] = (await tx.execute(sql`select max_uses, active from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean }>
+        let codeTerms: Record<string, unknown> | null = null
+        if (promo?.code) {
+          const [row] = (await tx.execute(sql`select max_uses, active, kind, owner_booking_id from promo_code where code = ${promo.code} for update`)).rows as Array<{ max_uses: number, active: boolean, kind: string, owner_booking_id: string | null }>
           if (!row?.active) throw new BookingError(409, `${promoMessage('unknown')} The price is without it now.`, { promo: 'unknown', code: promo.code })
-          if (await promoUses(tx, promo.code) >= row.max_uses) {
+          if (row.kind === 'referral') {
+            // A friend's code (D171): not on the owner's own phone or email, and only for a first booking
+            const refusal = await referralRefusal(tx, row.owner_booking_id, { phone, email: body.contact.email?.toLowerCase() ?? null })
+            if (refusal) throw new BookingError(409, `${refusal} The price is without it now.`, { promo: 'referral', code: promo.code })
+            codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
+          }
+          else if (await promoUses(tx, promo.code) >= row.max_uses) {
             throw new BookingError(409, 'That code has just been used up. The price is without it now.', { promo: 'used_up', code: promo.code })
           }
+        }
+        // The affiliate terms the booking was made under, copied like prices (T7, D171): later changes never touch it.
+        // A friend's code and an affiliate's link on one booking: the friend's code gives the money off, and the booking stays the affiliate's
+        if (affiliateId) {
+          const terms = await affiliateTerms(tx, affiliateId, settings)
+          codeTerms = codeTerms ? { ...codeTerms, affiliate: terms } : terms
         }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
@@ -154,10 +177,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           createdVia: who.via,
           agentName: who.via === 'agent' ? who.agent ?? null : null,
           createdBy: who.userId ?? null,
-          promoCode: promo?.code ?? null,
+          // An affiliate's money off is kept under a code naming the link, so the discount always has its reason (booking_discount_check)
+          promoCode: promo?.code || (promo?.affiliateId && trip.ref ? affiliateCodeOf(trip.ref.slug) : null),
           discountPesewas: promo?.discountPesewas ?? 0,
+          affiliateId: affiliateId ?? null,
+          codeTerms,
           source: from?.source ?? null,
-          medium: from?.medium ?? null,
+          medium: affiliateId ? 'affiliate' : from?.medium ?? null,
           campaign: from?.campaign ?? null,
           groupPlanId: who.group?.planId ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
@@ -230,7 +256,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         return b.id
       })
       const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
-      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code, discountPesewas: promo.discountPesewas } : {}), ...(from ?? {}) }) })
+      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) }) })
       return {
         bookingId: id,
         created: true,

@@ -35,6 +35,27 @@ export interface GroupPlanStop {
 /** The plan itself, the same shape the planner saves on the phone */
 export interface GroupPlanBody { theme: string, name?: string, date: string, guests: number, nights?: number, stops: GroupPlanStop[] }
 
+/**
+ * Surprise mode (#134, D180), set by the organisers. `forName` is the guest
+ * of honour's first name; `tease` and `wear` are what their link says before
+ * the day; `showDate` and `showPickup` say whether it gives the date and the
+ * pick-up time. `reveal` is `each` (a stop opens 30 minutes before it starts)
+ * or `all` (everything opens at `revealTime`, Ghana time on the first day).
+ * `opened` lists stops an organiser opened early (`all` opens every one);
+ * `clues` are the organisers' hints on sealed stops, by product slug.
+ */
+export interface GroupSurprise {
+  forName: string
+  tease: string
+  wear?: string
+  showDate: boolean
+  showPickup: boolean
+  reveal: 'each' | 'all'
+  revealTime?: string
+  opened: string[]
+  clues: Record<string, string>
+}
+
 export const groupPlan = pgTable('group_plan', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   /** The link's code: 12 letters and digits without look-alikes, unguessable */
@@ -49,10 +70,21 @@ export const groupPlan = pgTable('group_plan', {
   /** Goes up only when the plan's stops, date or group change: what an organiser editing in the planner must still have */
   planRev: integer('plan_rev').notNull().default(1),
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
+  /**
+   * Surprise mode (#134, D180): who it's for, the teaser, clues and how the
+   * day is revealed. Null when the plan isn't a surprise. While set, the plan
+   * is shown only to members, and the guest of honour reads /s/<surprise_code>.
+   */
+  surprise: jsonb('surprise').$type<GroupSurprise>(),
+  /** The guest of honour's link: 12 letters and digits like the group's own, a different code; null when not a surprise */
+  surpriseCode: text('surprise_code').unique(),
+  /** HMAC of the guest of honour's number when an organiser gave it: that number can't join or get a code */
+  surprisePhoneKey: text('surprise_phone_key'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
-  index('group_plan_ends_on_idx').on(t.endsOn)
+  index('group_plan_ends_on_idx').on(t.endsOn),
+  check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
 
 export const groupMember = pgTable('group_member', {

@@ -344,7 +344,7 @@ try {
     r = await call('PUT', '/api/admin/split-settings', { payHours: 48, leadHours: 12, minMinutes: 60, minSharePesewas: 100, chooseMinutes: 30 })
     check(r.status === 200 && r.json.changed.join() === 'payHours: 24 → 48,chooseMinutes: 15 → 30', `saved: ${r.json?.changed?.join(', ')}`)
     check((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'split.settings.update' AND created_at > now() - interval '1 minute'")).rows[0].n >= 1, 'and audited')
-    // The occasion's setting is edited in System → Themes and kept with its draft (published in H6 of the test plan)
+    // The occasion's setting is edited in System → Themes and kept with its draft (published in J6 of the groups test plan)
     const live = (await call('GET', '/api/admin/themes/anniversary-or-birthday')).json?.live
     r = await call('PUT', '/api/admin/themes/anniversary-or-birthday/draft', { record: { ...live, splitPays: 'deposit' } })
     const drafted = (await call('GET', '/api/admin/themes/anniversary-or-birthday')).json
