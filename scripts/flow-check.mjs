@@ -377,7 +377,7 @@ async function agentTerms() {
     const sheetTerms = (await (await fetch(`${base}/api/plan/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: trip.theme, date: trip.date, guests: trip.guests, stops: trip.stops }) })).json()).policy?.cancellation
     const tickWords = (await tick.evaluate(el => el.closest('label')?.textContent ?? '')).replace(/\s+/g, ' ').trim()
     expect(!!sheetTerms && tickWords === `I agree to the booking terms: ${sheetTerms}`, `the tick shows the Book sheet's own terms words (got "${tickWords}", sheet "${sheetTerms}")`)
-    const payBtn = p.getByRole('button', { name: /^Pay / })
+    const payBtn = p.getByRole('button', { name: /^Pay (the balance, )?GH₵/ })
     await payBtn.click()
     await p.waitForTimeout(300)
     const asked = await tick.evaluate((el) => {
@@ -404,7 +404,7 @@ async function agentTerms() {
     })
     await q.goto(`${base}/booking/${g.code}?token=${encodeURIComponent(g.token)}`, { waitUntil: 'networkidle' })
     const before = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).count()
-    await q.getByRole('button', { name: /^Pay / }).click()
+    await q.getByRole('button', { name: /^Pay (the balance, )?GH₵/ }).click()
     await q.waitForTimeout(400)
     const after = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).isVisible()
     const alerts = await q.getByRole('alert').allTextContents()

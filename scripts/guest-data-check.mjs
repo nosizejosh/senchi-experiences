@@ -116,10 +116,10 @@ try {
   const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
   // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
   check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
-  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas, `fees 1.95% of takings; kept = takings − refunds − fees − partners owed (${row.feesPesewas}, ${row.keptPesewas})`)
+  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0), `fees 1.95% of takings; kept = takings − refunds − fees − partners owed − taxes (#549) (${row.feesPesewas}, ${row.keptPesewas})`)
   r = await report(admin, 'senchi', 'csv')
   const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
-  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)}`, `the CSV's all row matches (${line})`)
+  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)}`, `the CSV's all row matches, taxes last (#549) (${line})`)
   check(!r.text.includes('Forget Me') && !r.text.includes('0000011') && !r.text.includes(EMAIL), 'the totals carry no guest details')
   const anon = person(H)
   check((await report(anon)).status === 401, 'signed out: the totals are 401')
