@@ -31,6 +31,20 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 
 The full list with explanations is in `.env.example` in the repository.
 
+## Groups and split payment
+
+**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in the audit log; new splits use the numbers within a minute, and a split already set keeps its deadline.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Hours the group has to pay after splitting | 24 | 1 to 168 |
+| Deadline at least this many hours before the trip | 12 | 0 to 72 |
+| Offer a split only with at least this many minutes to pay | 60 | 15 to 720 |
+| Minutes a group booking is held while the organiser chooses how to pay | 15 | 15 to 120 |
+| Smallest share | GH₵1 | GH₵1 to GH₵1,000 |
+
+The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
+
 ## Setting up Google sign-in
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → choose or create a project → **APIs & Services → OAuth consent screen**: External; app name; support email; add your domain.
