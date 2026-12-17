@@ -20,6 +20,10 @@ interface Staff {
   nights: number | null
   guests: number
   totalPesewas: number | null
+  /** Every tax in the total (#549, D191) */
+  staffTaxes?: { netPesewas: number, taxes: Array<{ label: string, rateBp: number, amountPesewas: number }> } | null
+  discountPesewas?: number
+  promoCode?: string | null
   depositPesewas: number | null
   balancePesewas: number | null
   balanceDueDate: string | null
@@ -295,7 +299,17 @@ async function copyLink() {
               <h2 class="font-semibold text-highlighted">Money</h2>
             </template>
             <dl class="grid grid-cols-2 gap-y-1 text-sm">
+              <template v-if="b.discountPesewas && b.totalPesewas != null">
+                <dt class="text-muted">Before money off</dt><dd class="text-right tabular-nums">{{ staffCedis(b.totalPesewas + b.discountPesewas) }}</dd>
+                <dt class="text-muted">{{ b.promoCode ? `Code ${b.promoCode}` : 'Link offer' }}</dt><dd class="text-right tabular-nums">−{{ staffCedis(b.discountPesewas) }}</dd>
+              </template>
               <dt class="text-muted">Total</dt><dd class="text-right tabular-nums">{{ staffCedis(b.totalPesewas) }}</dd>
+              <template v-if="b.staffTaxes">
+                <template v-for="t in b.staffTaxes.taxes" :key="t.label">
+                  <dt class="pl-3 text-xs text-muted">includes {{ t.label }} {{ percentOf(t.rateBp) }}</dt><dd class="text-right text-xs tabular-nums text-muted">{{ staffCedis(t.amountPesewas) }}</dd>
+                </template>
+                <dt class="pl-3 text-xs text-muted">before taxes</dt><dd class="text-right text-xs tabular-nums text-muted">{{ staffCedis(b.staffTaxes.netPesewas) }}</dd>
+              </template>
               <dt class="text-muted">Paid</dt><dd class="text-right tabular-nums">{{ staffCedis(b.paidPesewas) }}</dd>
               <dt v-if="b.refundedPesewas" class="text-muted">Refunded</dt><dd v-if="b.refundedPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundedPesewas) }}</dd>
               <dt v-if="b.refundPendingPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.refundPendingPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundPendingPesewas) }}</dd>

@@ -5,7 +5,7 @@
  */
 import { staffCedis } from '../../../../shared/utils/staff'
 
-interface Row { month: string, theme: string, bookings: number, guests: number, takingsPesewas: number, refundsPesewas: number, feesPesewas: number, partnersOwedPesewas: number, keptPesewas: number, partnersPaidPesewas: number }
+interface Row { month: string, theme: string, bookings: number, guests: number, takingsPesewas: number, refundsPesewas: number, feesPesewas: number, partnersOwedPesewas: number, keptPesewas: number, partnersPaidPesewas: number, taxesPesewas: number }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -29,6 +29,7 @@ const COLS: Array<{ key: keyof Row, label: string, money: boolean }> = [
   { key: 'takingsPesewas', label: 'Takings', money: true },
   { key: 'refundsPesewas', label: 'Refunds', money: true },
   { key: 'feesPesewas', label: 'Paystack fees (est.)', money: true },
+  { key: 'taxesPesewas', label: 'Taxes in it', money: true },
   { key: 'partnersOwedPesewas', label: 'Partners owed (on payouts)', money: true },
   { key: 'keptPesewas', label: 'Kept', money: true },
   { key: 'partnersPaidPesewas', label: 'Partners paid', money: true }

@@ -33,6 +33,8 @@ interface View {
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
   lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
+  /** The taxes in the total, as guests may see them (#549, D191) */
+  taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
@@ -112,6 +114,8 @@ const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
+/** The priced stops on the bill (#549): one line each, as the total adds them up */
+const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
 const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? Math.max(0, (v.value.depositPesewas ?? v.value.totalPesewas ?? 0) - (v.value.netPesewas ?? 0)) : left.value)
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
@@ -364,13 +368,17 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <section id="panel-pay" role="tabpanel" aria-labelledby="tab-pay" class="panel" :class="{ 'is-active': tab === 'pay' }">
         <h2 class="panel-h">Pay</h2>
         <div class="card space-y-1 text-sm">
-          <!-- An offer code (#384): the day, the code's amount off, then the total they add up to -->
+          <!-- The bill (#549, D191): each stop and its price, any money off, the total, and the taxes inside it -->
+          <template v-if="v.totalPesewas != null && billLines.length > 1">
+            <p v-for="l in billLines" :key="l.product" class="row"><span>{{ l.label }}<template v-if="l.unitLabel"> · {{ l.unitLabel }}</template></span><span>{{ cedis(l.amountPesewas) }}</span></p>
+          </template>
           <template v-if="v.totalPesewas != null && v.discountPesewas">
-            <p class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
+            <p v-if="billLines.length <= 1" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
             <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
+          <TaxLines v-if="v.totalPesewas != null" :taxes="v.taxes" />
           <p v-if="v.netPesewas" class="row"><span>Paid</span><span>{{ cedis(v.netPesewas) }}</span></p>
           <p v-if="v.refundedPesewas" class="row text-theme-muted"><span>Refunded</span><span>{{ cedis(v.refundedPesewas) }}</span></p>
           <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>

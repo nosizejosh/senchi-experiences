@@ -91,7 +91,8 @@ const previewInput = computed(() => ({
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
 const previewPrice = computed(() => guestPricePesewas(previewInput.value))
-const previewMargin = computed(() => marginPesewas(previewInput.value))
+/** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D191) */
+const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? []))
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
 
@@ -303,7 +304,12 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <div class="rounded-md bg-elevated p-3">
                   <p class="text-xs text-muted">Guest price</p>
                   <p class="text-lg font-semibold text-highlighted">{{ formatCedis(previewPrice) ?? '—' }} <span class="text-sm font-normal text-muted">{{ priceBasisLabel(f.priceBasis) }}</span></p>
-                  <p v-if="previewMargin != null" class="text-xs text-muted">We keep {{ formatCedis(previewMargin) }} after fees</p>
+                  <dl v-if="previewParts" class="mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-xs text-muted">
+                    <template v-for="t in previewParts.taxes" :key="t.key"><dt>{{ t.label }} {{ percentOf(t.rateBp) }} in it</dt><dd class="text-right tabular-nums">−{{ formatCedis(t.amountPesewas) }}</dd></template>
+                    <dt>Paystack fee 1.95%</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.feePesewas) }}</dd>
+                    <dt>{{ commission ? 'The partner, after our commission' : 'The partner\'s rate' }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.partnerPesewas) }}</dd>
+                    <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums text-default">{{ formatCedis(previewParts.keptPesewas) }}</dd>
+                  </dl>
                 </div>
               </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
