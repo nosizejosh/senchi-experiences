@@ -41,6 +41,7 @@ How to write it:
 - A partner's page no longer shows "Something went wrong" (#512).
 
 **Guest site** <!-- for: everyone -->
+- Planning an occasion now starts on its own day: a business trip on a Tuesday, a romantic weekend or a funeral weekend on a Friday, everything else on a Saturday. The day tiles say which ("This Tuesday").
 - Each ticket on an occasion page shows what's checked about who runs it ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"); experience and partner pages list the checks in date; boat trips and drives carry a short safety note (#136, D166). `/api/v1` is version 1.2.0 with `trust.triedOn` and `trust.checks`.
 
 **Back office: bookings** <!-- for: host -->
@@ -70,6 +71,7 @@ How to write it:
 **Retest**
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AG (changed), AG7, AG8, AG9, AG10, AG11 (new)
+- [Senchi test plan: planner](test-plans/planner.md): AK
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new)
 - [Senchi test plan: Test Lab](test-plans/test-lab.md): G, J (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): C
