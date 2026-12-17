@@ -7,11 +7,13 @@ import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaMobile, gsmText, sendSms } from '~~/server/utils/sms'
 import { normaliseAddress, safeSubject } from '~~/server/utils/outbox'
 import { createRefund, initializeCheckout, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
+import { NO_END, buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
 import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { cedis, ghanaDate, ghs, receiptSettings } from '../../shared/utils/receipt'
 import { getCodeSettings } from './codeSettings'
 import { lockCard, moveBalance } from './giftCardLedger'
+import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
+import { guestTaxes, taxBreakdown, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { ghanaToday } from '../../shared/utils/cancel'
 import { attentionRecipients, raiseAttention } from './attention'
 import { BookingError } from './submitBooking'
@@ -126,7 +128,10 @@ export async function settleGiftPurchase(reference: string, verified: VerifyTran
       return { note: 'amount or currency differs from the card; not issued', issued: false, mismatch: true }
     }
     const code = await freshCode(tx)
-    await moveBalance(tx, card, { kind: 'issue', amountPesewas: card.amountPesewas, reason: 'bought', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date(), paystackTransactionId: verified.transactionId } })
+    // VAT on a card at the sale or when it's spent is a setting (#549, D191); at the sale, the card's price is split here
+    const t = (await getTaxSettings()).settings
+    const taxBreakdownAtSale = t.giftCards.taxAt === 'sale' ? taxBreakdown([{ kind: t.giftCards.saleKind, amountPesewas: card.amountPesewas }], 0, t) : null
+    await moveBalance(tx, card, { kind: 'issue', amountPesewas: card.amountPesewas, reason: 'bought', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date(), paystackTransactionId: verified.transactionId, taxBreakdown: taxBreakdownAtSale as unknown as Record<string, unknown> | null } })
     return { note: 'gift card issued', issued: true, id: card.id }
   })
   if ('mismatch' in out && out.mismatch) {
@@ -156,7 +161,7 @@ export async function sendCard(id: string) {
         `Your gift card${who} is ready: ${cedis(card.amountPesewas)}.`,
         '',
         `Code: ${card.code}`,
-        `Use it by ${ghanaDate(card.validUntil)} for any day or stay on ${s.appName}. Part of it can be kept for later; it can't be swapped for cash.`,
+        `${card.validUntil >= NO_END ? 'It never runs out. Use it' : `Use it by ${ghanaDate(card.validUntil)}`} for any day or stay on ${s.appName}. Part of it can be kept for later; it can't be swapped for cash.`,
         '',
         `The card, to forward or print: ${link}`,
         '',
@@ -170,7 +175,7 @@ export async function sendCard(id: string) {
     }
   }
   else {
-    const sms = await sendSms(card.sendTo, gsmText(`${s.appName || 'Senchi'}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. Use by ${ghanaDate(card.validUntil)}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
+    const sms = await sendSms(card.sendTo, gsmText(`${s.appName || 'Senchi'}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
     result = sms.status === 'unclear' ? 'sent' : sms.status
   }
   await logAuditEvent({ category: 'payment', action: 'gift_card.sent', targetType: 'gift_card', targetId: `****${card.codeLast4}`, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ result }) })
@@ -211,6 +216,8 @@ export async function giftCardView(token: string) {
     amountPesewas: card.amountPesewas,
     balancePesewas: card.balancePesewas,
     validUntil: card.validUntil,
+    /** Taxed at the sale (#549, D191, a setting): the taxes in the card's price, as guests may see them */
+    taxes: guestTaxes(card.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show),
     recipientName: card.recipientName,
     note: card.note,
     fromName: card.fromName,
