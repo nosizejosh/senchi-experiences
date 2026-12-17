@@ -1048,6 +1048,91 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
 - **Why:** PRD Partners and the partner agreement: partners are paid net within 7 days and are sent a monthly statement; giving them the statement on their own page saves a send. Keeping guest details with 82Brands follows the agreement's data clause (partners get what they need to deliver, through us) and D24 (82Brands is the seller); meeting details for drivers and boats come with WhatsApp messages (#43).
 - **Replaces:** D124's "the partner sees none until partners have logins (#64)": they see their own, read-only.
 
+## 2026-12-16 — D170: Gift cards are money 82Brands holds: closed-loop, issued only on a verified payment, spent as a payment, refunded back onto the card; every rule a setting
+- **Decision (proposed, #62; a one-way door, D88: nothing is built until Josh merges this and answers the open questions below):** Design: "Gift cards, referral and affiliate codes (#62)" on the design canvas.
+  - **What it is.** A gift card (`gift_card`, a platform table: 82Brands sells it, D24) holds an amount in pesewas that pays for bookings sold on the site. It is closed-loop: it is never paid out as cash or mobile money, never moved to another card, and it pays only 82Brands' own bookings. These rules are fixed in code, not settings: they are what keeps a card from being electronic money (question 4).
+  - **Every other rule is a setting** in System → **Gift cards and codes** → **Settings** (Josh, 16 Dec: "these rules must be configurations in the dashboard"). Nothing below is written into code. The settings and their first values (estimates until Finance sets them; seeded once, after which the dashboard wins, as themes do, D120):
+
+    | Setting | First value | Allowed |
+    | --- | --- | --- |
+    | Selling gift cards | off | on, off |
+    | Preset amounts | GH₵300, 500, 1,000, 2,000 | up to 6, each within the range |
+    | Any amount, from and to | GH₵200 to GH₵5,000 | GH₵50 to GH₵20,000 |
+    | Valid for | 12 months | 1 to 36 months |
+    | Refund to the buyer if unused, within | 14 days | 0 (never) to 30 days |
+    | After a booking refund, the card is good for at least | 30 days more | 0 to 365 days |
+    | Where it can be spent | every host | every host, or chosen hosts |
+    | Code tries | 10 a minute per address, 30 a day per booking | 1 to 60, 1 to 200 |
+    | Cards one buyer can buy a day | 5 | 1 to 50 |
+    | Email the money attention list when a day's sales pass | GH₵10,000 | any amount |
+
+  - **Who changes them.** Sys-admins only, with two-step sign-in (D61). They type a reason, review the change against the current value, and confirm. Every change is audited, and the settings keep a dated history, as theme publishing does (D121). The "Allowed" bounds are checked on the server, so a typo can't sell a GH₵2,000,000 card.
+  - **Changes apply forward only.** A card copies its terms when it is sold (its amount, its use-by date and its refund window), as a booking copies its policy (T7). Changing a setting never shortens or lengthens a card already sold. Turning selling off stops new sales only. Cards already sold keep working until their date.
+  - **Buying** (`/gift`, a guest page under D52's bars): the amount (a preset, or any amount in the range), the recipient's first name, a note, who it's from, and where the card is sent (the buyer's email or Ghana mobile). The server checks the amount against the settings and makes the card `pending`, then opens Paystack's hosted checkout (reference `GC-<id>-<attempt>`).
+  - **Issuing.** The card becomes `active` and gets its code only in the `payments.event` job, after `verifyTransaction()` confirms the amount and currency (D71), never from the browser (`browser-never-paid.test.ts` extends to it). A charge that doesn't match is `mismatch` and raises money attention (D83).
+  - **The code.** 12 characters in groups (`SNX-7KQ2-MW9D`), about 60 bits from a secure random source. It goes to the buyer through the outbox (D88) with a signed link to the card's page (`/gift/<token>`, like the booking link, D69). It is never logged, and staff see only its last four.
+  - **Spending.** The guest types the code on the booking page or in the Book sheet (where an offer code goes today, D112). Under locks on the booking and then the card, the server takes the smaller of the card's balance and what is due now. It writes a `payment` with `method = 'gift_card'` and no Paystack reference, then moves the booking on exactly as `settleCharge()` does for a charge: holds become bookings, the partner's clock starts (D80), and the booking goes on to paid. Anything left goes to Paystack as usual. Because it is a payment, not a discount, partners' rates, payouts (D124) and margins are untouched.
+  - **Refunds** (D84, per payment). What a gift card paid goes back onto the card, never to cash, and its use-by date moves out by the setting above. Card and mobile-money payments refund to where they came from, as today. `refundPayment()` routes by method. The nightly Paystack reconciliation (D82) skips gift-card payments.
+  - **Refunding the buyer.** A card not used at all can be refunded in full within the card's own refund window, through Paystack's refund of the purchase. This needs a sys-admin with two-step sign-in. After any use, or after the window, it can't be refunded.
+  - **Blocks.**
+    - Amounts come only from the server, checked against the settings.
+    - Code tries are limited by the settings.
+    - A sys-admin can freeze a card, with two-step sign-in, a reason and an audit row.
+    - Every change to a card is audited with the code's last four only.
+    - Settings can't go outside their bounds.
+    - `scripts/gift-card-check.mjs` in the smoke test covers buying, issuing only on a verified notice, spending all or part, a refund going back onto the card, expiry, freezing, a wrong code, a code used twice at once, a settings change applying only to new cards, and settings refused out of bounds and without two-step sign-in.
+    - `one-way-doors.test.ts` names the files.
+  - **Money OS.** Each month: cards sold, spent, refunded back, expired and still held, through Finance's `hub/experiences` (monthly totals only).
+- **Open questions (Josh, then Finance, the accountant and the lawyer):**
+  1. The first values of the settings (Finance).
+  2. The bounds: should validity be allowed below 12 months, and what happens to an expired balance (breakage)? The lawyer and the accountant, under Ghana's consumer rules.
+  3. VAT on a card: at sale or at spending (Act 1151)? The accountant.
+  4. Does a single-issuer, closed-loop card need Bank of Ghana authorisation under the Payment Systems and Services Act 2019 (Act 987)? We read it as not electronic money, because it can't be cashed or used elsewhere. The lawyer confirms before launch.
+- **Why:** PRD scope, Phase 1: "Gift vouchers, referral and affiliate codes". Treating a card as a payment keeps partners' money exactly as agreed. Making it closed-loop and non-cashable keeps 82Brands out of electronic-money issuing. Issuing it only after the server checks with Paystack is the same rule that guards every other payment. Settings let Finance and Growth change amounts and terms without a release; copying terms onto each card keeps a change from altering money already paid.
+- **Replaces:** Nothing.
+
+## 2026-12-16 — D171: Referral codes give a friend money off and the referrer a gift card once the friend has been; affiliate links earn a share of our margin, paid monthly; every rule a setting
+- **Decision (proposed, #62; with D170, nothing is built until Josh merges this):**
+  - **Referral codes.** After a guest's first completed trip, their trip page shows a personal code (`AMA-7K2Q`, from their first name and 4 random characters) and a WhatsApp share.
+    - **The friend** gets money off their first booking above a minimum. It comes out of 82Brands' margin, like the launch code (D100), and is checked by the friend's phone number. One code per booking, as today.
+    - **The referrer** gets a gift card (D170) once the friend's trip is completed, never before, by SMS or email. They get no cash, and there is a yearly cap.
+    - **Abuse.** A code can't be used on the referrer's own phone or email, and a booking refunded in full earns nothing.
+    - These are codes in the `promo_code` machinery with `kind = 'referral'` and an owner, so the planner, the Book sheet and `planDay()` (D100, D112) need no second path.
+  - **Affiliate links.** 82Brands names an affiliate: a partner organisation (D24) or a person (a creator, an HR contact) with a payout mobile number registered as partners' are (D124, recipient code only).
+    - **Attribution.** Their link (`?ref=<slug>`, already read by `readAttribution()`, D100) tags the booking `medium = 'affiliate'`.
+    - **What they earn.** A share of what 82Brands keeps on that booking, counted only once the trip is completed and only for money not refunded.
+    - **Payment.** Monthly, on the payout list (D124) as an `affiliate` line, with a statement like partners'.
+  - **Every rule is a setting** in System → **Gift cards and codes** → **Settings**, with the same rules as D170: sys-admins with two-step sign-in, a reason, audited, a dated history, bounds checked on the server, and changes applying forward only. A booking copies the referral or affiliate terms it was made under at submit, as it copies prices (T7). First values are estimates until Finance and Growth set them:
+
+    | Setting | First value | Allowed |
+    | --- | --- | --- |
+    | Referral codes | off | on, off |
+    | Friend's money off | GH₵100 | GH₵0 to GH₵1,000 |
+    | Friend's minimum first booking | GH₵500 | GH₵0 to GH₵10,000 |
+    | Referrer's gift card | GH₵100 | GH₵0 to GH₵1,000 |
+    | Referrer's cap | 10 a year | 1 to 100 |
+    | Code given after | the first completed trip | the first completed trip, or the first paid booking |
+    | Affiliate links | off | on, off |
+    | Affiliate's share | 10% of margin | a percentage of margin (0 to 50%), or a fixed amount per booking (GH₵0 to GH₵1,000) |
+    | Guest's money off on an affiliate link | none | GH₵0 to GH₵1,000 |
+    | A link counts for | 30 days after the click | 1 to 90 days (today fixed at 30 days, D112) |
+    | Smallest monthly affiliate payout | GH₵50 | GH₵0 to GH₵1,000; less carries to the next month |
+
+    Each affiliate can have its own share, set on its row, which overrides the general one.
+    The privacy notice and the guest app read the link window from the setting, so the notice's "30 days" always says what the phone does (D112).
+  - **Offer codes too.** The launch code and any other offer code (D100) move onto the same page, so every money-off rule is set in one place. Sys-admins add a code, change its amounts by occasion, minimum spend, uses and dates, or switch it off, under the same rules: two-step sign-in, a reason, an audit row, a history, and changes applying forward only (a booking keeps the discount it was made with). `seeds/promo-codes.json` seeds a code once; after that the dashboard wins, as with themes (D120).
+  - **Back office.** System → **Gift cards and codes** (sys-admins): Gift cards (sold, spent, still held, running out; freeze, refund), Referral codes (who has one, what they've earned), Affiliates (each with their link, own share, bookings and what's owed), and **Settings** with its history.
+- **Open questions:**
+  1. The first values (Finance, Growth).
+  2. Should the affiliate share be a percentage of margin or a fixed amount per booking? Both are offered as settings; Finance picks the default.
+  3. Does 82Brands withhold tax on payments to individual affiliates? The accountant; the same question Growth asked for scouts.
+  4. Which affiliates come first (Growth).
+- **Why:** Growth's Phase 1 plan (D76 kept referral codes for Phase 1) and the Go-to-Market Strategy's partners and creators. Rewarding the referrer with a gift card, not cash, keeps the money inside bookings and avoids paying out to guests. Paying affiliates only on completed, unrefunded trips means they earn from real revenue. Settings let Growth tune offers without a release.
+- **Replaces:**
+  - D76's "referral codes stay in Phase 1" is answered.
+  - D100's codes gain `kind` and an owner, and are edited in the dashboard: the seed file no longer wins after the first load.
+  - D112's 30-day link window becomes a setting.
+
 ## 2026-12-16 — D172: One function decides a request's address for every rate limit, and trusts CF-Connecting-IP only from our own Cloudflare zone
 - **Decision:** #359. `resolveClientIp()` (`server/utils/rateLimit.ts`) decides the address every rate limit counts, ours and Better-Auth's:
   - **On Railway** (`RAILWAY_ENVIRONMENT_*` set), the address that reached Railway's edge is `X-Real-IP`, which the edge overwrites on every request. The guest is `CF-Connecting-IP` only when that address is in Cloudflare's published ranges (kept in the file with the date checked) **and** the request carries `X-Senchi-Edge` equal to `NUXT_CF_EDGE_SECRET` (compared in constant time), which a Request Header Transform Rule on our zone adds (`docs/code/42-production.md` step H). Anyone's Cloudflare Worker calls from Cloudflare's addresses and may set `CF-Connecting-IP` itself, so the address alone proves nothing. Otherwise `CF-Connecting-IP` and `X-Forwarded-For` are ignored. With no secret set (today: no Cloudflare yet), `CF-Connecting-IP` is never trusted.
@@ -1085,6 +1170,69 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - A photo upload (images only, re-encoded on the server, stored on R2/S3) and an email change with verification are #501.
 - **Why:** the button did nothing. The photo picker saved a `blob:` address that only existed in that browser tab, so the photo vanished everywhere else. Bio and Username were never stored, yet "Profile updated" said they were. Deleting a staff account is a one-way door (D88) touching memberships, ownership of organisations and the audit trail; nobody has asked for it, and 82Brands can remove people today. `/api/file/upload` takes any file type from any signed-in user, so building the photo on it would invite script-carrying files on our own address.
 - **Replaces:** the starter's profile form (photo, Username, Bio, Delete account).
+
+## 2026-12-16 — D176: Who's coming: a shared plan names its people, each skips what they won't join, and the group size and prices follow on the server
+- **Decision:** #100. A shared plan (D160) gets a list of who's coming, `group_traveller`. Any member puts themselves on (**I'm coming**) or adds someone coming without the link by first name (a child, a friend not on the plan; up to 20 each). The person, whoever put them on, or an organiser changes their choices or takes them off.
+  - **Choices:** everyone joins every stop unless they skip it. Stays are shared by the whole group and can't be skipped; a stay split over rooms keeps adding up to the group. A change that would leave a stop with nobody is refused (ask the group whether to skip it instead).
+  - **Group size:** the list never outnumbers it. Putting someone on fills a place nobody has named yet, or adds one; taking someone off makes the group one smaller (never below the names left or 1). The planner can't save a size below the list (409). Taking off, or a member leaving the plan, the last person on a stop keeps their place in the group, unnamed, so the stop isn't left empty.
+  - **Each stop's headcount** is the named people on it plus the unnamed places on it. Unnamed places go on every stop, except one the planner kept for part of the group ("for 4"): there names fill its places first, and unnamed places only make it up to the planner's count, so putting a name on the list never adds anyone to it by itself. The planner's own count is kept with the stop (`planned`) and the planner opens and saves its own counts; the server works out the list's.
+  - **Prices** are worked out on the server: the plan's headcounts change and the quote engine prices them, as for any plan. Each person's **part** is what their stops cost them, each priced stop shared equally by the places on it (stays by everyone) to the pesewa, the remainders one pesewa at a time to the first on the list; the parts and the unnamed places add up to the total exactly (`partsByChoices()`). Parts are a guide here; split payment (#101) decides what each person pays.
+  - **Data:** a first name, the stops skipped and a note for the organisers (up to 200 characters, no links). No phone is kept on the list. Anyone with the link sees names, choices and parts, as they see first names and votes today (D160). A note is for the organisers: only they, the person and whoever put them on read it. Notes refuse links and phone numbers (seven digits or more). Taking someone off forgets them at once (name "Guest", no note or choices); the nightly job forgets the whole list 60 days after the trip with the rest of the plan. RLS on, no policy (server only), like the other plan tables.
+  - The list changes the plan's counts without moving its revision, so an organiser's open planner isn't put out of date; its save takes the list's counts. Every change locks the plan's row, so two at once never miscount; settling a question or adding a suggestion keeps the group's size as it stands. Booking from the plan is priced from the plan the server keeps (#101, D177).
+  - Correcting a misspelt name by taking it off makes the group smaller like any drop-out; the organiser sets the size back in the planner. The list can't tell a typo from someone who isn't coming, and dropping out has to bring the price down.
+- **Why:** D31's roster: a group trip is priced by who goes and what they join, and the organiser shouldn't recount by hand. Keeping the counts on the plan means the planner, the group page and a booking made from the plan all price the same day.
+- **Replaces:** D160's "the planner's group size and each stop's count are the organisers' to set" once a plan has a list; without one, nothing changes.
+
+## 2026-12-16 — D177: A shared plan is booked from the server's copy, and its members pay their own shares from the group page
+- **Decision:** #101. Booking stays one organiser's tap (D160), now linked to the group:
+  - **Booking a shared plan.** In the planner opened from the group (`?g=`), **Book** sends the group's code with the organiser's token. The server checks they are an organiser of that plan (403 otherwise) and books **the plan it keeps**, with the list's headcounts (D176), not the phone's copy; the request's trip is ignored. The booking records its group (`booking.group_plan_id`), and the organiser who booked is payer 1 (`booking_payer.group_member_id`), whose contact stays the booking's. A group has one live booking at a time (checked under a lock on the plan: 409 names the booking). After booking, the organiser goes back to the group page, not straight to Paystack.
+  - **Choosing how to pay.** On the group page, an organiser pays it all (the booking page, as today) or **splits it**, before anyone has started paying and while the booking's 15-minute hold lasts (the card says by when): **equal** (odd pesewas one each to the first payers, the booker first), **by what each joins** (each person's part, D176, goes to whoever pays for them: themselves if they pay, else whoever put them on the list if that person pays, else the booker; places nobody named go to the booker; scaled to the booking's total), or **amounts the organiser types**, which must add up to the total exactly. Every share is at least GH₵1. The organiser sees the shares before confirming, and confirming sends the shares they saw: if anything changed them since (the list, someone's choices), nothing is saved (409) and they look again.
+  - **Who pays.** The booker and the members the organiser picks: members of the plan who are on the list of who's coming and left a number. Each is a payer (2, 3…) with their first name, number and share on `booking_payer`, as the organiser's contact is on `booking`.
+  - **Paying a share.** Each payer taps **Pay my share** on the group page (by their member token), or the booker pays theirs on the booking page; either way the server works out what's left of their share (`startCheckout()`, `nextCharge()`), with their own reference `<code>-P<n>-<attempt>` (D70). Paystack sends them back to the group page, which asks the server to check with Paystack; only the server marks anything paid. Paying, a member is told they agree to the booking terms the organiser agreed to when booking.
+  - **The page.** Members (not link readers) see the booking's status, each payer's share by first name, what's paid and left, the deadline, and their own Pay; organisers also get the booking page's link. An open page looks again when the booking's money changes, not only the plan.
+- **Why:** D31: "each person pays their own share by mobile money or card through their own Paystack link". Booking from the server's copy means the booking prices the day the group sees, with who's coming and what each joins; the group page is where the members already are, so no new link or sign-in is needed.
+- **Replaces:** D160's "one payer per booking until split payment".
+
+## 2026-12-16 — D178: A split booking is paid in full by its shares before a deadline; the organiser can cover a share; at the deadline the places go and everyone is refunded
+- **Decision:** #101.
+  - **The deadline:** 24 hours after the split, or 12 hours before the trip's first day begins, whichever is sooner; less than an hour left and splitting isn't offered (pay in one go). The places stay held until then: the booking's and its holds' expiry move to the deadline when it is split.
+  - **Paid in full, at once.** A split booking has no deposit and balance: the shares add up to the whole total, and the booking waits, `awaiting_payment` with its places held, until every share is in. The last share confirms it (and on to `paid`, or `awaiting_partner` when a stop needs a partner's yes), by the notice and Paystack's verify as any payment. Each payer counts only up to their share, so a payer paying twice (two checkouts both went through, also when their share rose in between) never stands in for someone who hasn't paid: what they paid beyond their share goes back to them, even when it is only part of a payment. A share that lands after the deadline, even before the minute's sweep has marked the booking, never confirms it: the booking ends and the share goes back.
+  - **Covering:** an organiser covers what a payer hasn't paid: it moves to the booker's share, and the payer's share becomes what they had paid.
+  - **Dropping out:** a payer who hasn't paid anything taps **I can't pay** (or an organiser takes them out, or they leave the plan): their share is spread over everyone who still owes something, the booker first for odd pesewas (equal and by choices), never over someone who has paid in full; with a custom split, or nobody else owing, it goes to the booker. The group page shows the new shares and who dropped out or was covered; reminders by WhatsApp or SMS are #102. Someone who has paid towards their share can't drop out here.
+  - **The deadline passes** with a share unpaid: the minute sweep lets the places go and marks the booking `expired` (as any hold), then refunds every payment on it in full (reserved under the booking's lock, then sent; a refund Paystack refuses is raised for Josh, D83, and never sent again by the sweep, since Paystack may have it), and lists each refund in System → Payments. A share paid after that is refunded in full, never takes the places back.
+  - A day the host prices (requested or quoted) can't be split yet: #534.
+- **Why:** D31: "the booking confirms when the required amount is paid by the deadline, before holds expire, and the organiser can cover anyone who hasn't paid". 15 minutes (D69) is too short to collect from a group; a day keeps places for the group without blocking them for long, and paying in full avoids a second round of collecting for the balance. Refunding everyone when the group falls short is the TRD's rule for clashes: never hold money for something that didn't happen.
+- **Replaces:** The 15-minute hold (D69) and the deposit then balance (D57) for split bookings only.
+
+## 2026-12-16 — D179: Refunds go back to each payer, in proportion; payers' details follow the guest data rules
+- **Decision:** #101.
+  - **Cancelling** a split booking (D84) works out the refund by the booking's terms as today, then shares it over the payers in proportion to what each still has to refund (the remainders to the largest fractions), and over each payer's own payments newest first. A booking with one payer is unchanged.
+  - **Data:** a payer's first name and number come from their group membership and are kept on `booking_payer`, read by the host's members as a booking's contact is; never logged, never in an audit row (the split is audited with the method, how many pay and the deadline), never in a stored notice. Forgetting a guest (D125) clears a payer's name and number as it does now. Each payment gets its receipt to its payer (D101, D148), through the outbox.
+- **Why:** D31: "Refunds go back to each payer by the booking's policy." Proportional is the only split where nobody gets back more than their share of what was kept.
+- **Replaces:** "newest payment first" for refunds over several payers; it stays for one payer's several payments.
+
+## 2026-12-16 — D184: A committed merge conflict marker fails the unit tests
+- **Decision:** #519. `tests/unit/platform/no-conflict-markers.test.ts` reads every tracked file (not binaries, not `node_modules`) and fails on a line that starts with seven `<` or seven `>` and a space, or a line of only seven `=` inside such a block. A lone line of `=` outside a block is a Markdown heading underline and passes. The failure names the file and lines.
+- **Why:** on 16 Dec develop held markers in `docs/unreleased.md` (a merge in #509) and #464 had pushed some in `docs/decisions.md` the day before; lint, build and the docs guard read past them.
+- **Replaces:** nothing; resolving a merge fully was only a habit.
+
+## 2026-12-16 — D185: A guest page that was never opened shows an offline page, served by the service worker from a file it keeps
+- **Decision:** #235. `public/offline.htm` and `public/offline.js` are precached with the icons (about 5 KB), and the guest-pages rule in `pwa-options.ts` has `precacheFallback: { fallbackURL: '/offline.htm' }`, so a page that isn't kept and can't load shows it. It says "No signal right now." and "Here's what's saved on your phone.", lists the saved plans (IndexedDB `senchi-planner`) and the pages kept (cache `senchi-pages`, each with its title), and has **Try again**, which reloads the page that was asked for. With nothing kept it says so. Names and titles are written as text, never as HTML.
+  - **A static file, not a Nuxt page**, so it needs nothing from the network but itself: no framework script, no `/_nuxt` files, no theme. It is not a guest page for the speed and accessibility gates (never indexed, not linked); `offline-check.mjs` runs axe on it with plans listed and with nothing kept.
+  - **`.htm`, not `.html`:** `@vite-pwa/nuxt` writes every precached `.html` file without its extension, so `/offline.html` was precached as `/offline`, which the server doesn't have, and the worker's install would have failed on the 404.
+  - **No `injectManifest`:** Workbox's `precacheFallback` option does what the issue's custom plugin would, inside `generateSW`, so the rules stay data that `pwa-options.test.ts` checks one by one.
+  - Only the guest-pages rule has a fallback: a build file or an API reply that fails is just a failure. The back office, sign-in and draft previews are not kept, so they show the browser's own message.
+- **Why:** a guest who taps a link with no signal to a page the phone never kept saw the browser's own "no internet" page, with no way to reach the plan saved on the same phone (#33, D50 deferred this).
+- **Replaces:** "a page never opened can't open offline; the phone shows its own page" in `docs/code/28-guest-app.md`.
+
+## 2026-12-16 — D186: On a laptop a date field opens a designed calendar, loaded on the tap; phones keep their own picker
+- **Decision:** #297. Where a guest has a mouse and a hover (`(hover: hover) and (pointer: fine)`), tapping a date field (Stays' "Arriving on" and **Pick a date**, a stay's booking box, the planner's **When**) opens reka-ui's unstyled Calendar, drawn with the design system, under the field (above it when there is no room below), instead of the browser's own calendar. Days before the field's `min` and after its `max` are greyed and can't be chosen. Choosing a day sets the field and fires `input`, so each page's own binding follows; Escape, a tap elsewhere or a second tap on the field closes it and returns to the field. Phones and tablets keep their own picker, which Josh prefers (#292).
+  - **Loaded on the tap.** `openDatePicker()` (`layers/catalogue/app/utils/datePicker.ts`) imports `calendar/laptopCalendar.ts` dynamically; nothing else imports it, reka-ui or the date library (`guest-weight.test.ts`). Its code is in one script that arrives with the tap (about 1.5 KB of its own CSS beside it); `flow-check.mjs` fails if any script the page loads by itself holds it. The calendar mounts in its own small Vue app on `<body>`, with plain CSS and no Nuxt UI, as guest files require (D53).
+  - **The native field stays.** It is still the value, the form control and the keyboard way to type a date; the calendar only fills it in.
+  - **`reka-ui` and `@internationalized/date` are now dependencies in `package.json`** (they came with Nuxt UI before). `reka-ui` is pinned to Nuxt UI's version, 2.11.0, so there is one copy (an unpinned `npm install` took 2.12.0 and added a second).
+  - **Not built:** closed days from the schedule; the issue called them possible, but the field knows only its own range.
+- **Why:** the browser's own calendar on laptops looks plain and sat in the window's corner until #295 (D40 wants planning to be an experience).
+- **Replaces:** `showPicker()` for date fields on laptops (#171, #257, #292); the phone behaviour is unchanged.
 
 ## 2026-12-16 — D187: Each occasion starts its plan on its own day
 - **Decision:** #167. When a guest hasn't chosen a day, the planner, the ideas deck and the chat's day tiles start on the occasion's own weekday, after today (the planner and ideas deck from three days on, as before; the chat tiles from tomorrow): Tuesday for the business trip ("midweek nights"), Friday for the two-night romantic and funeral weekends, Saturday for every other occasion. The table is `OCCASION_START_DAY` in `layers/catalogue/shared/utils/stayDates.ts`; the chat tiles read "This Tuesday / Next Tuesday" (or Friday) to match.

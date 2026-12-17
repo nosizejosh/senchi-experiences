@@ -210,6 +210,8 @@ const groupRev = ref(0)
 const groupSaving = ref(false)
 const groupNote = ref<string | null>(null)
 const groupStart = ref(false)
+/** How many are on the group's list of who's coming (#100, D176): the size can't go below it, and each stop's count follows their choices */
+const groupNamed = ref(0)
 async function fromGroup(): Promise<SavedPlan | null> {
   const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
   if (!g || !readGroupToken(g)) return null
@@ -218,7 +220,9 @@ async function fromGroup(): Promise<SavedPlan | null> {
   if (!v || 'same' in v || !v.me?.organiser || v.theme !== slug.value || v.plan.date < todayIso()) return null
   groupCode.value = g
   groupRev.value = v.planRev
-  return { ...v.plan, savedAt: '' } as SavedPlan
+  groupNamed.value = v.roster?.length ?? 0
+  // The planner's own counts, not the list's (D176): the server works those out again on save
+  return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
 }
 async function saveForGroup() {
   if (!groupCode.value) return
@@ -529,8 +533,8 @@ function lockedReply(product: string): boolean {
 
 /* The When picker: open the calendar from anywhere on the field, laptops included (#171) */
 const dateInput = ref<HTMLInputElement | null>(null)
-function openPicker() {
-  openDatePicker(dateInput.value)
+function openPicker(e?: Event) {
+  openDatePicker(dateInput.value, e)
 }
 
 /* Wishes: what the guest wants in free time that I can't book yet, kept for their host (#175) */
@@ -991,7 +995,8 @@ useHead({ titleTemplate: null })
     </div>
     <!-- A shared plan (#99): an organiser changing or booking it -->
     <div v-if="groupCode" class="group-bar mt-3" role="region" aria-label="The group's plan">
-      <p class="text-sm"><b>You're changing the group's plan.</b> Everyone sees it once you save; book from here when it's ready.</p>
+      <p class="text-sm"><b>You're changing the group's plan.</b> Everyone sees it once you save. Book from here when it's ready: booking takes the plan as saved for the group, and then everyone can pay their own share.</p>
+      <p v-if="groupNamed" class="mt-1 text-sm">{{ groupNamed === 1 ? '1 person is' : `${groupNamed} people are` }} on the list of who's coming, so the group can't be smaller. How many go on each stop follows their choices.</p>
       <p v-if="groupNote" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ groupNote }}</p>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="group-save" :disabled="groupSaving" @click="saveForGroup">{{ groupSaving ? 'Saving…' : 'Save for the group' }}</button>
@@ -1374,7 +1379,7 @@ useHead({ titleTemplate: null })
     <!-- Plan it together (#99): loaded on tap -->
     <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
-    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" @close="bookOpen = false" />
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookOpen = false" />
 
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
