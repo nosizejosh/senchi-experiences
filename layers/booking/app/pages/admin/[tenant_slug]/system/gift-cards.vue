@@ -107,7 +107,7 @@ async function markPaid() {
   const p = paying.value!
   busy.value = 'paid'
   try {
-    const r = await $fetch<{ total: number, count: number, withheld: number, sent: number }>(`/api/admin/affiliates/${p.affiliate.id}/paid`, { method: 'POST', body: { reference: p.reference, confirm: true } })
+    const r = await $fetch<{ total: number, count: number, withheld: number, sent: number }>(`/api/admin/affiliates/${p.affiliate.id}/paid`, { method: 'POST', body: { reference: p.reference, confirm: true, expectPesewas: p.affiliate.toSendPesewas } })
     toast.add({ title: 'Marked paid', description: `${money(r.total)} for ${r.count} bookings${r.withheld ? `: ${money(r.withheld)} withheld, ${money(r.sent)} sent` : ''}.` })
     paying.value = null
     await refreshAffiliates()

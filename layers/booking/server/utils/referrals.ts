@@ -322,7 +322,7 @@ export async function affiliateEarnings(id: string) {
  * smallest payout (the setting; less carries to next month, D171). The money
  * itself goes by Paystack transfer or by hand; `reference` records which.
  */
-export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string }) {
+export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string, expectPesewas: number }) {
   const { settings } = await getCodeSettings()
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
@@ -335,10 +335,15 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     const [a] = await tx.select({ partnerId: affiliate.partnerOrganizationId }).from(affiliate).where(eq(affiliate.id, id)).limit(1)
     const [{ year }] = (await tx.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as year from affiliate_earning where affiliate_id = ${id}::uuid and status = 'paid' and paid_at >= date_trunc('year', now())`)).rows as [{ year: number }]
     const w = withholdingOn(total, a?.partnerId ? { partnerId: a.partnerId } : { individual: true }, year, (await getTaxSettings()).settings.withholding)
-    // The total withheld is the rate on the total (as the list showed); each earning carries its share, the last the remainder
+    // What was sent must be what's left to send now (D192): settings or earnings may have changed since the page was opened
+    if (total - w.withheldPesewas !== opts.expectPesewas) throw new BookingError(409, 'The amount changed since you opened the list. Look again before marking it paid.')
+    // The total withheld is the rate on the total (as the list showed), shared in proportion; the largest earning takes the remainder
+    const shares = owed.map(e => Math.floor(w.withheldPesewas * e.amountPesewas / total))
+    const largest = owed.reduce((m, e, i) => e.amountPesewas > owed[m]!.amountPesewas ? i : m, 0)
+    shares[largest]! += w.withheldPesewas - shares.reduce((n, x) => n + x, 0)
     let withheld = 0
     for (const [n, e] of owed.entries()) {
-      const held = n === owed.length - 1 ? w.withheldPesewas - withheld : Math.floor(e.amountPesewas * w.rateBp / 10000)
+      const held = shares[n]!
       withheld += held
       await tx.update(affiliateEarning).set({ status: 'paid', paidAt: new Date(), paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
     }
