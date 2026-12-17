@@ -1292,3 +1292,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - A unit test fails a slug in the table that isn't a seeded occasion.
 - **Why:** a business trip asked for a Saturday, which is the one day it isn't for. Kept in code, not a seed field, so no schema or seed change and no Josh-edited value to get wrong; moving it to a theme field is a later step if hosts need to set it.
 - **Replaces:** one hard-coded "next Saturday" in the planner, the ideas deck and the chat tiles.
+
+## 2026-12-17 — D212: Nuxt UI's error and success colours follow the design system too
+- **Decision:** #499, as D143 did for warning. In light mode `app/assets/css/main.css` sets `--ui-error: var(--ds-danger)` and `--ui-success: var(--ds-success)`, so solid error buttons (white text) and subtle error and success badges and alerts pass AA (4.5:1). The design token `success` goes from `#1e7b4a` to `#197044`: its text on its own 10% tint was 4.32:1 over the plain surface. `design-system.test.ts` holds the mapping and the ratios for both.
+- **Why:** The accessibility gate covers guest pages only; back-office and partner pages (the partner's **Yes, say no**, staff's cancel and refund buttons) used Nuxt UI's shade 500.
+- **Replaces:** D36's `success` value `#1e7b4a`; D143 covered warning only. Every back-office and partner page changes colour slightly. Dark mode keeps Nuxt UI's palette; the guest page's own green stamp in `plan/[theme]/ideas.vue` is unchanged.

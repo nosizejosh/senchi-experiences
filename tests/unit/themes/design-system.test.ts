@@ -81,3 +81,31 @@ describe('Nuxt UI\'s warning colour follows the design system (#238, D143)', () 
     expect(contrastRatio('#F59E0B', mix('#F59E0B', color('surface', 'backoffice'), 0.1))).toBeLessThan(3)
   })
 })
+
+describe('Nuxt UI\'s error and success colours follow the design system (#499)', () => {
+  const main = readFileSync(join(__dirname, '../../../app/assets/css/main.css'), 'utf8')
+  const light = main.match(/:root:not\(\.dark\)\s*\{([^}]*)\}/)?.[1] ?? ''
+  const pairs = [['error', 'danger'], ['success', 'success']] as const
+
+  it('light mode maps --ui-error and --ui-success to the design system', () => {
+    expect(light).toMatch(/--ui-error:\s*var\(--ds-danger\)/)
+    expect(light).toMatch(/--ui-success:\s*var\(--ds-success\)/)
+  })
+
+  it('subtle badges and alerts pass AA on every back-office surface, and a solid button passes with white text', () => {
+    for (const [, token] of pairs) {
+      expect(contrastRatio('#ffffff', color(token, 'backoffice')), `white on solid ${token}`).toBeGreaterThanOrEqual(4.5)
+      for (const mode of ['backoffice', 'partner']) {
+        for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+          const bg = mix(color(token, mode), color(surface, mode), 0.1)
+          expect(contrastRatio(color(token, mode), bg), `${mode}: ${token} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+  })
+
+  it('Nuxt UI\'s own shade 500 does not: why they are set', () => {
+    expect(contrastRatio('#ffffff', '#EF4444')).toBeLessThan(4.5)
+    expect(contrastRatio('#22C55E', mix('#22C55E', color('surface', 'backoffice'), 0.1))).toBeLessThan(3)
+  })
+})

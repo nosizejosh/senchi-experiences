@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -71,6 +71,18 @@ describe('indented lines under a Proof label are its content (#491)', () => {
     expect(nested.labels.Screenshots).toBe('none')
     expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
     expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
+
+describe('the branch number matches the issue (#479)', () => {
+  it('fails a ready feature branch whose description names another issue, or none', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #389', draft: false })).toEqual([expect.stringMatching(/#469.*Closes #469/)])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'no link', draft: false })).toHaveLength(1)
+  })
+  it('passes Closes or Part of the same number, and skips drafts, other branches and Dependabot', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Part of #470, closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: '', draft: true })).toEqual([])
+    expect(checkBranchIssue({ head: 'release/0.4.0', body: '', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/no-number', body: '', draft: false })).toEqual([])
   })
 })
 
@@ -204,6 +216,13 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: feature, files: code, draft: false })).toEqual([expect.stringMatching(/"Fresh review" is missing.*feature/)])
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: ['Money moving'] })).toEqual([expect.stringMatching(/one-way-door/)])
     expect(checkFreshReview({ body: feature.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false })).toHaveLength(1)
+  })
+
+  it('fails a ready pull request carrying the one-way-door label with a chore or empty review (#478)', () => {
+    expect(checkFreshReview({ body: filled.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([expect.stringMatching(/one-way-door/)])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['one-way-door'] })).toHaveLength(1)
+    expect(checkFreshReview({ body: reviewed(filled), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['chore'] })).toEqual([])
   })
 
   it('passes a reported review, and skips chores, drafts and docs-only', () => {
