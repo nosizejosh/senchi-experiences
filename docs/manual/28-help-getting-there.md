@@ -35,9 +35,9 @@ Times are in Ghana time (GMT); each partner confirms theirs.
 
 ## Can I see where my driver is on the day?
 
-In words, not on a map: on the day your booking page says what your driver has told us, such as "on the way, about 40 minutes" or "outside", with the time they said it.
+In words, not on a map: on the day your booking page says what your driver has told me, such as "on the way, about 40 minutes" or "outside", with the time they said it.
 
-We don't track drivers. If we haven't heard from your driver 15 minutes after the pick-up time, the page says so and gives you their business number to call.
+Nobody tracks drivers. If I haven't heard from your driver 15 minutes after the pick-up time, the page says so and gives you their business number to call.
 
 ## Can my family follow our trip?
 
