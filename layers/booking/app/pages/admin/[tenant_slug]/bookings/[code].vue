@@ -7,12 +7,15 @@
  */
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
+import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
   status: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
   cancelReason: string | null
   theme: string
   themeName: string
@@ -198,6 +201,7 @@ async function copyLink() {
             <UBadge v-if="b.createdVia === 'agent'" color="neutral" variant="outline" size="sm">By {{ b.agentName ?? 'an agent' }}{{ b.termsAccepted ? '' : ', terms not agreed yet' }}</UBadge>
             <span v-if="b.cancelReason" class="text-sm text-muted">({{ b.cancelReason.replace('_', ' ') }})</span>
           </div>
+          <UAlert v-if="b.surprise" color="error" variant="subtle" icon="i-lucide-gift" title="A surprise" :description="SURPRISE_PARTNER_NOTE + ' Tell any partner you call for them.'" />
 
           <UCard :ui="{ body: 'p-0 sm:p-0' }">
             <template #header>

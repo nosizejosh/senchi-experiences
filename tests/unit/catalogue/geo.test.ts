@@ -62,6 +62,13 @@ describe('llms.txt', () => {
     expect(t).toContain('- [Dodi Island cruise 2 h](https://example.test/experiences/dodi-island-cruise): run by Dodi World, GH₵411 a person, 2 h 30 min')
     expect(t).toContain('https://example.test/llms-full.txt')
   })
+  it('lists the /near pages and puts them in the sitemap only once something has a place (#131)', () => {
+    expect(t).not.toContain('/near/')
+    expect(sitemapXml(site, records)).not.toContain('/near/')
+    const placed = { ...records, experiences: records.experiences.map((e, i) => i === 0 ? { ...e, lat: 6.2546, lng: 0.0839 } : e) }
+    expect(llmsTxt(site, placed)).toContain('- [Near Accra](https://example.test/near/accra): what\'s on, in bands by road time from Accra (an estimate)')
+    expect(sitemapXml(site, placed)).toContain('<loc>https://example.test/near/kotoka-airport</loc>')
+  })
   it('says guests can book once booking is open', () => {
     expect(llmsTxt({ ...site, bookingOpen: true }, records)).toContain('Guests plan and pay on the site')
   })

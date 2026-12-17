@@ -1,7 +1,9 @@
-import { asc, eq } from 'drizzle-orm'
-import { booking, bookingLine, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { asc, eq, sql } from 'drizzle-orm'
+import { booking, bookingLine, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { referralFor } from './referrals'
+import { getCodeSettings } from './codeSettings'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -36,13 +38,15 @@ export async function bookingView(id: string) {
     /** False for a booking an agent made until the person agrees to the terms on the booking page; send acceptTerms with pay then (#119, D85) */
     termsAccepted: b.termsAcceptedAt != null,
     theme: b.themeSlug,
+    /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
+    surprise: b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,
     currency: b.currency,
     totalPesewas: b.totalPesewas,
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
-    promoCode: b.promoCode,
+    promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
     /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
     source: b.source,
@@ -73,7 +77,13 @@ export async function bookingView(id: string) {
       /** partner | timeout, on a declined stop */
       declineReason: l.declineReason,
       /** This stop's own cancellation terms, copied at submit (D75, D84); null when the booking's policy applies */
-      refundTiers: l.refundTiers ?? null
+      refundTiers: l.refundTiers ?? null,
+      /** The latest forecast for an outdoor stop (#135, D181); null until checked */
+      weather: l.weather ?? null,
+      /** The guest kept the time after a warning */
+      weatherKept: l.weatherKeptAt != null,
+      /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
+      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
@@ -86,9 +96,21 @@ export async function bookingView(id: string) {
       amountPesewas: p.amountPesewas,
       status: p.status,
       paidAt: p.paidAt,
-      refundedPesewas: paymentNet(p, refunds).refunded
+      refundedPesewas: paymentNet(p, refunds).refunded,
+      /** Paid from a gift card (#62, D170) */
+      giftCard: p.method === 'gift_card'
     })),
+    /** The guest's own referral code to share, once they've earned one (#62, D171): what a friend gets off, and what they get back */
+    referral: await referralFor(b.id),
+    /** The booking page offers "Pay with a gift card" while cards are sold or any card still holds money (#62, D170): a card stays spendable when sales stop */
+    giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
     createdAt: b.createdAt
   }
 }
 export type BookingView = NonNullable<Awaited<ReturnType<typeof bookingView>>>
+
+/** Whether the shared plan a booking came from is a surprise now (#134, D180) */
+export async function isSurprisePlan(groupPlanId: string): Promise<boolean> {
+  const [g] = await getAdminDB().select({ surprise: groupPlan.surprise }).from(groupPlan).where(eq(groupPlan.id, groupPlanId)).limit(1)
+  return !!g?.surprise
+}

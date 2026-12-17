@@ -1,0 +1,304 @@
+import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
+
+/**
+ * Gift cards, referral and affiliate codes (#62, D170, D171): the dashboard
+ * settings, their bounds and the card rules. Pure and unit-tested
+ * (tests/unit/booking/codes.test.ts). Every amount is integer pesewas.
+ * Fixed here, never a setting (D170): a card is never cashed or moved, and
+ * is issued only on a payment the server verified.
+ */
+
+export interface GiftCardSettings {
+  selling: boolean
+  presetsPesewas: number[]
+  minPesewas: number
+  maxPesewas: number
+  validMonths: number
+  refundDays: number
+  extendDays: number
+  /** Hosts a card can pay; null = every host */
+  hostIds: string[] | null
+  triesPerMinute: number
+  triesPerDayPerBooking: number
+  cardsPerBuyerPerDay: number
+  dailyAlertPesewas: number
+}
+export interface ReferralSettings {
+  enabled: boolean
+  friendOffPesewas: number
+  friendMinPesewas: number
+  referrerRewardPesewas: number
+  referrerCapPerYear: number
+  codeAfter: 'completed_trip' | 'paid_booking'
+}
+export type ShareKind = 'margin_percent' | 'fixed'
+export interface AffiliateSettings {
+  enabled: boolean
+  shareKind: ShareKind
+  /** Basis points of margin (1000 = 10%) for margin_percent, pesewas for fixed */
+  shareValue: number
+  guestOffPesewas: number
+  linkDays: number
+  minPayoutPesewas: number
+}
+export interface CodeSettings { giftCards: GiftCardSettings, referral: ReferralSettings, affiliate: AffiliateSettings }
+
+/** D170 and D171's first values: estimates until Finance and Growth set them; everything starts off */
+export const DEFAULT_CODE_SETTINGS: CodeSettings = {
+  giftCards: {
+    selling: false,
+    presetsPesewas: [30000, 50000, 100000, 200000],
+    minPesewas: 20000,
+    maxPesewas: 500000,
+    validMonths: 12,
+    refundDays: 14,
+    extendDays: 30,
+    hostIds: null,
+    triesPerMinute: 10,
+    triesPerDayPerBooking: 30,
+    cardsPerBuyerPerDay: 5,
+    dailyAlertPesewas: 1000000
+  },
+  referral: { enabled: false, friendOffPesewas: 10000, friendMinPesewas: 50000, referrerRewardPesewas: 10000, referrerCapPerYear: 10, codeAfter: 'completed_trip' },
+  affiliate: { enabled: false, shareKind: 'margin_percent', shareValue: 1000, guestOffPesewas: 0, linkDays: 30, minPayoutPesewas: 5000 }
+}
+
+const CEDI = 100
+type Problem = { field: string, message: string }
+
+const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n)
+function within(out: Problem[], field: string, v: unknown, lo: number, hi: number, unit: 'cedis' | 'plain' | 'percent' = 'plain') {
+  const show = (n: number) => unit === 'cedis' ? `GH₵${(n / CEDI).toLocaleString('en-GH')}` : unit === 'percent' ? `${n / 100}%` : String(n)
+  if (!whole(v) || v < lo || v > hi) out.push({ field, message: `Between ${show(lo)} and ${show(hi)}` })
+  else if (unit === 'cedis' && v % CEDI !== 0) out.push({ field, message: 'Whole cedis only' })
+}
+
+/**
+ * Every problem with a settings value against the bounds in D170 and D171.
+ * The server refuses a save with any problem, so a typo can't sell a
+ * GH₵2,000,000 card.
+ */
+export function settingsProblems(s: CodeSettings): Problem[] {
+  const out: Problem[] = []
+  const g = s?.giftCards
+  const r = s?.referral
+  const a = s?.affiliate
+  if (!g || !r || !a) return [{ field: 'settings', message: 'Gift cards, referral and affiliate settings are all needed' }]
+  if (typeof g.selling !== 'boolean') out.push({ field: 'giftCards.selling', message: 'On or off' })
+  within(out, 'giftCards.minPesewas', g.minPesewas, 50 * CEDI, 20000 * CEDI, 'cedis')
+  within(out, 'giftCards.maxPesewas', g.maxPesewas, 50 * CEDI, 20000 * CEDI, 'cedis')
+  if (whole(g.minPesewas) && whole(g.maxPesewas) && g.minPesewas > g.maxPesewas) out.push({ field: 'giftCards.maxPesewas', message: 'At least the smallest amount' })
+  if (!Array.isArray(g.presetsPesewas) || g.presetsPesewas.length > 6) out.push({ field: 'giftCards.presetsPesewas', message: 'Up to 6 amounts' })
+  else {
+    for (const p of g.presetsPesewas) {
+      if (!whole(p) || p % CEDI !== 0 || p < g.minPesewas || p > g.maxPesewas) out.push({ field: 'giftCards.presetsPesewas', message: 'Each a whole cedi amount within the range' })
+    }
+    if (new Set(g.presetsPesewas).size !== g.presetsPesewas.length) out.push({ field: 'giftCards.presetsPesewas', message: 'No amount twice' })
+  }
+  within(out, 'giftCards.validMonths', g.validMonths, 1, 36)
+  within(out, 'giftCards.refundDays', g.refundDays, 0, 30)
+  within(out, 'giftCards.extendDays', g.extendDays, 0, 365)
+  if (g.hostIds !== null && (!Array.isArray(g.hostIds) || !g.hostIds.length || g.hostIds.some(h => typeof h !== 'string' || !/^[0-9a-f-]{36}$/i.test(h)))) out.push({ field: 'giftCards.hostIds', message: 'Every host, or one or more hosts' })
+  within(out, 'giftCards.triesPerMinute', g.triesPerMinute, 1, 60)
+  within(out, 'giftCards.triesPerDayPerBooking', g.triesPerDayPerBooking, 1, 200)
+  within(out, 'giftCards.cardsPerBuyerPerDay', g.cardsPerBuyerPerDay, 1, 50)
+  within(out, 'giftCards.dailyAlertPesewas', g.dailyAlertPesewas, 0, 100_000_000 * CEDI, 'cedis')
+
+  if (typeof r.enabled !== 'boolean') out.push({ field: 'referral.enabled', message: 'On or off' })
+  within(out, 'referral.friendOffPesewas', r.friendOffPesewas, 0, 1000 * CEDI, 'cedis')
+  within(out, 'referral.friendMinPesewas', r.friendMinPesewas, 0, 10000 * CEDI, 'cedis')
+  within(out, 'referral.referrerRewardPesewas', r.referrerRewardPesewas, 0, 1000 * CEDI, 'cedis')
+  within(out, 'referral.referrerCapPerYear', r.referrerCapPerYear, 1, 100)
+  if (!['completed_trip', 'paid_booking'].includes(r.codeAfter)) out.push({ field: 'referral.codeAfter', message: 'The first completed trip, or the first paid booking' })
+  if (whole(r.friendOffPesewas) && whole(r.friendMinPesewas) && r.friendMinPesewas > 0 && r.friendOffPesewas >= r.friendMinPesewas) out.push({ field: 'referral.friendOffPesewas', message: 'Less than the minimum booking, so a guest always pays something' })
+
+  if (typeof a.enabled !== 'boolean') out.push({ field: 'affiliate.enabled', message: 'On or off' })
+  if (!['margin_percent', 'fixed'].includes(a.shareKind)) out.push({ field: 'affiliate.shareKind', message: 'A share of margin, or a fixed amount' })
+  else if (a.shareKind === 'margin_percent') within(out, 'affiliate.shareValue', a.shareValue, 0, 5000, 'percent')
+  else within(out, 'affiliate.shareValue', a.shareValue, 0, 1000 * CEDI, 'cedis')
+  within(out, 'affiliate.guestOffPesewas', a.guestOffPesewas, 0, 1000 * CEDI, 'cedis')
+  within(out, 'affiliate.linkDays', a.linkDays, 1, 90)
+  within(out, 'affiliate.minPayoutPesewas', a.minPayoutPesewas, 0, 1000 * CEDI, 'cedis')
+  return out
+}
+
+/** Only the known settings of one group, over its first values: anything else sent or stored is dropped */
+function known<T extends object>(defaults: T, given: unknown): T {
+  const g = (given && typeof given === 'object' && !Array.isArray(given) ? given : {}) as Record<string, unknown>
+  const out = { ...defaults } as Record<string, unknown>
+  for (const k of Object.keys(defaults)) if (k in g) out[k] = g[k]
+  return out as T
+}
+
+/** Stored (or sent) settings over the defaults, so a setting added later has its first value */
+export function withDefaults(stored: unknown): CodeSettings {
+  const s = (stored && typeof stored === 'object' ? stored : {}) as Record<string, unknown>
+  return {
+    giftCards: known(DEFAULT_CODE_SETTINGS.giftCards, s.giftCards),
+    referral: known(DEFAULT_CODE_SETTINGS.referral, s.referral),
+    affiliate: known(DEFAULT_CODE_SETTINGS.affiliate, s.affiliate)
+  }
+}
+
+/** What changed, setting by setting, for the review before saving and the history */
+export function settingsDiff(before: CodeSettings, after: CodeSettings): Array<{ field: string, before: unknown, after: unknown }> {
+  const out: Array<{ field: string, before: unknown, after: unknown }> = []
+  for (const group of ['giftCards', 'referral', 'affiliate'] as const) {
+    const b = before[group] as unknown as Record<string, unknown>
+    const a = after[group] as unknown as Record<string, unknown>
+    for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
+      if (JSON.stringify(b[k]) !== JSON.stringify(a[k])) out.push({ field: `${group}.${k}`, before: b[k], after: a[k] })
+    }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Gift cards (D170)
+// ---------------------------------------------------------------------------
+
+/** Crockford's base32 without I, L, O and U: easy to read out and type */
+export const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+
+/** `SNX-XXXX-XXXX-XXXX`: 12 characters from 12 random bytes (each byte picks one of 32; 32 divides 256, so no bias), 60 bits (D170) */
+export function giftCardCode(random: Uint8Array): string {
+  if (random.length < 12) throw new Error('12 random bytes needed')
+  const c = Array.from(random.slice(0, 12), b => CODE_ALPHABET[b % 32]).join('')
+  return `SNX-${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8, 12)}`
+}
+
+/** A typed code tidied: upper case, O as 0, I and L as 1, dashes put back; null if it can't be a card */
+export function normaliseGiftCode(typed: string): string | null {
+  const raw = String(typed ?? '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
+  const body = raw.startsWith('SNX') ? raw.slice(3) : raw
+  if (!/^[0-9A-HJKMNP-TV-Z]{12}$/.test(body)) return null
+  return `SNX-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8)}`
+}
+
+/** True when a typed code looks like a gift card rather than an offer code (for the Book sheet's code box) */
+export const looksLikeGiftCard = (typed: string) => /^\s*SNX[\s-]?/i.test(String(typed ?? ''))
+
+/** Whether an amount may be sold: a preset, or a whole cedi amount within the range */
+export function cardAmountOk(amount: unknown, g: GiftCardSettings): amount is number {
+  return whole(amount) && amount % CEDI === 0 && amount >= g.minPesewas && amount <= g.maxPesewas
+}
+
+const addMonths = (date: string, n: number) => {
+  const d = new Date(`${date}T12:00:00Z`)
+  const day = d.getUTCDate()
+  d.setUTCDate(1)
+  d.setUTCMonth(d.getUTCMonth() + n)
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
+  d.setUTCDate(Math.min(day, last))
+  return d.toISOString().slice(0, 10)
+}
+const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** The terms a card copies when it is made (D170): they never change with the settings */
+export function cardTerms(today: string, g: GiftCardSettings) {
+  return {
+    validUntil: addMonths(today, g.validMonths),
+    refundUntil: g.refundDays > 0 ? plusDays(today, g.refundDays) : null,
+    extendDays: g.extendDays,
+    hostIds: g.hostIds
+  }
+}
+
+/** After a booking refund goes back onto a card: its use-by date is at least `extendDays` away */
+export const extendedUntil = (validUntil: string, today: string, extendDays: number) => {
+  const floor = plusDays(today, extendDays)
+  return floor > validUntil ? floor : validUntil
+}
+
+export type SpendRefusal = 'not_found' | 'not_active' | 'frozen' | 'expired' | 'empty' | 'wrong_host'
+/** Why a card can't pay, or null when it can; `today` is Ghana's date */
+export function spendRefusal(card: { status: string, balancePesewas: number, validUntil: string, hostIds: string[] | null } | null, hostId: string, today: string): SpendRefusal | null {
+  if (!card) return 'not_found'
+  if (card.status === 'frozen') return 'frozen'
+  if (card.status !== 'active') return 'not_active'
+  if (card.validUntil < today) return 'expired'
+  if (card.balancePesewas <= 0) return 'empty'
+  if (card.hostIds && !card.hostIds.includes(hostId)) return 'wrong_host'
+  return null
+}
+
+export const SPEND_MESSAGE: Record<SpendRefusal, string> = {
+  not_found: 'I can\'t find that gift card. Check the code and try again.',
+  not_active: 'That gift card can\'t be used.',
+  frozen: 'That gift card is on hold. Ask 82Brands about it.',
+  expired: 'That gift card has run out of time.',
+  empty: 'There\'s nothing left on that gift card.',
+  wrong_host: 'That gift card can\'t pay for this booking.'
+}
+
+/** How much a card pays now: the smaller of its balance and what is due */
+export const cardPays = (balancePesewas: number, duePesewas: number) => Math.max(0, Math.min(balancePesewas, duePesewas))
+
+/** Whether a card not used at all can still go back to the buyer (D170) */
+export function buyerRefundable(card: { status: string, source: string, amountPesewas: number, balancePesewas: number, refundUntil: string | null, used: boolean }, today: string) {
+  return card.status === 'active' && card.source === 'sale' && !card.used && card.balancePesewas === card.amountPesewas && !!card.refundUntil && today <= card.refundUntil
+}
+
+// ---------------------------------------------------------------------------
+// Affiliates (D171)
+// ---------------------------------------------------------------------------
+
+/** What an affiliate earns on a booking under the terms it copied: a share of margin (rounded down), or the fixed amount */
+export function affiliateShare(marginPesewas: number, share: { kind: ShareKind, value: number }) {
+  // A fixed amount a booking is that amount, as D171 offers it; a share of margin is never below 0
+  if (share.kind === 'fixed') return Math.max(0, share.value)
+  if (marginPesewas <= 0) return 0
+  return Math.max(0, Math.floor(marginPesewas * share.value / 10000))
+}
+
+// ---------------------------------------------------------------------------
+// Referral codes, margins and offer codes (D171)
+// ---------------------------------------------------------------------------
+
+/** `AMA7K2Q`, shown as AMA-7K2Q: up to 3 letters of the first name, then 4 random characters */
+export function referralCode(firstName: string, random: Uint8Array): string {
+  const letters = String(firstName ?? '').normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 3)
+  const prefix = letters.length >= 2 ? letters : 'FRND'
+  return prefix + Array.from(random.slice(0, 4), b => CODE_ALPHABET[b % 32]).join('')
+}
+export const showReferralCode = (code: string) => code.replace(/^([A-Z]+)([0-9A-Z]{4})$/, '$1-$2')
+
+/**
+ * What 82Brands kept on a booking, for an affiliate's share: what each
+ * partner stop sold for less what the partner is paid for it, less the money
+ * off, less Paystack's fee on what came in by Paystack. Only stops still on
+ * the booking count. Never below 0.
+ */
+export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string }>, discountPesewas: number, paystackInPesewas: number) {
+  const kept = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
+    .reduce((n, l) => n + (l.amountPesewas! - l.units! * l.unitNetPesewas!), 0)
+  return Math.max(0, kept - discountPesewas - Math.round(paystackInPesewas * PAYSTACK_FEE_GH))
+}
+
+export interface OfferInput { label: string, amounts: Record<string, number>, minSpend: Record<string, number>, maxUses: number, startsOn: string | null, endsOn: string | null, active: boolean }
+
+const isDay = (d: string | null) => d === null || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T12:00:00Z`)))
+const wholeCedis = (n: unknown, max: number) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= max && (n as number) % 100 === 0
+
+export function offerProblem(o: OfferInput, themes: string[]): string | null {
+  if (!o.label.trim() || o.label.length > 80) return 'Give the code a name guests see, up to 80 characters.'
+  const occasions = Object.keys(o.amounts)
+  if (!occasions.length) return 'Give an amount off for at least one occasion.'
+  for (const [t, n] of Object.entries(o.amounts)) {
+    if (!themes.includes(t)) return `${t} isn't an occasion.`
+    if (!wholeCedis(n, 1_000_000)) return 'Each amount off is whole cedis, up to GH₵10,000.'
+  }
+  for (const [t, n] of Object.entries(o.minSpend)) {
+    if (!occasions.includes(t)) return 'A minimum goes with an occasion that has an amount off.'
+    if (!wholeCedis(n, 10_000_000)) return 'Each minimum is whole cedis, up to GH₵100,000.'
+    if (n <= o.amounts[t]!) return 'A minimum is more than the amount off, so a guest always pays something.'
+  }
+  if (!Number.isInteger(o.maxUses) || o.maxUses < 0 || o.maxUses > 100_000) return 'Uses: 0 to 100,000.'
+  if (!isDay(o.startsOn) || !isDay(o.endsOn)) return 'Dates as YYYY-MM-DD.'
+  if (o.startsOn && o.endsOn && o.endsOn < o.startsOn) return 'The last day is on or after the first.'
+  return null
+}
+
+
+/** The code a booking keeps for an affiliate link's money off (`AFF` and the link name): no guest can type it, nothing counts its uses */
+export const affiliateCodeOf = (slug: string) => `AFF${slug.toUpperCase().replace(/[^A-Z0-9]/g, '')}`.slice(0, 24)

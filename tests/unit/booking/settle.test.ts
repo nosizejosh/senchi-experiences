@@ -3,6 +3,18 @@ import { noticeData, outcomeOfCharge, statusAfterRefund } from '../../../layers/
 
 const base = { placesTaken: true, anyRequested: false, paidPesewas: 30000, totalPesewas: 100000 }
 
+describe('split payment: the booking waits for every share (#101, D178)', () => {
+  it('a share that leaves some unpaid keeps it awaiting payment, places held', () => {
+    expect(outcomeOfCharge('awaiting_payment', { ...base, split: true })).toEqual({ kind: 'advance', status: 'awaiting_payment', steps: [] })
+  })
+  it('the last share confirms it and goes on to paid', () => {
+    expect(outcomeOfCharge('awaiting_payment', { ...base, paidPesewas: 100000, split: true })).toEqual({ kind: 'advance', status: 'paid', steps: ['confirmed', 'paid'] })
+  })
+  it('a share after the deadline goes back, even if the places are free', () => {
+    expect(outcomeOfCharge('expired', { ...base, paidPesewas: 100000, split: true })).toEqual({ kind: 'refund', reason: 'late_payment' })
+  })
+})
+
 describe('where a booking goes when money arrives (#37)', () => {
   it('a deposit confirms; paying in full goes on to paid', () => {
     expect(outcomeOfCharge('awaiting_payment', base)).toEqual({ kind: 'advance', status: 'confirmed', steps: ['confirmed'] })
