@@ -25,6 +25,11 @@
  *   places go and everyone who paid is refunded in full, and a refund
  *   Paystack refused is never sent again by the sweep;
  * - cancelling a split booking 10 days out refunds each payer their own part;
+ * - System → Groups and split payment (#548): signed out refused, two-step
+ *   sign-in to save, bounds checked, audited; a group booking held for the
+ *   minutes set and the deadline the hours set; an occasion that pays a split
+ *   by deposit asks each for their deposit part, confirms on the last one,
+ *   then asks for the rest of each share;
  * - no payer's name or number in a stored notice or the server log.
  *
  * Usage: SERVER_LOG=server.log node scripts/split-check.mjs http://localhost:3000
@@ -320,6 +325,76 @@ try {
   }
   finally {
     await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [adminId])
+  }
+
+  console.log('== System → Groups and split payment, and a split paid by deposit (#548, D191, D192)')
+  const signedOut = await fetch(`${H}/api/admin/split-settings`).then(x => x.status)
+  check(signedOut === 401 || signedOut === 403, `signed out, the settings are refused (${signedOut})`)
+  r = await call('GET', '/api/admin/split-settings')
+  check(r.status === 200 && r.json.settings.payHours === 24 && r.json.defaults.chooseMinutes === 15, `a sys-admin reads them: the defaults (${r.status})`)
+  const sysAdmin = (await db.query('SELECT id FROM "user" WHERE email = $1', [adminEmails.split(',')[0].trim()])).rows[0].id
+  r = await call('PUT', '/api/admin/split-settings', { ...r.json.defaults, payHours: 48 })
+  check(r.status === 403 && /Two-step/.test(r.text), `saving needs two-step sign-in (${r.status})`)
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [sysAdmin])
+  try {
+    r = await call('PUT', '/api/admin/split-settings', { payHours: 48, leadHours: 12, minMinutes: 60, minSharePesewas: 99, chooseMinutes: 30 })
+    check(r.status === 400 && /Smallest share/.test(r.json?.statusMessage ?? ''), `a number outside its bounds is refused (${r.json?.statusMessage})`)
+    r = await call('PUT', '/api/admin/split-settings', { payHours: 48, leadHours: 12, minMinutes: 60, minSharePesewas: 100, chooseMinutes: 30 })
+    check(r.status === 200 && r.json.changed.join() === 'payHours: 24 → 48,chooseMinutes: 15 → 30', `saved: ${r.json?.changed?.join(', ')}`)
+    check((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE action = 'split.settings.update' AND created_at > now() - interval '1 minute'")).rows[0].n >= 1, 'and audited')
+    // The occasion's setting is edited in System → Themes and kept with its draft (published in H6 of the test plan)
+    const live = (await call('GET', '/api/admin/themes/anniversary-or-birthday')).json?.live
+    r = await call('PUT', '/api/admin/themes/anniversary-or-birthday/draft', { record: { ...live, splitPays: 'deposit' } })
+    const drafted = (await call('GET', '/api/admin/themes/anniversary-or-birthday')).json
+    check(r.status === 200 && JSON.stringify(drafted?.draft ?? {}).includes('"splitPays":"deposit"') && !('splitPays' in (drafted?.live ?? {})), `the theme editor keeps "deposit" in the occasion's draft; live it's all at once (${r.status})`)
+    r = await call('PUT', '/api/admin/themes/anniversary-or-birthday/draft', { record: { ...live, splitPays: 'weekly' } })
+    check(r.status === 400, `anything else is refused (${r.status})`)
+    await call('DELETE', '/api/admin/themes/anniversary-or-birthday/draft')
+    // Published, it's the theme row's split_pays; set directly here so the check doesn't depend on the occasion's bundle being publishable
+    await db.query("UPDATE theme SET split_pays = 'deposit' WHERE slug = 'anniversary-or-birthday'")
+    const D = await group(['Afua', 'Kobby', 'Mansa'], 0)
+    r = await book(D, D.tokens[0])
+    const codeD = r.json?.code
+    codes.add(codeD)
+    b = await bookingRow(codeD)
+    const held = (new Date(b.hold_expires_at) - Date.now()) / 60_000
+    check(held > 28 && held <= 30, `a group booking is held for the minutes set, 30 (${held.toFixed(1)})`)
+    r = await call('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 1, stops: [SLUG], idempotencyKey: randomUUID(), contact: { name: 'Split check guest', phone: '+447700900409' }, acceptTerms: true })
+    codes.add(r.json?.code)
+    const plainHeld = (new Date((await bookingRow(r.json?.code)).hold_expires_at) - Date.now()) / 60_000
+    check(plainHeld > 13 && plainHeld <= 15, `any other booking is still held for 15 minutes, as the terms say (${plainHeld.toFixed(1)})`)
+    v = await view(D.code, D.tokens[0])
+    const did = ['Kobby', 'Mansa'].map(n => v.members.find(m => m.firstName === n).id)
+    const pd = (await split(D.code, D.tokens[0], { do: 'preview', method: 'equal', members: did })).json
+    check(Math.abs(Date.parse(pd.deadline) - (Date.now() + 48 * 3_600_000)) < 120_000, `the deadline is now 48 hours away (${pd.deadline})`)
+    await split(D.code, D.tokens[0], { do: 'start', method: 'equal', members: did, expect: pd.shares.map(x => x.sharePesewas) })
+    v = await view(D.code, D.tokens[1])
+    const deposit = Math.round(3 * PRICE * 0.3)
+    check(v.booking.pays === 'deposit' && v.booking.phase === 'deposit' && v.booking.depositPesewas === deposit && v.booking.payers.every(x => x.nowPesewas === deposit / 3) && v.booking.balanceDueDate, `the occasion pays by deposit: each owes their deposit part now, ${deposit / 3} of ${PRICE}, the rest by ${v.booking.balanceDueDate}`)
+    for (const t of D.tokens.slice(1)) {
+      const co = (await payShare(D.code, t)).json
+      check(co?.amountPesewas === deposit / 3, `a deposit part's checkout is for the part (${co?.amountPesewas})`)
+      await paid(co.reference, co.amountPesewas)
+    }
+    check((await bookingRow(codeD)).status === 'awaiting_payment', 'two deposit parts in: still waiting')
+    const linkD = v.booking.link ?? (await view(D.code, D.tokens[0])).booking.link
+    let co = (await call('POST', `/api/bookings/${codeD}/pay`, { token: decodeURIComponent(linkD.split('token=')[1]) })).json
+    await paid(co.reference, co.amountPesewas)
+    b = await bookingRow(codeD)
+    v = await view(D.code, D.tokens[1])
+    check(b.status === 'confirmed' && v.booking.phase === 'share' && v.booking.payers.every(x => x.nowPesewas === PRICE - deposit / 3), `the last deposit part confirms it; each now owes the rest of their share (${b.status}, ${v.booking.payers.map(x => x.nowPesewas)})`)
+    for (const t of D.tokens.slice(1)) {
+      co = (await payShare(D.code, t)).json
+      await paid(co.reference, co.amountPesewas)
+    }
+    co = (await call('POST', `/api/bookings/${codeD}/pay`, { token: decodeURIComponent(linkD.split('token=')[1]) })).json
+    await paid(co.reference, co.amountPesewas)
+    check((await bookingRow(codeD)).status === 'paid', 'the rest of every share in: paid')
+  }
+  finally {
+    await call('PUT', '/api/admin/split-settings', { payHours: 24, leadHours: 12, minMinutes: 60, minSharePesewas: 100, chooseMinutes: 15 })
+    await db.query("UPDATE theme SET split_pays = NULL WHERE slug = 'anniversary-or-birthday'")
+    await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [sysAdmin])
   }
 
   if (process.env.SERVER_LOG) {
