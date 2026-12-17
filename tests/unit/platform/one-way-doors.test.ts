@@ -180,6 +180,19 @@ describe('hard blocks in the code (D88)', () => {
     const settings = readFileSync(join(root, 'layers/settings/app/pages/admin/[tenant_slug]/settings/index.vue'), 'utf8')
     expect(settings).not.toMatch(/Delete account|deleteUser|type="file"|createObjectURL/)
   })
+
+  it('deletes a person only through System → Users with two-step sign-in, their typed email and an audit row (#510, D213)', () => {
+    // Better-Auth's own remove-user is refused, so its one-click delete can't be reached
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/ctx\.path === '\/admin\/remove-user'[\s\S]{0,120}throw new APIError\('FORBIDDEN'/)
+    const route = readFileSync(join(root, 'server/api/admin/users/remove.post.ts'), 'utf8')
+    expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
+    const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
+    expect(util).toMatch(/confirmEmail/)
+    expect(util).toMatch(/action: 'user\.remove'[\s\S]*status: 'success'/)
+    // The page never calls it directly
+    const page = readFileSync(join(root, 'layers/system-maintenance/app/pages/admin/[tenant_slug]/system/users.vue'), 'utf8')
+    expect(page).not.toMatch(/removeUser/)
+  })
 })
 
 describe('gift cards are money (#62, D170)', () => {

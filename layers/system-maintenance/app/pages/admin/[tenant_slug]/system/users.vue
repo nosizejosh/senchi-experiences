@@ -19,6 +19,8 @@ const toast = useToast()
 const isUserModalOpen = ref(false)
 const isBanModalOpen = ref(false)
 const selectedUserId = ref('')
+const selectedUserEmail = ref('')
+const isDeleteModalOpen = ref(false)
 
 const filters: AdminTableFilter[] = reactive([
   {
@@ -79,23 +81,10 @@ const getActionItems = (row: Row<User>) => {
       label: t('global.page.delete'),
       icon: 'i-lucide-trash',
       color: 'error',
-      async onSelect() {
-        const removeResult = await client.admin.removeUser({
-          userId: user.id
-        })
-        if (removeResult.data?.success) {
-          refresh()
-          toast.add({
-            title: t('userMgmt.toast.userDeleted'),
-            color: 'success'
-          })
-        } else {
-          toast.add({
-            title: t('userMgmt.toast.deleteFailed'),
-            description: removeResult.error?.message || t('userMgmt.toast.unknownError'),
-            color: 'error'
-          })
-        }
+      onSelect() {
+        selectedUserId.value = user.id
+        selectedUserEmail.value = user.email
+        isDeleteModalOpen.value = true
       }
     }
   ]
@@ -255,6 +244,12 @@ const fetchData: FetchDataFn<User> = async ({ page, limit, sort, filter }) => {
       v-model:open="isBanModalOpen"
       :user-id="selectedUserId"
       @banned="refresh"
+    />
+    <UsersDeleteUserModal
+      v-model:open="isDeleteModalOpen"
+      :user-id="selectedUserId"
+      :email="selectedUserEmail"
+      @deleted="refresh"
     />
   </div>
 </template>
