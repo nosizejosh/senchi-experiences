@@ -63,6 +63,7 @@ try {
   const owner = await make('owner')
   const inviter = await make('inviter')
   const plain = await make('plain')
+  const testerUser = await make('tester')
 
   console.log('== Better-Auth\'s own delete is closed; ours needs two-step sign-in')
   r = await admin('POST', '/api/auth/admin/remove-user', { userId: victim.id })
@@ -84,7 +85,10 @@ try {
   await db.query(`INSERT INTO invitation (id, organization_id, email, role, status, inviter_id, expires_at) VALUES ($1, $2, $3, 'member', 'pending', $4, now() + interval '1 day')`, [randomUUID(), orgId, `invitee-${suffix}@example.test`, inviter.id])
   r = await admin('POST', '/api/admin/users/remove', { userId: inviter.id, confirmEmail: inviter.email })
   check(r.status === 409 && await exists(inviter.id), `someone who sent invitations: 409 with a reason, not a database error (${r.status} ${r.json?.statusMessage ?? ''})`)
-  check((await audit(owner.id, 'failure')).length === 1 && (await audit(inviter.id, 'failure')).length === 1, 'each refusal is audited')
+  await db.query(`INSERT INTO tester (id, user_id, status) VALUES ($1, $2, 'active')`, [randomUUID(), testerUser.id])
+  r = await admin('POST', '/api/admin/users/remove', { userId: testerUser.id, confirmEmail: testerUser.email })
+  check(r.status === 409 && r.json?.data?.reason === 'is_tester' && await exists(testerUser.id), `a tester: 409, still there, their records kept (${r.status})`)
+  check((await audit(owner.id, 'failure')).length === 1 && (await audit(inviter.id, 'failure')).length === 1 && (await audit(testerUser.id, 'failure')).length === 1, 'each refusal is audited')
 
   console.log('== the delete itself')
   await db.query(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`, [randomUUID(), orgId, victim.id])
@@ -114,6 +118,7 @@ finally {
     await db.query(`DELETE FROM organization WHERE id = $1`, [orgId]).catch(() => {})
   }
   for (const id of ids) {
+    await db.query(`DELETE FROM tester WHERE user_id = $1`, [id]).catch(() => {})
     await db.query(`DELETE FROM member WHERE user_id = $1`, [id]).catch(() => {})
     await db.query(`DELETE FROM session WHERE user_id = $1`, [id]).catch(() => {})
     await db.query(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
