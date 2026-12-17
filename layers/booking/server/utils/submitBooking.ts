@@ -11,6 +11,7 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
+import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -108,7 +109,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   for (let attempt = 0; ; attempt++) {
     try {
       const id = await db.transaction(async (tx) => {
-        const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${HOLD_MINUTES}) as until`)).rows as Array<{ until: Date | string }>
+        // A booking made from a shared plan is held while the organiser chooses how the group pays (#548, D191)
+        const holdMinutes = who.group ? (await getSplitSettings()).chooseMinutes : HOLD_MINUTES
+        const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${holdMinutes}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
         // A shared plan books once at a time (#101, D177): locked, so two organisers booking at once can't both
         if (who.group) {
@@ -139,7 +142,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           depositPesewas: quote.depositPesewas,
           balancePesewas: quote.balancePesewas,
           balanceDueDate: quote.balanceDueDate,
-          policy: plan.policy,
+          // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548)
+          policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,
           contactPhone: phone,
