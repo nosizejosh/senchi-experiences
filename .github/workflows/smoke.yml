@@ -943,6 +943,11 @@ jobs:
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+
+      - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
+        run: |
+          sleep 11  # one sign-in; let the rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 

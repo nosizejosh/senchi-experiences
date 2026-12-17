@@ -60,7 +60,7 @@ const totalWords = computed(() => {
 async function refresh(full = false) {
   now.value = Date.now()
   try {
-    const r = await api.get(full ? undefined : view.value.version)
+    const r = await api.get(full ? undefined : view.value.version, { stamp: view.value.booking?.stamp, check: checking })
     if ('same' in r) return
     const known = new Set(view.value.questions.map(q => q.id))
     view.value = r
@@ -69,9 +69,15 @@ async function refresh(full = false) {
   }
   catch { /* no signal: the page shows what it last had */ }
 }
+/* Back from Paystack (#101): for two minutes, each look also asks the server to check my share with Paystack */
+let checking = false
 let poll: ReturnType<typeof setInterval> | undefined
 const ready = ref(false)
 onMounted(async () => {
+  if (route.query.paid === '1') {
+    checking = true
+    setTimeout(() => { checking = false }, 120_000)
+  }
   if (readGroupToken(code)) await refresh(true)
   ready.value = true
   poll = setInterval(() => { if (document.visibilityState === 'visible') refresh() }, GROUP_POLL_MS)
@@ -167,6 +173,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <span class="font-extrabold">{{ toAnswer === 1 ? '1 quick question for you' : `${toAnswer} quick questions for you` }}</span>
         <span class="text-sm">One tap each →</span>
       </button>
+      <LazyGroupMoney v-if="view.booking" :view="view" :code="code" @changed="refresh(true)" />
       <div v-if="me && !view.myPlace" class="answer mt-4">
         <span><span class="block font-extrabold">Are you coming?</span><span class="block text-sm">Put yourself on the list so the group can count you.</span></span>
         <button type="button" class="chip shrink-0" :disabled="comingBusy" @click="coming">I'm coming</button>
