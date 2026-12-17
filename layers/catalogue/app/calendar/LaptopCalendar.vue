@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="lc" role="dialog" :aria-label="name" @focusout="onFocusOut" :style="{ left: `${left}px`, top: `${top}px` }">
+  <div ref="root" class="lc" role="dialog" :aria-label="name" :style="{ left: `${left}px`, top: `${top}px` }" @focusout="onFocusOut">
     <CalendarRoot v-slot="{ weekDays, grid }" :model-value="selected" :placeholder="placeholder" :min-value="minValue" :max-value="maxValue" locale="en-GH" :week-starts-on="1" weekday-format="short" fixed-weeks prevent-deselect @update:model-value="choose">
       <CalendarHeader class="lc-head">
         <CalendarPrev class="lc-nav" aria-label="Earlier month"><span aria-hidden="true">‹</span></CalendarPrev>
