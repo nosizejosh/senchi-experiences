@@ -7,7 +7,7 @@ import { affiliateShare, marginOfBooking, cardTerms, giftCardCode, offerProblem,
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { splitInclusive, taxesFor, withholdingOn } from '../../../catalogue/shared/utils/tax'
+import { taxBreakdown, withholdingOn } from '../../../catalogue/shared/utils/tax'
 import { lockCard, moveBalance } from './giftCardLedger'
 import { ghanaToday } from '../../shared/utils/cancel'
 import { sendCard } from './giftCards'
@@ -209,8 +209,11 @@ async function recordAffiliateEarnings() {
     if (d.net_in <= 0 || !terms?.shareKind || terms.shareValue == null) continue
     const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.status, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, status: string, kind: string | null }>
     // The taxes in each stop's own price, under the booking's terms (#549, D191): they are never ours to keep
-    const terms = bookingTaxTerms(d.tax_terms)
-    const taxed = lines.map(l => (l.amount_pesewas ?? 0) - splitInclusive(l.amount_pesewas ?? 0, taxesFor(l.kind, terms)).netPesewas)
+    const taxTerms = bookingTaxTerms(d.tax_terms)
+    // Shared out the way the booking's own taxes were: money off first, then each stop by its kind
+    const live = lines.map(l => ({ kind: l.kind, amountPesewas: ['cancelled', 'declined'].includes(l.status) ? null : l.amount_pesewas }))
+    const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
+    const taxed = lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0)
     const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in))
     const margin = parts.marginPesewas
     const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
