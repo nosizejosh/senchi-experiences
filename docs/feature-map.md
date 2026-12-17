@@ -44,6 +44,9 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | G26 | Assistants use Senchi as tools over MCP: occasions, search, an experience, availability, a quote, a 15-minute hold with the person's payment link, the booking's status | `POST /mcp` | — | scripts/mcp-check.mjs<br>tests/unit/booking/mcp.test.ts | AI agents A, B |
 | G28 | Turn on reminders on this phone for their booking (two days before the trip, before the balance), and turn them off | `/booking/[code]` | [10 Reminders on the phone](manual/10-guest-app.md#reminders-on-the-phone) | smoke: reminders on this phone<br>tests/unit/platform/push.test.ts<br>tests/unit/booking/push-reminder.test.ts | Reminders A, B, C |
 | G29 | Join an occasion's list or save something with no signal: kept on the phone and sent when the signal returns | `/[theme]` | [10 Offline and weak signal](manual/10-guest-app.md#offline-and-weak-signal) | tests/unit/pwa-options.test.ts | Reminders D |
+| G34 | Buy a gift card: an amount on sale, who it's for, a message, send it by email or text; pay on Paystack | `/gift` | [25 Gift cards and codes](manual/25-gift-cards-and-codes.md#buying-a-gift-card) | scripts/gift-card-check.mjs<br>tests/unit/booking/codes.test.ts<br>scripts/axe-check.mjs | Gift cards and codes A |
+| G35 | Open a gift card from its link: who it's for, the message, the code once paid, what's left and until when | `/gift/[token]` | [25 Gift cards and codes](manual/25-gift-cards-and-codes.md#buying-a-gift-card) | scripts/gift-card-check.mjs | Gift cards and codes A |
+| G36 | Pay for a booking with a gift card, all or part; share their own referral code; get money off by a friend's code or an affiliate's link | `/booking/[code]` | [25 Gift cards and codes](manual/25-gift-cards-and-codes.md#paying-with-a-gift-card) | scripts/gift-card-check.mjs<br>tests/unit/booking/codes.test.ts<br>tests/unit/booking/came-from.test.ts | Gift cards and codes B, C, E, F |
 
 ## Anyone with an account (A)
 
@@ -130,6 +133,7 @@ Everything a person can do in the app, from their side: where it lives, the manu
 | S12 | Preview a draft on the guest site | `/experiences/[slug]` | [08 Your own pages](manual/08-guest-site.md#your-own-pages) | smoke: draft products and placeholder partners stay hidden | — |
 | S13 | See what AI assistants bring by month: visits, API and MCP calls, bookings | `/admin/[tenant_slug]/system/ai-traffic` | [22 AI and agents](manual/22-ai-and-agents.md) | smoke: System → AI and agents<br>scripts/flow-check.mjs<br>tests/unit/catalogue/ai-traffic.test.ts | Booking P |
 | S14 | Find what we hold for a phone number or email, give the guest a copy, or forget them (anonymised, never deleted); guests forgotten by themselves 24 months after their last trip or sign-up | `/admin/[tenant_slug]/system/guests` | [19 Guests and data](manual/19-reports-and-guest-data.md#guests-and-data-82brands) | smoke: a guest's data and the monthly totals<br>smoke: the monthly retention job<br>scripts/api-cross-tenant.mjs<br>tests/unit/booking/retention.test.ts | Reports B, C |
+| S16 | Set every money-off rule: gift cards (sell, freeze, refund to the buyer), referral codes, affiliates and what they're owed, offer codes, and the settings with a reason and a history | `/admin/[tenant_slug]/system/gift-cards` | [25 Gift cards and codes](manual/25-gift-cards-and-codes.md#in-the-back-office-82brands) | scripts/gift-card-check.mjs<br>tests/unit/booking/codes.test.ts | Gift cards and codes D, G, H |
 
 ## Starter pages still in the app (D): sample data until real, or to remove
 

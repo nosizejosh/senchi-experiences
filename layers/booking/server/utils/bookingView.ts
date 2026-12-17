@@ -1,7 +1,9 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, sql } from 'drizzle-orm'
 import { booking, bookingLine, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { referralFor } from './referrals'
+import { getCodeSettings } from './codeSettings'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -42,7 +44,7 @@ export async function bookingView(id: string) {
     currency: b.currency,
     totalPesewas: b.totalPesewas,
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
-    promoCode: b.promoCode,
+    promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
     /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
     source: b.source,
@@ -86,8 +88,14 @@ export async function bookingView(id: string) {
       amountPesewas: p.amountPesewas,
       status: p.status,
       paidAt: p.paidAt,
-      refundedPesewas: paymentNet(p, refunds).refunded
+      refundedPesewas: paymentNet(p, refunds).refunded,
+      /** Paid from a gift card (#62, D170) */
+      giftCard: p.method === 'gift_card'
     })),
+    /** The guest's own referral code to share, once they've earned one (#62, D171): what a friend gets off, and what they get back */
+    referral: await referralFor(b.id),
+    /** The booking page offers "Pay with a gift card" while cards are sold or any card still holds money (#62, D170): a card stays spendable when sales stop */
+    giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
     createdAt: b.createdAt
   }
 }

@@ -110,6 +110,11 @@ export const booking = pgTable('booking', {
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
+  /** The affiliate whose link brought the booking (#62, D171), and the code terms it was made under, copied at submit */
+  affiliateId: uuid('affiliate_id'),
+  codeTerms: jsonb('code_terms').$type<Record<string, unknown>>(),
+  /** When the referrer's gift card for this booking was made, or 'none' was decided (D171) */
+  referralSettledAt: timestamp('referral_settled_at', { withTimezone: true }),
   source: text('source'),
   medium: text('medium'),
   campaign: text('campaign'),
@@ -330,10 +335,14 @@ export const payment = pgTable('payment', {
   paystackTransactionId: bigint('paystack_transaction_id', { mode: 'number' }),
   channel: text('channel'),
   paidAt: timestamp('paid_at', { withTimezone: true }),
+  /** paystack | gift_card (#62, D170): a gift card pays with no Paystack reference; its refunds go back onto the card */
+  method: text('method').notNull().default('paystack'),
+  giftCardId: uuid('gift_card_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   unique('payment_id_org_unique').on(t.id, t.organizationId),
+  check('payment_method_check', sql`${t.method} in ('paystack', 'gift_card') and (${t.method} = 'paystack') = (${t.giftCardId} is null)`),
   unique('payment_payer_attempt_unique').on(t.payerId, t.attempt),
   foreignKey({
     name: 'payment_booking_same_org_fk',
@@ -414,10 +423,19 @@ export const promoCode = pgTable('promo_code', {
   startsOn: date('starts_on'),
   endsOn: date('ends_on'),
   active: boolean('active').notNull().default(true),
+  /** offer (D100) | referral | affiliate (#62, D171) */
+  kind: text('kind').notNull().default('offer'),
+  /** A referral code's owner: the booking that earned it; the owner's own phone and email can't use it (D171) */
+  ownerBookingId: uuid('owner_booking_id'),
+  affiliateId: uuid('affiliate_id'),
+  /** Set once a sys-admin changes the code in the dashboard: the seed file no longer overwrites it (D171) */
+  editedAt: timestamp('edited_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   check('promo_code_code_check', sql`${t.code} ~ '^[A-Z0-9]{3,24}$'`),
+  check('promo_code_kind_check', sql`${t.kind} in ('offer', 'referral', 'affiliate')`),
+  index('promo_code_owner_idx').on(t.ownerBookingId),
   check('promo_code_max_uses_check', sql`${t.maxUses} >= 0`)
 ])
 

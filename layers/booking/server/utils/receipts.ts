@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm'
-import { booking, bookingPayer, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { booking, bookingPayer, giftCard, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { notifyGuest, payerContact, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
@@ -132,6 +132,7 @@ async function receiptInput(
     refundedPesewas: money.refundedPesewas,
     totalPesewas: b.totalPesewas,
     balanceDueDate: b.balanceDueDate,
-    goingBack: goingBack as 'late_payment' | 'overpaid' | null
+    goingBack: goingBack as 'late_payment' | 'overpaid' | null,
+    giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null
   }
 }
