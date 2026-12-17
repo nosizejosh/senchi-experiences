@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { booking, bookingLine, product, theme } from '~~/server/database/schema'
+import { isSurprisePlan } from '../../utils/bookingView'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../../catalogue/shared/utils/dayLayout'
@@ -13,7 +14,8 @@ import { checkTripToken, tripCode } from '../../utils/tripLink'
  * picked one, else the planner's layout), the meeting point of each stop,
  * and the cover. No names, contact details, amounts, payment state or
  * group size. A wrong code or token, a booking that isn't booked (or no
- * longer is), and a trip more than 60 days past all answer 404.
+ * longer is), a trip more than 60 days past and a surprise (D180) all
+ * answer 404.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`trip-card:${clientIp(event)}`, 120, 60_000)) {
@@ -24,9 +26,11 @@ export default defineEventHandler(async (event) => {
   const code = tripCode(token)
   if (!code) throw notFound()
   const db = getAdminDB()
-  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights }).from(booking).where(eq(booking.code, code)).limit(1)
+  const [b] = await db.select({ id: booking.id, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, groupPlanId: booking.groupPlanId }).from(booking).where(eq(booking.code, code)).limit(1)
   if (!b || !checkTripToken(token, b.id) || !TRIP_STATUSES.has(b.status)) throw notFound()
   if (Date.parse(`${b.onDate}T23:59:59Z`) + 60 * 86_400_000 < Date.now()) throw notFound()
+  // A surprise's day is never shown on a link that can be forwarded (#134, D180): the guest of honour has their own
+  if (b.groupPlanId && await isSurprisePlan(b.groupPlanId)) throw notFound()
 
   const lines = await db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, status: bookingLine.status })
     .from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))

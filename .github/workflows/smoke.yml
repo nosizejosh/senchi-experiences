@@ -78,6 +78,9 @@ jobs:
       NUXT_PUSH_PRIVATE_KEY: ciSmokeStandInPrivateKeyciSmokeStandInPriva
       NUXT_PUSH_SUBJECT: mailto:ci@example.com
       NUXT_APP_STORAGE: local
+      # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
+      NUXT_WEATHER_API_BASE: http://localhost:4012
+      NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
       PORT: '3000'
 
     steps:
@@ -308,11 +311,29 @@ jobs:
           grep -q 'User-agent: GPTBot' /tmp/body; grep -q 'User-agent: ClaudeBot' /tmp/body; grep -q '^Sitemap: http.*/sitemap.xml' /tmp/body
           check $H/sitemap.xml; [ "$code" = 200 ]; grep -q '/lake-day-out</loc>' /tmp/body; grep -q '/funeral-weekend</loc>' /tmp/body
           nogrep -qE 'dodi-island-cruise|launch-|/admin' /tmp/body
+          # Near a place (#131): the seeded test stays have a place, so its pages are in the sitemap, with bands and an ItemList; a place we don't have is 404
+          grep -q '/near/accra</loc>' /tmp/body
+          check $H/near/accra; [ "$code" = 200 ]; grep -q 'Near Accra, by travel time' /tmp/body; grep -q 'Worth a night' /tmp/body; grep -q '"@type":"ListItem"' /tmp/body
+          grep -q 'rel="canonical" href="[^"]*/near/accra"' /tmp/body; grep -q 'index, follow' /tmp/body
+          check $H/near/nowhere; [ "$code" = 404 ]
           check $H/llms.txt; [ "$code" = 200 ]; head -1 /tmp/body | grep -q '^# '; grep -q '\[Lake day-out\](http' /tmp/body; nogrep -q 'launch-' /tmp/body
           check $H/llms-full.txt; [ "$code" = 200 ]; grep -q '^## Occasions' /tmp/body; nogrep -qi 'net rate\|netRate' /tmp/body
           grep -q '^#### Questions' /tmp/body; grep -q '^\*\*How much is it?\*\*' /tmp/body  # each product's page Questions (#391, D96)
           check $H/; grep -q 'application/ld+json' /tmp/body; grep -q 'TravelAgency' /tmp/body
           check $H/lake-day-out; grep -q 'TouristTrip' /tmp/body; grep -q 'FAQPage' /tmp/body
+          echo "== guest help: one page per answer, answer first, guest pages only (#334, D183)"
+          check $H/help; [ "$code" = 200 ]; grep -q 'How can I help?' /tmp/body; grep -q 'href="#paying"' /tmp/body; grep -q 'href="/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; grep -q 'index, follow' /tmp/body
+          check $H/privacy; grep -q 'href="/help"' /tmp/body  # in every guest page's footer
+          check "$H/help?q=a"; [ "$code" = 200 ]; nogrep -q 'answers for' /tmp/body  # no word to search for is no search
+          check "$H/help?q=airport"; [ "$code" = 200 ]; grep -q 'Can someone meet me?' /tmp/body; grep -q 'noindex' /tmp/body; nogrep -q 'href="/help/how-do-i-pay"' /tmp/body
+          check $H/help/can-i-get-my-money-back-if-i-cancel; [ "$code" = 200 ]; grep -q '"@type":"FAQPage"' /tmp/body; grep -q 'Cancel 14 or more days before for a full refund' /tmp/body
+          grep -q 'rel="canonical" href="[^"]*/help/can-i-get-my-money-back-if-i-cancel"' /tmp/body; nogrep -q '{{' /tmp/body
+          check $H/help/no-such-question; [ "$code" = 404 ]
+          # Staff pages never: a payments console heading isn't a help page, and the list carries none of their words
+          check $H/api/help/1-pay-with-a-test-checkout; [ "$code" = 404 ]
+          check "$H/api/help?q=paystack"; [ "$code" = 200 ]; nogrep -qiE 'sys-admin|System →|test checkout' /tmp/body
+          check $H/sitemap.xml; grep -q '/help/how-do-i-pay</loc>' /tmp/body
+          check $H/llms.txt; grep -q '^## Help' /tmp/body
           echo "== occasion pages v2: the day as tickets, and drafts never named (#112)"
           check $H/lake-day-out; grep -q 'Your day' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/themes/lake-day-out; nogrep -q '"partnerName":"Dodi World"' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup' /tmp/body
@@ -889,12 +910,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
 
+      - name: llms-full.txt answers each product's questions as its page does (#391)
+        # Before the MCP check (#542): its test product is published, then deleted, and the 10-minute
+        # public records cache can keep it, so after it the llms check could list a product whose page is gone
+        run: node scripts/llms-check.mjs http://localhost:3000
+
       - name: The MCP server, its tools and v1's rules (#120)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
-      - name: llms-full.txt answers each product's questions as its page does (#391)
-        run: node scripts/llms-check.mjs http://localhost:3000
 
       - name: Session check under a rate limit (#126)
         run: node scripts/session-limit-check.mjs http://localhost:3000
@@ -920,6 +944,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
+      - name: Gift cards, referral codes, affiliates and offer codes in the dashboard (#62)
+        run: |
+          echo "== gift cards, referral codes, affiliates and offer codes"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         run: |
           echo "== a guest's data and the monthly totals"
@@ -943,6 +973,11 @@ jobs:
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+
+      - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
+        run: |
+          sleep 11  # one sign-in; let the rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
@@ -1054,7 +1089,7 @@ jobs:
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

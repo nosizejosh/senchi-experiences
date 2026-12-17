@@ -42,16 +42,18 @@ export interface PartnerStop {
   partnerDueAt: string | null
   answeredAt: string | null
   state: PartnerTripState
+  /** Booked from a surprise plan (#134, D180): don't contact the person it's for */
+  surprise: boolean
 }
 
 interface StopRow {
   id: string, code: string, host: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null
   unit_net_pesewas: number | null, booking_mode: string, asked: boolean, status: string, decline_reason: string | null
-  partner_due_at: string | Date | null, answered_at: string | Date | null, booking_status: string, cancel_reason: string | null
+  partner_due_at: string | Date | null, answered_at: string | Date | null, booking_status: string, cancel_reason: string | null, surprise: boolean
 }
 interface AskRow {
   id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
-  partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string
+  partner_due_at: string | Date, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, surprise: boolean
 }
 
 /** Accra's date (GMT all year) */
@@ -66,7 +68,8 @@ const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00
 export async function partnerStops(partnerId: string, w: { from?: string, to?: string, order?: 'asc' | 'desc', limit?: number, askedOnly?: boolean } = {}): Promise<PartnerStop[]> {
   const rows = (await getAdminDB().execute(sql`
     select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas,
-      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason
+      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason,
+      exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization h on h.id = b.organization_id
@@ -99,7 +102,8 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
       asked: r.asked,
       partnerDueAt: r.partner_due_at ? new Date(r.partner_due_at).toISOString() : null,
       answeredAt: r.answered_at ? new Date(r.answered_at).toISOString() : null,
-      state
+      state,
+      surprise: !!r.surprise
     })
   }
   return out
@@ -185,7 +189,7 @@ export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
     select l.id, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas, l.partner_due_at, l.product_slug,
-      b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
+      b.code, exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise, p.id as partner_id, p.slug as partner_slug, p.name as partner_name
     from booking_line l
     join booking b on b.id = l.booking_id
     join organization p on p.id = l.supplier_organization_id
@@ -210,7 +214,8 @@ export async function notifyPartnerAsks(now = new Date()) {
       dueAt: r.partner_due_at,
       // To answer works for every partner, and is the right page when the partner is a host too (D169)
       link: `${s.base}/admin/${r.partner_slug}/partner`,
-      appName: s.appName || 'Senchi Experiences'
+      appName: s.appName || 'Senchi Experiences',
+      surprise: !!r.surprise
     }, now)
     const result: Record<string, string> = {}
     const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))

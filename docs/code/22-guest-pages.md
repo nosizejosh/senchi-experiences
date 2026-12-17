@@ -133,3 +133,12 @@ Shown on Near you cards (after the price), the experience page's price box, and 
 
 A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
 
+## The laptop calendar (#297, D186)
+
+`openDatePicker(el, event)` in `layers/catalogue/app/utils/datePicker.ts` is called from each date field's `@click` (Stays' "Arriving on", the stay booking box, the planner's When) and, after two frames, for **Pick a date**. On a mouse-and-hover device it stops the browser's own calendar (`event.preventDefault()`) and dynamically imports `calendar/laptopCalendar.ts`; elsewhere it calls `showPicker()` as before (a phone's picker).
+
+- **`LaptopCalendar.vue`** is reka-ui's unstyled `Calendar*` parts with plain CSS from the design tokens (`.lc-*`, no Nuxt UI), Monday first, `en-GH`, six rows always. The field's `min` and `max` grey out the days outside them. It is a `role="dialog"` named "Choose the date: <the field's label>"; keyboard users land on the chosen day and move with the arrow keys, Page Up and Page Down; Escape closes it.
+- **`laptopCalendar.ts`** mounts it in its own Vue app on `<body>` at the field's place (under it, or above when there are fewer than 380 px below), sets the field's value, fires `input` and `change`, and returns focus to the field. A second tap on the same field closes it.
+- **Not in a page's own JavaScript.** Only `datePicker.ts` names the calendar, through `import()`; `guest-weight.test.ts` fails a static import or a use of reka-ui or `@internationalized/date` anywhere else in guest files, and `flow-check.mjs` fails if a script the page loads by itself holds the calendar's code.
+- **The field is the value.** A date field stays a native `<input type="date">`: it is what the page binds, what a form sends and how a keyboard user types a date. The calendar fills it in.
+- **Test with a mouse context** (`hover: hover`): Playwright's desktop Chrome; phone checks use `hasTouch` and `isMobile`, where `showPicker()` is counted instead.
