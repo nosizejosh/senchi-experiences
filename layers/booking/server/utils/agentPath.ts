@@ -6,6 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { PLAN_REQUEST_HELP, planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { v1Booking, v1Quote } from '../../../catalogue/shared/utils/apiV1'
+import { guestTaxes } from '../../../catalogue/shared/utils/tax'
 import { isBookingCode, startingStatus } from '../../shared/utils/holds'
 import { BookingError, submitBody, submitBooking } from './submitBooking'
 import { bookingView } from './bookingView'
@@ -49,13 +50,14 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
   if (!allowRequest(`quote:${ip}`, 60, 60_000)) throw tooMany('Too many quotes from this address. Wait a minute and try again.')
   const parsed = quoteBody.safeParse(raw)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
-  const { theme, policy, quote, products } = await planDay(parsed.data)
+  const { theme, policy, quote, products, taxes, taxSettings } = await planDay(parsed.data)
   return v1Quote({
     theme: theme.slug,
     quote,
     policy,
     ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, refundTiers: products.get(l.product)!.ownTerms! }] : []),
-    needsQuote: startingStatus(quote, theme.bookingMode) === 'requested'
+    needsQuote: startingStatus(quote, theme.bookingMode) === 'requested',
+    taxes: guestTaxes(taxes, taxSettings.show)
   }, origin)
 }
 

@@ -176,6 +176,8 @@ export function v1Quote(q: {
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], wording?: Record<string, string> } | null
   ownTerms: Array<{ product: string, refundTiers: RefundTierIn[] }>
   needsQuote: boolean
+  /** The taxes in the total as guests may see them (#549, D191) */
+  taxes?: TaxesOut | null
 }, origin: string) {
   return {
     theme: q.theme,
@@ -205,12 +207,17 @@ export function v1Quote(q: {
     depositPesewas: q.quote.depositPesewas,
     balancePesewas: q.quote.balancePesewas,
     balanceDueDate: q.quote.balanceDueDate,
+    // What the total includes (#549, D191): prices include taxes; null when none are charged
+    taxes: q.taxes ?? null,
     policy: q.policy
       ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
       : null,
     planUrl: toUrl(origin, `/plan/${q.theme}`)
   }
 }
+
+/** The taxes in a total, as guests may see them (#549, D191): `more` when some aren't itemised */
+interface TaxesOut { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean }
 
 interface BookingIn {
   code: string
@@ -231,6 +238,7 @@ interface BookingIn {
   refundedPesewas: number
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], summary: string | null } | null
   lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers: RefundTierIn[] | null }>
+  taxes?: TaxesOut | null
 }
 
 const iso = (d: Date | string | null) => d == null ? null : new Date(d).toISOString()
@@ -253,6 +261,7 @@ export function v1Booking(b: BookingIn, tokens: { page?: string, status: string 
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balanceDueDate,
+    taxes: b.taxes ?? null,
     holdExpiresAt: b.status === 'awaiting_payment' ? iso(b.holdExpiresAt) : null,
     quoteValidUntil: b.quoteValidUntil,
     termsAccepted: b.termsAccepted,
@@ -479,6 +488,7 @@ export function openApiSpec(origin: string) {
             lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
+            taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },
             policy: { type: ['object', 'null'], properties: { name: str, depositPercent: int, refundTiers: { type: 'array', items: ref('RefundTier') }, cancellation: strN } },
             planUrl: str
           },
@@ -503,6 +513,7 @@ export function openApiSpec(origin: string) {
             cancelReason: strN, theme: str, date: str, nights: intN, guests: int, currency: { type: 'string', const: 'GHS' },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
+taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },
             holdExpiresAt: { type: ['string', 'null'], format: 'date-time', description: 'While awaiting payment: pay before this or the places are let go' },
             quoteValidUntil: { type: ['string', 'null'], format: 'date' },
             termsAccepted: { type: 'boolean', description: 'The person has agreed to the terms (they do so on the payment page)' },
