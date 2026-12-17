@@ -10,6 +10,8 @@
  * Slice 2's pricing engine builds itineraries from this function; it must
  * stay the only place a guest unit price is worked out.
  */
+import { splitInclusive, type TaxKey, type TaxPart } from './tax'
+
 export const PAYSTACK_FEE_GH = 0.0195
 
 export interface PriceInput {
@@ -30,13 +32,23 @@ export function guestPricePesewas(p: PriceInput): number | null {
   return upToCedi(withMarkup / (1 - PAYSTACK_FEE_GH))
 }
 
-/** What we keep per unit after the partner and Paystack, for the admin's eyes only */
-export function marginPesewas(p: PriceInput & { commissionPercent?: number | null }): number | null {
+/**
+ * What we keep per unit, itemised (#549, D191): the guest price, the taxes in
+ * it (prices include taxes; the taxes on the product's kind, `taxesFor()`),
+ * Paystack's fee, what the partner is paid (net rate, or their price less our
+ * commission), and what's left for 82Brands. For the admin's eyes only.
+ */
+export function marginParts(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = []): { guestPesewas: number, taxes: TaxPart[], feePesewas: number, partnerPesewas: number, keptPesewas: number } | null {
   const guest = guestPricePesewas(p)
   if (guest == null) return null
+  const split = splitInclusive(guest, taxes)
   const fee = Math.round(guest * PAYSTACK_FEE_GH)
-  if (p.rateBasis === 'commission') {
-    return Math.round(guest * (p.commissionPercent ?? 0) / 100) - fee
-  }
-  return guest - fee - (p.netRatePesewas ?? 0)
+  const partner = p.rateBasis === 'commission' ? guest - Math.round(guest * (p.commissionPercent ?? 0) / 100) : (p.netRatePesewas ?? 0)
+  const taxTotal = guest - split.netPesewas
+  return { guestPesewas: guest, taxes: split.taxes, feePesewas: fee, partnerPesewas: partner, keptPesewas: guest - taxTotal - fee - partner }
+}
+
+/** What we keep per unit after taxes, the partner and Paystack, for the admin's eyes only */
+export function marginPesewas(p: PriceInput & { commissionPercent?: number | null }, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> = []): number | null {
+  return marginParts(p, taxes)?.keptPesewas ?? null
 }

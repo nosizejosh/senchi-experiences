@@ -95,7 +95,8 @@ export function settingsProblems(s: CodeSettings): Problem[] {
     }
     if (new Set(g.presetsPesewas).size !== g.presetsPesewas.length) out.push({ field: 'giftCards.presetsPesewas', message: 'No amount twice' })
   }
-  within(out, 'giftCards.validMonths', g.validMonths, 1, 36)
+  // 0 means a card never runs out (#549: expiry is a setting, for the accountant's answer on Act 987)
+  within(out, 'giftCards.validMonths', g.validMonths, 0, 36)
   within(out, 'giftCards.refundDays', g.refundDays, 0, 30)
   within(out, 'giftCards.extendDays', g.extendDays, 0, 365)
   if (g.hostIds !== null && (!Array.isArray(g.hostIds) || !g.hostIds.length || g.hostIds.some(h => typeof h !== 'string' || !/^[0-9a-f-]{36}$/i.test(h)))) out.push({ field: 'giftCards.hostIds', message: 'Every host, or one or more hosts' })
@@ -195,9 +196,12 @@ const addMonths = (date: string, n: number) => {
 const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The terms a card copies when it is made (D170): they never change with the settings */
+/** A card with no end date (valid_until is required): the furthest day a date holds */
+export const NO_END = '9999-12-31'
+
 export function cardTerms(today: string, g: GiftCardSettings) {
   return {
-    validUntil: addMonths(today, g.validMonths),
+    validUntil: g.validMonths === 0 ? NO_END : addMonths(today, g.validMonths),
     refundUntil: g.refundDays > 0 ? plusDays(today, g.refundDays) : null,
     extendDays: g.extendDays,
     hostIds: g.hostIds
@@ -269,10 +273,22 @@ export const showReferralCode = (code: string) => code.replace(/^([A-Z]+)([0-9A-
  * off, less Paystack's fee on what came in by Paystack. Only stops still on
  * the booking count. Never below 0.
  */
-export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string }>, discountPesewas: number, paystackInPesewas: number) {
-  const kept = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
-    .reduce((n, l) => n + (l.amountPesewas! - l.units! * l.unitNetPesewas!), 0)
-  return Math.max(0, kept - discountPesewas - Math.round(paystackInPesewas * PAYSTACK_FEE_GH))
+export function bookingMargin(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number) {
+  return marginOfBooking(lines, discountPesewas, paystackInPesewas).marginPesewas
+}
+
+/**
+ * The same, itemised (#549, D191): what the partner stops sold for, the
+ * taxes in them (prices include taxes), what the partners are paid, the
+ * money off, Paystack's fee on what came in by Paystack, and the margin.
+ */
+export function marginOfBooking(lines: Array<{ amountPesewas: number | null, units: number | null, unitNetPesewas: number | null, status: string, taxPesewas?: number }>, discountPesewas: number, paystackInPesewas: number) {
+  const partner = lines.filter(l => l.unitNetPesewas != null && l.amountPesewas != null && l.units != null && !['cancelled', 'declined'].includes(l.status))
+  const soldPesewas = partner.reduce((n, l) => n + l.amountPesewas!, 0)
+  const taxesPesewas = partner.reduce((n, l) => n + (l.taxPesewas ?? 0), 0)
+  const partnersPesewas = partner.reduce((n, l) => n + l.units! * l.unitNetPesewas!, 0)
+  const feePesewas = Math.round(paystackInPesewas * PAYSTACK_FEE_GH)
+  return { soldPesewas, taxesPesewas, partnersPesewas, discountPesewas, feePesewas, marginPesewas: Math.max(0, soldPesewas - taxesPesewas - partnersPesewas - discountPesewas - feePesewas) }
 }
 
 export interface OfferInput { label: string, amounts: Record<string, number>, minSpend: Record<string, number>, maxUses: number, startsOn: string | null, endsOn: string | null, active: boolean }
