@@ -1292,3 +1292,36 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - A unit test fails a slug in the table that isn't a seeded occasion.
 - **Why:** a business trip asked for a Saturday, which is the one day it isn't for. Kept in code, not a seed field, so no schema or seed change and no Josh-edited value to get wrong; moving it to a theme field is a later step if hosts need to set it.
 - **Replaces:** one hard-coded "next Saturday" in the planner, the ideas deck and the chat tiles.
+
+## 2026-12-17 — D204: On the day, the trip hub leads with Now; the day against the sky is one tap away
+- **Decision:** #132, size M (partners tap). From the day of the trip's first stop to the day after its last, the trip hub (`/booking/<code>`) leads with a **Now** card (the chosen B: what is happening, how long, who to call), then **Then** (the next stops, each with the time until it), then **See the whole day**, which opens the day against the sky with a Now line and each stop's status on its card (A). The card's words follow the day: before pick-up, on his way, here, picked up, near the meeting place, boards in 30 minutes, on the water, heading home, nothing heard, day over (`layers/booking/shared/utils/liveDay.ts`, pure and unit-tested; it replaces the day-of cases of `nextUp()`, which stays for every day before).
+  - **Every status comes from a partner's tap or the guest's own tap, never from tracking.** The words say so: "Kofi is on his way, about 40 minutes, as he told me at 06:20", never "Kofi is 40 minutes away". Each shows when it was last updated; the page asks again every 30 seconds while it is open and stops when it is hidden (no chat library, so it stays inside the speed bars, D52, D53).
+  - **No partner location in this version.** A driver's live location, with the driver's consent, is the later step (size L): a `later` issue.
+  - The weather card (#135, D181) shows in the Now view unchanged. Messages on WhatsApp wait for #43 and #29; until then the updates are in the page.
+- **Why:** the trip hub already answers "what do I do now?" before the day (D114's Next up). On the day the question is "where is everything?", and a guest on a road with weak signal needs one thing, large, with its age.
+- **Replaces:** the day-of cases of `nextUp()` ("Today: meet 08:45") on the trip hub.
+
+## 2026-12-17 — D205: Partners tap each stop's status; a transfer driver sees the lead guest's name and phone on the day
+- **Decision:** #132. A partner's owners and admins (as for answering, D168) tap a stop's status on the Partner Home and Trips (`POST /api/partner/:slug/lines/:id/status`). Transfers: **On my way** (with the minutes they say: 10, 20, 30, 40 or 60), **Here**, **Picked up**. Every other stop: **Guests arrived**, **Boarding**, **Back**. Each tap is a row in `trip_event` (line, kind, minutes, when, who), never changed; **Undo** (2 minutes) adds an `undone` row for it. The guest sees the latest tap that was not undone, with its time.
+  - **Nothing heard:** 15 minutes after a pick-up's time with no tap, the guest's Now card says "I haven't heard from Kofi" with **Call** and **Ask a person on WhatsApp**. A tap that arrives later clears it.
+  - **Amends D80 and D169 (partners never see guest contact):** a transfer's partner sees the lead guest's first name and phone on that stop from 2 hours before the pick-up to 2 hours after, and nowhere else. Every view is a row in `trip_contact_view` (line, user, when), and the number is never in a log, an audit event or a stored payload. Other stops, and any day outside that window, show no guest name or number. For a surprise plan (D180) the lead guest is the booker, never the person it is for.
+  - A partner sees only their own stops; a sys-admin who is not a member reads, never taps.
+- **Why:** the partner is the only one who knows where the car is. One tap, with the minutes they choose, is honest and costs them nothing; a driver who cannot reach a guest at a gate loses the booking.
+- **Replaces:** "partners never see guest contact" for transfers in the window above (D80, D169); nothing else.
+
+## 2026-12-17 — D206: Arrival check-in is a tap, or the phone noticing within 300 m, asked only when the guest turns it on
+- **Decision:** #132. On a stop with a meeting place, the Now card has **I'm here** (always) and a switch **Tell me when I arrive** (off). Turning the switch on shows a short sheet and then the browser's own location question, once; the page compares the phone's position with the meeting place **in the browser** while it is open, and checks the guest in when it is within **300 m** (the meeting place's own lat/lng, #135). Refusing, or location being off, changes nothing: **I'm here** works the same.
+  - **The guest's position never reaches the server.** The server stores only the check-in: line, "tap" or "noticed", when. `POST /api/bookings/:code/checkin` (the booking's signed token) and **Undo** (2 minutes) add rows to `trip_event`. The partner sees "Guests arrived 08:41" on that stop.
+  - Past 300 m a tap asks first: "You look about 3 km from the port. Check in anyway?" Camera, location and voice stay tap-only and never required to book (D37).
+  - The location code loads only when the switch is turned on (a `Lazy…` piece; `guest-weight.test.ts` fails the first page otherwise).
+- **Why:** the partner wants to know the guests are here; the guest should never be tracked to tell them.
+- **Replaces:** nothing.
+
+## 2026-12-17 — D207: Share my trip is a link family opens with no sign-in, off until the guest turns it on
+- **Decision:** #132. **Share my trip** on the Now card makes a link `/live/<token>` (unguessable; only its hash is stored in `trip_share`) with **Send on WhatsApp**, **Copy link** and **Stop sharing**. Off until turned on.
+  - **Family sees:** the sharer's first name, the stops with their times and who runs them, and where the day is now with its age. **Never:** anyone else's name, any phone number, price, payment, booking code, or a map or location.
+  - It stops working at the end of the day after the trip's last day (Accra), or when the guest stops sharing; then the page says only "<name> has stopped sharing this trip."
+  - The sharer sees **Opened N times**, not "seen by N people": the site keeps no cookie, address or device to count people.
+  - The page is `noindex`, read-only, rate limited by address, built like the trip card (`/t/<token>`): no Nuxt UI, no framework script beyond the page's own, the speed and accessibility bars apply.
+- **Why:** family want to know the trip is going well, and the guest does not want to type updates on the road.
+- **Replaces:** nothing; it is separate from the trip card (`/t/<token>`), which is for the group to plan.
