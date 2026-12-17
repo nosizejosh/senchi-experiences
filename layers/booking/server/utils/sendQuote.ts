@@ -1,3 +1,4 @@
+import { refreshBookingTaxes } from './bookingTaxes'
 import { eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, bookingLine, hold } from '~~/server/database/schema'
@@ -91,6 +92,8 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
       quotedAt: new Date(),
       quotedBy: by.userId
     }).where(eq(booking.id, b!.id))
+    // The host's prices include taxes like any other (#549, D191): split them under the booking's own terms
+    await refreshBookingTaxes(tx, b!.id)
     return { code: b!.code, from: b!.status as BookingStatus, total, deposit: split.depositPesewas, ...changes }
   })
   for (const label of result.added) await logAuditEvent({ userId: by.userId, category: 'booking', action: 'booking.stop_added', targetType: 'booking', targetId: result.code, details: JSON.stringify({ stop: label }) })
