@@ -58,6 +58,7 @@ let partnerId = null
 let productId = null
 let wxProductId = null
 let payoutId = null
+const groupPlans = []
 let ip = 0
 
 async function book(guests = 2, date = inDays(30), extra = {}, headers = {}) {
@@ -184,7 +185,8 @@ try {
   check(!!b1Path && (await admin('GET', `/api/trips/${b1Path.slice(3)}`)).status === 200, 'a plain booking\'s trip card still opens')
   r = await groupCall(`/api/groups/${gCode}/act`, { do: 'surprise', on: false }, shared.json?.token)
   check((await view(bs)).surprise === false, 'turned off: the booking is no longer a surprise')
-  await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[gCode, plainPlan.json?.code].filter(Boolean)])
+  // Its bookings keep the plan (ON DELETE restrict, D177): the plans go after the bookings, at the end
+  groupPlans.push(gCode, plainPlan.json?.code)
 
   console.log('== no needs a reason and the confirm; then cancels and refunds in full')
   const b2 = await book(2)
@@ -388,6 +390,7 @@ finally {
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
+  if (groupPlans.some(Boolean)) await db.query(`DELETE FROM group_plan WHERE code = ANY($1)`, [groupPlans.filter(Boolean)])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   for (const pid of [productId, wxProductId].filter(Boolean)) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [pid])
