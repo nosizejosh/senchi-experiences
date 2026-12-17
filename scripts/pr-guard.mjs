@@ -95,6 +95,18 @@ export function checkBase ({ base, head }) {
   return []
 }
 
+/**
+ * #479: a feature/<n>-… branch's pull request says "Closes #n" or "Part of #n",
+ * so commits for another issue on the branch are noticed before review.
+ */
+export function checkBranchIssue ({ head, body, draft }) {
+  const m = head?.match(/^feature\/(\d+)-/)
+  if (draft || !m) return []
+  const named = [...(body ?? '').matchAll(/\b(?:closes|part of|fixes|resolves)\s+#(\d+)/gi)].map(x => x[1])
+  if (named.includes(m[1])) return []
+  return [`The branch ${head} is for issue #${m[1]}, but the description doesn't say "Closes #${m[1]}" or "Part of #${m[1]}" (#479). Commits for another issue may have landed on this branch: check git branch --show-current before each commit, and move them.`]
+}
+
 export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
 
 /** A test plan file: docs/test-plans/<area>.md (D156) */
@@ -270,7 +282,7 @@ export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabo
 export function checkPullRequest (pr) {
   const body = isDependabot(pr)
     ? [...checkDoors(pr)]
-    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr), ...checkBranchIssue(pr)]
   return [
     ...checkBase(pr),
     ...body,
