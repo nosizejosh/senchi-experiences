@@ -3,6 +3,8 @@ import { booking, bookingLine, organization, payment, paymentRefund, receipt } f
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
+import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
+import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 
 /**
@@ -25,6 +27,8 @@ export async function bookingView(id: string) {
   // A stop the host took off a request or quote stays on record, cancelled, while the booking goes on (#376, D144): not shown
   const ended = ['cancelled', 'refunded', 'expired'].includes(b.status)
   const shown = lines.filter(l => ended || l.status !== 'cancelled')
+  // What guests may see of the taxes is a display setting, read now (D191)
+  const taxShow = (await getTaxSettings()).settings.show
   return {
     code: b.code,
     status: b.status,
@@ -46,6 +50,8 @@ export async function bookingView(id: string) {
     /** An offer code and what it took off (#275, D100); the lines add up to total + discount */
     promoCode: b.codeTerms?.kind === 'affiliate' ? null : b.promoCode,
     discountPesewas: b.discountPesewas,
+    /** The taxes in the total, as guests may see them (#549, D191): null when it carries none */
+    taxes: guestTaxes(b.taxBreakdown as TaxBreakdown | null, taxShow),
     /** Where the guest came from: utm source, medium and campaign tags, never personal data (#275) */
     source: b.source,
     medium: b.medium,
