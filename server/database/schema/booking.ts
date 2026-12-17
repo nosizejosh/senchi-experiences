@@ -112,6 +112,10 @@ export const booking = pgTable('booking', {
   /** The affiliate whose link brought the booking (#62, D171), and the code terms it was made under, copied at submit */
   affiliateId: uuid('affiliate_id'),
   codeTerms: jsonb('code_terms').$type<Record<string, unknown>>(),
+  /** The tax settings the booking was made under (#549, D191): later changes never touch it */
+  taxTerms: jsonb('tax_terms').$type<Record<string, unknown>>(),
+  /** Its total split into the amount before taxes and each tax, per line (D191); kept up to date when the booking's total changes */
+  taxBreakdown: jsonb('tax_breakdown').$type<Record<string, unknown>>(),
   /** When the referrer's gift card for this booking was made, or 'none' was decided (D171) */
   referralSettledAt: timestamp('referral_settled_at', { withTimezone: true }),
   source: text('source'),
@@ -554,6 +558,10 @@ export const payout = pgTable('payout', {
   /** owed | sending (a transfer is out) | awaiting_otp (Paystack holds it for the code, D25) | paid | failed (the transfer failed or was reversed; owed again) */
   status: text('status').notNull().default('owed'),
   amountPesewas: integer('amount_pesewas').notNull().default(0),
+  /** Withholding tax (#549, D192): services | goods | works | exempt, the rate in basis points and what's held back; the partner is paid amount − withheld */
+  whtKind: text('wht_kind'),
+  whtRateBp: integer('wht_rate_bp').notNull().default(0),
+  withheldPesewas: integer('withheld_pesewas').notNull().default(0),
   /** manual (mobile money by hand) | paystack (pay now) */
   method: text('method'),
   /** The mobile-money reference typed by hand, or our Paystack transfer reference */
@@ -577,6 +585,7 @@ export const payout = pgTable('payout', {
   check('payout_status_check', sql`${t.status} in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')`),
   check('payout_method_check', sql`${t.method} is null or ${t.method} in ('manual', 'paystack')`),
   check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
+  check('payout_withheld_check', sql`${t.withheldPesewas} >= 0 and ${t.withheldPesewas} <= ${t.amountPesewas} and ${t.whtRateBp} between 0 and 3000`),
   check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
 ])
 
