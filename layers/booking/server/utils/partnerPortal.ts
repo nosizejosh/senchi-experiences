@@ -141,6 +141,9 @@ export async function partnerMoney(partnerId: string) {
     host: organization.name,
     status: payout.status,
     amountPesewas: payout.amountPesewas,
+    /** Withholding tax held back for GRA (#549, D192): they're sent amount − withheld */
+    whtRateBp: payout.whtRateBp,
+    withheldPesewas: payout.withheldPesewas,
     method: payout.method,
     reference: payout.reference,
     paidAt: payout.paidAt,
@@ -155,7 +158,8 @@ export async function partnerMoney(partnerId: string) {
     order by month desc, host limit 60
   `)).rows as Array<{ host_id: string, host: string, month: string }>
   return {
-    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas, 0),
+    // What they'll be sent: due less withholding tax (#549, D192)
+    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas, 0),
     // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
     payouts: payouts.map(p => ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })),
     statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month }))
