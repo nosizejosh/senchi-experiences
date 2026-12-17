@@ -41,7 +41,8 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 22. [Offer codes: the launch code, minimum spend, changing a code](manual/20-offer-codes.md)
 23. [Files: your organisation's documents and photos](manual/24-files.md) (owners and admins)
 24. [Gift cards, referral codes and affiliates: what guests see and how to set the rules](manual/25-gift-cards-and-codes.md)
-25. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+25. [Taxes: what's in a price, what guests see, and withholding on payouts](manual/26-taxes.md)
+26. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
@@ -79,5 +80,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [43 Partner logins: who answers, what partners see, the notice, the routes and pages](code/43-partner-logins.md)
 - [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
 - [45 Gift cards, referral codes, affiliates and offer codes: settings, the card ledger, paying, refunds, the hourly job](code/45-gift-cards-and-codes.md)
+- [46 Taxes and withholding tax: the settings, splitting a price, where taxes go, withholding on payouts](code/46-taxes.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
