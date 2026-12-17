@@ -30,7 +30,7 @@ export interface LiveStopOut extends LiveStop {
 
 interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null }
 
-/** A booking's stops with their times (the trip card's layout), each tied to its line, with who runs it */
+/** A booking's stops with their times (each line's held departure, else the trip card's layout), each tied to its line, with who runs it */
 export async function liveStops(b: { id: string, onDate: string, nights: number | null }, o: { withPhones?: boolean } = {}): Promise<LiveStopOut[]> {
   const db = getAdminDB()
   const lines: LineRow[] = (await db.select({
@@ -69,7 +69,8 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
     out.push({
       lineId: line.id,
       date: s.date,
-      time: s.time,
+      // The departure the booking holds is the partner's own time; the layout's is the plan when none is held (#566)
+      time: /^\d\d:\d\d/.test(line.startTime) ? line.startTime.slice(0, 5) : s.time,
       label: s.label,
       who: names.get(line.supplierId ?? '') ?? 'Your host',
       transfer: s.transfer,

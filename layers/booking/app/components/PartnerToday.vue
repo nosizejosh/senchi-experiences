@@ -42,7 +42,9 @@ const said = (s: TodayStop) => {
 }
 /** The next tap to offer first: the one after the last, else the first */
 const nextTap = (s: TodayStop): PartnerKind => {
-  const i = s.latest ? s.taps.indexOf(s.latest.kind as PartnerKind) : -1
+  // The guest checking in counts as Guests arrived: Boarding comes next
+  const kind = s.latest?.kind === 'checked_in' ? 'guests_arrived' : s.latest?.kind
+  const i = kind ? s.taps.indexOf(kind as PartnerKind) : -1
   return s.taps[Math.min(i + 1, s.taps.length - 1)]!
 }
 const canUndo = (s: TodayStop) => !!s.undo && Date.parse(s.undo.until) > now.value
@@ -151,7 +153,7 @@ async function showContact(s: TodayStop) {
           <span v-else class="text-muted">No phone on this booking; they gave an email.</span>
         </template>
         <template v-else-if="s.contactOpen">
-          <UButton color="neutral" variant="outline" size="lg" icon="i-lucide-user" label="Show the lead guest's name and phone" :disabled="!!busy" @click="showContact(s)" />
+          <UButton color="neutral" variant="outline" size="lg" icon="i-lucide-user" label="Show the guest's number" :disabled="!!busy" @click="showContact(s)" />
           <span class="text-muted">Shown from 2 hours before the pick-up to 2 hours after. Each view is kept.</span>
         </template>
         <span v-else class="text-muted">The lead guest's name and phone show from 2 hours before the pick-up to 2 hours after.</span>

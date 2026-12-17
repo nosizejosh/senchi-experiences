@@ -60,7 +60,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 <template>
   <div class="mx-auto max-w-xl px-4 pb-24 pt-5 font-sans">
     <template v-if="f.state === 'on'">
-      <section class="hero" aria-labelledby="live-h">
+      <section class="hero mt-2" aria-labelledby="live-h">
         <p class="hero-label">{{ f.live ? 'Live' : 'The plan' }}<template v-if="f.updated"> · updated {{ f.updated }}</template></p>
         <h1 id="live-h" class="mt-1 font-heading text-2xl font-extrabold leading-tight">{{ f.name }}'s trip</h1>
         <p class="mt-2 text-base" aria-live="polite">{{ f.headline }}</p>
@@ -70,8 +70,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <ul class="mt-2">
           <li v-for="s in (f.stops ?? []).filter(x => x.date === d)" :key="`${s.time}-${s.label}`" class="row">
             <b class="w-12 flex-none">{{ s.time || 'All day' }}</b>
-            <span class="flex-1">{{ s.label }}<span class="block text-[0.8125rem] muted">{{ s.who }}</span></span>
-            <span v-if="s.status" class="pill">{{ s.status }}</span>
+            <span class="flex-1">{{ s.label }}<span class="block text-[0.8125rem] muted">{{ s.who }}</span><span v-if="s.status" class="pill mt-1">{{ s.status }}</span></span>
           </li>
         </ul>
       </section>
@@ -83,7 +82,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p class="mt-2 text-sm">There's nothing more to see on this link.</p>
     </section>
     <p class="mt-6 text-[0.8125rem] muted">
-      <NuxtLink to="/" class="underline">{{ appName }}</NuxtLink>: days out and stays by the Volta.
+      <a href="/" class="underline">{{ appName }}</a>: days out and stays by the Volta.
     </p>
   </div>
 </template>
@@ -94,6 +93,6 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .card { padding: 1rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
 .row { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.625rem 0; font-size: 0.9375rem; }
 .row + .row { border-top: 1px solid var(--ds-line); }
-.pill { flex: none; padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--ds-calm); color: var(--ds-success); font-size: 0.75rem; font-weight: 700; }
+.pill { display: inline-block; padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--ds-calm); color: var(--ds-success); font-size: 0.75rem; font-weight: 700; }
 .muted { color: var(--ds-ink-muted); }
 </style>

@@ -136,6 +136,13 @@ describe('which stop is current, and what comes then', () => {
     expect(currentStop(stops, done)?.lineId).toBe('L2')
     expect(thenList(stops, currentStop(stops, done), at('07:05'))).toEqual([])
   })
+  it('orders a trip over two days by date, then time', () => {
+    const lunchDay2: LiveStop = { ...cruise, lineId: 'L3', date: '2027-03-14', time: '08:00', label: 'Breakfast' }
+    const stops = [lunchDay2, cruise, pickup]
+    const done = [ev('L1', 'picked_up', '07:04'), ev('L2', 'back', '11:30')]
+    expect(currentStop(stops, done)?.lineId).toBe('L3')
+    expect(thenList(stops, currentStop(stops, []), at('06:22')).map(t => t.lineId)).toEqual(['L2', 'L3'])
+  })
   it('stays on the last stop when everything is done', () => {
     expect(currentStop([pickup, cruise], [ev('L1', 'picked_up', '07:04'), ev('L2', 'back', '11:30')])?.lineId).toBe('L2')
     expect(currentStop([], [])).toBeNull()

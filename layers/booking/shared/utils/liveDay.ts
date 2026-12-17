@@ -163,9 +163,12 @@ export function nowWords(stop: LiveStop, events: TripEvent[], now: Date): NowWor
   }
 }
 
-/** The stop the Now card is about: the first not finished (not Picked up, Back or past its start and done), else the last */
+/** In the order they happen: by date, then time */
+const inOrder = (stops: LiveStop[]) => [...stops].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`))
+
+/** The stop the Now card is about: the first not finished (not Picked up or Back), else the last */
 export function currentStop(stops: LiveStop[], events: TripEvent[]): LiveStop | null {
-  const sorted = [...stops].sort((a, b) => a.time.localeCompare(b.time))
+  const sorted = inOrder(stops)
   const open = sorted.find((s) => {
     const k = latest(events, s.lineId)?.kind
     return k !== 'picked_up' && k !== 'back'
@@ -175,7 +178,7 @@ export function currentStop(stops: LiveStop[], events: TripEvent[]): LiveStop | 
 
 /** The stops after the current one, each with the time until it ("in 38 min") */
 export function thenList(stops: LiveStop[], current: LiveStop | null, now: Date): { lineId: string, time: string, label: string, when: string }[] {
-  const sorted = [...stops].sort((a, b) => a.time.localeCompare(b.time))
+  const sorted = inOrder(stops)
   const at = current ? sorted.findIndex(s => s.lineId === current.lineId) : -1
   return sorted.slice(at + 1).map((s) => {
     const m = minutesUntil(s.date, s.time, now)

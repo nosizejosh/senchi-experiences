@@ -228,7 +228,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
       <div class="sky-bar" aria-hidden="true" />
       <ol>
         <template v-for="(s, i) in skyRows" :key="s.lineId">
-          <li v-if="i === nowBefore" class="sky-now" aria-label="Now">Now {{ nowClock }}</li>
+          <li v-if="i === nowBefore" class="sky-now"><span>Now<br>{{ nowClock }}</span></li>
           <li class="sky-row">
             <span class="sky-time">{{ s.time || 'All day' }}</span>
             <span class="sky-stop" :class="{ 'is-now': s.now }">
@@ -238,7 +238,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
             </span>
           </li>
         </template>
-        <li v-if="nowBefore === -1" class="sky-now" aria-label="Now">Now {{ nowClock }}</li>
+        <li v-if="nowBefore === -1" class="sky-now"><span>Now<br>{{ nowClock }}</span></li>
       </ol>
     </section>
 
@@ -250,7 +250,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
       </div>
       <p class="mt-1 text-sm">They see where your day is and the times, and your first name. Never anyone else's name, phone numbers, prices or a map.</p>
       <template v-if="share?.on && shareUrl">
-        <p class="link mt-3"><b class="break-all">{{ shareUrl }}</b><br><span class="text-[0.8125rem]">Stops working {{ share.endsAt ? endsWords(share.endsAt) : 'after the trip' }}. Opened {{ share.opened === 1 ? 'once' : `${share.opened} times` }}.</span></p>
+        <p class="link mt-3"><b class="link-url">{{ shareUrl }}</b><br><span class="text-[0.8125rem]">Stops working {{ share.endsAt ? endsWords(share.endsAt) : 'after the trip' }}. Opened {{ share.opened === 1 ? 'once' : `${share.opened} times` }}.</span></p>
         <a :href="`https://wa.me/?text=${encodeURIComponent(shareMessage)}`" target="_blank" rel="noopener" class="btn-main mt-3 w-full">Send on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
         <div class="mt-2 flex gap-2">
           <button type="button" class="btn-quiet flex-1" @click="copy">{{ copied ? 'Copied' : 'Copy link' }}</button>
@@ -284,6 +284,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
 .then-h { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ds-ink-muted); }
 .then-row { display: flex; gap: 0.75rem; align-items: center; padding: 0.75rem 0; font-size: 0.875rem; }
 .then-row + .then-row { border-top: 1px solid var(--ds-line); }
+.link-url { overflow-wrap: anywhere; }
 .link { padding: 0.625rem 0.75rem; border-radius: var(--ds-radius-m, 14px); background: var(--ds-surface-muted); font-size: 0.875rem; }
 .sky { position: relative; padding-left: 4.25rem; }
 .sky-bar { position: absolute; left: 3.25rem; top: 0; bottom: 0; width: 0.375rem; border-radius: 999px; background: linear-gradient(#f9d6a5, #9fd3f0 22%, #7ec0ea 62%, #f2a56b); }
@@ -292,6 +293,8 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
 .sky-time { position: absolute; left: -4.25rem; width: 2.75rem; text-align: right; top: 0.75rem; font-size: 0.75rem; font-weight: 700; color: var(--ds-ink-muted); }
 .sky-stop { display: block; padding: 0.75rem 0.875rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 0.9375rem; }
 .sky-stop.is-now { border: 2px solid var(--theme-accent); }
-.sky-now { position: relative; margin-left: -4.25rem; padding-left: 0.25rem; border-top: 2px solid var(--theme-accent); font-size: 0.75rem; font-weight: 800; color: var(--ds-ink); }
+.sky-now { display: flex; align-items: center; gap: 0.5rem; margin-left: -4.25rem; font-size: 0.75rem; font-weight: 800; line-height: 1.1; color: var(--ds-ink); }
+.sky-now span { width: 2.75rem; flex: none; text-align: right; }
+.sky-now::after { content: ''; flex: 1; height: 2px; margin-left: 1.25rem; background: var(--theme-accent); }
 .pill { display: inline-block; padding: 0.125rem 0.625rem; border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.75rem; font-weight: 700; }
 </style>
