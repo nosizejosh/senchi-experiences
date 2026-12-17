@@ -38,6 +38,7 @@ import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import type { RefundTier } from './catalogue'
@@ -117,6 +118,10 @@ export const booking = pgTable('booking', {
   quoteNote: text('quote_note'),
   quotedAt: timestamp('quoted_at', { withTimezone: true }),
   quotedBy: uuid('quoted_by').references(() => user.id, { onDelete: 'set null' }),
+  /** Booked from a shared plan (#101, D177): the group whose page shows it and whose members can pay a share */
+  groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'restrict' }),
+  /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
+  split: text('split'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -136,6 +141,8 @@ export const booking = pgTable('booking', {
   index('booking_promo_idx').on(t.promoCode).where(sql`${t.promoCode} is not null`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),
   // Awaiting payment always has a total and a deadline
+  index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
+  check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
 
@@ -274,6 +281,14 @@ export const bookingPayer = pgTable('booking_payer', {
   /** This payer asked to be forgotten (#47, #348, D125): name, phone and email were cleared */
   forgottenAt: timestamp('forgotten_at', { withTimezone: true }),
   sharePesewas: integer('share_pesewas'),
+  /** The group member this payer is (#101, D177), so the group page offers them their share; null for the organiser's own row only when not from a group */
+  groupMemberId: uuid('group_member_id').references(() => groupMember.id, { onDelete: 'set null' }),
+  /**
+   * due: owes their share; covered: the organiser took on what they hadn't paid;
+   * dropped: dropped out before paying, their share spread over the others (D178).
+   * A covered or dropped payer's share counts as what they paid.
+   */
+  status: text('status').notNull().default('due'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_payer_id_org_unique').on(t.id, t.organizationId),
@@ -285,7 +300,8 @@ export const bookingPayer = pgTable('booking_payer', {
   }).onDelete('cascade'),
   check('booking_payer_number_check', sql`${t.number} between 1 and 200`),
   check('booking_payer_organiser_check', sql`${t.isOrganiser} = (${t.number} = 1)`),
-  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`)
+  check('booking_payer_share_check', sql`${t.sharePesewas} is null or ${t.sharePesewas} > 0`),
+  check('booking_payer_status_check', sql`${t.status} in ('due', 'covered', 'dropped') and (${t.status} = 'due' or ${t.number} > 1)`)
 ])
 
 /**
