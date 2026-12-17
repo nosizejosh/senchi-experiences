@@ -1292,3 +1292,8 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - A unit test fails a slug in the table that isn't a seeded occasion.
 - **Why:** a business trip asked for a Saturday, which is the one day it isn't for. Kept in code, not a seed field, so no schema or seed change and no Josh-edited value to get wrong; moving it to a theme field is a later step if hosts need to set it.
 - **Replaces:** one hard-coded "next Saturday" in the planner, the ideas deck and the chat tiles.
+
+## 2026-12-17 — D213: Deleting a person asks for their typed email and two-step sign-in, and is audited
+- **Decision:** #510. System → Users → Delete no longer calls Better-Auth's one-click `admin/remove-user` (refused in `server/utils/auth.ts`). It opens a window that asks you to type the person's email and calls `POST /api/admin/users/remove`: a sys-admin with two-step sign-in (as money routes), the typed email, refused for yourself, the last sys-admin and an organisation's only owner, and for anyone with history the database keeps (invitations sent) with a clear message to use Ban. Each delete or refusal is an audit row with the person's id, role and memberships, never their email. Listed in `docs/code/35-one-way-doors.md`; `scripts/user-remove-check.mjs` proves it in the smoke test.
+- **Why:** The one-click hard delete sat next to the safe answer (Ban, D175), left no record of what was removed and failed with an unclear error for anyone who had invited someone.
+- **Replaces:** The unconfirmed Delete in System → Users. Ban is unchanged and stays the way to turn an account off.
