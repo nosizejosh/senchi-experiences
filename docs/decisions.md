@@ -1327,5 +1327,6 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - It stops working at the end of the day after the trip's last day (Accra), or when the guest stops sharing; then the page says only "<name> has stopped sharing this trip."
   - The sharer sees **Opened N times**, not "seen by N people": the site keeps no cookie, address or device to count people.
   - The page is `noindex`, read-only, rate limited by address, built like the trip card (`/t/<token>`): no Nuxt UI, no framework script beyond the page's own, the speed and accessibility bars apply.
+  - **The privacy notice** gains "On the day of your trip": partners' taps, the check-in and how it was made, the location never sent or kept, the driver's view of the first name and phone with each view kept, and the family link's first name and open count (a new privacy version, D133).
 - **Why:** family want to know the trip is going well, and the guest does not want to type updates on the road.
 - **Replaces:** nothing; it is separate from the trip card (`/t/<token>`), which is for the group to plan.
