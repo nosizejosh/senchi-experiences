@@ -46,16 +46,22 @@ export const stripComments = s => String(s ?? '').replace(/<!--[\s\S]*?(-->|$)/g
 
 /**
  * The template's "- Label: value" lines in a section, comments removed.
+ * Indented lines under a label (sub-bullets) are part of its value (#491).
  * Returns { labels: { label: value }, other: text that isn't a label line }.
  */
 export function fields (text, labels) {
   const found = {}
   const other = []
+  let current = null
   for (const line of stripComments(text).split('\n')) {
     const m = line.match(/^\s*[-*]\s*([^:]+):(.*)$/)
     const label = m && labels.find(l => l.toLowerCase() === m[1].trim().toLowerCase())
-    if (label) found[label] = m[2].trim()
-    else if (line.trim()) other.push(line.trim())
+    if (label) { found[label] = m[2].trim(); current = label }
+    else if (current && /^\s+\S/.test(line)) found[current] = `${found[current]} ${line.trim()}`.trim()
+    else {
+      if (!/^\s*$/.test(line)) current = null
+      if (line.trim()) other.push(line.trim())
+    }
   }
   return { labels: found, other: other.join('\n') }
 }
