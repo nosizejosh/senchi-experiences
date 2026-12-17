@@ -95,6 +95,18 @@ export function checkBase ({ base, head }) {
   return []
 }
 
+/**
+ * #479: a feature/<n>-… branch's pull request says "Closes #n" or "Part of #n",
+ * so commits for another issue on the branch are noticed before review.
+ */
+export function checkBranchIssue ({ head, body, draft }) {
+  const m = head?.match(/^feature\/(\d+)-/)
+  if (draft || !m) return []
+  const named = [...(body ?? '').matchAll(/\b(?:closes|part of|fixes|resolves)\s+#(\d+)/gi)].map(x => x[1])
+  if (named.includes(m[1])) return []
+  return [`The branch ${head} is for issue #${m[1]}, but the description doesn't say "Closes #${m[1]}" or "Part of #${m[1]}" (#479). Commits for another issue may have landed on this branch: check git branch --show-current before each commit, and move them.`]
+}
+
 export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
 
 /** A test plan file: docs/test-plans/<area>.md (D156) */
@@ -227,13 +239,15 @@ export function checkDoors ({ body, draft, doors }) {
 export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
 
 /** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
-export function checkFreshReview ({ body, files, draft, doors }) {
-  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+export function checkFreshReview ({ body, files, draft, doors, labels }) {
+  // A pull request Josh or the guard labelled one-way-door is reviewed too, whatever the files say (#478)
+  const labelled = labels?.includes('one-way-door')
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length || labelled)) return []
   const text = section(body, 'Proof')
   if (text == null) return []
   const review = fields(text, ['Fresh review']).labels['Fresh review']
   if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
-    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length || labelled ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
   }
   return []
 }
@@ -270,7 +284,7 @@ export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabo
 export function checkPullRequest (pr) {
   const body = isDependabot(pr)
     ? [...checkDoors(pr)]
-    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr), ...checkBranchIssue(pr)]
   return [
     ...checkBase(pr),
     ...body,
@@ -311,7 +325,9 @@ function main (argv) {
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
+  let labels = []
+  try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

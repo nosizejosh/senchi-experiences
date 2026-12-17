@@ -1304,3 +1304,9 @@ Append-only log: date, decision, why, what it replaces. Entries arrive by pull r
   - Push reminders, #518's other option, are not built: the host's phone has no push subscription (D149 is the guest's).
 - **Why:** an expired licence takes a product off sale and, for stops already booked after it, leaves a guest on a boat or road trip with a partner whose cover has lapsed. A card nobody opens doesn't warn anyone (#136). Telling twice gives time to renew, then a last nudge on the day; once each keeps the inbox quiet. Keying by the last day means a renewal never silences the next warning.
 - **Replaces:** D167's "nothing reaches the host unless they open the back office" for checks running out.
+
+## 2026-12-17 — D212: Nuxt UI's error and success colours follow the design system too
+- **Decision:** #499, as D143 did for warning. In light mode `app/assets/css/main.css` sets `--ui-error: var(--ds-danger)` and `--ui-success: var(--ds-success)`, so solid error buttons (white text) and subtle error and success badges and alerts pass AA (4.5:1). The design token `success` goes from `#1e7b4a` to `#197044`: its text on its own 10% tint was 4.32:1 over the plain surface. `design-system.test.ts` holds the mapping and the ratios for both.
+- **Why:** The accessibility gate covers guest pages only; back-office and partner pages (the partner's **Yes, say no**, staff's cancel and refund buttons) used Nuxt UI's shade 500.
+- **Replaces:** D36's `success` value `#1e7b4a`; D143 covered warning only. Every back-office and partner page changes colour slightly. Dark mode keeps Nuxt UI's palette; the guest page's own green stamp in `plan/[theme]/ideas.vue` is unchanged.
+
