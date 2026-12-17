@@ -46,16 +46,22 @@ export const stripComments = s => String(s ?? '').replace(/<!--[\s\S]*?(-->|$)/g
 
 /**
  * The template's "- Label: value" lines in a section, comments removed.
+ * Indented lines under a label (sub-bullets) are part of its value (#491).
  * Returns { labels: { label: value }, other: text that isn't a label line }.
  */
 export function fields (text, labels) {
   const found = {}
   const other = []
+  let current = null
   for (const line of stripComments(text).split('\n')) {
     const m = line.match(/^\s*[-*]\s*([^:]+):(.*)$/)
     const label = m && labels.find(l => l.toLowerCase() === m[1].trim().toLowerCase())
-    if (label) found[label] = m[2].trim()
-    else if (line.trim()) other.push(line.trim())
+    if (label) { found[label] = m[2].trim(); current = label }
+    else if (current && /^\s+\S/.test(line)) found[current] = `${found[current]} ${line.trim()}`.trim()
+    else {
+      if (!/^\s*$/.test(line)) current = null
+      if (line.trim()) other.push(line.trim())
+    }
   }
   return { labels: found, other: other.join('\n') }
 }
@@ -197,6 +203,12 @@ export const DOORS = [
   {
     door: 'Publishing',
     paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
+  },
+  {
+    door: "Sharing guests' photos publicly",
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/],
+    lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
+    within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Auth, permissions and RLS',

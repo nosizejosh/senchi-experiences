@@ -1015,6 +1015,11 @@ jobs:
           export AXE_EXTRA="$(cat .group-page 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
 
+      - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/ui-sweep-selftest.mjs
+
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
         run: node scripts/offline-check.mjs http://localhost:3000
 
