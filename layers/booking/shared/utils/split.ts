@@ -28,13 +28,67 @@ export const SPLIT_LEAD_HOURS = 12
 /** Less time than this left and splitting isn't offered: pay in one go */
 export const SPLIT_MIN_MINUTES = 60
 
+/**
+ * The numbers System → Groups and split payment sets (#548, D191): the
+ * defaults above, saved as the `groups.split` platform setting. Each has
+ * bounds so no saving can make a split unsafe: Paystack's GH₵1 floor, a
+ * deadline at least an hour away and never after the trip has started.
+ */
+export interface SplitSettings {
+  /** Hours the group has to pay after the split */
+  payHours: number
+  /** The deadline is at least this many hours before the trip's first day */
+  leadHours: number
+  /** Less than this many minutes to the deadline and splitting isn't offered */
+  minMinutes: number
+  /** The smallest share, in pesewas */
+  minSharePesewas: number
+  /** How long a booking made from a shared plan holds its places while the organiser chooses how to pay */
+  chooseMinutes: number
+}
+export const SPLIT_DEFAULTS: SplitSettings = { payHours: SPLIT_HOURS, leadHours: SPLIT_LEAD_HOURS, minMinutes: SPLIT_MIN_MINUTES, minSharePesewas: SPLIT_MIN_PESEWAS, chooseMinutes: 15 }
+export const SPLIT_BOUNDS: Record<keyof SplitSettings, [number, number]> = {
+  payHours: [1, 168],
+  leadHours: [0, 72],
+  minMinutes: [15, 720],
+  minSharePesewas: [100, 100_000],
+  chooseMinutes: [15, 120]
+}
+export const SPLIT_LABELS: Record<keyof SplitSettings, string> = {
+  payHours: 'Hours the group has to pay after splitting',
+  leadHours: 'Deadline at least this many hours before the trip',
+  minMinutes: 'Offer a split only with at least this many minutes to pay',
+  minSharePesewas: 'Smallest share (pesewas)',
+  chooseMinutes: 'Minutes a group booking is held while the organiser chooses how to pay'
+}
+
+/** The settings as saved, checked: every key a whole number inside its bounds, and the time to pay longer than the least time to offer a split */
+export function checkSplitSettings(input: unknown): { settings: SplitSettings } | { error: string } {
+  const raw = (input ?? {}) as Record<string, unknown>
+  const out = { ...SPLIT_DEFAULTS }
+  for (const k of Object.keys(SPLIT_DEFAULTS) as Array<keyof SplitSettings>) {
+    const v = raw[k] ?? SPLIT_DEFAULTS[k]
+    const [lo, hi] = SPLIT_BOUNDS[k]
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) return { error: k === 'minSharePesewas' ? `Smallest share: from GH₵${lo / 100} to GH₵${(hi / 100).toLocaleString('en-GB')}, in whole pesewas.` : `${SPLIT_LABELS[k]}: a whole number from ${lo} to ${hi}.` }
+    out[k] = v
+  }
+  if (out.minMinutes > out.payHours * 60) return { error: 'The least time to offer a split can\'t be longer than the time the group has to pay.' }
+  return { settings: out }
+}
+
+/** The saved setting as the server uses it: anything that doesn't pass the check falls back to the defaults, whole */
+export const splitSettingsFrom = (raw: unknown): SplitSettings => {
+  const r = checkSplitSettings(raw)
+  return 'settings' in r ? r.settings : { ...SPLIT_DEFAULTS }
+}
+
 const HOUR = 3_600_000
 
-/** When the group must have paid: 24 hours from now, or 12 hours before the trip's first day (Ghana is GMT); null when under an hour is left */
-export function splitDeadline(now: Date, onDate: string): Date | null {
+/** When the group must have paid: `payHours` from now, or `leadHours` before the trip's first day (Ghana is GMT), whichever is sooner; null when under `minMinutes` is left */
+export function splitDeadline(now: Date, onDate: string, s: SplitSettings = SPLIT_DEFAULTS): Date | null {
   const tripStarts = Date.parse(`${onDate}T00:00:00Z`)
-  const at = Math.min(now.getTime() + SPLIT_HOURS * HOUR, tripStarts - SPLIT_LEAD_HOURS * HOUR)
-  return at - now.getTime() >= SPLIT_MIN_MINUTES * 60_000 ? new Date(at) : null
+  const at = Math.min(now.getTime() + s.payHours * HOUR, tripStarts - s.leadHours * HOUR)
+  return at - now.getTime() >= s.minMinutes * 60_000 ? new Date(at) : null
 }
 
 /** Scales amounts to add up to `total`, keeping their proportions, the remainders going to the largest fractions first (ties to the earliest) */
@@ -56,14 +110,14 @@ export function scaleTo(amounts: number[], total: number): number[] {
 
 export type Shares = { shares: number[] } | { error: string }
 
-const tooSmall = (shares: number[]): Shares => shares.some(s => s < SPLIT_MIN_PESEWAS)
-  ? { error: `Every share has to be at least ${(SPLIT_MIN_PESEWAS / 100).toFixed(0)} cedi. Split it between fewer people.` }
+const tooSmall = (shares: number[], min = SPLIT_MIN_PESEWAS): Shares => shares.some(s => s < min)
+  ? { error: `Every share has to be at least ${(min / 100).toFixed(min % 100 ? 2 : 0)} ${min === 100 ? 'cedi' : 'cedis'}. Split it between fewer people.` }
   : { shares }
 
 /** Equal shares for `n` payers; odd pesewas go one each to the first, the organiser first */
-export function equalShares(total: number, n: number): Shares {
+export function equalShares(total: number, n: number, min = SPLIT_MIN_PESEWAS): Shares {
   if (n < 2) return { error: 'Choose at least one other person to split with.' }
-  return tooSmall(shareOut(total, n))
+  return tooSmall(shareOut(total, n), min)
 }
 
 /**
@@ -80,7 +134,8 @@ export function choicesShares(
   stays: Set<string>,
   payers: number,
   /** The plan's stops, for a stop the planner kept for part of the group (D176) */
-  stops: Array<{ product: string, guests?: number, planned?: number | null }> = []
+  stops: Array<{ product: string, guests?: number, planned?: number | null }> = [],
+  min = SPLIT_MIN_PESEWAS
 ): Shares {
   if (payers < 2) return { error: 'Choose at least one other person to split with.' }
   if (lines.some(l => l.amountPesewas == null)) return { error: 'Every stop needs its price before the group can split by what each joins.' }
@@ -88,16 +143,16 @@ export function choicesShares(
   const byPayer = Array.from({ length: payers }, () => 0)
   for (const p of people) byPayer[p.payer]! += parts[p.id] ?? 0
   byPayer[0]! += unnamedPesewas
-  return tooSmall(scaleTo(byPayer, total))
+  return tooSmall(scaleTo(byPayer, total), min)
 }
 
 /** Amounts the organiser typed: whole pesewas, at least GH₵1 each, adding up to the total exactly */
-export function customShares(total: number, amounts: number[]): Shares {
+export function customShares(total: number, amounts: number[], min = SPLIT_MIN_PESEWAS): Shares {
   if (amounts.length < 2) return { error: 'Choose at least one other person to split with.' }
   if (amounts.some(a => !Number.isInteger(a) || a < 0)) return { error: 'Give each share in cedis, like 250 or 250.50.' }
   const sum = amounts.reduce((n, x) => n + x, 0)
   if (sum !== total) return { error: `The shares come to ${(sum / 100).toFixed(2)} cedis; they have to come to ${(total / 100).toFixed(2)}.` }
-  return tooSmall(amounts)
+  return tooSmall(amounts, min)
 }
 
 export type PayerStatus = 'due' | 'covered' | 'dropped'
@@ -134,6 +189,37 @@ export function splitProgress(payers: SplitPayer[], payments: SplitPayment[]) {
   })
   const paid = rows.reduce((n, r) => n + r.paidPesewas, 0)
   return { rows, paidPesewas: paid, leftPesewas: rows.reduce((n, r) => n + r.leftPesewas, 0) }
+}
+
+/**
+ * How a split is paid, per occasion (#548, D192): `full`, each share all at
+ * once by the deadline (D178); or `deposit`, each share's deposit part by the
+ * deadline and the rest by the booking's balance date. Deposit parts are the
+ * shares scaled to the booking's deposit, so they add up to it exactly. A
+ * booking whose deposit is its whole total (inside the balance window, D57)
+ * is paid all at once either way.
+ */
+export type SplitPays = 'full' | 'deposit'
+
+/** Each payer's deposit part: their share as it counts now, scaled to the deposit */
+export const depositParts = (payers: SplitPayer[], deposit: number) => scaleTo(payers.map(p => effectiveShare(p)), deposit)
+
+/** Whether the booking is collecting deposit parts now: deposit mode, still awaiting payment, and a deposit below the total */
+export const inDepositPhase = (b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined) =>
+  pays === 'deposit' && b.status === 'awaiting_payment' && b.depositPesewas != null && b.totalPesewas != null && b.depositPesewas < b.totalPesewas
+
+/**
+ * What each payer owes now, and whether the booking has what it needs to
+ * confirm. In the deposit phase: each payer's deposit part less what they've
+ * paid, ready when every part is in. Otherwise: each share less what they've
+ * paid, ready when every share is in (each payer counted up to their share).
+ */
+export function splitDue(b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined, payers: SplitPayer[], payments: SplitPayment[]) {
+  const deposit = inDepositPhase(b, pays)
+  const targets = deposit ? depositParts(payers, b.depositPesewas!) : payers.map(p => effectiveShare(p))
+  const rows = payers.map((p, i) => ({ id: p.id, number: p.number, nowPesewas: p.status === 'due' ? Math.max(0, targets[i]! - paidBy(payments, p.id)) : 0, targetPesewas: targets[i]! }))
+  const ready = payers.every((p, i) => Math.min(paidBy(payments, p.id), effectiveShare(p)) >= targets[i]!)
+  return { phase: deposit ? 'deposit' as const : 'share' as const, rows, ready }
 }
 
 export interface PayerChange { id: string, sharePesewas?: number | null, status?: PayerStatus }
