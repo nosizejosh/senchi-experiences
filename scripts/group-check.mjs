@@ -353,30 +353,30 @@ try {
   check(view.me?.firstName === 'Abena' && view.me.organiser && view.members.length === 1, 'every organiser gone: the next to join organises')
 
   console.log('== a surprise (#134, D180)')
-  r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900210' })
+  r = await call('POST', '/api/groups', { plan, firstName: 'Efua', phone: '+44 7700 900230' })
   surpriseGroup = r.json?.code
-  const efua = r.json?.token
-  const yaw = (await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Yaw', phone: '+44 7700 900211' })).json?.token
-  r = await act(surpriseGroup, yaw, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' })
+  const surpriseEfua = r.json?.token
+  const surpriseYaw = (await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Yaw', phone: '+44 7700 900231' })).json?.token
+  r = await act(surpriseGroup, surpriseYaw, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.' })
   check(r.status === 403, `only organisers make it a surprise (${r.status})`)
-  r = await act(surpriseGroup, efua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'x'.repeat(121) })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'x'.repeat(121) })
   check(r.status === 400, `a teaser over 120 characters is refused (${r.status})`)
-  r = await act(surpriseGroup, efua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900211' })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900231' })
   check(r.status === 409, `a guest of honour's number already in the plan is refused (${r.status})`)
-  r = await act(surpriseGroup, efua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900212' })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', wear: 'Dress for the water', phone: '+44 7700 900232' })
   check(r.status === 200, `an organiser makes it a surprise (${r.status})`)
   r = await call('GET', `/api/groups/${surpriseGroup}`)
   check(r.status === 200 && r.json.locked === true && r.json.stops.length === 0 && r.json.members.length === 0 && r.json.name === null && r.json.date === '' && !r.text.includes('Kojo') && !r.text.includes('Keep Saturday'), 'without a token the plan shows nothing: no stops, people, name, date or teaser')
   r = await call('GET', `/g/${surpriseGroup}`)
   check(r.status === 200 && r.text.includes('Join to see the plan') && !r.text.includes('Kojo') && !r.text.includes(plan.name), 'the page says join to see it, and names nobody')
-  let sv = (await call('GET', `/api/groups/${surpriseGroup}`, undefined, efua)).json
-  const link = sv.surprise?.link
-  check(sv.surprise?.hasPhone === true && sv.locked === false && sv.stops.length === stops.length && sv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
-  check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, yaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
-  r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900212' })
+  let surpriseSv = (await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseEfua)).json
+  const link = surpriseSv.surprise?.link
+  check(surpriseSv.surprise?.hasPhone === true && surpriseSv.locked === false && surpriseSv.stops.length === stops.length && surpriseSv.surprise?.forName === 'Kojo' && /^[a-hjkmnp-z2-9]{12}$/.test(link ?? '') && link !== surpriseGroup, 'an organiser sees the plan, the surprise and the guest of honour\'s own link')
+  check((await call('GET', `/api/groups/${surpriseGroup}`, undefined, surpriseYaw)).json.surprise?.link === null, 'a member sees the surprise but not the link')
+  r = await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })
   check(r.status === 403 && r.json?.statusMessage === 'That code didn\'t work. Check the text, or ask for a new code.', `the guest of honour's number can't join, told only what a wrong code is told (${r.status} ${r.json?.statusMessage})`)
   const codesBefore = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
-  r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900212', group: surpriseGroup })
+  r = await call('POST', '/api/groups/codes', { phone: '+44 7700 900232', group: surpriseGroup })
   const codesAfter = (await db.query('SELECT count(*)::int AS n FROM group_join_code')).rows[0].n
   check(r.status === 200 && r.json?.sent === true && codesAfter === codesBefore, `asking for a code with that number looks sent, and none is made (${r.status} ${r.text.slice(0, 60)}, codes ${codesBefore} → ${codesAfter})`)
   r = await call('GET', `/api/surprise/${link}`)
@@ -386,21 +386,21 @@ try {
   check(r.status === 200 && r.text.includes('Keep Saturday free.') && r.text.includes('noindex'), 'the guest of honour\'s page is server-rendered, not indexed')
   // On the day: the trip moved to today, all at once with no time set, so every stop is sealed until an organiser opens it
   await db.query("UPDATE group_plan SET plan = jsonb_set(plan, '{date}', to_jsonb(current_date::text)) WHERE code = $1", [surpriseGroup])
-  await act(surpriseGroup, efua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', reveal: 'all' })
-  r = await act(surpriseGroup, efua, { do: 'clue', stop: cruise, clue: 'Bring sunglasses' })
+  await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: true, forName: 'Kojo', tease: 'Keep Saturday free.', reveal: 'all' })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'clue', stop: cruise, clue: 'Bring sunglasses' })
   check(r.status === 200, `an organiser sets a clue (${r.status})`)
   r = await call('GET', `/api/surprise/${link}`)
   const sealed = r.json?.stops ?? []
   check(r.json?.onTheDay === true && sealed.length === stops.length && sealed.every(x => x.open === false && !('label' in x)) && sealed.some(x => x.clue === 'Bring sunglasses'), 'on the day every stop is sealed, with no label, and the clue shows')
   check(!stops.some(x => r.text.includes(x.label)), 'no stop\'s name in the answer while sealed')
-  r = await act(surpriseGroup, efua, { do: 'open', stop: cruise })
-  sv = (await call('GET', `/api/surprise/${link}`)).json
-  check(sv.stops.filter(x => x.open).length === 1 && sv.stops.find(x => x.open)?.label === stops[1].label, 'an organiser opens one stop early: only that one shows')
-  await act(surpriseGroup, efua, { do: 'open', stop: 'all' })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'open', stop: cruise })
+  surpriseSv = (await call('GET', `/api/surprise/${link}`)).json
+  check(surpriseSv.stops.filter(x => x.open).length === 1 && surpriseSv.stops.find(x => x.open)?.label === stops[1].label, 'an organiser opens one stop early: only that one shows')
+  await act(surpriseGroup, surpriseEfua, { do: 'open', stop: 'all' })
   check((await call('GET', `/api/surprise/${link}`)).json.stops.every(x => x.open), 'Open it all now opens every stop')
-  r = await act(surpriseGroup, efua, { do: 'surprise', on: false })
+  r = await act(surpriseGroup, surpriseEfua, { do: 'surprise', on: false })
   check(r.status === 200 && (await call('GET', `/api/surprise/${link}`)).status === 404 && (await call('GET', `/api/groups/${surpriseGroup}`)).json.locked === false, 'turned off: the link is gone and the plan reads as before')
-  check((await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900212' })).status === 200, 'turned off: their number is forgotten and can join')
+  check((await call('POST', `/api/groups/${surpriseGroup}/join`, { firstName: 'Kojo', phone: '+44 7700 900232' })).status === 200, 'turned off: their number is forgotten and can join')
 
   console.log('== forgetting 60 days after the trip')
   const nightly = new PgBoss({ connectionString: url })

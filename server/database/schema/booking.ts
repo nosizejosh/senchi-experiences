@@ -41,7 +41,6 @@ import { organization } from './organization'
 import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
-import { groupPlan } from './group'
 import type { RefundTier } from './catalogue'
 
 /** TRD booking states */
