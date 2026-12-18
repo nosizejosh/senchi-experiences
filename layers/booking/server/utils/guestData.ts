@@ -33,7 +33,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields forgetting clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)']
+export const FORGOTTEN_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -185,8 +185,15 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
-  if (!m.bookings.length && !m.signups.length) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
-  await anonymise(m, { userId: by, reason: 'request' })
+  const sendTo = 'phone' in key ? key.phone : key.email
+  const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
+  if (!m.bookings.length && !m.signups.length && !cards) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
+  if (m.bookings.length || m.signups.length) await anonymise(m, { userId: by, reason: 'request' })
+  // Gift cards sent to them (#62): the address, names and message go; the card keeps working
+  if (cards) {
+    await forgetCardContacts({ sendTo })
+    await getAdminDB().insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.gift_cards_forgotten', targetType: 'guest', targetId: 'gift cards', status: 'success', details: JSON.stringify({ cards }) })
+  }
   return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, alsoUsed: m.alsoUsed }
 }
 
@@ -217,6 +224,19 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     // Audited in the same transaction: no guest is forgotten without its entry
     await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, fields: FORGOTTEN_FIELDS }) })
   })
+}
+
+/**
+ * Gift cards (#62, D170) keep where they were sent, who they're for and from,
+ * and the message only to deliver them. Forgetting a guest clears them on
+ * cards sent to that phone or email (the card and its balance stay, for
+ * whoever holds the code); the retention job clears them on cards whose
+ * use-by date is past the cutoff. Never deletes a card.
+ */
+export async function forgetCardContacts(by: { sendTo?: string, endedBefore?: string }) {
+  const where = by.sendTo ? sql`lower(send_to) = lower(${by.sendTo})` : sql`valid_until < ${by.endedBefore}::date`
+  const r = await getAdminDB().execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
+  return r.rows.length
 }
 
 export const RETENTION_QUEUE = 'guests.retention'
@@ -333,5 +353,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
     out.payers += done.payers
     out.signups += done.signups
   }
+  // Gift cards whose use-by date is past the cutoff: their contact and message go (#62)
+  if (!dryRun) await forgetCardContacts({ endedBefore: cutoff })
   return out
 }

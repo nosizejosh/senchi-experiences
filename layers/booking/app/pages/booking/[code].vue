@@ -23,6 +23,8 @@ interface View {
   code: string
   status: string
   theme: string
+  /** Booked from a surprise plan (#134, D180) */
+  surprise?: boolean
   date: string
   nights: number | null
   guests: number
@@ -32,11 +34,21 @@ interface View {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
-  lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null }>
+  lines: Array<{
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
+    weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
+    weatherKept?: boolean
+    move?: { to: string | null, answer: string | null } | null
+  }>
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean }>
+  /** Gift cards can pay here (#62, D170) */
+  giftCards?: boolean
+  /** The guest's own code for friends, once earned (#62, D171) */
+  referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
   quoteNote?: string | null
@@ -64,6 +76,19 @@ const { data: themes } = await useFetch<Array<{ slug: string, name: string, toke
 const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme) ?? null)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
+
+/* The day itself (#132, D204): from the trip's first day to the day after its last, the Now card leads; its own data says whether it's live */
+const liveWindow = computed(() => {
+  if (!TRIP_STATUSES.has(v.value.status)) return false
+  const today = new Date().toISOString().slice(0, 10)
+  const end = new Date(Date.parse(`${v.value.date}T00:00:00Z`) + ((v.value.nights ?? 0) + 1) * 86_400_000).toISOString().slice(0, 10)
+  return today >= v.value.date && today <= end
+})
+/* Fetched here (LiveDay reads the same key), so the server sends Now or Next up, never both */
+const { data: liveState } = liveWindow.value
+  ? await useFetch<{ live: boolean }>(`/api/bookings/${code}/live`, { query: { token }, key: `live-${code}` })
+  : { data: ref(null) }
+const liveOn = computed(() => liveState.value?.live === true)
 
 /* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
@@ -107,7 +132,8 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
-const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? (v.value.depositPesewas ?? v.value.totalPesewas) : left.value)
+// Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
+const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? Math.max(0, (v.value.depositPesewas ?? v.value.totalPesewas ?? 0) - (v.value.netPesewas ?? 0)) : left.value)
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
 const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
@@ -116,6 +142,18 @@ const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance'
 const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
 
 /* The day: the trip card's stops once booked, else the booking's own lines */
+/* Weather (#135, D181): a stop's forecast in a few words, and whether any stop needs the guest's eye */
+const weatherOf = (product: string, day: number) => v.value.lines.find(l => l.product === product && l.day === day)?.weather ?? null
+const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
+  ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
+  : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
+/* Planning from abroad (#131, D182): Ghana time beside the guest's own clock, worked out on the phone after the page loads */
+const clockNote = ref<string | null>(null)
+onMounted(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
+})
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
@@ -214,6 +252,12 @@ const tickPanel = ref<{ focus: () => void } | null>(null)
 const ownTerms = computed(() => [...new Map(v.value.lines.filter(l => l.refundTiers?.length).map(l => [l.product, { product: l.product, label: l.label, line: termsLine(l.refundTiers) }])).values()])
 const termsProblem = ref<string | null>(null)
 const focusTick = () => nextTick(() => (tickNext.value ?? tickPanel.value)?.focus())
+/** A gift card needs the terms ticked first, like Pay (D85) */
+function askTerms() {
+  serverWantsTerms.value = true
+  termsProblem.value = 'Tick the box to agree to the booking terms.'
+  focusTick()
+}
 
 const paying = ref(false)
 const payProblem = ref<string | null>(null)
@@ -253,7 +297,7 @@ const canPay = computed(() => PAYABLE.has(v.value.status) && !!payAmount.value &
 const payLabel = computed(() => paying.value ? 'Opening Paystack…' : FIRST_PAYMENT.has(v.value.status) ? `Pay ${cedis(payAmount.value)}` : `Pay the balance, ${cedis(payAmount.value)}`)
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(stops.value.filter(s => s.time)), { name: title.value, uid: `booking-${code}`, url: tripData.value && !v.value.surprise ? `${window.location.origin}${tripData.value.path}` : undefined, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${v.value.theme}-${v.value.date}.ics`
@@ -289,15 +333,24 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-else-if="v.totalPesewas != null"><span class="stub-label">Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
         </div>
       </section>
+      <!-- Booked from a surprise plan (#134, D180) -->
+      <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
-      <!-- Next up: the one thing to do now -->
-      <section class="next mt-3" aria-labelledby="next-h">
+      <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
+      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
+
+      <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
+      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
+
+      <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
+      <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">
         <p class="next-label">Next up</p>
         <h2 id="next-h" class="mt-1 text-lg font-extrabold leading-snug" aria-live="polite">{{ next.title }}</h2>
         <p v-if="next.line" class="mt-0.5 text-sm">{{ next.line }}</p>
         <p v-if="v.status === 'quoted' && v.quoteNote" class="mt-1.5 text-sm">From your host: "{{ v.quoteNote }}"</p>
         <TermsAgree v-if="next.action === 'pay' && canPay && needsTerms" ref="tickNext" v-model="agreed" id-for="agree-next" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
         <button v-if="next.action === 'pay' && canPay" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('next')">{{ payLabel }}</button>
+        <LazyGiftCardPay v-if="next.action === 'pay' && canPay && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
         <a v-else-if="next.action === 'directions' && meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="btn is-quiet mt-3 w-full">Directions</a>
         <NuxtLink v-else-if="next.action === 'plan-again' || next.action === 'plan-another'" :to="`/plan/${v.theme}`" class="btn is-quiet mt-3 w-full">{{ next.action === 'plan-again' ? 'Plan it again' : 'Plan another trip' }}</NuxtLink>
         <p v-if="payProblem && payFrom === 'next'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
@@ -332,7 +385,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <ul class="space-y-3">
               <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
                 <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
-                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span></span>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product, s.day)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product, s.day)!.over }">{{ forecastWords(weatherOf(s.product, s.day)!) }}</span></span>
                 <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
               </li>
             </ul>
@@ -342,7 +395,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
             <button type="button" class="chip" :disabled="!ready" @click="addToCalendar">Add to my calendar</button>
           </div>
-          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
+          <p class="mt-3 text-[0.8125rem] text-theme-muted">Times are the plan, in Ghana time (GMT); each partner confirms theirs.<template v-if="clockNote"> {{ clockNote }}</template></p>
           <LazyPushReminders v-if="remindable" :code="v.code" :token="token" />
         </div>
       </section>
@@ -355,7 +408,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <!-- An offer code (#384): the day, the code's amount off, then the total they add up to -->
           <template v-if="v.totalPesewas != null && v.discountPesewas">
             <p class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
-            <p class="row"><span>Code {{ v.promoCode }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
+            <p class="row"><span>{{ v.promoCode ? `Code ${v.promoCode}` : 'Your link\'s offer' }}</span><span>−{{ cedis(v.discountPesewas) }}</span></p>
           </template>
           <p v-if="v.totalPesewas != null" class="row"><span>Total</span><b>{{ cedis(v.totalPesewas) }}</b></p>
           <p v-else class="row"><span>Total</span><span>Being priced</span></p>
@@ -364,10 +417,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="left && v.netPesewas" class="row"><span><b>Left to pay</b><template v-if="v.balanceDueDate">, by {{ day(v.balanceDueDate) }}</template></span><b>{{ cedis(left) }}</b></p>
           <TermsAgree v-if="canPay && next.action !== 'pay' && needsTerms" ref="tickPanel" v-model="agreed" id-for="agree-panel" :terms="terms" :own="ownTerms" :seller="seller" :problem="termsProblem" :disabled="!ready" />
           <button v-if="canPay && next.action !== 'pay'" type="button" class="btn is-main mt-3 w-full" :disabled="paying || !ready" @click="pay('panel')">{{ payLabel }}</button>
+          <LazyGiftCardPay v-if="canPay && next.action !== 'pay' && v.giftCards" hydrate-on-visible :code="v.code" :token="token" :needs-terms="needsTerms" :agreed="agreed" :disabled="paying || !ready" @paid="refresh()" @want-terms="askTerms" />
           <p v-if="payProblem && payFrom === 'panel'" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ payProblem }}</p>
           <ul v-if="v.payments.some(p => p.status === 'success')" class="mt-3 space-y-1 border-t border-theme-border pt-3 text-[0.8125rem]">
             <li v-for="p in v.payments.filter(x => x.status === 'success')" :key="p.reference" class="row">
-              <span>{{ PURPOSE[p.purpose] ?? 'Payment' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
+              <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
@@ -378,10 +432,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h2 class="panel-h">Group</h2>
         <div class="card text-sm">
           <p><b>{{ v.guests === 1 ? '1 person' : `${v.guests} people` }}</b> on this booking.</p>
-          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status)" :code="v.code" :token="token" class="mt-3" />
+          <PlanWithGroup v-if="TRIP_STATUSES.has(v.status) && !v.surprise" :code="v.code" :token="token" class="mt-3" />
           <p v-else class="mt-1 text-theme-muted">Once you're booked, you can send the trip to your group from here.</p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Names and split payments come with group trips.</p>
         </div>
+        <LazyReferralShare v-if="v.referral" hydrate-on-visible :referral="v.referral" class="mt-3" />
       </section>
 
       <section id="panel-help" role="tabpanel" aria-labelledby="tab-help" class="panel" :class="{ 'is-active': tab === 'help' }">
@@ -438,4 +493,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   .hub-side .panel:first-child { margin-top: 0; }
   .hub-side .panel:first-child .panel-h { margin-top: 0; }
 }
+.wx-pill { display: inline-block; margin-top: 0.25rem; padding: 1px 8px; border-radius: 999px; background: var(--ds-calm); color: var(--ds-ink); font-size: 0.75rem; font-weight: 700; }
+.wx-pill.is-wet { background: var(--ds-surface-tint); color: var(--ds-warning); }
+.surprise-note { padding: 0.75rem 1rem; border-radius: 18px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.875rem; font-weight: 700; }
 </style>

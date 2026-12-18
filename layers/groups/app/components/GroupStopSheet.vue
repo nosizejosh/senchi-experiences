@@ -3,8 +3,10 @@
  * One stop of a shared plan (#99, D160, canvas "Groups · B"): the question
  * the group is answering about it (vote, or for organisers settle or take it
  * back), its comments, and for organisers "Ask the group" when nothing is
- * open: a time, something else in its place, or keep or skip. Loaded only
- * when a stop is tapped. Every change goes to the server, which reprices.
+ * open: a time, something else in its place, or keep or skip. On a surprise
+ * plan (#134, D180) organisers also set the stop's clue for the guest of
+ * honour and can open it early. Loaded only when a stop is tapped. Every
+ * change goes to the server, which reprices.
  */
 import { groupError, stillOpen, useGroupApi, type GroupStopView, type GroupView } from '../composables/useGroup'
 
@@ -50,6 +52,13 @@ async function run(body: Record<string, unknown>) {
 const vote = () => choice.value && question.value && run({ do: 'vote', question: question.value.id, option: choice.value })
 const settle = (option: string) => question.value && run({ do: 'settle', question: question.value.id, option }).then(ok => ok && dlg.value?.close())
 const withdraw = () => question.value && run({ do: 'withdraw', question: question.value.id })
+
+/* Surprise (D180): the clue the guest of honour sees while this stop is sealed, and opening it early */
+const surprise = computed(() => props.view.surprise)
+const clue = ref(surprise.value?.clues[props.stop.product] ?? '')
+const openedEarly = computed(() => !!surprise.value && (surprise.value.opened.includes('all') || surprise.value.opened.includes(props.stop.product)))
+const saveClue = () => run({ do: 'clue', stop: props.stop.product, clue: clue.value })
+const openNow = () => run({ do: 'open', stop: props.stop.product })
 
 /* Comments */
 const text = ref('')
@@ -151,6 +160,19 @@ async function ask() {
           <button type="submit" class="g-btn w-full" :disabled="busy">Ask the group</button>
           <button type="button" class="w-full text-sm font-semibold underline" @click="asking = false">Cancel</button>
         </form>
+      </section>
+
+      <!-- Surprise: the clue and opening early (organisers, D180) -->
+      <section v-if="surprise && me?.organiser" class="mt-5" aria-labelledby="g-clue-h">
+        <h3 id="g-clue-h" class="g-label">For {{ surprise.forName }}</h3>
+        <form class="mt-2 flex gap-2" @submit.prevent="saveClue">
+          <label class="sr-only" for="g-clue">Clue while it's sealed</label>
+          <input id="g-clue" v-model="clue" class="g-input" :maxlength="SURPRISE_CLUE_MAX" :placeholder="`A clue for ${surprise.forName}`" autocomplete="off">
+          <button type="submit" class="g-chip" :disabled="busy">Save</button>
+        </form>
+        <p class="mt-1 text-[0.8125rem] text-ds-ink-muted">Shown while it's sealed. Keep it vague.</p>
+        <p v-if="openedEarly" class="mt-2 text-sm font-bold">Open for {{ surprise.forName }}.</p>
+        <button v-else type="button" class="g-chip mt-2" :disabled="busy" @click="openNow">Open it for {{ surprise.forName }} now</button>
       </section>
 
       <!-- Comments -->

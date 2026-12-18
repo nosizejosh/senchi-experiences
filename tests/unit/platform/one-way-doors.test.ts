@@ -181,3 +181,46 @@ describe('hard blocks in the code (D88)', () => {
     expect(settings).not.toMatch(/Delete account|deleteUser|type="file"|createObjectURL/)
   })
 })
+
+describe('gift cards are money (#62, D170)', () => {
+  const serverFiles = () => {
+    const out: string[] = []
+    const walk = (dir: string) => {
+      let names: string[]
+      try { names = readdirSync(dir) } catch { return }
+      for (const n of names) {
+        const p = join(dir, n)
+        if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p) }
+        else if (/\.ts$/.test(n)) out.push(p)
+      }
+    }
+    walk(join(root, 'server'))
+    for (const l of readdirSync(join(root, 'layers'))) walk(join(root, 'layers', l, 'server'))
+    return out
+  }
+  // The files that may change money held on cards, and how: keep in step with docs/code/45-gift-cards-and-codes.md
+  const LEDGER = 'layers/booking/server/utils/giftCardLedger.ts'
+
+  it('only the ledger changes a card\'s balance', () => {
+    const writes = /update\(giftCard\)[\s\S]{0,200}?balancePesewas|update gift_card set[^`]*balance_pesewas/
+    const offenders = serverFiles().map(f => relative(root, f)).filter(f => f !== LEDGER && writes.test(readFileSync(join(root, f), 'utf8')))
+    expect(offenders).toEqual([])
+    expect(readFileSync(join(root, LEDGER), 'utf8')).toMatch(/export async function moveBalance/)
+  })
+
+  it('a card is issued (made active with a code) only in settleGiftPurchase, which the payments job calls after Paystack verified it', () => {
+    const issues = /status: 'active', issuedAt|kind: 'issue'/
+    const where = serverFiles().map(f => relative(root, f)).filter(f => f !== LEDGER && issues.test(readFileSync(join(root, f), 'utf8')))
+    // giftCards.ts issues bought cards on a verified payment; referrals.ts issues referral rewards, which no one pays for
+    expect(where.sort()).toEqual(['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/referrals.ts'])
+    const settle = readFileSync(join(root, 'layers/booking/server/utils/settleCharge.ts'), 'utf8')
+    expect(settle).toMatch(/startsWith\('GC-'\) \? await settleGiftPurchase\(e\.reference, verified\)/)
+  })
+
+  it('every admin gift card, affiliate and settings change needs two-step sign-in', () => {
+    const dir = join(root, 'layers/booking/server/api/admin')
+    const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\/(gift-cards|affiliates|codes|offer-codes)\//.test(f) && /\.(post|put|patch|delete)\.ts$/.test(f))
+    expect(changes.length).toBeGreaterThanOrEqual(5)
+    for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+  })
+})

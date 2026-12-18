@@ -53,16 +53,10 @@ const top = computed(() => left.value[0] ?? null)
 const keptCards = computed(() => cards.value.filter(c => state.value.kept.includes(c.slug)))
 const decidedCount = computed(() => cards.value.length - left.value.length)
 
-/* When and how many: from the plan saved on this phone, else next Saturday for two */
-const nextSaturday = () => {
-  const d = new Date()
-  d.setUTCDate(d.getUTCDate() + 3)
-  while (d.getUTCDay() !== 6) d.setUTCDate(d.getUTCDate() + 1)
-  return d.toISOString().slice(0, 10)
-}
+/* When and how many: from the plan saved on this phone, else the occasion's own day (a Saturday unless it says otherwise, #167) for two */
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-const date = ref(nextSaturday())
+const date = ref(defaultStartDate(slug.value, new Date().toISOString().slice(0, 10)))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }

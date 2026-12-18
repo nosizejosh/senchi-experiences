@@ -7,7 +7,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `manual/` | People using the app (82Brands staff, host owners and staff, later partners) and AI agents acting for them | How each screen and flow works, step by step |
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
 | `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
-| `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
+| `decisions.md`, `decisions/` | Everyone | Approved decisions: D1 to D213 in `decisions.md`, then one file each in `decisions/` (D214). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
 | `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
@@ -40,7 +40,8 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 21. [Reports and guest data: monthly totals, a guest's copy, forgetting a guest](manual/19-reports-and-guest-data.md) (hosts)
 22. [Offer codes: the launch code, minimum spend, changing a code](manual/20-offer-codes.md)
 23. [Files: your organisation's documents and photos](manual/24-files.md) (owners and admins)
-24. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
+24. [Gift cards, referral codes and affiliates: what guests see and how to set the rules](manual/25-gift-cards-and-codes.md)
+25. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
 
 The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), each shown only to the people in its frontmatter's `audience` (D92, `code/36-in-app-manual.md`).
 
@@ -77,5 +78,11 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [42 Production: where real guests book, how the code tells it from staging, the live-key block, its cost and Josh's set-up steps](code/42-production.md)
 - [43 Partner logins: who answers, what partners see, the notice, the routes and pages](code/43-partner-logins.md)
 - [44 Groups: shared trip plans, who may do what, versions, questions, the SMS code, data and checks](code/44-groups.md)
+- [45 Gift cards, referral codes, affiliates and offer codes: settings, the card ledger, paying, refunds, the hourly job](code/45-gift-cards-and-codes.md)
+- [46 Weather-aware plans: forecasts, the warning, moves and the partner's answer](code/46-weather.md)
+- [47 Near you, anywhere: travel times, the /near pages, planning from abroad](code/47-near-you.md)
+- [48 Guest help: /help, one page per answer, from the manual's guest pages](code/48-guest-help.md)
+- [49 Memories: a group trip's private album, who sees it, removing, the 13 months, the story and its public link](code/49-memories.md)
+- [50 Trip companion: the day itself, partner taps, check-in, share my trip](code/50-trip-companion.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
