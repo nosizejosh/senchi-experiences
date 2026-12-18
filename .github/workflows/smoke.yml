@@ -30,7 +30,7 @@ jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50  # about 40 minutes by Dec 2026 (#571); split into parallel jobs before the repository goes private (#572)
 
     services:
       postgres:
