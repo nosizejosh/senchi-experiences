@@ -47,6 +47,8 @@ async function make(label) {
   const r = await admin('POST', '/api/auth/admin/create-user', { email, password: `Rm-${suffix}-Passw0rd!`, name: `Remove ${label}`, role: 'user' })
   if (r.status !== 200) throw new Error(`create-user ${label} returned ${r.status}`)
   ids.push(r.json.user.id)
+  // Sign-in needs a verified email: a made user is marked verified, as a real one is after the link
+  await db.query(`UPDATE "user" SET email_verified = true WHERE id = $1`, [r.json.user.id])
   return { id: r.json.user.id, email }
 }
 
@@ -101,6 +103,8 @@ try {
   console.log('== who may ask')
   const plainCall = person(H)
   r = await plainCall('POST', '/api/auth/sign-in/email', { email: plain.email, password: `Rm-${suffix}-Passw0rd!` })
+  // A refused sign-in would make the next line read 401 and look like a refusal for the right reason
+  check(r.status === 200, `the plain user signs in (${r.status})`)
   r = await plainCall('POST', '/api/admin/users/remove', { userId: plain.id, confirmEmail: plain.email })
   check(r.status === 403 && await exists(plain.id), `a plain user: 403 (${r.status})`)
   r = await anon('POST', '/api/admin/users/remove', { userId: plain.id, confirmEmail: plain.email })
