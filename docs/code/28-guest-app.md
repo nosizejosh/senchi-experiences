@@ -15,11 +15,12 @@ The guest site is a progressive web app: a web app manifest, a service worker bu
 | `public/push/sw.js` | The reminders' own service worker, scope `/push/` (no page lives there): shows each push and opens its link (this site only) when tapped (#246, D149) |
 | `layers/booking/app/components/PushReminders.vue` | **Remind me on this phone** on the booking page (#246, D149) |
 | `layers/catalogue/app/composables/usePlanStore.ts` | Asks once for persistent storage (`navigator.storage.persist()`) the first time a plan is saved |
+| `public/offline.htm`, `public/offline.js` | The offline page and its list (#235, D185): precached, shown for a guest page that isn't kept and can't load. Named `.htm` because the module strips `.html` from precached URLs |
 | `tests/unit/pwa-options.test.ts` | What is and isn't cached |
 
 ## What the service worker caches
 
-Precached at install: the icons, the manifest and Nuxt's build manifest (about 20 KB), so installing costs almost no data. Everything else is cached as it's used:
+Precached at install: the icons, the offline page (`offline.htm`, `offline.js`, about 5 KB), the manifest and Nuxt's build manifest (about 20 KB), so installing costs almost no data. Everything else is cached as it's used:
 
 | Cache | Matches | Strategy |
 | --- | --- | --- |
@@ -31,6 +32,16 @@ Precached at install: the icons, the manifest and Nuxt's build manifest (about 2
 Never cached: prices and plans (`/api/stays`, `/api/plan/quote`), anything signed in (`/api/auth`, `/api/org`, `/api/admin`, payments), back-office pages and draft previews. Network first (not stale-while-revalidate) for pages and the catalogue, so a back-office change shows on the next load, never one load late.
 
 Adding a guest page needs nothing here. Adding a top-level path that is **not** a guest page (a new sign-in or account route) means adding it to the exclusion in `pwa-options.ts` and to the test.
+
+## The offline page (#235, D185)
+
+The guest-pages rule has `precacheFallback: { fallbackURL: '/offline.htm' }`: when the network request fails and the page isn't in `senchi-pages` (on a very weak signal the worker still waits for the network when it has no copy; the 4 s limit only hands over to a kept copy), the worker answers with the precached offline page instead of the browser's own. It stays at the address that was asked for, so **Try again** is a plain reload of it.
+
+- **Plain files.** `offline.htm` has its styles inline (the design tokens' guest colours and type, no new stylesheet to fetch) and one script, `/offline.js`, same origin (the content security policy allows it). No framework, no `/_nuxt` files, no `fetch`.
+- **What it lists.** Plans: every record in IndexedDB `senchi-planner`, store `plans`, that has a `theme` and a `date` (the planner's `deck:` records share the store and are skipped), newest first, each linking to `/plan/<theme>`. Pages: the URLs in the `senchi-pages` cache with the `<title>` each page had; the offline page itself is left out, and so is anything the worker would no longer serve (kept over 7 days). The head of each page is read, not the whole page. A tap on a plan or page the phone has since dropped (past the 40-page limit, or 7 days) lands on the offline page again. Everything is written with `textContent`, because names and titles come from the phone's storage. A phone with no `senchi-planner` database gets none made (the open is aborted).
+- **Not `.html`.** `@vite-pwa/nuxt`'s manifest transform removes `.html` from precached URLs (it expects prerendered pages), so `offline.html` would be precached as `/offline`, which the server doesn't have, and the worker's install would fail. Keep the `.htm` name; a unit test fails an `.html` fallback.
+- **Only guest pages.** The back office, sign-in and draft previews are not kept (above) and have no fallback; neither do build files, the catalogue API or photos.
+- **Proof.** `scripts/offline-check.mjs` (smoke): a never-opened page offline shows it; the saved plan and the kept page are listed and open; Try again offline stays, and with the signal back loads the page; with nothing kept it says so; axe finds nothing in either state; no content security errors.
 
 ## Updates
 
@@ -66,7 +77,7 @@ Never queued: bookings, payments, quotes, reminders, anything signed in. Each ne
 
 ## Known limits
 
-- A page never opened before can't open offline (#235: an offline page that lists what's saved).
+- A page never opened before can't open offline: it shows the offline page (D185), which lists what is saved.
 - Sharing, calendar files and maps links (#96) are in `docs/code/27-planner.md`, "Take the plan with you".
 - Reminders can't be proven end to end in CI: a real push needs a browser's push service. The unit tests cover the rules, the outbox and the sender with `web-push` stubbed; the test plan covers real phones.
 - iOS shows no install prompt; the steps sheet is the only way.

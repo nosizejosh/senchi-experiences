@@ -22,8 +22,8 @@ function files(dir: string): string[] {
   }
   return out
 }
-// What guest pages are built from: the themes and catalogue layers (not their admin pages) and app/ (home, privacy, error)
-const layerFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
+// What guest pages are built from: the themes and catalogue layers (not their admin pages), guest help (#334) and app/ (home, privacy, error)
+const layerFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), ...files('layers/manual/app/pages/help'), 'layers/manual/app/composables/useAskPerson.ts', 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
 // Back-office components that live in these layers, known by their name
 const backOffice = (f: string) => /components\/(Catalogue|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
 const guestFiles = layerFiles.filter(f => !backOffice(f))
@@ -58,5 +58,19 @@ describe('guest pages without Nuxt UI', () => {
       if (/\buseToast\(/.test(s)) offenders.push(`${f}: useToast()`)
     }
     expect(offenders).toEqual([])
+  })
+  it('the laptop calendar is loaded only on a tap: reka-ui and the date library are named nowhere else, and the calendar is only ever imported dynamically (#297, D186)', () => {
+    const offenders: string[] = []
+    for (const f of guestFiles) {
+      const s = read(f)
+      if (/(?:from|import\s*\()\s*['"](?:reka-ui|@internationalized\/date)/.test(s) && !f.includes('/calendar/')) offenders.push(`${f}: imports reka-ui or the date library`)
+      // A static import of the calendar would put it in the page's own JavaScript
+      if (/^\s*import\s[^;(]*?from\s+['"][^'"]*calendar\//m.test(s)) offenders.push(`${f}: imports the calendar statically`)
+      if (!f.includes('/calendar/') && /<(?:Lazy)?LaptopCalendar/.test(s)) offenders.push(`${f}: uses the calendar as a component`)
+    }
+    expect(offenders).toEqual([])
+    const util = read('layers/catalogue/app/utils/datePicker.ts')
+    expect(util).toMatch(/import\(['"]\.\.\/calendar\/laptopCalendar['"]\)/)
+    expect(util).toMatch(/hover: hover\) and \(pointer: fine/)
   })
 })

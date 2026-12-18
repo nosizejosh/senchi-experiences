@@ -2,11 +2,11 @@
  * The pull request guard (scripts/pr-guard.mjs) that the docs guard runs.
  * Each rule is shown failing on a bad description before passing a good one.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -60,6 +60,53 @@ describe('Proof in every pull request (D86, #327)', () => {
     expect(isDocsOnly(['docs/x.md', 'README.md'])).toBe(true)
     expect(isDocsOnly(['docs/x.md', 'scripts/x.mjs'])).toBe(false)
     expect(isDocsOnly([])).toBe(false)
+  })
+})
+
+describe('one file per decision from D214 (#459)', () => {
+  const file = (n: number, extra = '') => `## 2026-12-17 — D${n}: A title\n- **Decision:** x${extra}\n`
+  const log = '## 2026-12-16 — D187: Old\n- **Decision:** x\n'
+
+  it('passes well-formed decision files, including the real folder', () => {
+    expect(checkDecisions(log, { 'D214-one-file.md': file(214), 'D215-next.md': file(215) })).toEqual([])
+    const dir = join(__dirname, '../../../docs/decisions')
+    const real = Object.fromEntries(readdirSync(dir).filter(f => f !== 'README.md').map(f => [f, readFileSync(join(dir, f), 'utf8')]))
+    expect(Object.keys(real).length).toBeGreaterThan(0)
+    expect(checkDecisions(readFileSync(join(__dirname, '../../../docs/decisions.md'), 'utf8'), real)).toEqual([])
+  })
+
+  it('fails a bad name, a heading that disagrees, a reused number and a new decision in decisions.md', () => {
+    expect(checkDecisions(log, { 'decision-214.md': file(214) })).toEqual([expect.stringMatching(/name it D<n>-<short-title>\.md/)])
+    expect(checkDecisions(log, { 'D214-x.md': file(215) })).toEqual([expect.stringMatching(/first line reads.*D214/)])
+    expect(checkDecisions(log, { 'D214-a.md': file(214), 'D214-b.md': file(214) })).toEqual([expect.stringMatching(/D214 is used twice/)])
+    expect(checkDecisions(log + '## 2026-12-17 — D214: Late\n', {})).toEqual([expect.stringMatching(/goes in its own file docs\/decisions\/D214/)])
+    expect(checkDecisions(log, { 'D190-x.md': file(190) })).toEqual([expect.stringMatching(/before D214 stay in docs\/decisions\.md/)])
+    expect(checkDecisions(log + '## 2026-12-16 — D188: Old\n', { 'D188-x.md': file(188) }).join()).toMatch(/already used/)
+  })
+})
+
+describe('indented lines under a Proof label are its content (#491)', () => {
+  it('reads sub-bullets as the field, and still sees an empty one', () => {
+    const labels = ['Red first', 'Screenshots']
+    const nested = fields('- Red first:\n  - npm run test:run: 3 failed\n  - reverted the fix\n- Screenshots: none\n', labels)
+    expect(nested.labels['Red first']).toBe('- npm run test:run: 3 failed - reverted the fix')
+    expect(nested.labels.Screenshots).toBe('none')
+    expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
+    expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
+  })
+})
+
+describe('the branch number matches the issue (#479)', () => {
+  it('fails a ready feature branch whose description names another issue, or none', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #389', draft: false })).toEqual([expect.stringMatching(/#469.*Closes #469/)])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'no link', draft: false })).toHaveLength(1)
+  })
+  it('passes Closes or Part of the same number, and skips drafts, other branches and Dependabot', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Part of #470, closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: '', draft: true })).toEqual([])
+    expect(checkBranchIssue({ head: 'release/0.4.0', body: '', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/no-number', body: '', draft: false })).toEqual([])
   })
 })
 
@@ -130,6 +177,10 @@ describe('one-way doors (D88, #329)', () => {
   it('finds each door from the files a pull request changes', () => {
     expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
+    // Gift cards are money 82Brands holds (#62, D170)
+    for (const f of ['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/giftCardLedger.ts', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/codeSettings.ts', 'layers/booking/server/api/bookings/[code]/gift-card.post.ts', 'layers/booking/server/api/gift/index.post.ts', 'layers/booking/server/api/admin/gift-cards/[id]/action.post.ts', 'layers/booking/server/api/admin/affiliates/[id]/paid.post.ts', 'layers/booking/shared/utils/codes.ts']) {
+      expect(doorsOpened([f])).toEqual(['Money moving'])
+    }
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
     const r = 'layers/booking/server/utils/receipts.ts'
@@ -141,6 +192,12 @@ describe('one-way doors (D88, #329)', () => {
     // The MCP server and the cores it shares with /api/v1 (#120, D152)
     for (const f of ['layers/booking/server/routes/mcp.ts', 'layers/booking/server/mcp/tools.ts', 'layers/booking/server/utils/agentPath.ts', 'layers/catalogue/server/utils/v1Read.ts', 'layers/booking/server/api/v1/quotes.post.ts']) expect(doorsOpened([f])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
+    expect(doorsOpened(['layers/memories/server/utils/publishStory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/utils/destroyMemory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/api/memories/[code]/link.post.ts'])).toEqual(["Sharing guests' photos publicly"])
+    const q = 'layers/memories/server/utils/albumItems.ts'
+    expect(doorsOpened([q], { [q]: ['  await db.delete(memoryItem).where(eq(memoryItem.id, id))'] })).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened([q], { [q]: ['  await db.select().from(memoryItem)'] })).toEqual([])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
 
@@ -190,6 +247,13 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: feature, files: code, draft: false })).toEqual([expect.stringMatching(/"Fresh review" is missing.*feature/)])
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: ['Money moving'] })).toEqual([expect.stringMatching(/one-way-door/)])
     expect(checkFreshReview({ body: feature.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false })).toHaveLength(1)
+  })
+
+  it('fails a ready pull request carrying the one-way-door label with a chore or empty review (#478)', () => {
+    expect(checkFreshReview({ body: filled.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([expect.stringMatching(/one-way-door/)])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['one-way-door'] })).toHaveLength(1)
+    expect(checkFreshReview({ body: reviewed(filled), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['chore'] })).toEqual([])
   })
 
   it('passes a reported review, and skips chores, drafts and docs-only', () => {

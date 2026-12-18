@@ -7,11 +7,14 @@
  * (D80). docs/manual/23-partners.md
  */
 import { formatCedis } from '../../../catalogue/shared/utils/money'
-import { PARTNER_REASONS, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
 import { fetchProblem } from '../../shared/utils/staff'
+import type { TodayStop } from './PartnerToday.vue'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string }
-interface Home { asks: Stop[], comingUp: Stop[], owedPesewas: number, canAnswer: boolean, partner: string }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
+/** A move a guest asked for because of the weather (#135, D181) */
+interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -43,6 +46,20 @@ const hosts = computed(() => new Set([...(data.value?.asks ?? []), ...(data.valu
 
 const busy = ref('')
 const done = ref<Stop | null>(null)
+async function answerMove(m: Move, answer: 'yes' | 'no') {
+  busy.value = m.lineId
+  try {
+    await $fetch(`/api/partner/${props.slug}/lines/${m.lineId}/move`, { method: 'POST', body: { answer } })
+    toast.add({ title: answer === 'yes' ? `Moved to ${m.moveTo}` : 'Kept as it was', color: 'success' })
+  }
+  catch (e) {
+    toast.add({ title: 'Not answered', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    await refresh()
+  }
+}
 async function yes(s: Stop) {
   busy.value = s.lineId
   try {
@@ -121,6 +138,10 @@ async function no() {
         :class="urgent(s.partnerDueAt) ? 'border-warning' : 'border-default'"
         :aria-label="`${s.label}, ${shortDay(s.onDate)}`"
       >
+        <p v-if="s.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
+        </p>
         <div class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold" :class="urgent(s.partnerDueAt) ? 'bg-warning/10 text-warning' : 'bg-muted text-muted'">
           <UIcon name="i-lucide-clock" class="size-4 shrink-0" />
           <span>Answer by {{ s.partnerDueAt ? answerBy(s.partnerDueAt, new Date(now)) : '—' }} · {{ leftText(s.partnerDueAt) }}</span>
@@ -156,6 +177,30 @@ async function no() {
         No answer by the time shown counts as no: the guest's booking is cancelled and refunded.
       </p>
 
+      <!-- Moves asked because of the weather (#135, D181) -->
+      <article v-for="m in data.moves ?? []" :key="`move-${m.lineId}`" class="rounded-xl border border-warning bg-elevated p-4 flex flex-col gap-3" :aria-label="`Move ${m.label}, ${shortDay(m.onDate)}`">
+        <p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-bold text-warning">
+          <UIcon name="i-lucide-cloud-rain" class="size-4 shrink-0" />
+          Weather: the guest asks to move this
+        </p>
+        <p v-if="m.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
+        </p>
+        <div class="flex flex-col">
+          <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ m.label }}</h3>
+          <span><b>{{ shortDay(m.onDate) }}: {{ m.startTime.slice(0, 5) }} → {{ m.moveTo }}</b> · {{ m.code }}</span>
+        </div>
+        <p class="text-sm text-muted">Nothing changes unless you say yes. The guest's places move with it.</p>
+        <div v-if="data.canAnswer" class="flex flex-col gap-2">
+          <UButton block size="xl" :label="`Yes, move it to ${m.moveTo}`" :loading="busy === m.lineId" :disabled="!!busy && busy !== m.lineId" @click="answerMove(m, 'yes')" />
+          <UButton block size="lg" color="neutral" variant="outline" :label="`No, keep ${m.startTime.slice(0, 5)}`" :disabled="!!busy" @click="answerMove(m, 'no')" />
+        </div>
+      </article>
+
+      <!-- On the day (#132, D205): status taps the guest sees -->
+      <PartnerToday v-if="data.today?.length" :slug="slug" :stops="data.today" :can-answer="data.canAnswer" class="mt-2" @changed="refresh()" />
+
       <section class="flex flex-col mt-2" aria-labelledby="coming-up">
         <h2 id="coming-up" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">
           Coming up this week
@@ -164,7 +209,7 @@ async function no() {
           Nothing booked in the next 7 days.
         </p>
         <div v-for="s in data.comingUp" :key="s.lineId" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}</span>
+          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
           <UBadge color="success" variant="subtle" class="shrink-0 self-start" :label="s.state === 'said_yes' ? 'You said yes' : 'Booked'" />
         </div>
         <ULink :to="`/admin/${slug}/partner/trips`" class="font-bold text-primary py-3 border-t border-default">

@@ -22,6 +22,8 @@ export default defineEventHandler(async () => {
     excluded: e.excluded,
     // Where to meet, for directions and the calendar (#96)
     meetingPoint: e.meetingPoint ?? null,
+    // Where it happens, for travel times from where the guest starts (#131, D182); null until the host sets it
+    place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
     // The cover only: the list feeds cards and the planner (#193)
     photo: e.photos[0] ?? null,
     // Every photo, for the planner's stop sheet (#228)

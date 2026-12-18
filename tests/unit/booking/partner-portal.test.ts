@@ -97,6 +97,16 @@ describe('the partner\'s notice of an ask (D168)', () => {
     expect(sms).toContain('GHS 2,100.00 to you')
     expect(sms.length).toBeLessThanOrEqual(306)
   })
+  it('a surprise booking says so first, in the subject, the email and the SMS, and names nobody (D180)', () => {
+    const base = { partnerName: 'Dodi World', code: 'SNCH-K7Q2', label: 'Island cruise', onDate: '2027-03-13', startTime: '14:00', units: 6, unitLabel: '6 people', toPartnerPesewas: 210000, dueAt: '2027-03-10T14:30:00Z', link: 'https://example.test/admin/dodi-world', appName: 'Senchi Experiences' }
+    const s = askNotice({ ...base, surprise: true }, new Date('2027-03-10T10:30:00Z'))
+    expect(s.subject.startsWith('Surprise · Please answer by 14:30 today')).toBe(true)
+    expect(s.text.split('\n')[0]).toBe('It\'s a SURPRISE: don\'t contact the person it\'s for. Reply only through us.')
+    expect(s.sms).toContain('SURPRISE: don\'t contact the person it\'s for.')
+    expect(gsmText(s.sms).length).toBeLessThanOrEqual(306)
+    const plain = askNotice(base, new Date('2027-03-10T10:30:00Z'))
+    expect(`${plain.subject}${plain.text}${plain.sms}`).not.toMatch(/surprise/i)
+  })
   it('says the rate is still to confirm when there is none', () => {
     const m = askNotice({ partnerName: 'P', code: 'SNCH-1', label: 'Cake', onDate: '2027-01-23', startTime: '', units: 1, unitLabel: '1 group', toPartnerPesewas: null, dueAt: '2027-01-19T10:00:00Z', link: 'l', appName: 'A' }, new Date('2027-01-18T21:00:00Z'))
     expect(m.text).toContain('still to be confirmed')

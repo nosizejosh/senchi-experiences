@@ -20,6 +20,23 @@ You have 4 hours between 07:00 and 20:00. Anything asked later waits until 10:00
 
 A booking someone else in your team has answered, or whose time ran out, leaves your Home; **Trips** shows what happened to it.
 
+**A surprise.** Some bookings are surprises (a birthday or a proposal). The text, the email and the booking on your Home and in **Trips** say so first: "It's a SURPRISE: don't contact the person it's for. Reply only through us." Don't ring or message anyone in the group about it; answer here, and call us if you need to.
+
+## Moves because of the weather
+
+If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer.
+
+## On the day
+
+On the day of a stop, your **Home** shows **Today** first: each of your stops, with buttons the guest sees as you tap them, with the time.
+
+- **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time, the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
+- **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
+- Tapped the wrong one? **Undo** shows for 2 minutes.
+- **The guest's number, for a pick-up only:** from 2 hours before the pick-up to 2 hours after, **Show the guest's number** gives you their first name and number to find them. Each time you open it is kept. Any other time, and on any other stop, you see no guest details.
+
+Only your owners and admins can tap; members see what's been tapped. Taps never change what you're paid: a missed tap only means the guest hears less. Guests see your business name and your words ("on the way, about 40 minutes, as you told me"), never a map.
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. Each says where it stands:

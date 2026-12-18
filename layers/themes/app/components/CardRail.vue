@@ -38,6 +38,12 @@ onMounted(() => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 watch(() => props.count, () => nextTick(measure))
+/** Back to the first card, for when the order changes (#131: closest first) */
+function toStart() {
+  rail.value?.scrollTo({ left: 0 })
+  nextTick(measure)
+}
+defineExpose({ toStart })
 </script>
 
 <template>

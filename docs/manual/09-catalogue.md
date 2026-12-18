@@ -49,6 +49,8 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 **New product.** Tap **+ Product**, choose who supplies it (a partner, or ourselves for our own stays), name it, then fill in the rest on its page.
 
+**Where, and the weather (#135, D181).** **Where on the map** takes the stop's latitude and longitude as Google Maps copies them (press and hold the place, then tap the numbers), like `6.2546, 0.0839`. For a boat trip, a hike or anything else in the open, switch on **Happens outdoors** and enter the partner's lines from their written terms: the rain in an hour (mm) and the wind (km/h) at which guests should hear about it. Either can stay empty; with both empty there are no warnings. Guests with a trip in the next 7 days are then warned once if the forecast crosses a line, offered another departure that day, and the partner says yes or no.
+
 **Own cancellation terms (#273, D62, D75).** Only where a partner's Schedule A row gives one product shorter terms than the occasion's. On the product's page, switch on **This product has its own cancellation terms** and enter the partner's steps: *days before, at least* and *partner keeps (%)*, with a step for 0 days. **Guests see** shows the words guests will read (guests get back what the partner doesn't keep). Save. Switch it off to go back to the occasion's terms.
 
 ## Partners
@@ -71,7 +73,7 @@ On a partner's page, **Licences and checks** lists what you've seen for them, ea
 | Vehicle roadworthy certificate (DVLA) | Required | Vehicle roadworthy, with a DVLA certificate |
 | Food hygiene certificate | Required | Food hygiene certificate |
 
-**On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days, the products that need it, and how many booked stops fall after that day; and any water or tour product published before checks existed that still has none chosen ("choose the checks it needs"). On the Partners tab a card says "1 check ran out" or "1 check runs out soon".
+**On Home** a **Licences and checks** card lists every partner check that ran out or runs out within 30 days, the products that need it, and how many booked stops fall after that day; and any water or tour product published before checks existed that still has none chosen ("choose the checks it needs"). On the Partners tab a card says "1 check ran out" or "1 check runs out soon". **By email:** each check is also emailed to you twice, once when it comes within 30 days of running out and once on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note). It goes to the organisation's attention addresses, or its owners if none are set, and once a renewal is recorded the old check's reminders stop.
 
 Phone numbers are saved in +233 form. Never enter account numbers or MoMo numbers here; payouts use the recipient code from System → Payments.
 

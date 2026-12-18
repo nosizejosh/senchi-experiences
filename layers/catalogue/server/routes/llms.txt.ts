@@ -5,5 +5,5 @@
 export default defineEventHandler(async (event) => {
   setHeader(event, 'content-type', 'text/markdown; charset=utf-8')
   setHeader(event, 'cache-control', 'public, max-age=600')
-  return llmsTxt(geoSite(event), await loadGeoRecords())
+  return llmsTxt(geoSite(event), await loadGeoRecords(), await guestHelpLinks())
 })
