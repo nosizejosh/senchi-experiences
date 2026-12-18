@@ -11,7 +11,7 @@
 
 ## Decisions
 
-- [ ] Decision logged in `docs/decisions.md`? (Required when this changes schema, seeds, pricing, policies or payments, or differs from the PRD or TRD.)
+- [ ] Decision logged as a file in `docs/decisions/` (D214)? (Required when this changes schema, seeds, pricing, policies or payments, or differs from the PRD or TRD.)
 - Which PRD or TRD section does this change? <!-- e.g. PRD › Data model; TRD › Payments; none -->
 
 ## Test plan sections

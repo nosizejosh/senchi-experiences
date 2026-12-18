@@ -22,6 +22,7 @@
  */
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { scanSqueezedClipped } from './lib/sweep-scan.mjs'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
 const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/access-control',
@@ -62,21 +63,9 @@ for (const p of pages) {
         maxBottom = Math.max(maxBottom, b.bottom)
       }
     }
-    // #437: squeezed to nothing, or clipped. Only the outermost element of each is reported.
-    const hiddenAway = el => !!el.closest('[aria-hidden=true],[hidden],[inert],[role=dialog],details:not([open])')
-    const label = el => `<${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}> "${(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 30)}"`
-    const found = { squeezed: [], clipped: [] }
-    for (const el of main.querySelectorAll('*')) {
-      const cs = getComputedStyle(el)
-      if (cs.display === 'none' || cs.display === 'contents' || cs.visibility === 'hidden' || hiddenAway(el)) continue
-      if (!(el.textContent || '').trim()) continue
-      const h = el.getBoundingClientRect().height
-      if (h < 4 && el.scrollHeight >= 12) found.squeezed.push(el)
-      else if (/^(hidden|clip)$/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2 && el.clientHeight >= 4 && cs.webkitLineClamp === 'none') found.clipped.push(el)
-    }
-    const outer = list => list.filter(el => !list.some(o => o !== el && o.contains(el))).map(label)
-    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title, squeezed: outer(found.squeezed), clipped: outer(found.clipped) }
+    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
   })
+  Object.assign(r, await page.evaluate(scanSqueezedClipped))
   const ok = r.maxBottom <= r.vh + 2
   if (!ok) bad.push(p)
   for (const [kind, list] of [['SQUEEZED', r.squeezed], ['CLIPPED', r.clipped]]) {
