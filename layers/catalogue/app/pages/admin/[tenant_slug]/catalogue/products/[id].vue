@@ -111,7 +111,7 @@ const previewInput = computed(() => ({
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
 const previewPrice = computed(() => guestPricePesewas(previewInput.value))
-/** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D191) */
+/** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
 const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? []))
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
@@ -330,7 +330,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                     <dt>{{ commission ? 'The partner, after our commission' : 'The partner\'s rate' }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.partnerPesewas) }}</dd>
                     <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums" :class="previewParts.keptPesewas < 0 ? 'text-error' : 'text-default'">{{ previewParts.keptPesewas < 0 ? `−${formatCedis(-previewParts.keptPesewas)}` : formatCedis(previewParts.keptPesewas) }}</dd>
                   </dl>
-                  <!-- Taxes come out of the price (D191): a markup that covered the fee may not cover them (#549) -->
+                  <!-- Taxes come out of the price (D215): a markup that covered the fee may not cover them (#549) -->
                   <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>

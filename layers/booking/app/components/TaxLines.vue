@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The taxes inside a total (#549, D191), under it: prices include them, so
+ * The taxes inside a total (#549, D215), under it: prices include them, so
  * each line says how much of the total it is. Which taxes and items guests
  * see is a setting; anything not itemised is "Includes taxes and levies".
  * A guest component: no Nuxt UI, no i18n.

@@ -7,7 +7,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 /** GET /api/host/:slug/products — the host's catalogue with prices and publishing state (#28) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
-  // Margins are after taxes (#549, D191)
+  // Margins are after taxes (#549, D215)
   const taxSettings = (await getTaxSettings()).settings
   const rows = await getAdminDB()
     .select({

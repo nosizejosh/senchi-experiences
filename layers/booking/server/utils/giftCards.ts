@@ -128,7 +128,7 @@ export async function settleGiftPurchase(reference: string, verified: VerifyTran
       return { note: 'amount or currency differs from the card; not issued', issued: false, mismatch: true }
     }
     const code = await freshCode(tx)
-    // VAT on a card at the sale or when it's spent is a setting (#549, D191); at the sale, the card's price is split here
+    // VAT on a card at the sale or when it's spent is a setting (#549, D215); at the sale, the card's price is split here
     const t = (await getTaxSettings()).settings
     const taxBreakdownAtSale = t.giftCards.taxAt === 'sale' ? taxBreakdown([{ kind: t.giftCards.saleKind, amountPesewas: card.amountPesewas }], 0, t) : null
     await moveBalance(tx, card, { kind: 'issue', amountPesewas: card.amountPesewas, reason: 'bought', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date(), paystackTransactionId: verified.transactionId, taxBreakdown: taxBreakdownAtSale as unknown as Record<string, unknown> | null } })
@@ -216,7 +216,7 @@ export async function giftCardView(token: string) {
     amountPesewas: card.amountPesewas,
     balancePesewas: card.balancePesewas,
     validUntil: card.validUntil,
-    /** Taxed at the sale (#549, D191, a setting): the taxes in the card's price, as guests may see them */
+    /** Taxed at the sale (#549, D215, a setting): the taxes in the card's price, as guests may see them */
     taxes: guestTaxes(card.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show),
     recipientName: card.recipientName,
     note: card.note,

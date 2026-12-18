@@ -185,7 +185,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     : b.status === 'quoted'
       ? `Hello ${first}, here is your quote for ${b.onDate}: ${cedis(view.totalPesewas)}. ${inFull ? `Pay it in full by ${b.quoteValidUntil}` : `Pay the deposit of ${cedis(view.depositPesewas)} by ${b.quoteValidUntil}`} to book it: ${link}`
       : `Hello ${first}, here is your booking ${b.code} for ${b.onDate}: ${link}`
-  // Staff see every tax (#549, D191), whatever guests are shown
+  // Staff see every tax (#549, D215), whatever guests are shown
   const breakdown = b.taxBreakdown as TaxBreakdown | null
   return {
     ...view,

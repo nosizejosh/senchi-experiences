@@ -107,7 +107,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
   const db = getAdminDB()
   return await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
-    // Withholding tax (#549, D192): worked out on what's due each time the list is built, until the payout is paid
+    // Withholding tax (#549, D216): worked out on what's due each time the list is built, until the payout is paid
     const wht = (await getTaxSettings()).settings.withholding
     const found = await candidates(opts.orgId ?? null, upTo)
     const groups = new Map<string, { org: string, partner: string, items: (Candidate & { amountPesewas: number, keepsPercent: number })[] }>()
@@ -150,7 +150,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
       await tx.update(payout).set({ amountPesewas: sql`(select coalesce(sum(amount_pesewas), 0) from payout_item where payout_id = ${open!.id})` }).where(eq(payout.id, open!.id))
       touched.push(open!.code)
     }
-    // Every owed payout, not only those with new stops (D192): a change of settings or a partner's kind applies at the next build
+    // Every owed payout, not only those with new stops (D216): a change of settings or a partner's kind applies at the next build
     const owedNow = await tx.select({ id: payout.id, partner: payout.partnerOrganizationId }).from(payout)
       .where(and(eq(payout.status, 'owed'), opts.orgId ? eq(payout.organizationId, opts.orgId) : sql`true`))
     for (const o of owedNow) await withholdOn(tx, o.id, o.partner, wht)
@@ -163,7 +163,7 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
 }
 
 /**
- * Withholding tax on an owed payout (#549, D192): the partner's kind (services
+ * Withholding tax on an owed payout (#549, D216): the partner's kind (services
  * unless set), their rate once this year's payments to them pass the
  * threshold, rounded down. 82Brands is the payer for every host, so the year
  * counts every host's paid payouts to that partner.
@@ -187,7 +187,7 @@ export async function listPayouts(orgId: string) {
     weekOf: payout.weekOf,
     status: payout.status,
     amountPesewas: payout.amountPesewas,
-    /** Withholding tax (D192): the rate, what's held back, and what the partner gets */
+    /** Withholding tax (D216): the rate, what's held back, and what the partner gets */
     whtKind: payout.whtKind,
     whtRateBp: payout.whtRateBp,
     withheldPesewas: payout.withheldPesewas,
@@ -277,7 +277,7 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
     .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${payout.amountPesewas} - ${payout.withheldPesewas} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
     .returning({ id: payout.id })
   if (!claimed) throw new PayoutError(409, p.amountPesewas - p.withheldPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
-  // The partner gets what's due less withholding tax (D192); the rest is kept for GRA
+  // The partner gets what's due less withholding tax (D216); the rest is kept for GRA
   const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: p.amountPesewas - p.withheldPesewas, currency: 'GHS', reference, reason: `Senchi payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })
   let status: 'sending' | 'awaiting_otp' | 'failed'
   let failure: string | null = null
@@ -429,7 +429,7 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
   }
 }
 
-/** The payouts a statement's stops are on, with their withholding (#549, D192) */
+/** The payouts a statement's stops are on, with their withholding (#549, D216) */
 async function statementPayouts(codes: string[]) {
   if (!codes.length) return []
   const rows = await getAdminDB().select({ code: payout.code, due: payout.amountPesewas, rate: payout.whtRateBp, withheld: payout.withheldPesewas, status: payout.status }).from(payout).where(inArray(payout.code, codes)).orderBy(payout.code)

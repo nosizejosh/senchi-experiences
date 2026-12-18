@@ -23,7 +23,7 @@ interface Staff {
   nights: number | null
   guests: number
   totalPesewas: number | null
-  /** Every tax in the total (#549, D191) */
+  /** Every tax in the total (#549, D215) */
   staffTaxes?: { netPesewas: number, taxes: Array<{ label: string, rateBp: number, amountPesewas: number }> } | null
   discountPesewas?: number
   promoCode?: string | null

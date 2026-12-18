@@ -67,10 +67,11 @@ export interface PayerShare {
  * What to charge next, and why. One payer with no share: the deposit first
  * (or the whole total when the deposit is the total), then the balance. A
  * payer with a share: what's left of their share. Nothing when it's paid.
+ * Pass the booking's status: a confirmed booking is asked only for its balance.
  * Refunds don't reopen a charge: a refunded booking isn't paid again.
  */
 export function nextCharge(
-  b: { totalPesewas: number | null, depositPesewas: number | null },
+  b: { totalPesewas: number | null, depositPesewas: number | null, status?: string },
   payer: PayerShare,
   payments: PaymentRow[]
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
@@ -83,8 +84,11 @@ export function nextCharge(
   const paid = paidBy(() => true)
   if (paid >= b.totalPesewas) return null
   if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
-  // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance
-  if (paid < b.depositPesewas) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas - paid, purpose: 'full' } : { amountPesewas: b.depositPesewas - paid, purpose: 'deposit' }
+  // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance.
+  // Only before the booking is confirmed: once it is, the deposit has done its job, and a move to a dearer
+  // day (which recomputes the deposit from the new total) asks for the balance, never a top-up (#567)
+  const confirmed = b.status === 'confirmed' || b.status === 'balance_due'
+  if (paid < b.depositPesewas && !confirmed) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas - paid, purpose: 'full' } : { amountPesewas: b.depositPesewas - paid, purpose: 'deposit' }
   return { amountPesewas: b.totalPesewas - paid, purpose: 'balance' }
 }
 

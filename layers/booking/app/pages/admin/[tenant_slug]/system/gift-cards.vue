@@ -442,7 +442,7 @@ async function saveSettings() {
         <ul v-else class="divide-y divide-default text-sm">
           <li v-for="e in earningsOf.rows" :key="e.bookingCode" class="py-2">
             <div class="flex justify-between gap-2"><span>{{ e.onDate }} · {{ e.bookingCode }}</span><span>{{ money(e.amountPesewas) }} · {{ e.status }}</span></div>
-            <!-- How the margin was worked out (#549, D191): sold, the taxes in it, partners, money off, Paystack's fee -->
+            <!-- How the margin was worked out (#549, D215): sold, the taxes in it, partners, money off, Paystack's fee -->
             <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }} = margin {{ money(e.marginPesewas) }}</p>
             <p v-if="e.withheldPesewas" class="text-xs text-muted">Withholding tax {{ percentOf(e.whtRateBp) }}: −{{ money(e.withheldPesewas) }}, sent {{ money(e.amountPesewas - e.withheldPesewas) }}</p>
           </li>

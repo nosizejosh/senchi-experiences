@@ -14,7 +14,7 @@ export interface TotalsCell {
   refundsPesewas: number
   partnersOwedPesewas: number
   partnersPaidPesewas: number
-  /** The taxes in what came in, less the taxes in refunds (#549, D191): each payment's share of its booking's taxes */
+  /** The taxes in what came in, less the taxes in refunds (#549, D215): each payment's share of its booking's taxes */
   taxesPesewas?: number
 }
 

@@ -39,13 +39,13 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       where r.organization_id = ${orgId}::uuid and r.status = 'processed'
       group by 1, 2),
     taxed as (
-      -- Each payment carries its booking's share of taxes (#549, D191): amount × the booking's taxes / its total; refunds take theirs back
+      -- Each payment carries its booking's share of taxes (#549, D215): amount × the booking's taxes / its total; refunds take theirs back
       select month, theme, sum(pesewas)::bigint as pesewas from (
         select to_char(p.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme,
           round(p.amount_pesewas::numeric * (select coalesce(sum((t->>'amountPesewas')::int), 0) from jsonb_array_elements(coalesce(b.tax_breakdown->'taxes', '[]'::jsonb)) t) / nullif(b.total_pesewas, 0)) as pesewas
         from payment p join booking b on b.id = p.booking_id
         where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
-          -- A card taxed at its sale (D191, a setting) carries its taxes there, not again when it's spent
+          -- A card taxed at its sale (D215, a setting) carries its taxes there, not again when it's spent
           and not exists (select 1 from gift_card g where g.id = p.gift_card_id and g.tax_breakdown is not null)
         union all
         select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM'), b.theme_slug,

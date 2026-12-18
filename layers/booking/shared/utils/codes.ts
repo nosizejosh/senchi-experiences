@@ -278,7 +278,7 @@ export function bookingMargin(lines: Array<{ amountPesewas: number | null, units
 }
 
 /**
- * The same, itemised (#549, D191): what the partner stops sold for, the
+ * The same, itemised (#549, D215): what the partner stops sold for, the
  * taxes in them (prices include taxes), what the partners are paid, the
  * money off, Paystack's fee on what came in by Paystack, and the margin.
  */

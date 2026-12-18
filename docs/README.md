@@ -7,7 +7,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `manual/` | People using the app (82Brands staff, host owners and staff, later partners) and AI agents acting for them | How each screen and flow works, step by step |
 | `code/` | Developers and AI coding agents | How the code is built: architecture, auth, database, permissions, platform model, security, payments |
 | `feature-map.md` | Everyone, testers and agents | Every feature by ID: its route, manual section, the check that proves it, its test-plan sections, and the gaps (D90) |
-| `decisions.md` | Everyone | Approved decisions, newest at the bottom (D1 onward). The reason behind any rule |
+| `decisions.md`, `decisions/` | Everyone | Approved decisions: D1 to D213 in `decisions.md`, then one file each in `decisions/` (D214). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
 | `releases.md`, `unreleased.md` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet. Together they are the app's What's new (D93) |
 | `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
@@ -84,6 +84,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [47 Near you, anywhere: travel times, the /near pages, planning from abroad](code/47-near-you.md)
 - [48 Guest help: /help, one page per answer, from the manual's guest pages](code/48-guest-help.md)
 - [49 Memories: a group trip's private album, who sees it, removing, the 13 months, the story and its public link](code/49-memories.md)
-- [50 Taxes and withholding tax: the settings, splitting a price, where taxes go, withholding on payouts](code/50-taxes.md)
+- [50 Trip companion: the day itself, partner taps, check-in, share my trip](code/50-trip-companion.md)
+- [51 Taxes and withholding tax: the settings, splitting a price, where taxes go, withholding on payouts](code/51-taxes.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

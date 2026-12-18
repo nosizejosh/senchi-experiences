@@ -1,5 +1,5 @@
 /**
- * Taxes as settings (#549, D191, D192). Pure: the server, the guest pages and
+ * Taxes as settings (#549, D215, D216). Pure: the server, the guest pages and
  * the tests share these rules. Amounts are integer pesewas.
  *
  * Prices include taxes. A taxed amount P is split into the amount before
@@ -50,7 +50,7 @@ export interface TaxSettings {
 
 const ALL_KINDS = [...ITEM_KINDS]
 
-/** Today's Ghana rates (17 Dec 2026), all off until the accountant confirms (D191, D192) */
+/** Today's Ghana rates (17 Dec 2026), all off until the accountant confirms (D215, D216) */
 export const DEFAULT_TAX_SETTINGS: TaxSettings = {
   lines: {
     vat: { on: false, rateBp: 1500, label: 'VAT', kinds: ALL_KINDS },
@@ -179,7 +179,7 @@ export interface TaxBreakdown {
 }
 
 /**
- * The taxes in a quote or booking (D191): money off is shared across the
+ * The taxes in a quote or booking (D215): money off is shared across the
  * lines by their amounts (the last line takes the remainder), then each line
  * is split by the taxes on its kind. Unpriced lines carry nothing.
  */
@@ -215,7 +215,7 @@ export interface GuestTaxes {
   more: boolean
 }
 
-/** What guests see of a breakdown (D191): nothing when the breakdown is hidden or there are no taxes */
+/** What guests see of a breakdown (D215): nothing when the breakdown is hidden or there are no taxes */
 export function guestTaxes(b: TaxBreakdown | null | undefined, show: TaxSettings['show']): GuestTaxes | null {
   if (!b || !b.taxes.length) return null
   if (!show.breakdown) return { lines: [], more: true }
@@ -239,13 +239,13 @@ export function guestTaxes(b: TaxBreakdown | null | undefined, show: TaxSettings
 export const percentOf = (rateBp: number) => `${(rateBp / 100).toFixed(2).replace(/\.?0+$/, '')}%`
 
 // ---------------------------------------------------------------------------
-// Withholding (D192)
+// Withholding (D216)
 // ---------------------------------------------------------------------------
 
 export interface Withholding { kind: WhtKind | 'individual', rateBp: number, withheldPesewas: number, paidPesewas: number }
 
 /**
- * What's withheld from a payment to a payee (D192): nothing while
+ * What's withheld from a payment to a payee (D216): nothing while
  * withholding is off, for an exempt payee, or while the year's payments to
  * them (this one included) stay at or under the threshold; otherwise the
  * payee's rate on this payment, rounded down to the pesewa.

@@ -8,7 +8,7 @@ const on = (): TaxSettings => {
   return s
 }
 
-describe('tax settings (D191, D192)', () => {
+describe('tax settings (D215, D216)', () => {
   it('start at today\'s Ghana rates, all off, and can be saved as they are', () => {
     const d = DEFAULT_TAX_SETTINGS
     expect([d.lines.vat.rateBp, d.lines.nhil.rateBp, d.lines.getfund.rateBp, d.lines.tourism.rateBp]).toEqual([1500, 250, 250, 100])
@@ -40,7 +40,7 @@ describe('tax settings (D191, D192)', () => {
   })
 })
 
-describe('splitting a price that includes taxes (D191)', () => {
+describe('splitting a price that includes taxes (D215)', () => {
   it('VAT, NHIL and GETFund on the same base: GH₵600 is GH₵500 and GH₵100 of taxes', () => {
     const s = on()
     s.lines.tourism.on = false
@@ -71,7 +71,7 @@ describe('splitting a price that includes taxes (D191)', () => {
   })
 })
 
-describe('what guests see (D191)', () => {
+describe('what guests see (D215)', () => {
   const b = taxBreakdown([{ kind: 'stay_night', amountPesewas: 60000 }, { kind: 'transfer', amountPesewas: 12000 }], 0, on())
   it('every tax, summed, while everything is shown', () => {
     const g = guestTaxes(b, on().show)!
@@ -93,7 +93,7 @@ describe('what guests see (D191)', () => {
   it('writes rates plainly', () => expect([percentOf(1500), percentOf(250), percentOf(100), percentOf(1000)]).toEqual(['15%', '2.5%', '1%', '10%']))
 })
 
-describe('withholding (D192)', () => {
+describe('withholding (D216)', () => {
   const w = { ...DEFAULT_TAX_SETTINGS.withholding, on: true, partners: { '11111111-1111-1111-1111-111111111111': 'goods' as const, '22222222-2222-2222-2222-222222222222': 'exempt' as const } }
   it('takes the payee\'s rate once the year passes GH₵2,000, rounded down', () => {
     expect(withholdingOn(150000, { partnerId: '33333333-3333-3333-3333-333333333333' }, 0, w)).toEqual({ kind: 'services', rateBp: 0, withheldPesewas: 0, paidPesewas: 150000 })

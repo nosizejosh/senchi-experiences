@@ -1,6 +1,6 @@
 # Senchi test plan: taxes
 
-Taxes and withholding tax are settings in System → Taxes, and every bill shows what is in its total (#549, D191, D192). Prices include taxes: switching a tax on changes how a price splits, never the price the guest pays. Run on staging (develop) with Paystack's test card or test mobile money. The amounts below were worked out by running the code with this test data (`scripts/tax-check.mjs`, `tests/unit/catalogue/tax.test.ts`, `tests/unit/booking/receipt.test.ts`).
+Taxes and withholding tax are settings in System → Taxes, and every bill shows what is in its total (#549, D215, D216). Prices include taxes: switching a tax on changes how a price splits, never the price the guest pays. Run on staging (develop) with Paystack's test card or test mobile money. The amounts below were worked out by running the code with this test data (`scripts/tax-check.mjs`, `tests/unit/catalogue/tax.test.ts`, `tests/unit/booking/receipt.test.ts`).
 
 The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholding table. They are not advice: the accountant confirms them before anything is switched on in production.
 

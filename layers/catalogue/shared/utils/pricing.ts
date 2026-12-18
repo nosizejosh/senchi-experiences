@@ -33,7 +33,7 @@ export function guestPricePesewas(p: PriceInput): number | null {
 }
 
 /**
- * What we keep per unit, itemised (#549, D191): the guest price, the taxes in
+ * What we keep per unit, itemised (#549, D215): the guest price, the taxes in
  * it (prices include taxes; the taxes on the product's kind, `taxesFor()`),
  * Paystack's fee, what the partner is paid (net rate, or their price less our
  * commission), and what's left for 82Brands. For the admin's eyes only.

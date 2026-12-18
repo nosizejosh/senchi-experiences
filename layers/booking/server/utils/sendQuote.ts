@@ -92,7 +92,7 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
       quotedAt: new Date(),
       quotedBy: by.userId
     }).where(eq(booking.id, b!.id))
-    // The host's prices include taxes like any other (#549, D191): split them under the booking's own terms
+    // The host's prices include taxes like any other (#549, D215): split them under the booking's own terms
     await refreshBookingTaxes(tx, b!.id)
     return { code: b!.code, from: b!.status as BookingStatus, total, deposit: split.depositPesewas, ...changes }
   })

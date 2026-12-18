@@ -176,7 +176,7 @@ export function v1Quote(q: {
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], wording?: Record<string, string> } | null
   ownTerms: Array<{ product: string, refundTiers: RefundTierIn[] }>
   needsQuote: boolean
-  /** The taxes in the total as guests may see them (#549, D191) */
+  /** The taxes in the total as guests may see them (#549, D215) */
   taxes?: TaxesOut | null
 }, origin: string) {
   return {
@@ -207,7 +207,7 @@ export function v1Quote(q: {
     depositPesewas: q.quote.depositPesewas,
     balancePesewas: q.quote.balancePesewas,
     balanceDueDate: q.quote.balanceDueDate,
-    // What the total includes (#549, D191): prices include taxes; null when none are charged
+    // What the total includes (#549, D215): prices include taxes; null when none are charged
     taxes: q.taxes ?? null,
     policy: q.policy
       ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
@@ -216,7 +216,7 @@ export function v1Quote(q: {
   }
 }
 
-/** The taxes in a total, as guests may see them (#549, D191): `more` when some aren't itemised */
+/** The taxes in a total, as guests may see them (#549, D215): `more` when some aren't itemised */
 interface TaxesOut { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean }
 
 interface BookingIn {

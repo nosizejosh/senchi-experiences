@@ -6,7 +6,7 @@ import { taxWithDefaults } from '../../../../shared/utils/tax'
 const body = z.object({ settings: z.record(z.string(), z.unknown()), reason: z.string().max(300), basedOn: z.string().max(40).nullable() })
 
 /**
- * PUT /api/admin/taxes — saves the tax and withholding settings (D191, D192):
+ * PUT /api/admin/taxes — saves the tax and withholding settings (D215, D216):
  * money, so a sys-admin with two-step sign-in, a reason, values in bounds
  * (422) and the version read (409). New quotes, bookings and payouts follow;
  * earlier ones keep their terms.

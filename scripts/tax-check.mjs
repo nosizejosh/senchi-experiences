@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Taxes as settings (#549, D191, D192), against a running server, its
+ * Taxes as settings (#549, D215, D216), against a running server, its
  * database and a stand-in Paystack (scripts/lib):
  *
  * - System → Taxes: signed out 401, a host owner 403; saving needs two-step

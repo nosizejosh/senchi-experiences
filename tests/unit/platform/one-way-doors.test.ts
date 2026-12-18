@@ -225,7 +225,7 @@ describe('gift cards are money (#62, D170)', () => {
     for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
   })
 
-  it('a change to the taxes needs two-step sign-in, and the tax files are money (#549, D191, D192)', () => {
+  it('a change to the taxes needs two-step sign-in, and the tax files are money (#549, D215, D216)', () => {
     const dir = join(root, 'layers/catalogue/server/api/admin/taxes')
     const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\.(post|put|patch|delete)\.ts$/.test(f))
     expect(changes.length).toBeGreaterThanOrEqual(1)

@@ -30,7 +30,8 @@
  *     [--base develop] [--head feature/1-x]
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The text under `## <heading>` up to the next `## `, or null when the heading is missing */
@@ -155,7 +156,9 @@ const DECISION = /^## (\d{4}-\d{2}-\d{2}) — D(\d+): \S/
  * unique, and they rise down the file. A number reserved by a pull request
  * that merges late goes in its place by number, not at the bottom.
  */
-export function checkDecisions (text) {
+export const FIRST_DECISION_FILE = 214
+
+export function checkDecisions (text, files = {}) {
   const errors = []
   let last = 0
   const seen = new Map()
@@ -164,11 +167,25 @@ export function checkDecisions (text) {
     const m = line.match(DECISION)
     if (!m) { errors.push(`docs/decisions.md line ${i + 1}: a decision heading reads "## <date> — D<n>: <title>" (D87): ${line.slice(0, 60)}`); return }
     const n = Number(m[2])
+    if (n >= FIRST_DECISION_FILE) errors.push(`docs/decisions.md line ${i + 1}: D${n} is a new decision, so it goes in its own file docs/decisions/D${n}-<short-title>.md, which never conflicts with another pull request (#459, D214).`)
     if (seen.has(n)) errors.push(`docs/decisions.md line ${i + 1}: D${n} is used twice (also line ${seen.get(n)}). Take the next free number (D87).`)
     else if (n < last) errors.push(`docs/decisions.md line ${i + 1}: D${n} comes after D${last}. Move it up to its place by number (D87).`)
     seen.set(n, i + 1)
     last = Math.max(last, n)
   })
+  // From D214 each decision is a file: docs/decisions/D<n>-<title>.md, its first line the usual heading (#459, D214)
+  for (const [name, body] of Object.entries(files)) {
+    const f = name.match(/^D(\d+)-[a-z0-9][a-z0-9-]*\.md$/)
+    if (!f) { errors.push(`docs/decisions/${name}: name it D<n>-<short-title>.md, lower case with hyphens (D214).`); continue }
+    const n = Number(f[1])
+    const heading = String(body ?? '').split('\n')[0]
+    const h = heading.match(DECISION)
+    if (!h || Number(h[2]) !== n) errors.push(`docs/decisions/${name}: the first line reads "## <date> — D${n}: <title>" (D214).`)
+    if (n < FIRST_DECISION_FILE) errors.push(`docs/decisions/${name}: decisions before D${FIRST_DECISION_FILE} stay in docs/decisions.md (D214).`)
+    if (seen.has(n)) errors.push(`docs/decisions/${name}: D${n} is already used (docs/decisions.md line ${seen.get(n)}). Take the next free number (D87).`)
+    const dup = Object.keys(files).filter(o => o !== name && o.startsWith(`D${n}-`))
+    if (dup.length && name < dup[0]) errors.push(`docs/decisions/${name}: D${n} is used twice (also ${dup[0]}). Take the next free number (D87).`)
+  }
   return errors
 }
 
@@ -180,7 +197,7 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
   },
   {
     door: 'Messages to real people',
@@ -196,7 +213,7 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/destroyFile\.ts|api\/admin\/files\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
@@ -300,7 +317,7 @@ export function checkPullRequest (pr) {
   return [
     ...checkBase(pr),
     ...body,
-    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
+    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles))
   ]
 }
 
@@ -334,12 +351,14 @@ function main (argv) {
   const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
   const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
+  const decisionFiles = {}
+  if (existsSync('docs/decisions')) for (const f of readdirSync('docs/decisions')) if (f !== 'README.md') decisionFiles[f] = readFileSync(join('docs/decisions', f), 'utf8')
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
   let labels = []
   try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors, labels })
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

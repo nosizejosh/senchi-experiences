@@ -1,0 +1,9 @@
+## 2026-12-17 — D216: Withholding tax on payouts is a setting; payouts and statements show what's due, what's withheld and what's paid
+- **Decision (#549):**
+  - **Settings** in System → Taxes, **off** at first: withholding on/off; rates for services (7.5%), goods (3%) and works (5%) from entities, and for individuals (7.5%); and the threshold (GH₵2,000 a year to one payee), from GRA's resident rates (17 Dec 2026). Each partner is services unless set otherwise, or exempt (a certificate on file); individual affiliates use the individuals' rate.
+  - **Applied when a payout is built** (D124) and when an affiliate's earnings are paid (D171): the payout keeps what's due, the rate and what's withheld; the transfer, Pay now and Mark paid use what's left to pay. While a payout is owed it is worked out again each time the list is built, from that day's settings; once it is sending or paid it never changes.
+  - **Itemised** on the payout list, the partner's own Money page and statement (D169): due, withholding at the rate, paid.
+  - **The withheld total** for each month is listed for Finance to remit to GRA, with the payee and the amount, never a guest.
+- **Why:** Josh, 17 Dec 2026: withholding must be a setting that properly affects the calculations, shown on itemised bills.
+- **As built (#549):** the threshold counts the payee's paid payouts this calendar year across every host; once the year passes it, the whole payout is withheld (rounded down to the pesewa). Every build works out withholding again on every owed payout. Affiliate Mark paid checks what's left to send, like payouts. A partner that is also an affiliate has one counter per path for now (#568). The monthly withheld total for Finance is not built yet: #555.
+- **Replaces:** D124's payout amount as the only figure: a payout now has what's due and what's paid.

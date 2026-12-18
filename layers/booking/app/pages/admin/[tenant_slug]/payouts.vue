@@ -20,7 +20,7 @@ const { data, error, refresh, status: loading } = await useFetch<List>(() => `/a
 
 const open = computed(() => (data.value?.payouts ?? []).filter(p => p.status !== 'paid'))
 const paid = computed(() => (data.value?.payouts ?? []).filter(p => p.status === 'paid'))
-/** What the partner gets: what's due less withholding tax (#549, D192) */
+/** What the partner gets: what's due less withholding tax (#549, D216) */
 const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas
 const owedTotal = computed(() => open.value.reduce((n, p) => n + toPay(p), 0))
 const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
@@ -211,7 +211,7 @@ async function register() {
                 <span class="text-lg font-semibold tabular-nums">{{ staffCedis(toPay(p)) }}</span>
               </div>
             </div>
-            <!-- What's due, what's withheld for GRA and what the partner gets (#549, D192) -->
+            <!-- What's due, what's withheld for GRA and what the partner gets (#549, D216) -->
             <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · to pay {{ staffCedis(toPay(p)) }}</p>
             <p v-if="p.failure" class="mt-2 text-sm text-error">
               {{ p.failure }}

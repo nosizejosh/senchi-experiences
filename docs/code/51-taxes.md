@@ -1,6 +1,6 @@
-# 50 Taxes and withholding tax
+# 51 Taxes and withholding tax
 
-Decisions D191 and D192 (#549). Every tax is a setting in **System → Taxes**; prices include taxes; every bill itemises them. The guest manual page is [30 Taxes](../manual/30-taxes.md); the test plan is `docs/test-plans/taxes.md`.
+Decisions D215 and D216 (#549). Every tax is a setting in **System → Taxes**; prices include taxes; every bill itemises them. The guest manual page is [30 Taxes](../manual/30-taxes.md); the test plan is `docs/test-plans/taxes.md`.
 
 ## The rules: `layers/catalogue/shared/utils/tax.ts`
 

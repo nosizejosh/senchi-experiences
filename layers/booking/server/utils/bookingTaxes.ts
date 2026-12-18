@@ -7,7 +7,7 @@ type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 /**
- * The tax settings a booking follows (#549, D191): the ones it was made
+ * The tax settings a booking follows (#549, D215): the ones it was made
  * under. A booking made before taxes existed has none, so it carries no tax.
  */
 export function bookingTaxTerms(stored: unknown): TaxSettings {
@@ -16,7 +16,7 @@ export function bookingTaxTerms(stored: unknown): TaxSettings {
 
 /**
  * Works a booking's breakdown out again from its lines as they are now, its
- * money off and the terms it copied, and keeps it (D191). Called wherever
+ * money off and the terms it copied, and keeps it (D215). Called wherever
  * the total changes: a host's quote, a move to another date.
  */
 export async function refreshBookingTaxes(tx: Tx | Db, bookingId: string): Promise<TaxBreakdown> {

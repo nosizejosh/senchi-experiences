@@ -28,12 +28,12 @@ export type ChargeOutcome =
  */
 export function outcomeOfCharge(
   current: BookingStatus,
-  o: { placesTaken: boolean, anyRequested: boolean, paidPesewas: number, totalPesewas: number | null, split?: boolean }
+  o: { placesTaken: boolean, anyRequested: boolean, paidPesewas: number, totalPesewas: number | null, split?: boolean, splitReady?: boolean }
 ): ChargeOutcome {
   const full = o.totalPesewas != null && o.paidPesewas >= o.totalPesewas
-  // Split payment (#101, D178): the booking waits, places held, until every share is in; one that ended keeps nothing
+  // Split payment (#101, D178): the booking waits, places held, until what it needs is in (every share, or with a deposit split every deposit part, #548); one that ended keeps nothing
   if (o.split && current === 'expired') return { kind: 'refund', reason: 'late_payment' }
-  if (o.split && current === 'awaiting_payment' && !full) return { kind: 'advance', status: 'awaiting_payment', steps: [] }
+  if (o.split && current === 'awaiting_payment' && !(o.splitReady ?? full)) return { kind: 'advance', status: 'awaiting_payment', steps: [] }
   switch (current) {
     case 'awaiting_payment':
     case 'quoted':

@@ -58,7 +58,7 @@ export default defineEventHandler(async (event) => {
       if (!still || still.at.getTime() !== draft.updatedAt.getTime()) throw createError({ statusCode: 409, statusMessage: 'The draft changed after you opened the review. Review it again.' })
       await tx.insert(themeVersion).values({ themeId: row.id, version, data: next, changes, publishedBy: user.id })
     await tx.update(theme).set({
-      name: next.name, status: next.status, sortOrder: next.order, bookingMode: next.booking, policyPresetSlug: next.policyPreset,
+      name: next.name, status: next.status, sortOrder: next.order, bookingMode: next.booking, policyPresetSlug: next.policyPreset, splitPays: next.splitPays ?? null,
       groupSize: next.groupSize, defaultBundle: next.defaultBundle as unknown as Array<Record<string, string>>, addOns: next.addOns,
       upsell: next.upsell, tokens: next.tokens as unknown as Record<string, string>, photoSet: next.photoSet,
       content: next.content as Record<string, unknown>, updatedAt: new Date()

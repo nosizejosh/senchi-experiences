@@ -5,7 +5,9 @@
  * how the group pays: one payment (the booking page) or a split, equal, by
  * what each joins, or amounts they type, between the members on the list.
  * They can cover a share nobody paid, or take someone out of the split.
- * Every amount here is the server's; the page never sets one, and only the
+ * Where the occasion pays a split by deposit (#548, D192), each pays their
+ * deposit part by the deadline and the rest of their share by the balance
+ * date. Every amount here is the server's; the page never sets one, and only the
  * server marks anything paid. Loaded only for members of a plan that's booked.
  */
 import { groupError, useGroupApi, type GroupView } from '../composables/useGroup'
@@ -34,6 +36,10 @@ const STATUS: Record<string, string> = {
 const when = (iso: string) => formatDate(new Date(iso), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
 const mine = computed(() => b.value.payers.find(p => p.me) ?? null)
 const waiting = computed(() => b.value.status === 'awaiting_payment' && !!b.value.deadline && Date.parse(b.value.deadline) > Date.now())
+/** Shares still being collected: before the deadline, or after a deposit until the rest is in (#548, D192) */
+const collecting = computed(() => waiting.value || (b.value.pays === 'deposit' && ['confirmed', 'balance_due'].includes(b.value.status)))
+const deposit = computed(() => b.value.phase === 'deposit')
+const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 const canChoose = computed(() => organiser.value && waiting.value && !b.value.split && !b.value.started)
 
 /* Choosing how to pay */
@@ -93,7 +99,8 @@ async function pay() {
   <section class="money mt-4" aria-labelledby="g-money-h">
     <p class="g-label">Booked · {{ b.code }}</p>
     <h2 id="g-money-h" class="text-lg font-extrabold">{{ STATUS[b.status] ?? b.status }}</h2>
-    <p v-if="b.totalPesewas != null" class="text-sm">{{ formatCedis(b.paidPesewas) || 'GH₵0' }} of {{ formatCedis(b.totalPesewas) }} paid<template v-if="b.split && waiting && b.deadline"> · every share by {{ when(b.deadline) }}</template></p>
+    <p v-if="b.totalPesewas != null" class="text-sm">{{ formatCedis(b.paidPesewas) || 'GH₵0' }} of {{ formatCedis(b.totalPesewas) }} paid<template v-if="b.split && waiting && b.deadline"> · {{ deposit ? 'each deposit' : 'every share' }} by {{ when(b.deadline) }}</template></p>
+    <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
 
     <template v-if="b.split">
       <ul class="mt-3 space-y-1.5">
@@ -103,30 +110,30 @@ async function pay() {
           <span v-else-if="p.status === 'dropped'" class="text-ds-ink-muted">dropped out</span>
           <template v-if="p.status === 'due' || p.paidPesewas">
             <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
-            <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ p.leftPesewas ? `${formatCedis(p.leftPesewas)} to pay` : 'Paid' }}</span>
+            <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ !p.leftPesewas ? 'Paid' : deposit ? (p.nowPesewas ? `${formatCedis(p.nowPesewas)} deposit to pay` : 'Deposit paid') : `${formatCedis(p.leftPesewas)} to pay` }}</span>
           </template>
-          <span v-if="organiser && waiting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
+          <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
             <button v-if="!p.paidPesewas && confirmOut !== p.number" type="button" class="g-chip" :disabled="busy" @click="confirmOut = p.number">Take out of the split</button>
             <button v-else-if="!p.paidPesewas" type="button" class="g-chip" :disabled="busy" @click="change('drop', p.number); confirmOut = null">Take {{ p.firstName }} out</button>
           </span>
         </li>
       </ul>
-      <template v-if="mine && waiting && mine.status === 'due'">
-        <button v-if="mine.leftPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">Pay my share · {{ formatCedis(mine.leftPesewas) }}</button>
-        <p v-if="mine.leftPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>
-        <button v-if="mine.leftPesewas && !mine.paidPesewas && mine.number > 1" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
+      <template v-if="mine && collecting && mine.status === 'due'">
+        <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
+        <p v-if="mine.nowPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>
+        <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
         <div v-if="confirmOut === mine.number && !organiser" class="mt-2 rounded-ds-m border border-[var(--ds-line-strong)] p-3">
           <p class="text-sm">Your share goes to the others in the group, and they're shown it here.</p>
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="change('drop', mine.number); confirmOut = null">Take me out</button><button type="button" class="g-chip" @click="confirmOut = null">Stay in</button></div>
         </div>
       </template>
       <p v-if="b.status === 'expired'" class="mt-2 text-sm">Not every share was in by the deadline, so the places were let go. Everyone who paid gets it back in full.</p>
-      <p v-else-if="waiting" class="mt-2 text-[0.8125rem] text-ds-ink-muted">The places are held until then. The booking is confirmed when the last share is in; if one is missing at the deadline, the places go and everyone who paid is refunded.</p>
+      <p v-else-if="waiting" class="mt-2 text-[0.8125rem] text-ds-ink-muted">The places are held until then. The booking is confirmed when the last {{ deposit ? 'deposit' : 'share' }} is in; if one is missing at the deadline, the places go and everyone who paid is refunded.</p>
     </template>
 
     <template v-else-if="canChoose">
-      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them for a day more.</p>
+      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them longer, until its own deadline.</p>
       <div v-if="!choosing" class="mt-3 flex flex-wrap gap-2">
         <a v-if="b.link" :href="b.link" class="g-chip inline-flex items-center">I'll pay it all</a>
         <button type="button" class="g-chip" :disabled="!candidates.length" @click="choosing = true">Split it</button>

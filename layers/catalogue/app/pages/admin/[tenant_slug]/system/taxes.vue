@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * System → Taxes (#549, D191, D192). Sys-admins only (the System guard, D27;
+ * System → Taxes (#549, D215, D216). Sys-admins only (the System guard, D27;
  * the API checks again). VAT, NHIL, GETFund and the tourism levy: each on or
  * off, its rate, which kinds of item it covers, and what guests see; the TIN
  * for receipts; when a gift card is taxed; withholding tax on payouts. A

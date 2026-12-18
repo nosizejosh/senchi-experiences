@@ -64,7 +64,7 @@ export interface QuoteStop {
   minNights?: number
   /** How many of the group this stop is for (#207): two flats put together each take their share. Defaults to everyone */
   guests?: number
-  /** The product's kind (stay_night, experience, …): which taxes apply (#549, D191) */
+  /** The product's kind (stay_night, experience, …): which taxes apply (#549, D215) */
   kind?: string | null
 }
 
@@ -84,7 +84,7 @@ export interface QuoteInput {
 }
 
 export interface QuoteLine {
-  /** The product's kind, for its taxes (#549, D191); null for a stop not published yet */
+  /** The product's kind, for its taxes (#549, D215); null for a stop not published yet */
   kind: string | null
   product: string
   label: string

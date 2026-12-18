@@ -69,7 +69,7 @@ describe('receipts (#41, D101)', () => {
   })
 })
 
-describe('receipts itemise taxes (#549, D191)', () => {
+describe('receipts itemise taxes (#549, D215)', () => {
   const deposit = { ...base, amountPesewas: 15000, paidPesewas: 15000, totalPesewas: 50000 }
   const taxes = { lines: [{ label: 'VAT', rateBp: 1500, amountPesewas: 6198 }, { label: 'NHIL', rateBp: 250, amountPesewas: 1033 }, { label: 'GETFund levy', rateBp: 250, amountPesewas: 1033 }, { label: 'Tourism levy', rateBp: 100, amountPesewas: 413 }], more: false }
 

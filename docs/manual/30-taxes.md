@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 30 Taxes
 
-Who this is for: 82Brands staff. The rules are decisions D191 and D192 in `docs/decisions.md` (#549). The rates below are first values from the VAT Act 2025 (Act 1151) and GRA's withholding table, looked up on 17 December 2026. They are not tax advice: the accountant confirms each one before it is switched on.
+Who this is for: 82Brands staff. The rules are decisions D215 and D216 in `docs/decisions.md` (#549). The rates below are first values from the VAT Act 2025 (Act 1151) and GRA's withholding table, looked up on 17 December 2026. They are not tax advice: the accountant confirms each one before it is switched on.
 
 Everything starts **off**. Until a sys-admin switches a tax on, no price, bill or margin has a tax in it.
 

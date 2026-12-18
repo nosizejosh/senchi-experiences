@@ -6,7 +6,7 @@ import { taxDiff, taxProblems, taxWithDefaults, type TaxSettings } from '../../s
 
 export const TAXES_KEY = 'taxes'
 
-/** The tax and withholding settings (D191, D192), over their first values; kept 15 seconds in each process, dropped on a save here */
+/** The tax and withholding settings (D215, D216), over their first values; kept 15 seconds in each process, dropped on a save here */
 export async function getTaxSettings(opts: { fresh?: boolean } = {}): Promise<{ settings: TaxSettings, updatedAt: string | null }> {
   if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, TAXES_KEY)).limit(1)
@@ -17,7 +17,7 @@ export async function getTaxSettings(opts: { fresh?: boolean } = {}): Promise<{ 
 let cached: { at: number, value: { settings: TaxSettings, updatedAt: string | null } } | null = null
 
 /**
- * Saves the tax settings (D191, D192), as the code settings are saved
+ * Saves the tax settings (D215, D216), as the code settings are saved
  * (D170): the route checks two-step sign-in; here a reason, bounds (422 with
  * each problem), the version read (409), one save at a time, the history and
  * the audit log. Forward only: bookings and payouts keep the terms they were

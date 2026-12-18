@@ -35,7 +35,7 @@ export interface ReceiptInput {
   goingBack?: 'late_payment' | 'overpaid' | null
   /** Paid from a gift card (#62, D170): its last four characters; a refund of it goes back onto the card */
   giftCardLast4?: string | null
-  /** The taxes in the booking's total (#549, D191), as the receipt shows them */
+  /** The taxes in the booking's total (#549, D215), as the receipt shows them */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   /** 82Brands' TIN or VAT number, while VAT is on */
   vatNumber?: string | null
@@ -112,7 +112,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
   return { subject, text: lines.join('\n') }
 }
 
-/** The taxes inside the booking's total (#549, D191), one line each */
+/** The taxes inside the booking's total (#549, D215), one line each */
 function taxText(r: ReceiptInput): string[] {
   if (!r.taxes || (!r.taxes.lines.length && !r.taxes.more) || r.totalPesewas == null) return []
   const out = [`The total of ${cedis(r.totalPesewas)} includes:`]

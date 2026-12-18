@@ -36,7 +36,7 @@ describe('monthly totals (#47, D125)', () => {
     ])
   })
 
-  it('taxes in what came in come out of kept, and add up in the month (#549, D191)', () => {
+  it('taxes in what came in come out of kept, and add up in the month (#549, D215)', () => {
     const taxed = totalsRows(['2027-03'], [
       cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, partnersOwedPesewas: 20_000, taxesPesewas: 10_000 }),
       cell({ month: '2027-03', theme: 'anniversary-or-birthday', takingsPesewas: 12_000, taxesPesewas: 2_000 })

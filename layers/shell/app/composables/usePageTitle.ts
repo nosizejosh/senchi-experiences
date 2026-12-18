@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   'system': 'System',
   'audit-log': 'Audit log',
   'db-stats': 'Database stats',
+  'split-payment': 'Groups and split payment',
   'ai-traffic': 'AI and agents',
   'gift-cards': 'Gift cards and codes',
   'taxes': 'Taxes',
