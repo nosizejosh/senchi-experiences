@@ -36,7 +36,7 @@ describe('money per payment (#104)', () => {
 })
 
 describe('what to charge next (#104)', () => {
-  const b = { totalPesewas: 100000, depositPesewas: 30000 }
+  const b = { totalPesewas: 100000, depositPesewas: 30000, status: 'awaiting_payment' }
   const organiser = { id: 'p1', number: 1, sharePesewas: null }
 
   it('asks one payer for the deposit, then the balance, then nothing', () => {
@@ -47,7 +47,7 @@ describe('what to charge next (#104)', () => {
   })
 
   it('asks for the whole total when paying in full (D57)', () => {
-    expect(nextCharge({ totalPesewas: 100000, depositPesewas: 100000 }, organiser, [])).toEqual({ amountPesewas: 100000, purpose: 'full' })
+    expect(nextCharge({ totalPesewas: 100000, depositPesewas: 100000, status: 'awaiting_payment' }, organiser, [])).toEqual({ amountPesewas: 100000, purpose: 'full' })
   })
 
   it('asks a payer with a share for what is left of it', () => {
@@ -57,7 +57,7 @@ describe('what to charge next (#104)', () => {
   })
 
   it('charges nothing while the booking has no total (quote path)', () => {
-    expect(nextCharge({ totalPesewas: null, depositPesewas: null }, organiser, [])).toBeNull()
+    expect(nextCharge({ totalPesewas: null, depositPesewas: null, status: 'requested' }, organiser, [])).toBeNull()
   })
 
   it('a confirmed booking moved to a dearer day asks for the balance, not a top-up of the larger deposit (#567)', () => {
@@ -68,6 +68,7 @@ describe('what to charge next (#104)', () => {
     expect(nextCharge({ ...moved, status: 'balance_due' }, organiser, paid)).toEqual({ amountPesewas: 38000, purpose: 'balance' })
     // Not yet confirmed: a card that paid part of the deposit still leaves the rest of the deposit first (D170)
     expect(nextCharge({ ...moved, status: 'awaiting_payment' }, organiser, paid)).toEqual({ amountPesewas: 3000, purpose: 'deposit' })
+    expect(nextCharge({ ...moved, status: 'quoted' }, organiser, paid)).toEqual({ amountPesewas: 3000, purpose: 'deposit' })
   })
 
   it('numbers attempts per payer', () => {
