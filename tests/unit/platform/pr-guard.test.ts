@@ -2,7 +2,7 @@
  * The pull request guard (scripts/pr-guard.mjs) that the docs guard runs.
  * Each rule is shown failing on a bad description before passing a good one.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
@@ -60,6 +60,28 @@ describe('Proof in every pull request (D86, #327)', () => {
     expect(isDocsOnly(['docs/x.md', 'README.md'])).toBe(true)
     expect(isDocsOnly(['docs/x.md', 'scripts/x.mjs'])).toBe(false)
     expect(isDocsOnly([])).toBe(false)
+  })
+})
+
+describe('one file per decision from D214 (#459)', () => {
+  const file = (n: number, extra = '') => `## 2026-12-17 — D${n}: A title\n- **Decision:** x${extra}\n`
+  const log = '## 2026-12-16 — D187: Old\n- **Decision:** x\n'
+
+  it('passes well-formed decision files, including the real folder', () => {
+    expect(checkDecisions(log, { 'D214-one-file.md': file(214), 'D215-next.md': file(215) })).toEqual([])
+    const dir = join(__dirname, '../../../docs/decisions')
+    const real = Object.fromEntries(readdirSync(dir).filter(f => f !== 'README.md').map(f => [f, readFileSync(join(dir, f), 'utf8')]))
+    expect(Object.keys(real).length).toBeGreaterThan(0)
+    expect(checkDecisions(readFileSync(join(__dirname, '../../../docs/decisions.md'), 'utf8'), real)).toEqual([])
+  })
+
+  it('fails a bad name, a heading that disagrees, a reused number and a new decision in decisions.md', () => {
+    expect(checkDecisions(log, { 'decision-214.md': file(214) })).toEqual([expect.stringMatching(/name it D<n>-<short-title>\.md/)])
+    expect(checkDecisions(log, { 'D214-x.md': file(215) })).toEqual([expect.stringMatching(/first line reads.*D214/)])
+    expect(checkDecisions(log, { 'D214-a.md': file(214), 'D214-b.md': file(214) })).toEqual([expect.stringMatching(/D214 is used twice/)])
+    expect(checkDecisions(log + '## 2026-12-17 — D214: Late\n', {})).toEqual([expect.stringMatching(/goes in its own file docs\/decisions\/D214/)])
+    expect(checkDecisions(log, { 'D190-x.md': file(190) })).toEqual([expect.stringMatching(/before D214 stay in docs\/decisions\.md/)])
+    expect(checkDecisions(log + '## 2026-12-16 — D188: Old\n', { 'D188-x.md': file(188) }).join()).toMatch(/already used/)
   })
 })
 
@@ -164,6 +186,7 @@ describe('one-way doors (D88, #329)', () => {
     const r = 'layers/booking/server/utils/receipts.ts'
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['layers/files/server/api/admin/files/destroy.post.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
     // The MCP server and the cores it shares with /api/v1 (#120, D152)

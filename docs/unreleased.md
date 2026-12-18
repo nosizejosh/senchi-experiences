@@ -11,6 +11,12 @@ How to write it:
 
 ## Unreleased
 
+**On the day** <!-- for: tester, host, partner -->
+- **Now on the booking page:** on the trip's day, a guest's booking page leads with what's happening now, how long and who to call, from the partners' taps and with their time (never a map), then the next stops and **See the whole day**. A pick-up with no word from the driver 15 minutes after its time says so, with Call and Ask a person (#132, D204).
+- **Check-in:** at a meeting place, **I'm here**, or **Tell me when I arrive** to let the phone notice within 300 m; the location never leaves the phone (#132, D206).
+- **Let family follow along:** a link for family, with no sign-in: the guest's first name, the stops and times and how the day is going, nothing else. Stop it any time; it ends the day after the trip (#132, D207).
+- **Partners tap on the day:** **Today** on the partner's Home: On my way (with the minutes), I've arrived, Picked up for a pick-up; Guests arrived, Boarding, Back for any other stop; Undo for 2 minutes. A pick-up shows the lead guest's first name and phone from 2 hours before to 2 hours after (#132, D205).
+
 **Gift cards and codes** <!-- for: tester, host -->
 - **Gift cards:** guests buy a card at **/gift** (an amount, who it's for, a message), pay on Paystack, and it's sent by email or text. On their booking page, **Pay with a gift card** pays what's due now, up to what's on the card; part of a deposit leaves the rest for Paystack while the places stay held. A refund of a card payment goes straight back onto the card (#62, D170).
 - **Friends' codes:** after a paid booking or a trip (a setting), a guest's booking page shows their own code to share on WhatsApp. A friend gets money off a first booking; the guest gets a gift card once the friend has been (#62, D171).
@@ -29,6 +35,8 @@ How to write it:
 
 **Platform**
 - **System → Gift cards and codes** sets every money-off rule: gift cards (sold, spent, held; freeze; refund to the buyer), referral codes, affiliates and what they're owed, offer codes, and the **Settings** with a review, a reason and a history. Everything starts off. Offer codes are now changed here; the seed file only loads a code the first time. The link window (how long a campaign link counts) is a setting too, and the privacy notice reads it (#62, D170, D171).
+- **Home in 82Brands** keeps its dashboard: the same dates, period, cards, chart and table, now across every host: bookings, money collected, our margin (guest price less the partner's net rate, before Paystack's fees), payouts due to partners and money that needs attention, a chart of money collected and margin, the latest bookings of all hosts (no guest details), and links to System and each host's Home. Sys-admins only; hosts never see the margin (#524, D188).
+- **System → Guests and data → Archived files:** a sys-admin with two-step sign-in can destroy an organisation's archived file for good (the stored copy is deleted and its name cleared), refused while a current check, licence, agreement or product photo still uses it (#494, D190).
 - **System → Groups and split payment:** the hours a group has to pay after splitting, how close to the trip the deadline may fall, the least time to offer a split, how long a group booking is held while the organiser chooses, and the smallest share, with the rules that are never settings. Saving needs two-step sign-in and is audited (#548, D191, D193).
 - **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
 - Rate limits, sign-in's included, now count a request under the address Railway saw, and take Cloudflare's guest address only from Cloudflare: a request sent straight to Railway can no longer dodge them by changing its headers (#359, D172). When Cloudflare goes in front, set `NUXT_CF_EDGE_SECRET` and the zone's header rule (production guide, step H).
@@ -49,6 +57,7 @@ How to write it:
 - On a partner's page, **Licences and checks**: record their GTA licence, boat registration, life jackets, insurance, vehicle roadworthy or food hygiene certificate with the day it runs out and its document from Files; archive one recorded by mistake (#136, D166).
 - A product's **Checks this needs** (Publishing panel): it can't be published, and comes off sale once one runs out (#136, D167). A water or tour product must need insurance and a licence.
 - **Home** lists partner checks that ran out or run out within 30 days, with the products that need them and the booked stops after that day; the Partners tab marks them (#136, D167).
+- **Emails before a check runs out:** each partner check is emailed to you twice, 30 days before it runs out and on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note); once a renewal is recorded the old one stops (#518, D189).
 - A partner's page no longer shows "Something went wrong" (#512).
 
 **Guest site** <!-- for: everyone -->
@@ -87,6 +96,7 @@ How to write it:
 - A booking that is a **surprise** says so first on the partner's Home, in Trips, and in the text and email: "It's a SURPRISE: don't contact the person it's for. Reply only through us." The person it's for is never named (#134, D180).
 
 **Retest**
+- [Senchi test plan: trip companion](test-plans/trip-companion.md): A (new), B (new), C (new), D (new), E (new), F (new)
 - [Senchi test plan: gift cards and codes](test-plans/gift-cards-codes.md): A, B, C, E, F (new)
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new), H (new), I (new), J (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AG (changed), AG7, AG8, AG9, AG10, AG11 (new)
@@ -100,6 +110,8 @@ How to write it:
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
 - [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new), E (new)
+- [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new; G9, G10 added), H (new), I (new), J (new), K (new), L (new)
+- [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
 - [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new), B (new), C (new), D (new), E (new)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): 0 (new), A (new), B (new), C (new), D (new), E (new), F (new), G (new)

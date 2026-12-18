@@ -701,3 +701,103 @@ export const bookingNote = pgTable('booking_note', {
   }).onDelete('cascade'),
   check('booking_note_body_check', sql`char_length(${t.body}) between 1 and 1000`)
 ])
+
+/**
+ * The trip on the day (#132, D204 to D207): every status tap, by a partner
+ * (On my way with the minutes they said, Here, Picked up; Guests arrived,
+ * Boarding, Back) or by the guest (checked in, by a tap or the phone
+ * noticing within 300 m). Never changed: an undo is a row that names the
+ * tap it takes back. No location is ever stored (D206). The host's members
+ * read; the server writes after its own checks.
+ */
+export const tripEvent = pgTable('trip_event', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  /** on_my_way | here | picked_up | guests_arrived | boarding | back | checked_in | undone */
+  kind: text('kind').notNull(),
+  /** The minutes a driver said with On my way: 10, 20, 30, 40 or 60 */
+  minutes: smallint('minutes'),
+  /** For undone: the tap it takes back */
+  undoes: uuid('undoes'),
+  /** partner | guest */
+  source: text('source').notNull(),
+  /** For checked_in: tap | noticed (the phone was within 300 m; the position never left it) */
+  how: text('how'),
+  /** The partner's user who tapped; null for the guest */
+  byUserId: uuid('by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('trip_event_booking_idx').on(t.bookingId, t.createdAt),
+  index('trip_event_line_idx').on(t.bookingLineId, t.createdAt),
+  foreignKey({
+    name: 'trip_event_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'trip_event_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('cascade'),
+  check('trip_event_kind_check', sql`${t.kind} in ('on_my_way', 'here', 'picked_up', 'guests_arrived', 'boarding', 'back', 'checked_in', 'undone')`),
+  check('trip_event_source_check', sql`${t.source} in ('partner', 'guest')`),
+  check('trip_event_minutes_check', sql`(${t.kind} = 'on_my_way') = (${t.minutes} is not null) and (${t.minutes} is null or ${t.minutes} in (10, 20, 30, 40, 60))`),
+  check('trip_event_undoes_check', sql`(${t.kind} = 'undone') = (${t.undoes} is not null)`),
+  check('trip_event_how_check', sql`(${t.kind} = 'checked_in') = (${t.how} is not null) and (${t.how} is null or ${t.how} in ('tap', 'noticed'))`)
+])
+
+/**
+ * Share my trip (#132, D207): a link family opens with no sign-in. Only the
+ * token's hash is kept. One link at a time per booking; stopping it and
+ * sharing again makes a new one. It ends at the end of the day after the
+ * trip's last day. Locked to the server: no tenant policy.
+ */
+export const tripShare = pgTable('trip_share', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** sha256 of the token, base64url */
+  tokenHash: text('token_hash').notNull().unique(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+  /** How many times the link was opened (not people: nothing identifies them) */
+  opened: integer('opened').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  uniqueIndex('trip_share_one_open_idx').on(t.bookingId).where(sql`${t.stoppedAt} is null`),
+  foreignKey({
+    name: 'trip_share_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('trip_share_opened_check', sql`${t.opened} >= 0`)
+])
+
+/**
+ * Each time a transfer's partner saw the lead guest's name and phone, inside
+ * the window from 2 hours before the pick-up to 2 hours after (#132, D205).
+ * Who, which stop, when; never the number. The host's members read.
+ */
+export const tripContactView = pgTable('trip_contact_view', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  partnerOrganizationId: uuid('partner_organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  userId: uuid('user_id').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('trip_contact_view_line_idx').on(t.bookingLineId, t.createdAt),
+  foreignKey({
+    name: 'trip_contact_view_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('cascade')
+])

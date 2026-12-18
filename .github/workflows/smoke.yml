@@ -870,6 +870,13 @@ jobs:
           echo "== partner logins: answer your own stops"
           NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
 
+      - name: The trip on the day, partner taps, check-in, share my trip (#132)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          echo "== the trip on the day: Now, taps, check-in, the family link"
+          # Keeps a live booking and its family link for the axe and Lighthouse steps (.live-page)
+          KEEP_LIVE=1 NODE_ENV=test node scripts/trip-companion-check.mjs http://localhost:3000
+
       - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -889,6 +896,11 @@ jobs:
         run: |
           NODE_ENV=test node scripts/late-alert-check.mjs
           if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
+
+      - name: A partner's check running out is told twice, each once (#518, D189)
+        run: |
+          NODE_ENV=test node scripts/check-reminder-check.mjs
+          if grep -q 'Reminder Note Zq' server.log; then echo 'a check reminder logged the staff note'; exit 1; fi
 
       - name: Daily check with Paystack (#312)
         run: |
@@ -987,6 +999,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/trust-check.mjs http://localhost:3000
 
+      - name: Destroying an archived file is blocked until safe (#494, D190)
+        run: |
+          echo "== destroying a file for good: each block, then the deed"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/destroy-file-check.mjs http://localhost:3000
+          if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
+
       - name: Pages and assets sent compressed (#115)
         run: |
           set -e
@@ -1005,7 +1024,8 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           # The group page needs a group's link (#99): the group check left one
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null)"
+          # The live day and the family page need their links (#132): the trip companion check left them
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
 
       - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
@@ -1042,7 +1062,9 @@ jobs:
           for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING}; do curl -s -o /dev/null http://localhost:3000$p; done
           GROUP=$(cat .group-page 2>/dev/null)  # a shared plan (#99), left by the group check
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP"
+          LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
+          for p in $LIVE; do curl -s -o /dev/null "http://localhost:3000$p"; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE"
           npx lhci autorun --config=./lighthouserc.cjs
 
       - name: Lighthouse numbers per page
@@ -1087,7 +1109,7 @@ jobs:
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

@@ -1,5 +1,5 @@
 {
-  "id": "a3466e64-f9af-493c-8317-d5b7acd750e3",
+  "id": "3715ebb7-f1c6-41c1-8705-280021253338",
   "prevId": "ae53e9ef-b609-43a3-bd2f-6886b5120f94",
   "version": "7",
   "dialect": "postgresql",
@@ -2132,12 +2132,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "split_pays": {
-          "name": "split_pays",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "group_size": {
           "name": "group_size",
           "type": "jsonb",
@@ -2213,10 +2207,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "theme_split_pays_check": {
-          "name": "theme_split_pays_check",
-          "value": "\"theme\".\"split_pays\" is null or \"theme\".\"split_pays\" in ('full', 'deposit')"
-        },
         "theme_status_check": {
           "name": "theme_status_check",
           "value": "\"theme\".\"status\" in ('bookable', 'interest', 'hidden')"
@@ -7455,6 +7445,456 @@
         "receipt_status_check": {
           "name": "receipt_status_check",
           "value": "\"receipt\".\"status\" in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.trip_contact_view": {
+      "name": "trip_contact_view",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_line_id": {
+          "name": "booking_line_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "partner_organization_id": {
+          "name": "partner_organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trip_contact_view_line_idx": {
+          "name": "trip_contact_view_line_idx",
+          "columns": [
+            {
+              "expression": "booking_line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trip_contact_view_organization_id_organization_id_fk": {
+          "name": "trip_contact_view_organization_id_organization_id_fk",
+          "tableFrom": "trip_contact_view",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "trip_contact_view_partner_organization_id_organization_id_fk": {
+          "name": "trip_contact_view_partner_organization_id_organization_id_fk",
+          "tableFrom": "trip_contact_view",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "partner_organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "trip_contact_view_user_id_user_id_fk": {
+          "name": "trip_contact_view_user_id_user_id_fk",
+          "tableFrom": "trip_contact_view",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "trip_contact_view_line_same_org_fk": {
+          "name": "trip_contact_view_line_same_org_fk",
+          "tableFrom": "trip_contact_view",
+          "tableTo": "booking_line",
+          "columnsFrom": [
+            "booking_line_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.trip_event": {
+      "name": "trip_event",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_line_id": {
+          "name": "booking_line_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes": {
+          "name": "minutes",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "undoes": {
+          "name": "undoes",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "how": {
+          "name": "how",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_user_id": {
+          "name": "by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trip_event_booking_idx": {
+          "name": "trip_event_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "trip_event_line_idx": {
+          "name": "trip_event_line_idx",
+          "columns": [
+            {
+              "expression": "booking_line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trip_event_organization_id_organization_id_fk": {
+          "name": "trip_event_organization_id_organization_id_fk",
+          "tableFrom": "trip_event",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "trip_event_by_user_id_user_id_fk": {
+          "name": "trip_event_by_user_id_user_id_fk",
+          "tableFrom": "trip_event",
+          "tableTo": "user",
+          "columnsFrom": [
+            "by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "trip_event_booking_same_org_fk": {
+          "name": "trip_event_booking_same_org_fk",
+          "tableFrom": "trip_event",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "trip_event_line_same_org_fk": {
+          "name": "trip_event_line_same_org_fk",
+          "tableFrom": "trip_event",
+          "tableTo": "booking_line",
+          "columnsFrom": [
+            "booking_line_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "trip_event_kind_check": {
+          "name": "trip_event_kind_check",
+          "value": "\"trip_event\".\"kind\" in ('on_my_way', 'here', 'picked_up', 'guests_arrived', 'boarding', 'back', 'checked_in', 'undone')"
+        },
+        "trip_event_source_check": {
+          "name": "trip_event_source_check",
+          "value": "\"trip_event\".\"source\" in ('partner', 'guest')"
+        },
+        "trip_event_minutes_check": {
+          "name": "trip_event_minutes_check",
+          "value": "(\"trip_event\".\"kind\" = 'on_my_way') = (\"trip_event\".\"minutes\" is not null) and (\"trip_event\".\"minutes\" is null or \"trip_event\".\"minutes\" in (10, 20, 30, 40, 60))"
+        },
+        "trip_event_undoes_check": {
+          "name": "trip_event_undoes_check",
+          "value": "(\"trip_event\".\"kind\" = 'undone') = (\"trip_event\".\"undoes\" is not null)"
+        },
+        "trip_event_how_check": {
+          "name": "trip_event_how_check",
+          "value": "(\"trip_event\".\"kind\" = 'checked_in') = (\"trip_event\".\"how\" is not null) and (\"trip_event\".\"how\" is null or \"trip_event\".\"how\" in ('tap', 'noticed'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.trip_share": {
+      "name": "trip_share",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened": {
+          "name": "opened",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "trip_share_one_open_idx": {
+          "name": "trip_share_one_open_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"trip_share\".\"stopped_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "trip_share_organization_id_organization_id_fk": {
+          "name": "trip_share_organization_id_organization_id_fk",
+          "tableFrom": "trip_share",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "trip_share_booking_same_org_fk": {
+          "name": "trip_share_booking_same_org_fk",
+          "tableFrom": "trip_share",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "trip_share_token_hash_unique": {
+          "name": "trip_share_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "trip_share_opened_check": {
+          "name": "trip_share_opened_check",
+          "value": "\"trip_share\".\"opened\" >= 0"
         }
       },
       "isRLSEnabled": false
