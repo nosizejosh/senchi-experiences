@@ -60,6 +60,16 @@ describe('what to charge next (#104)', () => {
     expect(nextCharge({ totalPesewas: null, depositPesewas: null }, organiser, [])).toBeNull()
   })
 
+  it('a confirmed booking moved to a dearer day asks for the balance, not a top-up of the larger deposit (#567)', () => {
+    // Deposit GH₵120 paid on a GH₵400 day; the move makes it GH₵500 with a GH₵150 deposit
+    const moved = { totalPesewas: 50000, depositPesewas: 15000, status: 'confirmed' }
+    const paid = [{ id: 'a', payerId: 'p1', amountPesewas: 12000, status: 'success' }]
+    expect(nextCharge(moved, organiser, paid)).toEqual({ amountPesewas: 38000, purpose: 'balance' })
+    expect(nextCharge({ ...moved, status: 'balance_due' }, organiser, paid)).toEqual({ amountPesewas: 38000, purpose: 'balance' })
+    // Not yet confirmed: a card that paid part of the deposit still leaves the rest of the deposit first (D170)
+    expect(nextCharge({ ...moved, status: 'awaiting_payment' }, organiser, paid)).toEqual({ amountPesewas: 3000, purpose: 'deposit' })
+  })
+
   it('numbers attempts per payer', () => {
     expect(nextAttempt('p1', [])).toBe(1)
     expect(nextAttempt('p1', [{ payerId: 'p1', attempt: 1 }, { payerId: 'p2', attempt: 4 }, { payerId: 'p1', attempt: 2 }])).toBe(3)

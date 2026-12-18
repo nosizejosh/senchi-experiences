@@ -182,7 +182,8 @@ try {
     await client.query(`INSERT INTO check_reminder (id, organization_id, item_key, stage, partner_organization_id, kind, expires_on) VALUES ($1, $2, $3, 'warn', $4, 'insurance', '2026-01-31')`, [id(), org, `warn:${P}:insurance:${code}`, P])
     // Push reminders (#246): the phone's subscription is the server's alone; the host sees which reminders went
     await client.query(`INSERT INTO push_subscription (id, organization_id, booking_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, 'k', 'a')`, [id(), org, bid, `https://fcm.googleapis.com/fcm/send/${code}`])
-    await client.query(`INSERT INTO push_reminder (id, organization_id, booking_id, kind, due_on, status) VALUES ($1, $2, $3, 'trip', '2026-01-01', 'sent')`, [id(), org, bid])
+    await client.query(`INSERT INTO push_reminder (id, organization_id, booking_id, kind, due_on, status) VALUES ($1, $2, $3, 'trip', '2026-01-01', 'sent')`, [id(), org, bid])    // Share my trip (#132): the link's hash is the server's alone
+    await client.query(`INSERT INTO trip_share (id, organization_id, booking_id, token_hash, ends_at) VALUES ($1, $2, $3, $4, now() + interval '1 day')`, [id(), org, bid, `rls-${code}`])
   }
   const lineOf = {}
   for (const [bid, org, pid, supplier, n] of [[bookingA, A, prodAOwn, A, 0], [bookingA, A, prodAP, P, 1], [bookingB, B, prodB, B, 0]]) {
@@ -208,6 +209,12 @@ try {
        VALUES ($1, $2, $3, $4, 'delivered', 'X', 'x', current_date, 1, 500, 500)`,
       [id(), org, po, lineOf[pid]]
     )
+  }
+
+  // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
+  for (const [org, pid, bid] of [[A, prodAP, bookingA], [B, prodB, bookingB]]) {
+    await client.query(`INSERT INTO trip_event (id, organization_id, booking_id, booking_line_id, kind, source) VALUES ($1, $2, $3, $4, 'boarding', 'partner')`, [id(), org, bid, lineOf[pid]])
+    await client.query(`INSERT INTO trip_contact_view (id, organization_id, booking_line_id, partner_organization_id) VALUES ($1, $2, $3, $4)`, [id(), org, lineOf[pid], P])
   }
 
   const themeId = id()
@@ -253,7 +260,10 @@ try {
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
-    ['push_reminder', 1, 1, 0, 0]
+    ['push_reminder', 1, 1, 0, 0],
+    ['trip_event', 1, 1, 0, 0],
+    ['trip_share', 0, 0, 0, 0],
+    ['trip_contact_view', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

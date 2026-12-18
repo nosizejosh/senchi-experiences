@@ -18,7 +18,7 @@
  * (D92). Pure functions; the server decides who is asking.
  */
 import { Marked } from 'marked'
-import { AUDIENCES, escapeHtml, type Audience } from './manualDoc'
+import { AUDIENCES, STAFF_AUDIENCES, escapeHtml, type Audience } from './manualDoc'
 
 export interface ReleaseGroup { label: string, audience: Audience[], html: string }
 export interface Release {
@@ -59,7 +59,7 @@ const render = (md: string) => (marked.parse(md.replace(/<!--[\s\S]*?-->/g, '').
 function readers(tag: string | undefined): Audience[] {
   if (!tag) return ['sys-admin']
   const list = tag.split(',').map(s => s.trim())
-  if (list.includes('everyone')) return [...AUDIENCES]
+  if (list.includes('everyone')) return [...STAFF_AUDIENCES]
   return list.filter((a): a is Audience => (AUDIENCES as readonly string[]).includes(a))
 }
 

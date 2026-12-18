@@ -21,8 +21,10 @@ useHead(() => {
 })
 onMounted(() => prefs.readPhone())
 // Where the guest came from (#384, D112): read the address as the first page loads, before a page
-// tidies its query away; the Book sheet sends it with the booking
-if (import.meta.client) rememberCameFrom()
+// tidies its query away; the Book sheet sends it with the booking. The link window is a setting (D171),
+// read with the page on the server (plugins/linkDays.server.ts) so the phone keeps tags as long as the privacy notice says
+const linkDays = useState<number>('link-days', () => CAME_FROM_DAYS)
+if (import.meta.client) rememberCameFrom(undefined, undefined, linkDays.value)
 const settingsOpen = ref(false)
 const settingsWanted = ref(false)
 function openSettings() {
@@ -82,6 +84,7 @@ onNuxtReady(() => { toastWanted.value = true })
         <nav class="flex flex-wrap gap-x-4 gap-y-2">
           <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
           <LazyInstallApp hydrate-on-idle />
+          <NuxtLink to="/help" class="hover:text-theme-ink">Help</NuxtLink>
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
           <!-- Light on data, Less motion, Buzz (#113): the sheet loads when asked for -->

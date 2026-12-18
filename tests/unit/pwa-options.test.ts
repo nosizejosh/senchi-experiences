@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { BACKGROUND_SYNC_PATHS, pwaOptions } from '../../pwa-options'
 
@@ -65,5 +67,33 @@ describe('pwa-options (#33, D50)', () => {
       const alone = new Function(`return (${r.urlPattern.toString()})`)() as Match
       expect(() => alone({ request: { mode: 'navigate', method: 'POST' }, url: new URL('https://senchi.test/api/interest'), sameOrigin: true }), r.urlPattern.toString().slice(0, 60)).not.toThrow()
     }
+  })
+
+  it('shows the offline page for a guest page that was never opened, and keeps that page itself (#235, D185)', () => {
+    const pages = rules.find(r => r.options.cacheName === 'senchi-pages') as unknown as { options: { precacheFallback?: { fallbackURL: string } } }
+    expect(pages.options.precacheFallback).toEqual({ fallbackURL: '/offline.htm' })
+    // Precached with the icons, so it is on the phone from the first visit
+    expect(pwaOptions.generateSW.globPatterns).toEqual(expect.arrayContaining(['offline.htm', 'offline.js']))
+    // Never .html: @vite-pwa/nuxt strips that from every precached URL, so the worker would ask for /offline and its install would fail on a 404
+    expect(pages.options.precacheFallback!.fallbackURL).not.toMatch(/\.html$/)
+    // The fallback is not itself kept as a guest page
+    expect(nav('/offline.htm')).toBe(false)
+    expect(nav('/offline.htm?x=1')).toBe(false)
+    // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
+    for (const r of rules.filter(r => r.options.cacheName !== 'senchi-pages')) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+  })
+  it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
+    const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')
+    const js = readFileSync(resolve(__dirname, '../../public/offline.js'), 'utf8')
+    expect([...html.matchAll(/<script[^>]*>/g)].map(m => m[0])).toEqual(['<script src="/offline.js" defer>'])
+    expect(html).not.toMatch(/<link[^>]+stylesheet|https?:\/\//)
+    expect(html).toMatch(/No signal right now\./)
+    expect(html).toMatch(/Here's what's saved on your phone\./)
+    expect(html).toMatch(/id="again"/)
+    expect(html).toMatch(/noindex/)
+    // Plan names and page titles come from the phone's storage: never put them in as HTML, never fetch, never eval
+    expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|fetch\(|XMLHttpRequest/)
+    expect(js).toMatch(/senchi-planner/)
+    expect(js).toMatch(/senchi-pages/)
   })
 })

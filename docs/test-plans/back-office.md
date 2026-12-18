@@ -467,6 +467,16 @@ As the owner. Back office → **Home**, the four cards at the top, then the char
 
 **Expected:** The cards two by two, without their explanations; Needs doing starts within the first screen and a half; the chart and Latest bookings fit the width (Guest hidden on small phones); nothing runs off the right edge.
 
+### G9. A host's Home has no margin · 3 min · backoffice
+**Steps:** As the owner, look at Home's four cards. Then open `/api/admin/platform/home?from=2026-01-01&to=2026-12-31` in the same browser.
+
+**Expected:** The cards are the four in G1: no margin, no payouts due, no other host's bookings. The address answers "Admin access required" and no figures (#524, D188).
+
+### G10. A host's Home is as before · 2 min · backoffice
+**Steps:** As the owner, repeat G1 and G7.
+
+**Expected:** The same cards and the same Latest bookings as before 82Brands' Home was added: this host only, with the guest's name.
+
 ## H. Stops when quoting (#376)
 
 As the owner, on the guest site book a Team day-out 30 days from today for 14 people (name "Hana Test", email hana.test@example.com). Call it **H0**. Open it in **Bookings**.
@@ -664,3 +674,57 @@ Needs at least one booking an assistant sent or made in Home's dates (ask Site t
 **Steps:** As the member, repeat L1.
 
 **Expected:** The same list.
+
+## M. 82Brands' Home (#524)
+
+As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation switcher on 82Brands). Needs the bookings G2 made on the test host and at least one booking with a partner stop that has a net rate (a partner's day trip). Hosts never see these figures: G9 checks that.
+
+### M1. The cards · 3 min · sysadmin
+**Steps:** Open Home in 82Brands. Note the five cards.
+
+**Expected:** The date picker (last 14 days) and Daily are the same as a host's Home. Five cards: Bookings, Money collected, Our margin, Payouts due and Money needs attention, all in GH₵ except Bookings. Bookings and Money collected count every host together: they are at least what Senchi Retreat's own Home shows for the same dates. Our margin is GH₵0 if no booking in these dates has a partner stop with a net rate. No guest names anywhere.
+
+### M2. A partner booking moves the cards · 12 min · sysadmin
+**Steps:** On the guest site, book one stop from a partner (not Senchi's own) for 2 people, 10 days from today, and pay the deposit only. Reload Home.
+
+**Expected:** Bookings is one more; Money collected is up by exactly the deposit; Our margin is up by the stop's price less the partner's net rate for each of the 2 people (the net rate is on the product in Catalogue), whole, not only for the deposit (less the amount off if you used an offer code); Payouts due is unchanged until the trip is done and the Monday list is built.
+
+### M3. Margin leaves with a refund · 15 min · sysadmin
+**Steps:** Cancel the M2 booking with a full refund (Bookings → the booking → Cancel). Reload Home.
+
+**Expected:** Our margin goes back to where it was before M2. Money collected still shows the deposit (refunds are not taken off).
+
+### M4. Payouts due · 5 min · sysadmin
+**Steps:** On Payouts in Senchi Retreat, press **Build the list now**, then reload 82Brands' Home.
+
+**Expected:** Payouts due shows the same amount as the unpaid payouts (owed, sending, waiting for the code or failed) on Senchi's Payouts page, and says how many payouts. Marking one paid there lowers it by that payout's amount.
+
+### M5. Money needs attention · 3 min · sysadmin
+**Steps:** Compare the red number with System → Payments.
+
+**Expected:** The number of open items is the same; tapping the card opens System → Payments.
+
+### M6. The chart · 3 min · sysadmin
+**Steps:** Look at the chart, then hover a point. Pick a range of over a month and choose Weekly.
+
+**Expected:** Two lines, money collected (blue) and our margin (green); their totals above the chart equal the Money collected and Our margin cards. A hovered point names its day (or "week of a Monday") and both amounts in GH₵.
+
+### M7. Latest bookings, all hosts · 3 min · sysadmin
+**Steps:** Look at the table under the chart. Tap a code, then go back and tap a host's name.
+
+**Expected:** The newest ten bookings made in these dates, from every host: code, host, day, status and amount, with no guest name, phone or email. A code opens that booking under its host; a host's name opens that host's Home.
+
+### M8. The links · 2 min · sysadmin
+**Steps:** Tap Organisations, Payments and Test Lab under the cards, then a host name next to "Host Homes".
+
+**Expected:** Each opens the System page of that name in 82Brands; a host name opens that host's Home.
+
+### M9. A host's own Home is untouched · 2 min · sysadmin
+**Steps:** Open Senchi Retreat's Home from the organisation switcher.
+
+**Expected:** The host's four cards, chart and Latest bookings with the guest's name, as in G1 to G7: no margin and no other host's bookings.
+
+### M10. Phone size · 3 min · sysadmin
+**Steps:** On a phone, open 82Brands' Home.
+
+**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
