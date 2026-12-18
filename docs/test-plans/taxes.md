@@ -1,0 +1,154 @@
+# Senchi test plan: taxes
+
+Taxes and withholding tax are settings in System → Taxes, and every bill shows what is in its total (#549, D215, D216). Prices include taxes: switching a tax on changes how a price splits, never the price the guest pays. Run on staging (develop) with Paystack's test card or test mobile money. The amounts below were worked out by running the code with this test data (`scripts/tax-check.mjs`, `tests/unit/catalogue/tax.test.ts`, `tests/unit/booking/receipt.test.ts`).
+
+The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholding table. They are not advice: the accountant confirms them before anything is switched on in production.
+
+## 0. Test data
+
+| What | Value |
+| --- | --- |
+| Occasion | **Anniversary or birthday**: 30% deposit, the rest 7 days before |
+| Product | **Test lake cruise**, an **experience** supplied by a test partner: per person, **instant**, guest price **GH₵250**, net rate **GH₵200**, published, 10:00 daily, 60 places |
+| Transfer | **Test transfer**, a **transfer** from the same partner: per booking, guest price **GH₵100**, published, 10:00 daily |
+| Taxes | VAT **15%**, NHIL **2.5%**, GETFund levy **2.5%** on every kind of item; tourism levy **1%** on stays, day passes, experiences and meals (not transfers or add-ons). TIN **C0012345678** |
+| Withholding | **On**: services 7.5%, goods 3%, works 5%, individuals 7.5%; from a year's payments above **GH₵0** for the round (the real figure is GH₵2,000) |
+| Your phone | A Ghana mobile on the staging allowlist, to receive receipts |
+
+### 0. Set up the products · 10 min · sysadmin
+**Steps:** Add the test partner, **Test lake cruise** and **Test transfer** as above in Senchi Retreat's Catalogue. Don't switch any tax on yet: section A does that.
+
+## A. System → Taxes
+
+### A1. Everything starts off · 3 min · sysadmin
+**Steps:** With two-step sign-in on, open System → **Taxes**.
+
+**Expected:** Four taxes, **VAT**, **NHIL**, **GETFund levy** and **Tourism levy**, each with **Charge …** off, its rate (15, 2.5, 2.5, 1), its name on bills and the items it's on. **Withhold on partner and affiliate payouts** is off. **What these settings do to a bill** shows Guest pays **GH₵950.00** and before taxes **GH₵950.00**, with no tax lines.
+
+### A2. VAT needs the TIN · 2 min · sysadmin
+**Steps:** Switch **Charge VAT** on, leave **TIN or VAT number on receipts** empty, **Review and save** with the reason "test round".
+
+**Expected:** Not saved: the page says VAT on needs 82Brands' TIN or VAT number for receipts. Nothing changes for guests.
+
+### A3. Switch the taxes on · 4 min · sysadmin
+**Steps:** Switch all four on, type the TIN **C0012345678**, switch withholding on and set **From a year's payments above** to **0**. **Review and save** with the reason "test round".
+
+**Expected:** The review lists each change, old value and new. After **Save**, the page shows the new values and **History** has a line with your name, the time and "test round".
+
+### A4. The worked example · 3 min · sysadmin
+**Steps:** Read **What these settings do to a bill** (Stay, 1 night GH₵600, Boat trip GH₵250, Transfer GH₵150, Offer code −GH₵50).
+
+**Expected:** Guest pays **GH₵950.00**, includes VAT 15% **GH₵117.91**, NHIL 2.5% **GH₵19.66**, GETFund levy 2.5% **GH₵19.66**, Tourism levy 1% **GH₵6.67**, before taxes **GH₵786.10**. The parts add up to GH₵950.00. Below: a GH₵3,000 payout, withheld **GH₵225.00**, sent **GH₵2,775.00**.
+
+### A5. Someone else saved first · 3 min · sysadmin
+**Steps:** Open System → Taxes in two tabs. In the first, change the tourism levy's name to "Tourism levy (L.I. 2185)" and save. In the second, change any rate and save.
+
+**Expected:** The second tab is refused: "Someone saved the taxes since you opened them. Open them again to see their change." Put the name back to "Tourism levy" and save.
+
+## B. What guests see
+
+### B1. The Book sheet · 4 min · guest
+**Steps:** Signed out, on a phone, plan an Anniversary or birthday day for **2 people** with **Test lake cruise** and open **Book**.
+
+**Expected:** Total **GH₵500**, the same as before the taxes were on. Under it: **Includes VAT 15% GH₵61.98**, **Includes NHIL 2.5% GH₵10.33**, **Includes GETFund levy 2.5% GH₵10.33**, **Includes Tourism levy 1% GH₵4.13**.
+
+### B2. The booking page's bill · 5 min · guest
+**Steps:** Book it with your phone number and your email, and open the booking page.
+
+**Expected:** The Pay panel shows the total **GH₵500.00** and the same four lines under it. The deposit to pay now is **GH₵150.00**.
+
+### B3. The receipt · 5 min · guest
+**Steps:** Pay the deposit with Paystack's test mobile money. Read the receipt text that arrives.
+
+**Expected:** The SMS says **GHS 150.00** paid of **GHS 500.00** (a text is too short for the taxes; its link opens B2's bill). The email receipt says "The total of GH₵500.00 includes:" and lists VAT 15% GH₵61.98, NHIL 2.5% GH₵10.33, GETFund levy 2.5% GH₵10.33 and Tourism levy 1% GH₵4.13, then "Sold by …, TIN C0012345678."
+
+### B4. A transfer has no tourism levy · 3 min · guest
+**Steps:** Plan a day with only **Test transfer** and open **Book**.
+
+**Expected:** Total **GH₵100**. Includes **VAT 15% GH₵12.50**, **NHIL 2.5% GH₵2.08**, **GETFund levy 2.5% GH₵2.08**. No tourism levy line.
+
+### B5. A tax hidden from guests · 4 min · sysadmin
+**Steps:** In System → Taxes, switch off **Guests see it on their bill** under Tourism levy and save with a reason. Wait 15 seconds, then open B1's Book sheet again as a guest.
+
+**Expected:** Three lines (VAT, NHIL, GETFund levy) and **Includes other taxes and levies**. The total is still GH₵500.
+
+### B6. An item kind hidden from guests · 4 min · sysadmin
+**Steps:** Switch the tourism levy back on for guests. Under **Itemise taxes on these items**, untick **Transfer** and save. Plan a day with **Test lake cruise** for 2 and **Test transfer** and open **Book**.
+
+**Expected:** Total **GH₵600**. The lines show the cruise's taxes only (VAT GH₵61.98, NHIL GH₵10.33, GETFund levy GH₵10.33, Tourism levy GH₵4.13) and **Includes other taxes and levies**.
+
+### B7. The breakdown off · 3 min · sysadmin
+**Steps:** Tick **Transfer** again, switch **Show the taxes under totals** off and save. Open B1's Book sheet and B2's booking page.
+
+**Expected:** Each shows only **Includes taxes and levies** under the total. A receipt sent now still lists every tax while **Receipts itemise every tax** is on. Switch the breakdown back on and save.
+
+## C. Back office bills
+
+### C1. The staff booking · 3 min · backoffice
+**Steps:** As Senchi Retreat's owner, open B2's booking in Bookings.
+
+**Expected:** The bill shows **GH₵500.00**, "before taxes" **GH₵413.23**, and each tax with "includes" and its rate: VAT 15% GH₵61.98, NHIL 2.5% GH₵10.33, GETFund levy 2.5% GH₵10.33, Tourism levy 1% GH₵4.13.
+
+### C2. A rate change applies forward only · 4 min · sysadmin
+**Steps:** In System → Taxes, set VAT to **10** and save. Open B2's booking again, then plan B1's day afresh.
+
+**Expected:** B2 still shows VAT 15% GH₵61.98: a booking keeps the taxes it was made with. The new Book sheet shows **Includes VAT 10% GH₵43.10**, NHIL GH₵10.78, GETFund levy GH₵10.78, Tourism levy GH₵4.31, total still GH₵500. Set VAT back to 15 and save.
+
+### C3. A moved booking at a new price · 5 min · backoffice
+**Steps:** Change Test lake cruise's guest price to **GH₵300**. Book it for 2 again, pay the deposit, then in Bookings **Move** it to the next day without keeping the old price, with a reason.
+
+**Expected:** The booking's total is **GH₵600.00** with VAT GH₵74.38, NHIL GH₵12.40, GETFund levy GH₵12.40, Tourism levy GH₵4.96. Set the price back to GH₵250.
+
+### C4. The monthly totals · 4 min · backoffice
+**Steps:** Open Reports for this month and download the CSV.
+
+**Expected:** A **Taxes in it** column. B2's GH₵150.00 deposit adds **GH₵26.03** to it (its share of the booking's taxes). **Kept** is takings less refunds, fees, partners and taxes. The CSV's last column is **taxes_ghs**.
+
+### C5. The margin on the pricing page · 3 min · backoffice
+**Steps:** Open Test lake cruise in Catalogue and read the price preview.
+
+**Expected:** It lists the guest price, each tax "in it" (VAT 15%, NHIL 2.5%, GETFund levy 2.5%, Tourism levy 1%), Paystack's fee, the partner's rate and what we keep, which is lower than with the taxes off.
+
+### C6. A markup that doesn't cover the taxes · 3 min · backoffice
+**Steps:** Make a new experience in Catalogue with the partner's net rate **GH₵200** and markup **15%**, with every tax on.
+
+**Expected:** Guest price **GH₵235** a person. The preview lists VAT 15% −GH₵29.13, NHIL 2.5% −GH₵4.86, GETFund levy 2.5% −GH₵4.86, Tourism levy 1% −GH₵1.94, Paystack fee −GH₵4.58, the partner's rate −GH₵200, and **We keep −GH₵10.37** in red, with "We lose GH₵10.37 on each sale once taxes are taken out. Raise the markup to keep something."
+
+## D. Withholding tax on payouts
+
+### D1. The payout list · 5 min · sysadmin
+**Steps:** Once B2's trip has happened (on staging, ask a sys-admin to move its day to last week), open Payouts and build the list.
+
+**Expected:** The test partner's line: due **GH₵400.00** (2 × GH₵200), "withholding tax 7.5% −GH₵30.00", to pay **GH₵370.00**.
+
+### D2. Mark paid · 3 min · sysadmin
+**Steps:** **Mark paid** with the reference "momo-test".
+
+**Expected:** The amount to confirm is **GH₵370.00**. Once marked, the payout shows paid, GH₵370.00 sent and GH₵30.00 withheld.
+
+### D3. The statement · 3 min · sysadmin
+**Steps:** Download the test partner's statement for the trip's month as CSV and as PDF.
+
+**Expected:** A withholding line for the payout: 7.5%, due GH₵400.00, −GH₵30.00, sent GH₵370.00. The PDF says it's held back for GRA, a credit against the partner's income tax.
+
+### D4. What the partner sees · 3 min · backoffice
+**Steps:** Sign in as the test partner and open **Money**.
+
+**Expected:** The payout shows **GH₵370.00** sent and, under it, due GH₵400.00 and withholding tax GH₵30.00.
+
+### D5. Below a year's threshold · 3 min · sysadmin
+**Steps:** Set **From a year's payments above** back to **2000** and save. Make, pay and complete another 2-person cruise booking, and build the list.
+
+**Expected:** GH₵400.00 due and nothing withheld: with D2's GH₵370.00 the partner's year is still under GH₵2,000.
+
+## E. Gift cards
+
+### E1. A card with no end date · 3 min · sysadmin
+**Steps:** In System → Gift cards and codes → Settings, set how long a card lasts to **0** months and save. Open **/gift** as a guest.
+
+**Expected:** The page says **It never runs out**, on any day or stay sold here. A card bought now says "It never runs out." on its page, with no use-by date.
+
+### E2. Taxed at the sale · 6 min · sysadmin
+**Steps:** In System → Taxes, under Gift cards, set **Taxed** to at the sale, as an **Experience**, and save. Buy a GH₵300 card at /gift and open its page.
+
+**Expected:** The card's page shows GH₵300 and under it **Includes VAT 15% GH₵37.19**, **Includes NHIL 2.5% GH₵6.20**, **Includes GETFund levy 2.5% GH₵6.20**, **Includes Tourism levy 1% GH₵2.48**. Put **Taxed** back to when it's spent.

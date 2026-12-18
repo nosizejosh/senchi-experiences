@@ -18,8 +18,9 @@ Back office → **Reports** (#47, D125). Pick the months (up to 24) to see, for 
 | Takings | Payments Paystack confirmed that month |
 | Refunds | Refunds Paystack paid out that month |
 | Paystack fees (est.) | 1.95% of takings: an estimate until Paystack's settlement statement |
+| Taxes in it | Each payment's share of its booking's taxes (VAT, NHIL, GETFund, tourism levy), less refunds' share. 0 while the taxes are off ([30 Taxes](30-taxes.md)). In the CSV it is the last column, `taxes_ghs` |
 | Partners owed (on payouts) | What partners are owed for that month's trips and late cancellations once they are on a payout ([18 Payouts](18-payouts.md)). A month's last days join on the Monday after it, so copy a month into Money OS after that Monday |
-| Kept | Takings less refunds, the fee estimate and partners owed (red when below zero) |
+| Kept | Takings less refunds, the fee estimate, partners owed and taxes (red when below zero) |
 | Partners paid | Payouts paid that month |
 
 Each figure is dated the way the money moved, so a booking made in March for an April trip counts its takings in March and its partner cost in April. Kept is that cash view, not a margin per trip.
@@ -37,6 +38,10 @@ It lists:
 **Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, and each sign-up with its consent. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
 **Forget this guest** needs two-step sign-in and typing FORGET, and can't be undone.
+
+### Archived files
+
+Below, **Archived files** is how a partner's or host's request to have their documents erased is carried out: it is done here by hand, and nothing erases files automatically. Removing a file from an organisation's Files page only archives it; nothing is lost. Type the organisation's address (like `dodi-world`) and tap **Show archived files**. Each file shows what still points at it. A file a current partner check, a licence, insurance or safety document, a signed agreement or a product photo uses can't be destroyed: archive or replace that first. **Destroy** needs two-step sign-in and typing DESTROY. It deletes the stored copy for good and clears the file's name; a check that used it then says the document was destroyed. It can't be undone, and the audit log keeps the file's id but not its name.
 
 - **What it clears:** on their own bookings, the name (it becomes "Forgotten guest"), phone, email, the quote note and the words of staff notes (#379). Others who paid a share keep their own details. On someone else's booking, only their own payer details. On their sign-ups, name, phone and email. Afterwards it lists the other numbers and emails they used: search and forget each.
 - **What stays, as the law requires:** the bookings, payments, refunds, partner payouts and the counts, without the guest's details. The audit log records the booking codes and the fields cleared, never the contact.

@@ -25,10 +25,10 @@ export async function keptChecks(hostId: string, partnerOrgIds: string[]): Promi
 
 /** Every check a host keeps for one partner, archived ones too, newest first, for the back office */
 export async function partnerCheckList(hostId: string, partnerOrgId: string) {
-  return await getAdminDB()
+  const rows = await getAdminDB()
     .select({
       id: partnerCheck.id, kind: partnerCheck.kind, checkedOn: partnerCheck.checkedOn, expiresOn: partnerCheck.expiresOn,
-      note: partnerCheck.note, fileId: partnerCheck.fileId, fileName: file.originalName, checkedBy: user.name,
+      note: partnerCheck.note, fileId: partnerCheck.fileId, fileName: file.originalName, filePath: file.path, checkedBy: user.name,
       archivedAt: partnerCheck.archivedAt, createdAt: partnerCheck.createdAt
     })
     .from(partnerCheck)
@@ -36,6 +36,8 @@ export async function partnerCheckList(hostId: string, partnerOrgId: string) {
     .leftJoin(user, eq(user.id, partnerCheck.checkedBy))
     .where(and(eq(partnerCheck.organizationId, hostId), eq(partnerCheck.partnerOrganizationId, partnerOrgId)))
     .orderBy(asc(partnerCheck.kind), desc(partnerCheck.expiresOn), desc(partnerCheck.createdAt))
+  // A destroyed file (#494, D190) keeps its row but has no name or copy: say so, never link it
+  return rows.map(({ filePath, ...r }) => ({ ...r, fileName: filePath === '' ? null : r.fileName, fileDestroyed: r.fileId !== null && filePath === '' }))
 }
 
 /**
@@ -112,7 +114,7 @@ export async function checksDue(hostId: string, now = new Date()) {
         ))
       : [{ n: 0 }]
     items.push({
-      partnershipId: d.partnershipId, partnerName: names.get(d.partner) ?? '', kind: d.kind, label: CHECK_KINDS[d.kind].label, expiresOn: d.expiresOn,
+      partnershipId: d.partnershipId, partnerId: d.partner, partnerName: names.get(d.partner) ?? '', kind: d.kind, label: CHECK_KINDS[d.kind].label, expiresOn: d.expiresOn,
       status: checkStatus(d.expiresOn, today), products: needing.map(p => ({ id: p.id, name: p.name, status: p.status })), stopsAfter: n
     })
   }

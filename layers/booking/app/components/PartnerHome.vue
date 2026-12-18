@@ -9,11 +9,12 @@
 import { formatCedis } from '../../../catalogue/shared/utils/money'
 import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
 import { fetchProblem } from '../../shared/utils/staff'
+import type { TodayStop } from './PartnerToday.vue'
 
 interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
 /** A move a guest asked for because of the weather (#135, D181) */
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
-interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], owedPesewas: number, canAnswer: boolean, partner: string }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -196,6 +197,9 @@ async function no() {
           <UButton block size="lg" color="neutral" variant="outline" :label="`No, keep ${m.startTime.slice(0, 5)}`" :disabled="!!busy" @click="answerMove(m, 'no')" />
         </div>
       </article>
+
+      <!-- On the day (#132, D205): status taps the guest sees -->
+      <PartnerToday v-if="data.today?.length" :slug="slug" :stops="data.today" :can-answer="data.canAnswer" class="mt-2" @changed="refresh()" />
 
       <section class="flex flex-col mt-2" aria-labelledby="coming-up">
         <h2 id="coming-up" class="text-xs font-bold uppercase tracking-wide text-muted pb-1">

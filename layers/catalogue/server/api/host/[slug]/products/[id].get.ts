@@ -1,3 +1,5 @@
+import { getTaxSettings } from '../../../../utils/taxSettings'
+import { taxesFor } from '../../../../../shared/utils/tax'
 import { and, asc, eq } from 'drizzle-orm'
 import { organization, partnerProfile, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -22,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const exceptions = await db.select().from(scheduleException).where(eq(scheduleException.productId, p.id)).orderBy(asc(scheduleException.onDate))
 
   const rateBasis = deal?.rateBasis ?? 'net_rate'
+  const kindTaxes = taxesFor(p.kind, (await getTaxSettings()).settings)
   // The partner's checks this host keeps (#136): each kind's latest expiry and status, for the picker
   const today = ghanaToday()
   const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
@@ -32,7 +35,9 @@ export default defineEventHandler(async (event) => {
     supplier,
     partnership: deal ?? null,
     rateBasis,
-    margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }),
+    margin: marginPesewas({ rateBasis, netRatePesewas: p.netRatePesewas, publicPricePesewas: p.publicPricePesewas, markupPercent: p.markupPercent, commissionPercent: deal?.commissionPercent }, kindTaxes),
+    /** The taxes on this kind of item while they're on (#549, D215): the price preview splits them out */
+    taxes: kindTaxes,
     blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p))],
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today) })),
     rules,

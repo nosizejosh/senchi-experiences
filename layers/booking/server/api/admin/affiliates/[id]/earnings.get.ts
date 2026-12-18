@@ -7,5 +7,5 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, 'id') ?? '')
   if (!/^[0-9a-f-]{36}$/.test(id)) throw createError({ statusCode: 404, statusMessage: 'Affiliate not found' })
   setHeader(event, 'cache-control', 'private, no-store')
-  return (await affiliateEarnings(id)).map(e => ({ bookingCode: e.bookingCode, onDate: e.onDate, marginPesewas: e.marginPesewas, amountPesewas: e.amountPesewas, status: e.status, paidAt: e.paidAt?.toISOString() ?? null, reference: e.reference }))
+  return (await affiliateEarnings(id)).map(e => ({ bookingCode: e.bookingCode, onDate: e.onDate, marginPesewas: e.marginPesewas, marginParts: e.marginParts, amountPesewas: e.amountPesewas, whtRateBp: e.whtRateBp, withheldPesewas: e.withheldPesewas, status: e.status, paidAt: e.paidAt?.toISOString() ?? null, reference: e.reference }))
 })

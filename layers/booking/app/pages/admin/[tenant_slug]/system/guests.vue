@@ -39,6 +39,47 @@ async function search(also?: string) {
 const live = computed(() => (found.value?.bookings ?? []).filter(b => b.live))
 const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length)
 
+// Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
+interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
+const orgSlug = ref('')
+const askedSlug = ref('')
+const archived = ref<{ organization: string, files: ArchivedFile[], destroyed: number } | null>(null)
+const toDestroy = ref<ArchivedFile | null>(null)
+const typedDestroy = ref('')
+async function lookUpFiles() {
+  busy.value = 'files'
+  archived.value = null
+  try {
+    const slug = orgSlug.value.trim().toLowerCase()
+    archived.value = await $fetch('/api/admin/files/archived', { query: { slug } })
+    askedSlug.value = slug
+  }
+  catch (e) {
+    toast.add({ title: 'Not found', description: problem(e), color: 'error' })
+  }
+  finally {
+    busy.value = ''
+  }
+}
+async function destroyFile() {
+  const f = toDestroy.value
+  if (!f) return
+  busy.value = 'destroy'
+  try {
+    await $fetch('/api/admin/files/destroy', { method: 'POST', body: { slug: askedSlug.value, id: f.id, expectName: f.name } })
+    toast.add({ title: 'File destroyed', description: 'The stored copy is gone and its name is cleared.' })
+    toDestroy.value = null
+    orgSlug.value = askedSlug.value
+    await lookUpFiles()
+  }
+  catch (e) {
+    toast.add({ title: 'Not destroyed', description: problem(e), color: 'error' })
+  }
+  finally {
+    busy.value = ''
+  }
+}
+
 async function exportCopy() {
   busy.value = 'export'
   try {
@@ -156,6 +197,52 @@ async function forget() {
         <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come or has a refund on its way ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled and refunded.</span>
       </div>
     </template>
+
+    <section class="space-y-2 border-t border-default pt-4">
+      <h2 class="text-sm font-semibold text-highlighted">
+        Archived files
+      </h2>
+      <p class="max-w-3xl text-sm text-muted">
+        When a partner or host asks for their documents to be erased. Removing a file from an organisation's Files list only archives it. Here a file is destroyed: the stored copy is deleted and its name cleared. It can't be undone, and a file a current check, licence, agreement or product still points at can't be destroyed.
+      </p>
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="lookUpFiles()">
+        <UFormField label="Organisation address" name="org">
+          <UInput v-model="orgSlug" autocomplete="off" class="w-64" placeholder="dodi-world" />
+        </UFormField>
+        <UButton type="submit" label="Show archived files" icon="i-lucide-search" color="neutral" variant="outline" :loading="busy === 'files'" :disabled="!orgSlug.trim()" />
+      </form>
+      <template v-if="archived">
+        <p v-if="!archived.files.length" class="rounded-lg border border-default p-4 text-sm text-muted">
+          {{ archived.organization }} has no archived files{{ archived.destroyed ? `; ${archived.destroyed} already destroyed` : '' }}.
+        </p>
+        <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
+          <li v-for="f in archived.files" :key="f.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
+            <span class="min-w-0">
+              <span class="font-medium text-highlighted">{{ f.name }}</span> · {{ Math.max(1, Math.round(f.size / 1024)) }} KB · archived {{ f.archivedAt.slice(0, 10) }}
+              <span v-if="f.uses.length" class="block text-xs text-warning">Still in use: {{ f.uses.join('; ') }}</span>
+            </span>
+            <UButton label="Destroy" icon="i-lucide-trash-2" color="error" variant="soft" :disabled="f.uses.length > 0" @click="typedDestroy = ''; toDestroy = f" />
+          </li>
+        </ul>
+      </template>
+    </section>
+
+    <UModal :open="!!toDestroy" title="Destroy this file for good?" description="This can't be undone." @update:open="v => { if (!v) toDestroy = null }">
+      <template #body>
+        <p class="mb-2 text-sm">
+          The stored copy of <strong>{{ toDestroy?.name }}</strong> is deleted and its name is cleared. Nothing can bring it back. Only do this when the owner asked for it or the law requires it.
+        </p>
+        <UFormField label="Type DESTROY to go ahead" name="typedDestroy">
+          <UInput v-model="typedDestroy" autocomplete="off" class="w-40" />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Keep" color="neutral" variant="ghost" @click="toDestroy = null" />
+          <UButton label="Destroy" color="error" :disabled="typedDestroy.trim().toUpperCase() !== 'DESTROY'" :loading="busy === 'destroy'" @click="destroyFile" />
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>

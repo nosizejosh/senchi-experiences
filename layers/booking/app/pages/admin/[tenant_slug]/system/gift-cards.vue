@@ -63,7 +63,7 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, paidPesewas: number }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
@@ -98,7 +98,7 @@ async function saveAffiliate() {
     busy.value = ''
   }
 }
-const earningsOf = ref<{ affiliate: Aff, rows: Array<{ bookingCode: string, onDate: string, marginPesewas: number, amountPesewas: number, status: string, reference: string | null }> } | null>(null)
+const earningsOf = ref<{ affiliate: Aff, rows: Array<{ bookingCode: string, onDate: string, marginPesewas: number, marginParts: Record<string, number> | null, amountPesewas: number, whtRateBp: number, withheldPesewas: number, status: string, reference: string | null }> } | null>(null)
 async function showEarnings(a: Aff) {
   earningsOf.value = { affiliate: a, rows: await $fetch(`/api/admin/affiliates/${a.id}/earnings`) }
 }
@@ -107,8 +107,8 @@ async function markPaid() {
   const p = paying.value!
   busy.value = 'paid'
   try {
-    const r = await $fetch<{ total: number, count: number }>(`/api/admin/affiliates/${p.affiliate.id}/paid`, { method: 'POST', body: { reference: p.reference, confirm: true } })
-    toast.add({ title: 'Marked paid', description: `${money(r.total)} for ${r.count} bookings.` })
+    const r = await $fetch<{ total: number, count: number, withheld: number, sent: number }>(`/api/admin/affiliates/${p.affiliate.id}/paid`, { method: 'POST', body: { reference: p.reference, confirm: true, expectPesewas: p.affiliate.toSendPesewas } })
+    toast.add({ title: 'Marked paid', description: `${money(r.total)} for ${r.count} bookings${r.withheld ? `: ${money(r.withheld)} withheld, ${money(r.sent)} sent` : ''}.` })
     paying.value = null
     await refreshAffiliates()
   }
@@ -325,7 +325,7 @@ async function saveSettings() {
           <div class="grid grid-cols-2 gap-3">
             <UFormField label="Smallest (GH₵)"><UInputNumber v-model="fields.min.value" :min="50" :step="10" /></UFormField>
             <UFormField label="Largest (GH₵)"><UInputNumber v-model="fields.max.value" :min="50" :step="50" /></UFormField>
-            <UFormField label="Use within (months)"><UInputNumber v-model="draft.giftCards.validMonths" :min="1" :max="36" /></UFormField>
+            <UFormField label="Use within (months)" help="0 for no end date"><UInputNumber v-model="draft.giftCards.validMonths" :min="0" :max="36" /></UFormField>
             <UFormField label="Buyer refund (days)" help="0 for none"><UInputNumber v-model="draft.giftCards.refundDays" :min="0" :max="30" /></UFormField>
             <UFormField label="After a refund, at least (days)"><UInputNumber v-model="draft.giftCards.extendDays" :min="0" :max="365" /></UFormField>
             <UFormField label="Cards a buyer a day"><UInputNumber v-model="draft.giftCards.cardsPerBuyerPerDay" :min="1" :max="50" /></UFormField>
@@ -440,7 +440,12 @@ async function saveSettings() {
       <template #body>
         <p v-if="!earningsOf?.rows.length" class="text-sm text-muted">Nothing earned yet: a booking earns once its trip is done.</p>
         <ul v-else class="divide-y divide-default text-sm">
-          <li v-for="e in earningsOf.rows" :key="e.bookingCode" class="flex justify-between gap-2 py-2"><span>{{ e.onDate }} · {{ e.bookingCode }} · margin {{ money(e.marginPesewas) }}</span><span>{{ money(e.amountPesewas) }} · {{ e.status }}</span></li>
+          <li v-for="e in earningsOf.rows" :key="e.bookingCode" class="py-2">
+            <div class="flex justify-between gap-2"><span>{{ e.onDate }} · {{ e.bookingCode }}</span><span>{{ money(e.amountPesewas) }} · {{ e.status }}</span></div>
+            <!-- How the margin was worked out (#549, D215): sold, the taxes in it, partners, money off, Paystack's fee -->
+            <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }} = margin {{ money(e.marginPesewas) }}</p>
+            <p v-if="e.withheldPesewas" class="text-xs text-muted">Withholding tax {{ percentOf(e.whtRateBp) }}: −{{ money(e.withheldPesewas) }}, sent {{ money(e.amountPesewas - e.withheldPesewas) }}</p>
+          </li>
         </ul>
       </template>
     </UModal>
@@ -448,7 +453,7 @@ async function saveSettings() {
     <UModal :open="!!paying" title="Mark what's owed as paid?" description="Send the money first, by Paystack transfer or by hand." @update:open="v => { if (!v) paying = null }">
       <template #body>
         <div v-if="paying" class="space-y-3">
-          <p class="text-sm">{{ paying.affiliate.name }}: {{ money(paying.affiliate.owedPesewas) }} owed. Less than {{ money(current?.settings.affiliate.minPayoutPesewas) }} carries to next month.</p>
+          <p class="text-sm">{{ paying.affiliate.name }}: {{ money(paying.affiliate.owedPesewas) }} owed<template v-if="paying.affiliate.whtRateBp">, less withholding tax {{ percentOf(paying.affiliate.whtRateBp) }} {{ money(paying.affiliate.owedPesewas - paying.affiliate.toSendPesewas) }}</template>: <b>send {{ money(paying.affiliate.toSendPesewas) }}</b>. Less than {{ money(current?.settings.affiliate.minPayoutPesewas) }} carries to next month.</p>
           <UFormField label="The transfer's reference"><UInput v-model="paying.reference" class="w-full" maxlength="80" /></UFormField>
           <UCheckbox v-model="paying.sure" label="I sent it; this can't be undone" />
         </div>

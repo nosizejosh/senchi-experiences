@@ -431,7 +431,7 @@ try {
   const earned = (await db.query(`SELECT * FROM affiliate_earning WHERE booking_id = $1`, [row.id])).rows[0]
   // Kept: 2 × 50.00 = 100.00, less 50.00 off, less 1.95% of 450.00 (8.78) = 41.22; 10% = 4.12
   check(earned?.margin_pesewas === 4122 && earned.amount_pesewas === 412 && earned.status === 'owed', `margin 41.22, share 4.12 (${earned?.margin_pesewas} ${earned?.amount_pesewas})`)
-  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-check', confirm: true })
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-check', confirm: true, expectPesewas: 412 })
   check(r.status === 409 && /carries/.test(r.text), `less than the smallest payout carries to next month (got ${r.status})`)
   r = await admin('GET', '/api/admin/affiliates')
   check(r.json?.find(a => a.id === affiliateId)?.owedPesewas === 412, 'the list shows what\'s owed')

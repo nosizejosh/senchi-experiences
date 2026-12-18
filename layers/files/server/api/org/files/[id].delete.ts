@@ -7,7 +7,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
  * DELETE /api/org/files/:id?slug= — take a file off the organisation's list
  * (#267, D164). It is archived, not destroyed: the row is marked inactive
  * and the stored copy is kept, so nothing that pointed at it loses its
- * evidence. Destroying a file for good waits for #494.
+ * evidence. Destroying one for good is a sys-admin action (#494, D190).
  */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireOrgFiles(event)

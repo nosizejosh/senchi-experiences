@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import seed from '../../../seeds/themes.json'
-import { bookableBlockers, canonical, contrastPairs, rowToRecord, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
+import { bookableBlockers, canonical, contrastPairs, recordToRow, rowToRecord, statusOrBundleChanged, THEME_FONTS, themeChanges, themeProblems, themeRecordSchema, type ThemeRecord } from '../../../layers/themes/shared/utils/themeRules'
 
 /**
  * System → Themes (#124, D121): the rules a theme must pass before it is
@@ -23,6 +23,24 @@ function toRecord(t: SeedTheme): ThemeRecord {
 const themes = (seed as unknown as { themes: SeedTheme[] }).themes
 const seeded = (slug: string) => structuredClone(toRecord(themes.find(t => t.slug === slug)!))
 const lake = () => seeded('lake-day-out')
+
+describe('how a group\'s split is paid, per occasion (#548, D192)', () => {
+  const row = { name: 'Lake day-out', status: 'bookable', sortOrder: 1, bookingMode: 'instant', policyPresetSlug: 'day-trip', groupSize: { min: 1, max: 12 }, defaultBundle: [], addOns: [], upsell: null, tokens: {}, photoSet: null, content: {} }
+  it('all at once is the default and leaves no key, so it never shows as a change', () => {
+    const live = rowToRecord({ ...row, splitPays: null })
+    expect('splitPays' in live).toBe(false)
+    expect(themeChanges(live, rowToRecord(row))).toEqual([])
+  })
+  it('deposit round-trips through the row, passes the schema and shows as a change', () => {
+    const live = rowToRecord({ ...row, splitPays: null })
+    const next = { ...live, splitPays: 'deposit' as const }
+    expect(themeRecordSchema.safeParse({ ...lake(), splitPays: 'deposit' }).success).toBe(true)
+    expect(recordToRow(next).splitPays).toBe('deposit')
+    expect(rowToRecord({ ...row, splitPays: 'deposit' }).splitPays).toBe('deposit')
+    expect(themeChanges(live, next)).toEqual(['How a split is paid'])
+    expect(themeRecordSchema.safeParse({ ...lake(), splitPays: 'weekly' }).success).toBe(false)
+  })
+})
 
 describe('theme rules (#124)', () => {
   it.each(themes.map(t => [t.slug, t]))('the seeded %s passes every rule, so it can be edited and published as it is', (_slug, t) => {

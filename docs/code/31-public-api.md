@@ -14,7 +14,7 @@ An API under `/api/v1` that AI agents, partners' sites and anyone else can use w
 | `GET /api/v1/partners` | Partners with at least one published product: slug, name, type, page | 5 min |
 | `GET /api/v1/partners/{slug}` | One partner and its published products | 5 min |
 | `GET /api/v1/availability?product=&date=[&days=&guests=&nights=]` | For one published product, day by day for 1 to 14 days from `date`: `open`, `on_request`, `closed`, `full` or `too_short` (a stay needing more nights from that day, with `minNights`), start times, and the group's price | never (`no-store`) |
-| `POST /api/v1/quotes` | A day priced like the planner: lines with their own terms, totals, deposit, balance date, the policy, `needsQuote` (the host prices it) | never |
+| `POST /api/v1/quotes` | A day priced like the planner: lines with their own terms, totals, deposit, balance date, the policy, `needsQuote` (the host prices it), and `taxes`: what the total includes, as guests may see it (#549, D215; null while none are charged; bookings carry it too) | never |
 | `POST /api/v1/bookings` (header `Idempotency-Key`) | Books for a person: the quote request plus `contact` and `agent: { name }`. 201 with the booking, `paymentUrl` (the booking page with its own token, given only here, for the person), and `statusUrl` and `token` (a status-only token for the agent); 200 for a retry with the same key from the same agent; 409 for a changed request, a closed or full day; 403 until booking opens (a signed-in sys-admin may) | never |
 | `GET /api/v1/bookings/{code}?token=` | That booking with the status token: status, amounts paid, stops with their own terms, the policy, `termsAccepted`, `holdExpiresAt`; `paymentUrl` null. Wrong code or token, or the page's token: 404 | never |
 

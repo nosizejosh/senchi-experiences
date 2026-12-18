@@ -9,7 +9,7 @@
 import { staffCedis, fetchProblem } from '../../../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
 interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean }
 
@@ -20,7 +20,9 @@ const { data, error, refresh, status: loading } = await useFetch<List>(() => `/a
 
 const open = computed(() => (data.value?.payouts ?? []).filter(p => p.status !== 'paid'))
 const paid = computed(() => (data.value?.payouts ?? []).filter(p => p.status === 'paid'))
-const owedTotal = computed(() => open.value.reduce((n, p) => n + p.amountPesewas, 0))
+/** What the partner gets: what's due less withholding tax (#549, D216) */
+const toPay = (p: Payout) => p.amountPesewas - p.withheldPesewas
+const owedTotal = computed(() => open.value.reduce((n, p) => n + toPay(p), 0))
 const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as const }
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
 const today = new Date().toISOString().slice(0, 10)
@@ -90,7 +92,7 @@ function startMark(p: Payout) {
 }
 async function confirmMark() {
   const p = marking.value!
-  const ok = await act(p.id, `${p.code} marked paid`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/paid`, { method: 'POST', body: { reference: reference.value.trim(), expectPesewas: p.amountPesewas } }))
+  const ok = await act(p.id, `${p.code} marked paid`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/paid`, { method: 'POST', body: { reference: reference.value.trim(), expectPesewas: toPay(p) } }))
   if (ok) marking.value = null
 }
 
@@ -99,13 +101,13 @@ const sending = ref<Payout | null>(null)
 async function confirmSend() {
   const p = sending.value!
   sending.value = null
-  await act(p.id, `${p.code} sent to Paystack`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/send`, { method: 'POST', body: { expectPesewas: p.amountPesewas } }))
+  await act(p.id, `${p.code} sent to Paystack`, () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/send`, { method: 'POST', body: { expectPesewas: toPay(p) } }))
 }
 const otp = reactive<Record<string, string>>({})
 const approve = (p: Payout) => act(p.id, 'Code accepted', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { otp: (otp[p.id] ?? '').trim() } }))
 const resend = (p: Payout) => act(p.id, 'Paystack is sending a new code', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/otp`, { method: 'POST', body: { resend: true } }))
 const check = (p: Payout) => act(p.id, 'Checked with Paystack', () => $fetch(`/api/host/${slug.value}/payouts/${p.id}/check`, { method: 'POST' }))
-const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && p.amountPesewas <= 2_000_000
+const canSend = (p: Payout) => !!data.value?.canTransfer && !!data.value.transfersOn && p.canTransfer && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0 && toPay(p) <= 2_000_000
 
 // Statements
 const lastMonth = () => {
@@ -206,9 +208,11 @@ async function register() {
                 <UBadge :color="badge(p.status).color" variant="subtle">
                   {{ badge(p.status).label }}
                 </UBadge>
-                <span class="text-lg font-semibold tabular-nums">{{ staffCedis(p.amountPesewas) }}</span>
+                <span class="text-lg font-semibold tabular-nums">{{ staffCedis(toPay(p)) }}</span>
               </div>
             </div>
+            <!-- What's due, what's withheld for GRA and what the partner gets (#549, D216) -->
+            <p v-if="p.withheldPesewas" class="mt-1 text-right text-xs text-muted tabular-nums">Due {{ staffCedis(p.amountPesewas) }} · withholding tax {{ percentOf(p.whtRateBp) }} −{{ staffCedis(p.withheldPesewas) }} · to pay {{ staffCedis(toPay(p)) }}</p>
             <p v-if="p.failure" class="mt-2 text-sm text-error">
               {{ p.failure }}
             </p>
@@ -316,7 +320,7 @@ async function register() {
           <li v-for="p in paid" :key="p.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
             <span class="min-w-0"><span class="font-medium text-highlighted">{{ p.partner }}</span> <span class="text-xs text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}</span></span>
             <span class="text-xs text-muted">{{ p.paidAt?.slice(0, 10) }} · {{ p.method === 'paystack' ? 'Paystack' : 'mobile money' }} {{ p.reference }}</span>
-            <span class="tabular-nums">{{ staffCedis(p.amountPesewas) }}</span>
+            <span class="tabular-nums">{{ staffCedis(toPay(p)) }}<span v-if="p.withheldPesewas" class="block text-xs text-muted">{{ staffCedis(p.withheldPesewas) }} withheld</span></span>
           </li>
         </ul>
       </template>

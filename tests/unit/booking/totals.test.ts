@@ -27,13 +27,23 @@ describe('monthly totals (#47, D125)', () => {
 
   it('the CSV has one row per month and occasion, in cedis', () => {
     expect(totalsCsv(rows).split('\r\n')).toEqual([
-      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs',
-      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00',
-      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00',
-      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00',
-      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00',
+      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs,taxes_ghs',
+      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00,0.00',
+      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00,0.00',
+      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00,0.00',
       ''
     ])
+  })
+
+  it('taxes in what came in come out of kept, and add up in the month (#549, D215)', () => {
+    const taxed = totalsRows(['2027-03'], [
+      cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, partnersOwedPesewas: 20_000, taxesPesewas: 10_000 }),
+      cell({ month: '2027-03', theme: 'anniversary-or-birthday', takingsPesewas: 12_000, taxesPesewas: 2_000 })
+    ])
+    expect(taxed.find(r => r.theme === 'lake-day-out')).toMatchObject({ taxesPesewas: 10_000, keptPesewas: 60_000 - 1170 - 10_000 - 20_000 })
+    expect(taxed.find(r => r.theme === 'all')).toMatchObject({ taxesPesewas: 12_000 })
+    expect(totalsCsv(taxed).split('\r\n')[1]).toMatch(/,120\.00$/)
   })
 
   it('a span is YYYY-MM to YYYY-MM, in order, at most 24 months', () => {

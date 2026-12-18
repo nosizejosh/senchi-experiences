@@ -42,6 +42,8 @@ export const giftCard = pgTable('gift_card', {
   source: text('source').notNull().default('sale'),
   amountPesewas: integer('amount_pesewas').notNull(),
   balancePesewas: integer('balance_pesewas').notNull().default(0),
+  /** Taxed at the sale (#549, D215, a setting): the card's price split into the amount before taxes and each tax */
+  taxBreakdown: jsonb('tax_breakdown').$type<Record<string, unknown>>(),
   /** Terms copied from the settings when the card was made: they never change with the settings (D170) */
   validUntil: date('valid_until').notNull(),
   refundUntil: date('refund_until'),
@@ -123,6 +125,11 @@ export const affiliateEarning = pgTable('affiliate_earning', {
   onDate: date('on_date').notNull(),
   marginPesewas: integer('margin_pesewas').notNull(),
   amountPesewas: integer('amount_pesewas').notNull(),
+  /** How the margin was worked out (#549, D215): the price, money off, taxes, partner rates, Paystack's fee */
+  marginParts: jsonb('margin_parts').$type<Record<string, number>>(),
+  /** Withholding tax when it's paid (D216): the rate in basis points and what was held back */
+  whtRateBp: integer('wht_rate_bp').notNull().default(0),
+  withheldPesewas: integer('withheld_pesewas').notNull().default(0),
   /** owed | paid */
   status: text('status').notNull().default('owed'),
   paidAt: timestamp('paid_at', { withTimezone: true }),
