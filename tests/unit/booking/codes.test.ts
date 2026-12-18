@@ -163,12 +163,12 @@ describe('gift card rules (D170)', () => {
   })
 
   it('after a card paid part of a deposit, asks for the rest of the deposit, then the balance', () => {
-    const b = { totalPesewas: 100000, depositPesewas: 30000 }
+    const b = { totalPesewas: 100000, depositPesewas: 30000, status: 'awaiting_payment' }
     const organiser = { id: 'p1', number: 1, sharePesewas: null }
     const card = { id: 'c', payerId: 'p1', amountPesewas: 20000, status: 'success' }
     expect(nextCharge(b, organiser, [card])).toEqual({ amountPesewas: 10000, purpose: 'deposit' })
     expect(nextCharge(b, organiser, [card, { id: 'd', payerId: 'p1', amountPesewas: 10000, status: 'success' }])).toEqual({ amountPesewas: 70000, purpose: 'balance' })
-    expect(nextCharge({ totalPesewas: 50000, depositPesewas: 50000 }, organiser, [card])).toEqual({ amountPesewas: 30000, purpose: 'full' })
+    expect(nextCharge({ totalPesewas: 50000, depositPesewas: 50000, status: 'awaiting_payment' }, organiser, [card])).toEqual({ amountPesewas: 30000, purpose: 'full' })
   })
 })
 

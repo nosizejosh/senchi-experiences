@@ -354,7 +354,7 @@ Goal: features Airbnb Experiences doesn't offer in our markets, built in order o
 | Surprise mode | Plan a birthday, proposal or anniversary the guest of honour can't see, with a teaser invite and a reveal on the day | Phase 1 | S–M | #134 |
 | Weather-aware plans | I suggest moving outdoor stops before rain or wind, one tap under the change terms | Phase 1 | S–M | #135 |
 | Trip companion | On the day: live timeline, pick-up and boarding status, arrival check-in, share-my-trip with family | Phase 1 | M, then L | #132 |
-| Memories | A shared album for the group, then a short story to share and a reminder a year later | Phase 1 (album), Phase 2 (story) | M + M | #133 |
+| Memories | A shared album for the group, then a short story to share and a reminder a year later. Private to the people on the trip, kept 13 months, a public link only as a one-way door (D208 to D211, `docs/code/49-memories.md`) | Phase 1 (album), Phase 2 (story) | M + M | #133 |
 | AR treasure trail | Hidden stories and viewpoints overlaid on a hike or boat trip, collected as you go | Phase 2 (one pilot route) | L | #128 |
 | Share the AR moment | Record the AR view as a short clip and send it to friends | Phase 2 | M | #129 |
 | VR previews | Look around a venue or route in 360 degrees on a phone or headset before booking | Phase 2 | S–M | #137 |

@@ -77,6 +77,19 @@ const occasion = computed(() => themes.value.find(t => t.slug === v.value.theme)
 useThemeSkin(computed(() => occasion.value ? { slug: occasion.value.slug, tokens: occasion.value.tokens } : null))
 const mood = computed(() => motionOf(v.value.theme, occasion.value?.tokens))
 
+/* The day itself (#132, D204): from the trip's first day to the day after its last, the Now card leads; its own data says whether it's live */
+const liveWindow = computed(() => {
+  if (!TRIP_STATUSES.has(v.value.status)) return false
+  const today = new Date().toISOString().slice(0, 10)
+  const end = new Date(Date.parse(`${v.value.date}T00:00:00Z`) + ((v.value.nights ?? 0) + 1) * 86_400_000).toISOString().slice(0, 10)
+  return today >= v.value.date && today <= end
+})
+/* Fetched here (LiveDay reads the same key), so the server sends Now or Next up, never both */
+const { data: liveState } = liveWindow.value
+  ? await useFetch<{ live: boolean }>(`/api/bookings/${code}/live`, { query: { token }, key: `live-${code}` })
+  : { data: ref(null) }
+const liveOn = computed(() => liveState.value?.live === true)
+
 /* The booking confirmed (#113): once per phone, the occasion's moment over the pass and a buzz */
 const BOOKED = new Set(['confirmed', 'balance_due', 'paid'])
 /** Reminders on this phone (#246): a booked trip that hasn't happened */
@@ -326,8 +339,11 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
       <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
-      <!-- Next up: the one thing to do now -->
-      <section class="next mt-3" aria-labelledby="next-h">
+      <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
+      <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
+
+      <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
+      <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">
         <p class="next-label">Next up</p>
         <h2 id="next-h" class="mt-1 text-lg font-extrabold leading-snug" aria-live="polite">{{ next.title }}</h2>
         <p v-if="next.line" class="mt-0.5 text-sm">{{ next.line }}</p>

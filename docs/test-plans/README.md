@@ -62,6 +62,7 @@ As the owner, the day after P1's trip.
 | `guest-booking.md` | Senchi test plan: guest booking | 79 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 37 |
+| `memories.md` | Senchi test plan: memories | 39 |
 | `motion-media.md` | Senchi test plan: motion and media | 48 |
 | `near-you.md` | Senchi test plan: near you | 13 |
 | `partner-logins.md` | Senchi test plan: partner logins | 30 |
@@ -73,6 +74,7 @@ As the owner, the day after P1's trip.
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 58 |
+| `trip-companion.md` | Senchi test plan: trip companion | 23 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 12 |
 

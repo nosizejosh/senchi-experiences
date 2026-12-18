@@ -11,6 +11,12 @@ How to write it:
 
 ## Unreleased
 
+**On the day** <!-- for: tester, host, partner -->
+- **Now on the booking page:** on the trip's day, a guest's booking page leads with what's happening now, how long and who to call, from the partners' taps and with their time (never a map), then the next stops and **See the whole day**. A pick-up with no word from the driver 15 minutes after its time says so, with Call and Ask a person (#132, D204).
+- **Check-in:** at a meeting place, **I'm here**, or **Tell me when I arrive** to let the phone notice within 300 m; the location never leaves the phone (#132, D206).
+- **Let family follow along:** a link for family, with no sign-in: the guest's first name, the stops and times and how the day is going, nothing else. Stop it any time; it ends the day after the trip (#132, D207).
+- **Partners tap on the day:** **Today** on the partner's Home: On my way (with the minutes), I've arrived, Picked up for a pick-up; Guests arrived, Boarding, Back for any other stop; Undo for 2 minutes. A pick-up shows the lead guest's first name and phone from 2 hours before to 2 hours after (#132, D205).
+
 **Gift cards and codes** <!-- for: tester, host -->
 - **Gift cards:** guests buy a card at **/gift** (an amount, who it's for, a message), pay on Paystack, and it's sent by email or text. On their booking page, **Pay with a gift card** pays what's due now, up to what's on the card; part of a deposit leaves the rest for Paystack while the places stay held. A refund of a card payment goes straight back onto the card (#62, D170).
 - **Friends' codes:** after a paid booking or a trip (a setting), a guest's booking page shows their own code to share on WhatsApp. A friend gets money off a first booking; the guest gets a gift card once the friend has been (#62, D171).
@@ -37,6 +43,9 @@ How to write it:
 - **System → Guests and data** shows which version of the booking terms each booking agreed to, and the exact sentence and privacy-notice version each "Tell me when" sign-up ticked; a guest's copy includes them (#439, D133).
 - **Guests are forgotten after 24 months by themselves:** on the 1st of each month, anyone whose last trip and sign-up were more than 24 months ago, unless they came back; System → Guests and data says how many are that old now. The privacy notice says so (#433, D134).
 - **System → Themes** marks a bookable theme whose bundle has products not on sale in Catalogue, and names them; the editor warns at the top. In Catalogue, a product in a bookable occasion's bundle says so before and after **Unpublish**. The theme stays bookable: nothing changes by itself (#428, D135).
+
+**Privacy notice** <!-- for: tester, host -->
+- The privacy notice now has a **Memories** section and says how long an album is kept (#133, D208 to D211): only the people on the trip see it, the site never asks for the camera, a removed photo is deleted for good, an album is kept 13 months after the trip, nothing in it is used for marketing without written agreement, and a public link to a story has a 24-hour wait. Memories itself is not built yet; this wording is ready for it.
 
 **Files** <!-- for: host, partner -->
 - **Files** is back in the menu for owners and admins: your organisation's own private store for partners' agreements, licences, insurance and photos. Add a PDF or photo (up to 10 MB), open it, or remove it from the list (archived, not destroyed). Members, other organisations and guests can't see it (#267, D164).
@@ -82,6 +91,7 @@ How to write it:
 - A booking that is a **surprise** says so first on the partner's Home, in Trips, and in the text and email: "It's a SURPRISE: don't contact the person it's for. Reply only through us." The person it's for is never named (#134, D180).
 
 **Retest**
+- [Senchi test plan: trip companion](test-plans/trip-companion.md): A (new), B (new), C (new), D (new), E (new), F (new)
 - [Senchi test plan: gift cards and codes](test-plans/gift-cards-codes.md): A, B, C, E, F (new)
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new), H (new), I (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AG (changed), AG7, AG8, AG9, AG10, AG11 (new)

@@ -43,6 +43,8 @@ export const COVERED = [
   'partner/[slug]/statement.get.ts',
   'partner/[slug]/lines/[id]/answer.post.ts',
   'partner/[slug]/lines/[id]/move.post.ts',
+  'partner/[slug]/lines/[id]/status.post.ts',
+  'partner/[slug]/lines/[id]/contact.get.ts',
   'host/[slug]/payouts/build.post.ts',
   'host/[slug]/payouts/statement.get.ts',
   'host/[slug]/payouts/recipients.post.ts',
