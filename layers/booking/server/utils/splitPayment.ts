@@ -3,7 +3,8 @@ import { booking, bookingLine, bookingPayer, groupMember, groupPlan, groupTravel
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { paymentNet } from '../../shared/utils/payments'
-import { choicesShares, coverShare, customShares, dropShare, equalShares, splitDeadline, splitProgress, type PayerChange, type SplitMethod } from '../../shared/utils/split'
+import { choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitMethod, type SplitPays } from '../../shared/utils/split'
+import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
@@ -27,6 +28,9 @@ type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 const ENDED = ['cancelled', 'refunded', 'expired', 'completed']
+
+/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say */
+export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
 
 /** The group's booking still in play, newest first: one that ended doesn't stop the group booking again */
 export async function groupBooking(db: Db | Tx, groupId: string) {
@@ -71,7 +75,9 @@ export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: t
   const started = await tx.$count(payment, eq(payment.bookingId, b.id))
   if (started) throw new BookingError(409, 'Someone has started paying, so this booking is paid in one go. Split payment is chosen before anyone pays.')
   if (b.totalPesewas == null) throw new BookingError(409, 'The booking has no total yet.')
-  const deadline = splitDeadline(now, b.onDate)
+  // The numbers System → Groups and split payment sets (#548, D191)
+  const settings = await getSplitSettings()
+  const deadline = splitDeadline(now, b.onDate, settings)
   if (!deadline) throw new BookingError(409, 'The trip is too close to split the payment: pay it in one go.')
 
   const [organiser] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b.id), eq(bookingPayer.number, 1))).limit(1)
@@ -87,10 +93,10 @@ export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: t
   const n = ordered.length + 1
 
   let shares
-  if (req.method === 'equal') shares = equalShares(b.totalPesewas, n)
+  if (req.method === 'equal') shares = equalShares(b.totalPesewas, n, settings.minSharePesewas)
   else if (req.method === 'custom') {
     if (req.amounts?.length !== n) return { error: 'Give a share for each person.' } as const
-    shares = customShares(b.totalPesewas, req.amounts)
+    shares = customShares(b.totalPesewas, req.amounts, settings.minSharePesewas)
   }
   else {
     const lines = await tx.select({ product: bookingLine.productSlug, amountPesewas: bookingLine.amountPesewas, priceBasis: bookingLine.priceBasis }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
@@ -99,11 +105,12 @@ export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: t
     const index = new Map<string, number>(ordered.map((m, i) => [m.id, i + 1]))
     if (organiser?.groupMemberId) index.set(organiser.groupMemberId, 0)
     const people = roster.map(r => ({ id: r.id, skips: r.skips, payer: index.get(r.memberId ?? '') ?? index.get(r.addedBy ?? '') ?? 0 }))
-    shares = choicesShares(b.totalPesewas, lines.map(l => ({ product: l.product ?? '', amountPesewas: l.amountPesewas })), people, b.guests, new Set(lines.filter(l => l.priceBasis === 'night').map(l => l.product ?? '')), n, g?.plan.stops ?? [])
+    shares = choicesShares(b.totalPesewas, lines.map(l => ({ product: l.product ?? '', amountPesewas: l.amountPesewas })), people, b.guests, new Set(lines.filter(l => l.priceBasis === 'night').map(l => l.product ?? '')), n, g?.plan.stops ?? [], settings.minSharePesewas)
   }
   if ('error' in shares) return { error: shares.error } as const
   return {
     deadline,
+    pays: paysWhenSplit(splitPaysOf(b), b, deadline),
     organiser: organiser!,
     payers: [{ number: 1, firstName: null as string | null, sharePesewas: shares.shares[0]! }, ...ordered.map((m, i) => ({ number: i + 2, firstName: m.firstName, sharePesewas: shares.shares[i + 1]!, member: m }))]
   }
@@ -115,7 +122,7 @@ export async function previewSplit(groupId: string, req: SplitRequest) {
     const { b, now } = await lockBooking(tx, groupId)
     const plan = await planSplit(tx, groupId, req, b, now)
     if ('error' in plan) throw new BookingError(400, plan.error)
-    return { deadline: plan.deadline.toISOString(), shares: plan.payers.map(p => ({ number: p.number, firstName: p.firstName, sharePesewas: p.sharePesewas })) }
+    return { deadline: plan.deadline.toISOString(), pays: plan.pays, shares: plan.payers.map(p => ({ number: p.number, firstName: p.firstName, sharePesewas: p.sharePesewas })) }
   })
 }
 
@@ -132,7 +139,9 @@ export async function startSplit(groupId: string, req: SplitRequest, by: string)
     const plan = await planSplit(tx, groupId, req, b, now)
     if ('error' in plan) throw new BookingError(400, plan.error)
     if (!req.expect || req.expect.join() !== plan.payers.map(p => p.sharePesewas).join()) throw new BookingError(409, 'The shares have changed since you looked (someone changed their choices or the list). Look at them again.')
-    await tx.update(booking).set({ split: req.method, holdExpiresAt: plan.deadline }).where(eq(booking.id, b.id))
+    // Paying by deposit only when the balance date comes after the deadline (D192); else all at once, kept on the booking
+    const policy = b.policy && plan.pays !== splitPaysOf(b) ? { ...b.policy, splitPays: plan.pays } : b.policy
+    await tx.update(booking).set({ split: req.method, holdExpiresAt: plan.deadline, policy }).where(eq(booking.id, b.id))
     // The places stay held until the deadline; a hold that already ran out isn't brought back
     await tx.execute(sql`update hold set expires_at = ${plan.deadline.toISOString()}::timestamptz, updated_at = now() where booking_id = ${b.id}::uuid and status = 'active' and expires_at > now()`)
     await tx.update(bookingPayer).set({ sharePesewas: plan.payers[0]!.sharePesewas }).where(eq(bookingPayer.id, plan.organiser.id))
@@ -156,7 +165,9 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
   const out = await getAdminDB().transaction(async (tx) => {
     const { b, now } = await lockBooking(tx, groupId)
     if (!b.split) throw new BookingError(409, 'The booking isn\'t split.')
-    if (b.status !== 'awaiting_payment' || !b.holdExpiresAt || b.holdExpiresAt.getTime() <= now.getTime()) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
+    // While the shares are being collected: before the deadline, or, when the occasion pays a split by deposit (#548, D192), after the deposit until it's paid in full
+    const collecting = b.status === 'awaiting_payment' ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
+    if (!collecting) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
     const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
     const payments = await tx.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
     const r = kind === 'cover' ? coverShare(payers, payments, number) : dropShare(payers, payments, number, b.split as SplitMethod)
@@ -203,6 +214,7 @@ export async function splitView(groupId: string, memberId: string | null) {
   const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
   const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status }).from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   const progress = splitProgress(payers, payments)
+  const due = splitDue(b, splitPaysOf(b), payers, payments, (await getSplitSettings()).minSharePesewas)
   // What the group has in: payments less what went back (an extra payment refunded doesn't show as paid)
   const kept = refunds.filter(r => r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
@@ -210,6 +222,11 @@ export async function splitView(groupId: string, memberId: string | null) {
     code: b.code,
     status: b.status,
     split: b.split as SplitMethod | null,
+    /** How a split is paid (#548, D192), and what's being collected now: deposit parts, or the shares */
+    pays: splitPaysOf(b),
+    phase: due.phase,
+    depositPesewas: b.depositPesewas,
+    balanceDueDate: b.balanceDueDate,
     totalPesewas: b.totalPesewas,
     deadline: b.holdExpiresAt?.toISOString() ?? null,
     paidPesewas: Math.max(0, progress.paidPesewas - kept),
@@ -217,7 +234,7 @@ export async function splitView(groupId: string, memberId: string | null) {
     payers: b.split
       ? progress.rows.map((r) => {
           const p = payers.find(x => x.id === r.id)!
-          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, me: !!memberId && p.groupMemberId === memberId }
+          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId }
         })
       : [],
     started: payments.length > 0,

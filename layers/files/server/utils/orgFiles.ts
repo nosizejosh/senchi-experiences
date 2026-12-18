@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
 import type { StorageProvider } from '~~/server/services/file/types'
 import { and, eq } from 'drizzle-orm'
-import { file } from '~~/server/database/schema'
+import { file, user as userTable } from '~~/server/database/schema'
+import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
@@ -50,6 +51,25 @@ export async function orgFileById(organizationId: string, id: string, opts: { ar
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw createError({ statusCode: 404, statusMessage: 'File not found' })
   const [row] = await getAdminDB().select().from(file)
     .where(and(eq(file.id, id), eq(file.organizationId, organizationId), opts.archived ? undefined : eq(file.isActive, true))).limit(1)
-  if (!row) throw createError({ statusCode: 404, statusMessage: 'File not found' })
+  // A destroyed file (#494, D190) has no name or stored copy left to open
+  if (!row || row.path === '') throw createError({ statusCode: 404, statusMessage: 'File not found' })
   return row
+}
+
+/**
+ * Guard for the sys-admin routes that list and destroy archived files
+ * (#494, D190): a sys-admin (signed out 401, anyone else 403). Destroying
+ * also needs two-step sign-in, read from the database so turning it off
+ * takes effect at once, as for money (D61).
+ */
+export async function requireFileAdmin(event: H3Event, opts: { twoStep?: boolean } = {}) {
+  const user = await requireAuth(event)
+  if (!isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Forbidden', message: 'Admin access required' })
+  if (opts.twoStep) {
+    const [row] = await getAdminDB().select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, user.id)).limit(1)
+    if (!row?.on) {
+      throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required', message: 'Turn on two-step sign-in in Settings → Security before destroying files' })
+    }
+  }
+  return user
 }

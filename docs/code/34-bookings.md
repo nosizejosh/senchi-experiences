@@ -78,6 +78,9 @@ A booking made from a shared plan (`booking.group_plan_id`, D160) can be paid by
 - **Covering and dropping out:** `booking_payer.status` `due | covered | dropped`; a covered or dropped payer's `share_pesewas` is what they had paid (null for nothing), so later money from them is extra. A dropped share goes to those still owing, never to someone paid in full (else the booker). Shares always add up to the total.
 - **The deadline:** the hold sweep (`plugins/holds.ts`) expires the booking as any hold, then `refundEndedSplits()` refunds every payment in full (`reason: cancelled`), raising each in `money_attention` (`payment_refunded`, or `refund_not_started` if Paystack refuses). A payment with a failed refund is skipped from then on: Josh checks Paystack before anything is sent again.
 - **Cancelling:** `splitRefund()` shares the refund over the payers in proportion (`refundByPayer()`), then each payer's payments newest first.
+- **Settings (#548, D191):** `layers/booking/server/utils/splitSettings.ts` reads the `groups.split` platform setting (a minute's cache) through `splitSettingsFrom()`; `GET` and `PUT /api/admin/split-settings` (sys-admins; `PUT` needs two-step sign-in, checks `checkSplitSettings()` and is audited `split.settings.update`); the page is System → Groups and split payment (`layers/booking/app/pages/admin/[tenant_slug]/system/split-payment.vue`). `planSplit()` takes the deadline and smallest share from it, and `submitBooking()` holds a group booking for `chooseMinutes`.
+- **By deposit (#548, D192):** `theme.split_pays` (null or `full` = all at once, `deposit`), copied into `booking.policy.splitPays` at submit. `splitDue()` says what each payer owes now (their deposit part, `depositParts()`, while `inDepositPhase()`, else the rest of their share) and whether the booking is ready to confirm; `startCheckout()` charges it, `settleCharge()` confirms on it (`outcomeOfCharge(…, { splitReady })`), and `changeShare()` allows covering after the deposit.
+- **Fixed rules (D193):** `tests/unit/booking/split-rules.test.ts` tries the money rules over 400 random groups paid all at once and 400 paid by deposit (parts add up to the deposit whatever the payer order, no charge under the smallest share, `ready` exactly when what's needed is in, overpayment, refunds in proportion); `scripts/split-check.mjs` covers the deadline refund. `paysWhenSplit()` falls back to all at once when the balance date isn't after the deadline; `askNow()` keeps every charge at or above the smallest share.
 - **Checks:** `scripts/split-check.mjs` in the smoke test: organisers only, the server's plan, one booking at a time, the three methods, payer references, waiting for every share, a notice twice, an abandoned checkout then a new attempt, a second payment refunded, the last share confirming, receipts, shares changed since the preview, dropping out and leaving (never onto someone paid in full), a share that rose paid twice (the extra back in part), covering, the last share after the deadline, the deadline refunding everyone, a refused refund never resent, cancelling 10 days out refunding each payer in proportion, no payer's details in notices or the log.
 
 ## Paystack notices and settling a payment (#37, D71)
@@ -303,6 +306,13 @@ All four are in `layers/booking/server/utils/staffBookings.ts`, use `requireHost
     - `scripts/cancel-check.mjs`: the full-refund reason;
     - `scripts/quote-check.mjs`: a requote with a reason;
     - the host-B checks in `scripts/api-cross-tenant.mjs`.
+
+## Check reminders (#518, D189)
+
+- `layers/catalogue/shared/utils/checkReminders.ts`: `remindersFor(check, today)` says which of `warn` (from 30 days before the last day) and `day` (the last day, to 3 days after) a check has earned; `reminderKey()` keys each by partner, kind, last day and stage; `reminderMessage()` builds the email from the partner, check, products and stops only.
+- `layers/catalogue/server/utils/checkReminders.ts`: `runCheckReminders()` reads each host's due checks from `checksDue()` (Home's card), inserts reminders into `check_reminder` (unique per host and key; RLS: members read), then `tellHost()` marks stale untold ones `none` and sends the rest in one email through `resendInstance` to `NUXT_ATTENTION_EMAILS`, else the host's owners, else the super admins.
+- `layers/catalogue/server/plugins/checkReminders.ts`: queue `checks.remind` (singleton policy), every minute.
+- Checks: `tests/unit/catalogue/check-reminders.test.ts`; `scripts/check-reminder-check.mjs` in the smoke test; `scripts/rls-cross-tenant.mjs` (`check_reminder`).
 
 ## Late alerts (#397, D129)
 

@@ -2,6 +2,8 @@ import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
+import { getTaxSettings } from './taxSettings'
+import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
 import { partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -75,7 +77,7 @@ export interface PolicySnapshot {
 }
 
 export interface PlannedDay {
-  theme: { id: string, slug: string, bookingMode: string | null }
+  theme: { id: string, slug: string, bookingMode: string | null, /** How a group's split is paid (#548, D192) */ splitPays: 'full' | 'deposit' }
   policy: PolicySnapshot | null
   quote: Quote
   /** The engine's input stops, in the guest's order */
@@ -129,6 +131,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
         supplierOrganizationId: product.supplierOrganizationId,
         slug: product.slug,
         name: product.name,
+        kind: product.kind,
         priceBasis: product.priceBasis,
         guestPricePesewas: product.guestPricePesewas,
         minGuests: product.minGuests,
@@ -170,6 +173,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     return {
       product: slug,
       label: item?.label ?? p.name,
+      kind: p.kind,
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: p.guestPricePesewas,
       minGuests: p.minGuests,
@@ -227,8 +231,14 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     })
   }
 
+  // The taxes in this price (#549, D215): prices include them; the breakdown says how much of each
+  const taxSettings = (await getTaxSettings()).settings
+  const taxes = taxBreakdown(quote.lines.map(l => ({ kind: l.kind, amountPesewas: l.amountPesewas })), quote.discountPesewas, taxSettings)
+
   return {
-    theme: { id: t.id, slug: t.slug, bookingMode: t.bookingMode },
+    theme: { id: t.id, slug: t.slug, bookingMode: t.bookingMode, splitPays: t.splitPays === 'deposit' ? 'deposit' : 'full' },
+    taxes,
+    taxSettings,
     policy: policy ? { ...policy, refundTiers: policy.refundTiers ?? [], wording: policy.wording ?? {} } : null,
     quote,
     stops,

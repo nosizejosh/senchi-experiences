@@ -127,6 +127,9 @@ describe('gift card rules (D170)', () => {
     expect(cardTerms('2027-01-31', { ...g, validMonths: 1 })).toEqual({ validUntil: '2027-02-28', refundUntil: '2027-02-14', extendDays: 30, hostIds: null })
     expect(cardTerms('2026-12-16', g).validUntil).toBe('2027-12-16')
     expect(cardTerms('2026-12-16', { ...g, refundDays: 0 }).refundUntil).toBeNull()
+    // Expiry is a setting (#549): 0 months is a card with no end date
+    expect(cardTerms('2026-12-16', { ...g, validMonths: 0 }).validUntil).toBe('9999-12-31')
+    expect(spendRefusal({ status: 'active', balancePesewas: 100, validUntil: '9999-12-31', hostIds: null }, 'x', '2090-01-01')).toBeNull()
   })
 
   it('moves the use-by date out when a refund lands on a card near its end, never in', () => {

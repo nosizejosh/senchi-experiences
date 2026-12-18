@@ -47,7 +47,18 @@
             "30_days": "30 Days"
           },
           "submit": "Ban User"
+        },
+        "delete": {
+          "title": "Delete this person for good?",
+          "warning": "This removes the account, its sign-ins and its memberships and cannot be undone. To switch an account off and keep its history, use Ban instead. You need two-step sign-in turned on.",
+          "type": "Type {email} to confirm",
+          "submit": "Delete for good"
         }
+      },
+      "toast": {
+        "userDeleted": "User deleted successfully",
+        "deleteFailed": "Failed to delete user",
+        "unknownError": "An unknown error occurred"
       }
     },
     "global": {
@@ -110,7 +121,18 @@
             "30_days": "30 jours"
           },
           "submit": "Bannir l'utilisateur"
+        },
+        "delete": {
+          "title": "Supprimer définitivement cette personne ?",
+          "warning": "Cela supprime le compte, ses connexions et ses appartenances, sans retour possible. Pour désactiver un compte et garder son historique, utilisez Bloquer. La connexion en deux étapes doit être activée.",
+          "type": "Saisissez {email} pour confirmer",
+          "submit": "Supprimer définitivement"
         }
+      },
+      "toast": {
+        "userDeleted": "Utilisateur supprimé avec succès",
+        "deleteFailed": "Échec de la suppression de l'utilisateur",
+        "unknownError": "Une erreur inconnue est survenue"
       }
     },
     "global": {

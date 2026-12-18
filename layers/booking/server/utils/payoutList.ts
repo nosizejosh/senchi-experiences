@@ -1,3 +1,5 @@
+import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
+import { withholdingOn, type TaxSettings } from '../../../catalogue/shared/utils/tax'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { organization, partnerProfile, payout, payoutItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -105,6 +107,8 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
   const db = getAdminDB()
   return await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+    // Withholding tax (#549, D216): worked out on what's due each time the list is built, until the payout is paid
+    const wht = (await getTaxSettings()).settings.withholding
     const found = await candidates(opts.orgId ?? null, upTo)
     const groups = new Map<string, { org: string, partner: string, items: (Candidate & { amountPesewas: number, keepsPercent: number })[] }>()
     let noRate = 0
@@ -146,12 +150,32 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
       await tx.update(payout).set({ amountPesewas: sql`(select coalesce(sum(amount_pesewas), 0) from payout_item where payout_id = ${open!.id})` }).where(eq(payout.id, open!.id))
       touched.push(open!.code)
     }
+    // Every owed payout, not only those with new stops (D216): a change of settings or a partner's kind applies at the next build
+    const owedNow = await tx.select({ id: payout.id, partner: payout.partnerOrganizationId }).from(payout)
+      .where(and(eq(payout.status, 'owed'), opts.orgId ? eq(payout.organizationId, opts.orgId) : sql`true`))
+    for (const o of owedNow) await withholdOn(tx, o.id, o.partner, wht)
     const added = [...groups.values()].reduce((n, g) => n + g.items.length, 0)
     if (added) {
       await logAuditEvent({ userId: opts.by ?? undefined, category: 'payment', action: 'payout.list_built', targetType: 'payout', targetId: weekOf, details: JSON.stringify({ weekOf, upTo, payouts: touched, stops: added, noRate }) })
     }
     return { weekOf, upTo, payouts: touched, stops: added, noRate }
   })
+}
+
+/**
+ * Withholding tax on an owed payout (#549, D216): the partner's kind (services
+ * unless set), their rate once this year's payments to them pass the
+ * threshold, rounded down. 82Brands is the payer for every host, so the year
+ * counts every host's paid payouts to that partner.
+ */
+async function withholdOn(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], payoutId: string, partnerId: string, w: TaxSettings['withholding']) {
+  const [row] = (await tx.execute(sql`
+    select p.amount_pesewas, (select coalesce(sum(o.amount_pesewas), 0)::int from payout o
+      where o.partner_organization_id = ${partnerId}::uuid and o.status = 'paid' and o.id <> p.id and o.paid_at >= date_trunc('year', now())) as year_before
+    from payout p where p.id = ${payoutId}::uuid and p.status = 'owed'`)).rows as Array<{ amount_pesewas: number, year_before: number }>
+  if (!row) return
+  const r = withholdingOn(row.amount_pesewas, { partnerId }, row.year_before, w)
+  await tx.update(payout).set({ whtKind: r.kind === 'individual' ? 'services' : r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas }).where(eq(payout.id, payoutId))
 }
 
 /** A host's payouts, open and failed first, then the latest paid, with their partner and whether pay now can reach them */
@@ -163,6 +187,10 @@ export async function listPayouts(orgId: string) {
     weekOf: payout.weekOf,
     status: payout.status,
     amountPesewas: payout.amountPesewas,
+    /** Withholding tax (D216): the rate, what's held back, and what the partner gets */
+    whtKind: payout.whtKind,
+    whtRateBp: payout.whtRateBp,
+    withheldPesewas: payout.withheldPesewas,
     method: payout.method,
     reference: payout.reference,
     failure: payout.failure,
@@ -219,12 +247,12 @@ export async function oneOf(orgId: string, id: string) {
 export async function markPaid(orgId: string, id: string, o: { reference: string, expectPesewas: number, by: string }) {
   const p = await oneOf(orgId, id)
   const [done] = await getAdminDB().update(payout).set({ status: 'paid', method: 'manual', reference: o.reference, paidAt: new Date(), paidBy: o.by, failure: null })
-    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), eq(payout.amountPesewas, o.expectPesewas), sql`${payout.amountPesewas} > 0`))
+    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${payout.amountPesewas} - ${payout.withheldPesewas} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
     .returning({ code: payout.code })
   if (!done) {
-    throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : p.amountPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
+    throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : p.amountPesewas - p.withheldPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, reference: o.reference }) })
+  await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, sentPesewas: p.amountPesewas - p.withheldPesewas, reference: o.reference }) })
   return { code: p.code, status: 'paid' as const }
 }
 
@@ -239,17 +267,18 @@ export async function sendPayout(orgId: string, id: string, o: { expectPesewas: 
   const service = usePayoutService()
   if (!service.enabled) throw new PayoutError(409, 'Payouts are switched off (NUXT_PAYOUTS_ENABLED). Pay by mobile money and mark it paid.')
   const p = await oneOf(orgId, id)
-  if (p.amountPesewas > TRANSFER_CAP_PESEWAS) throw new PayoutError(409, 'Pay now stops at GH₵20,000 a transfer (D12). Pay this one by mobile money and mark it paid.')
+  if (p.amountPesewas - p.withheldPesewas > TRANSFER_CAP_PESEWAS) throw new PayoutError(409, 'Pay now stops at GH₵20,000 a transfer (D12). Pay this one by mobile money and mark it paid.')
   const [profile] = await getAdminDB().select({ ref: partnerProfile.payoutRecipientRef, name: organization.name }).from(organization)
     .leftJoin(partnerProfile, eq(partnerProfile.organizationId, organization.id)).where(eq(organization.id, p.partnerOrganizationId)).limit(1)
   if (!profile?.ref) throw new PayoutError(409, 'This partner has no mobile-money account registered for transfers yet.')
   // Paystack's reference for this attempt: a new one after a failure, the same one if it is checked again
   const reference = service.generateReference('GH', p.code)
   const [claimed] = await getAdminDB().update(payout).set({ status: 'sending', method: 'paystack', reference, transferCode: null, failure: null, paidBy: o.by, sentAt: new Date() })
-    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), eq(payout.amountPesewas, o.expectPesewas), sql`${payout.amountPesewas} > 0`))
+    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${payout.amountPesewas} - ${payout.withheldPesewas} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
     .returning({ id: payout.id })
-  if (!claimed) throw new PayoutError(409, p.amountPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
-  const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: p.amountPesewas, currency: 'GHS', reference, reason: `Senchi payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })
+  if (!claimed) throw new PayoutError(409, p.amountPesewas - p.withheldPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before paying.' : `This payout is ${p.status.replace('_', ' ')}; it can't be sent now.`)
+  // The partner gets what's due less withholding tax (D216); the rest is kept for GRA
+  const r = await service.disburse({ recipientCode: profile.ref, amountPesewas: p.amountPesewas - p.withheldPesewas, currency: 'GHS', reference, reason: `Senchi payout ${p.code}`, country: 'GH', phone: '', network: '', recipientName: profile.name })
   let status: 'sending' | 'awaiting_otp' | 'failed'
   let failure: string | null = null
   if (r.success) status = r.status === 'otp' ? 'awaiting_otp' : 'sending'
@@ -296,8 +325,9 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
   if (p.method !== 'paystack' || !p.reference) throw new PayoutError(409, 'This payout was not sent by Paystack.')
   const t = await usePayoutService().verify('GH', p.reference)
   let next: { status: string, failure: string | null, paidAt?: Date } | null = null
-  if (t.status === 'success' && t.amountPesewas === p.amountPesewas) next = { status: 'paid', failure: null, paidAt: new Date() }
-  else if (t.status === 'success') next = { status: 'sending', failure: `Paystack sent ${t.amountPesewas} pesewas, not ${p.amountPesewas}. Look at it in Paystack.` }
+  const payable = p.amountPesewas - p.withheldPesewas
+  if (t.status === 'success' && t.amountPesewas === payable) next = { status: 'paid', failure: null, paidAt: new Date() }
+  else if (t.status === 'success') next = { status: 'sending', failure: `Paystack sent ${t.amountPesewas} pesewas, not ${payable}. Look at it in Paystack.` }
   else if (t.status === 'failed' || t.status === 'reversed' || t.status === 'abandoned' || t.status === 'rejected') next = { status: 'failed', failure: `Paystack says the transfer ${t.status}. It is owed again.` }
   // Paystack has never heard of it: nothing went out, but only once the send has had 10 minutes to arrive (a slow send may still be on its way)
   else if (t.status === 'not_found' && p.status === 'sending' && p.sentAt && Date.now() - p.sentAt.getTime() > 10 * 60_000) next = { status: 'failed', failure: 'Paystack has no transfer with this reference: nothing went out. It is owed again.' }
@@ -394,8 +424,16 @@ export async function partnerStatement(orgId: string, partnerId: string, range: 
     partner: names.partner,
     ...range,
     rows: rows.map(r => ({ ...r, paidOn: r.status === 'paid' && r.paidAt ? accraDate(r.paidAt) : null, method: r.status === 'paid' ? r.method : null, reference: r.status === 'paid' ? r.reference : null })),
-    totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid }
+    totals: { owedPesewas: owed, paidPesewas: paid, stillOwedPesewas: owed - paid },
+    payouts: await statementPayouts([...new Set(rows.map(r => r.payout))])
   }
+}
+
+/** The payouts a statement's stops are on, with their withholding (#549, D216) */
+async function statementPayouts(codes: string[]) {
+  if (!codes.length) return []
+  const rows = await getAdminDB().select({ code: payout.code, due: payout.amountPesewas, rate: payout.whtRateBp, withheld: payout.withheldPesewas, status: payout.status }).from(payout).where(inArray(payout.code, codes)).orderBy(payout.code)
+  return rows.map(r => ({ code: r.code, duePesewas: r.due, whtRateBp: r.rate, withheldPesewas: r.withheld, sentPesewas: r.due - r.withheld, status: r.status }))
 }
 
 /** Pay-now transfers still `sending` 30 minutes after they were claimed: Josh looks (the five-minute payments sweep calls this) */

@@ -897,6 +897,11 @@ jobs:
           NODE_ENV=test node scripts/late-alert-check.mjs
           if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
 
+      - name: A partner's check running out is told twice, each once (#518, D189)
+        run: |
+          NODE_ENV=test node scripts/check-reminder-check.mjs
+          if grep -q 'Reminder Note Zq' server.log; then echo 'a check reminder logged the staff note'; exit 1; fi
+
       - name: Daily check with Paystack (#312)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -957,11 +962,22 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
 
+      - name: Taxes as settings, itemised on every bill, withholding on payouts (#549)
+        run: |
+          echo "== taxes: settings, quotes, bookings, what guests see, Kept, withholding"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/tax-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         run: |
           echo "== a guest's data and the monthly totals"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
+
+      - name: Deleting a person asks for their typed email and two-step sign-in, and is audited (#510)
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/user-remove-check.mjs http://localhost:3000
 
       - name: The Guests list groups, counts and searches on real rows (#458)
         run: |
@@ -999,6 +1015,13 @@ jobs:
           echo "== the trust layer: partner checks and what guests read"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/trust-check.mjs http://localhost:3000
+
+      - name: Destroying an archived file is blocked until safe (#494, D190)
+        run: |
+          echo "== destroying a file for good: each block, then the deed"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/destroy-file-check.mjs http://localhost:3000
+          if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
 
       - name: Pages and assets sent compressed (#115)
         run: |

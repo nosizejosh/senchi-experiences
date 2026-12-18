@@ -1,3 +1,4 @@
+import { refreshBookingTaxes } from './bookingTaxes'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, slot } from '~~/server/database/schema'
@@ -147,6 +148,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
       balanceDueDate: preview.balanceDueDate,
       quoteValidUntil: preview.quoteValidUntil
     }).where(eq(booking.id, b!.id))
+    // New prices on the new date: the taxes in them, under the booking's own terms (#549, D215)
+    await refreshBookingTaxes(tx, b!.id)
   })
   await logAuditEvent({
     userId: by.userId,

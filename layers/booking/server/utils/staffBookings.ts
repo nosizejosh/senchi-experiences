@@ -1,3 +1,4 @@
+import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
 import { auditLog, booking, bookingLine, bookingNote, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -184,8 +185,11 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     : b.status === 'quoted'
       ? `Hello ${first}, here is your quote for ${b.onDate}: ${cedis(view.totalPesewas)}. ${inFull ? `Pay it in full by ${b.quoteValidUntil}` : `Pay the deposit of ${cedis(view.depositPesewas)} by ${b.quoteValidUntil}`} to book it: ${link}`
       : `Hello ${first}, here is your booking ${b.code} for ${b.onDate}: ${link}`
+  // Staff see every tax (#549, D215), whatever guests are shown
+  const breakdown = b.taxBreakdown as TaxBreakdown | null
   return {
     ...view,
+    staffTaxes: breakdown && breakdown.taxes.length ? { netPesewas: breakdown.netPesewas, taxes: breakdown.taxes.map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: t.amountPesewas })) } : null,
     themeName: named?.name ?? b.themeSlug,
     contact: { name: b.contactName, phone: b.contactPhone, email: b.contactEmail },
     createdVia: b.createdVia,

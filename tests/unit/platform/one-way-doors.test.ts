@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
 import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
+import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
 
 const root = join(__dirname, '../../..')
@@ -180,6 +181,21 @@ describe('hard blocks in the code (D88)', () => {
     const settings = readFileSync(join(root, 'layers/settings/app/pages/admin/[tenant_slug]/settings/index.vue'), 'utf8')
     expect(settings).not.toMatch(/Delete account|deleteUser|type="file"|createObjectURL/)
   })
+
+  it('deletes a person only through System → Users with two-step sign-in, their typed email and an audit row (#510, D213)', () => {
+    // Better-Auth's own remove-user is refused, so its one-click delete can't be reached
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/ctx\.path === '\/admin\/remove-user'[\s\S]{0,120}throw new APIError\('FORBIDDEN'/)
+    const route = readFileSync(join(root, 'server/api/admin/users/remove.post.ts'), 'utf8')
+    expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
+    const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
+    expect(util).toMatch(/confirmEmail/)
+    expect(util).toMatch(/action: 'user\.remove'[\s\S]*status: 'success'/)
+    // The checks and the delete share one locked transaction, and a tester's paid records are never cascaded away
+    expect(util).toMatch(/db\.transaction[\s\S]*pg_advisory_xact_lock[\s\S]*is_tester[\s\S]*last_sys_admin[\s\S]*only_owner[\s\S]*tx\.delete\(userTable\)/)
+    // The page never calls it directly
+    const page = readFileSync(join(root, 'layers/system-maintenance/app/pages/admin/[tenant_slug]/system/users.vue'), 'utf8')
+    expect(page).not.toMatch(/removeUser|admin\/remove-user/)
+  })
 })
 
 describe('gift cards are money (#62, D170)', () => {
@@ -222,5 +238,16 @@ describe('gift cards are money (#62, D170)', () => {
     const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\/(gift-cards|affiliates|codes|offer-codes)\//.test(f) && /\.(post|put|patch|delete)\.ts$/.test(f))
     expect(changes.length).toBeGreaterThanOrEqual(5)
     for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+  })
+
+  it('a change to the taxes needs two-step sign-in, and the tax files are money (#549, D215, D216)', () => {
+    const dir = join(root, 'layers/catalogue/server/api/admin/taxes')
+    const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\.(post|put|patch|delete)\.ts$/.test(f))
+    expect(changes.length).toBeGreaterThanOrEqual(1)
+    for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+    const money = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['layers/catalogue/shared/utils/tax.ts', 'layers/catalogue/server/utils/taxSettings.ts', 'layers/catalogue/server/api/admin/taxes/index.put.ts', 'layers/booking/server/utils/bookingTaxes.ts']) {
+      expect(money.paths.some(r => r.test(f)), f).toBe(true)
+    }
   })
 })

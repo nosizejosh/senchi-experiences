@@ -430,3 +430,72 @@ Phone C opens the link from **Send Kojo their link** (H1), `/s/<code>`.
 2. Watch Phone C.
 
 **Expected:** every stop says "Sealed until" that time; at the time (within a minute) all of them open. With no time set they say "Sealed for now" until an organiser taps **Open it all now**.
+
+## J. Split settings and paying by deposit
+
+System → Groups and split payment (#548, D191, D193) and an occasion that pays a split by deposit (D192). The settings tests need Josh's sys-admin account with two-step sign-in on; the paying tests use three phones as in section G, on staging in Paystack test mode. Put the settings back to the defaults after J4 (J5 does it). Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 17 Dec 2026).
+
+### J1. Reading the settings · 2 min · sysadmin
+**Steps:**
+1. Open System → **Groups and split payment**.
+
+**Expected:** five settings with the defaults: 24 hours to pay, 12 hours before the trip, 60 minutes, 15 minutes for a group booking, smallest share 1 cedi; "Using the defaults: nothing saved yet." (or when last saved). On the right, **Fixed rules**, seven of them.
+
+### J2. Saving needs two-step sign-in · 2 min · sysadmin
+**Steps:**
+1. With two-step sign-in off for your account, change 24 to 48 and tap **Save**.
+
+**Expected:** "Two-step sign-in required", with how to turn it on in Settings → Security; nothing saved.
+
+### J3. A number outside its range · 2 min · sysadmin
+**Steps:**
+1. With two-step sign-in on, set the hours to pay to 1 and the minutes to offer a split to 90, and tap **Save**.
+
+**Expected:** "The least time to offer a split can't be longer than the time the group has to pay." and nothing saved.
+
+### J4. Saving · 3 min · sysadmin
+**Steps:**
+1. Tap **Undo changes** (J3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
+2. Open System → Audit log.
+
+**Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
+
+### J5. The settings at work · 10 min · sysadmin
+**Steps:**
+1. With J4's settings, book a shared plan (G1).
+2. Split it (G3, G4).
+3. Book any other day from the planner, not from a group.
+4. Back in System → Groups and split payment, tap **Back to the defaults**, then **Save**.
+
+**Expected:** after 1: the card says "Choose by <30 minutes from now>". After 2: "every share by <48 hours from now>". After 3: the booking page holds the places for 15 minutes, as before. After 4: the defaults are saved, and a split set in 2 keeps its 48-hour deadline.
+
+### J6. An occasion that pays by deposit · 4 min · sysadmin
+**Steps:**
+1. System → Themes → **Anniversary or birthday** → **Status**: set **When a group splits the bill** to *Deposit first*; publish. (Not Lake day-out: its day-trip policy takes everything up front, so there's no deposit to split.)
+
+**Expected:** the review lists "How a split is paid" as a change; after publishing, History has the new version.
+
+### J7. Paying the deposit parts · 6 min · guest
+**Steps:**
+1. On a new plan for 3 for an anniversary or birthday, at least a fortnight ahead (so the balance date comes after the split's deadline), book it (G1) and split it equally (G3, G4).
+2. On Phone B tap **Pay my deposit** and pay with a test card; then on Phone C with a test mobile money number.
+
+**Expected:** after 1: the card says "Deposit now (GH₵… in all), the rest of each share by <the balance date>", each row "GH₵… deposit to pay" (each share's deposit part: the policy's deposit percent of the share, the parts adding up to the deposit), and **Pay my deposit · GH₵…**. After 2: those two rows say "Deposit paid"; the card still says **Waiting for payment**.
+
+### J8. The last deposit part confirms it · 4 min · sysadmin
+**Steps:**
+1. On Phone A tap **Pay my deposit** and pay.
+
+**Expected:** within a minute the card says **Confirmed** and "Confirmed. The rest of each share by <the balance date>."; each row "GH₵… to pay" (the rest of the share), and each payer's button reads **Pay my share · GH₵…** for the rest.
+
+### J9. Paying the rest · 6 min · guest
+**Steps:**
+1. On each phone tap **Pay my share** and pay the rest.
+
+**Expected:** after the last: **Paid in full**, every row **Paid**.
+
+### J10. Back to all at once · 2 min · sysadmin
+**Steps:**
+1. Set the occasion back to *All at once* and publish. Book and split a new plan on it.
+
+**Expected:** the new booking asks for each whole share by the deadline (section G), with no deposit.

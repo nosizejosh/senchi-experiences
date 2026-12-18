@@ -400,6 +400,27 @@
       "when": 1797494809542,
       "tag": "0056_trip_companion",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797633160694,
+      "tag": "0057_check_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797633188941,
+      "tag": "0058_split_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797633235780,
+      "tag": "0059_taxes",
+      "breakpoints": true
     }
   ]
 }

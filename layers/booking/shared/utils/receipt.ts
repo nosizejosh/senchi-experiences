@@ -1,3 +1,4 @@
+import { percentOf } from '../../../catalogue/shared/utils/tax'
 /**
  * The receipt a guest gets by email after each payment and each refund (#41,
  * D101). Pure and unit-tested: everything that names the brand (the site's
@@ -34,6 +35,10 @@ export interface ReceiptInput {
   goingBack?: 'late_payment' | 'overpaid' | null
   /** Paid from a gift card (#62, D170): its last four characters; a refund of it goes back onto the card */
   giftCardLast4?: string | null
+  /** The taxes in the booking's total (#549, D215), as the receipt shows them */
+  taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** 82Brands' TIN or VAT number, while VAT is on */
+  vatNumber?: string | null
 }
 
 /**
@@ -84,6 +89,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push(`Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
       const left = r.totalPesewas - net
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
+      lines.push(...taxText(r))
     }
   }
   else {
@@ -99,11 +105,20 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     }
     lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
   }
-  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}.`, r.appName)
+  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, r.appName)
   const subject = r.kind === 'payment'
     ? `Receipt: ${cedis(r.amountPesewas)} paid for ${r.code}`
     : `Refund: ${cedis(r.amountPesewas)} for ${r.code}`
   return { subject, text: lines.join('\n') }
+}
+
+/** The taxes inside the booking's total (#549, D215), one line each */
+function taxText(r: ReceiptInput): string[] {
+  if (!r.taxes || (!r.taxes.lines.length && !r.taxes.more) || r.totalPesewas == null) return []
+  const out = [`The total of ${cedis(r.totalPesewas)} includes:`]
+  for (const t of r.taxes.lines) out.push(`  ${t.label} ${percentOf(t.rateBp)}: ${cedis(t.amountPesewas)}`)
+  if (r.taxes.more) out.push(r.taxes.lines.length ? '  other taxes and levies' : '  taxes and levies')
+  return out
 }
 
 /** GHS 1,234.50: plain characters, so an SMS stays in the cheap 160-character encoding (GH₵ would cut it to 70) */
