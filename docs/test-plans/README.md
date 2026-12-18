@@ -74,6 +74,7 @@ As the owner, the day after P1's trip.
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 58 |
+| `trip-companion.md` | Senchi test plan: trip companion | 23 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 12 |
 

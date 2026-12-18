@@ -83,5 +83,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [47 Near you, anywhere: travel times, the /near pages, planning from abroad](code/47-near-you.md)
 - [48 Guest help: /help, one page per answer, from the manual's guest pages](code/48-guest-help.md)
 - [49 Memories: a group trip's private album, who sees it, removing, the 13 months, the story and its public link](code/49-memories.md)
+- [50 Trip companion: the day itself, partner taps, check-in, share my trip](code/50-trip-companion.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
