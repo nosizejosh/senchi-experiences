@@ -65,6 +65,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
         run: node scripts/pr-guard.mjs
 
       - name: Label a one-way door for Josh's review (D88)
