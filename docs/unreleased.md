@@ -10,3 +10,12 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Weather moves** <!-- for: tester, host, partner -->
+
+- A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
+- Guests are told the answer to a move by text and email, whoever answers.
+
+**Retest**
+
+- [Senchi test plan: weather](test-plans/weather.md): D (new)
