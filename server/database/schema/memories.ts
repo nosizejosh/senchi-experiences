@@ -20,6 +20,7 @@ import { boolean, check, index, integer, pgTable, text, timestamp, unique, uniqu
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { groupMember, groupPlan } from './group'
+import { organization } from './organization'
 
 /**
  * A person in an album (D210): one row per group member, issued the first
@@ -40,12 +41,21 @@ export const memoryMember = pgTable('memory_member', {
    * album. Their credit is the surprise's first name while the plan keeps it.
    */
   honour: boolean('honour').notNull().default(false),
+  /**
+   * The photographer (#587, D208's second slice): the partner organisation
+   * whose set this is. Never has a key; its items are on the partner shelf.
+   */
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'restrict' }),
+  /** Show them in the main album (#587): this person sees the photographer's set on the wall too, on every phone */
+  showPartnerInMain: boolean('show_partner_in_main').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('memory_member_group_idx').on(t.groupId),
   unique('memory_member_group_member_unique').on(t.groupId, t.groupMemberId),
   uniqueIndex('memory_member_honour_unique').on(t.groupId).where(sql`${t.honour}`),
+  unique('memory_member_partner_unique').on(t.groupId, t.partnerOrganizationId),
+  check('memory_member_partner_check', sql`${t.partnerOrganizationId} is null or (${t.groupMemberId} is null and not ${t.honour} and ${t.role} = 'member')`),
   check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`),
   check('memory_member_honour_check', sql`not ${t.honour} or (${t.groupMemberId} is null and ${t.role} = 'member')`)
 ])
@@ -101,6 +111,8 @@ export const memoryItem = pgTable('memory_item', {
   kind: text('kind').notNull(),
   /** group: the people's own; partner: the photographer's set (D208, second slice) */
   shelf: text('shelf').notNull().default('group'),
+  /** The photographer's organisation, on the partner shelf only (#587): the only one who may take it back */
+  supplierOrganizationId: uuid('supplier_organization_id').references(() => organization.id, { onDelete: 'restrict' }),
   /** The stop it was taken at (a product slug in the plan), worked out from `taken_at`; null outside every stop */
   stop: text('stop'),
   /** When the phone says it was taken, kept only if it falls in the trip; else when it was added */
@@ -126,6 +138,7 @@ export const memoryItem = pgTable('memory_item', {
   unique('memory_item_member_client_unique').on(t.memberId, t.clientId),
   check('memory_item_kind_check', sql`${t.kind} in ('photo', 'clip')`),
   check('memory_item_shelf_check', sql`${t.shelf} in ('group', 'partner')`),
+  check('memory_item_supplier_check', sql`(${t.shelf} = 'partner') = (${t.supplierOrganizationId} is not null)`),
   check('memory_item_hidden_check', sql`${t.hiddenFromStory} or ${t.hiddenBy} is null`)
 ])
 
