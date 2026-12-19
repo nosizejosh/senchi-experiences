@@ -27,8 +27,9 @@
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
-import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { createHmac, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -309,9 +310,31 @@ try {
   const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
   check(untouched?.first_name === 'Abena' && untouched.phone === GPHONE, 'the refusal changed nothing')
   await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [gp])
+  // Their trip's album (#589, D259): two photos of Abena's and one of Kwesi's, Abena's heart on Kwesi's, her phone's key and reminder
+  const UPLOADS = process.env.NUXT_LOCAL_UPLOAD_DIR || './uploads'
+  const albumOf = async (gmId, role) => (await db.query(`INSERT INTO memory_member (id, group_id, group_member_id, role) VALUES (gen_random_uuid(), $1, $2, $3) RETURNING id`, [gp, gmId, role])).rows[0].id
+  const mmA = await albumOf(mine, 'organiser')
+  const mmK = await albumOf(other, 'member')
+  const putItem = async (member, n) => {
+    const key = `memories/${gp}/${randomUUID()}.jpg`
+    mkdirSync(dirname(join(UPLOADS, key)), { recursive: true })
+    writeFileSync(join(UPLOADS, key), 'not really a photo')
+    return (await db.query(`INSERT INTO memory_item (id, group_id, member_id, kind, taken_at, size, type, object_key, client_id) VALUES (gen_random_uuid(), $1, $2, 'photo', now(), 18, 'image/jpeg', $3, $4) RETURNING id, object_key`, [gp, member, key, `gd-${suffix}-${n}`])).rows[0]
+  }
+  const albumA = [await putItem(mmA, 1), await putItem(mmA, 2)]
+  const albumK = await putItem(mmK, 3)
+  await db.query(`INSERT INTO memory_heart (item_id, member_id) VALUES ($1, $2)`, [albumK.id, mmA])
+  await db.query(`INSERT INTO memory_key (id, member_id, key_hash) VALUES (gen_random_uuid(), $1, $2)`, [mmA, `gd-key-${suffix}`])
+  await db.query(`INSERT INTO memory_reminder (id, group_id, member_id, endpoint, p256dh, auth) VALUES (gen_random_uuid(), $1, $2, $3, 'p', 'a')`, [gp, mmA, `https://push.example/gd-${suffix}`])
+  r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
+  check(r.json?.plans?.[0]?.albumItems === 2, `the search counts the 2 photos and clips she added to the album (${r.json?.plans?.[0]?.albumItems})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 1 } })
+  check(r.status === 409 && /changed/.test(r.text) && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a search that counted a different number of album items: refused, nothing destroyed (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  check(r.status === 409 && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a forget that doesn't say how many album items it was shown: refused, nothing destroyed (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
-  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 2 } })
   const gm = (await db.query(`SELECT id, first_name, phone, token_hash FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
   const gc = (await db.query(`SELECT member_id, body, deleted_at FROM group_comment WHERE group_id = $1`, [gp])).rows
   const gt = (await db.query(`SELECT member_id, first_name, note, skips FROM group_traveller WHERE group_id = $1`, [gp])).rows
@@ -321,10 +344,55 @@ try {
   const myPlace = gt.find(t => t.member_id === mine) ?? {}
   check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
   check(gm.find(x => x.id === other)?.phone === '+233240000032', 'the other member keeps their number')
+  const leftA = (await db.query(`SELECT (SELECT count(*)::int FROM memory_item WHERE id = ANY($1)) AS items, (SELECT count(*)::int FROM memory_member WHERE id = $2) AS member, (SELECT count(*)::int FROM memory_key WHERE member_id = $2) AS keys, (SELECT count(*)::int FROM memory_reminder WHERE member_id = $2) AS reminders, (SELECT count(*)::int FROM memory_heart WHERE member_id = $2) AS hearts`, [albumA.map(x => x.id), mmA])).rows[0]
+  check(r.json?.albumItems === 2 && leftA.items === 0 && leftA.member === 0 && leftA.keys === 0 && leftA.reminders === 0 && leftA.hearts === 0 && albumA.every(x => !existsSync(join(UPLOADS, x.object_key))), `her photos and clips are destroyed with their stored copies, and her album member, key, reminder and heart are gone (${JSON.stringify(leftA)})`)
+  check((await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE id = $1`, [albumK.id])).rows[0].n === 1 && existsSync(join(UPLOADS, albumK.object_key)), 'Kwesi\'s photo stays, with its stored copy')
+  const ma = (await db.query(`SELECT user_id, target_id, details FROM audit_log WHERE action = 'memory_removed_guest_forgotten' AND target_id = ANY($1)`, [albumA.map(x => x.id)])).rows
+  check(ma.length === 2 && ma.every(x => x.user_id && !/240000031|Abena/.test(x.details)), `each destroyed item is audited with its id and the sys-admin, no contact or name (${ma.length})`)
   r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
   check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
   const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared, no contact, name or link (${ga[0]?.target_id})`)
+  check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && ga[0].details.includes('"albumItems":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared and how many album items, no contact, name or link (${ga[0]?.target_id})`)
+  await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
+
+  console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D261)')
+  const HPHONE = '+233240000033'
+  const hCode = `GH${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Y').slice(0, 12)
+  const sCode = `GS${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Z').slice(0, 12)
+  const hKey = createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update(`group-phone:${HPHONE}`).digest('hex')
+  const hp = (await db.query(`INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on, surprise, surprise_code, surprise_phone_key) VALUES (gen_random_uuid(), $1, 'lake-day-out', $2, current_date + 10, current_date + 10, $3, $4, $5) RETURNING id`, [hCode, JSON.stringify({ theme: 'lake-day-out', date: inDays(10), guests: 2, stops: [] }), JSON.stringify({ forName: 'Kojo', tease: 'Keep Saturday free', wear: 'Something blue', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: { x: 'Water' } }), sCode, hKey])).rows[0].id
+  groupPlanIds.push(hp)
+  const yaa = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Yaa', '+233240000034', 'organiser') RETURNING id`, [hp])).rows[0].id
+  r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0033' })
+  const hs = r.json?.surprises?.[0]
+  check(r.status === 200 && r.json?.surprises?.length === 1 && hs?.firstName === 'Kojo' && hs.live === true && hs.albumItems === 0 && r.json.plans.length === 0, `found by the keyed hash of their number: the surprise for Kojo, still to come (${JSON.stringify(hs)})`)
+  check(![hCode, sCode, 'Yaa', '240000034', 'Keep Saturday'].some(x => r.text.includes(x)), 'what staff see has no codes, no organiser and not the teaser')
+  r = await admin('POST', '/api/admin/guests/export', { q: HPHONE })
+  const sf = r.json?.surprisesForThem?.[0]
+  check(r.status === 200 && sf?.firstName === 'Kojo' && sf.whatTheirLinkSaid === 'Keep Saturday free' && sf.whatToWear === 'Something blue' && JSON.stringify(sf.clues) === '["Water"]' && ![hCode, sCode, 'Yaa', '240000034', hKey].some(x => r.text.includes(x)), `their copy: the name and words the organisers wrote for them, no codes, friends or hash (${JSON.stringify(sf)?.slice(0, 160)})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0, surprises: 1 } })
+  check(r.status === 409 && /surprise for them is still to come/.test(r.text) && (await db.query(`SELECT surprise_phone_key FROM group_plan WHERE id = $1`, [hp])).rows[0].surprise_phone_key === hKey, `a surprise still to come: refused, nothing changed (${r.status})`)
+  await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [hp])
+  const honourMember = (await db.query(`INSERT INTO memory_member (id, group_id, role, honour) VALUES (gen_random_uuid(), $1, 'member', true) RETURNING id`, [hp])).rows[0].id
+  const honourItem = await (async () => {
+    const key = `memories/${hp}/${randomUUID()}.jpg`
+    mkdirSync(dirname(join(UPLOADS, key)), { recursive: true })
+    writeFileSync(join(UPLOADS, key), 'not really a photo')
+    return (await db.query(`INSERT INTO memory_item (id, group_id, member_id, kind, taken_at, size, type, object_key, client_id) VALUES (gen_random_uuid(), $1, $2, 'photo', now(), 18, 'image/jpeg', $3, $4) RETURNING id, object_key`, [hp, honourMember, key, `gh-${suffix}`])).rows[0]
+  })()
+  r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
+  check(r.json?.surprises?.[0]?.albumItems === 1 && r.json.surprises[0].live === false, `after the trip: 1 photo of theirs in the album (${r.json?.surprises?.[0]?.albumItems})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0 } })
+  check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the surprise: refused (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0, surprises: 1, albumItems: 1 } })
+  const hAfter = (await db.query(`SELECT surprise, surprise_code, surprise_phone_key FROM group_plan WHERE id = $1`, [hp])).rows[0]
+  check(r.status === 200 && r.json?.surprises === 1 && r.json?.albumItems === 1 && hAfter.surprise === null && hAfter.surprise_code === null && hAfter.surprise_phone_key === null, `forgotten: the surprise's name, words, link and hash are gone, as when it is turned off (${r.status})`)
+  check((await db.query(`SELECT count(*)::int AS n FROM memory_member WHERE id = $1`, [honourMember])).rows[0].n === 0 && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE id = $1`, [honourItem.id])).rows[0].n === 0 && !existsSync(join(UPLOADS, honourItem.object_key)), 'their photo in the album is destroyed with its stored copy, and their album keys with them')
+  check((await db.query(`SELECT phone FROM group_member WHERE id = $1`, [yaa])).rows[0].phone === '+233240000034', 'the organiser keeps their number')
+  r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
+  check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
+  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
+  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
 }
 catch (err) {
   console.error(err)

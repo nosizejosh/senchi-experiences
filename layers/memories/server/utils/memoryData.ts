@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { and, asc, count, desc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
-import { groupMember, groupPlan, memoryHeart, memoryItem, memoryKey, memoryMember, theme } from '~~/server/database/schema'
+import { groupMember, groupPlan, memoryHeart, memoryItem, memoryKey, memoryMember, organization, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { GROUP_CODE, faceLetters } from '../../../groups/shared/utils/groupPlan'
 import { ALBUM_COOKIE, ALBUM_KEY, MEMBER_MAX_ITEMS, MEMORY_KEY_HEADER, albumCookiePaths, albumState, clipLength, creditName } from '../../shared/utils/memories'
@@ -22,11 +22,13 @@ export const albumToday = (now = new Date()) => now.toISOString().slice(0, 10)
 export const albumNotFound = () => createError({ statusCode: 404, statusMessage: 'Not found' })
 export const albumNoKey = () => createError({ statusCode: 401, statusMessage: 'Unauthorized' })
 
-export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt'>
+export type AlbumGroup = Pick<typeof groupPlan.$inferSelect, 'id' | 'code' | 'themeSlug' | 'plan' | 'onDate' | 'endsOn' | 'forgottenAt' | 'surprise'>
 export interface AlbumMember {
   id: string
   role: 'organiser' | 'member'
   groupMemberId: string | null
+  /** The guest of honour of a surprise, let in by an organiser's invite (D258) */
+  honour: boolean
 }
 export interface Album { group: AlbumGroup, me: AlbumMember, state: ReturnType<typeof albumState> }
 
@@ -40,9 +42,17 @@ export function keyOf(event: H3Event, opts: { cookie: boolean }): string | null 
 }
 
 /** The group behind a code, whatever its age (the album outlives D160's 60 days); null for no such plan */
+const albumGroupColumns = { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt, surprise: groupPlan.surprise }
+
+/** The group behind an album's plan id (an invite's, D258) */
+export async function albumGroupById(id: string): Promise<AlbumGroup | null> {
+  const [g] = await getAdminDB().select(albumGroupColumns).from(groupPlan).where(eq(groupPlan.id, id)).limit(1)
+  return g ?? null
+}
+
 export async function albumGroup(code: string): Promise<AlbumGroup | null> {
   if (!GROUP_CODE.test(code)) return null
-  const [g] = await getAdminDB().select({ id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt })
+  const [g] = await getAdminDB().select(albumGroupColumns)
     .from(groupPlan).where(eq(groupPlan.code, code)).limit(1)
   return g ?? null
 }
@@ -63,9 +73,9 @@ export async function requireAlbum(event: H3Event, opts: { write?: boolean } = {
   if (!GROUP_CODE.test(code)) throw albumNotFound()
   const db = getAdminDB()
   const [row] = await db.select({
-    id: memoryMember.id, role: memoryMember.role, groupMemberId: memoryMember.groupMemberId,
+    id: memoryMember.id, role: memoryMember.role, groupMemberId: memoryMember.groupMemberId, honour: memoryMember.honour,
     liveRole: groupMember.role, leftAt: groupMember.leftAt,
-    g: { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt }
+    g: albumGroupColumns
   }).from(memoryKey)
     .innerJoin(memoryMember, eq(memoryMember.id, memoryKey.memberId))
     .innerJoin(groupPlan, eq(groupPlan.id, memoryMember.groupId))
@@ -75,9 +85,10 @@ export async function requireAlbum(event: H3Event, opts: { write?: boolean } = {
   if (!row || row.leftAt) throw albumNotFound()
   const state = albumState(row.g.onDate, row.g.endsOn, albumToday())
   if (state.state !== 'open') throw albumNotFound()
-  // The group's role while the plan keeps it (an organiser made later counts); the copy taken at issue after that
-  const role = (row.liveRole ?? row.role) === 'organiser' ? 'organiser' : 'member'
-  return { group: row.g, me: { id: row.id, role, groupMemberId: row.groupMemberId }, state }
+  // The group's role while the plan keeps it (an organiser made later counts); the copy taken at issue after that.
+  // The guest of honour is never an organiser (D258)
+  const role = !row.honour && (row.liveRole ?? row.role) === 'organiser' ? 'organiser' : 'member'
+  return { group: row.g, me: { id: row.id, role, groupMemberId: row.groupMemberId, honour: row.honour }, state }
 }
 
 /** The album's cookie on its two paths, until the day after the album ends (D241). Browsers cap a cookie at 400 days */
@@ -111,11 +122,22 @@ export async function issueKey(groupId: string, gm: { id: string, role: string }
   const [row] = await db.insert(memoryMember).values({ groupId, groupMemberId: gm.id, role })
     .onConflictDoUpdate({ target: [memoryMember.groupId, memoryMember.groupMemberId], set: { role, updatedAt: new Date() } })
     .returning({ id: memoryMember.id })
-  await db.insert(memoryKey).values({ memberId: row!.id, keyHash: hashAlbumKey(key) })
-  const keep = db.select({ id: memoryKey.id }).from(memoryKey).where(eq(memoryKey.memberId, row!.id)).orderBy(desc(memoryKey.createdAt)).limit(MEMBER_MAX_KEYS)
-  await db.delete(memoryKey).where(and(eq(memoryKey.memberId, row!.id), notInArray(memoryKey.id, keep)))
+  await addPhoneKey(db, row!.id, key)
   return { key, memberId: row!.id }
 }
+
+type Db = Pick<ReturnType<typeof getAdminDB>, 'insert' | 'select' | 'delete'>
+/** One more phone's key for an album member; over MEMBER_MAX_KEYS the oldest goes (D243) */
+export async function addPhoneKey(db: Db, memberId: string, key: string) {
+  await db.insert(memoryKey).values({ memberId, keyHash: hashAlbumKey(key) })
+  const keep = db.select({ id: memoryKey.id }).from(memoryKey).where(eq(memoryKey.memberId, memberId)).orderBy(desc(memoryKey.createdAt)).limit(MEMBER_MAX_KEYS)
+  await db.delete(memoryKey).where(and(eq(memoryKey.memberId, memberId), notInArray(memoryKey.id, keep)))
+}
+
+/** The invite's token (D258): 16 random bytes, 22 characters; only its hash is kept */
+export const INVITE_TOKEN = /^[\w-]{22}$/
+export const newInviteToken = () => randomBytes(16).toString('base64url')
+export const hashInviteToken = (t: string) => createHash('sha256').update(`album-invite:${t}`).digest('hex')
 
 /** A cheap stamp of everything the wall shows, for `?since=`: items, their marks and hearts */
 export async function albumStamp(groupId: string): Promise<string> {
@@ -143,6 +165,8 @@ export interface AlbumItemView {
   width: number | null
   height: number | null
   hasSmall: boolean
+  /** group: the people's own; partner: the photographer's set (#587) */
+  shelf: 'group' | 'partner'
   hearts: number
   hearted: boolean
   hidden: boolean
@@ -159,10 +183,14 @@ export interface AlbumView {
   date: string
   endsOn: string
   keptUntil: string
-  /** How many people are on the trip (the plan's members, D240) */
+  /** How many people are on the trip (the plan's members, D240, and the guest of honour once invited in, D258) */
   people: number
   faces: { id: string, face: string, name: string }[]
-  me: { id: string, organiser: boolean, added: number, left: number }
+  me: { id: string, organiser: boolean, honour: boolean, added: number, left: number, showPartner: boolean }
+  /** The photographer's set (#587): who and how many; its items are in `items` with shelf 'partner' */
+  partner: { name: string, count: number } | null
+  /** For an organiser of a surprise (D258): the guest of honour's first name and whether they've opened the album */
+  honour: { name: string, inAlbum: boolean } | null
   items: AlbumItemView[]
   stamp: string
 }
@@ -174,15 +202,22 @@ export async function albumView(a: Album): Promise<AlbumView> {
   const [[t], groupPeople, members, items, hearts, stamp] = await Promise.all([
     db.select({ name: theme.name, tokens: theme.tokens }).from(theme).where(eq(theme.slug, g.themeSlug)).limit(1),
     db.select({ id: groupMember.id, firstName: groupMember.firstName }).from(groupMember).where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)),
-    db.select({ id: memoryMember.id, groupMemberId: memoryMember.groupMemberId, firstName: groupMember.firstName, leftAt: groupMember.leftAt })
-      .from(memoryMember).leftJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId)).where(eq(memoryMember.groupId, g.id)),
-    db.select().from(memoryItem).where(and(eq(memoryItem.groupId, g.id), eq(memoryItem.shelf, 'group'))).orderBy(desc(memoryItem.takenAt)),
+    db.select({ id: memoryMember.id, groupMemberId: memoryMember.groupMemberId, honour: memoryMember.honour, showPartner: memoryMember.showPartnerInMain, partnerName: organization.name, firstName: groupMember.firstName, leftAt: groupMember.leftAt })
+      .from(memoryMember).leftJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
+      .leftJoin(organization, eq(organization.id, memoryMember.partnerOrganizationId)).where(eq(memoryMember.groupId, g.id)),
+    // Both shelves: the page shows the photographer's set on its own shelf, or on the wall for someone who asked (#587)
+    db.select().from(memoryItem).where(eq(memoryItem.groupId, g.id)).orderBy(desc(memoryItem.takenAt)),
     db.select({ itemId: memoryHeart.itemId, memberId: memoryHeart.memberId }).from(memoryHeart).innerJoin(memoryItem, eq(memoryItem.id, memoryHeart.itemId)).where(eq(memoryItem.groupId, g.id)),
     albumStamp(g.id)
   ])
-  const names = members.map(m => creditName(m.leftAt ? null : m.firstName))
-  const person = new Map(members.map(m => {
-    const name = creditName(m.leftAt ? null : m.firstName)
+  // The guest of honour is credited by the surprise's first name while the plan keeps it (D180, D258)
+  const nameOf = (m: typeof members[number]) => creditName(m.honour ? g.surprise?.forName ?? null : m.leftAt ? null : m.firstName)
+  const people = members.filter(m => !m.partnerName)
+  const names = people.map(nameOf)
+  const person = new Map(members.map((m) => {
+    // The photographer is credited by their business's name (#587)
+    if (m.partnerName) return [m.id, { name: m.partnerName, face: faceLetters(m.partnerName, [m.partnerName]) }]
+    const name = nameOf(m)
     return [m.id, { name, face: name === 'a friend' ? '·' : faceLetters(name, names) }]
   }))
   const labels = new Map(g.plan.stops.map(s => [s.product, s.label]))
@@ -206,17 +241,23 @@ export async function albumView(a: Album): Promise<AlbumView> {
       width: i.width,
       height: i.height,
       hasSmall: !!i.smallKey,
+      shelf: i.shelf === 'partner' ? 'partner' : 'group',
       hearts: mine.length,
       hearted: mine.some(h => h.memberId === a.me.id),
       hidden: i.hiddenFromStory,
       canUnhide: i.hiddenFromStory && (organiser || i.hiddenBy === a.me.id),
-      canRemove: organiser || i.memberId === a.me.id
+      canRemove: i.shelf === 'group' && (organiser || i.memberId === a.me.id)
     }
   })
   // Faces for "tap a face": everyone who has added something, in the order they joined the album
-  const adders = new Set(items.map(i => i.memberId))
-  const faces = members.filter(m => adders.has(m.id)).map(m => ({ id: m.id, ...person.get(m.id)! }))
-  const added = items.filter(i => i.memberId === a.me.id).length
+  const own = items.filter(i => i.shelf === 'group')
+  const adders = new Set(own.map(i => i.memberId))
+  const faces = people.filter(m => adders.has(m.id)).map(m => ({ id: m.id, ...person.get(m.id)! }))
+  const added = own.filter(i => i.memberId === a.me.id).length
+  const honourIn = members.some(m => m.honour)
+  const set = items.filter(i => i.shelf === 'partner')
+  // One shelf for the trip's photographers: usually one; more are named together
+  const photographer = set.length ? [...new Set(set.map(i => person.get(i.memberId)?.name ?? 'Your photographer'))].join(' and ') : null
   return {
     code: g.code,
     title: g.plan.name || t?.name || 'Our trip',
@@ -225,9 +266,11 @@ export async function albumView(a: Album): Promise<AlbumView> {
     date: g.onDate,
     endsOn: g.endsOn,
     keptUntil: a.state.keptUntil,
-    people: Math.max(groupPeople.length, 1),
+    people: Math.max(groupPeople.length + (honourIn ? 1 : 0), 1),
     faces,
-    me: { id: a.me.id, organiser, added, left: Math.max(0, MEMBER_MAX_ITEMS - added) },
+    me: { id: a.me.id, organiser, honour: a.me.honour, added, left: Math.max(0, MEMBER_MAX_ITEMS - added), showPartner: !!members.find(m => m.id === a.me.id)?.showPartner },
+    partner: photographer ? { name: photographer, count: set.length } : null,
+    honour: organiser && g.surprise?.forName ? { name: g.surprise.forName, inAlbum: honourIn } : null,
     items: view,
     stamp
   }
@@ -244,7 +287,8 @@ export async function albumItem(groupId: string, id: string) {
 /** How many items a member and the whole album hold now (D209's limits) */
 export async function itemCounts(db: Pick<ReturnType<typeof getAdminDB>, 'select'>, groupId: string, memberId: string) {
   const [r] = await db.select({
-    group: count(),
+    // The group's 300 counts the group's own shelf only; the photographer's set has its own limit (#587)
+    group: sql<number>`count(*) filter (where ${memoryItem.shelf} = 'group')::int`,
     member: sql<number>`count(*) filter (where ${memoryItem.memberId} = ${memberId})::int`
   }).from(memoryItem).where(eq(memoryItem.groupId, groupId))
   return { group: Number(r?.group ?? 0), member: Number(r?.member ?? 0) }

@@ -15,6 +15,7 @@ import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/gr
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
+import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
 
 /**
@@ -571,6 +572,7 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
       // The guest of honour's name, the organisers' words and their link go too (D180)
       await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+      await endSurpriseInAlbum(tx as never, g.id)
     })
   }
   const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
@@ -604,6 +606,8 @@ export async function leaveGroup(groupId: string, memberId: string) {
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
+    await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
       if (!left) {

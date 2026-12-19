@@ -22,5 +22,6 @@ export const SKIPPED = {
   '/admin': 'only for someone in no organisation; the sys-admin is in two',
   '/admin/[tenant_slug]/partner': 'partner mode needs a partner owner\'s login (#592)',
   '/admin/[tenant_slug]/partner/trips': 'partner mode (#592)',
-  '/admin/[tenant_slug]/partner/money': 'partner mode (#592)'
+  '/admin/[tenant_slug]/partner/money': 'partner mode (#592)',
+  '/admin/[tenant_slug]/partner/photos': 'partner mode (#592)'
 }

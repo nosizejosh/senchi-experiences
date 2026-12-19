@@ -18,6 +18,7 @@ type Do = typeof DOES[number]
  *   set it, or an organiser (403 for anyone else, with the reason).
  * - remove: the member who added it, or an organiser (403 otherwise), for
  *   good, through destroyMemory() alone: both stored copies and the row.
+ *   The photographer's set is theirs to take back alone (403, #587).
  * 120 a minute per member.
  */
 export default defineEventHandler(async (event) => {
@@ -51,7 +52,7 @@ export default defineEventHandler(async (event) => {
       await destroyMemory(item, { member: a.me.id, role: a.me.role }, await memoryStorage())
     }
     catch (err) {
-      if (err instanceof MemoryRefused) throw createError({ statusCode: err.statusCode, statusMessage: MEMORY_WORDS.notYours })
+      if (err instanceof MemoryRefused) throw createError({ statusCode: err.statusCode, statusMessage: item.shelf === 'partner' ? err.message : MEMORY_WORDS.notYours })
       throw err
     }
   }
