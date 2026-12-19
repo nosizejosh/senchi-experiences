@@ -54,4 +54,6 @@ Where the taxes show for staff:
 
 Example: with withholding on at 7.5% from GH₵2,000 a year, a partner's first GH₵400 payout of the year has nothing withheld. A GH₵3,000 payout to a partner past the threshold has GH₵225.00 withheld and GH₵2,775.00 sent.
 
-A monthly list of what was withheld, for Finance to remit to GRA, is not built yet (#555).
+## Withheld for GRA
+
+**System → Taxes → Withheld for GRA** (sys-admins) lists, for each month, what 82Brands held back from each payee: the payee, how many payments had tax withheld, what was due on them (what the tax was taken on), the rate and what was withheld, and the month's total with the day it must reach GRA (the 15th of the next month). Payouts count in the month they were paid, affiliate payments in the month they were marked paid. A partner that is also an affiliate is one payee. Choose the months and download the **CSV** for Finance to file and remit from. It names payees and amounts only, never a guest or a booking (#555).
