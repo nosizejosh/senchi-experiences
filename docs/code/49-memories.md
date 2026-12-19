@@ -1,4 +1,4 @@
-# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243, D258)
+# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243, D258, D259)
 
 The album is the group's photos and clips from one trip, private to the people on it, kept 13 months and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set is #587. Rules are in D208 to D211 and D240 to D243; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
 
@@ -28,6 +28,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | `layers/memories/server/api/album-invites/[token].get.ts`, `.post.ts` | The invite read, and spent by Open the album |
 | `layers/memories/server/utils/memoryStore.ts` | The files layer's private store (`orgFileStorage()`, D165), `checkItem()` (bytes, sizes, a clip's own length), `addItem()` (stripped with `scrubMemory()` before it is stored; the same phone's retry answers the same item; the limits under an advisory lock; objects deleted again if the row isn't added) |
 | `layers/memories/server/utils/destroyMemory.ts` | The only code that deletes an item: both objects, then the row, then an audit row with ids (a door) |
+| `layers/memories/server/utils/memoryForget.ts` | For System → Guests and data (D259): `albumItemsAdded()` counts what each group member added; `forgetAlbumPeople()` destroys it through `destroyMemory()`, then their album member (hearts, keys, reminders with it) |
 | `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after 13 months: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
 | `layers/memories/server/utils/zip.ts` | Save everything's zip: stored, one item at a time, parts of 2 GB |
 | `layers/memories/server/plugins/memoryJobs.ts` | Nightly 03:57 Accra the 13-month job; 09:07 the anniversary note |
@@ -86,5 +87,4 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 - The clip limits (30 seconds, 40 MB) are a first guess to test with real phone clips.
 - The 13 months is a proposal for the accountant and the Data Protection Commission registration (#107) to confirm, as D134's 24 months is.
 - Whether the album also serves a booking that was not planned as a group. Phase 1 covers group plans only.
-- Forgetting a guest's album items (#589).
 - On iPhone the Home Screen app keeps its own storage: a member opens the group's link there and joins again with the same number, and that phone gets its own key (D243).

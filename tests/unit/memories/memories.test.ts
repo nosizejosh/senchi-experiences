@@ -265,3 +265,9 @@ describe('the guest of honour\'s invite (#588, D258)', () => {
     expect(mayDestroy({ memberId: 'h', shelf: 'partner' }, honour)).toBe(false)
   })
 })
+
+describe('forgetting a guest destroys what they added (#589, D259)', () => {
+  it('a sys-admin forgetting a guest may destroy any of their items', () => {
+    expect(mayDestroy({ memberId: 'x', shelf: 'group' }, { forgotten: 'admin-1' })).toBe(true)
+  })
+})

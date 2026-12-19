@@ -317,6 +317,15 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('.get.ts') ? /defineEventHandler\(event => peekInvite\(event\)\)/ : /defineEventHandler\(event => redeemInvite\(event\)\)/)
   })
 
+  it('forgetting a guest destroys their album items only through destroyMemory(), before anything else is forgotten (D259)', () => {
+    const f = readFileSync(join(root, 'layers/memories/server/utils/memoryForget.ts'), 'utf8')
+    expect(f).toMatch(/for \(const it of items\) await destroyMemory\(it, \{ forgotten: by\.userId \}, storage!\)/)
+    expect(f.indexOf('destroyMemory(it')).toBeLessThan(f.indexOf('.delete(memoryMember)'))
+    const g = readFileSync(join(root, 'layers/booking/server/utils/guestData.ts'), 'utf8')
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeGreaterThan(g.indexOf('What matches changed since you looked'))
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeLessThan(g.indexOf('await anonymise(m,'))
+  })
+
   it('the anniversary note goes through sendPush, which asks the outbox', () => {
     const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
     expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)

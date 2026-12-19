@@ -193,14 +193,19 @@ export const clipLength = (s: number | null | undefined) => s == null ? '' : `${
 export const INVITE_DAYS = 7
 export const inviteExpiry = (now: Date, keptUntil: string) => new Date(Math.min(now.getTime() + INVITE_DAYS * 86_400_000, Date.parse(`${keptUntil}T23:59:59Z`)))
 
-/** Who removes an item (D210): its adder, an organiser, a sys-admin for abuse (D208) or the 13-month job */
+/**
+ * Who removes an item (D210): its adder, an organiser, a sys-admin for abuse
+ * (D208), the 13-month job, or a sys-admin forgetting the guest who added it
+ * (System → Guests and data, D259; `forgotten` is that sys-admin's id)
+ */
 export type DestroyBy =
   | { member: string, role: 'organiser' | 'member' }
   | { sysAdmin: string }
+  | { forgotten: string }
   | { job: 'retention' }
 
 export function mayDestroy(item: { memberId: string, shelf: string }, by: DestroyBy): boolean {
-  if ('job' in by || 'sysAdmin' in by) return true
+  if ('job' in by || 'sysAdmin' in by || 'forgotten' in by) return true
   // The photographer's set is the photographer's to take back (D208), never the group's
   if (item.shelf !== 'group') return false
   return by.role === 'organiser' || item.memberId === by.member
