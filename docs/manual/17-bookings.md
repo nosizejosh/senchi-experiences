@@ -100,6 +100,8 @@ Before you save, you can change which stops the quote has:
 
 Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
 
+A quote a group has split between its members (#534, D222) can't be priced again, have stops added or taken off, or move to another day: each share was worked out from it, and some may be paid. To change it, cancel it (each payer gets their part back by the booking's terms) and ask the group to book again.
+
 ## Changing the date
 
 Owners and admins can move a request, a quote or a booked day (paid in part or in full) to another day:

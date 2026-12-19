@@ -53,6 +53,8 @@ interface View {
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
+  /** A split quote's deadline (#534): sooner than the quote's last day */
+  splitDueBy?: string | null
   quoteNote?: string | null
   /** False for a booking an assistant made until the person agrees here (#358, D85) */
   termsAccepted?: boolean
@@ -180,7 +182,7 @@ const next = computed(() => nextUp({
   payNow: cedis(payAmount.value),
   left: left.value && v.value.netPesewas ? cedis(left.value) : null,
   total: cedis(v.value.totalPesewas),
-  dueWords: v.value.status === 'quoted' ? (v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
+  dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0
 }))

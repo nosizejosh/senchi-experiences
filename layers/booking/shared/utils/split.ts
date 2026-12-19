@@ -89,10 +89,16 @@ export const splitSettingsFrom = (raw: unknown): SplitSettings => {
 
 const HOUR = 3_600_000
 
-/** When the group must have paid: `payHours` from now, or `leadHours` before the trip's first day (Ghana is GMT), whichever is sooner; null when under `minMinutes` is left */
-export function splitDeadline(now: Date, onDate: string, s: SplitSettings = SPLIT_DEFAULTS): Date | null {
+/**
+ * When the group must have paid: `payHours` from now, or `leadHours` before
+ * the trip's first day (Ghana is GMT), whichever is sooner; for a quote
+ * (#534, D221), also no later than the end of its last day. Null when under
+ * `minMinutes` is left.
+ */
+export function splitDeadline(now: Date, onDate: string, s: SplitSettings = SPLIT_DEFAULTS, quoteUntil: string | null = null): Date | null {
   const tripStarts = Date.parse(`${onDate}T00:00:00Z`)
-  const at = Math.min(now.getTime() + s.payHours * HOUR, tripStarts - s.leadHours * HOUR)
+  const quoteEnds = quoteUntil ? Date.parse(`${quoteUntil}T00:00:00Z`) + 24 * HOUR : Infinity
+  const at = Math.min(now.getTime() + s.payHours * HOUR, tripStarts - s.leadHours * HOUR, quoteEnds)
   return at - now.getTime() >= s.minMinutes * 60_000 ? new Date(at) : null
 }
 
@@ -281,7 +287,7 @@ export function paysWhenSplit(pays: SplitPays, b: { depositPesewas: number | nul
 
 /** Whether the booking is collecting deposit parts now: deposit mode, still awaiting payment, and a deposit below the total */
 export const inDepositPhase = (b: { status: string, depositPesewas: number | null, totalPesewas: number | null }, pays: SplitPays | null | undefined) =>
-  pays === 'deposit' && b.status === 'awaiting_payment' && b.depositPesewas != null && b.totalPesewas != null && b.depositPesewas < b.totalPesewas
+  pays === 'deposit' && (b.status === 'awaiting_payment' || b.status === 'quoted') && b.depositPesewas != null && b.totalPesewas != null && b.depositPesewas < b.totalPesewas
 
 /**
  * What to ask a payer for now (#548): what the phase needs (`need`), but never

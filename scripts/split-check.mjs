@@ -36,6 +36,10 @@
  * - a team budget (#103): organisers only, one amount; the company pays up
  *   to the allowance for each person and each person the rest; one
  *   payment and receipt for the company; nobody over it, nothing to split;
+ * - a day the host prices (#534): not split before its quote; once quoted it
+ *   splits with a deadline no later than the quote's last day, stays a quote
+ *   until every share is in, can't be priced again or moved, and at the
+ *   deadline it ends and everyone who paid is refunded;
  * - no payer's name or number in a stored notice or the server log.
  *
  * Usage: SERVER_LOG=server.log node scripts/split-check.mjs http://localhost:3000
@@ -98,8 +102,8 @@ const split = (code, token, body) => call('POST', `/api/groups/${code}/split`, b
 const payShare = (code, token, body = {}) => call('POST', `/api/groups/${code}/pay`, body, token)
 
 /** A plan for `n` people, each a member on the list; returns its code and tokens, organiser first */
-async function group(names, phoneFrom) {
-  const plan = { theme: 'anniversary-or-birthday', name: 'Split check', date: inDays(30), guests: names.length, stops: [{ product: SLUG, label: 'Split check cruise' }] }
+async function group(names, phoneFrom, theme = 'anniversary-or-birthday') {
+  const plan = { theme, name: 'Split check', date: inDays(30), guests: names.length, stops: [{ product: SLUG, label: 'Split check cruise' }] }
   const r = await call('POST', '/api/groups', { plan, firstName: names[0], phone: `+${PHONES[phoneFrom]}` })
   if (r.status !== 201) throw new Error(`sharing returned ${r.status}: ${r.text.slice(0, 200)}`)
   groups.add(r.json.code)
@@ -510,9 +514,92 @@ try {
     check(r.status === 200 && (await view(F.code, F.tokens[1])).budget === null, 'an organiser takes the budget off')
   }
 
+  console.log('== splitting a day the host prices, once it is quoted (#534, D221, D222)')
+  {
+    const hostSlug = (await db.query("SELECT o.slug FROM organization o JOIN product p ON p.organization_id = o.id WHERE p.slug = 'senchi-f2' LIMIT 1")).rows[0].slug
+    const quote = (code, body) => call('POST', `/api/host/${hostSlug}/bookings/${code}/quote`, body)
+    const Q = await group(['Adwoa', 'Kojo', 'Aba'], 0, 'team-day-out')
+    r = await book(Q, Q.tokens[0])
+    const codeQ = r.json?.code
+    codes.add(codeQ)
+    check(r.status === 201 && r.json.status === 'requested', `a team day-out books as a request (${r.json?.status})`)
+    v = await view(Q.code, Q.tokens[0])
+    const others = v.members.filter(m => m.firstName !== 'Adwoa').map(m => m.id)
+    r = await split(Q.code, Q.tokens[0], { do: 'preview', method: 'equal', members: others })
+    check(r.status === 409 && /Once the quote comes/.test(r.json?.statusMessage ?? ''), `a request can't be split before its quote (${r.json?.statusMessage})`)
+    r = await quote(codeQ, { lines: [{ product: SLUG, amountPesewas: 3 * PRICE }], validUntil: inDays(5) })
+    check(r.status === 200, `the host quotes it (${r.status})`)
+    v = await view(Q.code, Q.tokens[0])
+    check(v.booking.status === 'quoted' && v.booking.quoteValidUntil === inDays(5) && v.booking.deadline === null, `the group page shows the quote and its last day (${v.booking.status}, ${v.booking.quoteValidUntil})`)
+    r = await split(Q.code, Q.tokens[0], { do: 'preview', method: 'equal', members: others })
+    check(r.status === 200 && r.json.shares.map(x => x.sharePesewas).join() === `${PRICE},${PRICE},${PRICE}` && Math.abs(Date.parse(r.json.deadline) - (Date.now() + 24 * 3_600_000)) < 120_000, `once quoted it splits: three shares, 24 hours to pay, sooner than the quote's last day (${r.json?.deadline})`)
+    r = await split(Q.code, Q.tokens[0], { do: 'start', method: 'equal', members: others, expect: r.json.shares.map(x => x.sharePesewas) })
+    b = await bookingRow(codeQ)
+    check(r.status === 200 && b.status === 'quoted' && b.split === 'equal', `split; the booking stays a quote while the shares come in (${b.status})`)
+    r = await quote(codeQ, { lines: [{ product: SLUG, amountPesewas: 3 * PRICE + 100, reason: 'fuel went up' }], validUntil: inDays(5) })
+    check(r.status === 409 && /split this quote/.test(r.json?.statusMessage ?? ''), `a split quote can't be priced again (${r.status})`)
+    r = await call('GET', `/api/host/${hostSlug}/bookings/${codeQ}/move?date=${inDays(31)}`)
+    check(r.status === 409 && /paying this quote in shares/.test(r.json?.statusMessage ?? ''), `nor moved to another day (${r.status})`)
+    for (const t of Q.tokens.slice(1)) {
+      const co = (await payShare(Q.code, t)).json
+      await paid(co.reference, co.amountPesewas)
+    }
+    check((await bookingRow(codeQ)).status === 'quoted', 'two shares in: still a quote, waiting')
+    const linkQ = (await view(Q.code, Q.tokens[0])).booking.link
+    const coQ = (await call('POST', `/api/bookings/${codeQ}/pay`, { token: decodeURIComponent(linkQ.split('token=')[1]) })).json
+    await paid(coQ.reference, coQ.amountPesewas)
+    b = await bookingRow(codeQ)
+    check(b.status === 'paid', `the last share pays the quote in full (${b.status})`)
+
+    // A quote whose last day is today: the split's deadline is the end of today
+    const leftToday = Date.parse(`${inDays(1)}T00:00:00Z`) - Date.now()
+    const R = await group(['Esi', 'Kwesi'], 0, 'team-day-out')
+    r = await book(R, R.tokens[0])
+    const codeR = r.json?.code
+    codes.add(codeR)
+    await quote(codeR, { lines: [{ product: SLUG, amountPesewas: 2 * PRICE }], validUntil: inDays(0) })
+    v = await view(R.code, R.tokens[0])
+    const kwesi = v.members.filter(m => m.firstName === 'Kwesi').map(m => m.id)
+    r = await split(R.code, R.tokens[0], { do: 'preview', method: 'equal', members: kwesi })
+    if (leftToday > 61 * 60_000) check(r.status === 200 && r.json.deadline === `${inDays(1)}T00:00:00.000Z`, `a quote ending today: everyone pays by midnight (${r.json?.deadline})`)
+    else check(r.status === 409, `a quote ending within the hour isn't split (${r.status})`)
+
+    // The deadline passes on a split quote (its own quote, whatever the time of day): a late share never confirms it, and everyone is refunded
+    const S = await group(['Abena', 'Kwesi'], 0, 'team-day-out')
+    const codeS = (await book(S, S.tokens[0])).json?.code
+    codes.add(codeS)
+    await quote(codeS, { lines: [{ product: SLUG, amountPesewas: 2 * PRICE }], validUntil: inDays(5) })
+    v = await view(S.code, S.tokens[0])
+    const kwesiS = v.members.filter(m => m.firstName === 'Kwesi').map(m => m.id)
+    r = await split(S.code, S.tokens[0], { do: 'preview', method: 'equal', members: kwesiS })
+    await split(S.code, S.tokens[0], { do: 'start', method: 'equal', members: kwesiS, expect: r.json.shares.map(x => x.sharePesewas) })
+    const coK = (await payShare(S.code, S.tokens[1])).json
+    const kwesiPaid = (await paid(coK.reference, coK.amountPesewas)).id
+    const linkS = v.booking.link ?? (await view(S.code, S.tokens[0])).booking.link
+    const coA = (await call('POST', `/api/bookings/${codeS}/pay`, { token: decodeURIComponent(linkS.split('token=')[1]) })).json
+    await db.query("UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1", [codeS])
+    r = await call('POST', `/api/bookings/${codeS}/pay`, { token: decodeURIComponent(linkS.split('token=')[1]) })
+    check(r.status === 409 && /quote has ended/.test(r.json?.statusMessage ?? ''), `after the split's deadline the quote can't be paid (${r.json?.statusMessage})`)
+    // Abena's checkout, opened before the deadline, goes through after it and before the minute's sweep: it never confirms the quote
+    const lateShare = await paid(coA.reference, coA.amountPesewas)
+    await sleep(1500)
+    check((await bookingRow(codeS)).status === 'expired' && fake.state.refunds.some(x => x.transaction === lateShare.id), `the last share after the deadline never confirms a split quote: it ends and that share goes back (${(await bookingRow(codeS)).status})`)
+    const sb = new PgBoss({ connectionString: url })
+    sb.on('error', () => {})
+    await sb.start()
+    await sb.send('bookings.holds', {})
+    let back = false
+    for (let i = 0; i < 20 && !back; i++) {
+      await sleep(1000)
+      back = fake.state.refunds.some(x => x.transaction === kwesiPaid)
+    }
+    await sb.stop({ graceful: false })
+    check((await bookingRow(codeS)).status === 'expired' && back, 'at the deadline the split quote ends and everyone who paid is refunded')
+  }
+
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw)\b/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw|Adwoa|Aba|Kwesi|Abena)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {

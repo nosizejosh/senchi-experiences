@@ -651,3 +651,61 @@ A company paying for a team trip (#103, D219, D220). Three phones as in section 
 2. Look at **Who's coming** on Phone B.
 
 **Expected:** after 1: only **A company is paying? Set a team budget** for Phone A. After 2: no team budget line and no "over the allowance" lines. A booking already split by the budget keeps it.
+
+## M. Splitting a day the host prices
+
+A group's booking that waits for the host's price, split once it's quoted (#534, D221, D222). Three phones as in section K; Phone A is Josh's sys-admin browser, which also sends the quote from the back office (Bookings). The plan is a **team day-out** for 3 (team day-outs always book by quote), at least a week ahead. Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 19 Dec 2026).
+
+### M1. Waiting for the price · 4 min · sysadmin
+**Steps:**
+1. On Phone A make a team day-out plan for 3, share it, have Kwame and Esi join and tap **I'm coming**, then book it (G1).
+2. Look at the card on Phone A and on Phone B.
+
+**Expected:** **Asked for a price**. Phone A: "The host is pricing the day. Once the quote comes, you can pay it all or split it here." Phone B: "… the organisers can split it here." No **Split it** yet.
+
+### M2. The quote comes in · 4 min · sysadmin
+**Steps:**
+1. In the back office open the booking and send a quote: a price for each stop and a last day 5 days from today.
+2. Back on the group page on Phone A, wait 15 seconds.
+
+**Expected:** **Priced · waiting for payment**, "The host's price is in. Pay it all, or split it so each person pays their own share. The quote is open until the end of <the last day>; a split gives everyone until its own deadline, never after that.", with **I'll pay it all** and **Split it**.
+
+### M3. Splitting the quote · 4 min · sysadmin
+**Steps:**
+1. Tap **Split it**, keep **Equal shares** with Kwame and Esi ticked, tap **See the shares**, then **Split it like this**.
+
+**Expected:** three equal shares of the quote's total (odd pesewas to the first); "Everyone pays by <24 hours from now>." with no line about places held. After splitting: "every share by <24 hours from now>" and "The booking is confirmed when the last share is in; if one is missing at the deadline, the quote ends and everyone who paid is refunded." The texts of section K4 go out (if the numbers are on the allowlist), saying "the quote ends" instead of "the places go".
+
+### M4. The host can't change a split quote · 3 min · sysadmin
+**Steps:**
+1. In the back office, on the booking, change a stop's price and send the quote again.
+2. Tap **Change the date** and pick another day.
+
+**Expected:** after 1: "The group has split this quote between them, so its price is set. Cancel it to price it again." and nothing changes. After 2: "The group is paying this quote in shares, so its day can't change until it's paid. Cancel it to start again."
+
+### M5. Paying the shares · 8 min · guest
+**Steps:**
+1. On Phone B and Phone C pay each share (test card, test mobile money).
+2. On Phone A pay the last share.
+
+**Expected:** after 1: on Phone B the card still says **Priced · waiting for payment**, "2 of 3 have paid" (on Phone A, "GH₵… of GH₵… paid"). After 2: within a minute **Paid in full**; the back office shows the booking paid.
+
+### M6. A quote whose last day is today · 4 min · sysadmin
+**Steps:**
+1. Before 22:00, book another team day-out plan for 3 (M1) and send a quote whose last day is today.
+2. Tap **Split it**, choose equal shares and **See the shares**.
+
+**Expected:** "Everyone pays by <tomorrow's day and date>, 00:00": midnight tonight, when the quote ends, not 24 hours from now. (After 23:00 it says "Too little time is left on the quote or before the trip to split it: pay it in one go.")
+
+### M7. The deadline passes on a split quote · 6 min · sysadmin
+**Steps:**
+1. Split M6's quote, and pay only Kwame's share.
+2. Wait until after midnight (or run it in the evening and look the next morning).
+
+**Expected:** the card says **The time to pay ran out**, "Not every share was in by the deadline, so the quote ended. Everyone who paid gets it back in full."; Kwame gets a refund receipt; System → Payments lists the refund ("… so the booking ended and this share was refunded in full."). **Pay my share** is gone, and the booking page's Pay says the quote has ended.
+
+### M8. The booking page of a split quote · 2 min · sysadmin
+**Steps:**
+1. On a quote split as in M3, open the booking page from **Open the booking** (Phone A).
+
+**Expected:** "Pay … by <the split's deadline day>", not the quote's last day. Paystack asks Ama for her own share.

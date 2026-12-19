@@ -28,8 +28,8 @@ export const LAST_HOURS = 3
 export const LAST_AFTER_START_MINUTES = 60
 /** The least time between two of an organiser's reminders to one payer */
 export const NUDGE_GAP_HOURS = 6
-/** The booking statuses whose shares are collected before a deadline */
-export const COLLECTING = ['awaiting_payment']
+/** The booking statuses whose shares are collected before a deadline: a held booking, or a quote (#534, D221) */
+export const COLLECTING = ['awaiting_payment', 'quoted']
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -104,6 +104,8 @@ export interface SplitReminderInput {
   balanceDueDate: string | null
   /** The group page */
   link: string
+  /** A split quote (#534): nothing is held, the quote ends */
+  quote?: boolean
   /** An organiser's reminder once a deposit split is confirmed: for the rest of the share, by the balance date */
   balance?: boolean
 }
@@ -136,11 +138,11 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
   let after = ''
   if (r.round === 'start') {
     lead = `the bill for ${trip} is split. ${cap(what)} is ${amount}, to pay by ${by}.`
-    after = 'If a share is missing then, the places go and everyone who paid is refunded.'
+    after = r.quote ? 'If a share is missing then, the quote ends and everyone who paid is refunded.' : 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
   else if (r.round === 'last') {
     lead = `${LAST_HOURS} hours left: ${what}, ${amount}, for ${trip} is due by ${by}.`
-    after = 'If a share is missing then, the places go and everyone who paid is refunded.'
+    after = r.quote ? 'If a share is missing then, the quote ends and everyone who paid is refunded.' : 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
   else if (r.round === 'balance7' || r.round === 'balance1') {
     lead = `the rest of your share for ${trip}, ${amount}, is due by ${by}.`

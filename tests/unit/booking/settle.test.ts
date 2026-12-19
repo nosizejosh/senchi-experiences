@@ -72,4 +72,8 @@ describe('paying a quote (#39)', () => {
     expect(outcomeOfCharge('quoted', base)).toEqual({ kind: 'advance', status: 'confirmed', steps: ['confirmed'] })
     expect(outcomeOfCharge('quoted', { ...base, paidPesewas: 100000 })).toEqual({ kind: 'advance', status: 'paid', steps: ['confirmed', 'paid'] })
   })
+  it('keeps a split quote waiting as a quote until every share is in (#534, D221)', () => {
+    expect(outcomeOfCharge('quoted', { ...base, split: true })).toEqual({ kind: 'advance', status: 'quoted', steps: [] })
+    expect(outcomeOfCharge('quoted', { ...base, paidPesewas: 100000, split: true })).toEqual({ kind: 'advance', status: 'paid', steps: ['confirmed', 'paid'] })
+  })
 })

@@ -75,6 +75,7 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
         deadline: ctx.b.holdExpiresAt,
         balanceDueDate: ctx.b.balanceDueDate,
         link: `${s.base}/g/${ctx.groupCode}`,
+        quote: ctx.b.status === 'quoted',
         balance: !COLLECTING.includes(ctx.b.status)
       })
     : null

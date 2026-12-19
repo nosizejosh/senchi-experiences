@@ -72,16 +72,19 @@ export interface SplitRequest {
  * pay, else the organiser), and places nobody named go to the organiser.
  */
 export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: typeof booking.$inferSelect, now: Date) {
-  if (b.status !== 'awaiting_payment') throw new BookingError(409, b.status === 'requested' || b.status === 'quoted' ? 'A day the host prices can\'t be split yet: one person pays it.' : 'This booking can\'t be split now.')
-  if (!b.holdExpiresAt || b.holdExpiresAt.getTime() <= now.getTime()) throw new BookingError(409, 'The places were let go because the time to pay ran out. Book again.')
+  // A day the host prices splits once the quote is sent (#534, D221): until its last day, or the usual deadline if sooner
+  if (b.status === 'requested') throw new BookingError(409, 'The host is pricing this day. Once the quote comes, you can split it.')
+  if (b.status !== 'awaiting_payment' && b.status !== 'quoted') throw new BookingError(409, 'This booking can\'t be split now.')
+  if (b.status === 'awaiting_payment' && (!b.holdExpiresAt || b.holdExpiresAt.getTime() <= now.getTime())) throw new BookingError(409, 'The places were let go because the time to pay ran out. Book again.')
+  if (b.status === 'quoted' && (!b.quoteValidUntil || b.quoteValidUntil < now.toISOString().slice(0, 10))) throw new BookingError(409, 'The quote ran out. Ask the host for a new one.')
   if (b.split) throw new BookingError(409, 'The booking is split already.')
   const started = await tx.$count(payment, eq(payment.bookingId, b.id))
   if (started) throw new BookingError(409, 'Someone has started paying, so this booking is paid in one go. Split payment is chosen before anyone pays.')
   if (b.totalPesewas == null) throw new BookingError(409, 'The booking has no total yet.')
   // The numbers System → Groups and split payment sets (#548, D191)
   const settings = await getSplitSettings()
-  const deadline = splitDeadline(now, b.onDate, settings)
-  if (!deadline) throw new BookingError(409, 'The trip is too close to split the payment: pay it in one go.')
+  const deadline = splitDeadline(now, b.onDate, settings, b.status === 'quoted' ? b.quoteValidUntil : null)
+  if (!deadline) throw new BookingError(409, b.status === 'quoted' ? 'Too little time is left on the quote or before the trip to split it: pay it in one go.' : 'The trip is too close to split the payment: pay it in one go.')
 
   const [organiser] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b.id), eq(bookingPayer.number, 1))).limit(1)
   const roster = await tx.select().from(groupTraveller).where(and(eq(groupTraveller.groupId, groupId), sql`${groupTraveller.removedAt} is null`)).orderBy(asc(groupTraveller.createdAt), asc(groupTraveller.id))
@@ -206,7 +209,7 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
     const { b, now } = await lockBooking(tx, groupId)
     if (!b.split) throw new BookingError(409, 'The booking isn\'t split.')
     // While the shares are being collected: before the deadline, or, when the occasion pays a split by deposit (#548, D192), after the deposit until it's paid in full
-    const collecting = b.status === 'awaiting_payment' ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
+    const collecting = b.status === 'awaiting_payment' || b.status === 'quoted' ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
     if (!collecting) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
     const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
     const payments = await tx.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
@@ -278,6 +281,8 @@ export async function splitView(groupId: string, memberId: string | null) {
     /** The taxes in the total, as guests may see them (#549, D215); null while none are on */
     taxes,
     deadline: b.holdExpiresAt?.toISOString() ?? null,
+    /** A quote's last day (#534): an unsplit quote is paid or split by then */
+    quoteValidUntil: b.quoteValidUntil ?? null,
     paidPesewas: Math.max(0, progress.paidPesewas - kept),
     refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0),
     payers: b.split
@@ -335,7 +340,7 @@ export async function refundEndedSplits(): Promise<number> {
       try {
         await sendRefund(p, { reason: 'cancelled' })
         sent++
-        await raiseAttention({ kind: 'payment_refunded', key: `split_refund:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: 'The group didn\'t pay every share by the deadline, so the places were let go and this share was refunded in full.' })
+        await raiseAttention({ kind: 'payment_refunded', key: `split_refund:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: 'The group didn\'t pay every share by the deadline, so the booking ended and this share was refunded in full.' })
       }
       catch (err) {
         await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: `The group didn't pay every share by the deadline. Paystack refused the refund of this share: ${String((err as Error).message).slice(0, 150)}` })

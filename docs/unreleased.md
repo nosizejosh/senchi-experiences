@@ -48,6 +48,10 @@ How to write it:
 **Paying together** <!-- for: everyone -->
 - On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person paying gets a text (Ghana numbers, until WhatsApp) when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
 - Team budgets: a company paying for a team trip sets an allowance per person (or a budget for the team); everyone sees how far their choices go over it, the company pays up to it in one payment with one receipt, and each person pays anything over it themselves (#103).
+- A day the host prices (a team day-out, a large group) can be split once the quote comes, with everyone paying by the quote's last day at the latest (#534).
+
+**Quotes** <!-- for: host -->
+- A quote a group has split between its members can't be priced again, have its stops changed or move to another day: cancel it and ask the group to book again (#534).
 
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
@@ -55,3 +59,4 @@ How to write it:
 - [Senchi test plan: taxes](test-plans/taxes.md): F (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
+- [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)

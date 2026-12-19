@@ -1,0 +1,4 @@
+## 2026-12-19 — D222: Once a group splits a quote, the host can't price it again or move its day; cancelling is the way to start over
+- **Decision:** #534. A `quoted` booking whose group has split it refuses a new quote (stops added or taken off included) and a change of day (409, saying the group is paying it in shares). Before the split, both work as today (D81, D144, D146). To change anything after the split, staff cancel it (refunds by the booking's terms, to each payer in proportion, D179) and the group books again.
+- **Why:** each share was worked out from the quoted total, and payers may have paid; a new price would leave the shares short or over, and asking for more after someone has paid is a second collection D178 rules out.
+- **Replaces:** nothing; narrows D81's "allowed on requested and quoted" and D146's movable `quoted` to quotes that aren't split.
