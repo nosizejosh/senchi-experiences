@@ -31,6 +31,8 @@ export interface TrackedPayer {
   nowPesewas: number | null
   /** Organisers only: when they were last reminded (ISO), else null */
   remindedAt: string | null
+  /** Organisers only: no reminder could reach them (a number outside Ghana until WhatsApp, #102) */
+  unreachable: boolean
 }
 
 /** Where one payer stands, in words a member can see without amounts */
@@ -47,7 +49,7 @@ export function payState(p: Pick<FullPayer, 'status' | 'paidPesewas' | 'leftPese
  * organisers showed amounts to everyone. `reminded`: payer number → when
  * last reminded, given to organisers only.
  */
-export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: boolean, reminded?: Map<number, Date> | null }): TrackedPayer[] {
+export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: boolean, reminded?: Map<number, Date> | null, unreachable?: Set<number> | null }): TrackedPayer[] {
   return payers.map((p) => {
     const see = o.shown || p.me
     return {
@@ -60,7 +62,8 @@ export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: b
       paidPesewas: see ? p.paidPesewas : null,
       leftPesewas: see ? p.leftPesewas : null,
       nowPesewas: see ? p.nowPesewas : null,
-      remindedAt: o.reminded?.get(p.number)?.toISOString() ?? null
+      remindedAt: o.reminded?.get(p.number)?.toISOString() ?? null,
+      unreachable: !!o.unreachable?.has(p.number)
     }
   })
 }
@@ -83,7 +86,8 @@ export const BUDGET_MAX_PESEWAS = 100_000_000
 export function checkBudget(input: { company: string, perPersonPesewas?: number | null, totalPesewas?: number | null }): { budget: { company: string, perPersonPesewas: number | null, totalPesewas: number | null } } | { error: string } {
   const company = input.company.replace(/\s+/g, ' ').trim()
   if (company.length < 2 || company.length > 60) return { error: 'Give the company\'s name, as it should be on its receipt (2 to 60 characters).' }
-  if (/https?:|www\.|\.(com|org|net|gh)\b|\d{6,}/i.test(company.replace(/\s/g, ''))) return { error: 'Just the company\'s name, please: no links or numbers.' }
+  // Shown to everyone in the plan and on receipts: no links, no phone number however it's spaced (as a note, D176), no markup
+  if (/https?:|www\.|\.(com|org|net|gh)\b|[<>]|(?:\d[\s\-.()]*){7}/i.test(company)) return { error: 'Just the company\'s name, please: no links or numbers.' }
   const per = input.perPersonPesewas ?? null
   const total = input.totalPesewas ?? null
   if ((per == null) === (total == null)) return { error: 'Give an allowance per person, or a budget for the whole team.' }

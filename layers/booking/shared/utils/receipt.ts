@@ -38,7 +38,7 @@ export interface ReceiptInput {
    * paid for (up to the allowance for each person); a team member's says
    * theirs is what they chose beyond it
    */
-  team?: { company: string, people: number, allowancePesewas: number, payer: 'company' | 'person' } | null
+  team?: { company: string, people: number, allowancePesewas: number, payer: 'company' | 'person', allowancesInThisPesewas?: number } | null
   /** Paid from a gift card (#62, D170): its last four characters; a refund of it goes back onto the card */
   giftCardLast4?: string | null
   /** The taxes in the booking's total (#549, D215), as the receipt shows them */
@@ -85,7 +85,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     const by = r.giftCardLast4 ? ` by gift card ending ${r.giftCardLast4}` : r.channel && CHANNELS[r.channel] ? ` by ${CHANNELS[r.channel]}` : ''
     lines.push(`Paid: ${cedis(r.amountPesewas)}${by} on ${ghanaDate(r.at)}`)
     lines.push(`Reference: ${r.reference}`)
-    if (r.team) lines.push(...teamText(r.team))
+    if (r.team) lines.push(...teamText(r.team, r.amountPesewas))
     const net = r.paidPesewas - r.refundedPesewas
     if (r.goingBack) {
       lines.push('', r.goingBack === 'late_payment'
@@ -120,10 +120,17 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
 }
 
 /** Who paid what on a team budget's booking (#103, D220) */
-function teamText(t: NonNullable<ReceiptInput['team']>): string[] {
-  return t.payer === 'company'
-    ? [`Paid by: ${t.company}, for the team: up to ${cedis(t.allowancePesewas)} a person for ${t.people} ${t.people === 1 ? 'person' : 'people'}. Anyone who chose more paid the rest themselves, with their own receipt.`]
-    : [`Your part beyond ${t.company}'s allowance of ${cedis(t.allowancePesewas)} a person. ${t.company} paid the rest.`]
+function teamText(t: NonNullable<ReceiptInput['team']>, amount: number): string[] {
+  if (t.payer === 'person') return [`Your part beyond ${t.company}'s allowance of ${cedis(t.allowancePesewas)} a person. ${t.company} paid the rest.`]
+  const within = Math.min(amount, Math.max(0, t.allowancesInThisPesewas ?? amount))
+  const beyond = amount - within
+  const people = `${t.people} ${t.people === 1 ? 'person' : 'people'}`
+  return [
+    `Paid by: ${t.company}, for the team.`,
+    ...(within ? [`  Allowances, up to ${cedis(t.allowancePesewas)} a person for ${people}: ${cedis(within)}`] : []),
+    ...(beyond ? [`  Beyond the allowances (the organiser's own choices, places not named yet, people without a share of their own, small amounts, or a share ${t.company} took on): ${cedis(beyond)}`] : []),
+    'Each person who chose more than the allowance and paid it themselves has their own receipt.'
+  ]
 }
 
 /** The taxes inside the booking's total (#549, D215), one line each */

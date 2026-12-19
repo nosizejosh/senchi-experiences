@@ -155,7 +155,7 @@ export const booking = pgTable('booking', {
   /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
   split: text('split'),
   /** A team budget's split (#103, D219, D220): the company, the allowance per person and how many it covered; the split is stored as `custom` */
-  teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number }>(),
+  teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [

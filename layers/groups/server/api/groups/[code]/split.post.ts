@@ -58,8 +58,11 @@ export default defineEventHandler(async (event) => {
   const a = parsed.data
   setHeader(event, 'cache-control', 'no-store')
   // Taking yourself out is yours to do; everything else is the organisers'
-  const self = a.do === 'drop' && (await payerFor(g.id, me.id))?.payer.number === a.payer
+  const mine = a.do === 'drop' ? await payerFor(g.id, me.id) : null
+  const self = a.do === 'drop' && mine?.payer.number === a.payer
   if (me.role !== 'organiser' && !self) throw createError({ statusCode: 403, statusMessage: 'Only the organisers can do that.' })
+  // On a team budget a share is the person's own choices beyond the allowance (#103, D219): dropping it would hand it to the company
+  if (self && mine?.booking.teamBudget && me.role !== 'organiser') throw createError({ statusCode: 409, statusMessage: 'Your share is what you chose beyond the company\'s allowance, so it\'s yours to pay. Ask an organiser if you can\'t.' })
   try {
     if (a.do === 'preview') return await previewSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts })
     if (a.do === 'start') {
@@ -73,7 +76,7 @@ export default defineEventHandler(async (event) => {
       if (c && 'error' in c) throw createError({ statusCode: 400, statusMessage: c.error })
       await getAdminDB().update(groupPlan).set({ budget: c ? c.budget : null }).where(eq(groupPlan.id, g.id))
       await bump(getAdminDB(), g.id)
-      await logAuditEvent({ category: 'group', action: c ? 'group.budget_set' : 'group.budget_cleared', targetType: 'group_plan', targetId: g.code, details: JSON.stringify(c ? { perPersonPesewas: c.budget.perPersonPesewas, totalPesewas: c.budget.totalPesewas } : {}) })
+      await logAuditEvent({ category: 'group', action: c ? 'group.budget_set' : 'group.budget_cleared', targetType: 'group_plan', targetId: g.id, details: JSON.stringify(c ? { perPersonPesewas: c.budget.perPersonPesewas, totalPesewas: c.budget.totalPesewas } : {}) })
       return { ok: true }
     }
     if (a.do === 'amounts') {

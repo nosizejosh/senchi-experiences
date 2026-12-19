@@ -116,7 +116,7 @@ export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: t
   return {
     deadline,
     pays: paysWhenSplit(splitPaysOf(b), b, deadline),
-    teamBudget: null as null | { company: string, allowancePesewas: number, people: number },
+    teamBudget: null as null | { company: string, allowancePesewas: number, people: number, allowancesPesewas: number },
     organiser: organiser!,
     payers: [{ number: 1, firstName: null as string | null, sharePesewas: shares.shares[0]! }, ...ordered.map((m, i) => ({ number: i + 2, firstName: m.firstName, sharePesewas: shares.shares[i + 1]!, member: m }))]
   }
@@ -149,7 +149,8 @@ async function planAllowance(tx: Tx, groupId: string, b: typeof booking.$inferSe
   return {
     deadline,
     pays: 'full' as SplitPays,
-    teamBudget: { company: g.budget.company, allowancePesewas: allowance, people: b.guests },
+    // What of the company's share is the allowances (D220), for its receipt
+    teamBudget: { company: g.budget.company, allowancePesewas: allowance, people: b.guests, allowancesPesewas: r.allowancesPesewas },
     organiser,
     payers: [{ number: 1, firstName: null as string | null, sharePesewas: r.shares[0]! }, ...paying.map((x, i) => ({ number: i + 2, firstName: x.m.firstName, sharePesewas: x.share, member: x.m }))]
   }

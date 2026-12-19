@@ -515,7 +515,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:**
 1. On Phone A look at the same card.
 
-**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Everyone who pays gets a text (and an email where there is one) when the bill is split and 3 hours before the deadline. You can remind someone yourself every 6 hours."
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours."
 
 ### K3. Showing the amounts · 3 min · sysadmin
 **Steps:**
@@ -531,7 +531,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 2. Look at the texts on Phone B, Phone C and Phone A.
 3. On Phone A look at the card.
 
-**Expected:** after 2: Phone B: "<site>: Kwame, Ama split the trip on <trip day> (SNCH-…). Your share is GHS …, to pay by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <the group page's link>". Phone C the same with Esi's name and share. Phone A gets none (Ama split it). Tapping the link opens the group page. After 3: "Reminded <time>" under Kwame and Esi. No second text comes in the next 10 minutes.
+**Expected:** after 2: Phone B: "<site>: Kwame, the bill for the trip on <trip day> (SNCH-…) is split. Your share is GHS …, to pay by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <the group page's link>". Phone C the same with Esi's name and share. Phone A gets none (Ama split it). Tapping the link opens the group page. After 3: "Reminded <time>" under Kwame and Esi. No second text comes in the next 10 minutes.
 
 ### K5. Remind everyone who hasn't paid · 3 min · sysadmin
 **Steps:**
@@ -554,11 +554,11 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 
 **Expected:** after 2: Kwame "Paid", Ama and Esi "Not paid yet", "1 of 3 have paid". After 3: Kwame's row "Paid" with no **Remind** button; **Remind everyone who hasn't paid** is gone (only Esi still owes); **Remind Esi** stays.
 
-### K8. The last call · 75 min · sysadmin
+### K8. The last call · 85 min · sysadmin
 **Steps:**
 1. In System → Groups and split payment set the hours to pay to 4 and save (J4).
 2. Book and split a new plan equally between Ama, Kwame and Esi; pay nobody's share.
-3. Wait 1 hour and 5 minutes.
+3. Wait 1 hour and 15 minutes.
 4. Put the hours to pay back to 24 and save.
 
 **Expected:** after 2: the start texts as in K4, "every share by <4 hours from now>". After 3: Phone B: "<site>: Kwame, 3 hours left: your share, GHS …, for the trip on <trip day> (SNCH-…) is due by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <link>"; Phone C the same for Esi; Ama the same by text and email at the booking's contact, with her own name. Nothing more until the deadline.
@@ -582,7 +582,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
 2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
 
-**Expected:** after 2: no "Reminded …" under the friend (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+**Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
 
 
 ## L. A team budget
@@ -622,7 +622,7 @@ A company paying for a team trip (#103, D219, D220). Three phones as in section 
 2. Leave the first choice, "Test Company Ltd pays up to GH₵300 each; anyone over pays the rest", and tap **See the shares**.
 3. Tap **Split it like this**.
 
-**Expected:** after 1: that choice is first and picked; there is no **Who pays a share** list; "You pay for Test Company Ltd in one payment, with one receipt for the company. Each person over the allowance pays the rest with their own receipt." After 2: "Test Company Ltd (you pay)" with the total less the others' shares, Kwame and Esi each with their part less GH₵300; the three add up to the total. After 3: the card says "Test Company Ltd pays up to GH₵300 a person; anyone over it pays the rest.", Ama's row "Ama (you) for Test Company Ltd", and Phone B's **Pay my share · GH₵…** is Kwame's part less GH₵300. No "Deposit" anywhere, even on an occasion set to *Deposit first* (J6).
+**Expected:** after 1: that choice is first and picked; on Phone B there is no **I can't pay** under Kwame's share after the split; there is no **Who pays a share** list; "You pay for Test Company Ltd in one payment, with one receipt for the company. Each person over the allowance pays the rest with their own receipt." After 2: "Test Company Ltd (you pay)" with the total less the others' shares, Kwame and Esi each with their part less GH₵300; the three add up to the total. After 3: the card says "Test Company Ltd pays up to GH₵300 a person; anyone over it pays the rest.", Ama's row "Ama (you) for Test Company Ltd", and Phone B's **Pay my share · GH₵…** is Kwame's part less GH₵300. No "Deposit" anywhere, even on an occasion set to *Deposit first* (J6).
 
 ### L6. Paying, and the company's receipt · 8 min · sysadmin
 **Steps:**
@@ -630,7 +630,7 @@ A company paying for a team trip (#103, D219, D220). Three phones as in section 
 2. On Phone A tap **Pay my share** and pay.
 3. Open the booking contact's email (Phone A's), and Phone B's texts.
 
-**Expected:** after 2: **Paid in full**. After 3: the company's receipt, subject "Receipt: GH₵… paid for SNCH-… by Test Company Ltd", with "Paid by: Test Company Ltd, for the team: up to GH₵300.00 a person for 3 people. Anyone who chose more paid the rest themselves, with their own receipt." One receipt for the company. Phone B (a Ghana number on the allowlist): "<site>: GHS … paid for SNCH-…, your part beyond Test Company Ltd's allowance, ref SNCH-…-P2-1. …".
+**Expected:** after 2: **Paid in full**. After 3: the company's receipt, subject "Receipt: GH₵… paid for SNCH-… by Test Company Ltd", with "Paid by: Test Company Ltd, for the team.", "Allowances, up to GH₵300.00 a person for 3 people: GH₵900.00" and "Beyond the allowances (the organiser's own choices, …): GH₵…" (Ama's own part over GH₵300: the company's payment less GH₵900). One receipt for the company. Phone B (a Ghana number on the allowlist): "<site>: GHS … paid for SNCH-…, your part beyond Test Company Ltd's allowance, ref SNCH-…-P2-1. …".
 
 ### L7. Choosing within it · 6 min · sysadmin
 **Steps:**

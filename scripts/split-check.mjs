@@ -216,6 +216,8 @@ try {
     await sleep(3000)
     const again = (await db.query('SELECT count(*)::int AS n FROM payer_reminder pr JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1', [codeA])).rows[0].n
     check(again === 2, `the next run sends nothing more (${again} rows)`)
+    const seen = (await view(A.code, A.tokens[0])).booking.payers
+    check(seen.find(p => p.number === 3)?.unreachable === true && seen.find(p => p.number === 2)?.unreachable === false, 'organisers see that Esi\'s number can\'t be texted yet')
     await rb.stop({ graceful: false })
   }
   r = await split(A.code, A.tokens[1], { do: 'remind', payer: 3 })
@@ -488,7 +490,9 @@ try {
     r = await split(E.code, E.tokens[0], { do: 'start', method: 'allowance', members: [], expect: r.json.shares.map(x => x.sharePesewas) })
     const rowE = (await db.query('SELECT split, team_budget FROM booking WHERE code = $1', [codeE])).rows[0]
     v = await view(E.code, E.tokens[0])
-    check(r.status === 200 && rowE.split === 'custom' && rowE.team_budget?.allowancePesewas === 30_000 && v.booking.split === 'allowance' && v.booking.teamBudget?.company === 'Axmed Ghana', `split by the team budget, kept as custom shares with the budget beside them (${rowE.split})`)
+    check(r.status === 200 && rowE.split === 'custom' && rowE.team_budget?.allowancePesewas === 30_000 && rowE.team_budget?.allowancesPesewas === 90_000 && v.booking.split === 'allowance' && v.booking.teamBudget?.company === 'Axmed Ghana', `split by the team budget, kept as custom shares with the budget and the allowances beside them (${rowE.split}, ${rowE.team_budget?.allowancesPesewas})`)
+    r = await split(E.code, E.tokens[1], { do: 'drop', payer: 2 })
+    check(r.status === 409 && /yours to pay/.test(r.json?.statusMessage ?? ''), `a team member can't drop their extra onto the company (${r.status})`)
     for (const t of E.tokens.slice(1)) {
       const co = (await payShare(E.code, t)).json
       check(co?.amountPesewas === over, `a team member's checkout is for their GH₵111 over the allowance (${co?.amountPesewas})`)
@@ -583,7 +587,7 @@ try {
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!PHONES.some(n => log.includes(n)) && !/Kwame|Efua|Kojo/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {

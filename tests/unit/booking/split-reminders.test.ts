@@ -62,9 +62,9 @@ describe('an organiser\'s reminder', () => {
 
 describe('splitReminderMessage', () => {
   const base = { appName: 'Senchi Experiences', firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-104', tripDate: '2027-01-09', amountPesewas: 45_000, deposit: false, deadline: new Date('2027-01-02T14:00:00Z'), balanceDueDate: '2027-01-02', link: 'https://senchi.example/g/abcdefghjkmn' }
-  it('says who split it, the share, the deadline and the group page', () => {
+  it('says the bill is split, the share, the deadline and the group page', () => {
     const m = splitReminderMessage({ ...base, round: 'start' })
-    expect(m.sms).toBe('Senchi Experiences: Kwame, Ama split the trip on Sat 9 Jan (SNCH-104). Your share is GHS 450.00, to pay by 14:00 Sat 2 Jan. If a share is missing then, the places go and everyone who paid is refunded. Pay: https://senchi.example/g/abcdefghjkmn')
+    expect(m.sms).toBe('Senchi Experiences: Kwame, the bill for the trip on Sat 9 Jan (SNCH-104) is split. Your share is GHS 450.00, to pay by 14:00 Sat 2 Jan. If a share is missing then, the places go and everyone who paid is refunded. Pay: https://senchi.example/g/abcdefghjkmn')
     expect(m.subject).toBe('Please pay your share for SNCH-104')
     expect(m.text).toContain('Pay on the group\'s page, by mobile money or card: https://senchi.example/g/abcdefghjkmn')
   })
@@ -73,11 +73,13 @@ describe('splitReminderMessage', () => {
     expect(splitReminderMessage({ ...base, round: 'start', deposit: true }).sms).toContain('Your deposit is GHS 450.00')
     expect(splitReminderMessage({ ...base, round: 'balance7' }).sms).toContain('the rest of your share for the trip on Sat 9 Jan (SNCH-104), GHS 450.00, is due by 2 Jan 2027.')
     expect(splitReminderMessage({ ...base, round: 'nudge:1' }).sms).toContain('Ama asks you to pay your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 14:00 Sat 2 Jan.')
+    // Once a deposit split is confirmed, an organiser's reminder is for the rest, by the balance date, never the past deadline
+    expect(splitReminderMessage({ ...base, round: 'nudge:2', balance: true }).sms).toContain('Ama asks you to pay the rest of your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 2 Jan 2027.')
   })
   it('says a split quote ends rather than places going (#534)', () => {
     expect(splitReminderMessage({ ...base, round: 'last', quote: true }).sms).toContain('If a share is missing then, the quote ends and everyone who paid is refunded.')
   })
-  it('stays in plain characters and names nobody but the payer and the organiser', () => {
+  it('stays in plain characters, within two text messages', () => {
     const m = splitReminderMessage({ ...base, round: 'start' })
     expect(m.sms).toMatch(/^[\x20-\x7E]+$/)
     expect(m.sms.length).toBeLessThanOrEqual(306)
