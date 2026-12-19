@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { affiliate, affiliateEarning, booking, giftCard, organization, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -13,7 +13,7 @@ import { ghanaToday } from '../../shared/utils/cancel'
 import { sendCard } from './giftCards'
 import { BookingError } from './submitBooking'
 import { payeeYear } from './payeeYear'
-import { rewithholdPartner } from './payoutList'
+import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -263,9 +263,10 @@ export async function listAffiliates() {
   const rows = await db.select().from(affiliate).orderBy(affiliate.name)
   const sums = (await db.execute(sql`
     select affiliate_id, count(*)::int as bookings,
-      coalesce(sum(amount_pesewas) filter (where status = 'owed'), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is not null), 0)::int as on_list,
       coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
-    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, paid: number }>
+    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, on_list: number, paid: number }>
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
   const wht = (await getTaxSettings()).settings.withholding
   // The year so far for each, on both paths (#568, D225), as Mark paid will count it
@@ -278,7 +279,7 @@ export async function listAffiliates() {
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
-      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, paidPesewas: s?.paid ?? 0,
+      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
       whtRateBp: w.rateBp, toSendPesewas: (s?.owed ?? 0) - w.withheldPesewas
     }
   })
@@ -327,9 +328,10 @@ export async function affiliateEarnings(id: string) {
 }
 
 /**
- * Marks an affiliate's owed earnings paid, once their total reaches the
- * smallest payout (the setting; less carries to next month, D171). The money
- * itself goes by Paystack transfer or by hand; `reference` records which.
+ * Marks an affiliate's owed earnings paid by hand, once their total reaches
+ * the smallest payout (the setting; less carries to next month, D171). Since
+ * #533 (D228) affiliates are paid on the payout list: this is only for
+ * earnings not on a payout yet (this month's, say), paid outside it.
  */
 export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string, expectPesewas: number }) {
   const { settings } = await getCodeSettings()
@@ -338,9 +340,10 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     // The payout list's lock too (D225): a partner's payouts and its affiliate payments count one year, so they never count it at once
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     await tx.execute(sql`select id from affiliate where id = ${id}::uuid for update`)
-    const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed')))
+    // Only what isn't on a payout: those are paid on the payout list (#533, D228)
+    const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed'), isNull(affiliateEarning.payoutId)))
     const total = owed.reduce((n, e) => n + e.amountPesewas, 0)
-    if (!owed.length) throw new BookingError(409, 'Nothing is owed.')
+    if (!owed.length) throw new BookingError(409, 'Nothing is owed off the payout list.')
     if (total < settings.affiliate.minPayoutPesewas) throw new BookingError(409, 'Less than the smallest payout: it carries to next month.')
     // Withholding tax (#549, D216): a person at the individuals' rate, a partner organisation at theirs, once the year passes the threshold
     const [a] = await tx.select({ partnerId: affiliate.partnerOrganizationId }).from(affiliate).where(eq(affiliate.id, id)).limit(1)
@@ -363,6 +366,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     }
     // This payment may take a partner past the threshold: its owed payouts follow at once, not at the next build (D225)
     if (a?.partnerId) await rewithholdPartner(tx, a.partnerId)
+    else await rewithholdAffiliate(tx, id)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })
