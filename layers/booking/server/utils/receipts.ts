@@ -104,6 +104,23 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
   return summary
 }
 
+/**
+ * A team budget's booking (#103, D220): the company is the organiser's payer
+ * row. Of the company's payments, the first ones up to the allowances count
+ * as allowances; anything past them goes beyond, so its receipt says so.
+ */
+async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$inferSelect, payments: Array<typeof payment.$inferSelect>): Promise<ReceiptInput['team']> {
+  const t = b.teamBudget
+  if (!t) return null
+  const [payer] = await getAdminDB().select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
+  const base = { company: t.company, people: t.people, allowancePesewas: t.allowancePesewas }
+  if (!payer?.isOrganiser) return { ...base, payer: 'person' }
+  // The company's payments before this one (by when they were paid) used up that much of the allowances
+  const at = (p: typeof payment.$inferSelect) => (p.paidAt ?? p.createdAt).getTime()
+  const before = payments.filter(p => p.payerId === pay.payerId && p.status === 'success' && p.id !== pay.id && at(p) <= at(pay)).reduce((n, p) => n + p.amountPesewas, 0)
+  return { ...base, payer: 'company', allowancesInThisPesewas: t.allowancesPesewas == null ? pay.amountPesewas : t.allowancesPesewas - before }
+}
+
 /** What a receipt says: this payment or refund, and the booking's money after it */
 async function receiptInput(
   kind: ReceiptKind,
@@ -136,8 +153,7 @@ async function receiptInput(
     totalPesewas: b.totalPesewas,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
-    // A team budget's booking (#103, D220): the company is the organiser's payer row
-    team: b.teamBudget && kind === 'payment' ? { company: b.teamBudget.company, people: b.teamBudget.people, allowancePesewas: b.teamBudget.allowancePesewas, payer: (await db.select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0]?.isOrganiser ? 'company' : 'person' } : null,
+    team: kind === 'payment' ? await teamOf(b, pay, payments) : null,
     giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null,
     ...(await receiptTaxes(b))
   }

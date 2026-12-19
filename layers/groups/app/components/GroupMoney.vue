@@ -45,6 +45,8 @@ const canChoose = computed(() => organiser.value && waiting.value && !b.value.sp
 /* Choosing how to pay */
 const choosing = ref(false)
 const method = ref<'equal' | 'choices' | 'custom' | 'allowance'>(props.view.budget ? 'allowance' : 'equal')
+// A budget set or taken off while the card is open: offer it first, or stop asking for it
+watch(() => !!props.view.budget, (has) => { method.value = has ? 'allowance' : method.value === 'allowance' ? 'equal' : method.value })
 const candidates = computed(() => props.view.roster.filter(r => r.memberId && r.memberId !== b.value.bookedBy))
 const bookerName = computed(() => b.value.bookedBy === props.view.me?.id ? 'You' : (props.view.members.find(m => m.id === b.value.bookedBy)?.firstName ?? 'The organiser'))
 const picked = ref<string[]>([])
@@ -153,7 +155,7 @@ async function pay() {
       <template v-if="mine && collecting && mine.status === 'due'">
         <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
         <p v-if="mine.nowPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>
-        <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
+        <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1 && !b.teamBudget" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
         <div v-if="confirmOut === mine.number && !organiser" class="mt-2 rounded-ds-m border border-[var(--ds-line-strong)] p-3">
           <p class="text-sm">Your share goes to the others in the group, and they're shown it here.</p>
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="change('drop', mine.number); confirmOut = null">Take me out</button><button type="button" class="g-chip" @click="confirmOut = null">Stay in</button></div>

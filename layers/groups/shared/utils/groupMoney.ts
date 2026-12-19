@@ -86,7 +86,8 @@ export const BUDGET_MAX_PESEWAS = 100_000_000
 export function checkBudget(input: { company: string, perPersonPesewas?: number | null, totalPesewas?: number | null }): { budget: { company: string, perPersonPesewas: number | null, totalPesewas: number | null } } | { error: string } {
   const company = input.company.replace(/\s+/g, ' ').trim()
   if (company.length < 2 || company.length > 60) return { error: 'Give the company\'s name, as it should be on its receipt (2 to 60 characters).' }
-  if (/https?:|www\.|\.(com|org|net|gh)\b|\d{6,}/i.test(company.replace(/\s/g, ''))) return { error: 'Just the company\'s name, please: no links or numbers.' }
+  // Shown to everyone in the plan and on receipts: no links, no phone number however it's spaced (as a note, D176), no markup
+  if (/https?:|www\.|\.(com|org|net|gh)\b|[<>]|(?:\d[\s\-.()]*){7}/i.test(company)) return { error: 'Just the company\'s name, please: no links or numbers.' }
   const per = input.perPersonPesewas ?? null
   const total = input.totalPesewas ?? null
   if ((per == null) === (total == null)) return { error: 'Give an allowance per person, or a budget for the whole team.' }

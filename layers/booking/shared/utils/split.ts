@@ -160,6 +160,10 @@ export function choicesShares(
  * an extra smaller than the smallest share (no charge under it, D191). The
  * company's share is the rest, so the shares add up to the total. A payer
  * left with nothing to pay has share 0: the caller leaves them out.
+ * `allowancesPesewas` is the part of the company's share that is the
+ * allowances themselves (each person's part up to the allowance, and the
+ * places nobody named up to it each); the rest of its share goes beyond them,
+ * so its receipt can say so (D220).
  */
 export function allowanceShares(
   total: number,
@@ -171,7 +175,7 @@ export function allowanceShares(
   allowance: number,
   stops: Array<{ product: string, guests?: number, planned?: number | null }> = [],
   min = SPLIT_MIN_PESEWAS
-): { shares: number[], partOf: Record<string, number> } | { error: string } {
+): { shares: number[], partOf: Record<string, number>, allowancesPesewas: number } | { error: string } {
   if (lines.some(l => l.amountPesewas == null)) return { error: 'Every stop needs its price before the team can pay by its budget.' }
   if (!Number.isInteger(allowance) || allowance < 0) return { error: 'The allowance has to be in cedis, like 500.' }
   const { parts, unnamedPesewas } = partsByChoices(lines, people, guests, stays, stops)
@@ -184,7 +188,9 @@ export function allowanceShares(
   for (let j = 1; j < payers; j++) if (byPayer[j]! < min) byPayer[j] = 0
   byPayer[0] = total - byPayer.slice(1).reduce((n, x) => n + x, 0)
   if (byPayer[0]! < min) return { error: `The company's share would be under ${(min / 100).toFixed(min % 100 ? 2 : 0)} ${min === 100 ? 'cedi' : 'cedis'}: raise the allowance, or split it another way.` }
-  return { shares: byPayer, partOf }
+  const unnamed = Math.max(0, guests - people.length)
+  const allowancesPesewas = people.reduce((n, _, i) => n + Math.min(scaled[i]!, allowance), 0) + Math.min(scaled[people.length]!, unnamed * allowance)
+  return { shares: byPayer, partOf, allowancesPesewas }
 }
 
 /** The allowance per person a team budget gives: the amount per person, or the whole team's budget over the group, rounded down */

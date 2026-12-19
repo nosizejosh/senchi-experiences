@@ -458,7 +458,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
       const vs = votes.filter(v => v.questionId === q.id)
       const label = plan.stops.find(s => s.product === q.stop)?.label ?? q.options[0]?.label ?? 'This stop'
       const closesAt = q.closesAt?.toISOString() ?? null
-  return {
+      return {
         id: q.id,
         stop: q.stop,
         kind: q.kind as GroupQuestionKind,
