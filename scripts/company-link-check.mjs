@@ -114,6 +114,15 @@ try {
   r = await quote({ company: 'y'.repeat(32) })
   check(r.status === 410 && r.json?.data?.companyLink === 'ended', `an unknown or ended link is refused, so the phone forgets it (${r.status})`)
 
+  // A day outside the card's dates: the link still names the company, at the usual prices
+  r = await anon('POST', '/api/plan/quote', { theme: 'anniversary-or-birthday', date: inDays(250), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
+  check(r.status === 200 && r.json.totalPesewas === 2 * PRICE && r.json.company?.carded === false, `a day outside the card: the usual prices, the company still named (${r.json?.totalPesewas}, ${r.json?.company?.carded})`)
+  // An AI agent's quote doesn't take a company's link (#585: guest site only)
+  r = await anon('POST', '/api/v1/quotes', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG], company: first }, `10.93.0.${++ip}`)
+  check(r.status < 300 && JSON.stringify(r.json).includes(String(2 * PRICE)) && !JSON.stringify(r.json).includes(name), `the agent API ignores it: the usual price, no company (${r.status})`)
+  // The access log never holds the token
+  if (process.env.SERVER_LOG) check(!(await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').includes(first), 'the server log never holds the token')
+
   console.log('== booking through the link')
   r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: first, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true, expectedTotalPesewas: 1 }, `10.93.2.${++ip}`)
   if (r.json?.code) codes.add(r.json.code)
@@ -130,8 +139,16 @@ try {
   check(r.status === 403, `a member can't end it (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
   check(r.status === 200 && (await anon('GET', `/api/company-links/${second}`)).status === 404 && (await quote({ company: second })).status === 410, 'ended: the look-up and quotes refuse it at once')
+  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(30), guests: 2, stops: [SLUG, OTHER], company: second, idempotencyKey: randomUUID(), contact: { name: 'Company link booker', email: 'link-booker@example.com' }, acceptTerms: true }, `10.93.2.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 410 && r.json?.data?.companyLink === 'ended', `booking with an ended link is refused, so the sheet can price it again (${r.status})`)
   r = await admin('DELETE', `${B}/companies/${accountId}/link`)
   check(r.status === 409, `nothing live to end (${r.status})`)
+  // A link past its last day
+  r = await admin('POST', `${B}/companies/${accountId}/link`)
+  const old = r.json?.url?.split('/c/')[1]
+  await db.query(`UPDATE company_link SET expires_on = current_date - 1 WHERE account_id = $1 AND ended_at IS NULL`, [accountId])
+  check((await anon('GET', `/api/company-links/${old}`)).status === 404 && (await quote({ company: old })).status === 410, 'a link past its last day is refused')
   r = await admin('POST', `${B}/companies/${accountId}/link`)
   const third = r.json?.url?.split('/c/')[1]
   await admin('PUT', `${B}/companies/${accountId}`, { name, active: false })
