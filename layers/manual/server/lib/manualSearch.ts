@@ -19,16 +19,23 @@ export function words(text: string): string[] {
   return text.normalize('NFKD').replace(/[\u0300-\u036F]/g, '').toLowerCase().replace(/['’]s\b/g, '').match(/[a-z0-9]+/g) ?? []
 }
 
-/** A light English stemmer: refunds, refunded and refunding are all "refund"; cancelled and cancelling "cancel" */
+/**
+ * A light English stemmer, the same for every form of a word: refund,
+ * refunds, refunded and refunding are one; so are booking and bookings,
+ * cancel and cancelled, archive and archived, change and changing. Plurals
+ * first, then -ing or -ed, then a doubled last letter and a silent e.
+ */
 export function stem(w: string): string {
-  if (w.length <= 3 || /^\d+$/.test(w)) return w
-  const undouble = (s: string) => (/([b-df-hj-np-tv-z])\1$/.test(s) && !/(ll|ss|zz)$/.test(s.slice(-2)) ? s.slice(0, -1) : s.replace(/ll$/, 'l'))
-  if (w.endsWith('ies') && w.length > 4) return `${w.slice(0, -3)}y`
-  if (w.endsWith('ing') && w.length > 5) return undouble(w.slice(0, -3))
-  if (w.endsWith('ed') && w.length > 4) return undouble(w.slice(0, -2))
-  if (/(ss|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2)
-  if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) return w.slice(0, -1)
-  return w
+  if (w.length <= 2 || /^\d+$/.test(w)) return w
+  let s = w
+  if (s.endsWith('ies') && s.length > 4) s = `${s.slice(0, -3)}y`
+  else if (/(ss|x|z|ch|sh)es$/.test(s)) s = s.slice(0, -2)
+  else if (s.endsWith('s') && s.length > 3 && !/(ss|us|is)$/.test(s)) s = s.slice(0, -1)
+  if (s.endsWith('ing') && s.length > 5) s = s.slice(0, -3)
+  else if (s.endsWith('ed') && s.length > 3) s = s.slice(0, -2)
+  if (s.length > 3 && /([b-df-hj-np-tv-z])\1$/.test(s)) s = s.slice(0, -1)
+  if (s.length > 2 && s.endsWith('e') && !s.endsWith('ee')) s = s.slice(0, -1)
+  return s
 }
 
 /** The words a question is searched by: stop words dropped (unless that leaves none), stemmed, each once */
@@ -38,7 +45,20 @@ export function queryTerms(q: string): string[] {
   return [...new Set((kept.length ? kept : all).map(stem))]
 }
 
-export interface SearchBlock { slug: string, order: number, page: string, anchor: string | null, heading: string, text: string }
+export interface SearchBlock { slug: string, order: number, page: string, anchor: string | null, heading: string, text: string, prepared?: Prepared }
+/** A block's words and stems, made once per server start (the pages are held in memory) */
+interface Prepared { title: string[], head: string[], body: string[], bodyWords: string[], headWords: string[] }
+const preparedCache = new WeakMap<object, Prepared>()
+function prepare(key: object, page: string, heading: string, text: string): Prepared {
+  let p = preparedCache.get(key)
+  if (!p) {
+    const headWords = words(heading)
+    const bodyWords = words(text)
+    p = { title: words(page).map(stem), head: headWords.map(stem), body: bodyWords.map(stem), headWords, bodyWords }
+    preparedCache.set(key, p)
+  }
+  return p
+}
 export interface SearchResult {
   slug: string
   anchor: string | null
@@ -57,7 +77,7 @@ export interface SearchResult {
 /** The parts of the manual this reader may see: pages they may open, and in them only the sections for them (D92) */
 export function readableBlocks(pages: ManualPage[], readers: Set<Audience>): SearchBlock[] {
   return pages.filter(p => canRead(p, readers)).flatMap(p => p.blocks.filter(b => sees(b.audience, readers))
-    .map(b => ({ slug: p.slug, order: p.order, page: p.title, anchor: b.anchor, heading: b.heading, text: b.text })))
+    .map(b => ({ slug: p.slug, order: p.order, page: p.title, anchor: b.anchor, heading: b.heading, text: b.text, prepared: prepare(b, p.title, b.heading, b.text) })))
 }
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean)
@@ -80,38 +100,44 @@ function trimAround(sentence: string, hit: number, max = 200) {
 export function searchBlocks(blocks: SearchBlock[], q: string, opts: { limit?: number, prefix?: boolean } = {}): SearchResult[] {
   const terms = queryTerms(q)
   if (!terms.length) return []
-  const last = opts.prefix && /[a-z0-9]$/i.test(q.trim()) ? terms.at(-1)! : null
-  const hits = (stems: string[], t: string) => stems.filter(s => s === t || (t === last && t.length >= 3 && s.startsWith(t))).length
+  // Typing: the last word as typed may be the start of a longer word ("refu", "cancell", "bookin")
+  const typed = opts.prefix && /[a-z0-9]$/i.test(q.trim()) ? (words(q).at(-1) ?? '') : ''
+  const last = typed && typed.length >= 3 ? stem(typed) : null
+  const hitAt = (stems: string[], raw: string[], t: string, i: number) => stems[i] === t || (t === last && (stems[i]!.startsWith(t) || raw[i]!.startsWith(typed)))
+  const hits = (stems: string[], raw: string[], t: string) => stems.reduce((n, _, i) => n + (hitAt(stems, raw, t, i) ? 1 : 0), 0)
   const out: SearchResult[] = []
-  // The page's title counts a little for every section of it; the section's own heading counts most
-  const stemmed = blocks.map(b => ({ title: words(b.page).map(stem), head: words(b.heading).map(stem), body: words(b.text).map(stem) }))
+  // The page's title counts a little for every section of it, in the weight only; the section's own heading counts most
+  const prepared = blocks.map(b => b.prepared ?? prepare({}, b.page, b.heading, b.text))
   // How rare each word is in what this reader may see
-  const idf = new Map(terms.map(t => [t, Math.log((blocks.length + 1) / Math.max(1, stemmed.filter(x => hits(x.title, t) || hits(x.head, t) || hits(x.body, t)).length))]))
-  const avgLen = stemmed.reduce((n, x) => n + x.body.length, 0) / Math.max(1, stemmed.length)
+  const idf = new Map(terms.map(t => [t, Math.log((blocks.length + 1) / Math.max(1, prepared.filter(x => hits(x.head, x.headWords, t) || hits(x.body, x.bodyWords, t)).length))]))
+  const avgLen = prepared.reduce((n, x) => n + x.body.length, 0) / Math.max(1, prepared.length)
   blocks.forEach((b, i) => {
-    const { title, head, body } = stemmed[i]!
+    const { title, head, body, headWords, bodyWords } = prepared[i]!
     // BM25's saturation and length: a short section that says "refund" four times beats a long one that says it once
     const norm = 1.2 * (0.25 + 0.75 * body.length / Math.max(1, avgLen))
     let matched = 0
     let weight = 0
     for (const t of terms) {
-      const h = hits(head, t)
-      const n = hits(body, t)
-      const p = hits(title, t)
-      if (!h && !n && !p) continue
+      const h = hits(head, headWords, t)
+      const n = hits(body, bodyWords, t)
+      const p = title.includes(t)
+      // A word only in the page's title doesn't make a section a match: it would have no sentence to show
+      if (!h && !n) continue
       matched++
       weight += idf.get(t)! ** 2 * ((h ? 1 : 0) + (p ? 0.3 : 0) + (n * 2.2) / (n + norm))
     }
     if (!matched) return
-    // The sentence with the most of the words, rare ones counting more; the first such
-    let best = { s: b.text.slice(0, 200), n: 0, at: 0 }
-    for (const s of sentencesOf(b.text)) {
-      const ws = words(s)
-      const stems = ws.map(stem)
-      const n = terms.filter(t => hits(stems, t)).reduce((sum, t) => sum + 1 + idf.get(t)!, 0)
+    // The sentence with the most of the words, rare ones counting more; the first such. A heading-only match shows the first sentence
+    const sentences = sentencesOf(b.text)
+    let best = { s: sentences[0] ?? '', n: 0, at: 0 }
+    for (const s of sentences) {
+      const raw = words(s)
+      const stems = raw.map(stem)
+      const found = terms.filter(t => hits(stems, raw, t) > 0)
+      const n = found.reduce((sum, t) => sum + 1 + idf.get(t)!, 0)
       if (n > best.n) {
-        const firstWord = ws[stems.findIndex(x => terms.some(t => x === t || (t === last && x.startsWith(t))))] ?? ''
-        best = { s, n, at: Math.max(0, s.toLowerCase().indexOf(firstWord)) }
+        const k = stems.findIndex((_, j) => found.some(t => hitAt(stems, raw, t, j)))
+        best = { s, n, at: Math.max(0, s.toLowerCase().indexOf(raw[k] ?? '')) }
       }
     }
     out.push({
@@ -119,7 +145,7 @@ export function searchBlocks(blocks: SearchBlock[], q: string, opts: { limit?: n
       anchor: b.anchor,
       page: b.page,
       heading: b.heading,
-      sentence: best.n > 0 ? trimAround(best.s, best.at) : '',
+      sentence: trimAround(best.s, best.at),
       matched,
       terms: terms.length,
       score: matched * 1000 + Math.min(weight, 900) - i / 100000

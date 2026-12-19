@@ -19,9 +19,23 @@ describe('the words a question is searched by', () => {
     expect(queryTerms('How do I refund a guest?')).toEqual(['refund', 'guest'])
     expect(queryTerms('how do I')).toEqual(['how', 'do', 'i'])
   })
-  it('refunds, refunded and refunding are one word; so are cancelled and cancelling', () => {
-    expect(new Set(['refund', 'refunds', 'refunded', 'refunding'].map(stem))).toEqual(new Set(['refund']))
-    expect(new Set(['cancel', 'cancels', 'cancelled', 'cancelling'].map(stem))).toEqual(new Set(['cancel']))
+  it.each([
+    ['refund', 'refunds', 'refunded', 'refunding'],
+    ['cancel', 'cancels', 'cancelled', 'cancelling'],
+    ['booking', 'bookings', 'booked', 'book'],
+    ['setting', 'settings', 'set'],
+    ['archive', 'archived', 'archives'],
+    ['change', 'changed', 'changing', 'changes'],
+    ['record', 'recording', 'recordings', 'recorded'],
+    ['bill', 'billing'],
+    ['use', 'used', 'uses'],
+    ['policy', 'policies']
+  ])('every form of %s is one word', (...forms) => {
+    expect(new Set(forms.map(stem)).size).toBe(1)
+  })
+  it('plurals and words that only look alike', () => {
+    expect(stem('cancel')).not.toBe(stem('call'))
+    expect(stem('status')).toBe('status')
     expect(stem('taxes')).toBe('tax')
     expect(stem('payouts')).toBe('payout')
   })
@@ -57,10 +71,24 @@ describe('searching the whole text (#666)', () => {
     expect(search(['sys-admin'], 'refu', true).some(r => r.slug === 'payments-console')).toBe(true)
     expect(search(['sys-admin'], 'refu', false)).toEqual([])
   })
+  it('archive finds archived', () => {
+    expect(search(['host'], 'archive').some(r => r.slug === 'catalogue' && /archived/.test(r.sentence))).toBe(true)
+  })
 
-  it('nothing for stop words only or words nowhere in the manual', () => {
+  it('nothing for words nowhere in the manual, or an empty box', () => {
     expect(search(['host'], 'zzqx flibbert')).toEqual([])
     expect(search(['host'], '   ')).toEqual([])
+  })
+
+  it('a word only in the page title doesn\'t make a section a match, and every result has a sentence', () => {
+    for (const [who, q] of [['partner', 'adding a host or partner'], ['host', 'how do I refund a guest'], ['tester', 'report']] as const) {
+      for (const r of search([who], q)) expect(r.sentence, `${who}: ${q} → ${r.slug}#${r.anchor}`).not.toBe('')
+    }
+  })
+
+  it('half-typed words find what they are heading for', () => {
+    for (const q of ['refunde', 'cancell', 'bookin']) expect(search(['host'], q, true).length, q).toBeGreaterThan(0)
+    expect(search(['host'], 'cancell', true)[0]).toMatchObject({ slug: 'bookings', anchor: 'cancelling' })
   })
 })
 
