@@ -563,31 +563,43 @@ try {
     r = await split(R.code, R.tokens[0], { do: 'preview', method: 'equal', members: kwesi })
     if (leftToday > 61 * 60_000) check(r.status === 200 && r.json.deadline === `${inDays(1)}T00:00:00.000Z`, `a quote ending today: everyone pays by midnight (${r.json?.deadline})`)
     else check(r.status === 409, `a quote ending within the hour isn't split (${r.status})`)
-    if (r.status === 200) {
-      await split(R.code, R.tokens[0], { do: 'start', method: 'equal', members: kwesi, expect: r.json.shares.map(x => x.sharePesewas) })
-      const co = (await payShare(R.code, R.tokens[1])).json
-      const kwesiPaid = (await paid(co.reference, co.amountPesewas)).id
-      // The deadline passes with Esi's share missing: the quote ends and Kwesi gets his back
-      await db.query("UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1", [codeR])
-      r = await call('POST', `/api/bookings/${codeR}/pay`, { token: decodeURIComponent((await view(R.code, R.tokens[0])).booking.link.split('token=')[1]) })
-      check(r.status === 409 && /quote has ended/.test(r.json?.statusMessage ?? ''), `after the split's deadline the quote can't be paid (${r.json?.statusMessage})`)
-      const sb = new PgBoss({ connectionString: url })
-      sb.on('error', () => {})
-      await sb.start()
-      await sb.send('bookings.holds', {})
-      let back = false
-      for (let i = 0; i < 20 && !back; i++) {
-        await sleep(1000)
-        back = fake.state.refunds.some(x => x.transaction === kwesiPaid)
-      }
-      await sb.stop({ graceful: false })
-      check((await bookingRow(codeR)).status === 'expired' && back, 'at the deadline the split quote ends and everyone who paid is refunded')
+
+    // The deadline passes on a split quote (its own quote, whatever the time of day): a late share never confirms it, and everyone is refunded
+    const S = await group(['Abena', 'Kwesi'], 0, 'team-day-out')
+    const codeS = (await book(S, S.tokens[0])).json?.code
+    codes.add(codeS)
+    await quote(codeS, { lines: [{ product: SLUG, amountPesewas: 2 * PRICE }], validUntil: inDays(5) })
+    v = await view(S.code, S.tokens[0])
+    const kwesiS = v.members.filter(m => m.firstName === 'Kwesi').map(m => m.id)
+    r = await split(S.code, S.tokens[0], { do: 'preview', method: 'equal', members: kwesiS })
+    await split(S.code, S.tokens[0], { do: 'start', method: 'equal', members: kwesiS, expect: r.json.shares.map(x => x.sharePesewas) })
+    const coK = (await payShare(S.code, S.tokens[1])).json
+    const kwesiPaid = (await paid(coK.reference, coK.amountPesewas)).id
+    const linkS = v.booking.link ?? (await view(S.code, S.tokens[0])).booking.link
+    const coA = (await call('POST', `/api/bookings/${codeS}/pay`, { token: decodeURIComponent(linkS.split('token=')[1]) })).json
+    await db.query("UPDATE booking SET hold_expires_at = now() - interval '1 second' WHERE code = $1", [codeS])
+    r = await call('POST', `/api/bookings/${codeS}/pay`, { token: decodeURIComponent(linkS.split('token=')[1]) })
+    check(r.status === 409 && /quote has ended/.test(r.json?.statusMessage ?? ''), `after the split's deadline the quote can't be paid (${r.json?.statusMessage})`)
+    // Abena's checkout, opened before the deadline, goes through after it and before the minute's sweep: it never confirms the quote
+    const lateShare = await paid(coA.reference, coA.amountPesewas)
+    await sleep(1500)
+    check((await bookingRow(codeS)).status === 'expired' && fake.state.refunds.some(x => x.transaction === lateShare.id), `the last share after the deadline never confirms a split quote: it ends and that share goes back (${(await bookingRow(codeS)).status})`)
+    const sb = new PgBoss({ connectionString: url })
+    sb.on('error', () => {})
+    await sb.start()
+    await sb.send('bookings.holds', {})
+    let back = false
+    for (let i = 0; i < 20 && !back; i++) {
+      await sleep(1000)
+      back = fake.state.refunds.some(x => x.transaction === kwesiPaid)
     }
+    await sb.stop({ graceful: false })
+    check((await bookingRow(codeS)).status === 'expired' && back, 'at the deadline the split quote ends and everyone who paid is refunded')
   }
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw)\b/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw|Adwoa|Aba|Kwesi|Abena)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {
