@@ -176,7 +176,7 @@ try {
   }
   // Search reads every section's text, but only the tester's (#666)
   r = await me.call('GET', '/api/manual/search?q=how+do+I+add+a+screenshot+to+my+report')
-  check(r.status === 200 && r.json.results.slice(0, 2).some(x => x.anchor === 'screenshots-and-recordings') && r.json.results.every(x => x.sentence !== undefined), `search finds Screenshots and recordings (got ${r.status} ${JSON.stringify(r.json?.results?.slice(0, 2))})`)
+  check(r.status === 200 && r.json.results.slice(0, 2).some(x => x.anchor === 'screenshots-and-recordings') && /screenshots/i.test(r.json.results[0]?.sentence ?? ''), `search finds Screenshots and recordings (got ${r.status} ${JSON.stringify(r.json?.results?.slice(0, 2))})`)
   r = await me.call('GET', '/api/manual/search?q=refund+payments+console+audit+log+platform+switches')
   check(r.status === 200 && !r.json.results.some(x => ['payments-console', 'platform-switches', 'security', 'audit-log', 'test-lab'].includes(x.slug)), `a tester's search never reaches a staff page (got ${(r.json?.results ?? []).map(x => x.slug).join(',')})`)
   r = await me.call('GET', '/api/manual/signing-in')
