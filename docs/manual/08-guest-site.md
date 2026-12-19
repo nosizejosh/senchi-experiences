@@ -49,6 +49,12 @@ Visitors whose browser is set to the UK, the US or Canada, or a euro country see
 
 Every guest page has **Ask a person** at the top: it opens WhatsApp with the support number and the page the guest is on. The number is `NUXT_PUBLIC_SUPPORT_WHATSAPP` in Railway → Variables (digits with 233, no plus); until it is set, it is Josh's number. Experience pages show what's included and not included right under the price.
 
+## The AI helper in the planner
+
+When the concierge is switched on (it ships off; [32 The concierge](32-concierge.md)), the planner's talk box says "Ask me anything about your day" once the guest taps it (nothing changes as the page loads, so it stays fast). What the planner understands itself ("6 of us on Sunday", "lunch at 2", "skip the cruise", "add a cake") still changes the plan on the phone and is never sent. Anything else goes to the AI helper with the plan on screen: "Thinking about …", then the reply under "You asked: …". It answers in a few sentences as I, in English only (Twi, Ga, Ewe or Pidgin gets one line saying so), and only about trips. Every price it gives comes from the quote engine. It can change the plan: the stop it adds shows **New**, **Undo** steps back, and the total in the dock is priced again as always. It can also give **Open this plan** (another occasion's planner with the stops it suggested) and **Ask a person on WhatsApp**. It never books, holds places or takes contact details: guests book with **Book** as always. A phone number or email typed into it is taken out before it is sent, and the reply says so.
+
+The first time they tap the talk box, a line above it says it is an AI helper, which company runs it and where, that words are kept 30 days, and not to type names or numbers, with the privacy notice and **Got it**. After 20 messages in one conversation, 5 conversations in a day on one phone, or when the month's budget runs out, it says "That's as far as I can chat in one go…" and the planner answers as before. With no signal, or if the AI provider fails, the planner answers as before at once.
+
 ## Planning together
 
 A guest can share their plan with a group (#99, D160). Under the day in the planner, **Plan it together** asks for their first name and phone number, texts a 6-digit code to a Ghana mobile (while `NUXT_GROUP_JOIN_CODE` is on, D161), and puts the plan online at its own link, `/g/<code>`. They become its first organiser and send the link with **Invite** (WhatsApp or any app).
