@@ -22,6 +22,7 @@ How to write it:
 **Guests and data**
 - System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
 - **Forget this guest** also destroys the photos and clips they added to their trips' albums, with their hearts, album keys and anniversary note; the search counts them under each plan (#589, D259). The privacy notice says so (privacy-2026-12-19-82daae34). Plan: reports and guest data, D1 changed, D5 and D6 new (sys-admin only).
+- Guests and data also finds a surprise's guest of honour by the number organisers gave (kept only as a keyed hash): their copy has the name and words the organisers wrote for them, and after the trip **Forget** clears the surprise from its plan with their album photos (#604, D266). The privacy notice says so (privacy-2026-12-19-9df67335). Plan: reports and guest data, D7 and D8 new (sys-admin only).
 
 **Reports** <!-- for: host -->
 - Reports and its CSV for Money OS now show what affiliates are owed and paid each month, and Kept takes affiliates' shares off as it does partners' (#609). The two new CSV columns are last; the Kept figure falls by affiliates' shares.
