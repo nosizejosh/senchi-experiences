@@ -27,7 +27,7 @@
  * NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD, and the
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import pg from 'pg'
@@ -352,6 +352,45 @@ try {
   const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
   check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && ga[0].details.includes('"albumItems":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared and how many album items, no contact, name or link (${ga[0]?.target_id})`)
   await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
+
+  console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D261)')
+  const HPHONE = '+233240000033'
+  const hCode = `GH${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Y').slice(0, 12)
+  const sCode = `GS${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Z').slice(0, 12)
+  const hKey = createHmac('sha256', process.env.NUXT_BETTER_AUTH_SECRET).update(`group-phone:${HPHONE}`).digest('hex')
+  const hp = (await db.query(`INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on, surprise, surprise_code, surprise_phone_key) VALUES (gen_random_uuid(), $1, 'lake-day-out', $2, current_date + 10, current_date + 10, $3, $4, $5) RETURNING id`, [hCode, JSON.stringify({ theme: 'lake-day-out', date: inDays(10), guests: 2, stops: [] }), JSON.stringify({ forName: 'Kojo', tease: 'Keep Saturday free', wear: 'Something blue', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: { x: 'Water' } }), sCode, hKey])).rows[0].id
+  groupPlanIds.push(hp)
+  const yaa = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Yaa', '+233240000034', 'organiser') RETURNING id`, [hp])).rows[0].id
+  r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0033' })
+  const hs = r.json?.surprises?.[0]
+  check(r.status === 200 && r.json?.surprises?.length === 1 && hs?.firstName === 'Kojo' && hs.live === true && hs.albumItems === 0 && r.json.plans.length === 0, `found by the keyed hash of their number: the surprise for Kojo, still to come (${JSON.stringify(hs)})`)
+  check(![hCode, sCode, 'Yaa', '240000034', 'Keep Saturday'].some(x => r.text.includes(x)), 'what staff see has no codes, no organiser and not the teaser')
+  r = await admin('POST', '/api/admin/guests/export', { q: HPHONE })
+  const sf = r.json?.surprisesForThem?.[0]
+  check(r.status === 200 && sf?.firstName === 'Kojo' && sf.whatTheirLinkSaid === 'Keep Saturday free' && sf.whatToWear === 'Something blue' && ![hCode, sCode, 'Yaa', '240000034', hKey].some(x => r.text.includes(x)), `their copy: the name and words the organisers wrote for them, no codes, friends or hash (${JSON.stringify(sf)?.slice(0, 160)})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0, surprises: 1 } })
+  check(r.status === 409 && /surprise for them is still to come/.test(r.text) && (await db.query(`SELECT surprise_phone_key FROM group_plan WHERE id = $1`, [hp])).rows[0].surprise_phone_key === hKey, `a surprise still to come: refused, nothing changed (${r.status})`)
+  await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [hp])
+  const honourMember = (await db.query(`INSERT INTO memory_member (id, group_id, role, honour) VALUES (gen_random_uuid(), $1, 'member', true) RETURNING id`, [hp])).rows[0].id
+  const honourItem = await (async () => {
+    const key = `memories/${hp}/${randomUUID()}.jpg`
+    mkdirSync(dirname(join(UPLOADS, key)), { recursive: true })
+    writeFileSync(join(UPLOADS, key), 'not really a photo')
+    return (await db.query(`INSERT INTO memory_item (id, group_id, member_id, kind, taken_at, size, type, object_key, client_id) VALUES (gen_random_uuid(), $1, $2, 'photo', now(), 18, 'image/jpeg', $3, $4) RETURNING id, object_key`, [hp, honourMember, key, `gh-${suffix}`])).rows[0]
+  })()
+  r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
+  check(r.json?.surprises?.[0]?.albumItems === 1 && r.json.surprises[0].live === false, `after the trip: 1 photo of theirs in the album (${r.json?.surprises?.[0]?.albumItems})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0 } })
+  check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the surprise: refused (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0, surprises: 1, albumItems: 1 } })
+  const hAfter = (await db.query(`SELECT surprise, surprise_code, surprise_phone_key FROM group_plan WHERE id = $1`, [hp])).rows[0]
+  check(r.status === 200 && r.json?.surprises === 1 && r.json?.albumItems === 1 && hAfter.surprise === null && hAfter.surprise_code === null && hAfter.surprise_phone_key === null, `forgotten: the surprise's name, words, link and hash are gone, as when it is turned off (${r.status})`)
+  check((await db.query(`SELECT count(*)::int AS n FROM memory_member WHERE id = $1`, [honourMember])).rows[0].n === 0 && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE id = $1`, [honourItem.id])).rows[0].n === 0 && !existsSync(join(UPLOADS, honourItem.object_key)), 'their photo in the album is destroyed with its stored copy, and their album keys with them')
+  check((await db.query(`SELECT phone FROM group_member WHERE id = $1`, [yaa])).rows[0].phone === '+233240000034', 'the organiser keeps their number')
+  r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
+  check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
+  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
+  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
 }
 catch (err) {
   console.error(err)
