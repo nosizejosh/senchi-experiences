@@ -21,7 +21,8 @@ describe('trackPayers', () => {
     expect(t[2]!.sharePesewas).toBeNull()
   })
   it('shows every amount to organisers, or to all when shown', () => {
-    const t = trackPayers(payers, { shown: true, deposit: false, reminded: new Map([[3, new Date('2027-01-01T10:00:00Z')]]) })
+    const t = trackPayers(payers, { shown: true, deposit: false, reminded: new Map([[3, new Date('2027-01-01T10:00:00Z')]]), unreachable: new Set([2]) })
+    expect(t.map(p => p.unreachable)).toEqual([false, true, false, false])
     expect(t.map(p => p.sharePesewas)).toEqual([50_000, 45_000, 45_000, 0])
     expect(t[2]!.remindedAt).toBe('2027-01-01T10:00:00.000Z')
     expect(t[1]!.remindedAt).toBeNull()

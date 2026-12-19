@@ -209,6 +209,8 @@ try {
     await sleep(3000)
     const again = (await db.query('SELECT count(*)::int AS n FROM payer_reminder pr JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1', [codeA])).rows[0].n
     check(again === 2, `the next run sends nothing more (${again} rows)`)
+    const seen = (await view(A.code, A.tokens[0])).booking.payers
+    check(seen.find(p => p.number === 3)?.unreachable === true && seen.find(p => p.number === 2)?.unreachable === false, 'organisers see that Esi\'s number can\'t be texted yet')
     await rb.stop({ graceful: false })
   }
   r = await split(A.code, A.tokens[1], { do: 'remind', payer: 3 })
@@ -464,7 +466,7 @@ try {
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!PHONES.some(n => log.includes(n)) && !/Kwame|Efua|Kojo/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {
