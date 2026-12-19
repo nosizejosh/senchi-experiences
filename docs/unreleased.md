@@ -10,3 +10,10 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Memories** <!-- for: tester, host -->
+- **Memories, the group's album:** from the trip's first day, members of a shared plan open **Memories** from the group page: everyone on the trip adds photos and clips from their phone or its camera, sees the best of the day and everything newest first, hearts, saves, marks **Not in our story** and removes their own (organisers any). Only the people on the trip see it, never Senchi, the host or partners; it is deleted 13 months after the trip, and **Save all** downloads the lot until then. With no signal, the phone keeps what was added and sends it later (#133, D208 to D211, D240).
+- **Privacy notice:** Memories is now open, its key is also kept as a cookie only the album reads, and leaving the plan closes the album (privacy-2026-12-19-b7ed832b).
+
+**Retest**
+- [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G

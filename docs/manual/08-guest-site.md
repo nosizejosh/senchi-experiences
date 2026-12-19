@@ -69,6 +69,19 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 - While it's a surprise, the group's own link shows nothing of the plan until you join, so a forwarded link gives nothing away.
 - A booking made from the plan is marked a surprise: partners are told not to contact the person it's for (their name is never sent), and the booking page reminds the booker to keep it to themselves.
 
+### Memories: the group's album
+
+From the trip's first day, members of a shared plan see **Memories** on the group page (#133, D208, D240). It opens the group's own album at `/g/<code>/memories`: the photos and clips everyone on the trip adds, seen by them and no one else. Not Senchi's staff, the host, partners or a sys-admin page.
+
+- **The wall.** Best of the day (the three most loved), then everything, newest first. **Mine**, **Clips** and **Loved** narrow it; tapping a face below shows one person's.
+- **Add photos** opens two choices: **Choose from my phone** (the phone's own picker, several at once) and **Take a photo or clip** (the phone's own camera app). The site never asks for the camera itself. Photos are made smaller on the phone first, which also drops their hidden details, including where they were taken. Photos up to 10 MB, clips up to 30 seconds and 40 MB, 60 a person and 300 an album. With no signal, the phone keeps what was added for up to 3 days and sends it when the signal returns.
+- **One photo:** who added it, when and at which stop, a heart, **Save**, **Not in our story** (keeps it out of the story the group makes later; only whoever marked it, or an organiser, can put it back) and, for whoever added it or an organiser, **Remove**, which asks first and deletes it for good, for everyone.
+- **Save all** downloads every photo and clip in one file (a very big album in parts).
+- **Remind me on this phone in a year** sends one note on the first anniversary, "One year ago today". On iPhone the app must be on the Home Screen first.
+- The album is kept 13 months after the trip's last day, then deleted for good; the dock says the date. Names in the group go after 60 days (as for the plan), and credits then read "a friend". Someone who leaves the plan can no longer open the album; what they added stays unless they removed it first.
+- Nothing in an album is used to advertise Senchi. A photo reaches marketing only with written agreement from whoever added it and everyone recognisable in it, arranged by Josh outside the site.
+- **For 82Brands:** an album has no page in System. A photo reported for abuse is removed by its address (the link a member sends), and a nightly job can be run early for testing; both are API calls for a sys-admin with two-step sign-in (`docs/code/49-memories.md`). A guest's copy in System → Guests and data names their albums and how many items they added.
+
 ## Near you, and planning from abroad
 
 Beside **Near you** on Home, **Where are you starting from?** lets a guest pick **Near me** (their phone asks first; only the area is kept, on their phone), a place (Accra, Tema, Kotoka airport, Kumasi, Koforidua, Ho), or **Planning from abroad?** (#131, D182). Near you then lists things closest first, each with "about 1 h 50 by road": an estimate from the product's **Where on the map** (Catalogue), so set it on every experience, meal, day pass and stay (add-ons and transfers don't need one). Each place has its own page, `/near/accra` and so on, grouping things in bands (under 1 hour, 1 to 2, 2 to 3, worth a night) with **How far will you go?**; search engines and assistants read these. From abroad, prices show in pounds, dollars or euros beside the cedis (**Cedis only** turns that off), times start from the airport, and the booking page says how far the guest's clock is from Ghana time over the trip. Guests always pay in cedis. A /near page is kept out of search engines until something has a place.

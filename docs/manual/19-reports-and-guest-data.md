@@ -35,7 +35,7 @@ It lists:
 - **Also used:** other phone numbers and emails on their own bookings and sign-ups. Search each too: a booking or sign-up that carries only that one is found only by it.
 - **Interest sign-ups and consent:** each occasion they asked to hear about, when they agreed to be contacted, and whether they also agreed to offers. Under each, the exact sentence they ticked (and the offers sentence if they ticked that) and the version of the privacy notice it went with (like `privacy-2026-12-15-3c0accd7`). Sign-ups from before versions were kept say "Words not recorded".
 
-**Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, and each sign-up with its consent. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
+**Download their copy** saves a JSON file of everything we hold: each booking with its stops, payers, payments, refunds and receipts, each sign-up with its consent, and each group trip's album their number added to (the trip, how many items they added and the day it is deleted; never a photo: the guest saves those from the album with **Save all**, #133). Albums are found by number only while the group keeps it, 60 days after the trip. It needs two-step sign-in. Send the file to the guest yourself. It tells them that Paystack keeps its own payment record and that partners kept their details for at most 30 days.
 
 **Forget this guest** needs two-step sign-in and typing FORGET, and can't be undone.
 
