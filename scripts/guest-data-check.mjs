@@ -121,12 +121,21 @@ try {
   check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
   const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
   // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
-  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
-  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0), `fees 1.95% of takings; kept = takings − refunds − fees − partners owed − taxes (#549) (${row.feesPesewas}, ${row.keptPesewas})`)
+  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas', 'affiliatesOwedPesewas', 'affiliatesPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
+  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0) - (row.affiliatesOwedPesewas ?? 0), `fees 1.95% of takings; kept = takings − refunds − fees − partners owed − affiliates owed − taxes (#549, #609) (${row.feesPesewas}, ${row.keptPesewas})`)
   r = await report(admin, 'senchi', 'csv')
   const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
-  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)}`, `the CSV's all row matches, taxes last (#549) (${line})`)
+  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesOwedPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesPaidPesewas ?? 0) / 100).toFixed(2)}`, `the CSV's all row matches, taxes then the affiliates' two last (#549, #609) (${line})`)
   check(!r.text.includes('Forget Me') && !r.text.includes('0000011') && !r.text.includes(EMAIL), 'the totals carry no guest details')
+  // #609, D228: an affiliate's earnings on this host's bookings — one owed on a trip day this month, one paid today — rise the totals and come off kept
+  const affSlug = `gd-aff-${suffix}`
+  const affId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'GD Affiliate') RETURNING id`, [affSlug])).rows[0].id
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, current_date, 7000, 7000, 'owed')`, [affId, b1.code])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status, paid_at, reference) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, current_date, 3000, 3000, 'paid', now(), 'GD-REF')`, [affId, b2.code])
+  const withAff = allRow(await report())
+  check(withAff.affiliatesOwedPesewas - row.affiliatesOwedPesewas === 10_000 && withAff.affiliatesPaidPesewas - row.affiliatesPaidPesewas === 3_000, `affiliates owed +10000 (both earnings, by trip day) and paid +3000 (by the day paid) (${withAff.affiliatesOwedPesewas - row.affiliatesOwedPesewas}, ${withAff.affiliatesPaidPesewas - row.affiliatesPaidPesewas})`)
+  check(row.keptPesewas - withAff.keptPesewas === 10_000, `kept falls by what affiliates are owed (${row.keptPesewas - withAff.keptPesewas})`)
+  check(!(await report(admin, 'senchi', 'csv')).text.includes('GD Affiliate'), 'the totals name no affiliate')
   const anon = person(H)
   check((await report(anon)).status === 401, 'signed out: the totals are 401')
   check((await admin('GET', `/api/host/senchi/reports/monthly?from=${month}&to=2020-01`)).status === 400, 'a span that runs backwards is 400')
@@ -405,6 +414,7 @@ finally {
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
+    await db.query(`DELETE FROM affiliate_earning WHERE booking_code = ANY($1)`, [ids]).catch(e => console.error(e))
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
@@ -419,6 +429,7 @@ finally {
     await db.query(`DELETE FROM session WHERE user_id = $1`, [id]).catch(() => {})
     await db.query(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
   }
+  await db.query(`DELETE FROM affiliate WHERE slug = $1`, [`gd-aff-${suffix}`]).catch(() => {})
   await db.query(`DELETE FROM organization WHERE slug = $1`, [`gd-host-${suffix}`]).catch(() => {})
   for (const id of productIds) {
     await db.query(`DELETE FROM schedule_rule WHERE product_id = $1`, [id])

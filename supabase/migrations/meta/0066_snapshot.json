@@ -1,5 +1,5 @@
 {
-  "id": "1591d892-12e0-4185-8a1b-5c90a5164013",
+  "id": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -4719,6 +4719,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -4818,6 +4824,10 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -11108,113 +11118,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.memory_invite": {
-      "name": "memory_invite",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "made_by": {
-          "name": "made_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "memory_invite_group_idx": {
-          "name": "memory_invite_group_idx",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "memory_invite_group_id_group_plan_id_fk": {
-          "name": "memory_invite_group_id_group_plan_id_fk",
-          "tableFrom": "memory_invite",
-          "tableTo": "group_plan",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "memory_invite_made_by_memory_member_id_fk": {
-          "name": "memory_invite_made_by_memory_member_id_fk",
-          "tableFrom": "memory_invite",
-          "tableTo": "memory_member",
-          "columnsFrom": [
-            "made_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "memory_invite_token_hash_unique": {
-          "name": "memory_invite_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.memory_item": {
       "name": "memory_item",
       "schema": "",
@@ -11544,13 +11447,6 @@
           "notNull": true,
           "default": "'member'"
         },
-        "honour": {
-          "name": "honour",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11578,22 +11474,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "memory_member_honour_unique": {
-          "name": "memory_member_honour_unique",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"memory_member\".\"honour\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -11643,10 +11523,6 @@
         "memory_member_role_check": {
           "name": "memory_member_role_check",
           "value": "\"memory_member\".\"role\" in ('organiser', 'member')"
-        },
-        "memory_member_honour_check": {
-          "name": "memory_member_honour_check",
-          "value": "not \"memory_member\".\"honour\" or (\"memory_member\".\"group_member_id\" is null and \"memory_member\".\"role\" = 'member')"
         }
       },
       "isRLSEnabled": false

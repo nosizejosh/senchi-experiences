@@ -8,6 +8,7 @@ import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
 import { cardPricesFor, invoicesOf } from './corporate'
+import { creditOffer, creditView } from './credit'
 
 /**
  * The back office's bookings (#45, D104), for one host. The host comes from
@@ -24,7 +25,8 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
-  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)`
+  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
 const themeNameSql = sql<string>`coalesce((select t.name from theme t where t.slug = "booking"."theme_slug"), "booking"."theme_slug")`
@@ -136,7 +138,8 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     eq(booking.organizationId, organizationId),
     inArray(booking.status, [...ACTIVE_STATUSES]),
     // A request waits however old its day; anything else has a day still to come
-    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`)
+    // A booking on credit stays until it's paid: its due day comes after the trip (#583, D254)
+    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`, sql`${booking.onCreditAt} is not null`)
   )).orderBy(asc(booking.onDate))
   const ids = rows.map(r => r.id)
   const lines = ids.length
@@ -176,7 +179,9 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
-  const [company] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  const [found] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin, billingEmail: corporateAccount.billingEmail }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  // Where an emailed invoice goes (#584, D255): a person's address, for owners and admins only
+  const company = found ? { ...found, billingEmail: opts.canEdit ? found.billingEmail : null } : undefined
   const cardPrices = company && ['requested', 'quoted'].includes(b.status) ? await cardPricesFor(b) : {}
   const invoices = await invoicesOf(b.id)
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
@@ -221,6 +226,9 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     company: company ?? null,
     cardPrices,
     invoices,
+    /** On credit (#583, D254): the due day, what's left, overdue and the bank transfers; or, for a company with terms, what credit would do */
+    credit: await creditView(b),
+    creditOffer: opts.canEdit && company ? await creditOffer(b) : null,
     canEdit: opts.canEdit,
     guestLink: link,
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null

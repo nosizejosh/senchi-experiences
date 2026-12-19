@@ -1,6 +1,6 @@
 {
-  "id": "217a0ca5-ed2c-4b1b-ac7b-ae5742d4274e",
-  "prevId": "1591d892-12e0-4185-8a1b-5c90a5164013",
+  "id": "76eab7ec-9f4b-48de-8922-88e4898af2fc",
+  "prevId": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1270,13 +1270,6 @@
         },
         "outdoors": {
           "name": "outdoors",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "delivers_photos": {
-          "name": "delivers_photos",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -4726,12 +4719,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "credit_days": {
+          "name": "credit_days",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_limit_pesewas": {
+          "name": "credit_limit_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -4825,6 +4836,14 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
+        },
+        "corporate_account_credit_check": {
+          "name": "corporate_account_credit_check",
+          "value": "(\"corporate_account\".\"credit_days\" is null) = (\"corporate_account\".\"credit_limit_pesewas\" is null) and (\"corporate_account\".\"credit_days\" is null or \"corporate_account\".\"credit_days\" between 1 and 60) and (\"corporate_account\".\"credit_limit_pesewas\" is null or \"corporate_account\".\"credit_limit_pesewas\" between 100 and 100000000)"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -5081,6 +5100,177 @@
         "rate_card_price_money_check": {
           "name": "rate_card_price_money_check",
           "value": "\"rate_card_price\".\"unit_price_pesewas\" > 0 and \"rate_card_price\".\"unit_price_pesewas\" <= 100000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.bank_transfer": {
+      "name": "bank_transfer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_pesewas": {
+          "name": "amount_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_on": {
+          "name": "received_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bank_reference": {
+          "name": "bank_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'received'"
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "reversed_by": {
+          "name": "reversed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reversed_at": {
+          "name": "reversed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverse_reason": {
+          "name": "reverse_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "bank_transfer_booking_idx": {
+          "name": "bank_transfer_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bank_transfer_organization_id_organization_id_fk": {
+          "name": "bank_transfer_organization_id_organization_id_fk",
+          "tableFrom": "bank_transfer",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "bank_transfer_recorded_by_user_id_fk": {
+          "name": "bank_transfer_recorded_by_user_id_fk",
+          "tableFrom": "bank_transfer",
+          "tableTo": "user",
+          "columnsFrom": [
+            "recorded_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "bank_transfer_reversed_by_user_id_fk": {
+          "name": "bank_transfer_reversed_by_user_id_fk",
+          "tableFrom": "bank_transfer",
+          "tableTo": "user",
+          "columnsFrom": [
+            "reversed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "bank_transfer_booking_same_org_fk": {
+          "name": "bank_transfer_booking_same_org_fk",
+          "tableFrom": "bank_transfer",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "bank_transfer_amount_check": {
+          "name": "bank_transfer_amount_check",
+          "value": "\"bank_transfer\".\"amount_pesewas\" > 0 and \"bank_transfer\".\"amount_pesewas\" <= 100000000"
+        },
+        "bank_transfer_status_check": {
+          "name": "bank_transfer_status_check",
+          "value": "\"bank_transfer\".\"status\" in ('received', 'reversed') and (\"bank_transfer\".\"status\" = 'reversed') = (\"bank_transfer\".\"reversed_at\" is not null)"
+        },
+        "bank_transfer_text_check": {
+          "name": "bank_transfer_text_check",
+          "value": "char_length(\"bank_transfer\".\"bank_reference\") between 3 and 40 and coalesce(char_length(\"bank_transfer\".\"reverse_reason\"), 0) <= 300"
         }
       },
       "isRLSEnabled": false
@@ -5365,6 +5555,18 @@
         "team_budget": {
           "name": "team_budget",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "on_credit_at": {
+          "name": "on_credit_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_due_on": {
+          "name": "credit_due_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": false
         },
@@ -11115,113 +11317,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.memory_invite": {
-      "name": "memory_invite",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "made_by": {
-          "name": "made_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "memory_invite_group_idx": {
-          "name": "memory_invite_group_idx",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "memory_invite_group_id_group_plan_id_fk": {
-          "name": "memory_invite_group_id_group_plan_id_fk",
-          "tableFrom": "memory_invite",
-          "tableTo": "group_plan",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "memory_invite_made_by_memory_member_id_fk": {
-          "name": "memory_invite_made_by_memory_member_id_fk",
-          "tableFrom": "memory_invite",
-          "tableTo": "memory_member",
-          "columnsFrom": [
-            "made_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "memory_invite_token_hash_unique": {
-          "name": "memory_invite_token_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.memory_item": {
       "name": "memory_item",
       "schema": "",
@@ -11256,12 +11351,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'group'"
-        },
-        "supplier_organization_id": {
-          "name": "supplier_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "stop": {
           "name": "stop",
@@ -11410,19 +11499,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "memory_item_supplier_organization_id_organization_id_fk": {
-          "name": "memory_item_supplier_organization_id_organization_id_fk",
-          "tableFrom": "memory_item",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "supplier_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "memory_item_hidden_by_memory_member_id_fk": {
           "name": "memory_item_hidden_by_memory_member_id_fk",
           "tableFrom": "memory_item",
@@ -11457,10 +11533,6 @@
         "memory_item_shelf_check": {
           "name": "memory_item_shelf_check",
           "value": "\"memory_item\".\"shelf\" in ('group', 'partner')"
-        },
-        "memory_item_supplier_check": {
-          "name": "memory_item_supplier_check",
-          "value": "(\"memory_item\".\"shelf\" = 'partner') = (\"memory_item\".\"supplier_organization_id\" is not null)"
         },
         "memory_item_hidden_check": {
           "name": "memory_item_hidden_check",
@@ -11574,26 +11646,6 @@
           "notNull": true,
           "default": "'member'"
         },
-        "honour": {
-          "name": "honour",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "partner_organization_id": {
-          "name": "partner_organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "show_partner_in_main": {
-          "name": "show_partner_in_main",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -11621,22 +11673,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "memory_member_honour_unique": {
-          "name": "memory_member_honour_unique",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"memory_member\".\"honour\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -11668,19 +11704,6 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
-        },
-        "memory_member_partner_organization_id_organization_id_fk": {
-          "name": "memory_member_partner_organization_id_organization_id_fk",
-          "tableFrom": "memory_member",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "partner_organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -11692,29 +11715,13 @@
             "group_id",
             "group_member_id"
           ]
-        },
-        "memory_member_partner_unique": {
-          "name": "memory_member_partner_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "group_id",
-            "partner_organization_id"
-          ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "memory_member_partner_check": {
-          "name": "memory_member_partner_check",
-          "value": "\"memory_member\".\"partner_organization_id\" is null or (\"memory_member\".\"group_member_id\" is null and not \"memory_member\".\"honour\" and \"memory_member\".\"role\" = 'member')"
-        },
         "memory_member_role_check": {
           "name": "memory_member_role_check",
           "value": "\"memory_member\".\"role\" in ('organiser', 'member')"
-        },
-        "memory_member_honour_check": {
-          "name": "memory_member_honour_check",
-          "value": "not \"memory_member\".\"honour\" or (\"memory_member\".\"group_member_id\" is null and \"memory_member\".\"role\" = 'member')"
         }
       },
       "isRLSEnabled": false

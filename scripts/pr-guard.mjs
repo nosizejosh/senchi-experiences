@@ -197,7 +197,7 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers)|transfers\/))/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
   },
   {
     door: 'Messages to real people',
@@ -235,7 +235,7 @@ export const DOORS = [
   },
   {
     door: 'Secrets and env',
-    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup)\.yml$/],
+    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup|backup)\.yml$/, /^scripts\/db-backup\.sh$/],
     lines: /\bsecrets\.|permissions:|NUXT_[A-Z_]*(SECRET|KEY|TOKEN|PASSWORD)/,
     within: /^\.github\/workflows\/|^nuxt\.config\.ts$/
   }
