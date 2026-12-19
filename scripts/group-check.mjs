@@ -12,6 +12,7 @@
  * - organisers ask (one open question a stop), settle (the plan changes and
  *   voting closes), add a suggestion, take back a comment, make an organiser,
  *   and replace the plan only from the revision they started on (409 after);
+ * - leaving empties the member's own comments at once (D260);
  * - `?since=` answers { same } when nothing changed; a member who leaves is
  *   forgotten, their token stops working and their votes stop counting; a
  *   plan whose organisers have all left makes the next joiner one;
@@ -337,8 +338,13 @@ try {
   r = await act(groupCode, ama, { do: 'organiser', member: kwameId })
   r = await act(groupCode, kwame, { do: 'ask', stop: stops[0].product, kind: 'keep' })
   check(r.status === 200, `Kwame, made an organiser, can ask (${r.status})`)
+  await act(groupCode, kwame, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Kwame was here' })
+  await act(groupCode, ama, { do: 'comment', target: `stop:${stops[0].product}`, body: 'Ama stays' })
   r = await act(groupCode, kwame, { do: 'leave' })
   check(r.status === 200, `Kwame leaves (${r.status})`)
+  const kwameSaid = (await db.query('SELECT body, deleted_at FROM group_comment WHERE member_id = $1', [kwameId])).rows
+  const afterLeave = (await call('GET', `/api/groups/${groupCode}`, undefined, ama)).json
+  check(kwameSaid.length >= 1 && kwameSaid.every(x => x.body === '' && x.deleted_at) && !afterLeave.comments.some(x => x.body === 'Kwame was here' || x.firstName === 'Guest') && afterLeave.comments.some(x => x.body === 'Ama stays'), `leaving empties his comments at once; Ama's stays (#603, D260) (${kwameSaid.length})`)
   r = await act(groupCode, kwame, { do: 'vote', question: q.id, option: 'either' })
   check(r.status === 401, `his token stops working (${r.status})`)
   const row = (await db.query('SELECT first_name, phone, token_hash FROM group_member WHERE id = $1', [kwameId])).rows[0]

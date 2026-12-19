@@ -12,6 +12,7 @@ How to write it:
 ## Unreleased
 
 **For guests** <!-- for: everyone -->
+- **Leave this plan** now takes your comments off the plan too, with your name and number (#603, D260). The privacy notice says so (privacy-2026-12-19-3c78438a).
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
 
 **For guests and AI assistants** <!-- for: everyone -->
@@ -96,3 +97,4 @@ How to write it:
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new), F (new), G (new), H (new)
 - [Senchi test plan: groups](test-plans/groups.md): L
 - [Senchi test plan: memories](test-plans/memories.md): H (new), G (G1 changed)
+- [Senchi test plan: groups](test-plans/groups.md): E (E4 changed)
