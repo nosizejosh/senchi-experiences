@@ -1,5 +1,5 @@
 {
-  "id": "7e8c9433-c96e-493e-b94e-6a4a8642e472",
+  "id": "76ec128b-2842-406e-9ed2-33d50afd9ff9",
   "prevId": "162cd953-b7b1-4e84-b8b5-f3431ede5070",
   "version": "7",
   "dialect": "postgresql",
@@ -10365,6 +10365,82 @@
       },
       "isRLSEnabled": false
     },
+    "public.memory_key": {
+      "name": "memory_key",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_hash": {
+          "name": "key_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "memory_key_member_idx": {
+          "name": "memory_key_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "memory_key_member_id_memory_member_id_fk": {
+          "name": "memory_key_member_id_memory_member_id_fk",
+          "tableFrom": "memory_key",
+          "tableTo": "memory_member",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "memory_key_key_hash_unique": {
+          "name": "memory_key_key_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "key_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.memory_member": {
       "name": "memory_member",
       "schema": "",
@@ -10393,12 +10469,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'member'"
-        },
-        "key_hash": {
-          "name": "key_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -10462,13 +10532,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "memory_member_key_hash_unique": {
-          "name": "memory_member_key_hash_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "key_hash"
-          ]
-        },
         "memory_member_group_member_unique": {
           "name": "memory_member_group_member_unique",
           "nullsNotDistinct": false,

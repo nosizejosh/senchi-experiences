@@ -31,15 +31,21 @@ CREATE TABLE "memory_item" (
 	CONSTRAINT "memory_item_hidden_check" CHECK ("memory_item"."hidden_from_story" or "memory_item"."hidden_by" is null)
 );
 --> statement-breakpoint
+CREATE TABLE "memory_key" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"member_id" uuid NOT NULL,
+	"key_hash" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "memory_key_key_hash_unique" UNIQUE("key_hash")
+);
+--> statement-breakpoint
 CREATE TABLE "memory_member" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"group_id" uuid NOT NULL,
 	"group_member_id" uuid,
 	"role" text DEFAULT 'member' NOT NULL,
-	"key_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "memory_member_key_hash_unique" UNIQUE("key_hash"),
 	CONSTRAINT "memory_member_group_member_unique" UNIQUE("group_id","group_member_id"),
 	CONSTRAINT "memory_member_role_check" CHECK ("memory_member"."role" in ('organiser', 'member'))
 );
@@ -64,6 +70,7 @@ ALTER TABLE "memory_heart" ADD CONSTRAINT "memory_heart_member_id_memory_member_
 ALTER TABLE "memory_item" ADD CONSTRAINT "memory_item_group_id_group_plan_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."group_plan"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD CONSTRAINT "memory_item_member_id_memory_member_id_fk" FOREIGN KEY ("member_id") REFERENCES "public"."memory_member"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "memory_item" ADD CONSTRAINT "memory_item_hidden_by_memory_member_id_fk" FOREIGN KEY ("hidden_by") REFERENCES "public"."memory_member"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "memory_key" ADD CONSTRAINT "memory_key_member_id_memory_member_id_fk" FOREIGN KEY ("member_id") REFERENCES "public"."memory_member"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "memory_member" ADD CONSTRAINT "memory_member_group_id_group_plan_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."group_plan"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "memory_member" ADD CONSTRAINT "memory_member_group_member_id_group_member_id_fk" FOREIGN KEY ("group_member_id") REFERENCES "public"."group_member"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "memory_reminder" ADD CONSTRAINT "memory_reminder_group_id_group_plan_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."group_plan"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -71,11 +78,13 @@ ALTER TABLE "memory_reminder" ADD CONSTRAINT "memory_reminder_member_id_memory_m
 CREATE INDEX "memory_heart_member_idx" ON "memory_heart" USING btree ("member_id");--> statement-breakpoint
 CREATE INDEX "memory_item_group_idx" ON "memory_item" USING btree ("group_id");--> statement-breakpoint
 CREATE INDEX "memory_item_member_idx" ON "memory_item" USING btree ("member_id");--> statement-breakpoint
+CREATE INDEX "memory_key_member_idx" ON "memory_key" USING btree ("member_id");--> statement-breakpoint
 CREATE INDEX "memory_member_group_idx" ON "memory_member" USING btree ("group_id");--> statement-breakpoint
 CREATE INDEX "memory_reminder_group_idx" ON "memory_reminder" USING btree ("group_id");--> statement-breakpoint
--- Memories (#133, D208): RLS on with no policy, like the group tables; only the server's owner connection reads them
+-- Memories (#133, D208, D243): RLS on with no policy, like the group tables; only the server's owner connection reads them
 ALTER TABLE "memory_member" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "memory_key" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "memory_item" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "memory_heart" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "memory_reminder" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-GRANT ALL ON "memory_member", "memory_item", "memory_heart", "memory_reminder" TO postgres;
+GRANT ALL ON "memory_member", "memory_key", "memory_item", "memory_heart", "memory_reminder" TO postgres;

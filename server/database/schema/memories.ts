@@ -1,5 +1,5 @@
 /**
- * @fileoverview Memories: a group trip's private album (#133, D208 to D211, D240 to D242)
+ * @fileoverview Memories: a group trip's private album (#133, D208 to D211, D240 to D243)
  *
  * One album per shared trip plan (group_plan), for the people on the trip
  * and no one else: not the host's staff, not partners, not a sys-admin
@@ -22,26 +22,40 @@ import { v7 as uuidv7 } from 'uuid'
 import { groupMember, groupPlan } from './group'
 
 /**
- * A phone that may open an album (D210): its album key, kept hashed. Issued
- * the first time a group member opens the album with their group token, and
- * again (same row, new key) when they come back from the group page. Works
- * until the album is destroyed, so the album outlives D160's 60-day
- * forgetting of group tokens. `role` is the group role copied at issue.
+ * A person in an album (D210): one row per group member, issued the first
+ * time they open the album with their group token. Holds no name or number:
+ * the credit's first name is read from group_member while D160 keeps it.
+ * `role` is the group role copied at issue. Their phones' keys are in
+ * memory_key (D243).
  */
 export const memoryMember = pgTable('memory_member', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
-  /** The group member this phone is; the row stays after D160 forgets their name (then "a friend") */
+  /** The group member this is; the row stays after D160 forgets their name (then "a friend") */
   groupMemberId: uuid('group_member_id').references(() => groupMember.id, { onDelete: 'set null' }),
   role: text('role').notNull().default('member'),
-  /** sha256 of the album key, which only the member's phone holds */
-  keyHash: text('key_hash').notNull().unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('memory_member_group_idx').on(t.groupId),
   unique('memory_member_group_member_unique').on(t.groupId, t.groupMemberId),
   check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`)
+])
+
+/**
+ * One phone's album key (D210, D243), kept hashed: 32 random bytes only that
+ * phone holds. A person may open the album on several phones (up to
+ * MEMBER_MAX_KEYS); a new phone adds a key and never stops another's. Works
+ * until the album is destroyed, so it outlives D160's 60-day forgetting of
+ * group tokens.
+ */
+export const memoryKey = pgTable('memory_key', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  memberId: uuid('member_id').notNull().references(() => memoryMember.id, { onDelete: 'cascade' }),
+  keyHash: text('key_hash').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('memory_key_member_idx').on(t.memberId)
 ])
 
 /**
