@@ -45,7 +45,11 @@ How to write it:
 - Payouts lists affiliates too, marked **Affiliate**: each month their earnings from the month before join their payout once they reach the smallest monthly payout. Pay it by hand or with Pay now, like a partner's.
 - Monthly statement: pick an affiliate to download theirs as PDF or CSV (payouts test plan F, sys-admins).
 
+**Paying together** <!-- for: everyone -->
+- On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person paying gets a text (Ghana numbers, until WhatsApp) when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
 - [Senchi test plan: taxes](test-plans/taxes.md): F (new)
+- [Senchi test plan: groups](test-plans/groups.md): K (new)

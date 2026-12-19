@@ -605,6 +605,44 @@ export const pushReminder = pgTable('push_reminder', {
 ])
 
 /**
+ * A reminder to one payer on a split booking (#102, D218): the payer's own
+ * ledger for the guest message dispatcher, one row per round and channel.
+ * Rounds: `start` (just after the split), `last` (three hours before the
+ * deadline), `balance7` and `balance1` (before the balance date of a split
+ * paid by deposit), and `nudge:<n>` when an organiser taps Remind (the n-th).
+ * Never holds an address, a number or the text.
+ */
+export const payerReminder = pgTable('payer_reminder', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  payerId: uuid('payer_id').notNull().references(() => bookingPayer.id, { onDelete: 'cascade' }),
+  round: text('round').notNull(),
+  /** email | sms */
+  channel: text('channel').notNull(),
+  /** sending | sent | held | no_address | not_configured | failed */
+  status: text('status').notNull().default('sending'),
+  providerId: text('provider_id'),
+  error: text('error'),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('payer_reminder_round_channel_unique').on(t.payerId, t.round, t.channel),
+  index('payer_reminder_booking_idx').on(t.bookingId),
+  foreignKey({
+    name: 'payer_reminder_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
+  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms')`),
+  check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
+])
+
+/**
  * Payout (#46, D124): what a host owes one partner (or, from #533 and D228,
  * one affiliate: its earnings on the host's bookings of completed months), built each Monday from
  * delivered stops and late guest cancellations (PRD Payouts, TRD Partner

@@ -248,6 +248,8 @@ export async function splitView(groupId: string, memberId: string | null) {
             includes: whole ? { pesewas: parts ? parts[progress.rows.indexOf(r)]! : null } : null }
         })
       : [],
+    /** Each payer's row id by number, for the organisers' reminder times (#102); not sent to the page */
+    payerIds: payers.map(p => ({ id: p.id, number: p.number })),
     started: payments.length > 0,
     /** The member who booked: payer 1, who covers what others don't */
     bookedBy: payers[0]?.groupMemberId ?? null

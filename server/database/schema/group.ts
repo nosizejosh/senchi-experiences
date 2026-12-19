@@ -80,6 +80,8 @@ export const groupPlan = pgTable('group_plan', {
   surpriseCode: text('surprise_code').unique(),
   /** HMAC of the guest of honour's number when an organiser gave it: that number can't join or get a code */
   surprisePhoneKey: text('surprise_phone_key'),
+  /** Split payment (#102, D217): members see each other's amounts only when an organiser shows them; who has paid is always shown */
+  showAmounts: boolean('show_amounts').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [

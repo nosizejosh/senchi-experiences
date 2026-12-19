@@ -30,6 +30,9 @@
  *   minutes set and the deadline the hours set; an occasion that pays a split
  *   by deposit asks each for their deposit part, confirms on the last one,
  *   then asks for the rest of each share;
+ * - the tracker (#102): members see who has paid, amounts only when an
+ *   organiser shows them; reminders by text to each payer after the split,
+ *   once; an organiser's Remind, once every six hours per payer;
  * - no payer's name or number in a stored notice or the server log.
  *
  * Usage: SERVER_LOG=server.log node scripts/split-check.mjs http://localhost:3000
@@ -174,9 +177,57 @@ try {
   let b = await bookingRow(codeA)
   const holds = (await db.query("SELECT expires_at FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = $1 AND h.status = 'active'", [codeA])).rows
   check(b.split === 'equal' && holds.length === 1 && Math.abs(new Date(holds[0].expires_at) - new Date(b.hold_expires_at)) < 1000 && new Date(b.hold_expires_at) - Date.now() > 23 * 3_600_000, 'the places stay held until the deadline')
+  v = await view(A.code, A.tokens[0])
+  check(v.booking.payers.map(p => `${p.number}:${p.firstName}:${p.sharePesewas}`).join() === `1:Ama:${PRICE},2:Kwame:${PRICE},3:Esi:${PRICE}`, 'the organiser sees each payer\'s share by first name')
   v = await view(A.code, A.tokens[1])
-  check(v.booking.payers.map(p => `${p.number}:${p.firstName}:${p.sharePesewas}`).join() === `1:Ama:${PRICE},2:Kwame:${PRICE},3:Esi:${PRICE}` && v.booking.payers.find(p => p.me)?.number === 2, 'the group page lists each payer\'s share by first name, and marks mine')
+  check(v.booking.payers.map(p => `${p.number}:${p.firstName}:${p.sharePesewas}:${p.state}`).join() === `1:Ama:null:owes,2:Kwame:${PRICE}:owes,3:Esi:null:owes` && v.booking.payers.find(p => p.me)?.number === 2 && v.booking.paidPesewas === null && v.booking.paidCount.of === 3, 'a member sees who has paid and their own share, not the others\' amounts (#102, D217)')
   check(!JSON.stringify(v).includes('447700900'), 'no payer\'s number on the group page')
+
+  console.log('== the tracker and reminders (#102, D217, D218)')
+  r = await split(A.code, A.tokens[1], { do: 'amounts', show: true })
+  check(r.status === 403, `a member can't show the amounts (${r.status})`)
+  r = await split(A.code, A.tokens[0], { do: 'amounts', show: true })
+  v = await view(A.code, A.tokens[1])
+  check(r.status === 200 && v.booking.payers.every(p => p.sharePesewas === PRICE) && v.booking.paidPesewas === 0, 'an organiser shows everyone\'s amounts to the group')
+  await split(A.code, A.tokens[0], { do: 'amounts', show: false })
+  v = await view(A.code, A.tokens[2])
+  check(v.booking.payers.filter(p => p.sharePesewas !== null).length === 1, 'and hides them again')
+  // Kwame's number is a Ghana mobile, so his texts are held by the outbox (D88); Esi's isn't, and there's no text route outside Ghana yet
+  await db.query("UPDATE booking_payer SET phone = '+233240000098' WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)", [codeA])
+  {
+    const rb = new PgBoss({ connectionString: url })
+    rb.on('error', () => {})
+    await rb.start()
+    await rb.send('booking.split_reminders', {})
+    let rows = []
+    for (let i = 0; i < 20 && rows.length < 2; i++) {
+      await sleep(1000)
+      rows = (await db.query("SELECT bp.number, pr.round, pr.channel, pr.status FROM payer_reminder pr JOIN booking_payer bp ON bp.id = pr.payer_id JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1 ORDER BY bp.number", [codeA])).rows
+    }
+    check(rows.map(x => `${x.number}:${x.round}:${x.channel}`).join() === '2:start:sms,3:start:sms', `the first reminder goes by text to Kwame and Esi, not to Ama who split it (${rows.map(x => `${x.number}:${x.round}:${x.channel}:${x.status}`).join()})`)
+    await rb.send('booking.split_reminders', {})
+    await sleep(3000)
+    const again = (await db.query('SELECT count(*)::int AS n FROM payer_reminder pr JOIN booking b ON b.id = pr.booking_id WHERE b.code = $1', [codeA])).rows[0].n
+    check(again === 2, `the next run sends nothing more (${again} rows)`)
+    const seen = (await view(A.code, A.tokens[0])).booking.payers
+    check(seen.find(p => p.number === 3)?.unreachable === true && seen.find(p => p.number === 2)?.unreachable === false, 'organisers see that Esi\'s number can\'t be texted yet')
+    await rb.stop({ graceful: false })
+  }
+  r = await split(A.code, A.tokens[1], { do: 'remind', payer: 3 })
+  check(r.status === 403, `a member can't remind others (${r.status})`)
+  r = await split(A.code, A.tokens[0], { do: 'remind', payer: 2 })
+  check(r.status === 200 && r.json.sent === 1, `an organiser reminds Kwame (${r.status}, ${r.json?.sent})`)
+  r = await split(A.code, A.tokens[0], { do: 'remind', payer: 2 })
+  check(r.status === 409 && /6 hours/.test(r.json?.statusMessage ?? ''), `not again within 6 hours (${r.status})`)
+  r = await split(A.code, A.tokens[0], { do: 'remind', payer: 3 })
+  check(r.status === 409 && /Esi couldn't be reached/.test(r.json?.statusMessage ?? ''), `a number nothing can reach yet is said, not counted as sent (${r.json?.statusMessage})`)
+  r = await split(A.code, A.tokens[0], { do: 'remind', payer: 'all' })
+  check(r.status === 200 && r.json.sent === 0 && r.json.skipped === 1 && r.json.unreachable?.join() === 'Esi', `everyone who hasn't paid: Kwame skipped (6 hours), Esi tried again and said unreachable (${r.json?.sent}, ${r.json?.skipped}, ${r.json?.unreachable})`)
+  v = await view(A.code, A.tokens[0])
+  check(v.booking.payers.find(p => p.number === 2)?.remindedAt && !v.booking.payers.find(p => p.number === 3)?.remindedAt && !v.booking.payers.find(p => p.number === 1)?.remindedAt, 'organisers see when each payer was last reminded, only when it went (or was held)')
+  v = await view(A.code, A.tokens[1])
+  check(v.booking.payers.every(p => p.remindedAt === null), 'members don\'t')
+  check(!(await db.query("SELECT details FROM audit_log WHERE action = 'booking.payers_reminded' AND target_id = $1", [codeA])).rows.some(x => /447700900|Kwame|Esi/.test(x.details)), 'the audit row names no payer')
 
   console.log('== each pays their own share, by their own reference')
   r = await payShare(A.code, undefined)
@@ -221,8 +272,10 @@ try {
   b = await bookingRow(codeA)
   s = await slot()
   check(b.status === 'paid' && s.held === 0 && s.booked === 3, `Ama's share is the last: the booking is confirmed and paid, its places booked (${b.status}, held ${s.held}, booked ${s.booked})`)
-  v = await view(A.code, A.tokens[2])
+  v = await view(A.code, A.tokens[0])
   check(v.booking.status === 'paid' && v.booking.payers.every(x => x.leftPesewas === 0) && v.booking.paidPesewas === 3 * PRICE, `the group page shows everyone paid, the refunded extra not counted (${v.booking.paidPesewas})`)
+  v = await view(A.code, A.tokens[2])
+  check(v.booking.payers.every(x => x.state === 'paid') && v.booking.paidCount.paid === 3, 'a member sees everyone has paid')
   await sleep(2000)
   const receipts = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeA]).catch(() => ({ rows: [{ n: -1 }] }))).rows[0].n
   check(receipts >= 3, `a receipt for each payer's payment (${receipts})`)
@@ -377,7 +430,7 @@ try {
     await db.query('UPDATE booking SET balance_due_date = $2::date WHERE code = $1', [codeD, balanceD])
     check(early?.pays === 'full', `with the balance due on the deadline's day, each share is paid all at once (${early?.pays})`)
     await split(D.code, D.tokens[0], { do: 'start', method: 'equal', members: did, expect: pd.shares.map(x => x.sharePesewas) })
-    v = await view(D.code, D.tokens[1])
+    v = await view(D.code, D.tokens[0])
     // The deposit is the booking's own (its policy), not a number assumed here; each part is its share scaled to it, to the pesewa
     const { deposit_pesewas: deposit, total_pesewas: totalD } = (await db.query('SELECT deposit_pesewas, total_pesewas FROM booking WHERE code = $1', [codeD])).rows[0]
     const sharesD = pd.shares.map(x => x.sharePesewas)
@@ -395,7 +448,7 @@ try {
     let co = (await call('POST', `/api/bookings/${codeD}/pay`, { token: decodeURIComponent(linkD.split('token=')[1]) })).json
     await paid(co.reference, co.amountPesewas)
     b = await bookingRow(codeD)
-    v = await view(D.code, D.tokens[1])
+    v = await view(D.code, D.tokens[0])
     check(b.status === 'confirmed' && v.booking.phase === 'share' && v.booking.payers.every((x, i) => x.nowPesewas === sharesD[i] - partOf[i]), `the last deposit part confirms it; each now owes the rest of their share (${b.status}, ${v.booking.payers.map(x => x.nowPesewas)})`)
     for (const t of D.tokens.slice(1)) {
       co = (await payShare(D.code, t)).json
@@ -413,7 +466,7 @@ try {
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!PHONES.some(n => log.includes(n)) && !/Kwame|Efua|Kojo/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {
@@ -421,6 +474,7 @@ finally {
   if (ids.length) {
     await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
     await db.query('DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids]).catch(() => {})
+    await db.query('DELETE FROM payer_reminder WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids]).catch(() => {})
     await db.query('DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])

@@ -15,11 +15,12 @@ One plan, many people (D31). The planner's **Plan it together** puts the plan on
 | `layers/groups/server/api/groups/[code]/index.get.ts` | `GET /api/groups/:code`: the plan as the group sees it; `?since=<version>` answers `{ same: true }` when nothing changed |
 | `layers/groups/server/api/groups/[code]/join.post.ts` | `POST /api/groups/:code/join`: join as a member |
 | `layers/groups/server/api/groups/[code]/act.post.ts` | `POST /api/groups/:code/act`: everything people do, one body per action (`do`): vote, comment, uncomment, suggest, leave, and the list (coming, add, choose, note, drop); and for organisers ask, settle, withdraw, decide, organiser, plan |
-| `layers/groups/server/api/groups/[code]/split.post.ts` | `POST /api/groups/:code/split` (#101, D177, D178): organisers preview and start a split, cover a share, take someone out; a payer takes themselves out. A money door |
+| `layers/groups/server/api/groups/[code]/split.post.ts` | `POST /api/groups/:code/split` (#101, D177, D178): organisers preview and start a split, cover a share, take someone out, `remind` a payer or `all` and show or hide the `amounts` (#102); a payer takes themselves out. A money door, and a messages door for `remind` |
 | `layers/groups/server/api/groups/[code]/pay.post.ts` | `POST /api/groups/:code/pay`: a member pays their own share (the server's amount, their own reference). A money door |
 | `layers/groups/server/plugins/groupForget.ts` | Nightly 03:41 Accra: forget members 60 days after the trip |
 | `layers/groups/app/pages/g/[code].vue` | The group page |
-| `layers/groups/app/components/GroupMoney.vue` | The group's booking for members: status, each payer's share, Pay my share, and for organisers pay it all or split it, cover, take out (#101) |
+| `layers/groups/app/components/GroupMoney.vue` | The group's booking for members: status, who has paid (amounts for organisers and each payer's own, unless shown, #102), Pay my share, and for organisers pay it all or split it, cover, take out, remind, show amounts (#101, #102) |
+| `layers/groups/shared/utils/groupMoney.ts` | The payment tracker (#102, D217): `payState()`, `trackPayers()` (amounts hidden from members unless shown), `paidCount()`. Unit tests: `tests/unit/groups/group-money.test.ts` |
 | `layers/groups/app/components/Group*.vue` | Sheets, each loaded only when opened: join or start (`GroupJoinSheet`), one stop (`GroupStopSheet`: vote, settle, comments, ask), this or that (`GroupDeck`), who's in and suggest (`GroupPeopleSheet`), who's coming with choices and parts (`GroupRosterSheet`) |
 | `layers/groups/app/composables/useGroup.ts` | The member's token on the phone and the calls with it |
 | `layers/catalogue/app/pages/plan/[theme]/index.vue` | **Plan it together** under the day; `?g=<code>` opens the group's plan for an organiser to change or book |
@@ -54,6 +55,8 @@ The token is 32 random bytes, kept in `localStorage` under `senchi:group:<code>`
 ## The group's booking (#101, D177, D178)
 
 An organiser books from the planner opened with `?g=`; the Book sheet sends `group` and the token, and the server books the plan it keeps (`docs/code/34-bookings.md`, Split payment). `groupView()` adds `booking` for members (null for readers): `splitView()` (status, method, deadline, total, paid, each payer's first name, share, paid and left, `me`), a `stamp` that changes when the money does, and for organisers `link` (the booking page with its signed token). `GET ?since=&m=<stamp>` answers `{ same }` only when both match, so payments show within 15 seconds; `?check=1` (back from Paystack, `?paid=1` on the page for two minutes) asks the server to verify the member's open share. Leaving the plan before paying drops a payer out of the split (`dropOnLeave()`).
+
+**The tracker (#102, D217).** `bookingFor()` passes `splitView()`'s payers through `trackPayers()`: every member gets each payer's `state` (paid, deposit_paid, part, owes, covered, dropped) and `paidCount`; amounts (`sharePesewas`, `paidPesewas`, `leftPesewas`, `nowPesewas`, the booking's `paidPesewas`) are null for a member who isn't an organiser, except their own, unless `group_plan.show_amounts` is on (`do: 'amounts'`). Organisers get `remindedAt` per payer (`lastReminded()`). `moneyStamp()` is a hash. **Reminders (D218)** are in `docs/code/34-bookings.md` (Split payment).
 
 ## Questions
 
