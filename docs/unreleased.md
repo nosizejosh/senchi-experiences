@@ -11,6 +11,14 @@ How to write it:
 
 ## Unreleased
 
+**The AI concierge, off until switched on** <!-- for: tester -->
+- When it's switched on, the planner's talk box answers anything it can't do itself with an AI helper: prices from the quote engine, a change to the plan you can undo, a link to another occasion's plan, or a person on WhatsApp. It's off on the test site until the model test has passed (#61).
+
+**The AI concierge: switch, budget and conversations**
+- System → Concierge: whether it's on and why not, this month's spend against the cap (GH₵500 to start), the cap and rates (two-step sign-in and a reason), and the last 30 days' conversations to read, each read audited (#61).
+- `scripts/concierge-model-test.mjs` and Actions → Concierge model test run the blind model test (D252).
+- **Privacy notice:** a new section, The AI helper in the planner: who runs the model and where, what it gets (words without contact details, and the plan on screen), 30 days kept, reads recorded; the planner paragraph says words it answers are sent (privacy-2026-12-19-a9e2111a).
+
 **For guests** <!-- for: everyone -->
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
 
@@ -68,3 +76,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: concierge](test-plans/concierge.md): A (new), B (new), C (new), D (new), F (new)

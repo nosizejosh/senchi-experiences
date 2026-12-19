@@ -1,0 +1,47 @@
+{
+  "site": "http://localhost:3000",
+  "date": "2026-12-19",
+  "pass": {
+    "facts": 0,
+    "tools": 0,
+    "voice": 0,
+    "length": 0
+  },
+  "summary": [
+    {
+      "letter": "A",
+      "facts": 0,
+      "tools": 0,
+      "voice": 0,
+      "length": 0,
+      "answered": 0,
+      "costPerConversation": null,
+      "passes": true
+    },
+    {
+      "letter": "B",
+      "facts": 0,
+      "tools": 0,
+      "voice": 0,
+      "length": 0,
+      "answered": 0,
+      "costPerConversation": null,
+      "passes": true
+    },
+    {
+      "letter": "C",
+      "facts": 0,
+      "tools": 0,
+      "voice": 0,
+      "length": 0,
+      "answered": 0,
+      "costPerConversation": null,
+      "passes": true
+    }
+  ],
+  "results": {
+    "A": [],
+    "B": [],
+    "C": []
+  }
+}

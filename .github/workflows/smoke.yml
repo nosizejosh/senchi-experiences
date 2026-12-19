@@ -133,6 +133,12 @@ jobs:
       # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_WEATHER_API_BASE: http://localhost:4012
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
+      # The AI concierge (#61, D250): on, so guest pages are measured as guests will get them; its model is a
+      # stand-in that scripts/concierge-check.mjs runs on this port, honoured only on localhost outside production.
+      # Elsewhere nothing listens there, so the planner falls back to its own reply, as when a provider fails
+      NUXT_CONCIERGE_ENABLED: 'true'
+      NUXT_CONCIERGE_API_KEY: ci-concierge-dummy
+      NUXT_CONCIERGE_API_BASE: http://localhost:4013
       PORT: '3000'
       # The build comes from this run's build job, made from the same commit before this
       # checkout, so its date is older than every checked-out file and the stale-build
@@ -1228,6 +1234,19 @@ jobs:
           sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
           node scripts/backoffice-check.mjs http://localhost:3000
 
+      - name: The AI concierge in the planner, in a real browser (#61, D248)
+        if: matrix.group == 'guest'
+        # Last in the guest group: both checks publish a test product, and the public records cache can keep it
+        # 10 minutes after it's deleted, so a later check that walks every product page would find it gone (#61).
+        # The browser check first: the API check takes the month past its cap, and the site keeps "off" for 30 seconds
+        run: NODE_ENV=test node scripts/concierge-flow-check.mjs http://localhost:3000
+
+      - name: The AI concierge, its tools, limits, cap and System page (#61, D248 to D252)
+        if: matrix.group == 'guest'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/concierge-check.mjs http://localhost:3000
+
       - name: Lighthouse gate on a phone profile (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse' }}  # like axe: never hidden by another check's failure
         env:
@@ -1300,7 +1319,7 @@ jobs:
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com|24 ?555 ?0193|concierge-[a-f0-9]{6}@example\.test' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

@@ -141,6 +141,7 @@ function undo() {
   if (!last) return
   history.value = history.value.slice(0, -1)
   stops.value = last
+  conciergeNew.value = []
   reply.value = 'Put back as it was.'
 }
 function startOver() {
@@ -766,8 +767,64 @@ function applyChange(text: string) {
     }
   }
   if (parts.length) reply.value = `${stopChange || adds.length ? `${reply.value} ` : ''}Done: ${parts.join(', ')}. I've priced the day again.`
-  else if (!stopChange && !adds.length) reply.value = own && !stops.value.length ? 'Tell me what you\'d like in the day, like "a boat cruise, then lunch", or add by kind.' : 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
+  // Words the planner can't do itself go to the concierge when it's on (D248); otherwise, or if it can't answer, the reply as always
+  else if (!stopChange && !adds.length) {
+    if (offline.value) reply.value = cantDoReply()
+    else void askConcierge(text, (r) => { reply.value = r })
+  }
   said.value = ''
+}
+const cantDoReply = () => own && !stops.value.length ? 'Tell me what you\'d like in the day, like "a boat cruise, then lunch", or add by kind.' : 'I can change the date, the group, a stop or where you sleep. Try "6 of us on Sunday", "move lunch to 3pm", "skip the cruise" or "quiet, on a budget".'
+
+/*
+ * The AI concierge (#61, D248, chosen 19 Dec, canvas "AI concierge on the web", A):
+ * only words the planner didn't understand are sent, with the plan on screen
+ * (stops as slugs, date, group, nights). Its change lands on the plan with Undo
+ * and the NEW mark, and is priced again by the quote engine like any change;
+ * its words are shown as mine. Off, failing or past its limit, the planner
+ * replies as it always has (D40).
+ */
+const concierge = useConcierge(() => slug.value)
+const conciergeAsked = ref<string | null>(null)
+const conciergeExtra = ref<{ link?: { url: string, label: string }, person?: boolean } | null>(null)
+const conciergeNew = ref<string[]>([])
+/** The reply that came from the concierge: "You asked" and its buttons show only while it's the one on screen */
+const conciergeReply = ref<string | null>(null)
+const personHref = computed(() => whatsappLink(config.supportWhatsapp as string | undefined, import.meta.client ? `${window.location.origin}${route.path}` : undefined))
+/** The first-use line, in the sky and in the chat start alike; once it has been on screen a message may go (D239) */
+const noticeOnScreen = computed(() => concierge.available.value && !concierge.noticeSeen.value)
+watch(noticeOnScreen, (on) => { if (on) nextTick(() => concierge.shown()) })
+const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for 30 days. Please don't type names or phone numbers.` : '')
+async function askConcierge(text: string, say: (reply: string) => void) {
+  // Whether it's on is asked when the talk box gets focus; a quick sender may get here first
+  await concierge.wake()
+  if (!concierge.available.value) return say(cantDoReply())
+  conciergeAsked.value = text.trim().slice(0, 200)
+  conciergeExtra.value = null
+  const a = await concierge.ask(text, { date: date.value, guests: guests.value, ...(hasStay.value ? { nights: nights.value } : {}), stops: stops.value.map(s => ({ product: s.product, ...(s.day ? { day: s.day } : {}) })) })
+  if (a?.held) {
+    // Sent before the line about the AI helper was on screen (the mic, or a quick send): nothing went out; ask again
+    conciergeAsked.value = null
+    said.value = text
+    return say('Before I answer, read the line above about the AI helper. Then send that again.')
+  }
+  if (!a?.reply) {
+    conciergeAsked.value = null
+    return say(cantDoReply())
+  }
+  if (a.plan) {
+    const before = new Set(stops.value.map(s => s.product))
+    const keep = new Map(stops.value.map(s => [s.product, s]))
+    const next = a.plan.stops.filter(s => a.plan!.labels[s.product]).map(s => ({ ...(keep.get(s.product) ?? {}), product: s.product, label: a.plan!.labels[s.product]!, ...(s.day ? { day: s.day } : { day: undefined }) }))
+    if (a.plan.date !== date.value && a.plan.date > todayIso() && a.plan.date <= latestIso()) date.value = a.plan.date
+    if (a.plan.guests !== guests.value) setGuests(a.plan.guests)
+    if (a.plan.nights && a.plan.nights !== nights.value) setNights(a.plan.nights)
+    if (next.length) shape(next, a.reply)
+    conciergeNew.value = next.filter(s => !before.has(s.product)).map(s => s.product)
+  }
+  conciergeExtra.value = a.link || a.person ? { link: a.link, person: a.person } : null
+  conciergeReply.value = a.reply
+  say(a.reply)
 }
 /*
  * The chat start (#111, chosen 6 Dec): ?chat=1 (from Make it yours, Tell me and
@@ -916,6 +973,7 @@ function chatText(text: string) {
   if (got.includes(s) || (s === 'feel' && added)) return nextQuestion(s)
   if (s === 'when') buddySay('Which day? Try "Saturday", "next Sunday" or "13 March", or tap one.')
   else if (s === 'who') buddySay('How many? Try "6 of us", or tap one.')
+  else if (!added && !offline.value) void askConcierge(text, r => buddySay(r === cantDoReply() ? 'I can\'t book that yet. Tap one of these, or That\'s it to see your day.' : r))
   else if (!added) buddySay('I can\'t book that yet. Tap one of these, or That\'s it to see your day.')
 }
 // Arriving from Tell me with the guest's own words (#111): they answer "what for"
@@ -1101,7 +1159,7 @@ useHead({ titleTemplate: null })
                 <div class="flex items-start gap-2">
                   <div v-if="item.kind !== 'add_on' && photoFor(item.product)" class="thumb"><ProductPhoto :photo="photoFor(item.product)" sizes="3.5rem" decorative /></div>
                   <div class="min-w-0 flex-1">
-                    <p class="font-bold">{{ item.label }}</p>
+                    <p class="font-bold">{{ item.label }}<span v-if="conciergeNew.includes(item.product)" class="concierge-new">New</span></p>
                     <p class="mt-0.5 text-[0.8125rem] text-theme-muted">
                       <template v-if="infoFor(item.product).partnerName">{{ infoFor(item.product).partnerName }}</template>
                       <template v-if="infoFor(item.product).partnerName && hours(infoFor(item.product).durationMinutes)">, </template>
@@ -1396,10 +1454,25 @@ useHead({ titleTemplate: null })
     <!-- The meter and the talk bar -->
     <div v-if="bookable" class="dock">
       <div class="mx-auto max-w-2xl px-4">
-        <p v-if="reply && !chatting" class="mb-2 flex items-center justify-between gap-3 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
-          <span>{{ reply }}</span>
-          <button v-if="history.length" type="button" class="shrink-0 font-semibold underline underline-offset-2" @click="undo">Undo</button>
-        </p>
+        <p v-if="concierge.busy.value && !chatting" class="mb-2 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">Thinking about "{{ conciergeAsked }}"…</p>
+        <div v-else-if="reply && !chatting" class="mb-2 rounded-ds-l bg-ds-surface-muted px-3 py-2 text-sm" aria-live="polite">
+          <p v-if="conciergeAsked && reply === conciergeReply" class="mb-1 text-[0.8125rem] text-theme-muted">You asked: {{ conciergeAsked }}</p>
+          <p class="flex items-center justify-between gap-3">
+            <span class="whitespace-pre-line">{{ reply }}</span>
+            <button v-if="history.length" type="button" class="shrink-0 font-semibold underline underline-offset-2" @click="undo">Undo</button>
+          </p>
+          <p v-if="conciergeExtra && reply === conciergeReply" class="mt-2 flex flex-wrap gap-2">
+            <a v-if="conciergeExtra.link" :href="conciergeExtra.link.url" class="concierge-chip">{{ conciergeExtra.link.label }}</a>
+            <a v-if="conciergeExtra.person && personHref" :href="personHref" target="_blank" rel="noopener" class="concierge-chip">Ask a person on WhatsApp</a>
+          </p>
+        </div>
+        <div v-if="noticeOnScreen" class="mb-2 rounded-ds-l border border-ds-line px-3 py-2 text-[0.8125rem]">
+          <p>{{ conciergeNotice }}</p>
+          <p class="mt-1.5 flex items-center gap-3">
+            <button type="button" class="concierge-chip" @click="concierge.seen()">Got it</button>
+            <NuxtLink to="/privacy#concierge" class="font-semibold underline underline-offset-2">Privacy notice</NuxtLink>
+          </p>
+        </div>
         <div class="flex items-center justify-between gap-3">
           <div class="min-w-0">
             <p class="text-xl font-extrabold tracking-[-0.02em]">
@@ -1417,8 +1490,8 @@ useHead({ titleTemplate: null })
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
-          <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" send-label="Change the plan" @listen="speech.toggle()" />
+          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : concierge.available.value ? 'Ask me anything about your day' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted" @focus="concierge.wake()">
+          <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" :send-label="concierge.available.value ? 'Ask or change the plan' : 'Change the plan'" @listen="concierge.wake(); speech.toggle()" />
         </form>
       </div>
     </div>
@@ -1426,6 +1499,10 @@ useHead({ titleTemplate: null })
 </template>
 
 <style scoped>
+/* The concierge's buttons under its reply, and the mark on what it added (#61) */
+.concierge-chip { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 0.875rem; border-radius: 999px; border: 1px solid var(--ds-line-strong); background: var(--ds-surface-raised); color: var(--ds-ink); font-weight: 700; text-decoration: none; }
+.concierge-chip:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
+.concierge-new { margin-left: 0.5rem; padding: 0.0625rem 0.375rem; border-radius: 999px; background: var(--ds-ink); color: var(--ds-surface-raised); font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 0.125rem; }
 .pass { position: relative; display: flex; overflow: hidden; border-radius: var(--ds-radius-xl); background: var(--theme-accent); color: var(--theme-accent-ink); }
 .pass-main { flex: 1; min-width: 0; padding: 1rem 1rem 1.125rem 1.125rem; }
 .pass-stub { width: 8.5rem; flex: none; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.875rem 0.75rem; border-left: 2px dashed rgb(255 255 255 / 0.45); }
