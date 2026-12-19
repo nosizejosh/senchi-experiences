@@ -279,12 +279,12 @@ Sending the invoice in force to the company's billing email (#584, D255), as Sen
 ### G1. Email it to an address that isn't allowed · 3 min · backoffice
 **Steps:** On the team day-out with an invoice in force (D2), under the invoice tap **Email it**, read the window, and tap **Send**.
 
-**Expected:** The window says "To hr@… , Test Company Ltd's billing email." (the address from section 0). After **Send**: **Held in the outbox**, "Messages aren't live here, so only the team's addresses get mail. It is in the history." The invoice says "Emailed <today>", and the history has **Invoice emailed** with "result: held" and no address.
+**Expected:** The window says "INV-… for GH₵…, to hr@…, Test Company Ltd's billing email." (the address from section 0). After **Send**: **Held in the outbox**, "Messages aren't live here, so only the team's addresses get mail. It is in the history." The invoice says "Held in the outbox <today>", and the history has **Invoice emailed** with "result: held" and no address.
 
 ### G2. Not twice in 10 minutes · 1 min · backoffice
 **Steps:** Tap **Email it** → **Send** again at once.
 
-**Expected:** **Not sent**: "It was sent a minute ago. Wait 10 minutes between sends." (or "2 minutes ago", and so on).
+**Expected:** **Not sent**: "It was emailed (or held in the outbox) a minute ago. Wait 10 minutes between sends." (or "2 minutes ago", and so on).
 
 ### G3. To your own address · 4 min · backoffice
 **Steps:** On the company's page, change the billing email to your own test address that is on staging's allowlist. Wait 10 minutes after G1, then **Email it** → **Send**, and open the email.
@@ -300,3 +300,8 @@ Sending the invoice in force to the company's billing email (#584, D255), as Sen
 **Steps:** As the member, open the booking.
 
 **Expected:** No **Email it** under the invoice.
+
+### G6. An invoice that no longer says the total · 3 min · backoffice
+**Steps:** On a quoted booking with an invoice in force, change a stop's price and send the quote again (with a reason). Look under the invoice.
+
+**Expected:** No **Email it** under it. **Issue it again**, and the new invoice can be emailed.
