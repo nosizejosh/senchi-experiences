@@ -164,3 +164,37 @@ export function weatherClashes(time: string, minutes: number | null, others: Arr
     return a < d && c < b
   })
 }
+
+/**
+ * Staff's notice of a move a guest asked for on a stop no partner can answer
+ * here (#536, D229): the partner has no login yet, or the host runs the stop
+ * itself. Staff call the partner and record the answer on the booking's page.
+ * No guest details.
+ */
+export function moveStaffNotice(a: { label: string, day: string, from: string, to: string, code: string, supplier: string | null, link: string, appName: string, surprise?: boolean }): { subject: string, text: string } {
+  return {
+    subject: `${a.surprise ? 'Surprise · ' : ''}Weather: move ${a.label} on ${a.day} from ${a.from} to ${a.to}? (${a.code})`,
+    text: [
+      ...(a.surprise ? ['It\'s a SURPRISE: tell the partner when you call, and don\'t contact the person it\'s for.', ''] : []),
+      `Because of the forecast, the guest asks to move ${a.label} on ${a.day} from ${a.from} to ${a.to}.`,
+      a.supplier ? `${a.supplier} can't answer here yet: call them, then record their yes or no on the booking before the day:` : 'You run this stop: record your yes or no on the booking before the day:',
+      a.link,
+      '',
+      'Nothing moves until you record a yes.',
+      a.appName
+    ].join('\n')
+  }
+}
+
+/** The guest's message once the move they asked for is answered (#536, D229): yes with the new time, or no with the time kept (`from`, the stop's time now) */
+export function moveAnswerMessage(a: { label: string, day: string, from: string, to: string, answer: 'yes' | 'no', link: string, appName: string }): { subject: string, text: string, sms: string } {
+  const yes = a.answer === 'yes'
+  const line = yes
+    ? `Good news: ${a.label} on ${a.day} now starts at ${a.to}, as you asked.`
+    : `${a.label} on ${a.day} can't move to ${a.to}, so it stays at ${a.from}. Ask us if you'd like to change anything else.`
+  return {
+    subject: yes ? `${a.label} moved to ${a.to}, ${a.day}` : `${a.label} stays at ${a.from}, ${a.day}`,
+    text: [line, ...(yes ? ['Nothing else in your plan changes, and the price is the same.'] : []), '', `Your booking: ${a.link}`, '', a.appName].join('\n'),
+    sms: `${a.appName}: ${yes ? `${a.label} ${a.day} moved to ${a.to}.` : `${a.label} ${a.day} stays at ${a.from}; it can't be moved.`} ${a.link}`
+  }
+}

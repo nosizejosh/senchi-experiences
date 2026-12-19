@@ -14,6 +14,10 @@
  *   else's booking only, and their sign-ups; the bookings, payments and
  *   counts stay; nothing is deleted; the audit carries no contact; a second
  *   search finds nothing;
+ * - shared trip plans (#515, D231): found by phone with no link code or other
+ *   member; their copy holds their name, comments and place on the list;
+ *   refused while the trip is to come; then they become Guest with no number
+ *   or link key, their comments emptied, the other member untouched;
  * - monthly totals: bookings, guests and takings rise by what was paid, the
  *   month's `all` row adds its occasions up, the CSV matches, members read,
  *   signed out 401, another host 403.
@@ -56,6 +60,7 @@ const EMAIL = `forget-me-${suffix}@example.test`
 const OTHER = '024 000 0012'
 const STOP = `test-guest-data-${suffix}`
 const productIds = []
+const groupPlanIds = []
 const codes = new Set()
 const eventKeys = []
 const userIds = []
@@ -280,6 +285,45 @@ try {
   check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
   audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => a.details).join(' ')
   check(audit.includes(b1.code) && audit.includes('booking.contact_phone') && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the audit names the codes and the fields cleared, never the contact')
+
+  console.log('== shared trip plans: found by phone, in their copy, forgotten after the trip (#515, D231)')
+  const GPHONE = '+233240000031'
+  const gpCode = `GD${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'X').slice(0, 12)
+  const gp = (await db.query(`INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on) VALUES (gen_random_uuid(), $1, 'lake-day-out', $2, current_date + 10, current_date + 10) RETURNING id`, [gpCode, JSON.stringify({ theme: 'lake-day-out', date: inDays(10), guests: 2, stops: [] })])).rows[0].id
+  groupPlanIds.push(gp)
+  const mine = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash) VALUES (gen_random_uuid(), $1, 'Abena', $2, 'organiser', $3) RETURNING id`, [gp, GPHONE, `gd-${suffix}-a`])).rows[0].id
+  const other = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Kwesi', '+233240000032', 'member') RETURNING id`, [gp])).rows[0].id
+  await db.query(`INSERT INTO group_comment (id, group_id, member_id, target, body) VALUES (gen_random_uuid(), $1, $2, 'stop:x', 'Abena says lunch at noon'), (gen_random_uuid(), $1, $3, 'stop:x', 'Kwesi agrees')`, [gp, mine, other])
+  await db.query(`INSERT INTO group_traveller (id, group_id, member_id, added_by, first_name, skips, note) VALUES (gen_random_uuid(), $1, $2, $2, 'Abena', '["x"]', 'no fish'), (gen_random_uuid(), $1, $3, $3, 'Kwesi', '[]', null)`, [gp, mine, other])
+  check((await anon('POST', '/api/admin/guests/find', { q: GPHONE })).status === 401, 'signed out: find is 401')
+  r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
+  const gPlan = r.json?.plans?.[0]
+  check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
+  check(!r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code and no other member in what staff see')
+  r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
+  const sp = r.json?.sharedPlans?.[0]
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
+  const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
+  check(untouched?.first_name === 'Abena' && untouched.phone === GPHONE, 'the refusal changed nothing')
+  await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [gp])
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
+  check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  const gm = (await db.query(`SELECT id, first_name, phone, token_hash FROM group_member WHERE group_id = $1 ORDER BY first_name`, [gp])).rows
+  const gc = (await db.query(`SELECT member_id, body, deleted_at FROM group_comment WHERE group_id = $1`, [gp])).rows
+  const gt = (await db.query(`SELECT member_id, first_name, note, skips FROM group_traveller WHERE group_id = $1`, [gp])).rows
+  const me = gm.find(x => x.id === mine) ?? {}
+  check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null, `forgotten: their name is Guest, no number, no link key (${r.status} ${JSON.stringify(me)})`)
+  check(gc.find(c => c.member_id === mine)?.body === '' && gc.find(c => c.member_id === mine)?.deleted_at && gc.find(c => c.member_id === other)?.body === 'Kwesi agrees', 'their comment emptied; the other member\'s stays')
+  const myPlace = gt.find(t => t.member_id === mine) ?? {}
+  check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
+  check(gm.find(x => x.id === other)?.phone === '+233240000032', 'the other member keeps their number')
+  r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
+  check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
+  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
+  check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared, no contact, name or link (${ga[0]?.target_id})`)
 }
 catch (err) {
   console.error(err)
@@ -299,6 +343,7 @@ finally {
   }
   if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone IN ('+233240000011', '+233240000019') OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
+  if (groupPlanIds.length) await db.query(`DELETE FROM group_plan WHERE id = ANY($1)`, [groupPlanIds]).catch(e => console.error(e))
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
   for (const id of userIds) {
     await db.query(`DELETE FROM member WHERE user_id = $1`, [id])

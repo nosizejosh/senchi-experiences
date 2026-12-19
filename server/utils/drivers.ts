@@ -211,7 +211,8 @@ export const resendInstance = {
           warnedHeld = true
           console.warn('[outbox] Email is configured but NUXT_MESSAGES_LIVE is off: only the super-admins and NUXT_MESSAGES_ALLOWLIST get mail. Set it to true where real guests are served.')
         }
-        console.log(outboxLine('email', held, msg?.subject))
+        // Never the subject: features write it, and it can name a guest ("Your gift card for Esi", #612)
+        console.log(outboxLine('email', held))
         return { data: { id: 'outbox' }, error: null } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
       }
       if (!runtimeConfig.resendApiKey) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineWeather, moveNotice, parseMetCompact, weatherClashes, weatherCrosses, weatherDue, weatherHoursDuring, weatherWarning, weatherWords, weatherWorst } from '../../../layers/booking/shared/utils/weather'
+import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherCrosses, weatherDue, weatherHoursDuring, weatherWarning, weatherWords, weatherWorst } from '../../../layers/booking/shared/utils/weather'
 
 // A day at Akosombo as MET Norway's compact JSON gives it: dry morning, a storm from 14:00
 const hour = (h: number, rain: number, windMs: number, temp = 30) => ({ time: `2027-03-13T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: windMs, air_temperature: temp } }, next_1_hours: { details: { precipitation_amount: rain } } } })
@@ -124,5 +124,34 @@ describe('weatherClashes', () => {
     expect(weatherClashes('10:00', 150, lunch)).toBe(false)
     expect(weatherClashes('14:00', 60, lunch)).toBe(false)
     expect(weatherClashes('13:30', 60, lunch)).toBe(true)
+  })
+})
+
+describe('moves answered by staff, and the guest told (#536, D229)', () => {
+  const base = { label: 'Island cruise', day: 'Sat 20 Mar', from: '14:00', to: '10:00', code: 'SNCH-ABC123', link: 'https://x/admin/senchi/bookings/SNCH-ABC123', appName: 'Senchi Experiences' }
+  it('staff are asked to call a partner with no login, or to answer for a stop they run', () => {
+    const p = moveStaffNotice({ ...base, supplier: 'Dodi World' })
+    expect(p.subject).toBe('Weather: move Island cruise on Sat 20 Mar from 14:00 to 10:00? (SNCH-ABC123)')
+    expect(p.text).toContain('Dodi World can\'t answer here yet: call them')
+    expect(p.text).toContain('Nothing moves until you record a yes.')
+    expect(moveStaffNotice({ ...base, supplier: null }).text).toContain('You run this stop')
+  })
+  it('a surprise says so first, in the subject and the text', () => {
+    const p = moveStaffNotice({ ...base, supplier: 'Dodi World', surprise: true })
+    expect(p.subject.startsWith('Surprise · ')).toBe(true)
+    expect(p.text.split('\n')[0]).toMatch(/SURPRISE/)
+  })
+  it('the guest hears yes with the new time, or no with the time kept', () => {
+    const yes = moveAnswerMessage({ ...base, answer: 'yes', from: '10:00', link: 'https://x/booking/SNCH-ABC123?token=t' })
+    expect(yes.subject).toBe('Island cruise moved to 10:00, Sat 20 Mar')
+    expect(yes.text).toContain('now starts at 10:00')
+    expect(yes.text).toContain('the price is the same')
+    expect(yes.sms).toBe('Senchi Experiences: Island cruise Sat 20 Mar moved to 10:00. https://x/booking/SNCH-ABC123?token=t')
+    const no = moveAnswerMessage({ ...base, answer: 'no', link: 'https://x/booking/SNCH-ABC123?token=t' })
+    expect(no.subject).toBe('Island cruise stays at 14:00, Sat 20 Mar')
+    expect(no.text).toContain('can\'t move to 10:00, so it stays at 14:00')
+    expect(no.text).not.toContain('price')
+    // Neutral: a stop the host runs is answered by staff, not a partner
+    expect(no.sms).toBe('Senchi Experiences: Island cruise Sat 20 Mar stays at 14:00; it can\'t be moved. https://x/booking/SNCH-ABC123?token=t')
   })
 })
