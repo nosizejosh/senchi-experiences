@@ -1,7 +1,7 @@
 {
   "ai-agents": {
     "name": "Senchi test plan: AI agents",
-    "numbers": ["01", "02", "A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "B5", "B6", "B7"],
+    "numbers": ["01", "02", "A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "A7"],
     "retired": []
   },
   "back-office": {

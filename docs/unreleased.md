@@ -60,6 +60,9 @@ How to write it:
 **Back office** <!-- for: host, partner -->
 - Buttons and menus that showed only an icon now have names a screen reader reads out, tables that scroll sideways can be scrolled from the keyboard, links in text are underlined, and the blue role badges and coloured notices are easier to read (#471).
 
+**For guests and AI assistants** <!-- for: everyone -->
+- Each experience in the public API and the assistant tools now says where it is (latitude and longitude, sometimes the town's), so assistants can sort by distance (#540).
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
@@ -68,3 +71,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): A
