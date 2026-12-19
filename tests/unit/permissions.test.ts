@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
 // Mock createError globally before any imports
-vi.stubGlobal('createError', (options: any) => {
-  const error = new Error(options.message || options.statusMessage)
-  ;(error as any).statusCode = options.statusCode
-  ;(error as any).statusMessage = options.statusMessage
+vi.stubGlobal('createError', (options: { message?: string, statusCode?: number, statusMessage?: string }) => {
+  const error = new Error(options.message || options.statusMessage) as Error & { statusCode?: number, statusMessage?: string }
+  error.statusCode = options.statusCode
+  error.statusMessage = options.statusMessage
   return error
 })
 

@@ -15,8 +15,8 @@ const themes = JSON.parse(readFileSync(`${__dirname}/seeds/themes.json`, 'utf8')
 const extra = (process.env.LHCI_EXTRA || '').split(' ').filter(Boolean)
 const pages = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/gift', '/near/accra', '/help', '/help/can-i-get-my-money-back-if-i-cancel', ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
-// nor a booking's own page or the family link on the day (#132)
-const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+|s/[a-z0-9]+|booking/[A-Z0-9-]+|live/[\\w-]+)(\\?.*)?$'
+// nor a booking's own page or the family link on the day (#132), nor a group's album (#133)
+const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|booking/[A-Z0-9-]+|live/[\\w-]+)(\\?.*)?$'
 
 module.exports = {
   ci: {
@@ -25,6 +25,9 @@ module.exports = {
       numberOfRuns: 3,
       settings: {
         chromeFlags: '--headless=new --no-sandbox',
+        // An album's page shows photos only with its cookie (#133, D241): the memories check's kept album, as a member sees it.
+        // The cookie names one album's key; every other page ignores it
+        ...(process.env.ALBUM_KEY ? { extraHeaders: JSON.stringify({ Cookie: `senchi_album=${process.env.ALBUM_KEY.trim()}` }) } : {}),
         onlyCategories: ['performance', 'accessibility', 'seo', 'best-practices'],
         // Photos come from Unsplash; the gate measures our own code
         blockedUrlPatterns: ['images.unsplash.com']

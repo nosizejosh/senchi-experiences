@@ -62,6 +62,8 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     if (b!.status !== 'requested' && b!.status !== 'quoted') throw new BookingError(409, `Only a request can be quoted; this booking is ${b!.status}.`)
+    // A group has split this quote into shares (#534, D222): a new price would leave the shares short or over
+    if (b!.split) throw new BookingError(409, 'The group has split this quote between them, so its price is set. Cancel it to price it again.')
     if (body.validUntil < today) throw new BookingError(400, 'The quote can\'t run out before today.')
     if (body.validUntil > b!.onDate) throw new BookingError(400, 'The quote must run out on or before the day of the trip.')
 

@@ -1066,7 +1066,7 @@ jobs:
         run: |
           echo "== gift cards, referral codes, affiliates and offer codes"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
 
       - name: Taxes as settings, itemised on every bill, withholding on payouts (#549)
         if: matrix.group == 'money'
@@ -1074,6 +1074,13 @@ jobs:
           echo "== taxes: settings, quotes, bookings, what guests see, Kept, withholding"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/tax-check.mjs http://localhost:3000
+
+      - name: Companies, annual rate cards and invoices (#63)
+        if: matrix.group == 'money'
+        run: |
+          echo "== companies, rate cards and invoices"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/corporate-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'admin'
@@ -1115,6 +1122,15 @@ jobs:
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
+
+      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        run: |
+          echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
+          # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key)
+          KEEP_ALBUM=1 SERVER_LOG=server.log NODE_ENV=test node scripts/memories-check.mjs http://localhost:3000
+          echo "== the album in a real browser: adding on the phone, no signal, removing"
+          CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/memories-flow-check.mjs http://localhost:3000
 
       - name: A paid booking's own page, kept for the gates (#488)
         if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
@@ -1172,7 +1188,9 @@ jobs:
           # A paid booking's own page (#488), left by the booking page check. Without it the gate still runs on
           # every other page, then fails: the booking page must never drop out unseen
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING"
+          # An album's page shows photos only with its cookie (#133, D241): the memories check left one and its key
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null)"
+          export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
           [ -n "$BOOKING" ]
 
@@ -1218,10 +1236,13 @@ jobs:
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
           for p in $LIVE; do curl -s -o /dev/null "http://localhost:3000$p"; done
+          ALBUM=$(cat .memories-page 2>/dev/null)  # a group's album with photos (#133), left by the memories check, opened with its key
+          for p in $ALBUM; do curl -s -o /dev/null -H "cookie: senchi_album=$(cat .memories-key)" "http://localhost:3000$p"; done
+          export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           # A paid booking's own page (#488), left by the booking page check; like axe, missing fails the step after the gate
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't measured"
           [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING"
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
 

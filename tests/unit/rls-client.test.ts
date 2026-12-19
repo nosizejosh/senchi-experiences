@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // Mock the auth module with factory function (hoisted)
 vi.mock('../../server/utils/auth', () => ({
@@ -80,7 +81,7 @@ describe('RLS Database Clients', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       const client = await createRLSClient(mockEvent)
 
@@ -101,7 +102,7 @@ describe('RLS Database Clients', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       const client = await createRLSClient(mockEvent)
 
@@ -123,7 +124,7 @@ describe('RLS Database Clients', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       const client = await createRLSClient(mockEvent)
 
@@ -152,7 +153,7 @@ describe('RLS Database Clients', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       await client.rls(async (_tx: unknown) => {
@@ -177,7 +178,7 @@ describe('RLS Database Clients', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       // admin property should be the raw db without RLS wrapper
@@ -200,7 +201,7 @@ describe('RLS Database Clients', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       const result = await withRLS(mockEvent, async (_tx: unknown) => {
         return 'query-result'
@@ -220,7 +221,7 @@ describe('RLS Database Clients', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       const client = await requireRLSClient(mockEvent)
 
@@ -234,7 +235,7 @@ describe('RLS Database Clients', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
 
       await expect(requireRLSClient(mockEvent)).rejects.toMatchObject({
         statusCode: 401
@@ -286,7 +287,7 @@ describe('RLS Context Extraction', () => {
     const mockDb = { transaction: vi.fn() }
     mockUseDB.mockResolvedValue(mockDb)
 
-    const mockEvent = { headers: new Headers() } as any
+    const mockEvent = { headers: new Headers() } as unknown as H3Event
     const client = await createRLSClient(mockEvent)
 
     expect(client.context).toEqual({
@@ -303,7 +304,7 @@ describe('RLS Context Extraction', () => {
     const mockDb = { transaction: vi.fn() }
     mockUseDB.mockResolvedValue(mockDb)
 
-    const mockEvent = { headers: new Headers() } as any
+    const mockEvent = { headers: new Headers() } as unknown as H3Event
     const client = await createRLSClient(mockEvent)
 
     expect(client.isAuthenticated).toBe(false)

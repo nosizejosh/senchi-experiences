@@ -1,12 +1,13 @@
 import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
 import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
+import { cardPricesFor, invoicesOf } from './corporate'
 
 /**
  * The back office's bookings (#45, D104), for one host. The host comes from
@@ -160,7 +161,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
   const [lines, payments, refunds, history, notes] = await Promise.all([
-    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, answeredAt: bookingLine.answeredAt })
+    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, supplierId: bookingLine.supplierOrganizationId, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, b.id)).orderBy(asc(payment.createdAt)),
@@ -174,6 +175,10 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       .where(eq(bookingNote.bookingId, b.id)).orderBy(desc(bookingNote.createdAt)).limit(200)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
+  // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
+  const [company] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  const cardPrices = company && ['requested', 'quoted'].includes(b.status) ? await cardPricesFor(b) : {}
+  const invoices = await invoicesOf(b.id)
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
   // A request has no price yet: nothing to send until it's quoted. A quote inside the
   // balance window, or under a 100% deposit, is paid in full (D57), so the words follow the money
@@ -196,7 +201,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     agentName: b.agentName,
     cancelledAt: b.cancelledAt,
     quotedAt: b.quotedAt,
-    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null })),
+    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null, ownStop: supplierOf.get(l.product)?.supplierId === b.organizationId })),
     payments: payments.map(p => ({
       reference: p.reference,
       purpose: p.purpose,
@@ -213,6 +218,9 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
       ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))
     ].sort((x, y) => x.at.getTime() - y.at.getTime()),
+    company: company ?? null,
+    cardPrices,
+    invoices,
     canEdit: opts.canEdit,
     guestLink: link,
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null

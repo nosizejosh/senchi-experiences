@@ -41,6 +41,9 @@ import { organization } from './organization'
 import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
+import { corporateAccount } from './corporate'
+// codes.ts imports `payout` back (affiliate_earning.payout_id): both references are lazy (`() => x.id`), so the cycle is safe
+import { affiliate } from './codes'
 import type { RefundTier } from './catalogue'
 
 /** TRD booking states */
@@ -154,6 +157,10 @@ export const booking = pgTable('booking', {
   groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'restrict' }),
   /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
   split: text('split'),
+  /** A team budget's split (#103, D219, D220): the company, the allowance per person and how many it covered; the split is stored as `custom` */
+  teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
+  /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
+  corporateAccountId: uuid('corporate_account_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -175,6 +182,12 @@ export const booking = pgTable('booking', {
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
+  foreignKey({
+    name: 'booking_corporate_account_same_org_fk',
+    columns: [t.corporateAccountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  index('booking_corporate_account_idx').on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
 
@@ -236,6 +249,8 @@ export const bookingLine = pgTable('booking_line', {
   moveNotifiedAt: timestamp('move_notified_at', { withTimezone: true }),
   moveAnswer: text('move_answer'),
   moveAnsweredAt: timestamp('move_answered_at', { withTimezone: true }),
+  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229) */
+  moveAnswerTold: jsonb('move_answer_told').$type<Record<string, string>>(),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
   /**
@@ -592,7 +607,46 @@ export const pushReminder = pgTable('push_reminder', {
 ])
 
 /**
- * Payout (#46, D124): what a host owes one partner, built each Monday from
+ * A reminder to one payer on a split booking (#102, D218): the payer's own
+ * ledger for the guest message dispatcher, one row per round and channel.
+ * Rounds: `start` (just after the split), `last` (three hours before the
+ * deadline), `balance7` and `balance1` (before the balance date of a split
+ * paid by deposit), and `nudge:<n>` when an organiser taps Remind (the n-th).
+ * Never holds an address, a number or the text.
+ */
+export const payerReminder = pgTable('payer_reminder', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  payerId: uuid('payer_id').notNull().references(() => bookingPayer.id, { onDelete: 'cascade' }),
+  round: text('round').notNull(),
+  /** email | sms */
+  channel: text('channel').notNull(),
+  /** sending | sent | held | no_address | not_configured | failed */
+  status: text('status').notNull().default('sending'),
+  providerId: text('provider_id'),
+  error: text('error'),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  unique('payer_reminder_round_channel_unique').on(t.payerId, t.round, t.channel),
+  index('payer_reminder_booking_idx').on(t.bookingId),
+  foreignKey({
+    name: 'payer_reminder_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('cascade'),
+  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
+  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms')`),
+  check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
+])
+
+/**
+ * Payout (#46, D124): what a host owes one partner (or, from #533 and D228,
+ * one affiliate: its earnings on the host's bookings of completed months), built each Monday from
  * delivered stops and late guest cancellations (PRD Payouts, TRD Partner
  * payouts). A partner has at most one open (`owed`) payout per host: new
  * items join it until it is paid. Paid by hand with the mobile-money
@@ -604,9 +658,11 @@ export const payout = pgTable('payout', {
   organizationId: uuid('organization_id')
     .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The partner it pays; null when it pays an affiliate (#533, D228) */
   partnerOrganizationId: uuid('partner_organization_id')
-    .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The affiliate it pays (#533, D228): its earnings on this host's bookings, monthly; a person or a partner organisation */
+  affiliateId: uuid('affiliate_id').references(() => affiliate.id, { onDelete: 'restrict' }),
   /** PO-<yyyymmdd>-<n>: the Monday of the list it was first on, then a number */
   code: text('code').notNull().unique(),
   /** The Monday of the list it was first on */
@@ -636,6 +692,10 @@ export const payout = pgTable('payout', {
   unique('payout_id_org_unique').on(t.id, t.organizationId),
   // One open payout per partner per host: new items join it
   uniqueIndex('payout_one_open_idx').on(t.organizationId, t.partnerOrganizationId).where(sql`${t.status} = 'owed'`),
+  // One open payout per affiliate per host too (#533, D228)
+  uniqueIndex('payout_affiliate_open_idx').on(t.organizationId, t.affiliateId).where(sql`${t.status} = 'owed' and ${t.affiliateId} is not null`),
+  // Exactly one payee: a partner or an affiliate (D228)
+  check('payout_payee_check', sql`(${t.partnerOrganizationId} is null) <> (${t.affiliateId} is null)`),
   index('payout_org_idx').on(t.organizationId, t.weekOf),
   uniqueIndex('payout_transfer_idx').on(t.transferCode).where(sql`${t.transferCode} is not null`),
   check('payout_status_check', sql`${t.status} in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')`),
@@ -809,4 +869,75 @@ export const tripContactView = pgTable('trip_contact_view', {
     columns: [t.bookingLineId, t.organizationId],
     foreignColumns: [bookingLine.id, bookingLine.organizationId]
   }).onDelete('cascade')
+])
+
+/** What an invoice says, copied when it is issued (D224): it never changes after, whatever happens to the booking */
+export interface InvoiceContent {
+  seller: { name: string, tin: string | null }
+  buyer: { name: string, address: string | null, tin: string | null }
+  /** The company's purchase-order number, if they gave one */
+  po: string | null
+  booking: { code: string, occasion: string, date: string, nights: number | null, guests: number }
+  lines: Array<{ label: string, date: string, units: number | null, unitLabel: string | null, amountPesewas: number, netPesewas: number, taxes: Array<{ label: string, rateBp: number, amountPesewas: number }> }>
+  discountPesewas: number
+  totalPesewas: number
+  netPesewas: number
+  taxes: Array<{ label: string, rateBp: number, amountPesewas: number }>
+  depositPesewas: number | null
+  balancePesewas: number | null
+  balanceDueDate: string | null
+  /** The quote's last day, while it is a quote */
+  payBy: string | null
+  terms: string | null
+}
+
+/**
+ * An invoice (#63, D224): 82Brands, the seller (D24), bills a company for a
+ * booking. Numbered INV-<year>-<4 digits> in one series across every host,
+ * without gaps, under a lock. Issued, never edited: a booking whose total
+ * changes gets a new invoice and the old one is void, naming it. Paid is
+ * read from the booking's payments, never stored here.
+ */
+export const invoice = pgTable('invoice', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the booking belongs to */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  year: smallint('year').notNull(),
+  seq: integer('seq').notNull(),
+  /** INV-2027-0001 */
+  number: text('number').notNull().unique(),
+  /** issued | void */
+  status: text('status').notNull().default('issued'),
+  content: jsonb('content').$type<InvoiceContent>().notNull(),
+  totalPesewas: integer('total_pesewas').notNull(),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+  issuedBy: uuid('issued_by').references(() => user.id, { onDelete: 'set null' }),
+  voidedAt: timestamp('voided_at', { withTimezone: true }),
+  voidedBy: uuid('voided_by').references(() => user.id, { onDelete: 'set null' }),
+  voidReason: text('void_reason'),
+  /** The invoice that took its place, when it was replaced */
+  replacedBy: text('replaced_by')
+}, t => [
+  unique('invoice_year_seq_unique').on(t.year, t.seq),
+  foreignKey({
+    name: 'invoice_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'invoice_account_same_org_fk',
+    columns: [t.accountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  // One invoice in force per booking
+  uniqueIndex('invoice_one_issued_idx').on(t.bookingId).where(sql`${t.status} = 'issued'`),
+  index('invoice_account_idx').on(t.accountId, t.issuedAt),
+  check('invoice_status_check', sql`${t.status} in ('issued', 'void') and (${t.status} = 'issued') = (${t.voidedAt} is null)`),
+  check('invoice_number_check', sql`${t.number} ~ '^INV-[0-9]{4}-[0-9]{4,}$' and ${t.seq} >= 1`),
+  check('invoice_total_check', sql`${t.totalPesewas} > 0`),
+  check('invoice_void_reason_check', sql`${t.status} = 'issued' or char_length(coalesce(${t.voidReason}, '')) between 3 and 300`)
 ])
