@@ -1,0 +1,10 @@
+## 2026-12-19 — D265: A bookable theme that loses a bundle product is emailed to the attention addresses, once and once more after three days
+- **Decision (#485, the "email or Today" D135 left open):**
+  - **Email, not an item on Today.** Today is each host's own page; the gap is a platform matter (themes are platform-wide, D121), and an email to the attention addresses (D83, `NUXT_ATTENTION_EMAILS`, else the super admins) is how D129's late alerts and D189's check reminders already reach 82Brands, through the outbox (D88). One email can carry several gaps.
+  - **When:** a job (`themes.bundle-alerts`, every minute, a singleton queue) works out `bookableThemesMissingProducts()` and stores each gap, one theme and one product, in `theme_bundle_alert`. A gap is told **once when it is first found** and **once more if it is still there three days after that email**, never a third time: after that, System → Themes' red badge (D135) is what is left. When the product is on sale again, out of the bundle, or the theme no longer bookable, the gap is closed without an email; losing it again later is a new gap and a new first email.
+  - **What it says:** the occasion, the product and its label, why (not published yet, or no such product), a link to System → Themes, and that the status never changes by itself. Theme and product addresses only: no guest, no partner contact.
+  - **Without an address or email set up** the rows are marked `none`, saying why, and not retried; a refused send waits 15 minutes (as D129).
+  - **No effect on guests or on a theme's status** (D135 stands).
+  - **The first run after release** tells every gap the seed already has, in one email: the seed's bookable themes whose partners' products are still drafts show it today (D135).
+- **Why:** D135's flag only helps a sys-admin who opens System → Themes; an occasion can sit without a price on a stop for days. One email on the day and one reminder is enough to make a person decide, without a flood.
+- **Replaces:** D135's "Sys-admins aren't told by email or on Today yet: that is #485".
