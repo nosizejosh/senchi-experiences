@@ -1949,3 +1949,47 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 **Steps:** In a private tab, open Romantic weekend and tap Plan your trip. Look at the day tiles. Then open Lake day-out the same way.
 
 **Expected:** Romantic weekend offers "This Friday" and "Next Friday". Lake day-out still offers "This Saturday" and "Next Saturday".
+
+## AL. Who a stay suits, set in the back office (#208)
+
+A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop. Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast**: Senchi's own flats are published with estimated rates, so saving them is refused until their rates are in writing (#618). Put the room back as each test says, so other sections keep their results.
+
+### AL1. What the riverside room suits · 3 min · backoffice
+**Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
+
+**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay by the Volta. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Under "Keys your other stays use": `senchi-retreat` with Compact studio, F1, the big flat, F2, a flat for two, F3, a flat for two, F4, the garden flat. Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
+
+### AL2. Only stays have it · 1 min · backoffice
+**Steps:** Open **Island cruise on the Volta**.
+
+**Expected:** No **Who it suits** card.
+
+### AL3. A key with a space is refused · 2 min · backoffice
+**Steps:** On the riverside room, type `riverside rooms` in Booked together as and press **Save**.
+
+**Expected:** A red message: "The booked-together key is 1 to 40 lower-case letters, digits and dashes, like senchi-retreat". Reload: Booked together as is still empty.
+
+### AL4. Capitals are lowered · 2 min · backoffice
+**Steps:** Type `Riverside-Rooms` and press **Save**, then reload. Then empty the box and save again.
+
+**Expected:** "Saved", and after the reload the key reads `riverside-rooms`. Emptied and saved, it reloads empty.
+
+### AL5. A price band changes the pick · 6 min · sysadmin
+**Steps:** System → Suggestions. Try Romantic weekend, 1 night, 2 people, Spend **Light**, Feel **Quiet**. Then on the riverside room set Price band to **Light**, **Save**, and try the same trip again.
+
+**Expected:** Before: 1. Compact studio +5, GH₵411; 2. F2, a flat for two +4, GH₵704; 3. F3, a flat for two +4. After: 1. Riverside room with breakfast +8, GH₵763 (badges "Made for the occasion +3", "The feel asked for +3", "The spend asked for +3", "Confirms on request −1"); 2. Compact studio +5; 3. F2 +4. Put the room's band back to **Middle** and save.
+
+### AL6. Taking an occasion off · 4 min · sysadmin
+**Steps:** System → Suggestions, the default trip (A stay by the Volta, 1 night, 2 people). Then on the riverside room untick **A stay by the Volta**, **Save**, and try the trip again.
+
+**Expected:** Before: the room is third, +2 (U2). After: F2, F3, F4 the garden flat, Family room for three and Hilltop chalet come first, and the room is lower with no "Made for the occasion". Tick A stay by the Volta again and save; it's third again.
+
+### AL7. Emptied on purpose stays empty · 4 min · backoffice
+**Steps:** On the riverside room, untick every occasion and feel, set Price band to **Let the price decide**, and **Save**. Reload. After the next deploy of the test site (ask Josh when it has run), reload again.
+
+**Expected:** After each reload everything stays empty, with the line "With no occasion, the planner can still suggest it for size and spend, but never as made for the trip." The seed doesn't put the old choices back. Then set it back as AL1 shows and save.
+
+### AL8. Best for · 3 min · backoffice
+**Steps:** On the riverside room (sleeps 2), set Best for to **1**, **Save** and reload. Then try **3**. Then clear it and save.
+
+**Expected:** 1 saves and reloads as 1. The box won't go above 2. Cleared, it saves and reloads empty.
