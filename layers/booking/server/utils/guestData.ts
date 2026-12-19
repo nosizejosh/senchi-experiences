@@ -104,7 +104,7 @@ async function matches(key: Key) {
         where m.phone = ${key.phone} and gp.forgotten_at is null
         order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, comments: number }>
     : []
-  // Surprises for them (#604, D261): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
+  // Surprises for them (#604, D266): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
   const surprises = 'phone' in key
     ? (await db.execute(sql`
         select gp.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", gp.surprise->>'forName' as "firstName",
@@ -131,7 +131,7 @@ async function matches(key: Key) {
   // What they added to each trip's album (#589, D259), counted: forgetting destroys it
   const [added, honourAdded] = await Promise.all([albumItemsAdded(plans.map(p => p.id)), honourItemsAdded(surprises.map(p => p.id))])
   // A plan whose trip is still to come: forgetting would drop them from it, so they leave it themselves (Leave this plan).
-  // A surprise still to come: forgetting would let their number join the plan and spoil it, so it waits for the trip (D261)
+  // A surprise still to come: forgetting would let their number join the plan and spoil it, so it waits for the trip (D266)
   return {
     key, bookings, signups, alsoUsed,
     plans: plans.map(p => ({ ...p, albumItems: added.get(p.id) ?? 0, live: p.endsOn >= today })),
@@ -244,7 +244,7 @@ export async function exportGuest(q: string, by: string) {
       comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
     })),
     albums: await albumsOf(m.key),
-    // A surprise for them (#604, D261): what the organisers wrote for them and that their number is held, never the friends or the codes
+    // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,
@@ -326,7 +326,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
     }
-    // Surprises for them, after the trip (#604, D261): as turning the surprise off, the name, the organisers' words, the link and the number's hash go
+    // Surprises for them, after the trip (#604, D266): as turning the surprise off, the name, the organisers' words, the link and the number's hash go
     if (m.surprises.length) {
       await tx.update(groupPlan).set({ surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(inArray(groupPlan.id, m.surprises.map(p => p.id)))
       // Their unused invites to the album end too (D258); their album member is already gone with their photos (D259)

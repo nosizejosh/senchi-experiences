@@ -1,4 +1,4 @@
-## 2026-12-19 — D261: Guests and data finds, copies and forgets a surprise's guest of honour by their number
+## 2026-12-19 — D266: Guests and data finds, copies and forgets a surprise's guest of honour by their number
 - **Decision (#604, Josh's pick 19 Dec 2026):** a surprise plan keeps only a keyed hash of the guest of honour's number when an organiser gives it (D180, `group_plan.surprise_phone_key`). System → Guests and data now looks for it.
   - **Find:** a search by phone also works out that number's keyed hash (the same HMAC and secret, `phoneKey()`) and lists **Surprises for them**: the occasion, the plan's date, the first name the organisers gave, whether it is still to come, and how many photos and clips they added to the album (D258). Never the plan's codes, the organisers or anyone else in it, nor the organisers' words on the page.
   - **Their copy** (`surprisesForThem`): the occasion, the date, the first name the organisers gave, what their link said, what to wear, the organisers' clues, that their number is kept only as a keyed hash so it can't join the plan, and how many album items they added. Audited with the count.

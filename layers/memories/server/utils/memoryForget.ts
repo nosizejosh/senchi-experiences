@@ -20,7 +20,7 @@ export async function albumItemsAdded(groupMemberIds: string[]): Promise<Map<str
   return new Map(rows.map(r => [r.groupMemberId!, Number(r.n)]))
 }
 
-/** How many photos and clips a surprise's guest of honour added to each of these plans' albums (D258, D261) */
+/** How many photos and clips a surprise's guest of honour added to each of these plans' albums (D258, D266) */
 export async function honourItemsAdded(groupIds: string[]): Promise<Map<string, number>> {
   if (!groupIds.length) return new Map()
   const rows = await getAdminDB().select({ groupId: memoryMember.groupId, n: count(memoryItem.id) })
@@ -41,7 +41,7 @@ export async function honourItemsAdded(groupIds: string[]): Promise<Map<string, 
 export async function forgetAlbumPeople(groupMemberIds: string[], by: { userId: string }, honourOf: string[] = []) {
   if (!groupMemberIds.length && !honourOf.length) return { items: 0, people: 0 }
   const db = getAdminDB()
-  // The group members found by phone, and the guest of honour of each surprise found by its number's keyed hash (D261)
+  // The group members found by phone, and the guest of honour of each surprise found by its number's keyed hash (D266)
   const people = [
     ...groupMemberIds.length ? await db.select({ id: memoryMember.id }).from(memoryMember).where(inArray(memoryMember.groupMemberId, groupMemberIds)) : [],
     ...honourOf.length ? await db.select({ id: memoryMember.id }).from(memoryMember).where(and(inArray(memoryMember.groupId, honourOf), eq(memoryMember.honour, true))) : []
