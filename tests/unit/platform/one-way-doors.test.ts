@@ -326,6 +326,21 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     expect(g.indexOf('await forgetAlbumPeople(')).toBeLessThan(g.indexOf('await anonymise(m,'))
   })
 
+  it('the photographer\'s routes (#587): the partner\'s own people first, only its own items, taken back only through destroyMemory()', () => {
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/'))
+    expect(routes.length).toBe(5)
+    for (const f of routes) {
+      const body = f.text.slice(f.text.indexOf('defineEventHandler'))
+      expect(body, f.file).toMatch(/^defineEventHandler\(async \(event\) => \{\n {2}const (access|\{ access(, set)?, groupId \}) = await require(Photographer|PhotoSet)\(event(, \{ write: true \})?\)/)
+      if (/\.(post|delete)\.ts$/.test(f.file)) expect(body, f.file).toContain('{ write: true }')
+    }
+    const p = readFileSync(join(root, 'layers/memories/server/utils/memoryPartner.ts'), 'utf8')
+    expect(p).toMatch(/if \(!access\.role\) throw createError\(\{ statusCode: 403/)
+    expect(p).toMatch(/eq\(memoryItem\.supplierOrganizationId, partnerId\)\)\)\.limit\(1\)/)
+    const del = routes.find(f => f.file.endsWith('[id].delete.ts'))!
+    expect(del.text).toMatch(/await destroyMemory\(item, \{ partner: access\.org\.id, user: access\.user\.id \}/)
+  })
+
   it('the anniversary note goes through sendPush, which asks the outbox', () => {
     const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
     expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)

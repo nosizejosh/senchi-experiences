@@ -24,7 +24,7 @@ export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[te
  */
 export const PARTNER_ORG = 'dodi-world'
 export const PARTNER_PAGES = [
-  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`,
+  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`,
   `/admin/${PARTNER_ORG}/files`, `/admin/${PARTNER_ORG}/help`, `/admin/${PARTNER_ORG}/settings`, `/admin/${PARTNER_ORG}/settings/members`
 ]
 

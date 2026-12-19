@@ -350,6 +350,11 @@ try {
   r = await b.call('POST', `${pBase}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 403, `answer a weather move on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
   r = await b.call('POST', `${pBase}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 403, `tap a status on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
   r = await b.call('GET', `${pBase}/lines/${made.lineId}/contact`); check(r.status === 403 && !r.text.includes('+233'), `read the guest's number on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
+  // The photographer's set (#587): another organisation's sets, items and take-back
+  const fakeItem = '00000000-0000-4000-8000-000000000000'
+  for (const [m, path] of [['GET', `${pBase}/photo-sets`], ['GET', `${pBase}/photo-sets/${made.lineId}`], ['POST', `${pBase}/photo-sets/${made.lineId}/items`], ['GET', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`], ['DELETE', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`]]) {
+    r = await b.call(m, path, m === 'POST' ? {} : undefined); check(r.status === 403, `${m} ${path.replace(pBase, 'Senchi\'s partner')} as host B's owner → 403 (got ${r.status})`)
+  }
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
   await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
@@ -358,6 +363,8 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 404, `answer a weather move on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}/items/${fakeItem}`); check(r.status === 404, `an item of it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
   for (const path of [`/api/partner/${bSlug}/home`, `/api/partner/${bSlug}/trips?when=upcoming`, `/api/partner/${bSlug}/money`]) {
     r = await b.call('GET', path); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes('PO-XT-'), `GET ${path.replace(bSlug, 'host-b')} holds none of Senchi's partner's stops or payouts (got ${r.status})`)

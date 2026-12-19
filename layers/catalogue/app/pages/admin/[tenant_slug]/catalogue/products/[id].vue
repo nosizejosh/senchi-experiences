@@ -38,7 +38,7 @@ useHead({ title: computed(() => data.value ? `${data.value.product.name} · Cata
 const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
-  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
+  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, deliversPhotos: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
@@ -52,7 +52,7 @@ function load() {
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
-    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
+    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
@@ -101,6 +101,7 @@ function placeBody() {
   return {
     ...(p === 'bad' ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null }),
     outdoors: f.outdoors,
+    deliversPhotos: f.deliversPhotos,
     weatherRainMm: f.outdoors ? (f.weatherRainMm || null) : null,
     weatherWindKmh: f.outdoors ? (f.weatherWindKmh || null) : null
   }
@@ -419,6 +420,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <div class="grid gap-3 sm:grid-cols-2">
                 <UFormField label="Where on the map" hint="Latitude, longitude: copy from Google Maps" :error="placeError ?? undefined"><UInput v-model="f.place" placeholder="6.2546, 0.0839" class="w-full" /></UFormField>
                 <UFormField label="Outdoors" hint="Weather warnings for guests (#135)"><USwitch v-model="f.outdoors" label="Happens outdoors" /></UFormField>
+                <UFormField v-if="data?.partnership" label="Photos" hint="The photographer's set in the group's album (#587)"><USwitch v-model="f.deliversPhotos" label="Delivers photos to the group's album" /></UFormField>
               </div>
               <div v-if="f.outdoors" class="grid gap-3 sm:grid-cols-2">
                 <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" class="w-full" /></UFormField>

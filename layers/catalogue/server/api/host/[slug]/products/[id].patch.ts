@@ -37,6 +37,8 @@ const body = z.object({
   lng: z.number().min(-180).max(180).nullable().optional(),
   /** Outdoors, and the partner's lines for a weather warning (#135, D181) */
   outdoors: z.boolean().optional(),
+  /** A photographer: the partner delivers photos to the group's album (#587) */
+  deliversPhotos: z.boolean().optional(),
   weatherRainMm: z.number().min(0.1).max(100).nullable().optional(),
   weatherWindKmh: z.number().int().min(1).max(200).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
@@ -124,7 +126,7 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit

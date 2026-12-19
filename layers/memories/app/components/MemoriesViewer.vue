@@ -88,6 +88,7 @@ function onKey(e: KeyboardEvent) {
           <span v-else class="chip on" aria-disabled="true">Left out of the story</span>
           <button v-if="it.canRemove" type="button" class="chip danger" :disabled="busy" @click="confirming = true">Remove</button>
         </div>
+        <p v-if="it.shelf === 'partner'" class="note px-4 pt-2">From your photographer, {{ it.byName }}. Only they can take it back.</p>
         <p v-if="it.hidden && !it.canUnhide" class="note px-4 pt-2">Someone marked it Not in our story. Only they, or an organiser, can put it back.</p>
         <p v-if="error" class="px-4 pt-2 text-sm font-bold" role="alert">{{ error }}</p>
         <div class="flex justify-between px-4 py-4">

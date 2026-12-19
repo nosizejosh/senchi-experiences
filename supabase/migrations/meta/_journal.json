@@ -505,6 +505,13 @@
       "when": 1797708694214,
       "tag": "0071_honour_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797708754933,
+      "tag": "0072_photographer_set",
+      "breakpoints": true
     }
   ]
 }

@@ -38,11 +38,11 @@
  * Needs NUXT_DATABASE_URL, the catalogue seeds and the server's
  * NUXT_APP_STORAGE=local (its ./uploads). Refuses to run when NODE_ENV=production.
  */
-import { createECDH, createHash, randomBytes } from 'node:crypto'
+import { createECDH, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -471,6 +471,21 @@ try {
     // An album with photos for axe and Lighthouse: Yaw's, with four photos and a clip
     for (const p of [1, 2, 3, 4]) await add(B.code, yawKey, jpeg(p), { small: jpeg(p), takenAt: `${B.date}T1${p}:00:00Z` })
     await add(B.code, yawKey, clip(12), { type: 'video/mp4', small: jpeg(3), takenAt: `${B.date}T15:00:00Z` })
+    // ...a photographer's set of two on its own shelf (#587), so the gates measure it too
+    const shooter = (await db.query('SELECT id FROM organization WHERE is_partner ORDER BY slug LIMIT 1')).rows[0]
+    if (shooter) {
+      const pm = (await db.query('INSERT INTO memory_member (id, group_id, partner_organization_id, role) VALUES (gen_random_uuid(), $1, $2, \'member\') RETURNING id', [B.id, shooter.id])).rows[0].id
+      for (const p of [1, 2]) {
+        const id = randomUUID()
+        const full = `memories/${B.id}/${id}.jpg`
+        const small = `memories/${B.id}/${id}.t.jpg`
+        for (const k of [full, small]) {
+          mkdirSync(dirname(join(UPLOADS, k)), { recursive: true })
+          writeFileSync(join(UPLOADS, k), jpeg(p))
+        }
+        await db.query('INSERT INTO memory_item (id, group_id, member_id, kind, shelf, supplier_organization_id, taken_at, size, type, object_key, small_key, client_id) VALUES ($1, $2, $3, \'photo\', \'partner\', $4, $5, $6, \'image/jpeg\', $7, $8, $9)', [id, B.id, pm, shooter.id, `${B.date}T16:0${p}:00Z`, jpeg(p).length, full, small, `kept-${id.slice(0, 8)}`])
+      }
+    }
     const firstB = (await view(B.code, yawKey)).items[0].id
     await act(B.code, yawKey, { do: 'heart', item: firstB })
     keep = B.code

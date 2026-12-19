@@ -53,6 +53,8 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 **Where, and the weather (#135, D181).** **Where on the map** takes the stop's latitude and longitude as Google Maps copies them (press and hold the place, then tap the numbers), like `6.2546, 0.0839`. For a boat trip, a hike or anything else in the open, switch on **Happens outdoors** and enter the partner's lines from their written terms: the rain in an hour (mm) and the wind (km/h) at which guests should hear about it. Either can stay empty; with both empty there are no warnings. Guests with a trip in the next 7 days are then warned once if the forecast crosses a line, offered another departure that day, and the partner says yes or no.
 
+**Photos (#587).** On a partner's product, **Delivers photos to the group's album** makes the partner the photographer: when a group that planned together books it, the partner adds its photos and clips to the group's album from its portal (Photos for the group), on a shelf of its own.
+
 **Own cancellation terms (#273, D62, D75).** Only where a partner's Schedule A row gives one product shorter terms than the occasion's. On the product's page, switch on **This product has its own cancellation terms** and enter the partner's steps: *days before, at least* and *partner keeps (%)*, with a step for 0 days. **Guests see** shows the words guests will read (guests get back what the partner doesn't keep). Save. Switch it off to go back to the occasion's terms.
 
 ## Partners

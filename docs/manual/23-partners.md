@@ -49,6 +49,10 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 Questions about a trip go to 82Brands.
 
+## Photos for the group
+
+If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip. They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months after the trip. Members of your team can look but not add.
+
 ## Your money
 
 **Your money** shows what you're owed now, each payout once it's paid (with the mobile-money reference), and a statement for each month, as PDF or CSV. Each stop is paid the Monday after it happens, at the rate in your agreement. A partner who supplies more than one host sees each host's payouts and statements.
