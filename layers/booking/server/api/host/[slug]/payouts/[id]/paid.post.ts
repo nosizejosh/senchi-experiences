@@ -1,4 +1,5 @@
-import { z } from 'zod'
+import { z } from '../../../../../../../shared/app/utils/zod'
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireHostAccess, routeId } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { markPaid, oneOf, PayoutError } from '../../../../../utils/payoutList'
 import { requireTwoStep } from '../../../../../utils/twoStep'
@@ -13,7 +14,8 @@ const body = z.object({
 /**
  * POST /api/host/:slug/payouts/:id/paid — marks a payout paid by hand with
  * its mobile-money reference (#46, PRD Payouts). The host's owners and
- * admins, or a sys-admin, with two-step sign-in (D61). Audited.
+ * admins, or a sys-admin, with two-step sign-in (D61); an affiliate's payout
+ * only a sys-admin (82Brands pays affiliates from its margin, D171, D228). Audited.
  */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
@@ -22,7 +24,8 @@ export default defineEventHandler(async (event) => {
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Give the mobile-money reference (4 to 40 letters, digits, dots, dashes) and the amount you were shown' })
   try {
     // Another host's payout is 404 before anything else is said about it
-    await oneOf(access.org.id, id)
+    const p = await oneOf(access.org.id, id)
+    if (p.affiliateId && !isSystemAdmin(access.user.role)) throw new PayoutError(403, 'Affiliates are paid by 82Brands: a sys-admin marks this one paid.')
     await requireTwoStep(access.user.id, 'mark a payout paid')
     return await markPaid(access.org.id, id, { ...b.data, by: access.user.id })
   }

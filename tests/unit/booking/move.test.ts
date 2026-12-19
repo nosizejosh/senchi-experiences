@@ -33,6 +33,13 @@ describe('the money on the new day (#377, D145)', () => {
     expect(m.ok).toBe(false)
     expect(m.ok ? '' : m.reason).toMatch(/costs less than the guest has paid/)
   })
+  it('refuses a quote part-paid by a gift card moved below what the card paid (#569)', () => {
+    const m = moveMoney({ ...base, status: 'quoted', totalPesewas: 395_000, netPaidPesewas: 200_000, keepPrice: false, newEnginePesewas: 150_000 })
+    expect(m.ok).toBe(false)
+    expect(m.ok ? '' : m.reason).toMatch(/costs less than the guest has paid/)
+    // Above what the card paid, the quote moves and stays a quote
+    expect(moveMoney({ ...base, status: 'quoted', netPaidPesewas: 200_000, keepPrice: false, newEnginePesewas: 250_000 })).toMatchObject({ ok: true, status: 'quoted', totalPesewas: 250_000 })
+  })
   it('a cheaper day still above what is paid lowers the balance', () => {
     expect(moveMoney({ ...base, newEnginePesewas: 300_000 })).toMatchObject({ ok: true, totalPesewas: 300_000, balancePesewas: 210_000, changePesewas: -95_000 })
   })

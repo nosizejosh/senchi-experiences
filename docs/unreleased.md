@@ -11,8 +11,45 @@ How to write it:
 
 ## Unreleased
 
+**For guests** <!-- for: everyone -->
+- The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
+
+**For guests and AI assistants** <!-- for: everyone -->
+- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
+
+**Guests and data**
+- System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
+
+**Weather moves** <!-- for: tester, host, partner -->
+- A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
+- Guests are told the answer to a move by text and email, whoever answers.
+
+**Companies, rate cards and invoices** <!-- for: tester, host -->
+- **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.
+- **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
+- **Invoices**: on a booking named for a company, issue its invoice with their purchase-order number and download it as PDF; the company can download it from the booking's link too. Issue it again when the booking changes (the old one becomes void) or void it with a reason. Each shows paid, part paid or unpaid.
+
+**Taxes in the rest of the totals** <!-- for: tester, host -->
+- While a tax is on, the planner's total and Keep or skip say what they include ("including GH₵86.77 in taxes and levies"), and a group's booking says what the total and each share include.
+- Refund receipts say what the refund takes back of each tax.
+- Gift cards taxed at the sale show their taxes on /gift before paying; a booking paid by such a card says that part's taxes were charged when the card was bought.
+- Withholding: a partner that is also an affiliate has one year's threshold for both, its payouts and its affiliate earnings.
+
+**Withheld for GRA**
+- System → Taxes lists what was withheld each month by payee, payouts and affiliate payments together, with the day to remit it to GRA and a CSV for Finance (taxes test plan G, sys-admins).
+
+**Gift card monthly totals**
+- System → Gift cards and codes shows gift cards by month for Finance (sold, rewards, spent, refunded back, refunded to buyers, expired, held at the month's end) with a CSV for Money OS (gift cards and codes test plan I, sys-admins).
+
+**Affiliates on the payout list** <!-- for: tester, host -->
+- Payouts lists affiliates too, marked **Affiliate**: each month their earnings from the month before join their payout once they reach the smallest monthly payout. Pay it by hand or with Pay now, like a partner's.
+- Monthly statement: pick an affiliate to download theirs as PDF or CSV (payouts test plan F, sys-admins).
+
 **Paying together** <!-- for: everyone -->
 - On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person paying gets a text (Ghana numbers, until WhatsApp) when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
 
 **Retest**
+- [Senchi test plan: weather](test-plans/weather.md): D (new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
+- [Senchi test plan: taxes](test-plans/taxes.md): F (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new)

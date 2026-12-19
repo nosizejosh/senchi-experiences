@@ -190,3 +190,43 @@ After A and B. Use the month of P1's trip.
 **Steps:** In a partner-only organisation's back office (if you have one), open the menu.
 
 **Expected:** No **Payouts**.
+
+## F. Affiliates
+
+Affiliates paid on the list each month for the month before (#533, D228). You need an affiliate with earnings from last month: as a sys-admin, in System → Gift cards and codes → Affiliates add one (a person, no partner), then ask Josh (or the smoke test's data) for two completed bookings last month that came by its link, worth at least GH₵50 together. Call it **AF1**.
+
+### F1. Last month's earnings on the list · 4 min · sysadmin
+**Steps:** Payouts → **Build the list now**.
+
+**Expected:** AF1's payout is under **To pay**, marked **Affiliate**, with the number of bookings and their total. **See the bookings** shows each booking code, "Affiliate share" and its amount. No booking from this month is on it.
+
+### F2. Under the smallest payout, it waits · 3 min · sysadmin
+**Steps:** With an affiliate whose last-month earnings total less than GH₵50, build the list.
+
+**Expected:** No payout for it. System → Gift cards and codes → Affiliates shows the amount under "not on a payout yet".
+
+### F3. Mark paid · 3 min · sysadmin
+**Steps:** On AF1's payout, **Mark paid** with a reference such as MM-AFF-0001.
+
+**Expected:** It moves to Paid with today's date and the reference. System → Gift cards and codes → Affiliates shows the amount as paid, and nothing on the payout list.
+
+### F4. The affiliate's statement · 3 min · sysadmin
+**Steps:** Monthly statement → pick "AF1 (affiliate)" and last month → **PDF**, then **CSV**.
+
+**Expected:** The PDF starts "Affiliate:" with its name; each booking is one line, "Affiliate share", with its payout and "paid … by mobile money". The CSV has the same rows. No guest name or phone in either.
+
+### F5. Pay now · 4 min · sysadmin
+**Steps:** On staging with transfers on, give another affiliate a Paystack recipient code (System → Affiliates), build its payout, then **Pay now** and approve with Paystack's test code.
+
+**Expected:** Before the recipient is set, Pay now isn't offered and the payout says to add it. After, it goes to Paystack, asks for the code, then turns Paid.
+
+### F6. A host owner can't pay an affiliate · 2 min · sysadmin
+**Steps:** Signed in as the owner from 0.1 (not a sys-admin), open Payouts with an affiliate's payout owed.
+
+**Expected:** The affiliate's payout shows, with **See the bookings**, but no **Mark paid** or **Pay now**. Partners' payouts still have **Mark paid**.
+
+### F7. An affiliate that is a partner · 4 min · sysadmin
+**Steps:** Make Dodi World an affiliate (System → Affiliates, partner: Dodi World) with last month's earnings, and build the list. Then look at System → Taxes → Withheld for GRA after paying it.
+
+**Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
+

@@ -168,6 +168,10 @@ try {
   check(r.status === 403, `answer a stop on Senchi's booking under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/lines/xt-stop/answer`, { answer: 'decline' })
   check(r.status === 404, `answer a stop on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/lines/xt-stop/move`, { answer: 'yes', day: 0 })
+  check(r.status === 403, `record a weather move on Senchi's booking under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/lines/xt-stop/move`, { answer: 'yes', day: 0 })
+  check(r.status === 404, `record a weather move on Senchi's booking under host B's address → 404 (got ${r.status})`)
   const quote = { lines: [{ product: 'xt-stop', amountPesewas: 100 }], validUntil: '2031-01-01' }
   r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/quote`, quote)
   check(r.status === 403, `quote Senchi's booking under Senchi's address → 403 (got ${r.status})`)
@@ -250,6 +254,36 @@ try {
   r = await b.call('GET', `${base}/payouts/statement?partner=${sPartner}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's partner's statement under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
+  // An affiliate with an earning on Senchi's booking, on an affiliate payout of Senchi's (#533, D228)
+  made.affiliateId = (await one(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'XT affiliate') RETURNING id`, [`xt-aff-${suffix}`])).id
+  made.affPayoutId = randomUUID()
+  await q(`INSERT INTO payout (id, organization_id, affiliate_id, code, week_of, amount_pesewas) VALUES ($1, $2, $3, $4, current_date, 5000)`, [made.affPayoutId, senchi.id, made.affiliateId, `PO-XA-${suffix}`])
+  await q(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, payout_id) VALUES (gen_random_uuid(), $1, $2, $3, '2027-01-10', 5000, 5000, $4)`, [made.affiliateId, made.bookingId, made.bookingCode, made.affPayoutId])
+  r = await b.call('GET', `${base}/payouts/statement?affiliate=${made.affiliateId}&month=2027-01&format=csv`); check(r.status === 404 && !r.text.includes(made.bookingCode), `Senchi's affiliate's statement under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts`); check(r.status === 200 && !r.text.includes(`PO-XA-${suffix}`) && !r.text.includes(made.affiliateId), `host B's payout list holds none of Senchi's affiliate payouts or affiliates (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts/${made.affPayoutId}`); check(r.status === 404, `GET Senchi's affiliate payout under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/${made.affPayoutId}/paid`, { reference: 'XT12345', expectPesewas: 5000 }); check(r.status === 404, `mark Senchi's affiliate payout paid under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT status FROM payout WHERE id = $1`, [made.affPayoutId]))?.status === 'owed', `Senchi's affiliate payout unchanged`)
+
+  console.log(`== host B's owner and Senchi Retreat's companies, rate cards and invoices (#63)`)
+  made.accountId = randomUUID()
+  made.cardId = randomUUID()
+  made.invoiceNumber = `INV-1999-${String(Math.floor(Math.random() * 9000) + 1000)}`
+  await q(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, $3)`, [made.accountId, senchi.id, `XT company ${suffix}`])
+  await q(`INSERT INTO rate_card (id, organization_id, account_id, valid_from, valid_to) VALUES ($1, $2, $3, '2031-01-01', '2031-06-30')`, [made.cardId, senchi.id, made.accountId])
+  await q(`INSERT INTO invoice (id, organization_id, booking_id, account_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, $3, $4, 1999, $5, $6, '{}', 1234)`, [randomUUID(), senchi.id, made.bookingId, made.accountId, Number(made.invoiceNumber.slice(-4)), made.invoiceNumber])
+  r = await b.call('GET', '/api/host/senchi/companies'); check(r.status === 403, `Senchi's companies under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/host/senchi/companies', { name: `XT added ${suffix}` }); check(r.status === 403, `add a company to Senchi under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/companies`); check(r.status === 200 && !r.text.includes(`XT company ${suffix}`), `host B's companies hold none of Senchi's (got ${r.status})`)
+  r = await b.call('GET', `${base}/companies/${made.accountId}`); check(r.status === 404, `GET Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `${base}/companies/${made.accountId}`, { name: 'Taken over' }); check(r.status === 404, `change Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/companies/${made.accountId}/cards`, { validFrom: '2031-07-01', validTo: '2031-12-31', prices: [{ productId: bProduct, unitPricePesewas: 1000 }] }); check(r.status === 404, `add a card to Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `${base}/companies/${made.accountId}/cards/${made.cardId}`, { validFrom: '2031-01-01', validTo: '2031-06-30', prices: [{ productId: bProduct, unitPricePesewas: 1000 }] }); check(r.status === 404, `change Senchi's card under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/company`, { accountId: null }); check(r.status === 404, `change Senchi's booking's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/invoices`, {}); check(r.status === 404, `invoice Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
 
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
@@ -381,8 +415,18 @@ try {
   if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
+  if (made.affiliateId) {
+    await q(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [made.affiliateId])
+    await q(`DELETE FROM payout WHERE affiliate_id = $1`, [made.affiliateId])
+    await q(`DELETE FROM affiliate WHERE id = $1`, [made.affiliateId])
+  }
   if (made.marginBookingId) { await q(`DELETE FROM payment WHERE booking_id = $1`, [made.marginBookingId]); await q(`DELETE FROM booking WHERE id = $1`, [made.marginBookingId]) }
+  if (made.accountId) {
+    await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
+    await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
+  }
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
+  if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
   if (made.invitationId) await q(`DELETE FROM invitation WHERE id = $1`, [made.invitationId])

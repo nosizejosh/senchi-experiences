@@ -53,6 +53,16 @@ describe('receipts (#41, D101)', () => {
     expect(receiptMessage({ ...base, paidPesewas: 50000, refundedPesewas: 10000 }).text).toContain('Paid so far: GH₵400.00 of GH₵1,158.00\nStill to pay: GH₵758.00 by 3 Mar 2027')
   })
 
+  it('a payment by a card taxed at its sale says so (#568)', () => {
+    expect(receiptMessage({ ...base, cardTaxedAtSale: true, giftCardLast4: 'K7Q2' }).text).toContain('This payment of GH₵347.40 was by a gift card whose taxes were charged when the card was bought, so they aren\'t charged again.')
+  })
+
+  it('a refund says what part of the taxes it takes back (#568)', () => {
+    const m = receiptMessage({ ...base, kind: 'refund', amountPesewas: 25000, refundedPesewas: 25000, at: '2026-12-16T10:00:00Z', refundTaxes: { lines: [{ label: 'VAT', rateBp: 1500, amountPesewas: 3099 }, { label: 'NHIL', rateBp: 250, amountPesewas: 517 }], more: true } })
+    expect(m.text).toContain('The refund of GH₵250.00 takes back:\n  VAT 15%: GH₵30.99\n  NHIL 2.5%: GH₵5.17\n  its share of other taxes and levies')
+    expect(receiptMessage({ ...base, kind: 'refund', amountPesewas: 25000, refundedPesewas: 25000, at: '2026-12-16T10:00:00Z', refundTaxes: null }).text).not.toContain('takes back')
+  })
+
   it('a refund: how much, to which payment, when it shows', () => {
     const m = receiptMessage({ ...base, kind: 'refund', amountPesewas: 5000, refundedPesewas: 5000, at: '2026-12-16T10:00:00Z' })
     expect(m.subject).toBe('Refund: GH₵50.00 for SNCH-7KQ2MD')

@@ -1,0 +1,243 @@
+<script setup lang="ts">
+/**
+ * One company (#63, D223, D224): its details for invoices, its rate cards
+ * (a price per unit for each product it agreed, for a year at most, never
+ * below what the product costs us) and its invoices. Owners and admins
+ * change them; everyone in the host reads. docs/manual/31-companies-and-invoices.md
+ */
+import { fetchProblem, staffCedis } from '../../../../../shared/utils/staff'
+import { lastCardDay } from '../../../../../shared/utils/corporate'
+
+interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, floorPesewas: number | null }
+interface Card { id: string, validFrom: string, validTo: string, note: string | null, inForce: boolean, prices: Price[] }
+interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
+interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean }
+interface Data { account: Account, cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean }
+
+const route = useRoute()
+const slug = computed(() => route.params.tenant_slug as string)
+const id = computed(() => String(route.params.id))
+const toast = useToast()
+const { data, error, refresh } = await useFetch<Data>(() => `/api/host/${slug.value}/companies/${id.value}`)
+useHead({ title: () => data.value ? `${data.value.account.name} · Companies` : 'Company' })
+
+const BASIS: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
+
+// Details
+const editing = ref(false)
+const form = reactive({ name: '', address: '', tin: '', billingEmail: '', notes: '', active: true })
+function startEdit() {
+  const a = data.value!.account
+  Object.assign(form, { name: a.name, address: a.address ?? '', tin: a.tin ?? '', billingEmail: a.billingEmail ?? '', notes: a.notes ?? '', active: a.active })
+  editing.value = true
+}
+const saving = ref(false)
+async function saveDetails() {
+  saving.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: form })
+    editing.value = false
+    toast.add({ title: 'Company saved', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    saving.value = false
+  }
+}
+
+// A rate card: dates, a note, and a price in cedis per product's unit
+const cardOpen = ref(false)
+const cardId = ref<string | null>(null)
+const card = reactive<{ validFrom: string, validTo: string, note: string, rows: Array<{ productId: string, cedis: number | null }> }>({ validFrom: '', validTo: '', note: '', rows: [] })
+function openCard(c: Card | null) {
+  cardId.value = c?.id ?? null
+  const from = c?.validFrom ?? new Date().toISOString().slice(0, 10)
+  Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100 })) : [] })
+  cardOpen.value = true
+}
+const productOf = (pid: string) => data.value?.products.find(p => p.id === pid) ?? data.value?.cards.flatMap(c => c.prices).find(p => p.productId === pid)
+const choices = computed(() => (data.value?.products ?? []).filter(p => !card.rows.some(r => r.productId === p.id)).map(p => ({ label: p.name, value: p.id, description: `${p.guestPricePesewas != null ? `${staffCedis(p.guestPricePesewas)} ${BASIS[p.priceBasis] ?? ''}` : 'no guest price yet'}${p.status === 'draft' ? ' · draft' : ''}` })))
+const pick = ref<string | undefined>()
+watch(pick, (v) => {
+  if (!v) return
+  const p = data.value?.products.find(x => x.id === v)
+  card.rows.push({ productId: v, cedis: p?.guestPricePesewas != null ? p.guestPricePesewas / 100 : null })
+  pick.value = undefined
+})
+const floorOf = (pid: string) => {
+  const p = productOf(pid) as { floorPesewas?: number | null } | undefined
+  return p?.floorPesewas ?? null
+}
+const low = (r: { productId: string, cedis: number | null }) => r.cedis != null && floorOf(r.productId) != null && Math.round(r.cedis * 100) < floorOf(r.productId)!
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo > lastCardDay(card.validFrom))
+const datesOk = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo >= card.validFrom && !tooLong.value)
+const cardReady = computed(() => datesOk.value && card.rows.length > 0 && card.rows.every(r => r.cedis != null && r.cedis > 0 && !low(r)))
+const savingCard = ref(false)
+async function saveCard() {
+  savingCard.value = true
+  try {
+    const body = { validFrom: card.validFrom, validTo: card.validTo, note: card.note || null, prices: card.rows.map(r => ({ productId: r.productId, unitPricePesewas: Math.round((r.cedis ?? 0) * 100) })) }
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}/cards${cardId.value ? `/${cardId.value}` : ''}`, { method: cardId.value ? 'PUT' : 'POST', body })
+    cardOpen.value = false
+    toast.add({ title: 'Rate card saved', description: 'It starts the quote on this company\'s bookings in its dates.', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Rate card not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    savingCard.value = false
+  }
+}
+</script>
+
+<template>
+  <UDashboardPanel :id="`company-${id}`">
+    <template #header>
+      <UDashboardNavbar :title="data?.account.name ?? 'Company'">
+        <template #leading>
+          <UDashboardSidebarCollapse />
+        </template>
+        <template #right>
+          <UButton :to="`/admin/${slug}/companies`" icon="i-lucide-arrow-left" color="neutral" variant="ghost" label="Companies" class="hidden sm:inline-flex" />
+          <HelpButton />
+        </template>
+      </UDashboardNavbar>
+    </template>
+
+    <template #body>
+      <UAlert v-if="error" color="error" variant="subtle" :title="error.statusCode === 404 ? 'No such company here' : 'Could not load the company'" :description="error.statusMessage || error.message" />
+      <div v-else-if="data" class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div class="min-w-0 space-y-4">
+          <UCard>
+            <template #header>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="font-semibold text-highlighted">Rate cards</h2>
+                <UButton v-if="data.canEdit" size="sm" icon="i-lucide-plus" label="Add a card" @click="openCard(null)" />
+              </div>
+            </template>
+            <p v-if="!data.cards.length" class="text-sm text-muted">No rate card yet. A card holds the prices agreed with this company for up to a year; it starts the quote on their bookings.</p>
+            <div v-for="c in data.cards" :key="c.id" class="mb-4 last:mb-0">
+              <div class="mb-2 flex flex-wrap items-center gap-2">
+                <span class="font-medium">{{ c.validFrom }} to {{ c.validTo }}</span>
+                <UBadge v-if="c.inForce" color="success" variant="subtle" size="sm">In force</UBadge>
+                <UBadge v-else-if="c.validTo < new Date().toISOString().slice(0, 10)" color="neutral" variant="subtle" size="sm">Ended</UBadge>
+                <UBadge v-else color="info" variant="subtle" size="sm">Starts later</UBadge>
+                <UButton v-if="data.canEdit" size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" label="Change" @click="openCard(c)" />
+              </div>
+              <p v-if="c.note" class="mb-2 text-sm text-muted">{{ c.note }}</p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-left text-xs text-muted">
+                    <tr><th class="py-1 font-normal">Product</th><th class="py-1 text-right font-normal">Their price</th><th class="py-1 text-right font-normal">Guest price</th><th class="py-1 text-right font-normal">Lowest</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="p in c.prices" :key="p.productId" class="border-t border-default">
+                      <td class="py-1">{{ p.name }} <span class="text-muted">· {{ BASIS[p.priceBasis] ?? p.priceBasis }}</span></td>
+                      <td class="py-1 text-right tabular-nums">{{ staffCedis(p.unitPricePesewas) }}</td>
+                      <td class="py-1 text-right tabular-nums text-muted">{{ staffCedis(p.guestPricePesewas) }}</td>
+                      <td class="py-1 text-right tabular-nums text-muted" :class="p.floorPesewas != null && p.unitPricePesewas < p.floorPesewas ? 'text-error' : ''">{{ staffCedis(p.floorPesewas) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <p class="mt-3 text-xs text-muted">Prices include taxes, like every price. Lowest: the least that loses nothing once the partner, Paystack's fee and today's taxes are paid. A card only starts a quote: you can still change a price on a booking, with a reason.</p>
+          </UCard>
+
+          <UCard>
+            <template #header>
+              <h2 class="font-semibold text-highlighted">Invoices</h2>
+            </template>
+            <p v-if="!data.invoices.length" class="text-sm text-muted">None yet. Issue one from a booking named for this company.</p>
+            <ul v-else class="divide-y divide-default text-sm">
+              <li v-for="i in data.invoices" :key="i.number" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  <a :href="`/api/host/${slug}/invoices/${i.number}`" class="font-medium text-primary hover:underline">{{ i.number }}</a>
+                  <span class="text-muted"> · <NuxtLink :to="`/admin/${slug}/bookings/${i.bookingCode}`" class="hover:underline">{{ i.bookingCode }}</NuxtLink> · {{ i.issuedAt.slice(0, 10) }}</span>
+                  <UBadge v-if="i.status === 'void'" color="neutral" variant="subtle" size="sm" class="ml-1">Void</UBadge>
+                </span>
+                <span class="tabular-nums" :class="i.status === 'void' ? 'text-muted line-through' : ''">{{ staffCedis(i.totalPesewas) }}</span>
+              </li>
+            </ul>
+          </UCard>
+        </div>
+
+        <UCard>
+          <template #header>
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-semibold text-highlighted">Details</h2>
+              <UButton v-if="data.canEdit && !editing" size="sm" color="neutral" variant="outline" icon="i-lucide-pencil" label="Change" @click="startEdit" />
+            </div>
+          </template>
+          <form v-if="editing" class="space-y-3" @submit.prevent="saveDetails">
+            <UFormField label="Registered name" name="name" required>
+              <UInput v-model="form.name" class="w-full" maxlength="120" />
+            </UFormField>
+            <UFormField label="Address" name="address">
+              <UTextarea v-model="form.address" :rows="2" class="w-full" maxlength="300" />
+            </UFormField>
+            <UFormField label="TIN" name="tin">
+              <UInput v-model="form.tin" class="w-full" maxlength="20" />
+            </UFormField>
+            <UFormField label="Billing email" name="billingEmail" help="Never printed on invoices">
+              <UInput v-model="form.billingEmail" type="email" class="w-full" maxlength="254" />
+            </UFormField>
+            <UFormField label="Notes for staff" name="notes">
+              <UTextarea v-model="form.notes" :rows="2" class="w-full" maxlength="1000" />
+            </UFormField>
+            <UCheckbox v-model="form.active" label="Active: can be named on new bookings" />
+            <div class="flex justify-end gap-2">
+              <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
+              <UButton type="submit" label="Save" :loading="saving" />
+            </div>
+          </form>
+          <dl v-else class="space-y-2 text-sm">
+            <div><dt class="text-muted">Name</dt><dd class="font-medium">{{ data.account.name }} <UBadge v-if="!data.account.active" color="neutral" variant="subtle" size="sm">Inactive</UBadge></dd></div>
+            <div><dt class="text-muted">Address</dt><dd class="whitespace-pre-line">{{ data.account.address ?? '—' }}</dd></div>
+            <div><dt class="text-muted">TIN</dt><dd>{{ data.account.tin ?? '—' }}</dd></div>
+            <div v-if="data.canEdit"><dt class="text-muted">Billing email</dt><dd>{{ data.account.billingEmail ?? '—' }}</dd></div>
+            <div v-if="data.account.notes"><dt class="text-muted">Notes</dt><dd class="whitespace-pre-line">{{ data.account.notes }}</dd></div>
+          </dl>
+        </UCard>
+      </div>
+
+      <UModal v-model:open="cardOpen" :title="cardId ? 'Change the rate card' : 'Add a rate card'" description="A price per unit for each product agreed, for a year at most. Prices include taxes.">
+        <template #body>
+          <form id="rate-card" class="space-y-3" @submit.prevent="saveCard">
+            <div class="flex flex-wrap gap-2">
+              <UFormField label="First day" name="validFrom">
+                <UInput v-model="card.validFrom" type="date" />
+              </UFormField>
+              <UFormField label="Last day" name="validTo" :error="tooLong ? `A year at most: to ${lastCardDay(card.validFrom)}` : undefined">
+                <UInput v-model="card.validTo" type="date" />
+              </UFormField>
+            </div>
+            <UFormField label="Note" name="note" help="What was agreed, with whom">
+              <UInput v-model="card.note" class="w-full" maxlength="500" />
+            </UFormField>
+            <ul class="space-y-2">
+              <li v-for="(r, n) in card.rows" :key="r.productId" class="flex flex-wrap items-end gap-2">
+                <UFormField :label="productOf(r.productId)?.name ?? 'Product'" :name="`price-${n}`" class="grow" :error="low(r) ? `At least ${staffCedis(floorOf(r.productId))}` : undefined" :help="`GH₵ ${BASIS[(productOf(r.productId) as { priceBasis?: string })?.priceBasis ?? ''] ?? ''}${floorOf(r.productId) != null ? ` · lowest ${staffCedis(floorOf(r.productId))}` : ' · no lowest until it has a rate'}`">
+                  <UInput v-model.number="r.cedis" type="number" min="0.01" step="0.01" inputmode="decimal" class="w-full" />
+                </UFormField>
+                <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Take ${productOf(r.productId)?.name ?? 'it'} off`" @click="card.rows.splice(n, 1)" />
+              </li>
+            </ul>
+            <USelectMenu v-model="pick" :items="choices" value-key="value" placeholder="Add a product" class="w-full" />
+          </form>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton label="Cancel" color="neutral" variant="ghost" @click="cardOpen = false" />
+            <UButton type="submit" form="rate-card" label="Save the card" :loading="savingCard" :disabled="!cardReady" />
+          </div>
+        </template>
+      </UModal>
+    </template>
+  </UDashboardPanel>
+</template>

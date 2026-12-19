@@ -1,11 +1,12 @@
-import { asc, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
+import { issuedInvoiceNumber } from './corporate'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -24,6 +25,9 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
+  const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
+  const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])
   // A stop the host took off a request or quote stays on record, cancelled, while the booking goes on (#376, D144): not shown
   const ended = ['cancelled', 'refunded', 'expired'].includes(b.status)
   const shown = lines.filter(l => ended || l.status !== 'cancelled')
@@ -104,12 +108,16 @@ export async function bookingView(id: string) {
       paidAt: p.paidAt,
       refundedPesewas: paymentNet(p, refunds).refunded,
       /** Paid from a gift card (#62, D170) */
-      giftCard: p.method === 'gift_card'
+      giftCard: p.method === 'gift_card',
+      /** By a gift card taxed when it was bought (#568, D215): this part's taxes were on the card's sale */
+      taxedAtSale: !!p.giftCardId && taxedCards.has(p.giftCardId)
     })),
     /** The guest's own referral code to share, once they've earned one (#62, D171): what a friend gets off, and what they get back */
     referral: await referralFor(b.id),
     /** The booking page offers "Pay with a gift card" while cards are sold or any card still holds money (#62, D170): a card stays spendable when sales stop */
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
+    /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
+    invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     createdAt: b.createdAt
   }
 }
