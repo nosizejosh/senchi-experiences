@@ -167,7 +167,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. On staging, plan any occasion for a date at least 2 days ahead, tap **Plan it together**, and start the shared plan with the first name "Abena" and GP (enter the SMS code). Add a comment on a stop, and tap **I'm coming**.
 2. In System → Guests and data, find GP.
 
-**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: they can tap Leave this plan, or forget them after the trip." Finding by an email shows "Found by phone number only: members give no email."
+**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
 
 ### D2. Their copy holds their part of the plan · 2 min · sysadmin
 **Steps:** Tap **Download their copy** and open the file.
@@ -179,7 +179,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. The day after D1's plan date, find GP again and tap **Forget this guest**. Read the dialog, type FORGET and tap **Forget**.
 2. Open the shared plan's link on the phone that started it.
 
-**Expected:** the dialog says their details are also cleared "from 1 shared plan, where they become "Guest" and their comments are emptied". The toast says "Forgotten: 0 bookings, 0 sign-ups and 1 shared plans no longer carry this." Finding GP again shows "Shared trip plans (0)". The phone can no longer act in the plan as Abena (no votes or comments); anyone else in it sees "Guest" where Abena was, and the comment is gone.
+**Expected:** the dialog says their details are also cleared "from 1 shared plan, where they become "Guest" and their comments are emptied". The toast says "Forgotten: 0 bookings, 0 sign-ups and 1 shared plans no longer carry this." Finding GP again shows "Nothing matches that phone number or email." The phone can no longer act in the plan as Abena (no votes or comments); anyone else in it sees "Guest" where Abena was, and the comment is gone.
 
 ### D4. The forget in the audit log · 1 min · sysadmin
 **Steps:** System → Audit log, find the newest "guest.forgotten".
