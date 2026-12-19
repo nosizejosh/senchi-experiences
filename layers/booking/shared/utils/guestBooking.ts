@@ -33,6 +33,19 @@ export const PAYABLE = new Set(['quoted', 'awaiting_payment', 'confirmed', 'bala
 /** Paying now starts the booking (a deposit, or all of it), rather than paying what's left */
 export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
 
+/**
+ * What the booking page's Pay asks for: what the server's checkout will
+ * charge. On a split booking, the booker's own share due now, worked out on
+ * the server (`splitDuePesewas`, #600); otherwise, before the first payment,
+ * what's left of the deposit (a gift card may have paid part, #62), and after
+ * it, what's left of the total.
+ */
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null }): number | null {
+  if (v.splitDuePesewas != null) return v.splitDuePesewas
+  if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
+  return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
+}
+
 /** Statuses the page keeps checking: money or a partner may still move it */
 export const WATCHED = new Set(['awaiting_payment', 'awaiting_partner'])
 
@@ -102,8 +115,15 @@ export function nextUp(o: {
   dueWords?: string | null
   meet?: { time: string, place: string | null, pickup: boolean } | null
   paidAny?: boolean
+  /** A split booking whose booker owes nothing now while others still do (#600): no Pay, and no "Pay GH₵0" */
+  splitPaid?: boolean
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
+  if (o.splitPaid) {
+    // At a split's deadline the places (or the quote) go and everyone who paid gets it back (D178, D221)
+    if (o.status === 'awaiting_payment' && o.holdLeft) return { title: 'You\'ve paid your part', line: `The others have ${o.holdLeft} to pay theirs. If they don't, the places go and you get yours back.`, action: null }
+    if (o.status === 'quoted') return { title: 'You\'ve paid your part', line: `The others pay theirs${o.dueWords ? ` by ${o.dueWords}` : ''}. If they don't, the quote ends and you get yours back.`, action: null }
+  }
   const ended = statusWords(o.status, { paidAny: o.paidAny })
   switch (o.status) {
     case 'awaiting_payment':
@@ -123,6 +143,9 @@ export function nextUp(o: {
   }
   const days = Math.round((Date.parse(`${o.tripDate}T00:00:00Z`) - Date.parse(`${o.today}T00:00:00Z`)) / 86_400_000)
   if (o.status === 'completed' || days < 0) return { title: 'Hope you loved it', line: 'Thank you for coming. Plan the next one whenever you like.', action: 'plan-another' }
+  if (o.splitPaid && days > 0 && (o.status === 'confirmed' || o.status === 'balance_due')) {
+    return { title: 'You\'ve paid your part', line: `You're booked. The others pay the rest of theirs${o.dueWords ? ` by ${o.dueWords}` : ''}.`, action: null }
+  }
   if (o.left && (o.status === 'confirmed' || o.status === 'balance_due')) {
     return { title: `Pay the rest${o.dueWords ? ` by ${o.dueWords}` : ''}`, line: `${o.left} left${o.total ? ` of ${o.total}` : ''}.`, action: 'pay' }
   }

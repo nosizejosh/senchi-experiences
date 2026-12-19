@@ -31,6 +31,7 @@ If you've given us lines for rain or wind on a stop, a guest whose forecast cros
 On the day of a stop, your **Home** shows **Today** first: each of your stops, with buttons the guest sees as you tap them, with the time.
 
 - **A pick-up:** before you leave, choose how far you are (10, 20, 30, 40 or 60 minutes) and tap **On my way**. Then **I've arrived** when you're at the gate, and **Picked up** when they're in the car. If there's no **I've arrived** or **Picked up** 15 minutes after the pick-up time, the guest is told they haven't heard from you, with your business number to call and a person to ask on WhatsApp.
+- **An airport pick-up:** the card shows the flight, when it lands and who's on it; the pick-up time is the landing time. Track the flight and tap as for any pick-up. Each arrival on a booking is its own card.
 - **Any other stop:** **Guests arrived**, **Boarding** and **Back**. Guests can check in themselves too; you'll see "The guest checked in" with the time.
 - Tapped the wrong one? **Undo** shows for 2 minutes.
 - **The guest's number, for a pick-up only:** from 2 hours before the pick-up to 2 hours after, **Show the guest's number** gives you their first name and number to find them. Each time you open it is kept. Any other time, and on any other stop, you see no guest details.
@@ -39,7 +40,7 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 ## Your trips
 
-**Trips** lists your stops by day: **Coming up** from today, **Past** before today. Each says where it stands:
+**Trips** lists your stops by day: **Coming up** from today, **Past** before today. An airport pick-up shows the flight, when it lands and who's on it ("Flight KL 589, lands 16:20 · 3 people, 1 children's seat, 4 big bags"), on Home's asks and Coming up too: track the flight, and meet it at arrivals. Each says where it stands:
 
 - **To answer:** waiting for your yes or no.
 - **Booked:** an instant stop the guest has paid for.
@@ -49,9 +50,15 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 Questions about a trip go to 82Brands.
 
+## Photos for the group
+
+If you are the trip's photographer, the group can have your photos in their trip's album (#587). A stop shows **Photos for the group** on **Trips** when its product **delivers photos to the group's album** (the host sets this on the product) and it was booked by a group planning together. From the trip's first day, owners and admins tap it, then **Add photos and clips**: photos are made smaller (2048 px on the long side) and lose their hidden details before they leave your device; clips up to 30 seconds and 40 MB; up to 200 a trip. They go on a shelf of their own in the group's album, **From your photographer**, credited to your business; the group can save the set and choose to show it in their main album, but can't remove your photos. **Take back** deletes one for good, from the album too. You never see the group's own photos, their names or their numbers, and the set is deleted with the album 13 months after the trip. Members of your team can look but not add.
+
 ## Your money
 
 **Your money** shows what you're owed now, each payout once it's paid (with the mobile-money reference), and a statement for each month, as PDF or CSV. Each stop is paid the Monday after it happens, at the rate in your agreement. A partner who supplies more than one host sees each host's payouts and statements.
+
+A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. The statements list booking codes only.
 
 ## For hosts: answering for a partner <!-- for: host -->
 

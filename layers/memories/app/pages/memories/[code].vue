@@ -32,13 +32,21 @@ const shortDay = (iso: string) => day(iso, { weekday: 'short', day: 'numeric', m
 const longDate = (iso: string) => day(iso, { day: 'numeric', month: 'short', year: 'numeric' })
 
 const filter = ref<WallFilter>('everyone')
-const w = computed(() => view.value ? wall(view.value.items, filter.value, view.value.me.id) : null)
+// The photographer's set (#587): on its own shelf, or on the wall too for someone who asked
+const setItems = computed(() => view.value?.items.filter(i => i.shelf === 'partner') ?? [])
+const wallItems = computed(() => view.value?.items.filter(i => i.shelf === 'group' || view.value!.me.showPartner) ?? [])
+const w = computed(() => view.value ? wall(wallItems.value, filter.value, view.value.me.id) : null)
 const faceName = (id: string) => view.value?.faces.find(f => f.id === id)?.name ?? 'a friend'
-const order = computed(() => w.value?.shown.map(i => i.id) ?? [])
+const openedFromSet = ref(false)
+const order = computed(() => openedFromSet.value ? setItems.value.map(i => i.id) : w.value?.shown.map(i => i.id) ?? [])
+function openItem(id: string, fromSet = false) {
+  openedFromSet.value = fromSet
+  open.value = id
+}
 const altOf = (i: AlbumItem) => `${i.kind === 'clip' ? 'Clip' : 'Photo'} ${i.byName === 'a friend' ? 'from a friend' : `by ${i.byName}`}, ${i.when}`
 const thumb = (i: AlbumItem) => `/api/memories/${code}/items/${i.id}?small=1`
 const countWords = computed(() => {
-  const n = view.value?.items.length ?? 0
+  const n = view.value?.items.filter(i => i.shelf === 'group').length ?? 0
   return n === 1 ? '1 photo or clip' : `${n} photos and clips`
 })
 
@@ -97,15 +105,32 @@ onBeforeUnmount(() => {
 const adding = ref(false)
 const open = ref<string | null>(null)
 const reminding = ref(false)
+const inviting = ref(false)
 const saveParts = ref<number | null>(null)
-async function saveAll() {
+const saveShelf = ref<'group' | 'partner'>('group')
+async function saveAll(shelf: 'group' | 'partner' = 'group') {
   try {
-    const r = await api.parts()
-    if (r.parts <= 1) window.location.href = `/api/memories/${code}/all`
+    const r = await api.parts(shelf === 'partner' ? 'partner' : undefined)
+    saveShelf.value = shelf
+    if (r.parts <= 1) window.location.href = `/api/memories/${code}/all${shelf === 'partner' ? '?shelf=partner' : ''}`
     else saveParts.value = r.parts
   }
   catch {
     useGuestToast().add({ title: 'No signal. Try Save all again when you\'re back online.', tone: 'warning' })
+  }
+}
+const switching = ref(false)
+async function showPartner(on: boolean) {
+  switching.value = true
+  try {
+    await api.settings({ showPartner: on })
+    await refresh(true)
+  }
+  catch {
+    useGuestToast().add({ title: 'No signal. Try again when you\'re back online.', tone: 'warning' })
+  }
+  finally {
+    switching.value = false
   }
 }
 async function added() {
@@ -126,7 +151,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   <div class="pb-44 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2 text-sm">
-        <NuxtLink :to="`/g/${code}`" class="back">Back</NuxtLink>
+        <!-- The guest of honour isn't in the group's plan (D258): the group's page has nothing for them -->
+        <NuxtLink v-if="!view?.me.honour" :to="`/g/${code}`" class="back">Back</NuxtLink>
+        <span v-else class="w-10" />
         <b class="text-base">Memories</b>
         <span v-if="view" class="stack" aria-hidden="true"><span v-for="f in view.faces.slice(0, 6)" :key="f.id" class="av">{{ f.face }}</span></span>
         <span v-else class="w-10" />
@@ -137,12 +164,33 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h1 class="font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ view.title }}</h1>
         <p class="note mt-0.5">{{ shortDay(view.date) }} · {{ view.people === 1 ? 'just you' : `${view.people} of you` }} · {{ countWords }}</p>
         <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can see this' : `Only the ${view.people} of you can see this` }}. Not Senchi, not our partners.</p>
+        <p v-if="view.honour" class="waiting mt-3">{{ view.honour.inAlbum ? `${view.honour.name} has opened the album.` : `${view.honour.name} isn't in the group's plan, so they can't see this yet.` }} <button type="button" class="inline-link" @click="inviting = true">{{ view.honour.inAlbum ? 'Invite them on another phone' : `Invite ${view.honour.name}` }}</button></p>
         <OfflineNote text="No signal. This is the album as it was when you last opened it." class="mt-3" @back="refresh()" />
         <p v-if="waiting" class="waiting mt-3" role="status">{{ waiting === 1 ? '1 photo is' : `${waiting} photos are` }} waiting on this phone. I'll send {{ waiting === 1 ? 'it' : 'them' }} when the signal returns.</p>
         <p v-if="refusedLater.length" class="waiting mt-3" role="status">{{ refusedLater.length === 1 ? '1 item that waited' : `${refusedLater.length} items that waited` }} couldn't be added: {{ [...new Set(refusedLater)].join(' · ') }}</p>
         <p v-if="dropped" class="waiting mt-3" role="status">{{ dropped === 1 ? '1 item waited' : `${dropped} items waited` }} over 3 days without a signal, so I dropped {{ dropped === 1 ? 'it' : 'them' }}. Add {{ dropped === 1 ? 'it' : 'them' }} again.</p>
 
-        <div v-if="!view.items.length" class="empty mt-5">
+        <!-- The photographer's set, on its own shelf (#587, D208) -->
+        <section v-if="view.partner" class="shelf mt-4" aria-labelledby="shelf-h">
+          <div class="sec mt-0"><h2 id="shelf-h" class="font-extrabold">From your photographer</h2><span class="note">{{ view.partner.count }} by {{ view.partner.name }}</span></div>
+          <ul v-if="!view.me.showPartner" class="grid4">
+            <li v-for="i in setItems" :key="i.id">
+              <button type="button" class="tile" @click="openItem(i.id, true)">
+                <img v-if="i.hasSmall" :src="thumb(i)" :alt="altOf(i)" width="320" height="320" loading="lazy" decoding="async">
+                <span v-else class="ph" role="img" :aria-label="altOf(i)" />
+                <span v-if="i.kind === 'clip'" class="badge" aria-hidden="true">▶ {{ i.length }}</span>
+                <span v-if="i.hearts" class="heart" aria-hidden="true">♥</span>
+              </button>
+            </li>
+          </ul>
+          <p v-else class="note">They're in the main album below, with everyone's.</p>
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button type="button" class="link" @click="saveAll('partner')">Save the set</button>
+            <label class="toggle"><input type="checkbox" :checked="view.me.showPartner" :disabled="switching" @change="showPartner(($event.target as HTMLInputElement).checked)"> Show them in the main album</label>
+          </div>
+        </section>
+
+        <div v-if="!wallItems.length" class="empty mt-5">
           <p class="font-extrabold">Nothing here yet</p>
           <p class="note mt-1">Add the first photo or clip from the trip. Everyone on it can add theirs.</p>
         </div>
@@ -159,7 +207,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <template v-if="w.best.length">
             <div class="sec"><h2 class="font-extrabold">Best of the day</h2><span class="note">most loved</span></div>
             <div class="best" :class="`n${w.best.length}`">
-              <button v-for="(i, k) in w.best" :key="i.id" type="button" class="tile" :class="{ big: k === 0 }" @click="open = i.id">
+              <button v-for="(i, k) in w.best" :key="i.id" type="button" class="tile" :class="{ big: k === 0 }" @click="openItem(i.id)">
                 <img v-if="i.hasSmall" :src="thumb(i)" :alt="altOf(i)" width="320" height="320" :loading="k === 0 ? 'eager' : 'lazy'" decoding="async">
                 <span v-else class="ph" role="img" :aria-label="altOf(i)" />
                 <span class="by" aria-hidden="true">{{ i.face }}</span>
@@ -173,7 +221,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <p v-if="!w.shown.length" class="note">Nothing here yet.</p>
           <ul class="grid4">
             <li v-for="(i, k) in w.shown" :key="i.id">
-              <button type="button" class="tile" @click="open = i.id">
+              <button type="button" class="tile" @click="openItem(i.id)">
                 <img v-if="i.hasSmall" :src="thumb(i)" :alt="altOf(i)" width="320" height="320" :loading="k < 8 && !w.best.length ? 'eager' : 'lazy'" decoding="async">
                 <span v-else class="ph" role="img" :aria-label="altOf(i)" />
                 <span class="by" aria-hidden="true">{{ i.face }}</span>
@@ -216,9 +264,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <div class="mx-auto max-w-xl px-4">
         <div class="flex gap-2.5">
           <button type="button" class="btn flex-1" @click="adding = true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg> Add photos</button>
-          <button type="button" class="btn2" :disabled="!view.items.length" @click="saveAll"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14" /></svg> Save all</button>
+          <button type="button" class="btn2" :disabled="!view.items.some(i => i.shelf === 'group')" @click="saveAll()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14" /></svg> Save all</button>
         </div>
-        <p v-if="saveParts" class="note mt-2 text-center">The album is big, so it saves in {{ saveParts }} parts: <template v-for="n in saveParts" :key="n"><a :href="`/api/memories/${code}/all?part=${n}`" class="underline" download>part {{ n }}</a>{{ n < saveParts ? ', ' : '' }}</template></p>
+        <p v-if="saveParts" class="note mt-2 text-center">The album is big, so it saves in {{ saveParts }} parts: <template v-for="n in saveParts" :key="n"><a :href="`/api/memories/${code}/all?part=${n}${saveShelf === 'partner' ? '&shelf=partner' : ''}`" class="underline" download>part {{ n }}</a>{{ n < saveParts ? ', ' : '' }}</template></p>
         <p class="note mt-2 text-center">I keep this album until {{ longDate(view.keptUntil) }}, then it is deleted for good.</p>
       </div>
     </div>
@@ -226,6 +274,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyMemoriesAddSheet v-if="adding && view" :code="code" :people="view.people" :left="view.me.left" @changed="added" @close="adding = false; added()" />
     <LazyMemoriesViewer v-if="open && view" :id="open" :view="view" :order="order.includes(open) ? order : [open]" @changed="refresh(true)" @go="(id: string) => open = id" @close="open = null" />
     <LazyMemoriesRemind v-if="reminding" :code="code" @close="reminding = false" />
+    <LazyMemoriesInvite v-if="inviting && view?.honour" :code="code" :name="view.honour.name" :in-album="view.honour.inAlbum" @close="inviting = false; refresh(true)" />
   </div>
 </template>
 
@@ -258,6 +307,10 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .off { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 999px; background: rgb(34 34 34 / 0.85); color: #fff; font-size: 0.625rem; font-weight: 700; }
 .empty { padding: 1.25rem 1rem; border-radius: 20px; background: var(--ds-surface-muted); }
 .waiting { padding: 0.625rem 0.875rem; border-radius: 14px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.8125rem; }
+.shelf { padding: 0.875rem 0.875rem 0.5rem; border-radius: 20px; background: var(--ds-surface-muted); }
+.toggle { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-size: 0.875rem; font-weight: 700; }
+.toggle input { width: 20px; height: 20px; accent-color: var(--theme-accent, var(--ds-ink)); }
+.inline-link { min-height: 24px; border: 0; padding: 0; background: none; font: inherit; font-weight: 700; text-decoration: underline; color: var(--ds-ink); }
 .link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; font-size: 0.875rem; font-weight: 700; text-decoration: underline; color: var(--ds-ink); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1.125rem; border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -4px 16px rgb(34 34 34 / 0.1); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 52px; padding: 0 1.125rem; border: 0; border-radius: 999px; background: var(--theme-accent, var(--ds-ink)); color: var(--theme-accent-ink, #fff); font-weight: 800; }

@@ -31,6 +31,8 @@ export default defineEventHandler(async (event) => {
       excluded: product.excluded,
       photos: product.photos,
       meetingPoint: product.meetingPoint,
+      lat: product.lat,
+      lng: product.lng,
       durationMinutes: product.durationMinutes,
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,

@@ -283,7 +283,19 @@ try {
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/invoices`, {}); check(r.status === 404, `invoice Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/send`, { confirm: true }); check(r.status === 404, `email Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/companies/${made.accountId}/link`); check(r.status === 404, `make a booking link for Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/companies/${made.accountId}/link`); check(r.status === 404, `end Senchi's company's link under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT count(*)::int AS n FROM company_link WHERE account_id = $1`, [made.accountId]))?.n === 0, `no link was made for Senchi's company`)
   check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
+  // Credit terms (#583, D254): another host's company, booking or transfer is 404 before any role or two-step check
+  made.transferId = randomUUID()
+  await q(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES ($1, $2, $3, 100, current_date, 'XT-REF')`, [made.transferId, senchi.id, made.bookingId])
+  r = await b.call('PUT', `${base}/companies/${made.accountId}/credit`, { credit: { days: 60, limitPesewas: 100000000 } }); check(r.status === 404, `grant Senchi's company credit under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/credit`, { confirm: true, expectPesewas: 1234 }); check(r.status === 404, `put Senchi's booking on credit under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/transfers`, { amountPesewas: 100, receivedOn: '2026-01-01', reference: 'XT-REF', seen: true }); check(r.status === 404, `record a transfer on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/transfers/${made.transferId}/reverse`, { reason: 'Taken over' }); check(r.status === 404, `reverse Senchi's transfer under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT credit_days FROM corporate_account WHERE id = $1`, [made.accountId]))?.credit_days == null && (await one(`SELECT status FROM bank_transfer WHERE id = $1`, [made.transferId]))?.status === 'received' && (await one(`SELECT on_credit_at FROM booking WHERE id = $1`, [made.bookingId]))?.on_credit_at == null, `Senchi's company, booking and transfer unchanged`)
 
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
@@ -338,6 +350,11 @@ try {
   r = await b.call('POST', `${pBase}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 403, `answer a weather move on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
   r = await b.call('POST', `${pBase}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 403, `tap a status on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
   r = await b.call('GET', `${pBase}/lines/${made.lineId}/contact`); check(r.status === 403 && !r.text.includes('+233'), `read the guest's number on Senchi's partner's stop under that partner's address → 403 (got ${r.status})`)
+  // The photographer's set (#587): another organisation's sets, items and take-back
+  const fakeItem = '00000000-0000-4000-8000-000000000000'
+  for (const [m, path] of [['GET', `${pBase}/photo-sets`], ['GET', `${pBase}/photo-sets/${made.lineId}`], ['POST', `${pBase}/photo-sets/${made.lineId}/items`], ['GET', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`], ['DELETE', `${pBase}/photo-sets/${made.lineId}/items/${fakeItem}`]]) {
+    r = await b.call(m, path, m === 'POST' ? {} : undefined); check(r.status === 403, `${m} ${path.replace(pBase, 'Senchi\'s partner')} as host B's owner → 403 (got ${r.status})`)
+  }
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
   await q(`UPDATE organization SET is_partner = true WHERE id = $1`, [made.orgId])
@@ -346,6 +363,8 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 404, `answer a weather move on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}/items/${fakeItem}`); check(r.status === 404, `an item of it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
   for (const path of [`/api/partner/${bSlug}/home`, `/api/partner/${bSlug}/trips?when=upcoming`, `/api/partner/${bSlug}/money`]) {
     r = await b.call('GET', path); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes('PO-XT-'), `GET ${path.replace(bSlug, 'host-b')} holds none of Senchi's partner's stops or payouts (got ${r.status})`)
@@ -425,6 +444,8 @@ try {
     await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
     await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
   }
+  if (made.transferId) await q(`DELETE FROM bank_transfer WHERE id = $1`, [made.transferId])
+  if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

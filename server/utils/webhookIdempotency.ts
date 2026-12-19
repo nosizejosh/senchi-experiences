@@ -49,7 +49,7 @@ export async function markWebhookProcessed(
   eventId: string,
   provider: WebhookProvider,
   eventType: string,
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 ): Promise<void> {
   const db = await useDB()
   const { v7: uuidv7 } = await import('uuid')
@@ -75,7 +75,7 @@ export async function processWebhookIdempotent(
   provider: WebhookProvider,
   eventType: string,
   handler: () => Promise<void>,
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 ): Promise<{ processed: boolean; skipped: boolean }> {
   // Check if already processed
   const alreadyProcessed = await isWebhookProcessed(eventId, provider)

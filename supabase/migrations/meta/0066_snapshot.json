@@ -1,5 +1,5 @@
 {
-  "id": "550551d8-e94d-4ff8-8dbb-6b3aea904cdd",
+  "id": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -4719,6 +4719,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -4818,6 +4824,10 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -11645,257 +11655,6 @@
         "memory_reminder_outcome_check": {
           "name": "memory_reminder_outcome_check",
           "value": "\"memory_reminder\".\"outcome\" is null or \"memory_reminder\".\"outcome\" in ('sent', 'held', 'gone', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.concierge_conversation": {
-      "name": "concierge_conversation",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_hash": {
-          "name": "device_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "theme": {
-          "name": "theme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "turns": {
-          "name": "turns",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "messages": {
-          "name": "messages",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "outcome": {
-          "name": "outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cached_tokens": {
-          "name": "cached_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cost_micro_usd": {
-          "name": "cost_micro_usd",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "last_at": {
-          "name": "last_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "concierge_conversation_last_idx": {
-          "name": "concierge_conversation_last_idx",
-          "columns": [
-            {
-              "expression": "last_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "concierge_conversation_device_idx": {
-          "name": "concierge_conversation_device_idx",
-          "columns": [
-            {
-              "expression": "device_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "concierge_conversation_outcome_check": {
-          "name": "concierge_conversation_outcome_check",
-          "value": "\"concierge_conversation\".\"outcome\" in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')"
-        },
-        "concierge_conversation_turns_check": {
-          "name": "concierge_conversation_turns_check",
-          "value": "\"concierge_conversation\".\"turns\" >= 0 and \"concierge_conversation\".\"turns\" <= 40"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.concierge_spend": {
-      "name": "concierge_spend",
-      "schema": "",
-      "columns": {
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "conversations": {
-          "name": "conversations",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "turns": {
-          "name": "turns",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "model_calls": {
-          "name": "model_calls",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cached_tokens": {
-          "name": "cached_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "cost_micro_usd": {
-          "name": "cost_micro_usd",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "fallbacks": {
-          "name": "fallbacks",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "alerted_near_at": {
-          "name": "alerted_near_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "alerted_cap_at": {
-          "name": "alerted_cap_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "concierge_spend_cost_check": {
-          "name": "concierge_spend_cost_check",
-          "value": "\"concierge_spend\".\"cost_micro_usd\" >= 0"
         }
       },
       "isRLSEnabled": false

@@ -48,7 +48,8 @@ describe('row-level security coverage (D24)', () => {
     schedule_exception: true,
     slot: true,
     product_save_day: true,
-    platform_setting: false
+    platform_setting: false,
+    theme_bundle_alert: false
   }
 
   it.each(Object.entries(catalogue))('catalogue table %s has RLS and the right policies', (name, readable) => {

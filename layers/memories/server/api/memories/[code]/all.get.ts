@@ -14,13 +14,16 @@ import { memoryParts, zipStream } from '../../../utils/zip'
  * and clip this member can see, at its stored size, in one zip (a big album
  * in parts of 2 GB: `?part=2`; `?count=1` answers how many parts). The album
  * key in the header or the album's cookie, so a plain link can download it.
+ * `?shelf=partner` saves the photographer's set alone (Save the set, #587).
  * The album is unchanged. Audited with the count, never the content.
  * 6 a minute per member.
  */
 export default defineEventHandler(async (event) => {
   const a = await requireAlbum(event)
+  // Save the set (#587): `?shelf=partner` is the photographer's set alone; otherwise the group's own
+  const shelf = getQuery(event).shelf === 'partner' ? 'partner' : 'group'
   const items = await getAdminDB().select({ id: memoryItem.id, type: memoryItem.type, size: memoryItem.size, takenAt: memoryItem.takenAt, objectKey: memoryItem.objectKey })
-    .from(memoryItem).where(and(eq(memoryItem.groupId, a.group.id), eq(memoryItem.shelf, 'group'))).orderBy(asc(memoryItem.takenAt), asc(memoryItem.id))
+    .from(memoryItem).where(and(eq(memoryItem.groupId, a.group.id), eq(memoryItem.shelf, shelf))).orderBy(asc(memoryItem.takenAt), asc(memoryItem.id))
   const parts = memoryParts(items)
   if (getQuery(event).count === '1') return { parts: Math.max(parts.length, 1), items: items.length }
   if (!allowRequest(`memories-all:${a.me.id}`, 6, 60_000)) {
@@ -30,14 +33,14 @@ export default defineEventHandler(async (event) => {
   const part = parts[n - 1] ?? []
   if (n > 1 && !part.length) throw createError({ statusCode: 404, statusMessage: 'No such part' })
   const storage = await memoryStorage()
-  const name = `memories-${a.group.onDate}${parts.length > 1 ? `-part-${n}-of-${parts.length}` : ''}.zip`
+  const name = `${shelf === 'partner' ? 'photographer' : 'memories'}-${a.group.onDate}${parts.length > 1 ? `-part-${n}-of-${parts.length}` : ''}.zip`
   setHeaders(event, {
     'content-type': 'application/zip',
     'content-disposition': `attachment; filename="${name}"`,
     'cache-control': 'private, no-store',
     'x-content-type-options': 'nosniff'
   })
-  await logAuditEvent({ category: 'memories', action: 'memory_saved_all', targetType: 'memory_member', targetId: a.me.id, status: 'success', details: JSON.stringify({ group: a.group.id, part: n, items: part.length }) })
+  await logAuditEvent({ category: 'memories', action: 'memory_saved_all', targetType: 'memory_member', targetId: a.me.id, status: 'success', details: JSON.stringify({ group: a.group.id, shelf, part: n, items: part.length }) })
   const entries = part.map((i, k) => ({
     name: `${String(k + 1).padStart(3, '0')}-${i.takenAt.toISOString().slice(0, 16).replace(':', '')}.${MEMORY_EXT[i.type as MemoryType] ?? 'bin'}`,
     at: i.takenAt,

@@ -1,6 +1,7 @@
 import { requireHostAccess } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { geoSite } from '../../../../../../../catalogue/server/utils/geoRecords'
 import { isBookingCode } from '../../../../../../shared/utils/holds'
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { staffBooking } from '../../../../../utils/staffBookings'
 
 /**
@@ -17,5 +18,6 @@ export default defineEventHandler(async (event) => {
   const found = await staffBooking(access.org.id, code, { canEdit: access.canEdit, origin: geoSite(event).origin })
   if (!found) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
   setHeader(event, 'cache-control', 'private, no-store')
-  return found
+  // Only a sys-admin records or reverses a bank transfer on credit (#583, D254)
+  return { ...found, canRecordTransfers: isSystemAdmin(access.user.role) }
 })

@@ -21,10 +21,19 @@ import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './boo
  */
 
 /** Offer codes are for the guest site; the v1 spec doesn't carry them (#275) */
-const quoteBody = planRequest.omit({ code: true })
+const quoteBody = planRequest.omit({ code: true, company: true })
+
+/**
+ * Flights are for the guest site too (#540, D262): an assistant's stop is
+ * priced and booked without arrivals, so a pick-up is one car count for the
+ * whole group as before, and no flight reaches the public API's bookings.
+ */
+const noArrivals = <T extends { stops?: Array<string | { product: string, arrivals?: unknown }> }>(body: T): T =>
+  body.stops ? { ...body, stops: body.stops.map(s => typeof s === 'string' ? s : (({ arrivals: _a, ...rest }) => rest)(s)) } : body
 
 // Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
-const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true }).extend({
+// A company's booking link (#585, D256) is for its people on the guest site, not for agents
+const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true, company: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })
@@ -50,7 +59,7 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
   if (!allowRequest(`quote:${ip}`, 60, 60_000)) throw tooMany('Too many quotes from this address. Wait a minute and try again.')
   const parsed = quoteBody.safeParse(raw)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
-  const { theme, policy, quote, products, taxes, taxSettings } = await planDay(parsed.data)
+  const { theme, policy, quote, products, taxes, taxSettings } = await planDay(noArrivals(parsed.data))
   return v1Quote({
     theme: theme.slug,
     quote,
@@ -86,7 +95,7 @@ export async function agentBook(input: { raw: unknown, key: string, ip: string, 
         : PLAN_REQUEST_HELP
     throw createError({ statusCode: 400, statusMessage: msg })
   }
-  const { agent, ...rest } = parsed.data
+  const { agent, ...rest } = noArrivals(parsed.data)
   try {
     const r = await submitBooking({ ...rest, idempotencyKey: agentKey(agent.name, input.key) }, { via: 'agent', agent: agent.name })
     const view = (await bookingView(r.bookingId))!

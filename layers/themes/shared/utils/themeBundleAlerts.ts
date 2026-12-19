@@ -1,0 +1,70 @@
+/**
+ * Telling sys-admins when a bookable theme loses a bundle product (#485,
+ * D265), where System → Themes and Catalogue only flag it (D135). Pure and
+ * unit-tested (tests/unit/themes/theme-bundle-alerts.test.ts). Each gap (a
+ * theme and a product) is told once when it is first found and once more if
+ * it is still there THEME_BUNDLE_AGAIN_DAYS later. Theme and product
+ * addresses only: no guest, no partner contact.
+ */
+
+/** A bookable theme's bundle product that is not on sale (from `bookableThemesMissingProducts()`) */
+export interface BundleGap { theme: string, product: string, label: string, reason: string }
+
+/** A gap that has been found and not cleared yet (a `theme_bundle_alert` row) */
+export interface OpenGap {
+  id: string
+  themeSlug: string
+  productSlug: string
+  label: string
+  reason: string
+  notifiedAt: Date | null
+  remindedAt: Date | null
+}
+
+/** A gap still there this many days after its first email is told once more */
+export const THEME_BUNDLE_AGAIN_DAYS = 3
+
+const key = (theme: string, product: string) => `${theme}\u0000${product}`
+
+/** Which gaps are new (to store) and which open rows are closed (the product is back, or the theme no longer bookable) */
+export function planGaps(missing: BundleGap[], open: OpenGap[]): { raise: BundleGap[], clear: string[] } {
+  const now = new Set(missing.map(g => key(g.theme, g.product)))
+  const have = new Set(open.map(o => key(o.themeSlug, o.productSlug)))
+  const seen = new Set<string>()
+  const raise = missing.filter((g) => {
+    const k = key(g.theme, g.product)
+    if (have.has(k) || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  return { raise, clear: open.filter(o => !now.has(key(o.themeSlug, o.productSlug))).map(o => o.id) }
+}
+
+/** What to say this run: the gaps never told, and the told ones still open past the days, never reminded */
+export function dueGaps(open: OpenGap[], nowAt: Date): { first: OpenGap[], again: OpenGap[] } {
+  const wait = THEME_BUNDLE_AGAIN_DAYS * 86_400_000
+  return {
+    first: open.filter(o => !o.notifiedAt),
+    again: open.filter(o => o.notifiedAt && !o.remindedAt && nowAt.getTime() - o.notifiedAt.getTime() >= wait)
+  }
+}
+
+/** One email for what is new and what is still missing, with a link to System → Themes */
+export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: string, platformSlug = '82brands') {
+  const n = first.length + again.length
+  const line = (g: OpenGap) => `- ${g.themeSlug}: ${g.label} (${g.productSlug}), ${g.reason}`
+  const link = `${base}/admin/${platformSlug}/system/themes`
+  const one = (first[0] ?? again[0])!
+  return {
+    subject: n === 1
+      ? `Senchi: ${one.themeSlug} is bookable but ${one.label} is not on sale`
+      : `Senchi: ${n} bundle items of bookable occasions are not on sale`,
+    text: [
+      ...(first.length ? [`${first.length === 1 ? 'This item' : 'These items'} in a bookable occasion's default bundle ${first.length === 1 ? 'is' : 'are'} not on sale in Catalogue, so guests see ${first.length === 1 ? 'that stop' : 'those stops'} without a price:`, ...first.map(line), ''] : []),
+      ...(again.length ? [`Still not on sale ${THEME_BUNDLE_AGAIN_DAYS} days after the last email (this is the only reminder):`, ...again.map(line), ''] : []),
+      `System → Themes: ${link}`,
+      '',
+      'Publish the product in Catalogue again, take it out of the bundle, or move the occasion to the interest list. The occasion\'s status never changes by itself (D135).'
+    ].join('\n')
+  }
+}

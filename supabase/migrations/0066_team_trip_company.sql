@@ -1,0 +1,2 @@
+ALTER TABLE "corporate_account" ADD COLUMN "default_allowance_pesewas" integer;--> statement-breakpoint
+ALTER TABLE "corporate_account" ADD CONSTRAINT "corporate_account_allowance_check" CHECK ("corporate_account"."default_allowance_pesewas" is null or "corporate_account"."default_allowance_pesewas" between 100 and 100000000);

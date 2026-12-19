@@ -1,6 +1,6 @@
 # Senchi test plan: near you
 
-Tests for near you and planning from abroad (#131, D182): where a guest starts from, travel times on Home, the /near pages and prices and clocks from abroad. Run them on staging on a phone. Report failures by number (A2, B3). Expected results were worked out by running the code (`tests/unit/catalogue/near-you.test.ts` and the production build, 16 Dec 2026), not by hand.
+Tests for near you and planning from abroad (#131, D182) and near you, next (#540, D262): where a guest starts from, travel times on Home, the /near pages, prices and clocks from abroad, the airport pick-up and the starting places by region. Run them on staging on a phone. Report failures by number (A2, B3). Expected results were worked out by running the code, not by hand: A to C with `tests/unit/catalogue/near-you.test.ts` and the production build (16 Dec 2026); D and E with `tests/unit/catalogue/pickup.test.ts`, `scripts/pickup-check.mjs` and the production build in Chrome at phone and laptop sizes (19 Dec 2026).
 
 ## 0. Test data
 
@@ -8,6 +8,7 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 **Steps:**
 1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.2546, 0.0839` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
 2. Leave one published experience without a place.
+3. In Catalogue, check **Kotoka arrivals to Senchi** from **Test driver: Airport Cars** is published (the seed adds it): **Picks up from the airport** ticked, Max guests 4, **Big bags a car** 4, **Children's seats** 1, **Minutes after landing** 45, guest price GH₵1,408 a car, and a schedule of 10 cars every day.
 
 ## A. Home
 
@@ -73,7 +74,7 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 **Steps:**
 1. On the home page tap the chip, then **Pounds (£)** under "Planning from abroad?".
 
-**Expected:** the chip says "From Kotoka airport", with "Landing at Kotoka? Use Ask a person at the top to arrange a pick-up."; prices on the cards show "(about £…)" beside the cedis, and so do experience pages and `/near` pages.
+**Expected:** the chip says "From Kotoka airport", with "Landing at Kotoka? When you plan, I'll put your airport pick-up first." (while no airport pick-up is published: "Landing at Kotoka? Use Ask a person at the top to arrange a pick-up."); prices on the cards show "(about £…)" beside the cedis, and so do experience pages and `/near` pages.
 
 ### C2. Your clock · 3 min · guest
 **Steps:**
@@ -92,3 +93,115 @@ Tests for near you and planning from abroad (#131, D182): where a guest starts f
 1. On a laptop set to London time, plan a weekend with a stop on Saturday 27 March 2027 and a stop on Sunday 28 March, book it, and open its booking page.
 
 **Expected:** "Where you are, the clocks change during the trip: the same as Ghana on Saturday 27 March, 1 hour ahead on Sunday 28 March." (the UK's clocks go forward early on the Sunday).
+
+## D. Airport pick-up
+
+Run these in a new private window each time (D1 needs a phone with no plan saved for the occasion), on a phone set to Ghana time unless the test says otherwise. Booking (D6) needs booking open on the site, or a sys-admin signed in.
+
+### D1. Landing at Kotoka, the pick-up comes first · 5 min · guest
+**Steps:**
+1. On the home page tap **Where are you starting from?**, then **Kotoka airport** under Greater Accra.
+2. Open `/plan/lake-day-out`.
+
+**Expected:** the day opens at 12:00 with a card "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS", **Kotoka arrivals to Senchi**, "Your driver tracks the flight and meets you at arrivals.", an empty **Flight number** and **Lands, Ghana time**, People 2, Children's seats 0, Big bags 2, "GH₵1,408 · A car for up to 4 and 4 big bags" and "Add the flight number and when it lands to book.". Under it "+ Someone else lands at another time", then "About 1 h 50 by road from the airport". The return transfer from Accra is gone, and I say: "You're landing at Kotoka, so your airport pick-up is first. I took out return transfer from Accra, since you're starting from the airport. Add your flight number and when it lands." Under the total: "Add each flight number and landing time to book." and no Book button.
+
+### D2. Your flight and bags · 3 min · guest
+**Steps:**
+1. After D1, type `kl589` in **Flight number** and tap away.
+2. Set **Lands** to 16:20.
+3. Tap **+** beside Big bags three times.
+
+**Expected:** the flight reads "KL 589"; the card moves to 16:20 on the left; "GH₵2,816 · 2 cars for 2 people and 5 big bags"; the island cruise moves to 19:30 and, once you tap **Got it** on the hint, says "Your flight lands at 16:20, so this would run from 19:30 to 00:30. Take it out, or pick an earlier flight." in red; the riverside lunch moves to 01:00 with "Your flight lands at 16:20, so lunch would be at 01:00. Take it out, or pick an earlier flight.". The total is GH₵4,224 for 2, and "Add each flight number…" has gone.
+
+### D3. Not a flight number · 1 min · guest
+**Steps:**
+1. In **Flight number** type `123 45` and tap away.
+
+**Expected:** "That doesn't look like a flight number. Try it like KL 589." under the box, which turns red; the flight isn't kept.
+
+### D4. Someone else lands at another time · 5 min · guest
+**Steps:**
+1. After D2, tap **+ Someone else lands at another time**.
+2. On the new card type `ba81` and set **Lands** to 07:05.
+3. Tap **Remove this arrival** on it.
+
+**Expected:** 1: the group becomes 3; under the first card, also at 16:20, a second, "AIRPORT PICK-UP · TEST DRIVER: AIRPORT CARS · ARRIVAL 2", People 1, Children's seats 0, Big bags 1, "GH₵1,408 · A car for up to 4 and 4 big bags", and "Add the flight number and when it lands to book." on it; the total is GH₵6,336 for 3 and "Add each flight number and landing time to book." is back. 2: "BA 81"; it moves to the top at 07:05 with its own "About 1 h 50 by road from the airport" under it, then the 16:20 arrival with its drive; the island cruise stays at 19:30, after the last car is in. 3: one card again, GH₵4,928 for 3; the group stays 3.
+
+### D5. Children's seats · 2 min · guest
+**Steps:**
+1. On a card with 2 people, tap **+** beside Children's seats, then try it again.
+
+**Expected:** it goes to 1, then the **+** is greyed out and the card says "This driver has 1 children's seat. For more, use Ask a person at the top." The price doesn't change.
+
+### D6. Book with the flights · 6 min · guest
+**Steps:**
+1. Plan as D2 (one arrival, KL 589 at 16:20, 5 big bags), take out the cruise and the lunch, tap **Book** and pay as in the guest booking plan, B.
+2. Open the booking page from the link.
+
+**Expected:** the Book sheet lists the pick-up at 16:20 and holds the cars (the driver has 10 a day, so nothing waits for an answer). On the booking page, The day shows "Your airport pick-up" with "Flight KL 589, lands 16:20 · 2 people, 5 big bags" and "Your driver tracks the flight. If it changes, use Help to tell your host."; the bill has the pick-up at GH₵2,816.
+
+### D7. Staff and the driver see the flight · 3 min · backoffice
+**Steps:**
+1. In the back office open the booking from D6 in **Bookings**.
+2. In System → Organisations, invite an email you hold as an owner of **Test driver: Airport Cars** and accept it (as in the partner logins plan, 0). Signed in as it, open **Trips**.
+
+**Expected:** 1: under Stops, the pick-up line says "Flight KL 589, lands 16:20 · 2 people, 5 big bags". 2: the trip's day lists "16:20 · Kotoka arrivals to Senchi", **Booked**, "2 cars · GH₵2,400 to you", and under it "Flight KL 589, lands 16:20 · 2 people, 5 big bags"; the same line is under the stop in **Coming up this week** on Home when the trip is within a week.
+
+### D8. A late flight on a weekend · 3 min · guest
+**Steps:**
+1. Choose **Kotoka airport** on the home page, then open `/plan/romantic-weekend`.
+2. Type `KL589` and set **Lands** to 16:20.
+
+**Expected:** the pick-up is first in place of the return transfer from Accra; the cruise says "Your flight lands at 16:20, so this would run from 19:30 to 00:30. Put it on another day, or pick an earlier flight.", and tapping it offers another day. The card has day buttons (the trip's days) for when the flight lands.
+
+### D9. Starting from Accra: no pick-up · 1 min · guest
+**Steps:**
+1. In a new private window choose **Accra** on the home page, then open `/plan/lake-day-out`.
+
+**Expected:** the day starts with the return transfer from Accra at 07:00 as before; no pick-up card and no **Add the pick-up**.
+
+### D10. A plan already on the phone · 3 min · guest
+**Steps:**
+1. In a new private window open `/plan/graduation` and change the number of people, so the plan is saved on the phone.
+2. Go home, choose **Kotoka airport**, and open `/plan/graduation` again.
+3. Tap **Add the pick-up**.
+
+**Expected:** 2: the plan is as you left it, with "Landing at Kotoka? I'll put your pick-up first and time the day from your flight." and **Add the pick-up** above the day. 3: the pick-up is first and the return transfer from Accra is gone, with "Your airport pick-up is first. I took out return transfer from Accra, since you're starting from the airport. Add your flight number and when it lands, and I'll time the day from there."
+
+### D11. Your clock from abroad · 2 min · guest
+**Steps:**
+1. On a phone or laptop set to New York time, plan as D1 and set **Lands** to 16:20.
+
+**Expected:** under the times, "That's 11:20 on your phone's clock." (on a phone set to Ghana or London time in winter, no such line).
+
+### D12. The product's settings · 4 min · backoffice
+**Steps:**
+1. In Catalogue open **Kotoka arrivals to Senchi**: set **Children's seats** to 0 and save.
+2. In the planner, on a pick-up card, look at Children's seats; then put it back to 1 and save.
+3. Set **Minutes after landing** to 70 and save; in a new private window plan as D2 (lands 16:20). Put it back to 45.
+
+**Expected:** 1: the box under **Picks up from the airport** has **Big bags a car**, **Children's seats** and **Minutes after landing**; it saves. 2: the card says "This driver has no children's seats. For one, use Ask a person at the top." and its **+** is greyed out. On a product that isn't a transfer priced by the car, **Picks up from the airport** isn't shown. 3: the car leaves 70 minutes after landing, so the island cruise moves from 19:30 to 20:00.
+
+## E. Starting places by region, and Homecoming
+
+### E1. Places under their regions · 2 min · guest
+**Steps:**
+1. On the home page tap **Where are you starting from?**.
+
+**Expected:** at the top, "Coming home for Homecoming? I'll start you at Kotoka" with "and plan from the moment you land." and **Start at Kotoka airport**; then Near me; then **Or a place** with GREATER ACCRA (Accra, Tema, Kotoka airport), EASTERN (Koforidua), ASHANTI (Kumasi) and VOLTA (Ho); then Planning from abroad.
+
+### E2. Start at Kotoka · 1 min · guest
+**Steps:**
+1. In the sheet tap **Start at Kotoka airport**.
+
+**Expected:** the sheet closes; the chip says "From Kotoka airport", with "Landing at Kotoka? When you plan, I'll put your airport pick-up first." under Near you.
+
+### E3. Homecoming starts at Kotoka · 6 min · sysadmin
+**Steps:**
+1. In System → Themes, edit Diaspora homecoming: give it the stops of the lake day out, make it bookable and publish (theme editing plan, E and F).
+2. In a new private window (no starting place chosen) open `/plan/diaspora-homecoming`.
+3. In another new private window choose **Accra** on the home page, then open `/plan/diaspora-homecoming`.
+4. Put Diaspora homecoming back as it was (coming soon).
+
+**Expected:** 2: the pick-up is the first stop, as in D1, in place of the transfer from Accra. 3: no pick-up and no **Add the pick-up**: the guest chose where they start.
+

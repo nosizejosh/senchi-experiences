@@ -19,6 +19,7 @@ import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/uti
 import { getCodeSettings } from './codeSettings'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
+import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -95,11 +96,22 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
-  const affiliateId = promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
+  const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
       lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
     })
+  }
+  // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
+  // On the guest site it must have its arrivals; an assistant's is one car count for the group (the v1 spec has no flights)
+  if (who.via !== 'agent') {
+    const bare = plan.stops.find(s => plan.products.get(s.product)?.airportPickup && !plan.arrivals.has(s.product))
+    if (bare) throw new BookingError(400, `Add the flight number and when it lands for ${bare.label}.`, { arrival: bare.product })
+  }
+  for (const [slug, list] of plan.arrivals) {
+    const gap = list.map(arrivalMissing).find(Boolean)
+    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport pick-up'}.`, { arrival: slug })
   }
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
@@ -152,6 +164,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
+          // Booked through the company's own link (#585, D256): named for the company when its stops are the link's host's
+          corporateAccountId: plan.company && plan.company.organizationId === hostId ? plan.company.accountId : null,
           code: bookingCode(randomBytes(6)),
           idempotencyKey,
           requestHash: hash,
@@ -198,6 +212,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         const lines = await tx.insert(bookingLine).values(quote.lines.map((l, i) => {
           const p = plan.products.get(l.product)
           const stop = plan.stops.find(s => s.product === l.product)
+          const a = l.arrival != null ? plan.arrivals.get(l.product)?.[l.arrival] : undefined
           return {
             organizationId: hostId,
             bookingId: b.id,
@@ -210,7 +225,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
-            startTime: '',
+            // A pick-up starts when its flight lands (#540)
+            startTime: a?.at ?? '',
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
@@ -250,7 +267,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           }
           // The departure each line got
           for (const h of fit.holds) {
-            if (h.startTime) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
+            // A pick-up keeps its landing time (#540)
+            if (h.startTime && quote.lines[h.line]?.arrival == null) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
           }
           // Past the partner's daily instant allotment, the line is asked instead (D8, D80). Counted under the slot locks above
           for (const need of needs) {

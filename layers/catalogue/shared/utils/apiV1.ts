@@ -15,7 +15,7 @@
  */
 import { CHECK_KIND_KEYS } from './trust'
 
-export const API_V1_VERSION = '1.2.0'
+export const API_V1_VERSION = '1.3.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -89,6 +89,9 @@ interface ExperienceIn {
   excluded: string[]
   photos: V1Photo[]
   meetingPoint?: string | null
+  /** Where it happens (#131, #540): decimal degrees, both or neither */
+  lat?: number | null
+  lng?: number | null
 }
 
 /** A published product (an experience, meal, day pass, night's stay…) */
@@ -112,6 +115,8 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     included: e.included ?? [],
     excluded: e.excluded ?? [],
     meetingPoint: e.meetingPoint ?? null,
+    // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
+    place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
     photos: (e.photos ?? []).map(p => ({ src: p.src, alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
@@ -423,6 +428,12 @@ export function openApiSpec(origin: string) {
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },
             meetingPoint: strN,
+            place: {
+              type: ['object', 'null'],
+              description: 'Where it happens, in decimal degrees (WGS 84); null where it isn\'t set. Some are a town-level point (the town, not the exact spot); the meetingPoint says where to go. Added in 1.3.0',
+              properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } },
+              required: ['lat', 'lng']
+            },
             photos: { type: 'array', items: ref('Photo') },
             url: str
           },
