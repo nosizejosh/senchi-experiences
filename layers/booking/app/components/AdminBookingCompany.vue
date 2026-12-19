@@ -18,6 +18,11 @@ const props = defineProps<{
   company: { id: string, name: string, tin: string | null } | null
   carded: boolean
   invoices: Invoice[]
+  /** On credit (#583, D254) */
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }> } | null
+  /** What credit would do for a company with terms; `refusal` says why not */
+  creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
+  canRecordTransfers?: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const toast = useToast()
@@ -100,6 +105,65 @@ async function confirmVoid() {
     busy.value = false
   }
 }
+/* Credit terms (#583, D254): confirm on credit (owners and admins), record and reverse bank transfers (sys-admins) */
+const creditOpen = ref(false)
+const owes = ref(false)
+async function confirmCredit() {
+  busy.value = true
+  try {
+    const r = await $fetch<{ status: string, creditDueOn: string }>(`/api/host/${props.slug}/bookings/${props.code}/credit`, { method: 'POST', body: { confirm: true, expectPesewas: props.creditOffer!.totalPesewas } })
+    creditOpen.value = false
+    owes.value = false
+    toast.add({ title: 'Confirmed on credit', description: `The company owes it by ${r.creditDueOn}.`, color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not confirmed', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+const transfer = reactive({ cedis: '', receivedOn: new Date().toISOString().slice(0, 10), reference: '', seen: false })
+const transferPesewas = computed(() => {
+  const n = Number(transfer.cedis.replace(/[,\s]/g, ''))
+  return transfer.cedis.trim() && Number.isFinite(n) ? Math.round(n * 100) : null
+})
+async function recordTransfer() {
+  busy.value = true
+  try {
+    const r = await $fetch<{ leftPesewas: number, paid: boolean }>(`/api/host/${props.slug}/bookings/${props.code}/transfers`, { method: 'POST', body: { amountPesewas: transferPesewas.value, receivedOn: transfer.receivedOn, reference: transfer.reference, seen: true } })
+    Object.assign(transfer, { cedis: '', reference: '', seen: false })
+    toast.add({ title: 'Transfer recorded', description: r.paid ? 'The booking is paid in full.' : `${staffCedis(r.leftPesewas)} is left to pay.`, color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+const reversing = ref<string | null>(null)
+const reverseOpen = computed({ get: () => !!reversing.value, set: (v: boolean) => { if (!v) reversing.value = null } })
+const reverseWhy = ref('')
+async function reverseTransfer() {
+  busy.value = true
+  try {
+    await $fetch(`/api/host/${props.slug}/transfers/${reversing.value}/reverse`, { method: 'POST', body: { reason: reverseWhy.value } })
+    reversing.value = null
+    reverseWhy.value = ''
+    toast.add({ title: 'Transfer reversed', description: 'It is kept, marked reversed, and no longer counts.', color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not reversed', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+
 const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error'> = { paid: 'success', part: 'warning', unpaid: 'error', void: 'neutral', ended: 'neutral' }
 </script>
 
@@ -143,6 +207,45 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
         </li>
       </ul>
 
+      <div v-if="credit" class="space-y-2 border-t border-default pt-3">
+        <p class="flex flex-wrap items-center gap-2">
+          <span class="font-medium">On credit</span>
+          <UBadge v-if="credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge>
+          <span class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
+        </p>
+        <ul v-if="credit.transfers.length" class="space-y-1 text-xs">
+          <li v-for="t in credit.transfers" :key="t.id" class="flex flex-wrap items-center justify-between gap-2">
+            <span :class="t.status === 'reversed' ? 'text-muted line-through' : ''">Bank transfer {{ t.reference }} · {{ t.receivedOn }}</span>
+            <span class="flex items-center gap-1">
+              <span class="tabular-nums" :class="t.status === 'reversed' ? 'text-muted line-through' : ''">{{ staffCedis(t.amountPesewas) }}</span>
+              <UButton v-if="canRecordTransfers && t.status === 'received'" size="xs" color="error" variant="link" label="Reverse" @click="reversing = t.id" />
+            </span>
+            <span v-if="t.status === 'reversed'" class="w-full text-muted">Reversed: {{ t.reverseReason }}</span>
+          </li>
+        </ul>
+        <form v-if="canRecordTransfers && credit.leftPesewas > 0" class="space-y-2" @submit.prevent="recordTransfer">
+          <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.</p>
+          <div class="flex flex-wrap gap-2">
+            <UFormField label="Amount, GH₵" name="transferAmount" class="grow">
+              <UInput v-model="transfer.cedis" inputmode="decimal" class="w-full" />
+            </UFormField>
+            <UFormField label="Reached the account on" name="receivedOn">
+              <UInput v-model="transfer.receivedOn" type="date" />
+            </UFormField>
+          </div>
+          <UFormField label="The bank's reference" name="reference">
+            <UInput v-model="transfer.reference" class="w-full" maxlength="40" />
+          </UFormField>
+          <UCheckbox v-model="transfer.seen" label="I have seen this transfer in the account" />
+          <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the transfer" :loading="busy" :disabled="!transfer.seen || !transferPesewas || transfer.reference.trim().length < 3" />
+        </form>
+      </div>
+      <div v-else-if="creditOffer" class="space-y-1 border-t border-default pt-3 text-xs text-muted">
+        <p>Credit: {{ creditOffer.days }} days after the trip; {{ staffCedis(creditOffer.leftPesewas) }} left.</p>
+        <p v-if="creditOffer.refusal">{{ creditOffer.refusal }}</p>
+        <UButton v-else size="sm" icon="i-lucide-handshake" label="Confirm on credit" @click="creditOpen = true" />
+      </div>
+
       <form v-if="canIssue" class="space-y-2 border-t border-default pt-3" @submit.prevent="issue">
         <UFormField label="Their purchase-order number" name="po" :help="poProblem ?? 'If they gave one'" :error="!!poProblem">
           <UInput v-model="po" class="w-full" maxlength="40" />
@@ -151,6 +254,33 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
         <p v-if="inForce" class="text-xs text-muted">Only if the booking changed: the new invoice replaces {{ inForce.number }}, which becomes void.</p>
       </form>
     </div>
+
+    <UModal v-if="creditOffer && !creditOffer.refusal" v-model:open="creditOpen" title="Confirm on credit?" description="The booking is confirmed with no money in. This can't be undone by tapping again.">
+      <template #body>
+        <p class="text-sm">{{ company?.name }} owes <b>{{ staffCedis(creditOffer.totalPesewas) }}</b> by <b>{{ creditOffer.dueOn }}</b>, against {{ inForce?.number }}. The places are taken now, and partners are paid as for any confirmed booking.</p>
+        <UCheckbox v-model="owes" class="mt-3" :label="`${company?.name} has agreed to pay this by ${creditOffer.dueOn}`" />
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Not now" color="neutral" variant="ghost" @click="creditOpen = false" />
+          <UButton label="Confirm on credit" :loading="busy" :disabled="!owes" @click="confirmCredit" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="reverseOpen" title="Reverse this transfer?" description="It is kept, marked reversed, and no longer counts towards what the booking has received.">
+      <template #body>
+        <UFormField label="Why" name="reverseWhy" help="3 to 300 characters; kept with it and in the history">
+          <UInput v-model="reverseWhy" class="w-full" maxlength="300" />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Keep it" color="neutral" variant="ghost" @click="reversing = null" />
+          <UButton label="Reverse it" color="error" :loading="busy" :disabled="reverseWhy.trim().length < 3" @click="reverseTransfer" />
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="voidOpen" :title="`Void ${voiding}?`" description="It is kept, marked void, and its number is never used again.">
       <template #body>
