@@ -4,7 +4,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { booking, bookingLine, organization, partnerProfile, product, tripContactView, tripEvent, tripShare } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
-import { TRIP_STATUSES, tripStops } from '../../shared/utils/tripCard'
+import { TRIP_STATUSES, lineForStop, linesToLayout, tripStops } from '../../shared/utils/tripCard'
 import {
   canUndo, contactWindowOpen, familyHeadline, firstName, isLiveDay, latest, shareEndsAt, shareState, statusLabel, tapProblem, tapsFor,
   type EventKind, type LiveStop, type PartnerKind, type TripEvent
@@ -28,19 +28,19 @@ export interface LiveStopOut extends LiveStop {
   phone: string | null
 }
 
-interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null }
+interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null, arrival: { at: string } | null }
 
 /** A booking's stops with their times (each line's held departure, else the trip card's layout), each tied to its line, with who runs it */
 export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean } = {}): Promise<LiveStopOut[]> {
   const db = getAdminDB()
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
-    startTime: bookingLine.startTime, onDate: bookingLine.onDate, status: bookingLine.status, supplierId: bookingLine.supplierOrganizationId
+    startTime: bookingLine.startTime, onDate: bookingLine.onDate, status: bookingLine.status, supplierId: bookingLine.supplierOrganizationId, arrival: bookingLine.arrival
   }).from(bookingLine).where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder))).map(l => ({ ...l, onDate: String(l.onDate) }))
   const kept = lines.filter(l => l.status !== 'cancelled' && l.status !== 'declined')
   const ids = kept.map(l => l.productId).filter((x): x is string => !!x)
   const products = ids.length
-    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng })
+    ? await db.select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, pickupWaitMinutes: product.pickupWaitMinutes })
         .from(product).where(inArray(product.id, ids))
     : []
   const byId = new Map(products.map(p => [p.id, p]))
@@ -52,18 +52,15 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
     ? new Map((await db.select({ org: partnerProfile.organizationId, phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, transferSuppliers))).map(r => [r.org, r.phone]))
     : new Map<string, string | null>()
 
-  const layout: LayoutStop[] = kept.map(l => ({
-    product: l.slug,
-    label: l.label,
-    kind: (byId.get(l.productId ?? '')?.kind ?? null) as StopKind | null,
-    durationMinutes: byId.get(l.productId ?? '')?.durationMinutes ?? null,
-    ...(l.startTime ? { at: l.startTime.slice(0, 5) } : {}),
-    day: l.day
+  // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
+  const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
+    const p = byId.get(l.productId ?? '')
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, arrival: l.arrival ? { at: l.arrival.at } : null }
   }))
   const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []
   for (const s of stops) {
-    const line = kept.find(l => l.slug === s.product && l.day === s.day)
+    const line = lineForStop(kept, s)
     if (!line) continue
     const p = byId.get(line.productId ?? '')
     out.push({
@@ -271,6 +268,8 @@ export interface PartnerTodayStop {
   /** A transfer inside its window: the lead guest's name and phone can be opened (D205) */
   contactOpen: boolean
   surprise: boolean
+  /** An airport pick-up's flight and who's on it (#540, D262) */
+  arrival: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
 }
 
 /** Each line's laid-out date and time (what the guest sees), for the bookings given */
@@ -290,7 +289,7 @@ export async function partnerToday(partnerId: string, now = new Date()): Promise
   const y = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10)
   const t = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10)
   const rows = (await getAdminDB().execute(sql`
-    select l.id, l.booking_id, b.code, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, p.kind,
+    select l.id, l.booking_id, b.code, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, p.kind, l.arrival,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l join booking b on b.id = l.booking_id left join product p on p.id = l.product_id
     where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid
@@ -298,7 +297,7 @@ export async function partnerToday(partnerId: string, now = new Date()): Promise
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')
       and l.status in ('held', 'quoted', 'accepted')
     order by l.on_date, l.start_time, b.code limit 100
-  `)).rows as unknown as Array<{ id: string, booking_id: string, code: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, kind: string | null, surprise: boolean }>
+  `)).rows as unknown as Array<{ id: string, booking_id: string, code: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, kind: string | null, surprise: boolean, arrival: PartnerTodayStop['arrival'] }>
   if (!rows.length) return []
   const evRows = await getAdminDB().select({ id: tripEvent.id, lineId: tripEvent.bookingLineId, kind: tripEvent.kind, minutes: tripEvent.minutes, undoes: tripEvent.undoes, at: tripEvent.createdAt, source: tripEvent.source })
     .from(tripEvent).where(inArray(tripEvent.bookingLineId, rows.map(r => r.id))).orderBy(asc(tripEvent.createdAt))
@@ -324,7 +323,8 @@ export async function partnerToday(partnerId: string, now = new Date()): Promise
       latest: last ? { kind: last.kind, minutes: last.minutes, at: last.at, source: last.source } : null,
       undo: undoable ? { id: last.id, until: new Date(Date.parse(last.at) + 2 * 60_000).toISOString() } : null,
       contactOpen: contactWindowOpen({ date: r.on_date, time, transfer }, now),
-      surprise: !!r.surprise
+      surprise: !!r.surprise,
+      arrival: r.arrival ?? null
     }
   })
 }

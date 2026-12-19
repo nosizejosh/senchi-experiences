@@ -150,7 +150,8 @@ const request = computed(() => {
 })
 async function priceWith(code: string | null): Promise<SheetQuote | null> {
   try {
-    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...request.value, ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
+    // Pricing never needs the flights (#540): they go only with the booking
+    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...withoutFlights(request.value), ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
   }
   catch {
     return null

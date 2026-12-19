@@ -59,7 +59,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
   let plan: PlannedDay | null = null
   if (booked) {
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: lines.map(l => ({ product: l.productSlug, day: l.day })) })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines) })
     const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
     if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
   }
@@ -135,9 +135,10 @@ export async function moveBooking(organizationId: string, code: string, input: M
     if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
     const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
     if (plan) await movePlaces(tx, b!.id, lines, plan, delta)
-    const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [l.product, l])) : null
+    const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [lineKey(l.product, l.arrival), l])) : null
+    const arrivalNo = arrivalIndexes(lines)
     for (const l of lines) {
-      const p = priced?.get(l.productSlug)
+      const p = priced?.get(lineKey(l.productSlug, arrivalNo.get(l.id)))
       await tx.update(bookingLine).set({
         onDate: addDaysIso(input.date, l.day),
         // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
@@ -230,6 +231,34 @@ async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof booking
     const line = lines[h.line]!
     await tx.insert(hold).values({ organizationId: line.organizationId, bookingId, bookingLineId: line.id, slotId: h.slotId, quantity: h.quantity, expiresAt: new Date(), status: 'converted' })
     await tx.execute(sql`update slot set booked = booked + ${h.quantity}, updated_at = now() where id = ${h.slotId}::uuid`)
-    await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, line.id))
+    // A pick-up keeps its landing time (#540)
+    if (!line.arrival) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, line.id))
   }
+}
+
+type LineRow = typeof bookingLine.$inferSelect
+const lineKey = (product: string, arrival: number | undefined) => arrival == null ? product : `${product}#${arrival}`
+
+/** Each pick-up line's place among its product's arrivals, in the booking's order (#540) */
+function arrivalIndexes(lines: LineRow[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const seen = new Map<string, number>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
+    if (!l.arrival) continue
+    const n = seen.get(l.productSlug) ?? 0
+    out.set(l.id, n)
+    seen.set(l.productSlug, n + 1)
+  }
+  return out
+}
+
+/** The booking's stops as the planner sends them: one stop a product, a pick-up's arrivals together on it (#540, D262) */
+export function stopsOfLines(lines: LineRow[]): Array<{ product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }> {
+  const by = new Map<string, { product: string, day: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number }> }>()
+  for (const l of [...lines].sort((a, b) => a.sortOrder - b.sortOrder)) {
+    const s = by.get(l.productSlug) ?? { product: l.productSlug, day: l.day }
+    if (l.arrival) s.arrivals = [...(s.arrivals ?? []), { ...l.arrival, day: l.day }]
+    by.set(l.productSlug, s)
+  }
+  return [...by.values()]
 }

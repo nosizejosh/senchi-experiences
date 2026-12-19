@@ -8,6 +8,7 @@
  *   and interest sign-ups with their consent;
  * - their copy: a sys-admin with two-step sign-in; it holds each booking's
  *   stops, payments and receipts, and the sign-ups; audited with codes only;
+ * - forget: an airport pick-up's flight number goes with the contact (#540);
  * - forget: refused without two-step sign-in, while a booking is still to
  *   come, and when what matches changed; then the name, phone, email and
  *   staff note are cleared from their bookings, their payer row on someone
@@ -265,6 +266,10 @@ try {
   check(r.status === 200, `a staff note on their booking (${r.status})`)
 
   console.log('== forgetting by phone, then by email')
+  // An airport pick-up's flight on their booking and on the friend's (#540): theirs goes, the friend's stays
+  const flight = (code, f) => db.query(`UPDATE booking_line SET arrival = $2::jsonb WHERE id = (SELECT id FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY sort_order LIMIT 1)`, [code, JSON.stringify({ flight: f, at: '16:20', people: 2, childSeats: 0, bags: 2 })])
+  await flight(b1.code, 'KL 589')
+  await flight(b3.code, 'BA 81')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
   const rows = (await db.query(`SELECT code, contact_name, contact_phone, contact_email, quote_note, forgotten_at FROM booking WHERE code = ANY($1) ORDER BY code`, [[b1.code, b2.code, b3.code]])).rows
@@ -277,6 +282,10 @@ try {
   const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
   check(coPayer.name === 'Co Payer' && coPayer.phone === '+233240000013' && coPayer.forgotten_at === null, 'someone who paid a share of their booking keeps their own details')
   check((await db.query(`SELECT request_hash FROM booking WHERE code = $1`, [b1.code])).rows[0].request_hash === 'forgotten', 'the request hash made from their contact is gone too')
+  const arrivals = (await db.query(`SELECT b.code, l.arrival FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = ANY($1) AND l.arrival IS NOT NULL`, [[b1.code, b3.code]])).rows
+  const mineA = arrivals.find(x => x.code === b1.code)?.arrival
+  check(mineA && !('flight' in mineA) && mineA.at === '16:20' && mineA.people === 2, `their pick-up's flight number is gone, its time and counts kept (#540) (${JSON.stringify(mineA)})`)
+  check(arrivals.find(x => x.code === b3.code)?.arrival?.flight === 'BA 81', 'the friend\'s pick-up keeps its flight')
   const note = (await db.query(`SELECT body, author_id, created_at FROM booking_note WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows
   check(note.length === 1 && note[0].body === 'Cleared when the guest asked to be forgotten.' && note[0].author_id && note[0].created_at, `the note's words cleared, who wrote it and when kept (${note[0]?.body})`)
   r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'One more note' })

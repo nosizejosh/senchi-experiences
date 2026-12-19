@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { affiliate, member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
+import type { LineArrival } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
 import { resendInstance } from '~~/server/utils/drivers'
@@ -44,12 +45,15 @@ export interface PartnerStop {
   state: PartnerTripState
   /** Booked from a surprise plan (#134, D180): don't contact the person it's for */
   surprise: boolean
+  /** An airport pick-up's flight and who's on it (#540, D262): the partner tracks the flight */
+  arrival: LineArrival | null
 }
 
 interface StopRow {
   id: string, code: string, host: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null
   unit_net_pesewas: number | null, booking_mode: string, asked: boolean, status: string, decline_reason: string | null
   partner_due_at: string | Date | null, answered_at: string | Date | null, booking_status: string, cancel_reason: string | null, surprise: boolean
+  arrival: LineArrival | null
 }
 interface AskRow {
   id: string, label: string, on_date: string, start_time: string | null, units: number | null, unit_label: string | null, unit_net_pesewas: number | null
@@ -68,7 +72,7 @@ const plusDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00
 export async function partnerStops(partnerId: string, w: { from?: string, to?: string, order?: 'asc' | 'desc', limit?: number, askedOnly?: boolean } = {}): Promise<PartnerStop[]> {
   const rows = (await getAdminDB().execute(sql`
     select l.id, b.code, h.name as host, l.label, l.on_date::text as on_date, l.start_time, l.units, l.unit_label, l.unit_net_pesewas,
-      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason,
+      l.booking_mode, l.asked, l.status, l.decline_reason, l.partner_due_at, l.answered_at, b.status as booking_status, b.cancel_reason, l.arrival,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l
     join booking b on b.id = l.booking_id
@@ -103,7 +107,9 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
       partnerDueAt: r.partner_due_at ? new Date(r.partner_due_at).toISOString() : null,
       answeredAt: r.answered_at ? new Date(r.answered_at).toISOString() : null,
       state,
-      surprise: !!r.surprise
+      surprise: !!r.surprise,
+      // The flight goes with the guest's details: not after the 30 days partners keep them for (privacy notice)
+      arrival: r.arrival && r.on_date >= plusDays(today(), -30) ? r.arrival : null
     })
   }
   return out

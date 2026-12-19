@@ -73,6 +73,37 @@ async function catalogPages() {
   }
 }
 
+/**
+ * What a guest landing at Kotoka sees (#540, D262): the planner opening with
+ * the seeded airport pick-up's arrival card, a flight number that isn't one,
+ * and a second arrival. It renders only after the phone's own storage is
+ * read, so the page list above never shows it. (The starting-place sheet
+ * opens from Home's Near you, which CI's catalogue leaves empty.)
+ */
+async function landingAtKotoka(width) {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
+  await ctx.route(/images\.unsplash\.com/, r => r.abort())
+  await ctx.addInitScript(() => localStorage.setItem('senchi:near-from', JSON.stringify({ slug: 'kotoka-airport', name: 'Kotoka airport', lat: 5.61, lng: -0.17 })))
+  const page = await ctx.newPage()
+  const run = async (label) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    for (const v of violations) failures.push(`${width}px ${label}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join('\n    ')}`)
+    console.log(`${violations.length ? 'FAIL' : 'ok  '} ${width}px ${label}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
+  }
+  await page.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
+  if (!(await page.locator('.pk').first().waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+    failures.push(`${width}px /plan/lake-day-out from Kotoka: no airport pick-up card (is the seeded test-kotoka-pickup published?)`)
+    await ctx.close()
+    return
+  }
+  await page.getByPlaceholder('KL 589').first().fill('123')
+  await page.getByPlaceholder('KL 589').first().press('Tab')
+  await page.getByRole('button', { name: /Someone else lands/ }).click()
+  await page.locator('.pk').nth(1).waitFor()
+  await run('/plan/lake-day-out from Kotoka, two arrivals, a flight number that isn\'t')
+  await ctx.close()
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
 const failures = []
 
@@ -124,6 +155,7 @@ for (const width of [390, 1280]) {
   // Partner mode (#592), once, with the sys-admin's session to make its owner
   if (backoffice && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
+  if (!backoffice) await landingAtKotoka(width)
 }
 
 /**

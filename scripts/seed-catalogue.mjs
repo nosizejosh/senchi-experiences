@@ -20,9 +20,11 @@
  *   for testing the Stays door, once each, until the same date (#203), and
  *   Senchi Retreat's own units as test stays the host supplies itself (#207).
  *   Each stay's fit (who it suits) is filled only while it was never set.
+ *   Its pickups add a made-up test driver with a published airport pick-up
+ *   (#540, D262), once, until the same date.
  *
  * With NUXT_SITE_ENV=production (production's migration job, D132) it loads
- * no test data: no stock photos, test lodges or test units.
+ * no test data: no stock photos, test lodges, test units or test pick-ups.
  *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
@@ -58,7 +60,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -236,6 +238,46 @@ try {
     }
   }
 
+  // A test driver with a published airport pick-up (#540, D262): added once, like the test lodges, until stockUntil
+  if (testStays?.pickups && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+    const a = catalogue.agreement
+    for (const driver of testStays.pickups) {
+      if (await orgBySlug(driver.slug)) continue
+      const orgId = randomUUID()
+      await client.query(
+        `INSERT INTO organization (id, name, slug, is_partner, joined_as, joined_via, partner_since)
+         VALUES ($1, $2, $3, true, 'partner', 'platform', now())`,
+        [orgId, driver.name, driver.slug]
+      )
+      await client.query('INSERT INTO partner_profile (id, organization_id, partner_type) VALUES ($1, $2, $3)', [randomUUID(), orgId, driver.partnerType])
+      const dealId = randomUUID()
+      await client.query(
+        `INSERT INTO partnership (id, host_organization_id, partner_organization_id, rate_basis, rates_fixed_until,
+           confirmation_window_hours, cancellation_scale, guest_data_days, rates_are_estimates)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false)`,
+        [dealId, host.id, orgId, a.rateBasis, a.ratesFixedUntil, a.confirmationWindowHours, json(a.cancellationScale), a.guestDataDays]
+      )
+      const p = driver.product
+      const productId = randomUUID()
+      await client.query(
+        `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis,
+           booking_mode, net_rate_pesewas, markup_percent, guest_price_pesewas, rate_is_estimate, min_guests, max_guests, included, excluded,
+           meeting_point, lat, lng, airport_pickup, bags_per_car, child_seats, pickup_wait_minutes, rate_in_writing, terms_on_file, tested_on, status)
+         VALUES ($1, $2, $3, $4, $5, 'transfer', $6, $7, $8, $9, $10, $11, $12, false, $13, $14, $15, $16, $17, $18, $19, true, $20, $21, $22, true, true, current_date, 'published')`,
+        [productId, host.id, orgId, dealId, p.slug, p.name, p.description, p.priceBasis, p.bookingMode, p.netRatePesewas, p.markupPercent,
+          p.guestPricePesewas, p.minGuests, p.maxGuests, json(p.included), json(p.excluded), p.meetingPoint, p.place.lat, p.place.lng, p.bagsPerCar, p.childSeats, p.pickupWaitMinutes ?? null]
+      )
+      // Cars every day, so a booking holds them and needs no answer from the driver
+      for (const r of p.rules ?? []) {
+        await client.query(
+          'INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES ($1, $2, $3, $4, $5, $6, current_date)',
+          [randomUUID(), host.id, productId, r.daysOfWeek, r.startTimes, r.capacityPerSlot]
+        )
+      }
+      count.testPickups += 1
+    }
+  }
+
   // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until stockUntil
   if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
     for (const p of testStays.hostUnits) {
@@ -305,5 +347,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}; test pick-ups ${count.testPickups}`)
 }

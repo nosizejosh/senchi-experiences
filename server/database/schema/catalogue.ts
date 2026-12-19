@@ -278,6 +278,16 @@ export const product = pgTable('product', {
   dailyInstantAllotment: integer('daily_instant_allotment').notNull().default(0),
   /** instant | on_request | quote */
   bookingMode: text('booking_mode').notNull().default('on_request'),
+  /**
+   * Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight, landing
+   * time, people, children's seats and big bags. Cars come from max_guests (seats a car) and
+   * bags_per_car (4 when null); child_seats is how many the partner has (null: not said, 0: none);
+   * pickup_wait_minutes is the partner's time from landing to the car leaving (45 when null)
+   */
+  airportPickup: boolean('airport_pickup').notNull().default(false),
+  bagsPerCar: smallint('bags_per_car'),
+  childSeats: smallint('child_seats'),
+  pickupWaitMinutes: smallint('pickup_wait_minutes'),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -332,6 +342,8 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
+  // Only a transfer priced by the car picks up from the airport (#540, D262)
+  check('product_airport_pickup_check', sql`(not ${t.airportPickup} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.bagsPerCar} is null or ${t.bagsPerCar} between 1 and 20) and (${t.childSeats} is null or ${t.childSeats} between 0 and 20) and (${t.pickupWaitMinutes} is null or ${t.pickupWaitMinutes} between 0 and 180)`),
   check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),
   // A partner's product needs its partnership; a host's own product needs none
   check('product_partnership_check', sql`(${t.supplierOrganizationId} = ${t.organizationId}) = (${t.partnershipId} is null)`),

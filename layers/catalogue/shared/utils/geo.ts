@@ -50,6 +50,8 @@ export interface GeoExperience {
   ownTerms?: RefundTier[] | null
   /** When it runs, as its page shows it: rules still in force, closed days in the next 90 (optional for older fixtures) */
   schedule?: FaqFacts['schedule']
+  /** An airport pick-up (#540, D262): big bags a car, and children's seats (null: not said); null for anything else */
+  pickup?: { bagsPerCar: number, childSeats: number | null, /** minutes from landing to the car leaving */ waitMinutes: number } | null
 }
 
 export interface GeoPartner {

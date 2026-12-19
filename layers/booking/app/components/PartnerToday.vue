@@ -14,6 +14,8 @@ import { fetchProblem } from '../../shared/utils/staff'
 
 export interface TodayStop {
   lineId: string, code: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, transfer: boolean
+  /** An airport pick-up's flight (#540) */
+  arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
   taps: PartnerKind[]
   latest: { kind: EventKind, minutes: number | null, at: string, source: 'partner' | 'guest' } | null
   undo: { id: string, until: string } | null
@@ -116,6 +118,7 @@ async function showContact(s: TodayStop) {
       <div class="flex flex-col">
         <span class="text-sm font-bold text-muted">{{ shortDay(s.onDate) }}{{ s.startTime ? ` · ${s.startTime}` : '' }} · {{ unitsText(s.units, s.unitLabel) }}</span>
         <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ s.label }}</h3>
+        <span v-if="s.arrival" class="text-sm font-semibold">{{ arrivalWords(s.arrival) }}</span>
         <span class="text-sm text-muted">Booking {{ s.code }}</span>
       </div>
       <p class="rounded-lg bg-muted px-3 py-2 text-sm font-bold" aria-live="polite">{{ said(s) }}</p>
