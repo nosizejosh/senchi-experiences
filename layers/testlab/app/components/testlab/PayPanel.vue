@@ -62,7 +62,7 @@ const hm = (m: number) => `${Math.floor(m / 60)} h ${m % 60} min`
       <p v-if="!pay?.lines.length" class="text-sm text-muted">No reports accepted in this month.</p>
       <div v-else class="space-y-3">
         <UAlert v-if="pay.overCap" color="error" variant="soft" icon="i-lucide-triangle-alert" :title="`Over the monthly cap of ${cedis(pay.settings.monthlyCapPesewas)}`" description="Agree it with Finance before paying, or hold some of it to next month." />
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-muted"><tr><th class="py-1 pr-3">Tester</th><th class="pr-3">MoMo</th><th class="pr-3">Verified time</th><th class="pr-3">For time</th><th class="pr-3">Bonus</th><th class="pr-3">Total</th></tr></thead>
             <tbody>

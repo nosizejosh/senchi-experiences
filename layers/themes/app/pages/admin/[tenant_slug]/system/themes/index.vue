@@ -67,7 +67,7 @@ const muted = (t: ThemeTokens) => themeCssVars(t)['--theme-muted'] as string
             {{ t.name }}
           </h2>
           <div class="flex flex-col items-end gap-1 shrink-0">
-            <UBadge :color="t.status === 'bookable' ? 'primary' : 'neutral'" variant="subtle">
+            <UBadge :color="t.status === 'bookable' ? 'success' : 'neutral'" variant="subtle">
               {{ STATUS[t.status] }}
             </UBadge>
             <UBadge v-if="t.hasDraft" color="warning" variant="subtle">

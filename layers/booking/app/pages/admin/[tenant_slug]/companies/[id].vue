@@ -130,7 +130,7 @@ async function saveCard() {
                 <UButton v-if="data.canEdit" size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" label="Change" @click="openCard(c)" />
               </div>
               <p v-if="c.note" class="mb-2 text-sm text-muted">{{ c.note }}</p>
-              <div class="overflow-x-auto">
+              <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
                 <table class="w-full text-sm">
                   <thead class="text-left text-xs text-muted">
                     <tr><th class="py-1 font-normal">Product</th><th class="py-1 text-right font-normal">Their price</th><th class="py-1 text-right font-normal">Guest price</th><th class="py-1 text-right font-normal">Lowest</th></tr>

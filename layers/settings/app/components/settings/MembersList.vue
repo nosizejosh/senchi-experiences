@@ -69,6 +69,7 @@ function handleRoleChange(memberId: string, newRole: string) {
           <USelect
             :model-value="member.role"
             :items="roleOptions"
+            :aria-label="`Role of ${member.name || member.email}`"
             value-key="value"
             color="neutral"
             :ui="{ value: 'capitalize', item: 'capitalize' }"
@@ -79,6 +80,7 @@ function handleRoleChange(memberId: string, newRole: string) {
               icon="i-lucide-ellipsis-vertical"
               color="neutral"
               variant="ghost"
+              :aria-label="`Actions for ${member.name || member.email}`"
             />
           </UDropdownMenu>
         </template>

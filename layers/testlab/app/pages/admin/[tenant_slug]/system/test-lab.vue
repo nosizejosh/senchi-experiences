@@ -168,7 +168,7 @@ v-if="lastAdded" class="mt-4" color="success" variant="soft" icon="i-lucide-chec
       <UCard>
         <template #header><h2 class="font-semibold">Testers</h2></template>
         <p v-if="!testers.length" class="text-sm text-muted">No testers yet.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-muted">
               <tr><th class="py-2 pr-3">Name</th><th class="pr-3">Status</th><th class="pr-3">Two-step</th><th class="pr-3">Agreement</th><th class="pr-3">Devices</th><th class="pr-3">MoMo</th><th class="pr-3">Ready</th><th /></tr>

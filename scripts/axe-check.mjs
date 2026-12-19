@@ -6,6 +6,13 @@
  *
  *   node scripts/axe-check.mjs [base-url]      (default http://localhost:3000)
  *
+ * With AXE_BACKOFFICE=1 it checks the back office instead (#471), signed in
+ * as the sys-admin (NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD):
+ * Senchi's pages as a host, 82Brands' Settings and System pages, a theme and a
+ * help article (scripts/lib/backoffice-pages.mjs), and one booking, product
+ * (one with a partner) and partner page from the database. Until then back-office contrast was held
+ * only by the token tests (tests/unit/themes/design-system.test.ts).
+ *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
  * elsewhere), so no browser download. Photos from Unsplash are blocked so
  * the result doesn't depend on the network.
@@ -14,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { BACKOFFICE_PAGES } from './lib/backoffice-pages.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
@@ -27,6 +35,26 @@ const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
  * sees it. ALBUM_KEY is that key; the cookie goes only on the album's own path.
  */
 const albumKey = (process.env.ALBUM_KEY || '').trim()
+
+const backoffice = process.env.AXE_BACKOFFICE === '1'
+/** One booking, product (one from a partner, so its partner checks show) and partner page; all three or the gate fails */
+async function backofficeRecords(request) {
+  const json = async path => (await request.get(base + path)).json().catch(() => null)
+  const code = (await json('/api/host/senchi/bookings'))?.bookings?.[0]?.code
+  const products = (await json('/api/host/senchi/products'))?.products ?? []
+  const product = (products.find(p => p.partnershipId) ?? products[0])?.id
+  const partner = (await json('/api/host/senchi/partners'))?.partners?.[0]?.partnershipId
+  // A company (#63): the corporate check runs in another smoke group, so make one here when none exists
+  let company = (await json('/api/host/senchi/companies'))?.companies?.[0]?.id
+  if (!company) company = (await (await request.post(`${base}/api/host/senchi/companies`, { data: { name: 'Axe gate company' }, headers: { origin: base } })).json().catch(() => null))?.id
+  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
+  const missing = Object.keys(pages).filter(k => !pages[k])
+  if (missing.length) {
+    console.error(`FAIL no ${missing.join(', ')} to open: those pages would drop out unseen`)
+    process.exit(1)
+  }
+  return Object.values(pages)
+}
 
 /** Pages that need published products; checked when the catalogue has them */
 async function catalogPages() {
@@ -50,10 +78,30 @@ for (const width of [390, 1280]) {
     const albums = extra.map(p => /^\/g\/([a-z0-9]{12})\/memories$/.exec(p)?.[1]).filter(Boolean)
     await ctx.addCookies(albums.flatMap(code => [`/g/${code}/memories`, `/api/memories/${code}`].map(path => ({ name: 'senchi_album', value: albumKey, domain: new URL(base).hostname, path, httpOnly: true, sameSite: 'Strict' }))))
   }
-  for (const path of [...GUEST_PAGES, ...extra, ...await catalogPages()]) {
+  let pages
+  if (!backoffice) pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
+  else {
+    const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
+    const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password: process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD }, headers: { origin: base } })
+    if (!signIn.ok()) {
+      console.error(`FAIL signing in as the sys-admin: ${signIn.status()}`)
+      process.exit(1)
+    }
+    pages = [...BACKOFFICE_PAGES, ...extra, ...await backofficeRecords(ctx.request)]
+  }
+  for (const path of pages) {
     const page = await ctx.newPage()
-    await page.goto(base + path, { waitUntil: 'networkidle' })
+    const res = await page.goto(base + path, { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
+    // A back-office page that didn't render (refused, moved, an error) would pass axe with nothing on it
+    // A redirect to another page in the back office (not a member, a System page under a host) answers 200 too
+    const landed = new URL(page.url()).pathname
+    if (backoffice && (res?.status() !== 200 || landed !== path.split('?')[0] || /went wrong/i.test(await page.title()) || !(await page.locator('html[data-mode=backoffice]').count()))) {
+      failures.push(`${width}px ${path}: didn't render as a back-office page (${res?.status()}, landed on ${landed}, ${await page.title()})`)
+      console.log(`FAIL ${width}px ${path} (didn't render: ${res?.status()})`)
+      await page.close()
+      continue
+    }
     // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
     if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()

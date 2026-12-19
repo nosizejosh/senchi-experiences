@@ -41,7 +41,7 @@ const sections = computed(() => {
       <template v-else-if="data">
         <p class="mb-4 text-sm" :class="data.late ? 'text-error font-medium' : 'text-muted'">
           {{ data.late ? `${data.late} ${data.late === 1 ? 'thing is' : 'things are'} late.` : 'Nothing is late.' }}
-          <NuxtLink :to="`/admin/${slug}/bookings`" class="ml-1 text-primary hover:underline">All bookings</NuxtLink>
+          <NuxtLink :to="`/admin/${slug}/bookings`" class="ml-1 text-primary underline">All bookings</NuxtLink>
         </p>
         <div class="grid gap-4 lg:grid-cols-2">
           <UCard v-for="s in sections" :key="s.key" :ui="{ body: 'p-0 sm:p-0' }">

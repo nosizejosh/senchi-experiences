@@ -72,6 +72,7 @@ function getStatusColor(status: string) {
             icon="i-lucide-refresh-cw"
             variant="ghost"
             :loading="pending"
+            aria-label="Refresh"
             @click="refresh"
           />
         </template>

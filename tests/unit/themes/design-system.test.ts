@@ -109,3 +109,22 @@ describe('Nuxt UI\'s error and success colours follow the design system (#499)',
     expect(contrastRatio('#22C55E', mix('#22C55E', color('surface', 'backoffice'), 0.1))).toBeLessThan(3)
   })
 })
+
+describe('Nuxt UI\'s info colour follows the design system (#471)', () => {
+  const main = readFileSync(join(__dirname, '../../../app/assets/css/main.css'), 'utf8')
+  const light = main.match(/:root:not\(\.dark\)\s*\{([^}]*)\}/)?.[1] ?? ''
+
+  it('light mode maps --ui-info to the design system\'s focus blue', () => {
+    expect(light).toMatch(/--ui-info:\s*var\(--ds-focus\)/)
+  })
+
+  it('soft and subtle info badges pass AA on every back-office surface; Nuxt UI\'s blue 500 does not', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+        const bg = mix(color('focus', mode), color(surface, mode), 0.1)
+        expect(contrastRatio(color('focus', mode), bg), `${mode}: info on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    expect(contrastRatio('#2B7FFF', mix('#2B7FFF', color('surface', 'backoffice'), 0.1))).toBeLessThan(4.5)
+  })
+})

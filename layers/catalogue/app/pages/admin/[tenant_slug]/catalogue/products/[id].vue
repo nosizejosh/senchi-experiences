@@ -499,7 +499,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <!-- The partner's checks it needs in date (#136, D166); the partner's page keeps them -->
               <div v-if="data.partnership" class="rounded-md border border-default p-3">
                 <p class="text-sm font-medium">Checks this needs</p>
-                <p class="mb-2 text-xs text-muted">It can't be published, and comes off sale, while one is missing or has run out. Record them on <NuxtLink :to="`/admin/${slug}/catalogue/partners/${data.partnership.id}#checks`" class="text-primary hover:underline">the partner's page</NuxtLink>.</p>
+                <p class="mb-2 text-xs text-muted">It can't be published, and comes off sale, while one is missing or has run out. Record them on <NuxtLink :to="`/admin/${slug}/catalogue/partners/${data.partnership.id}#checks`" class="text-primary underline">the partner's page</NuxtLink>.</p>
                 <ul class="space-y-1.5">
                   <li v-for="c in data.checks" :key="c.kind" class="flex flex-col gap-1">
                     <UCheckbox :model-value="f.requiredChecks.includes(c.kind)" :label="c.label" @update:model-value="(v: boolean | 'indeterminate') => toggleCheck(c.kind, v === true)" />

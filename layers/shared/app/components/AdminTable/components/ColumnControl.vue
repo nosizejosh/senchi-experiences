@@ -36,6 +36,7 @@ const columnItems = computed(() => columnOptions.value.map(column => ({
       color="neutral"
       variant="outline"
       icon="i-lucide-settings-2"
+      aria-label="Columns"
     />
   </UDropdownMenu>
 </template>
