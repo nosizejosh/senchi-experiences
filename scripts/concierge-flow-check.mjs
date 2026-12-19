@@ -11,7 +11,8 @@
  *   (the quote engine's); axe finds nothing on the way;
  * - Undo takes the stop and its mark away;
  * - words the planner can do ("lunch at 2") are never sent;
- * - after the first message the line doesn't come back on this phone.
+ * - after the first message the line doesn't come back on this phone;
+ * - in the chat start (?chat=1) the line shows too, before anything is sent.
  *
  * Usage: node scripts/concierge-flow-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, the catalogue seeds and Chrome (CHROME_PATH, else
@@ -122,6 +123,17 @@ try {
     check(await p.getByText('I\'m an AI helper').count() === 0, 'after the first message the line doesn\'t come back on this phone')
     await ctx.close()
   }
+
+  console.log('== the chat start, a fresh phone')
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { 'x-forwarded-for': '10.62.0.3' } })
+  const p = await ctx.newPage()
+  await p.goto(`${H}/plan/lake-day-out?chat=1`, { waitUntil: 'networkidle' })
+  check(await p.getByText('I\'m an AI helper').count() === 0, 'chat start: nothing about the concierge as the page loads')
+  await p.getByLabel('Change the plan in your own words').focus()
+  await p.getByText('I\'m an AI helper').waitFor({ timeout: 10_000 }).catch(() => {})
+  check(await p.getByText('I\'m an AI helper').count() === 1, 'chat start: the first-use line shows when the talk box is used, before anything is sent')
+  await axe(p, 'phone, the chat start with the line')
+  await ctx.close()
 }
 catch (e) {
   check(false, `concierge flow check stopped: ${e.message}`)

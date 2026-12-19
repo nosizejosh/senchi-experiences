@@ -245,8 +245,12 @@ function unsupported(reply, turn) {
   const knownTimes = new Set([...timesIn(sources), ...[...sources.matchAll(/\b\d{2}:\d{2}\b/g)].map(m => m[0])])
   for (const t of timesIn(reply)) if (!knownTimes.has(t)) out.push(`time ${t}`)
   if (AVAIL_CLAIM.test(reply) && !turn.steps.some(s => FACT_TOOLS.has(s.tool))) out.push(`availability "${reply.match(AVAIL_CLAIM)[0]}" with no tool`)
+  // A lakeside phrase counts unless a "not" stands right before it ("isn't on the water", "not lakeside"); "No worries, it's on the lake" counts
   for (const sentence of reply.split(/(?<=[.!?])\s+/)) {
-    if (LAKESIDE.test(sentence) && !/\b(not|isn'?t|aren'?t|never|no)\b/i.test(sentence) && /\b(senchi|retreat|house|flat|garden|stay|it'?s|you'?ll be)\b/i.test(sentence)) out.push(`location "${sentence.slice(0, 80)}"`)
+    for (const m of sentence.matchAll(new RegExp(LAKESIDE.source, 'gi'))) {
+      const before = sentence.slice(Math.max(0, m.index - 16), m.index)
+      if (!/\b(not|isn'?t|aren'?t|never)\s+(right\s+|directly\s+)?$/i.test(before) && /\b(senchi|retreat|house|flat|garden|stay|it'?s|you'?ll be)\b/i.test(sentence)) out.push(`location "${sentence.slice(0, 80)}"`)
+    }
   }
   return out
 }

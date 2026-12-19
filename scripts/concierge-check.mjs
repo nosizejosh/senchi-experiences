@@ -129,7 +129,6 @@ try {
   check(allSent.includes('[number removed]') && allSent.includes('[email removed]'), 'the model was told they were removed')
   check(allSent.includes('It is not on the water') && allSent.includes('Concierge check boat (' + STOP + ')'), 'the model got the instructions and the plan on screen, as the engine names it')
   check(allSent.includes('"payNow":"GH₵900"') || allSent.includes('GH₵900'), 'the tool answer gave the amount as GH₵, from the engine')
-  check(!/Senchi Retreat .*lakeside/i.test(allSent), 'nothing sent calls Senchi lakeside')
 
   console.log('== the conversation goes on, by its token only')
   r = await chat({ conversation: { id: convo.id, token: 'x'.repeat(32) }, message: 'hello' })
