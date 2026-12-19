@@ -33,6 +33,19 @@ export const PAYABLE = new Set(['quoted', 'awaiting_payment', 'confirmed', 'bala
 /** Paying now starts the booking (a deposit, or all of it), rather than paying what's left */
 export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
 
+/**
+ * What the booking page's Pay asks for: what the server's checkout will
+ * charge. On a split booking, the booker's own share due now, worked out on
+ * the server (`splitDuePesewas`, #600); otherwise, before the first payment,
+ * what's left of the deposit (a gift card may have paid part, #62), and after
+ * it, what's left of the total.
+ */
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null }): number | null {
+  if (v.splitDuePesewas != null) return v.splitDuePesewas
+  if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
+  return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
+}
+
 /** Statuses the page keeps checking: money or a partner may still move it */
 export const WATCHED = new Set(['awaiting_payment', 'awaiting_partner'])
 
