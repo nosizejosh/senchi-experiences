@@ -124,7 +124,7 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 1. On another booking set up as in D1, ask to move, then on the booking's page tap **No, keep <old>**.
 2. Check the guest's phone within a minute.
 
-**Expected:** "<product>: stays at <old>"; the stop shows "Weather move to <new>: not moved". The guest gets one text "<site name>: <product> <day> stays at <old>; the partner can't move it. <booking link>", and the booking page says "They can't move it: <product> stays at <old>."
+**Expected:** "<product>: stays at <old>"; the stop shows "Weather move to <new>: not moved". The guest gets one text "<site name>: <product> <day> stays at <old>; it can't be moved. <booking link>", and the booking page says "They can't move it: <product> stays at <old>."
 
 ### D6. A member can't record · 2 min · backoffice
 **Steps:**

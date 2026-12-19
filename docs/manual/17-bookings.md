@@ -149,7 +149,7 @@ Answering **No** refunds the guest, so it needs two-step sign-in, as cancelling 
 
 ### Weather moves
 
-When the forecast for an outdoor stop crosses the partner's lines, the guest may ask to move it to another departure the same day ([08 The weather](08-guest-site.md#the-weather)). The stop then says "Because of the weather the guest asks to move this to 10:00". A partner with a login answers on their Home. For a partner without one, or a stop you run yourself, you're emailed once: call the partner, then tap **Yes, move it to 10:00** or **No, keep 14:00**. Yes moves the places at once (if that departure has filled up, you'll be told); nothing changes until a yes. Either way the guest is told by text and email. It must be answered before the day; after that, change the stop with the guest.
+When the forecast for an outdoor stop crosses the partner's lines, the guest may ask to move it to another departure the same day ([08 The weather](08-guest-site.md#the-weather)). The stop then says "Because of the weather the guest asks to move this to 10:00". A partner with a login answers on their Home. For a partner without one, or a stop you run yourself, you're emailed once: call the partner, then tap **Yes, move it to 10:00** or **No, keep 14:00**. Yes moves the places at once (if that departure has filled up, you'll be told); nothing changes until a yes. Either way the guest is told by text and email. It must be answered before the day; on the day the stop still shows the ask, without the buttons: change the stop with the guest.
 
 ## Cancelling
 
