@@ -15,10 +15,17 @@ How to write it:
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
 
 **For guests and AI assistants** <!-- for: everyone -->
+- The privacy notice says that an AI assistant can make a booking for you with the details you give it, that its name is kept with the booking, and that you agree to the terms and pay on our page yourself (#467). Its version changes with the words.
 - One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
 
 **Guests and data**
 - System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
+
+**Reports** <!-- for: host -->
+- Reports and its CSV for Money OS now show what affiliates are owed and paid each month, and Kept takes affiliates' shares off as it does partners' (#609). The two new CSV columns are last; the Kept figure falls by affiliates' shares.
+
+**Partners** <!-- for: partner -->
+- Your money: a partner that is also an affiliate now sees what it is owed and was paid as an affiliate, and its affiliate statements, apart from its partner payouts (#610).
 
 **Weather moves** <!-- for: tester, host, partner -->
 - A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
@@ -53,6 +60,7 @@ How to write it:
 - On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person paying gets a text (Ghana numbers, until WhatsApp) when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
 - Team budgets: a company paying for a team trip sets an allowance per person (or a budget for the team); everyone sees how far their choices go over it, the company pays up to it in one payment with one receipt, and each person pays anything over it themselves (#103).
 - A day the host prices (a team day-out, a large group) can be split once the quote comes, with everyone paying by the quote's last day at the latest (#534).
+- On a split bill, the organiser's booking page asks for their own share, the amount Paystack then asks for, and says **You've paid your part** once it's in; it showed a wrong amount (often GH₵0) and no Pay button. A gift card on a split bill pays what's due now, as Paystack would (#600).
 
 **Quotes** <!-- for: host -->
 - A quote a group has split between its members can't be priced again, have its stops changed or move to another day: cancel it and ask the group to book again (#534).
@@ -63,6 +71,10 @@ How to write it:
 
 **Back office** <!-- for: host, partner -->
 - Buttons and menus that showed only an icon now have names a screen reader reads out, tables that scroll sideways can be scrolled from the keyboard, links in text are underlined, and the blue role badges and coloured notices are easier to read (#471).
+- The back office's ember is a shade deeper, so its pale-tinted badges and notices are easy to read on grey panels too (#595).
+
+**Stays** <!-- for: tester, host -->
+- A stay's page has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner reads to suggest it (#208).
 
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
@@ -72,5 +84,11 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: groups](test-plans/groups.md): G13 (new), G14 (new); Phone A is a sys-admin until booking opens
+- [Senchi test plan: the planner](test-plans/planner.md): AL (new)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): H (H5 changed)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new), F (new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new), F (new), G (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new), F (new), G (new), H (new)
 - [Senchi test plan: groups](test-plans/groups.md): L

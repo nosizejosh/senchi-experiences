@@ -7,6 +7,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
+import { splitDueNow } from './splitPayment'
 import { transfersPesewas } from './transfers'
 
 /**
@@ -106,6 +107,8 @@ export async function bookingView(id: string) {
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
+    splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
     receipts: receipts.map(r => ({ kind: r.kind, for: r.kind === 'payment' ? payments.find(p => p.id === r.subjectId)?.reference ?? null : payments.find(p => p.id === refunds.find(x => x.id === r.subjectId)?.paymentId)?.reference ?? null, channel: r.channel, status: r.status, sentAt: r.sentAt })),
     /** Each charge attempt with its own reference; no payer contact */

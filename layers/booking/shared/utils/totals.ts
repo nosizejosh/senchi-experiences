@@ -14,6 +14,9 @@ export interface TotalsCell {
   refundsPesewas: number
   partnersOwedPesewas: number
   partnersPaidPesewas: number
+  /** Affiliates' shares of 82Brands' margin on trips that fell in the month (#609, D228); paid, by the day they were paid */
+  affiliatesOwedPesewas?: number
+  affiliatesPaidPesewas?: number
   /** The taxes in what came in, less the taxes in refunds (#549, D215): each payment's share of its booking's taxes */
   taxesPesewas?: number
 }
@@ -21,9 +24,11 @@ export interface TotalsCell {
 export interface TotalsRow extends TotalsCell {
   /** Paystack's fee on what came in (1.95% in Ghana): an estimate until the settlement statement */
   feesPesewas: number
-  /** Takings less refunds, fees, taxes and what partners are owed for that month's trips */
+  /** Takings less refunds, fees, taxes and what partners and affiliates are owed for that month's trips (#609) */
   keptPesewas: number
   taxesPesewas: number
+  affiliatesOwedPesewas: number
+  affiliatesPaidPesewas: number
 }
 
 const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
@@ -35,13 +40,17 @@ const add = (a: TotalsCell, b: TotalsCell): TotalsCell => ({
   refundsPesewas: a.refundsPesewas + b.refundsPesewas,
   partnersOwedPesewas: a.partnersOwedPesewas + b.partnersOwedPesewas,
   partnersPaidPesewas: a.partnersPaidPesewas + b.partnersPaidPesewas,
+  affiliatesOwedPesewas: (a.affiliatesOwedPesewas ?? 0) + (b.affiliatesOwedPesewas ?? 0),
+  affiliatesPaidPesewas: (a.affiliatesPaidPesewas ?? 0) + (b.affiliatesPaidPesewas ?? 0),
   taxesPesewas: (a.taxesPesewas ?? 0) + (b.taxesPesewas ?? 0)
 })
 const zero = (month: string, theme: string): TotalsCell => ({ month, theme, bookings: 0, guests: 0, takingsPesewas: 0, refundsPesewas: 0, partnersOwedPesewas: 0, partnersPaidPesewas: 0 })
 const finish = (c: TotalsCell): TotalsRow => {
   const feesPesewas = Math.round(c.takingsPesewas * PAYSTACK_FEE_GH)
   const taxesPesewas = c.taxesPesewas ?? 0
-  return { ...c, feesPesewas, taxesPesewas, keptPesewas: c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas }
+  const affiliatesOwedPesewas = c.affiliatesOwedPesewas ?? 0
+  const affiliatesPaidPesewas = c.affiliatesPaidPesewas ?? 0
+  return { ...c, feesPesewas, taxesPesewas, affiliatesOwedPesewas, affiliatesPaidPesewas, keptPesewas: c.takingsPesewas - c.refundsPesewas - feesPesewas - taxesPesewas - c.partnersOwedPesewas - affiliatesOwedPesewas }
 }
 
 /** Every month in the range: an `all` row (always there, zeros included), then each occasion that had anything */
@@ -64,8 +73,8 @@ export function monthSpan(from: string, to: string): { from: string, to: string 
 /** The totals as CSV for Money OS: one row per month and occasion, `all` the month's total, amounts in cedis */
 export function totalsCsv(rows: TotalsRow[]): string {
   return [
-    // taxes_ghs is last, so a sheet reading the first ten columns by position still reads them (#549)
-    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs']),
-    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas)]))
+    // taxes_ghs, then the affiliates' two, are last, so a sheet reading the first ten (or eleven) columns by position still reads them (#549, #609)
+    csvRow(['month', 'occasion', 'bookings', 'guests', 'takings_ghs', 'refunds_ghs', 'paystack_fees_est_ghs', 'partners_owed_ghs', 'kept_ghs', 'partners_paid_ghs', 'taxes_ghs', 'affiliates_owed_ghs', 'affiliates_paid_ghs']),
+    ...rows.map(r => csvRow([r.month, r.theme, r.bookings, r.guests, plainCedis(r.takingsPesewas), plainCedis(r.refundsPesewas), plainCedis(r.feesPesewas), plainCedis(r.partnersOwedPesewas), plainCedis(r.keptPesewas), plainCedis(r.partnersPaidPesewas), plainCedis(r.taxesPesewas), plainCedis(r.affiliatesOwedPesewas), plainCedis(r.affiliatesPaidPesewas)]))
   ].join('\r\n') + '\r\n'
 }
