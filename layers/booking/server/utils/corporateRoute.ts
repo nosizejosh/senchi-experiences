@@ -15,7 +15,9 @@ export const companyBody = z.object({
   tin: z.string().max(40).nullish(),
   billingEmail: z.string().max(300).nullish(),
   notes: z.string().max(1200).nullish(),
-  active: z.boolean().optional()
+  active: z.boolean().optional(),
+  /** What the company pays a person on a team trip unless the trip says otherwise (#614, D253) */
+  defaultAllowancePesewas: z.number().int().nullish()
 })
 
 /** A rate card as the routes take it; the rules are cardProblems() and belowFloor() */

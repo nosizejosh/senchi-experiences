@@ -13,6 +13,7 @@
  * and the total, and the booking carries the code and where the guest came
  * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
+import { forgetCompanyLink } from '../../shared/utils/companyLink'
 import { AGREE_TERMS, BOOKING_TERMS_VERSION } from '../../../themes/shared/utils/wording'
 interface SheetQuote {
   totalPesewas: number | null
@@ -140,9 +141,16 @@ const removeBtn = ref<HTMLButtonElement | null>(null)
 const openBtn = ref<HTMLButtonElement | null>(null)
 /** A partner's or affiliate's link that brought the guest (#62, D171): the server decides whether it takes money off */
 const linkRef = import.meta.client ? cameFromRef(cameFromNow()) : null
+/** A company's link that ended while the sheet was open (#585, D256): the rest is priced and booked as anyone's */
+const companyEnded = ref(false)
+const request = computed(() => {
+  if (!companyEnded.value) return props.request
+  const { company: _c, ...rest } = props.request as Record<string, unknown>
+  return rest
+})
 async function priceWith(code: string | null): Promise<SheetQuote | null> {
   try {
-    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
+    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...request.value, ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
   }
   catch {
     return null
@@ -229,7 +237,7 @@ async function submit() {
   if (!problem.value && !agreed.value) problem.value = 'Tick the box to agree to the booking terms.'
   if (problem.value) return
   const trip = {
-    ...props.request,
+    ...request.value,
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
@@ -269,6 +277,15 @@ async function submit() {
     const code = err.statusCode ?? err.status
     if (!code) {
       state.value = 'offline'
+      return
+    }
+    // The company's link ended in between (#585, D256): forget it, price the day at the usual prices, say so, and let them book again
+    if (code === 410 && (err.data?.data as { companyLink?: string } | undefined)?.companyLink === 'ended') {
+      forgetCompanyLink()
+      companyEnded.value = true
+      q.value = (await priceWith(null)) ?? props.quote
+      state.value = 'form'
+      problem.value = `Your company's booking link has ended, so this is priced at the usual prices now: ${cedis(q.value.totalPesewas)}. Check it and book again.`
       return
     }
     // The code was used up or switched off in between (D100): price the day without it, say so, and let them book again

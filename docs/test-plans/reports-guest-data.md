@@ -28,12 +28,12 @@ As the member from 0.1, in Back office → **Reports**.
 ### A2. Fees and kept add up · 3 min · sysadmin
 **Steps:** Check the All occasions row by hand.
 
-**Expected:** Paystack fees (est.) is 1.95% of Takings, to the pesewa. Kept equals Takings less Refunds, the fees and Partners owed. A negative Kept is red.
+**Expected:** Paystack fees (est.) is 1.95% of Takings, to the pesewa. Kept equals Takings less Refunds, the fees, the taxes, Partners owed and Affiliates owed. A negative Kept is red.
 
 ### A3. The CSV for Money OS · 3 min · sysadmin
 **Steps:** Tap **CSV** and open it in Excel or Google Sheets.
 
-**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs and partners\_paid\_ghs. The `all` row matches the page. No names, phone numbers or emails.
+**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs, partners\_paid\_ghs, taxes\_ghs, affiliates\_owed\_ghs and affiliates\_paid\_ghs, in that order. The `all` row matches the page. No names, phone numbers or emails.
 
 ### A4. Up to 24 months · 1 min · sysadmin
 **Steps:** Set From to 24 months ago.

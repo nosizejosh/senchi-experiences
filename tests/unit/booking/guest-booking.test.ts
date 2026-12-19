@@ -1,6 +1,6 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
-import { contactProblem, FIRST_PAYMENT, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
+import { contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
 import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
@@ -65,5 +65,22 @@ describe('keyFor', () => {
     expect(keyFor(saved, submissionSig({ theme: 'x', guests: 3 }), make).key).toBe(make())
     expect(keyFor(null, a, make).key).toBe(make())
     expect(keyFor({ sig: a, key: 'nonsense' }, a, make).key).toBe(make())
+  })
+})
+
+describe('guestPayAmount: Pay asks for what checkout charges (#600)', () => {
+  // Three equal shares of GH₵411 paid in full; Kwame has paid his. The old sum gave GH₵0 (deposit less paid)
+  const b = { status: 'awaiting_payment', depositPesewas: 41_100, totalPesewas: 123_300, netPesewas: 41_100 }
+  it('a split booking: the booker\'s own share due, as the server sent it, never a sum of the booking\'s totals', () => {
+    expect(guestPayAmount({ ...b, splitDuePesewas: 41_100 })).toBe(41_100)
+    expect(guestPayAmount({ ...b, status: 'confirmed', splitDuePesewas: 27_400 })).toBe(27_400)
+    // Her part paid: nothing, so the page shows no Pay
+    expect(guestPayAmount({ ...b, splitDuePesewas: 0 })).toBe(0)
+  })
+  it('not split: what is left of the deposit first, then of the total', () => {
+    expect(guestPayAmount({ status: 'awaiting_payment', depositPesewas: 30_000, totalPesewas: 100_000, netPesewas: 10_000, splitDuePesewas: null })).toBe(20_000)
+    expect(guestPayAmount({ status: 'quoted', depositPesewas: null, totalPesewas: 100_000, netPesewas: 0 })).toBe(100_000)
+    expect(guestPayAmount({ status: 'confirmed', depositPesewas: 30_000, totalPesewas: 100_000, netPesewas: 30_000 })).toBe(70_000)
+    expect(guestPayAmount({ status: 'balance_due', depositPesewas: 30_000, totalPesewas: null, netPesewas: 30_000 })).toBe(null)
   })
 })

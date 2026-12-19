@@ -101,10 +101,13 @@ async function saveBudget(clear = false) {
 
       <div v-if="view.budget || me?.organiser" class="g-budget mt-4">
         <p v-if="view.budget" class="text-sm"><b>Team budget:</b> {{ view.budget.company }} pays up to {{ formatCedis(view.budget.allowancePesewas) }} a person<template v-if="view.budget.totalPesewas != null"> ({{ formatCedis(view.budget.totalPesewas) }} for the team of {{ view.guests }})</template>. Choose within it, or pay anything over it yourself.</p>
+        <p v-if="view.budget?.linked" class="mt-1 text-xs text-ds-ink-muted">The host linked this trip to {{ view.budget.company }}'s account, so its name is on the receipt and the invoice.</p>
         <button v-if="me?.organiser && !budgetOpen" type="button" class="mt-1 text-sm font-semibold underline" @click="editBudget">{{ view.budget ? 'Change the team budget' : 'A company is paying? Set a team budget' }}</button>
         <form v-if="budgetOpen" class="mt-2 space-y-2" @submit.prevent="saveBudget()">
-          <label for="g-budget-co" class="block text-sm font-bold">The company, as on its receipt</label>
-          <input id="g-budget-co" v-model="company" class="g-input w-full" maxlength="60" autocomplete="organization">
+          <template v-if="!view.budget?.linked">
+            <label for="g-budget-co" class="block text-sm font-bold">The company, as on its receipt</label>
+            <input id="g-budget-co" v-model="company" class="g-input w-full" maxlength="60" autocomplete="organization">
+          </template>
           <fieldset>
             <legend class="text-sm font-bold">The budget</legend>
             <label class="g-check"><input v-model="per" type="radio" value="person"> An allowance for each person</label>

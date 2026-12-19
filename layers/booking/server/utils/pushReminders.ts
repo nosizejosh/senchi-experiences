@@ -6,6 +6,7 @@ import { pushAllowed, pushHeldLine, pushSettings, sendPush } from '~~/server/uti
 import { bookingMoney } from '../../shared/utils/payments'
 import { REMIND_DAYS_AHEAD, REMIND_HOURS, reminderText, remindersDue, type PushReminderKind, type ReminderBooking } from '../../shared/utils/pushReminder'
 import { bookingToken } from './bookingLink'
+import { transfersPesewas } from './transfers'
 
 export const PUSH_REMINDER_QUEUE = 'push.reminders'
 
@@ -35,7 +36,7 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
   // Only bookings with a phone still subscribed, and a trip or balance date in the next two days
   const rows = await db.select({
     id: booking.id, organizationId: booking.organizationId, code: booking.code, status: booking.status, onDate: booking.onDate,
-    balanceDueDate: booking.balanceDueDate, totalPesewas: booking.totalPesewas, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
+    balanceDueDate: booking.balanceDueDate, totalPesewas: booking.totalPesewas, onCreditAt: booking.onCreditAt, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone,
     themeName: theme.name
   }).from(booking).innerJoin(theme, eq(theme.id, booking.themeId))
     .where(and(
@@ -57,7 +58,8 @@ export async function runPushReminders (now = new Date()): Promise<{ due: number
   for (const b of rows) {
     try {
       const money = bookingMoney(payments.filter(p => p.bookingId === b.id), refunds.filter(r => r.bookingId === b.id))
-      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas, themeName: b.themeName }
+      // A booking on credit: bank transfers count as paid (#583, D254)
+      const rb: ReminderBooking = { code: b.code, status: b.status, onDate: b.onDate, balanceDueDate: b.balanceDueDate, totalPesewas: b.totalPesewas, netPesewas: money.netPesewas + (b.onCreditAt ? await transfersPesewas(db, b.id) : 0), themeName: b.themeName }
       for (const r of remindersDue(rb, today)) {
         due++
         const outcome = await sendReminder(b, rb, r.kind, r.dueOn, today, settings.missing)
