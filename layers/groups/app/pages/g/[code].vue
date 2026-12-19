@@ -135,6 +135,8 @@ const inviteText = computed(() => view.value.surprise
   ? `Help plan a surprise for ${view.value.surprise.forName}: see the day, vote and comment. Don't send this link to ${view.value.surprise.forName}.`
   : view.value.locked ? 'Help plan this: join to see the day, vote and comment.' : `Help plan ${title.value}, ${longDay(view.value.date)}: see the day, vote and comment.`)
 const plannerLink = computed(() => `/plan/${view.value.theme}?g=${code}`)
+/** The album opens on the trip's first day, Ghana time (D240) */
+const albumOpen = computed(() => !view.value.locked && !!view.value.date && new Date(now.value).toISOString().slice(0, 10) >= view.value.date)
 
 useSeoMeta({
   title: () => `${title.value}, planned together · ${appName}`,
@@ -245,6 +247,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="roster = true">Who's coming · {{ view.roster.length }} of {{ view.guests }}</button>
         <button v-if="!view.locked" type="button" class="chip" :disabled="!ready" @click="people = 'people'">Who's in · {{ view.members.length }}</button>
         <button v-if="me" type="button" class="chip" @click="people = 'suggest'">Suggest something</button>
+        <!-- The group's album (#133, D208): a plain link for the people on the trip, from its first day -->
+        <NuxtLink v-if="me && albumOpen" :to="`/g/${code}/memories`" class="chip">Memories</NuxtLink>
       </div>
       <p v-if="!view.locked" class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs. Prices are worked out on the server for {{ view.guests }} and change as the plan does.</p>
     </div>
