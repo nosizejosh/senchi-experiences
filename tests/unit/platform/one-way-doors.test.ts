@@ -300,6 +300,23 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
   })
 
+  it('the guest of honour\'s invite (D258): only an organiser makes one; only a tap spends it, once, with the key in the same transaction', () => {
+    const make = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/invite.post.ts'), 'utf8')
+    expect(make).toMatch(/if \(a\.me\.role !== 'organiser'\) throw createError\(\{ statusCode: 403/)
+    expect(make).toMatch(/tokenHash: hashInviteToken\(token\)/)
+    const inv = readFileSync(join(root, 'layers/memories/server/utils/memoryInvite.ts'), 'utf8')
+    const peek = inv.slice(inv.indexOf('export async function peekInvite'), inv.indexOf('export async function redeemInvite'))
+    const redeem = inv.slice(inv.indexOf('export async function redeemInvite'))
+    // Reading the invite (its page, a chat app's preview) changes nothing
+    expect(peek).not.toMatch(/\.(update|insert|delete)\(/)
+    // Spent only if unused and in date, and the key is issued in that same transaction, after the claim
+    expect(redeem).toMatch(/await db\.transaction\(async \(tx\) => \{\n {4}const \[inv\] = await tx\.update\(memoryInvite\)\.set\(\{ usedAt: new Date\(\) \}\)\n\s+\.where\(and\(eq\(memoryInvite\.tokenHash, hashInviteToken\(token\)\), isNull\(memoryInvite\.usedAt\), gt\(memoryInvite\.expiresAt, new Date\(\)\)\)\)/)
+    expect(redeem.indexOf('tx.update(memoryInvite)')).toBeLessThan(redeem.indexOf('addPhoneKey('))
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/album-invites/'))
+    expect(routes.map(f => f.file).sort()).toEqual(['layers/memories/server/api/album-invites/[token].get.ts', 'layers/memories/server/api/album-invites/[token].post.ts'])
+    for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('.get.ts') ? /defineEventHandler\(event => peekInvite\(event\)\)/ : /defineEventHandler\(event => redeemInvite\(event\)\)/)
+  })
+
   it('the anniversary note goes through sendPush, which asks the outbox', () => {
     const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
     expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)

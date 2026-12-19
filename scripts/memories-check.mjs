@@ -31,7 +31,8 @@
  * - no phone number or album key in the server log (SERVER_LOG).
  *
  * With KEEP_ALBUM=1 it leaves one album with photos for the axe and
- * Lighthouse steps: its page in .memories-page and its key in .memories-key.
+ * Lighthouse steps: its page in .memories-page and its key in .memories-key,
+ * made a surprise with an unused invite whose page (/m/<token>) is listed too.
  *
  * Usage: SERVER_LOG=server.log node scripts/memories-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, the catalogue seeds and the server's
@@ -154,6 +155,7 @@ async function runJob(queue) {
 }
 
 let keep = null
+let afiaKey
 try {
   await nightly.start()
   const A = await makeGroup(3, [{ name: 'Ama', phone: '+233240000099', role: 'organiser' }, { name: 'Kojo', phone: '+233240000098' }, { name: 'Esi', phone: '+233240000097' }], 'Kojo\'s 30th')
@@ -378,6 +380,69 @@ try {
   r = await act(A.code, esiKey, { do: 'remove', item: clipId })
   check(r.status === 200, `and the adder can still remove their own (${r.status})`)
 
+  console.log('== the guest of honour of a surprise (H1 to H6, #588, D258)')
+  const S = await makeGroup(1, [{ name: 'Abena', phone: '+233240000091', role: 'organiser' }, { name: 'Kofi', phone: '+233240000090' }], 'Afia\'s surprise')
+  await db.query('UPDATE group_plan SET surprise = $2, surprise_code = $3 WHERE id = $1', [S.id, { forName: 'Afia', tease: 'Pack light', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: {} }, newCode()])
+  const abenaKey = await keyFor(S, 'Abena')
+  const kofiKey = await keyFor(S, 'Kofi')
+  let sv = await view(S.code, abenaKey)
+  check(sv?.honour?.name === 'Afia' && sv.honour.inAlbum === false && sv.people === 2, `an organiser of a surprise is offered to invite Afia; 2 people so far (${JSON.stringify(sv?.honour)} ${sv?.people})`)
+  check((await view(S.code, kofiKey))?.honour === null, 'a member who isn\'t an organiser is not offered it')
+  const inviteFor = k => call('POST', `/api/memories/${S.code}/invite`, { key: k })
+  r = await inviteFor(kofiKey)
+  check(r.status === 403, `a member can't make an invite: 403 (${r.status})`)
+  r = await call('POST', `/api/memories/${A.code}/invite`, { key: amaKey })
+  check(r.status === 409, `a plan that isn't a surprise: 409 (${r.status})`)
+  r = await call('POST', `/api/memories/${S.code}/invite`, { cookie: abenaKey })
+  check(r.status === 401, `the album's cookie alone makes no invite: 401 (${r.status})`)
+  const inv1 = await inviteFor(abenaKey)
+  const t1 = inv1.json?.path?.slice(3)
+  check(inv1.status === 200 && /^\/m\/[\w-]{22}$/.test(inv1.json?.path ?? '') && inv1.json?.forName === 'Afia', `an organiser makes a link /m/<22 characters> (${inv1.status})`)
+  check(Math.abs(Date.parse(inv1.json?.expiresAt) - (Date.now() + 7 * 86_400_000)) < 120_000, 'it works for 7 days')
+  const inv2 = await inviteFor(abenaKey)
+  const t2 = inv2.json?.path?.slice(3)
+  r = await call('GET', `/api/album-invites/${t1}`)
+  check(r.status === 404, `making another ends the unused one: 404 (${r.status})`)
+  r = await call('GET', `/api/album-invites/${t2}`)
+  check(r.status === 200 && r.json?.forName === 'Afia' && r.json?.title === 'Afia\'s surprise' && !JSON.stringify(r.json).includes(S.code), `the invite's page reads the first name and the trip, never the group's code (${r.status})`)
+  check(r.headers.get('cache-control')?.includes('no-store') && /noindex/.test(r.headers.get('x-robots-tag') ?? ''), 'the invite is never cached or indexed')
+  r = await call('GET', `/api/album-invites/${t2}`)
+  const invitePage = await call('GET', `/m/${t2}`)
+  check(r.status === 200 && invitePage.status === 200 && invitePage.buf.toString().includes('noindex') && invitePage.buf.toString().includes('Afia'), `reading it again and opening its page (a link preview) spend nothing (${r.status} ${invitePage.status})`)
+  const red = await call('POST', `/api/album-invites/${t2}`)
+  afiaKey = red.json?.key
+  const redCookies = red.headers.getSetCookie?.() ?? []
+  check(red.status === 200 && red.json?.code === S.code && /^[\w-]{40,60}$/.test(afiaKey ?? '') && redCookies.length === 2 && redCookies.every(c => /HttpOnly/i.test(c) && /SameSite=Strict/i.test(c)), `Open the album spends it: this phone's own key and the album's cookies (${red.status})`)
+  r = await call('POST', `/api/album-invites/${t2}`)
+  const madeUp = await call('POST', `/api/album-invites/${token().slice(0, 22)}`)
+  check(r.status === 404 && said(r) === said(madeUp), `a second tap, and a made-up invite: the same 404 (${r.status} ${madeUp.status})`)
+  r = await add(S.code, afiaKey, jpeg(1), { small: jpeg(1), takenAt: `${S.date}T11:00:00Z` })
+  await add(S.code, kofiKey, jpeg(2), { small: jpeg(2), takenAt: `${S.date}T12:00:00Z` })
+  sv = await view(S.code, afiaKey)
+  const afiaItem = sv?.items?.find(i => i.by === sv.me.id)
+  const kofiItem = sv?.items?.find(i => i.by !== sv.me.id)
+  check(sv?.me?.honour === true && sv.me.organiser === false && sv.people === 3 && afiaItem?.byName === 'Afia' && sv.honour === null, `Afia is in the album: adds, credited Afia, 3 people, not an organiser (${sv?.people} ${afiaItem?.byName})`)
+  check((await view(S.code, abenaKey))?.honour?.inAlbum === true, 'the organiser sees that Afia has opened it')
+  r = await act(S.code, afiaKey, { do: 'remove', item: kofiItem?.id })
+  const afiaInvite = await inviteFor(afiaKey)
+  check(r.status === 403 && afiaInvite.status === 403, `Afia can't remove Kofi's photo or make invites: 403 (${r.status} ${afiaInvite.status})`)
+  r = await act(S.code, afiaKey, { do: 'heart', item: kofiItem?.id })
+  check(r.status === 200, `Afia hearts Kofi's photo (${r.status})`)
+  const inv3 = await inviteFor(abenaKey)
+  await db.query("UPDATE memory_invite SET expires_at = now() - interval '1 minute' WHERE group_id = $1 AND used_at IS NULL", [S.id])
+  r = await call('POST', `/api/album-invites/${inv3.json?.path?.slice(3)}`)
+  check(r.status === 404, `an invite after its 7 days: 404 (${r.status})`)
+  const inv4 = await inviteFor(abenaKey)
+  const phone2 = await call('POST', `/api/album-invites/${inv4.json?.path?.slice(3)}`)
+  check(phone2.status === 200 && (await call('GET', `/api/memories/${S.code}`, { key: afiaKey })).status === 200 && (await view(S.code, phone2.json?.key))?.me?.id === sv.me.id, 'a second phone gets its own key as the same Afia; the first still opens it (D243)')
+  const inv5 = await inviteFor(abenaKey)
+  await db.query('UPDATE group_plan SET surprise = NULL, surprise_code = NULL WHERE id = $1', [S.id])
+  r = await call('POST', `/api/album-invites/${inv5.json?.path?.slice(3)}`)
+  sv = await view(S.code, afiaKey)
+  check(r.status === 404 && sv?.items?.find(i => i.by === sv.me.id)?.byName === 'a friend', `turned off: an unused invite opens nothing; Afia keeps the album, credited "a friend" (${r.status})`)
+  const inviteAudit = (await db.query("SELECT action, details FROM audit_log WHERE category = 'memories' AND action IN ('memory_invite_made', 'memory_invite_used') AND details LIKE $1", [`%${S.id}%`])).rows
+  check(inviteAudit.filter(x => x.action === 'memory_invite_used').length === 2 && inviteAudit.length === 7 && !inviteAudit.some(x => [t1, t2].some(t => x.details.includes(t))), `audited with ids, never the link (${inviteAudit.length} rows)`)
+
   const keepUntil = (await db.query("SELECT (current_date - interval '13 months')::date::text AS d")).rows[0].d
   await db.query('UPDATE group_plan SET ends_on = $2, on_date = $2 WHERE id = $1', [A.id, keepUntil])
   check(await runJob('memories.retention'), 'the nightly job runs')
@@ -404,13 +469,16 @@ try {
     const firstB = (await view(B.code, yawKey)).items[0].id
     await act(B.code, yawKey, { do: 'heart', item: firstB })
     keep = B.code
-    writeFileSync('.memories-page', `/g/${B.code}/memories\n`)
+    // ...and a surprise, so the gates also measure the organiser's invite line and the guest of honour's invite page (D258)
+    await db.query('UPDATE group_plan SET surprise = $2, surprise_code = $3 WHERE id = $1', [B.id, { forName: 'Akos', tease: 'Bring a hat', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: {} }, newCode()])
+    const kept = await call('POST', `/api/memories/${B.code}/invite`, { key: yawKey })
+    writeFileSync('.memories-page', `/g/${B.code}/memories ${kept.json?.path ?? ''}\n`)
     writeFileSync('.memories-key', `${yawKey}\n`)
   }
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!['240000099', '240000098', '240000097', '240000092'].some(p => log.includes(p)) && ![amaKey, kojoKey, esiKey].some(k => log.includes(k)) && !log.includes('fcm/send/ci-memories'), 'the server log has no phone, album key or push address')
+    check(!['240000099', '240000098', '240000097', '240000092', '240000091', '240000090'].some(p => log.includes(p)) && ![amaKey, kojoKey, esiKey, afiaKey].some(k => log.includes(k)) && !log.includes('fcm/send/ci-memories'), 'the server log has no phone, album key or push address')
   }
 }
 finally {
