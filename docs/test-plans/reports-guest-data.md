@@ -167,7 +167,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. On staging, plan any occasion for a date at least 2 days ahead, tap **Plan it together**, and start the shared plan with the first name "Abena" and GP (enter the SMS code). Add a comment on a stop, and tap **I'm coming**.
 2. In System → Guests and data, find GP.
 
-**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment · 0 photos and clips in the album". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
+**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment · 0 photos and clips in the album". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once."
 
 ### D2. Their copy holds their part of the plan · 2 min · sysadmin
 **Steps:** Tap **Download their copy** and open the file.
