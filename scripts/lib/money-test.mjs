@@ -135,7 +135,7 @@ export function person(H) {
     const text = await res.text()
     let json = null
     try { json = JSON.parse(text) } catch { /* empty */ }
-    return { status: res.status, text, json }
+    return { status: res.status, text, json, disposition: res.headers.get('content-disposition') }
   }
 }
 
