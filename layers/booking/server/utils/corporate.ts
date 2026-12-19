@@ -5,12 +5,14 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
-import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
+import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { transfersPesewas } from './transfers'
+import { resendInstance } from '~~/server/utils/drivers'
+import { textPdf } from '~~/server/utils/simplePdf'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -387,7 +389,7 @@ async function received(bookingId: string, payer: number | null = null) {
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
 export async function invoicesOf(bookingId: string) {
-  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int` })
+  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, lastSentAt: invoice.lastSentAt, sentCount: invoice.sentCount, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int` })
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
@@ -429,6 +431,57 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
     number: i.number,
     status: i.status,
     lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got), outOfDate: stale ? nowShare : null, creditDueOn: b?.onCreditAt ? b.creditDueOn : null }, link, ended),
-    footer: `${i.content.seller.name} - invoice ${i.number}`
+    footer: `${i.content.seller.name} - invoice ${i.number}`,
+    /** For the email that carries it (#584, D255) */
+    leftPesewas: paid.leftPesewas,
+    link,
+    dueOn: b?.onCreditAt ? b.creditDueOn : null
   }
+}
+
+/**
+ * Emails the invoice in force to the company's billing email (#584, D255),
+ * with the PDF attached (the owner's copy, pay link included), through the
+ * outbox (D88): held unless messages are live or the address is allowed.
+ * Claimed first under the invoice's row lock (at most once every 10
+ * minutes), so two taps send once; a send that fails gives the claim back.
+ * Audited with the number and the result, never the address.
+ */
+export async function sendInvoice(orgId: string, number: string, origin: string, by: string) {
+  const s = receiptSettings()
+  if (s.missing.length) throw new CorporateError(409, `Email isn't set up here (${s.missing.join(', ')}), so the invoice can't be sent.`)
+  const db = getAdminDB()
+  const claim = await db.transaction(async (tx) => {
+    const [i] = (await tx.execute(sql`select i.id, i.status, i.last_sent_at, i.sent_count, i.content, b.status as booking_status, b.code, a.billing_email
+      from invoice i join booking b on b.id = i.booking_id join corporate_account a on a.id = i.account_id
+      where i.number = ${number} and i.organization_id = ${orgId}::uuid for update of i`)).rows as Array<{ id: string, status: string, last_sent_at: Date | string | null, sent_count: number, content: InvoiceContent, booking_status: string, code: string, billing_email: string | null }>
+    if (!i) throw new CorporateError(404, 'Invoice not found')
+    if (i.status !== 'issued') throw new CorporateError(409, 'This invoice is void: send the one in force.')
+    if (ENDED.includes(i.booking_status)) throw new CorporateError(409, `This booking is ${i.booking_status}; there is nothing to send.`)
+    if (!i.billing_email) throw new CorporateError(409, `${i.content.buyer.name} has no billing email. Add it on the company's page first.`)
+    const last = i.last_sent_at ? new Date(i.last_sent_at) : null
+    if (last && Date.now() - last.getTime() < INVOICE_RESEND_MINUTES * 60_000) {
+      const ago = Math.max(1, Math.round((Date.now() - last.getTime()) / 60_000))
+      throw new CorporateError(409, `It was sent ${ago === 1 ? 'a minute' : `${ago} minutes`} ago. Wait ${INVOICE_RESEND_MINUTES} minutes between sends.`)
+    }
+    await tx.execute(sql`update invoice set last_sent_at = now(), sent_count = sent_count + 1 where id = ${i.id}::uuid`)
+    return { id: i.id, to: i.billing_email, count: Number(i.sent_count) + 1, last, code: i.code, content: i.content }
+  })
+  let result: 'sent' | 'held' | 'failed' = 'failed'
+  try {
+    const doc = await invoiceDocument({ orgId, number }, origin)
+    const c = claim.content
+    const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: c.booking.date, totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn, link: doc.link })
+    const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
+    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
+    result = res.error ? 'failed' : (res.data as { id?: string } | null)?.id === 'outbox' ? 'held' : 'sent'
+  }
+  catch {
+    result = 'failed'
+  }
+  // A send that didn't go gives the claim back, so staff can try again at once
+  if (result === 'failed') await db.execute(sql`update invoice set last_sent_at = ${claim.last ? claim.last.toISOString() : null}::timestamptz, sent_count = greatest(0, sent_count - 1) where id = ${claim.id}::uuid`)
+  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.sent', targetType: 'booking', targetId: claim.code, status: result === 'failed' ? 'failure' : 'success', details: JSON.stringify({ invoice: number, result }) })
+  if (result === 'failed') throw new CorporateError(502, 'The email didn\'t go. Try again, or download the PDF and send it yourself.', { result })
+  return { result }
 }

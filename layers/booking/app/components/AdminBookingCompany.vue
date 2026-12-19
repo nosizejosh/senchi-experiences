@@ -9,13 +9,13 @@
 import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
-interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
+interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, lastSentAt?: string | null, sentCount?: number, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
 const props = defineProps<{
   slug: string
   code: string
   status: string
   canEdit: boolean
-  company: { id: string, name: string, tin: string | null } | null
+  company: { id: string, name: string, tin: string | null, billingEmail?: string | null } | null
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
@@ -164,6 +164,25 @@ async function reverseTransfer() {
   }
 }
 
+/* Emailing the invoice in force to the company's billing email (#584, D255), through the outbox */
+const sending = ref<string | null>(null)
+const sendOpen = computed({ get: () => !!sending.value, set: (v: boolean) => { if (!v) sending.value = null } })
+async function sendInvoice() {
+  busy.value = true
+  try {
+    const r = await $fetch<{ result: 'sent' | 'held' }>(`/api/host/${props.slug}/invoices/${sending.value}/send`, { method: 'POST', body: { confirm: true } })
+    toast.add({ title: r.result === 'held' ? 'Held in the outbox' : 'Invoice emailed', description: r.result === 'held' ? 'Messages aren\'t live here, so only the team\'s addresses get mail. It is in the history.' : `Sent to ${props.company?.billingEmail} with the PDF.`, color: r.result === 'held' ? 'warning' : 'success' })
+    sending.value = null
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not sent', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+
 const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error'> = { paid: 'success', part: 'warning', unpaid: 'error', void: 'neutral', ended: 'neutral' }
 </script>
 
@@ -203,7 +222,11 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
           <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
-          <UButton v-if="canEdit && i.status === 'issued'" size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
+          <p v-if="i.lastSentAt" class="text-xs text-muted">Emailed {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
+          <div v-if="canEdit && i.status === 'issued'" class="flex gap-3">
+            <UButton v-if="!ended" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
+            <UButton size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
+          </div>
         </li>
       </ul>
 
@@ -264,6 +287,19 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not now" color="neutral" variant="ghost" @click="creditOpen = false" />
           <UButton label="Confirm on credit" :loading="busy" :disabled="!owes" @click="confirmCredit" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="sendOpen" :title="`Email ${sending}?`" description="With the PDF attached and the pay link while money is left. Through the outbox: until messages are live, only the team's addresses get mail.">
+      <template #body>
+        <p v-if="company?.billingEmail" class="text-sm">To <b>{{ company.billingEmail }}</b>, {{ company.name }}'s billing email.</p>
+        <p v-else class="text-sm">{{ company?.name }} has no billing email. Add it on <NuxtLink :to="`/admin/${slug}/companies/${company?.id}`" class="text-primary underline">the company's page</NuxtLink> first.</p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Not now" color="neutral" variant="ghost" @click="sending = null" />
+          <UButton label="Send" icon="i-lucide-send" :loading="busy" :disabled="!company?.billingEmail" @click="sendInvoice" />
         </div>
       </template>
     </UModal>
