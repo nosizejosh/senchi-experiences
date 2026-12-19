@@ -15,6 +15,7 @@ How to write it:
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
 
 **For guests and AI assistants** <!-- for: everyone -->
+- The privacy notice says that an AI assistant can make a booking for you with the details you give it, that its name is kept with the booking, and that you agree to the terms and pay on our page yourself (#467). Its version changes with the words.
 - One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
 
 **Guests and data**
@@ -68,3 +69,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): H (H5 changed)
