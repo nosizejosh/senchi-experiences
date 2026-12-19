@@ -294,13 +294,38 @@ try {
   check(mine?.payeeKind === 'partner' && mine.payments === 2 && mine.duePesewas === 60000 && mine.withheldPesewas === 4500 && JSON.stringify(mine.ratesBp) === '[750]', `the partner is one payee: its 400.00 payout and its 200.00 affiliate payment (the 500.00 one had nothing withheld), 600.00 withheld on, 45.00 at 7.5% (${JSON.stringify(mine)})`)
   check(!r.json.months[0].payees.some(p => p.payeeId === affiliateId), 'its affiliate earnings are not a second payee')
   r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
-  check(r.status === 200 && r.text.includes(`Tax check partner ${suffix},partner,2,600.00,7.5%,45.00`) && !r.text.includes('Kwame') && ![...codes].some(c => r.text.includes(c)), `the CSV has the payee and amounts, never the guest or a booking (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
+  check(r.status === 200 && r.text.includes(`Tax check partner ${suffix},,partner,2,600.00,7.5%,45.00`) && !r.text.includes('Kwame') && ![...codes].some(c => r.text.includes(c)), `the CSV has the payee and amounts, never the guest or a booking (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
   r = await admin('GET', '/api/admin/withheld?from=2027-01&to=2025-01')
   check(r.status === 400, `a range backwards is refused (got ${r.status})`)
+
+  console.log('== each payee\'s TIN for the return (#606, D257)')
+  check(mine?.tin === null, 'no TIN yet: the list says so')
+  r = await anon('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'C0012345678' })
+  check(r.status === 401, `signed out, refused (got ${r.status})`)
+  r = await owner('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'C0012345678' })
+  check(r.status === 403, `a host's owner can't set it (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'TIN 123' })
+  check(r.status === 422, `something that isn't a TIN or a Ghana Card PIN is refused (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/payees/tin', { kind: 'affiliate', id: affiliateId, tin: 'GHA-123456789-0' })
+  check(r.status === 409, `an affiliate that is a partner organisation uses the organisation's (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'c001 234 5678' })
+  check(r.status === 200 && r.json?.tin === 'C0012345678', `set, tidied to C0012345678 (got ${r.status} ${r.json?.tin})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  check(r.json?.months?.[0]?.payees?.find(p => p.payeeId === mine.payeeId)?.tin === 'C0012345678', 'the list shows it')
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
+  check(r.text.includes(`Tax check partner ${suffix},C0012345678,partner,2,600.00,7.5%,45.00`), `the CSV carries it after the payee (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
+  const tinAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'payee.tin_set' AND target_id = $1`, [mine.payeeId])).rows
+  check(tinAudit.length === 1 && !tinAudit[0].details.includes('0012345678'), 'audited without the number')
+  await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  r = await admin('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: null })
+  check(r.status === 403, `not without two-step sign-in (got ${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
 
   console.log('== an affiliate who is a person, paid on the payout list: the individuals\' rate, counted once (#533, D228)')
   const prevEnd2 = new Date(Date.parse(`${today.slice(0, 7)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
   personAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, $2) RETURNING id`, [`tax-person-${suffix}`, `Tax check person ${suffix}`])).rows[0].id
+  r = await admin('PUT', '/api/admin/payees/tin', { kind: 'affiliate', id: personAffId, tin: 'GHA-123456789-0' })
+  check(r.status === 200 && r.json?.tin === 'GHA-123456789-0', `an affiliate who is a person keeps a Ghana Card PIN (got ${r.status})`)
   const pb1 = (await book()).json
   await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 150000, 150000, 'owed')`, [personAffId, pb1.code, prevEnd2])
   await admin('POST', '/api/host/senchi/payouts/build')
@@ -312,6 +337,12 @@ try {
   r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
   const person = r.json?.months?.[0]?.payees?.find(p => p.payeeId === personAffId)
   check(person?.payeeKind === 'affiliate' && person.payments === 1 && person.duePesewas === 150000 && person.withheldPesewas === 11250, `withheld for GRA: the person once, one payment, 112.50 on 1,500.00 (${JSON.stringify(person)})`)
+  check(person?.tin === 'GHA-123456789-0', `the person's Ghana Card PIN is on the list (${person?.tin})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
+  check(r.text.includes(`Tax check person ${suffix},GHA-123456789-0,affiliate,1,1500.00`), `and in the CSV (${r.text.split('\n').find(l => l.includes(`person ${suffix}`))?.trim()})`)
+  r = await admin('PUT', `/api/admin/affiliates/${personAffId}`, { slug: `tax-person-${suffix}`, name: `Tax check person ${suffix}`, reason: 'tax check: an edit after the PIN' })
+  const hist = (await db.query(`SELECT count(*)::int AS n FROM setting_change WHERE key = $1 AND (before::text LIKE '%123456789%' OR after::text LIKE '%123456789%')`, [`affiliate:${personAffId}`])).rows[0].n
+  check(r.status === 200 && hist === 0, `editing the affiliate keeps the PIN out of the setting history (got ${r.status}, ${hist} with it)`)
   // The year counts the payout, not its earnings again: at a GH₵2,500 threshold, 1,500.00 paid + 500.00 owed stays under it
   await save((x) => { x.withholding.thresholdPesewas = 250000 })
   const pb2 = (await book()).json
@@ -373,7 +404,7 @@ finally {
     await db.query(`DELETE FROM affiliate WHERE id = $1`, [affiliateId])
   }
   if (partnerId) await db.query(`DELETE FROM payout WHERE partner_organization_id = $1`, [partnerId])
-  await db.query(`DELETE FROM setting_change WHERE key = 'taxes' AND created_at >= $1`, [started])
+  await db.query(`DELETE FROM setting_change WHERE (key = 'taxes' OR key = $2) AND created_at >= $1`, [started, `affiliate:${personAffId}`])
   if (saved) await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('taxes', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [JSON.stringify(saved)])
   else await db.query(`DELETE FROM platform_setting WHERE key = 'taxes'`)
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])

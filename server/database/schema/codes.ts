@@ -109,6 +109,8 @@ export const affiliate = pgTable('affiliate', {
   shareValue: integer('share_value'),
   /** Paystack's recipient code for their mobile money, never the number (D124) */
   payoutRecipientRef: text('payout_recipient_ref'),
+  /** A person's Ghana Card PIN (or a TIN) for the withholding tax return (#606, D257); a partner organisation's is on the organisation. Never logged */
+  taxId: text('tax_id'),
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

@@ -1,0 +1,86 @@
+/**
+ * Credit terms (#583, D254). Pure: the server, the back office and the tests
+ * share these rules. Amounts are integer pesewas; days are ISO dates.
+ */
+import type { Problem } from './corporate'
+import { cedis } from './receipt'
+
+export const CREDIT_DAYS_MAX = 60
+export const CREDIT_LIMIT_MIN = 100
+export const CREDIT_LIMIT_MAX = 100_000_000
+/** A bank's reference as it is written on a statement: letters, digits, spaces and / - . _ # */
+export const BANK_REF_RE = /^[A-Za-z0-9 /._#-]{3,40}$/
+
+export interface CreditTerms { days: number, limitPesewas: number }
+
+/** What's wrong with credit terms, in words; empty when they can be saved */
+export function creditProblems(t: CreditTerms): Problem[] {
+  const out: Problem[] = []
+  if (!Number.isInteger(t.days) || t.days < 1 || t.days > CREDIT_DAYS_MAX) out.push({ field: 'days', message: `Net days from 1 to ${CREDIT_DAYS_MAX} after the trip` })
+  if (!Number.isInteger(t.limitPesewas) || t.limitPesewas < CREDIT_LIMIT_MIN || t.limitPesewas > CREDIT_LIMIT_MAX) out.push({ field: 'limitPesewas', message: 'A credit limit from 1 cedi to 1,000,000 cedis' })
+  return out
+}
+
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** The day what's left on a booking on credit is due: the trip's last day (its date plus its nights) plus the company's net days */
+export function creditDueOn(onDate: string, nights: number | null, days: number): string {
+  return addDays(addDays(onDate, Math.max(0, nights ?? 0)), days)
+}
+
+/** What a company can still put on credit: its limit less what its bookings on credit still owe, never below nothing */
+export const creditLeft = (limitPesewas: number, owedPesewas: number) => Math.max(0, limitPesewas - Math.max(0, owedPesewas))
+
+export interface CreditAsk {
+  status: string
+  totalPesewas: number | null
+  split: boolean
+  paidPesewas: number
+  onCredit: boolean
+  invoiceInForce: boolean
+  /** What the invoice in force bills: it must be the booking's total */
+  invoicePesewas?: number | null
+  terms: CreditTerms | null
+  companyActive: boolean
+  /** What the company's other bookings on credit still owe */
+  owedPesewas: number
+  /** One of the company's bookings on credit is past its day with money left */
+  overdue: boolean
+  /** The quote's last day or the hold's end has passed */
+  lapsed: boolean
+}
+
+/**
+ * Why a booking can't be confirmed on credit, in words, or null when it can
+ * (D254): a whole booking for a company with terms, a quote or awaiting
+ * payment, nothing paid, not split, still open, with an invoice in force,
+ * within the company's credit left, and the company not overdue.
+ */
+export function creditRefusal(a: CreditAsk): string | null {
+  if (a.onCredit) return 'This booking is on credit already.'
+  if (!a.terms) return 'This company has no credit terms. A sys-admin sets them on the company\'s page.'
+  if (!a.companyActive) return 'This company is marked inactive.'
+  if (a.overdue) return 'This company has a booking on credit that is overdue. No more credit until it is paid.'
+  if (a.status !== 'quoted' && a.status !== 'awaiting_payment') return a.status === 'requested' ? 'Quote it first.' : `This booking is ${a.status.replace(/_/g, ' ')}; only a quote or a booking waiting for payment goes on credit.`
+  if (a.lapsed) return 'Its time to pay has run out. Quote it again.'
+  if (a.split) return 'The group split this booking, so each pays their own share: it can\'t go on credit.'
+  if (a.paidPesewas > 0) return 'Someone has paid towards it already, so it is paid the usual way.'
+  if (!a.totalPesewas) return 'It has no price yet.'
+  if (!a.invoiceInForce) return 'Issue the invoice first: the company pays against it.'
+  if (a.invoicePesewas != null && a.invoicePesewas !== a.totalPesewas) return `The invoice in force says ${cedis(a.invoicePesewas)}, not the booking's ${cedis(a.totalPesewas)}: issue it again first.`
+  const left = creditLeft(a.terms.limitPesewas, a.owedPesewas)
+  if (a.totalPesewas > left) return `It is more than the company's credit left (${cedis(left)} of ${cedis(a.terms.limitPesewas)}).`
+  return null
+}
+
+/** Why a bank transfer can't be recorded, in words, or null (D254): on a booking on credit, a whole-pesewa amount up to what's left, a day not in the future, a reference */
+export function transferRefusal(t: { amountPesewas: number, receivedOn: string, reference: string }, b: { onCredit: boolean, status: string, leftPesewas: number }, today: string): string | null {
+  if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
+  if (['cancelled', 'refunded', 'expired'].includes(b.status)) return `This booking is ${b.status}; nothing more is due on it.`
+  if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
+  if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.receivedOn) || Number.isNaN(Date.parse(`${t.receivedOn}T00:00:00Z`))) return 'Give the day it reached the account.'
+  if (t.receivedOn > today) return 'The day it reached the account can\'t be in the future.'
+  if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'
+  return null
+}

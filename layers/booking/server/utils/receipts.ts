@@ -2,7 +2,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, taxesPart, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { bookingTaxTerms } from './bookingTaxes'
 import { and, eq, sql } from 'drizzle-orm'
-import { booking, bookingPayer, giftCard, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { booking, bookingPayer, corporateAccount, giftCard, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { notifyGuest, payerContact, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
@@ -113,7 +113,9 @@ async function teamOf(b: typeof booking.$inferSelect, pay: typeof payment.$infer
   const t = b.teamBudget
   if (!t) return null
   const [payer] = await getAdminDB().select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1)
-  const base = { company: t.company, people: t.people, allowancePesewas: t.allowancePesewas }
+  // A trip the host linked to a company record goes by the record's name as it is now (#614, D253)
+  const [linked] = b.corporateAccountId ? await getAdminDB().select({ name: corporateAccount.name }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  const base = { company: linked?.name ?? t.company, people: t.people, allowancePesewas: t.allowancePesewas }
   if (!payer?.isOrganiser) return { ...base, payer: 'person' }
   // The company's payments before this one (by when they were paid) used up that much of the allowances
   const at = (p: typeof payment.$inferSelect) => (p.paidAt ?? p.createdAt).getTime()
