@@ -13,7 +13,7 @@
  * each change in the history. A new stop has no earlier price, so its first
  * price needs no reason.
  */
-import { defaultValidUntil, quotePrefill, staffCedis, type StaffQuoteLine, fetchProblem } from '../../shared/utils/staff'
+import { defaultValidUntil, quotePrefill, quoteRows, staffCedis, type StaffQuoteLine, fetchProblem } from '../../shared/utils/staff'
 
 const props = defineProps<{
   slug: string
@@ -78,7 +78,9 @@ function dropAdded(product: string) {
 const toggleRemove = (product: string) => {
   removed.value = removed.value.includes(product) ? removed.value.filter(p => p !== product) : [...removed.value, product]
 }
-const kept = computed(() => props.lines.filter(l => !removed.value.includes(l.product)))
+// One row a stop: an airport pick-up's arrivals are priced together (#540)
+const rows = computed(() => quoteRows(props.lines))
+const kept = computed(() => rows.value.filter(l => !removed.value.includes(l.product)))
 // The stops the quote prices: the ones kept, then the ones added
 const priced = computed(() => [...kept.value.map(l => ({ product: l.product, label: l.label })), ...added.value.map(a => ({ product: a.product, label: a.label }))])
 
@@ -140,9 +142,9 @@ async function send() {
       </div>
     </template>
     <div class="space-y-3">
-      <div v-for="l in lines" :key="l.product" class="grid grid-cols-[1fr_9rem_auto] items-center gap-3">
+      <div v-for="l in rows" :key="l.product" class="grid grid-cols-[1fr_9rem_auto] items-center gap-3">
         <label :for="`price-${l.product}`" class="text-sm" :class="{ 'text-muted line-through': removed.includes(l.product) }">
-          {{ l.label }}
+          {{ l.label }}<template v-if="l.arrivals > 1"> ({{ l.arrivals }} arrivals)</template>
           <span v-if="l.units" class="text-muted"> · {{ l.units }} × {{ l.unitPricePesewas != null ? staffCedis(l.unitPricePesewas) : 'no price yet' }}</span>
         </label>
         <span v-if="removed.includes(l.product)" class="text-sm text-muted">Comes off when saved</span>

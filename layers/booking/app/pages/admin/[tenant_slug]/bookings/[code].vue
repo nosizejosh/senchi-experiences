@@ -11,7 +11,7 @@ import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
@@ -245,12 +245,13 @@ async function copyLink() {
               <h2 class="font-semibold text-highlighted">Stops</h2>
             </template>
             <ul class="divide-y divide-default">
-              <li v-for="l in b.lines" :key="l.product" class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+              <li v-for="(l, i) in b.lines" :key="`${l.product}-${i}`" class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                 <div class="min-w-0">
                   <p class="font-medium text-highlighted">{{ l.label }}</p>
                   <p class="text-sm text-muted">
                     {{ l.date }}{{ l.startTime ? ` ${l.startTime}` : '' }}{{ l.unitLabel ? ` · ${l.unitLabel}` : (l.units ? ` · ${l.units}` : '') }}{{ l.supplier ? ` · ${l.supplier}` : '' }}
                   </p>
+                  <p v-if="l.arrival" class="text-sm">{{ arrivalWords(l.arrival) }}</p>
                   <p v-if="l.asked && l.status === 'requested' && l.partnerDueAt" class="text-sm text-warning">Partner answers by {{ when(l.partnerDueAt) }}</p>
                   <p v-if="l.declineReason" class="text-sm text-muted">Declined ({{ l.declineReason === 'timeout' ? 'no answer in time' : 'by the partner' }})</p>
                 </div>
