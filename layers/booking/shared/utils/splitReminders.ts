@@ -9,7 +9,8 @@ import { ghanaDate, ghs } from './receipt'
  * there is one. WhatsApp joins the dispatcher with #43; nothing here changes.
  *
  * - `start`: just after the split, to every payer but the organiser who
- *   split it: their share (or deposit part) and the deadline.
+ *   booked (payer 1, whose booking it is): their share (or deposit part)
+ *   and the deadline.
  * - `last`: three hours before the deadline, to everyone with something due
  *   then, if their `start` went at least an hour before.
  * - `balance7`, `balance1`: a split paid by deposit (D192), once it is
@@ -60,7 +61,7 @@ export function roundDue(b: SplitReminderBooking, p: SplitReminderPayer, sent: R
   if (COLLECTING.includes(b.status)) {
     if (!b.deadline || b.deadline.getTime() <= now.getTime()) return null
     const left = b.deadline.getTime() - now.getTime()
-    // The organiser who split it knows: their first reminder is the last one
+    // The organiser who booked (payer 1) knows: their first reminder is the last one
     if (!p.isOrganiser && !sent.has('start')) return 'start'
     const started = p.isOrganiser || (startAt != null && now.getTime() - startAt.getTime() >= LAST_AFTER_START_MINUTES * 60_000)
     if (!sent.has('last') && left <= LAST_HOURS * HOUR && started) return 'last'
@@ -103,6 +104,8 @@ export interface SplitReminderInput {
   balanceDueDate: string | null
   /** The group page */
   link: string
+  /** An organiser's reminder once a deposit split is confirmed: for the rest of the share, by the balance date */
+  balance?: boolean
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -125,13 +128,14 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
   const what = r.deposit ? 'your deposit' : 'your share'
   const amount = ghs(r.amountPesewas)
   const trip = `the trip on ${tripDay(r.tripDate)} (${r.code})`
-  const by = r.round.startsWith('balance') ? (r.balanceDueDate ? ghanaDate(r.balanceDueDate) : '') : (r.deadline ? byWhen(r.deadline) : '')
+  const balance = r.round.startsWith('balance') || (r.round.startsWith('nudge:') && !!r.balance)
+  const by = balance ? (r.balanceDueDate ? ghanaDate(r.balanceDueDate) : '') : (r.deadline ? byWhen(r.deadline) : '')
   const who = (r.organiserName ?? '').slice(0, 30) || 'The organiser'
   const hi = r.firstName ? `${r.firstName.slice(0, 30)}, ` : ''
   let lead: string
   let after = ''
   if (r.round === 'start') {
-    lead = `${who} split ${trip}. ${cap(what)} is ${amount}, to pay by ${by}.`
+    lead = `the bill for ${trip} is split. ${cap(what)} is ${amount}, to pay by ${by}.`
     after = 'If a share is missing then, the places go and everyone who paid is refunded.'
   }
   else if (r.round === 'last') {
@@ -142,12 +146,12 @@ export function splitReminderMessage(r: SplitReminderInput): { subject: string, 
     lead = `the rest of your share for ${trip}, ${amount}, is due by ${by}.`
   }
   else {
-    lead = `${who} asks you to pay ${what}, ${amount}, for ${trip} by ${by}.`
+    lead = `${who} asks you to pay ${balance ? 'the rest of your share' : what}, ${amount}, for ${trip} by ${by}.`
   }
   const sms = `${r.appName.slice(0, 30)}: ${hi}${lead} ${after ? `${after} ` : ''}Pay: ${r.link}`
   const subject = r.round === 'last'
     ? `${LAST_HOURS} hours left to pay ${what} for ${r.code}`
-    : r.round.startsWith('balance') ? `The rest of your share for ${r.code} is due by ${by}` : `Please pay ${what} for ${r.code}`
+    : balance ? `The rest of your share for ${r.code} is due by ${by}` : `Please pay ${what} for ${r.code}`
   const text = [`${r.firstName ? `Hi ${r.firstName.slice(0, 30)},` : 'Hello,'}`, '', cap(lead), ...(after ? ['', after] : []), '', `Pay on the group's page, by mobile money or card: ${r.link}`, '', r.appName].join('\n')
   return { subject, text, sms }
 }

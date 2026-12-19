@@ -321,13 +321,14 @@ export interface GroupView {
   /** I'm on the list (my own entry's id) */
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
-  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas'> & {
+  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas' | 'refundedPesewas' | 'payerIds'> & {
     stamp: string
     link: string | null
     /** Who has paid (#102, D217): amounts null where this member may not see them */
     payers: TrackedPayer[]
     /** null when amounts are hidden from this member */
     paidPesewas: number | null
+    refundedPesewas: number | null
     paidCount: { paid: number, of: number }
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
@@ -355,11 +356,13 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   const [row] = organiser ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
   // Who has paid is everyone's; amounts are the organisers' and each payer's own, unless shown to all (#102, D217)
   const shown = organiser || g.showAmounts
-  const ids = row && v.split ? await lastReminded(row.id) : null
-  const byNumber = ids ? new Map(v.payerIds.flatMap(p => ids.has(p.id) ? [[p.number, ids.get(p.id)!] as [number, Date]] : [])) : null
-  const payers = trackPayers(v.payers, { shown, deposit: v.phase === 'deposit', reminded: byNumber })
+  const told = row && v.split ? await lastReminded(row.id) : null
+  const byNumber = told ? new Map(v.payerIds.flatMap(p => told.at.has(p.id) ? [[p.number, told.at.get(p.id)!] as [number, Date]] : [])) : null
+  const unreachable = told ? new Set(v.payerIds.filter(p => told.unreachable.has(p.id)).map(p => p.number)) : null
+  const payers = trackPayers(v.payers, { shown, deposit: v.phase === 'deposit', reminded: byNumber, unreachable })
   const { payerIds: _ids, ...rest } = v
-  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
+  // What came back is an amount too (D217): with two payers it would give away the other's payment
+  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */

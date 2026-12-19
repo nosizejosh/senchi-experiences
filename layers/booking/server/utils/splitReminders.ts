@@ -74,7 +74,8 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
         deposit,
         deadline: ctx.b.holdExpiresAt,
         balanceDueDate: ctx.b.balanceDueDate,
-        link: `${s.base}/g/${ctx.groupCode}`
+        link: `${s.base}/g/${ctx.groupCode}`,
+        balance: !COLLECTING.includes(ctx.b.status)
       })
     : null
   const r = await notifyGuest({
@@ -86,8 +87,10 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
       email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
       sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` }
     }
-  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: {} as Record<string, string> }))
-  return { line: `P${p.number} ${round}: ${r.summary}`, reached: Object.values(r.outcomes).some(o => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending') }
+  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: null }))
+  // Unreachable only when every channel had no route or address; a refusal or a send in progress is retried, not "can't be texted"
+  const tried = r.outcomes ? Object.values(r.outcomes).filter(o => o !== 'skipped') : null
+  return { line: `P${p.number} ${round}: ${r.summary}`, reached: !tried || !tried.every(o => o === 'not_configured' || o === 'no_address') }
 }
 
 async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
@@ -128,10 +131,11 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
     for (const p of payers) {
       const now_ = due.rows.find(r => r.id === p.id)?.nowPesewas ?? 0
       const mine = sent.filter(s => s.payerId === p.id)
-      // A round whose channel the provider refused is tried again on the next runs for six hours (the ledger sends only what failed);
-      // one not configured counts as done, so a missing setting isn't tried every five minutes
-      const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && now.getTime() - s.createdAt.getTime() < 6 * 3_600_000)
-      const rounds = new Set(mine.filter(s => s.status !== 'failed').map(s => s.round))
+      // A round whose channel the provider refused is tried again on the next runs for six hours (the ledger sends only what failed),
+      // then counts as done; one not configured counts as done at once, so a missing setting isn't tried every five minutes
+      const fresh = (s: { createdAt: Date }) => now.getTime() - s.createdAt.getTime() < 6 * 3_600_000
+      const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && fresh(s))
+      const rounds = new Set(mine.filter(s => s.status !== 'failed' || !fresh(s)).map(s => s.round))
       const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
       const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now)
       if (!round) continue
@@ -184,9 +188,19 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   return { sent: sent.length, skipped: later.length, unreachable }
 }
 
-/** When each payer was last reminded (any round, any channel that went or was held), for the organisers' view */
-export async function lastReminded(bookingId: string): Promise<Map<string, Date>> {
-  const rows = await getAdminDB().select({ payerId: payerReminder.payerId, at: sql<Date>`max(${payerReminder.createdAt})` }).from(payerReminder)
-    .where(and(eq(payerReminder.bookingId, bookingId), inArray(payerReminder.status, ['sent', 'held', 'sending']))).groupBy(payerReminder.payerId)
-  return new Map(rows.map(r => [r.payerId, new Date(r.at)]))
+/**
+ * For the organisers' view: when each payer was last reminded (any round, a
+ * channel that went or was held), and the payers no reminder can reach
+ * (every row had no route or address: a number outside Ghana until WhatsApp)
+ */
+export async function lastReminded(bookingId: string): Promise<{ at: Map<string, Date>, unreachable: Set<string> }> {
+  const rows = await getAdminDB().select({ payerId: payerReminder.payerId, status: payerReminder.status, createdAt: payerReminder.createdAt }).from(payerReminder)
+    .where(eq(payerReminder.bookingId, bookingId))
+  const at = new Map<string, Date>()
+  const reached = new Set<string>()
+  for (const r of rows) {
+    if (!['not_configured', 'no_address'].includes(r.status)) reached.add(r.payerId)
+    if (['sent', 'held', 'sending'].includes(r.status) && (!at.get(r.payerId) || r.createdAt > at.get(r.payerId)!)) at.set(r.payerId, r.createdAt)
+  }
+  return { at, unreachable: new Set(rows.map(r => r.payerId).filter(id => !reached.has(id))) }
 }
