@@ -194,7 +194,7 @@ The rest of the totals itemise their taxes too (#568, D225). Start with the four
 
 ## G. Withheld for GRA
 
-What 82Brands held back each month, by payee, for Finance to remit (#555). Run after D2 and D3, on the month the payout was marked paid. Amounts from `scripts/tax-check.mjs`.
+What 82Brands held back each month, by payee, for Finance to remit (#555, D226). Run after D2 and D3, on the month the payout was marked paid. Amounts from `scripts/tax-check.mjs`, which also checks an affiliate that is a partner shows as that one partner, and that a payment with nothing withheld isn't listed.
 
 ### G1. The month's list · 3 min · sysadmin
 **Steps:** System → Taxes → **Withheld for GRA**, with this month in From and To.
@@ -210,4 +210,14 @@ What 82Brands held back each month, by payee, for Finance to remit (#555). Run a
 **Steps:** Set From and To to a month before any payout was paid.
 
 **Expected:** That month says "Nothing withheld."
+
+### G4. Not for a host · 2 min · backoffice
+**Steps:** Signed in as a host owner (not a sys-admin), open `/api/admin/withheld?from=2027-01&to=2027-01` in the browser.
+
+**Expected:** Refused (403); System isn't in their menu.
+
+### G5. From after To · 1 min · sysadmin
+**Steps:** In **Withheld for GRA**, set From to a month after To.
+
+**Expected:** "Choose a From month on or before the To month." and no list; the CSV button is off.
 

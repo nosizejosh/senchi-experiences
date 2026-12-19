@@ -354,10 +354,12 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     const largest = owed.reduce((m, e, i) => e.amountPesewas > owed[m]!.amountPesewas ? i : m, 0)
     shares[largest]! += w.withheldPesewas - shares.reduce((n, x) => n + x, 0)
     let withheld = 0
+    // One moment for the whole payment, so its earnings read as one payment (#555)
+    const paidAt = new Date()
     for (const [n, e] of owed.entries()) {
       const held = shares[n]!
       withheld += held
-      await tx.update(affiliateEarning).set({ status: 'paid', paidAt: new Date(), paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
+      await tx.update(affiliateEarning).set({ status: 'paid', paidAt, paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
     }
     // This payment may take a partner past the threshold: its owed payouts follow at once, not at the next build (D225)
     if (a?.partnerId) await rewithholdPartner(tx, a.partnerId)

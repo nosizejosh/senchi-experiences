@@ -12,9 +12,9 @@ export interface WithheldCell {
   payeeKind: 'partner' | 'affiliate'
   payeeId: string
   payee: string
-  /** Payouts and affiliate payments in the month */
+  /** Payouts and affiliate payments in the month that had tax withheld */
   payments: number
-  /** What was due before withholding, and what was held back */
+  /** What was due on those payments before withholding (what the tax was taken on), and what was held back */
   duePesewas: number
   withheldPesewas: number
   /** The rates used, in basis points, lowest first (one unless the settings changed in the month) */

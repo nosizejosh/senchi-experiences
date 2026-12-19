@@ -290,10 +290,10 @@ try {
   r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
   const mine = r.json?.months?.[0]?.payees?.find(p => p.payee === `Tax check partner ${suffix}`)
   check(r.status === 200 && r.json.months[0].remitBy === remit, `this month is remitted by the 15th of the next, ${remit} (${r.json?.months?.[0]?.remitBy})`)
-  check(mine?.payeeKind === 'partner' && mine.payments === 3 && mine.duePesewas === 110000 && mine.withheldPesewas === 4500 && JSON.stringify(mine.ratesBp) === '[750]', `the partner is one payee: its 400.00 payout and its two affiliate payments (500.00, 200.00), 1,100.00 due, 45.00 withheld at 7.5% (${JSON.stringify(mine)})`)
-  check(!r.json.months[0].payees.some(p => p.payee === `Tax check partner ${suffix}` && p.payeeKind === 'affiliate'), 'its affiliate earnings are not a second payee')
+  check(mine?.payeeKind === 'partner' && mine.payments === 2 && mine.duePesewas === 60000 && mine.withheldPesewas === 4500 && JSON.stringify(mine.ratesBp) === '[750]', `the partner is one payee: its 400.00 payout and its 200.00 affiliate payment (the 500.00 one had nothing withheld), 600.00 withheld on, 45.00 at 7.5% (${JSON.stringify(mine)})`)
+  check(!r.json.months[0].payees.some(p => p.payeeId === affiliateId), 'its affiliate earnings are not a second payee')
   r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
-  check(r.status === 200 && r.text.includes(`Tax check partner ${suffix},partner,3,1100.00,7.5%,45.00`) && !r.text.includes('Kwame') && ![...codes].some(c => r.text.includes(c)), `the CSV has the payee and amounts, never the guest or a booking (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
+  check(r.status === 200 && r.text.includes(`Tax check partner ${suffix},partner,2,600.00,7.5%,45.00`) && !r.text.includes('Kwame') && ![...codes].some(c => r.text.includes(c)), `the CSV has the payee and amounts, never the guest or a booking (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
   r = await admin('GET', '/api/admin/withheld?from=2027-01&to=2025-01')
   check(r.status === 400, `a range backwards is refused (got ${r.status})`)
 
