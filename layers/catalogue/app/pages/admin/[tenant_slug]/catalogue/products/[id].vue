@@ -26,6 +26,9 @@ interface Detail {
   exceptions: Exception[]
   /** Bookable occasions whose default bundle names this product (#428, D135) */
   bookableThemes: Array<{ slug: string, name: string }>
+  /** Stays (#208): occasions to pick from and the together keys this host's other stays use */
+  occasions: Array<{ slug: string, name: string, status: string }>
+  togetherKeys: Array<{ key: string, stays: string[] }>
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
@@ -156,6 +159,40 @@ watch(data, () => {
 }, { immediate: true })
 const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null)
 
+// Who a stay suits (#208, D263): what the planner's suggestions read (D46 to D48)
+const fit = reactive({ suits: [] as string[], feel: [] as string[], band: 'price' as string, together: '', comfortableFor: null as number | null })
+watch(data, () => {
+  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number }
+  Object.assign(fit, { suits: [...(s.suits ?? [])], feel: [...(s.feel ?? [])], band: s.band ?? 'price', together: s.together ?? '', comfortableFor: s.comfortableFor ?? null })
+}, { immediate: true })
+const fitOccasions = computed(() => {
+  const known = data.value?.occasions ?? []
+  // An occasion the fit names that no longer exists still shows, so it can be taken off
+  const gone = fit.suits.filter(sl => !known.some(o => o.slug === sl)).map(sl => ({ slug: sl, name: `${sl} (no such occasion)`, status: 'gone' }))
+  return [...known, ...gone]
+})
+const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
+// A select item can't have an empty value (Reka UI), so no band is 'price'
+const BAND_ITEMS = [{ label: 'Let the price decide', value: 'price' }, ...STAY_BANDS]
+const fitNoSuits = computed(() => !fit.suits.length)
+const fitNow = () => ({
+  suits: [...fit.suits].sort(),
+  feel: [...fit.feel].sort(),
+  band: fit.band === 'price' ? null : fit.band,
+  together: fit.together.trim().toLowerCase() || null,
+  // Locked with no Max guests: nothing to be fewer than
+  comfortableFor: f.maxGuests ? (fit.comfortableFor || null) : null
+})
+const fitSaved = computed(() => {
+  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number }
+  return { suits: [...(s.suits ?? [])].sort(), feel: [...(s.feel ?? [])].sort(), band: s.band ?? null, together: s.together ?? null, comfortableFor: s.comfortableFor ?? null }
+})
+/** Sent only when changed, as photos are: a save that doesn't touch it leaves a never-set fit null for the seed (D263) */
+function fitBody() {
+  const now = fitNow()
+  return JSON.stringify(now) === JSON.stringify(fitSaved.value) ? {} : { stayFit: now }
+}
+
 async function save(extra: Record<string, unknown> = {}) {
   saving.value = true
   try {
@@ -169,6 +206,7 @@ async function save(extra: Record<string, unknown> = {}) {
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
+        ...(f.kind === 'stay_night' && data.value?.product.kind === 'stay_night' ? fitBody() : {}),
         ...extra
       }
     })
@@ -394,6 +432,62 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
                 <UFormField label="Instant per day" hint="0 = no limit; past it, on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
               </div>
+            </fieldset>
+          </UCard>
+
+          <UCard v-if="f.kind === 'stay_night' && data.product.kind === 'stay_night'">
+            <template #header>
+              <h2 class="font-semibold">Who it suits</h2>
+              <p class="text-sm text-muted">The planner suggests the stay that fits the guest's occasion, group, spend and feel from these (D46). The guest can always pick another.</p>
+            </template>
+            <fieldset :disabled="!canEdit" class="space-y-4">
+              <legend class="sr-only">Who it suits</legend>
+              <div>
+                <p id="fit-suits" class="text-sm font-medium">Occasions</p>
+                <div class="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="fit-suits">
+                  <UButton
+                    v-for="o in fitOccasions" :key="o.slug" size="sm" :variant="fit.suits.includes(o.slug) ? 'solid' : 'outline'" :color="fit.suits.includes(o.slug) ? 'primary' : 'neutral'"
+                    :aria-pressed="fit.suits.includes(o.slug)" @click="fit.suits = toggle(fit.suits, o.slug)"
+                  >
+                    {{ o.name }}<span v-if="o.status === 'interest'" class="sr-only"> (not bookable yet)</span><span v-else-if="o.status === 'hidden'" class="sr-only"> (hidden)</span>
+                    <UBadge v-if="o.status === 'interest' || o.status === 'hidden'" size="sm" color="neutral" variant="subtle" aria-hidden="true">{{ o.status === 'interest' ? 'interest' : 'hidden' }}</UBadge>
+                  </UButton>
+                </div>
+                <p v-if="fitNoSuits" class="mt-2 text-sm text-muted">With no occasion, the planner can still suggest it for size and spend, but never as made for the trip.</p>
+              </div>
+              <div>
+                <p id="fit-feel" class="text-sm font-medium">Feel</p>
+                <div class="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="fit-feel">
+                  <UButton
+                    v-for="o in STAY_FEELS" :key="o.value" size="sm" :variant="fit.feel.includes(o.value) ? 'solid' : 'outline'" :color="fit.feel.includes(o.value) ? 'primary' : 'neutral'"
+                    :aria-pressed="fit.feel.includes(o.value)" @click="fit.feel = toggle(fit.feel, o.value)"
+                  >
+                    {{ o.label }}
+                  </UButton>
+                </div>
+                <p class="mt-2 text-sm text-muted">Guests ask for Quiet or Lively; the others describe it.</p>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <UFormField label="Price band" description="What guests asking for Light, Middle or A treat see">
+                  <USelect v-model="fit.band" :items="BAND_ITEMS" class="w-full" />
+                </UFormField>
+                <UFormField label="Booked together as" description="Units at one place share it; empty for none">
+                  <UInput v-model="fit.together" class="w-full" />
+                </UFormField>
+                <UFormField label="Best for" :description="f.maxGuests ? `Fewer than it sleeps (${f.maxGuests}); empty = all` : 'Set Max guests first'">
+                  <UInputNumber v-model="fit.comfortableFor" :min="1" :max="f.maxGuests ?? undefined" :disabled="!f.maxGuests" class="w-full" />
+                </UFormField>
+              </div>
+              <div v-if="data.togetherKeys.length" class="text-sm">
+                <p class="text-muted">Keys your other stays use:</p>
+                <ul class="mt-1 space-y-1">
+                  <li v-for="k in data.togetherKeys" :key="k.key" class="flex flex-wrap items-center gap-2">
+                    <UButton size="xs" variant="link" class="px-0" @click="fit.together = k.key">{{ k.key }}</UButton>
+                    <span class="text-muted">{{ k.stays.join(', ') }}</span>
+                  </li>
+                </ul>
+              </div>
+              <p class="text-sm text-muted">With no band, the price a guest a night decides it, with the limits in System → Suggestions. Save to keep the change.</p>
             </fieldset>
           </UCard>
 

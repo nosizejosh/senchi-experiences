@@ -11,22 +11,26 @@
  * Senchi's pages as a host, 82Brands' Settings and System pages, a theme and a
  * help article (scripts/lib/backoffice-pages.mjs), and one booking, product
  * (one with a partner) and partner page from the database. Until then back-office contrast was held
- * only by the token tests (tests/unit/themes/design-system.test.ts).
+ * only by the token tests (tests/unit/themes/design-system.test.ts). Then partner
+ * mode (#592): a partner-only organisation's pages (PARTNER_PAGES) as its owner,
+ * a user the gate makes with the sys-admin and NUXT_DATABASE_URL and removes after.
  *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
  * elsewhere), so no browser download. Photos from Unsplash are blocked so
  * the result doesn't depend on the network.
  */
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { BACKOFFICE_PAGES } from './lib/backoffice-pages.mjs'
+import { BACKOFFICE_PAGES, PARTNER_ORG, PARTNER_PAGES } from './lib/backoffice-pages.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
-export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', ...themes]
+export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', `/c/${'x'.repeat(32)}`, ...themes]
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 /**
@@ -71,6 +75,33 @@ async function catalogPages() {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
 const failures = []
+
+/** Opens one page at `width` and runs axe; a back-office page must render in `mode` (backoffice or partner), not an error or a redirect */
+async function checkPage(ctx, path, width, mode) {
+  const page = await ctx.newPage()
+  await page.setViewportSize({ width, height: 900 })
+  const res = await page.goto(base + path, { waitUntil: 'networkidle' })
+  await page.waitForTimeout(500)
+  // A back-office page that didn't render (refused, moved, an error) would pass axe with nothing on it
+  // A redirect to another page in the back office (not a member, a System page under a host) answers 200 too
+  const landed = new URL(page.url()).pathname
+  if (mode && (res?.status() !== 200 || landed !== path.split('?')[0] || /went wrong/i.test(await page.title()) || !(await page.locator(`html[data-mode=${mode}]`).count()))) {
+    failures.push(`${width}px ${path}: didn't render as a ${mode} page (${res?.status()}, landed on ${landed}, ${await page.title()}, mode ${await page.locator('html').getAttribute('data-mode')})`)
+    console.log(`FAIL ${width}px ${path} (didn't render in ${mode} mode: ${res?.status()})`)
+    await page.close()
+    return
+  }
+  // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
+  if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  for (const v of violations) {
+    // The target and axe's own summary (it names the colours and the ratio), so a CI failure can be fixed from the log
+    failures.push(`${width}px ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
+  }
+  console.log(`${violations.length ? 'FAIL' : 'ok  '} ${width}px ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
+  await page.close()
+}
+
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
@@ -89,30 +120,61 @@ for (const width of [390, 1280]) {
     }
     pages = [...BACKOFFICE_PAGES, ...extra, ...await backofficeRecords(ctx.request)]
   }
-  for (const path of pages) {
-    const page = await ctx.newPage()
-    const res = await page.goto(base + path, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(500)
-    // A back-office page that didn't render (refused, moved, an error) would pass axe with nothing on it
-    // A redirect to another page in the back office (not a member, a System page under a host) answers 200 too
-    const landed = new URL(page.url()).pathname
-    if (backoffice && (res?.status() !== 200 || landed !== path.split('?')[0] || /went wrong/i.test(await page.title()) || !(await page.locator('html[data-mode=backoffice]').count()))) {
-      failures.push(`${width}px ${path}: didn't render as a back-office page (${res?.status()}, landed on ${landed}, ${await page.title()})`)
-      console.log(`FAIL ${width}px ${path} (didn't render: ${res?.status()})`)
-      await page.close()
-      continue
-    }
-    // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
-    if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-    for (const v of violations) {
-      // The target and axe's own summary (it names the colours and the ratio), so a CI failure can be fixed from the log
-      failures.push(`${width}px ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
-    }
-    console.log(`${violations.length ? 'FAIL' : 'ok  '} ${width}px ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
-    await page.close()
-  }
+  for (const path of pages) await checkPage(ctx, path, width, backoffice ? 'backoffice' : null)
+  // Partner mode (#592), once, with the sys-admin's session to make its owner
+  if (backoffice && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
+}
+
+/**
+ * Partner mode as a partner-only organisation's owner sees it (#592): a new user,
+ * made by the sys-admin and verified and made an owner in the database (as
+ * scripts/partner-portal-check.mjs does), signed in once and checked at both
+ * widths. Removed after, whatever happens.
+ */
+async function partnerPass(admin) {
+  const url = process.env.NUXT_DATABASE_URL
+  if (!url) {
+    failures.push('partner mode: NUXT_DATABASE_URL is needed to make the partner\'s owner')
+    return
+  }
+  const db = new pg.Client({ connectionString: url })
+  await db.connect()
+  const email = `axe-partner-${randomBytes(4).toString('hex')}@example.com`
+  const password = `Axe-${randomBytes(12).toString('hex')}!`
+  let userId = null
+  const ctx = await browser.newContext({ serviceWorkers: 'block' })
+  try {
+    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the guest group), else the seeded one
+    const org = (await db.query(`SELECT o.id, o.slug FROM organization o WHERE o.is_partner AND NOT o.is_host AND NOT o.is_platform
+      AND (EXISTS (SELECT 1 FROM booking_line bl WHERE bl.supplier_organization_id = o.id) OR o.slug = $1)
+      ORDER BY (o.slug = $1), o.created_at DESC LIMIT 1`, [PARTNER_ORG])).rows[0]
+    if (!org) throw new Error(`no partner-only organisation to check (${PARTNER_ORG} isn't one: seed the catalogue)`)
+    const pages = PARTNER_PAGES.map(p => p.replace(`/admin/${PARTNER_ORG}`, `/admin/${org.slug}`))
+    console.log(`partner mode as the owner of ${org.slug}`)
+    const made = await admin.post(`${base}/api/auth/admin/create-user`, { data: { email, password, name: 'Axe partner owner', role: 'user' }, headers: { origin: base } })
+    if (!made.ok()) throw new Error(`making the partner's owner returned ${made.status()}`)
+    userId = (await db.query('UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id', [email])).rows[0]?.id
+    await db.query("INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())", [org.id, userId])
+    await ctx.route(/images\.unsplash\.com/, r => r.abort())
+    const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: base } })
+    if (!signIn.ok()) throw new Error(`signing in as the partner's owner returned ${signIn.status()}`)
+    for (const width of [390, 1280]) {
+      for (const path of pages) await checkPage(ctx, path, width, 'partner')
+    }
+  }
+  catch (e) {
+    failures.push(`partner mode: ${e.message}`)
+    console.log(`FAIL partner mode: ${e.message}`)
+  }
+  finally {
+    await ctx.close()
+    if (userId) {
+      for (const t of ['member', 'session', 'account']) await db.query(`DELETE FROM "${t}" WHERE user_id = $1`, [userId]).catch(() => {})
+      await db.query('DELETE FROM "user" WHERE id = $1', [userId]).catch(e => console.log(`note: the partner's owner ${email} was left behind (${e.message})`))
+    }
+    await db.end()
+  }
 }
 await browser.close()
 if (failures.length) {

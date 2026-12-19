@@ -314,8 +314,8 @@ export interface GroupView {
   joinCode: boolean
   /** Who is coming (#100, D176): first names, the stops each skips, their part of the price; a note only for those who may change the person */
   roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, overPesewas: number | null, canEdit: boolean }>
-  /** The team's budget (#103, D219), for members; null when none */
-  budget: (GroupBudget & { allowancePesewas: number }) | null
+  /** The team's budget (#103, D219), for members; null when none. `linked`: the host linked the trip to the company's record, whose name it shows (#614, D253) */
+  budget: (GroupBudget & { allowancePesewas: number, linked: boolean }) | null
   /** Places in the group nobody has named yet, and what they come to */
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
@@ -352,6 +352,15 @@ export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
   v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}`).digest('base64url').slice(0, 16) : ''
 
 /** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
+/** The company record the host linked the group's booking to (#614, D253): its name, or null. The latest booking that hasn't ended (a completed trip hasn't, D223) */
+export async function linkedCompany(groupId: string): Promise<string | null> {
+  const r = await getAdminDB().execute(sql`
+    select c.name from booking b join corporate_account c on c.id = b.corporate_account_id
+    where b.group_plan_id = ${groupId}::uuid and b.status not in ('cancelled', 'refunded', 'expired')
+    order by b.created_at desc limit 1`)
+  return (r.rows[0] as { name?: string } | undefined)?.name ?? null
+}
+
 export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
   if (!me) return null
   const v = await splitView(g.id, me.id)
@@ -438,8 +447,9 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
-  // A team budget (#103, D219): members see the company and the allowance
-  const budget = g.budget && me ? { ...g.budget, allowancePesewas: allowanceOf(g.budget, plan.guests) } : null
+  // A team budget (#103, D219): members see the company and the allowance; the record's name once the host links the trip (#614, D253)
+  const linkedTo = g.budget && me ? await linkedCompany(g.id) : null
+  const budget = g.budget && me ? { ...g.budget, company: linkedTo ?? g.budget.company, allowancePesewas: allowanceOf(g.budget, plan.guests), linked: !!linkedTo } : null
   return {
     code: g.code,
     version: g.version,
