@@ -175,16 +175,22 @@ const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(x 
 // A select item can't have an empty value (Reka UI), so no band is 'price'
 const BAND_ITEMS = [{ label: 'Let the price decide', value: 'price' }, ...STAY_BANDS]
 const fitNoSuits = computed(() => !fit.suits.length)
+const fitNow = () => ({
+  suits: [...fit.suits].sort(),
+  feel: [...fit.feel].sort(),
+  band: fit.band === 'price' ? null : fit.band,
+  together: fit.together.trim().toLowerCase() || null,
+  // Locked with no Max guests: nothing to be fewer than
+  comfortableFor: f.maxGuests ? (fit.comfortableFor || null) : null
+})
+const fitSaved = computed(() => {
+  const s = (data.value?.product.stayFit ?? {}) as { suits?: string[], feel?: string[], band?: string, together?: string | null, comfortableFor?: number }
+  return { suits: [...(s.suits ?? [])].sort(), feel: [...(s.feel ?? [])].sort(), band: s.band ?? null, together: s.together ?? null, comfortableFor: s.comfortableFor ?? null }
+})
+/** Sent only when changed, as photos are: a save that doesn't touch it leaves a never-set fit null for the seed (D263) */
 function fitBody() {
-  return {
-    stayFit: {
-      suits: fit.suits,
-      feel: fit.feel,
-      band: fit.band === 'price' ? null : fit.band,
-      together: fit.together.trim() || null,
-      comfortableFor: fit.comfortableFor || null
-    }
-  }
+  const now = fitNow()
+  return JSON.stringify(now) === JSON.stringify(fitSaved.value) ? {} : { stayFit: now }
 }
 
 async function save(extra: Record<string, unknown> = {}) {
