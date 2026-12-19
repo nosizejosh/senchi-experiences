@@ -61,8 +61,9 @@ describe('smoke groups (#572)', () => {
     expect(bad).toEqual([])
   })
 
-  it('every group checks its own server log', () => {
-    for (const name of ['No unhandled server errors', 'No guest contact details in the server log']) {
+  it('every group makes the admin an owner of Senchi, and checks its own server log', () => {
+    // The membership was set by the security step in one job, and back-office checks in other groups relied on it
+    for (const name of ['The admin owns Senchi Retreat', 'No unhandled server errors', 'No guest contact details in the server log']) {
       const s = job.steps.find(x => x.name?.startsWith(name))
       expect(s, name).toBeTruthy()
       expect(groupsOf(s!, groups)).toEqual(groups)

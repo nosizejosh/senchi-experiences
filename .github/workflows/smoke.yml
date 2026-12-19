@@ -32,42 +32,6 @@ concurrency:
   group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
-env:
-  # NODE_ENV=production is set only when starting the server: at install
-  # time it would make npm skip devDependencies (drizzle-kit)
-  NUXT_NITRO_PRESET: node-server
-  NUXT_APP_URL: http://localhost:3000
-  NUXT_APP_NAME: Senchi Experiences
-  NUXT_APP_NOTIFY_EMAIL: ci@example.com
-  # Named on receipts (#41, D101); receipts aren't sent without it
-  NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
-  NUXT_APP_CONTACT_EMAIL: ci@example.com
-  NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
-  NUXT_SUPER_ADMIN_EMAILS: admin@example.com
-  NUXT_SUPER_ADMIN_INITIAL_PASSWORD: Ci-Smoke-Passw0rd!
-  NUXT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
-  NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
-  # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
-  NUXT_PAYSTACK_API_BASE: http://localhost:4010
-  # On here so pay now is proven (#46): the payout adapter talks only to the stand-in Paystack on
-  # localhost, which paystackBase() allows with a test key alone; a live key always reaches Paystack
-  NUXT_PAYOUTS_ENABLED: 'true'
-  # SMS for Ghana (#44, D102): a stand-in Arkesel that scripts/receipt-check.mjs runs on this port;
-  # the base is honoured only on localhost while messages aren't live. The allowlisted number is the check's
-  NUXT_SMS_PROVIDER: arkesel
-  NUXT_SMS_API_KEY: ci-sms-dummy
-  NUXT_SMS_SENDER_ID: SenchiCI
-  NUXT_SMS_API_BASE: http://localhost:4011
-  NUXT_MESSAGES_ALLOWLIST: '+233240000099'
-  # Web push (#246, D149): stand-ins in the right shape so the reminder routes run their own checks; nothing is ever pushed in CI
-  NUXT_PUBLIC_PUSH_KEY: BCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStan
-  NUXT_PUSH_PRIVATE_KEY: ciSmokeStandInPrivateKeyciSmokeStandInPriva
-  NUXT_PUSH_SUBJECT: mailto:ci@example.com
-  NUXT_APP_STORAGE: local
-  # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
-  NUXT_WEATHER_API_BASE: http://localhost:4012
-  NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
-  PORT: '3000'
 
 jobs:
   # One production build for every group, packed so its files arrive as they were made
@@ -75,6 +39,9 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The build reads no other setting: nuxt.config reads no environment, and the rest is read when the server starts
+    env:
+      NUXT_NITRO_PRESET: node-server
     steps:
       - uses: actions/checkout@v7
 
@@ -131,6 +98,41 @@ jobs:
           --health-retries 10
 
     env:
+      # NODE_ENV=production is set only when starting the server: at install
+      # time it would make npm skip devDependencies (drizzle-kit)
+      NUXT_NITRO_PRESET: node-server
+      NUXT_APP_URL: http://localhost:3000
+      NUXT_APP_NAME: Senchi Experiences
+      NUXT_APP_NOTIFY_EMAIL: ci@example.com
+      # Named on receipts (#41, D101); receipts aren't sent without it
+      NUXT_PUBLIC_SELLER_NAME: 82Brands (CI)
+      NUXT_APP_CONTACT_EMAIL: ci@example.com
+      NUXT_BETTER_AUTH_SECRET: ci-smoke-secret-0123456789abcdef0123456789abcdef
+      NUXT_SUPER_ADMIN_EMAILS: admin@example.com
+      NUXT_SUPER_ADMIN_INITIAL_PASSWORD: Ci-Smoke-Passw0rd!
+      NUXT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
+      NUXT_PAYSTACK_SECRET_KEY: sk_test_ci_dummy
+      # A stand-in Paystack that scripts/payment-check.mjs runs on this port (#37); used only with a test key
+      NUXT_PAYSTACK_API_BASE: http://localhost:4010
+      # On here so pay now is proven (#46): the payout adapter talks only to the stand-in Paystack on
+      # localhost, which paystackBase() allows with a test key alone; a live key always reaches Paystack
+      NUXT_PAYOUTS_ENABLED: 'true'
+      # SMS for Ghana (#44, D102): a stand-in Arkesel that scripts/receipt-check.mjs runs on this port;
+      # the base is honoured only on localhost while messages aren't live. The allowlisted number is the check's
+      NUXT_SMS_PROVIDER: arkesel
+      NUXT_SMS_API_KEY: ci-sms-dummy
+      NUXT_SMS_SENDER_ID: SenchiCI
+      NUXT_SMS_API_BASE: http://localhost:4011
+      NUXT_MESSAGES_ALLOWLIST: '+233240000099'
+      # Web push (#246, D149): stand-ins in the right shape so the reminder routes run their own checks; nothing is ever pushed in CI
+      NUXT_PUBLIC_PUSH_KEY: BCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStandInPublicKeyBCiSmokeStan
+      NUXT_PUSH_PRIVATE_KEY: ciSmokeStandInPrivateKeyciSmokeStandInPriva
+      NUXT_PUSH_SUBJECT: mailto:ci@example.com
+      NUXT_APP_STORAGE: local
+      # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
+      NUXT_WEATHER_API_BASE: http://localhost:4012
+      NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
+      PORT: '3000'
       # The build comes from this run's build job, made from the same commit before this
       # checkout, so its date is older than every checked-out file and the stale-build
       # guard (#442) would stop every check. It guards local runs; here it can't apply
@@ -184,6 +186,12 @@ jobs:
             curl -sf http://localhost:3000/api/health && break
             sleep 2
           done
+
+      - name: The admin owns Senchi Retreat, as on staging
+        # Back-office pages and host routes need membership, sys-admins included. In one job the
+        # security step did this first and every later check relied on it (#572): each group does it here
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
 
       - name: Smoke checks
         if: matrix.group == 'admin'
