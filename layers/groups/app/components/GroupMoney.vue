@@ -35,12 +35,14 @@ const STATUS: Record<string, string> = {
 }
 const when = (iso: string) => formatDate(new Date(iso), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
 const mine = computed(() => b.value.payers.find(p => p.me) ?? null)
-const waiting = computed(() => b.value.status === 'awaiting_payment' && !!b.value.deadline && Date.parse(b.value.deadline) > Date.now())
+/** Shares or a choice still open before a deadline: a held booking, or a quote (#534, D221) */
+const waiting = computed(() => (b.value.status === 'awaiting_payment' || b.value.status === 'quoted') && !!b.value.deadline && Date.parse(b.value.deadline) > Date.now())
+const quote = computed(() => b.value.status === 'quoted' && !b.value.split && !!b.value.quoteValidUntil && b.value.quoteValidUntil >= new Date().toISOString().slice(0, 10))
 /** Shares still being collected: before the deadline, or after a deposit until the rest is in (#548, D192) */
 const collecting = computed(() => waiting.value || (b.value.pays === 'deposit' && ['confirmed', 'balance_due'].includes(b.value.status)))
 const deposit = computed(() => b.value.phase === 'deposit')
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-const canChoose = computed(() => organiser.value && waiting.value && !b.value.split && !b.value.started)
+const canChoose = computed(() => organiser.value && (waiting.value || quote.value) && !b.value.split && !b.value.started)
 
 /* Choosing how to pay */
 const choosing = ref(false)
@@ -158,12 +160,14 @@ async function pay() {
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="change('drop', mine.number); confirmOut = null">Take me out</button><button type="button" class="g-chip" @click="confirmOut = null">Stay in</button></div>
         </div>
       </template>
-      <p v-if="b.status === 'expired'" class="mt-2 text-sm">Not every share was in by the deadline, so the places were let go. Everyone who paid gets it back in full.</p>
+      <p v-if="b.status === 'expired'" class="mt-2 text-sm">Not every share was in by the deadline, so the {{ b.quoteValidUntil ? 'quote ended' : 'places were let go' }}. Everyone who paid gets it back in full.</p>
+      <p v-else-if="waiting && b.status === 'quoted'" class="mt-2 text-[0.8125rem] text-ds-ink-muted">The booking is confirmed when the last {{ deposit ? 'deposit' : 'share' }} is in; if one is missing at the deadline, the quote ends and everyone who paid is refunded.</p>
       <p v-else-if="waiting" class="mt-2 text-[0.8125rem] text-ds-ink-muted">The places are held until then. The booking is confirmed when the last {{ deposit ? 'deposit' : 'share' }} is in; if one is missing at the deadline, the places go and everyone who paid is refunded.</p>
     </template>
 
     <template v-else-if="canChoose">
-      <p class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them longer, until its own deadline.</p>
+      <p v-if="quote" class="mt-2 text-sm">The host's price is in. Pay it all, or split it so each person pays their own share. <b>The quote is open until the end of {{ day(b.quoteValidUntil!) }}</b>; a split gives everyone until its own deadline, never after that.</p>
+      <p v-else class="mt-2 text-sm">Pay it all in one go, or split it so each person pays their own share. <b>Choose by {{ when(b.deadline!) }}</b>: the places are held until then, and a split holds them longer, until its own deadline.</p>
       <div v-if="!choosing" class="mt-3 flex flex-wrap gap-2">
         <a v-if="b.link" :href="b.link" class="g-chip inline-flex items-center">I'll pay it all</a>
         <button type="button" class="g-chip" :disabled="!candidates.length" @click="choosing = true">Split it</button>
@@ -190,11 +194,12 @@ async function pay() {
         <button type="button" class="g-chip" :disabled="busy || (method !== 'allowance' && !picked.length)" @click="look">See the shares</button>
         <div v-if="preview" class="rounded-ds-m border border-[var(--ds-line-strong)] p-3 text-sm">
           <p v-for="s in preview.shares" :key="s.number" class="flex justify-between"><span>{{ s.firstName ?? (preview.teamBudget ? `${preview.teamBudget.company} (${bookerName === 'You' ? 'you pay' : bookerName})` : bookerName) }}</span><b>{{ formatCedis(s.sharePesewas) }}</b></p>
-          <p class="mt-2">Everyone pays by {{ when(preview.deadline) }}; the places are held until then.</p>
+          <p class="mt-2">Everyone pays by {{ when(preview.deadline) }}{{ quote ? '.' : '; the places are held until then.' }}</p>
           <button type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="confirm">Split it like this</button>
         </div>
       </div>
     </template>
+    <p v-else-if="b.status === 'requested'" class="mt-2 text-sm">The host is pricing the day. Once the quote comes, {{ organiser ? 'you can pay it all or split it here' : 'the organisers can split it here' }}.</p>
     <p v-else-if="b.status === 'expired'" class="mt-2 text-sm">Nothing was paid or split in time, so the places were let go. Book again from <b>Change or book</b>.</p>
     <p v-else-if="organiser && b.link" class="mt-2 text-sm"><a :href="b.link" class="font-semibold underline">Open the booking</a></p>
     <p v-if="error" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
