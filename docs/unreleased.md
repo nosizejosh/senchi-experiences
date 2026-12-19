@@ -62,6 +62,9 @@ How to write it:
 - Buttons and menus that showed only an icon now have names a screen reader reads out, tables that scroll sideways can be scrolled from the keyboard, links in text are underlined, and the blue role badges and coloured notices are easier to read (#471).
 - The back office's ember is a shade deeper, so its pale-tinted badges and notices are easy to read on grey panels too (#595).
 
+**Stays** <!-- for: tester, host -->
+- A stay's page has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner reads to suggest it (#208).
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
@@ -71,3 +74,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
 - [Senchi test plan: groups](test-plans/groups.md): G13 (new), G14 (new); Phone A is a sys-admin until booking opens
+- [Senchi test plan: the planner](test-plans/planner.md): AL (new)
