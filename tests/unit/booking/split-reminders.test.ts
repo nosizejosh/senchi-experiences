@@ -25,6 +25,9 @@ describe('roundDue', () => {
     expect(roundDue(collecting(2), kwame, new Set(['start', 'last']), started, NOW)).toBeNull()
     expect(roundDue(collecting(2), ama, none, null, NOW)).toBe('last')
   })
+  it('reminds on a split quote as on a held booking (#534)', () => {
+    expect(roundDue({ ...collecting(24), status: 'quoted' }, kwame, none, null, NOW)).toBe('start')
+  })
   it('sends nothing to someone who has paid, was covered or dropped out, or after the deadline', () => {
     expect(roundDue(collecting(24), { ...kwame, nowPesewas: 0 }, none, null, NOW)).toBeNull()
     expect(roundDue(collecting(24), { ...kwame, status: 'covered' }, none, null, NOW)).toBeNull()
@@ -70,6 +73,9 @@ describe('splitReminderMessage', () => {
     expect(splitReminderMessage({ ...base, round: 'start', deposit: true }).sms).toContain('Your deposit is GHS 450.00')
     expect(splitReminderMessage({ ...base, round: 'balance7' }).sms).toContain('the rest of your share for the trip on Sat 9 Jan (SNCH-104), GHS 450.00, is due by 2 Jan 2027.')
     expect(splitReminderMessage({ ...base, round: 'nudge:1' }).sms).toContain('Ama asks you to pay your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 14:00 Sat 2 Jan.')
+  })
+  it('says a split quote ends rather than places going (#534)', () => {
+    expect(splitReminderMessage({ ...base, round: 'last', quote: true }).sms).toContain('If a share is missing then, the quote ends and everyone who paid is refunded.')
   })
   it('stays in plain characters and names nobody but the payer and the organiser', () => {
     const m = splitReminderMessage({ ...base, round: 'start' })

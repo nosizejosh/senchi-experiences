@@ -120,3 +120,12 @@ describe('refunds go back to each payer', () => {
     expect(sum([...refundByPayer(1_000, [{ payerId: 'a', refundable: 333 }, { payerId: 'b', refundable: 667 }]).values()])).toBe(1_000)
   })
 })
+
+describe('a split quote (#534, D221)', () => {
+  it('is due by the end of the quote\'s last day when that is sooner', () => {
+    const now = new Date('2027-01-01T10:00:00Z')
+    expect(splitDeadline(now, '2027-01-20', undefined, '2027-01-01')?.toISOString()).toBe('2027-01-02T00:00:00.000Z')
+    expect(splitDeadline(now, '2027-01-20', undefined, '2027-01-05')?.toISOString()).toBe('2027-01-02T10:00:00.000Z')
+    expect(splitDeadline(new Date('2027-01-01T23:30:00Z'), '2027-01-20', undefined, '2027-01-01')).toBeNull()
+  })
+})
