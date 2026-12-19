@@ -8,6 +8,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
+import { is } from 'drizzle-orm'
+import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
+import { DOORS } from '../../../scripts/pr-guard.mjs'
+import * as schema from '../../../server/database/schema'
 
 const root = join(__dirname, '../../..')
 
@@ -116,16 +120,16 @@ function serverFiles () {
 }
 
 // Anything that could reach a real person's inbox or phone
-const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel/i
+const SENDER = /from ['"]resend['"]|new Resend\(|api\.resend\.com|graph\.facebook\.com|api\.twilio\.com|hubtel|mnotify|arkesel|from ['"]web-push['"]/i
 // Guest data: bookings, their lines, payers, payments, refunds, interest sign-ups
-// theme too: deleting one cascades to its interest sign-ups
+// theme too: since #347 (D173) the database refuses to delete one that has sign-ups, and nothing deletes themes
 const GUEST_TABLES = ['booking', 'bookingLine', 'bookingPayer', 'payment', 'paymentRefund', 'interestSignup', 'theme']
 const HARD_DELETE = new RegExp(`\\.delete\\(\\s*(?:${GUEST_TABLES.join('|')})\\s*\\)|delete\\s+from\\s+"?(?:booking|booking_line|booking_payer|payment|payment_refund|interest_signup|theme)"?\\b`, 'i')
 
 export const findSenders = (files: { file: string, text: string }[]) =>
   files.filter(f => !SENDER_FILES.includes(f.file) && SENDER.test(f.text)).map(f => f.file)
-/** The only files that talk to a message provider: email (Resend) and SMS (D102); each goes through the outbox */
-export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts']
+/** The only files that talk to a message provider: email (Resend), SMS (D102) and web push (D149); each goes through the outbox */
+export const SENDER_FILES = ['server/utils/drivers.ts', 'server/utils/sms.ts', 'server/utils/push.ts']
 export const findHardDeletes = (files: { file: string, text: string }[]) =>
   files.flatMap(f => f.text.split('\n').map((l, i) => ({ f: f.file, i: i + 1, l })).filter(x => HARD_DELETE.test(x.l)).map(x => `${x.f}:${x.i}  ${x.l.trim()}`))
 
@@ -140,6 +144,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(findSenders(files)).toEqual([])
     expect(readFileSync(join(root, 'server/utils/drivers.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(\)/)
     expect(readFileSync(join(root, 'server/utils/sms.ts'), 'utf8')).toMatch(/heldRecipients\(messagePolicy\(env\), to\)/)
+    // Pushes ask the outbox inside the sender, like email and SMS (D149)
+    expect(readFileSync(join(root, 'server/utils/push.ts'), 'utf8')).toMatch(/sendPush \([^\n]*\{\n {2}if \(!pushAllowed\(contact, env\)\) return \{ status: 'held'/)
     expect(findSenders([{ file: 'server/utils/whatsapp.ts', text: `await fetch('https://graph.facebook.com/v21.0/123/messages')` }])).toHaveLength(1)
   })
 
@@ -150,7 +156,98 @@ describe('hard blocks in the code (D88)', () => {
     expect(findHardDeletes([{ file: 'x.ts', text: 'await db.delete(testEvidence).where(x)' }])).toHaveLength(0)
   })
 
+  it('no foreign key deletes guest data along with something else (#347, D173)', () => {
+    const guest = new Set(['booking', 'booking_line', 'booking_payer', 'booking_note', 'payment', 'payment_refund', 'receipt', 'push_subscription', 'push_reminder', 'interest_signup'])
+    const cascades: string[] = []
+    for (const t of Object.values(schema)) {
+      if (!is(t, PgTable)) continue
+      const c = getTableConfig(t)
+      if (!guest.has(c.name)) continue
+      for (const fk of c.foreignKeys) {
+        const to = getTableConfig(fk.reference().foreignTable).name
+        if (fk.onDelete === 'cascade' && !guest.has(to)) cascades.push(`${c.name} -> ${to}`)
+      }
+    }
+    expect(cascades).toEqual([])
+    expect(getTableConfig(schema.interestSignup).foreignKeys.map(fk => fk.onDelete)).toEqual(['restrict'])
+  })
+
   it('keeps Better-Auth\'s organisation delete switched off', () => {
     expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/disableOrganizationDeletion: true/)
+  })
+
+  it('has no self-service account delete: Better-Auth\'s deleteUser stays off and Settings has no button (#472, D175)', () => {
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).not.toMatch(/deleteUser/)
+    const settings = readFileSync(join(root, 'layers/settings/app/pages/admin/[tenant_slug]/settings/index.vue'), 'utf8')
+    expect(settings).not.toMatch(/Delete account|deleteUser|type="file"|createObjectURL/)
+  })
+
+  it('deletes a person only through System → Users with two-step sign-in, their typed email and an audit row (#510, D213)', () => {
+    // Better-Auth's own remove-user is refused, so its one-click delete can't be reached
+    expect(readFileSync(join(root, 'server/utils/auth.ts'), 'utf8')).toMatch(/ctx\.path === '\/admin\/remove-user'[\s\S]{0,120}throw new APIError\('FORBIDDEN'/)
+    const route = readFileSync(join(root, 'server/api/admin/users/remove.post.ts'), 'utf8')
+    expect(route).toMatch(/requireSysAdmin\(event\)[\s\S]*requireTwoStep\(/)
+    const util = readFileSync(join(root, 'server/utils/removeUser.ts'), 'utf8')
+    expect(util).toMatch(/confirmEmail/)
+    expect(util).toMatch(/action: 'user\.remove'[\s\S]*status: 'success'/)
+    // The checks and the delete share one locked transaction, and a tester's paid records are never cascaded away
+    expect(util).toMatch(/db\.transaction[\s\S]*pg_advisory_xact_lock[\s\S]*is_tester[\s\S]*last_sys_admin[\s\S]*only_owner[\s\S]*tx\.delete\(userTable\)/)
+    // The page never calls it directly
+    const page = readFileSync(join(root, 'layers/system-maintenance/app/pages/admin/[tenant_slug]/system/users.vue'), 'utf8')
+    expect(page).not.toMatch(/removeUser|admin\/remove-user/)
+  })
+})
+
+describe('gift cards are money (#62, D170)', () => {
+  const serverFiles = () => {
+    const out: string[] = []
+    const walk = (dir: string) => {
+      let names: string[]
+      try { names = readdirSync(dir) } catch { return }
+      for (const n of names) {
+        const p = join(dir, n)
+        if (statSync(p).isDirectory()) { if (n !== 'node_modules') walk(p) }
+        else if (/\.ts$/.test(n)) out.push(p)
+      }
+    }
+    walk(join(root, 'server'))
+    for (const l of readdirSync(join(root, 'layers'))) walk(join(root, 'layers', l, 'server'))
+    return out
+  }
+  // The files that may change money held on cards, and how: keep in step with docs/code/45-gift-cards-and-codes.md
+  const LEDGER = 'layers/booking/server/utils/giftCardLedger.ts'
+
+  it('only the ledger changes a card\'s balance', () => {
+    const writes = /update\(giftCard\)[\s\S]{0,200}?balancePesewas|update gift_card set[^`]*balance_pesewas/
+    const offenders = serverFiles().map(f => relative(root, f)).filter(f => f !== LEDGER && writes.test(readFileSync(join(root, f), 'utf8')))
+    expect(offenders).toEqual([])
+    expect(readFileSync(join(root, LEDGER), 'utf8')).toMatch(/export async function moveBalance/)
+  })
+
+  it('a card is issued (made active with a code) only in settleGiftPurchase, which the payments job calls after Paystack verified it', () => {
+    const issues = /status: 'active', issuedAt|kind: 'issue'/
+    const where = serverFiles().map(f => relative(root, f)).filter(f => f !== LEDGER && issues.test(readFileSync(join(root, f), 'utf8')))
+    // giftCards.ts issues bought cards on a verified payment; referrals.ts issues referral rewards, which no one pays for
+    expect(where.sort()).toEqual(['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/referrals.ts'])
+    const settle = readFileSync(join(root, 'layers/booking/server/utils/settleCharge.ts'), 'utf8')
+    expect(settle).toMatch(/startsWith\('GC-'\) \? await settleGiftPurchase\(e\.reference, verified\)/)
+  })
+
+  it('every admin gift card, affiliate and settings change needs two-step sign-in', () => {
+    const dir = join(root, 'layers/booking/server/api/admin')
+    const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\/(gift-cards|affiliates|codes|offer-codes)\//.test(f) && /\.(post|put|patch|delete)\.ts$/.test(f))
+    expect(changes.length).toBeGreaterThanOrEqual(5)
+    for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+  })
+
+  it('a change to the taxes needs two-step sign-in, and the tax files are money (#549, D215, D216)', () => {
+    const dir = join(root, 'layers/catalogue/server/api/admin/taxes')
+    const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\.(post|put|patch|delete)\.ts$/.test(f))
+    expect(changes.length).toBeGreaterThanOrEqual(1)
+    for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+    const money = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['layers/catalogue/shared/utils/tax.ts', 'layers/catalogue/server/utils/taxSettings.ts', 'layers/catalogue/server/api/admin/taxes/index.put.ts', 'layers/booking/server/utils/bookingTaxes.ts']) {
+      expect(money.paths.some(r => r.test(f)), f).toBe(true)
+    }
   })
 })

@@ -21,8 +21,8 @@
   --ds-hibiscus-deep: #c23a5a;
   --ds-calm: #e4f6f5;
   --ds-focus: #1f5fad;
-  --ds-success: #1e7b4a;
-  --ds-warning: #8a5a00;
+  --ds-success: #197044;
+  --ds-warning: #865700;
   --ds-danger: #b42318;
 }
 [data-mode="backoffice"] {
@@ -45,8 +45,8 @@
   --ds-hibiscus-deep: #c23a5a;
   --ds-calm: #e4f6f5;
   --ds-focus: #1f5fad;
-  --ds-success: #1e7b4a;
-  --ds-warning: #8a5a00;
+  --ds-success: #197044;
+  --ds-warning: #865700;
   --ds-danger: #b42318;
 }
 [data-mode="partner"] {
@@ -69,8 +69,8 @@
   --ds-hibiscus-deep: #c23a5a;
   --ds-calm: #e4f6f5;
   --ds-focus: #1f5fad;
-  --ds-success: #1e7b4a;
-  --ds-warning: #8a5a00;
+  --ds-success: #197044;
+  --ds-warning: #865700;
   --ds-danger: #b42318;
 }
 

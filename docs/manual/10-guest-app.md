@@ -47,8 +47,20 @@ There's nothing to approve in an app store, so a release reaches everyone as soo
 - Pages a guest has opened (the home page, occasions, the planner, experience and stay pages) open again without a signal, as they were last seen. After 4 seconds on a weak signal the saved copy shows instead of a spinner.
 - The plan in progress is saved on the phone as the guest works (date, group, stops, nights; never prices or contact details), and the app asks the browser to keep it, which stops iPhones clearing it after a few weeks unused.
 - Prices and availability always need a signal: the quote engine works them out fresh. Offline, the planner still lets the guest change the plan (date, group, stops), keeps every change on the phone and shows no price: the bar says **"Priced when you're back online"**, and I say the plan is saved. No price from before the change is ever shown for the changed plan. The moment the signal comes back, the plan is priced again without a tap (#31, #255).
-- A page the guest has never opened can't open offline; the phone shows its own "no internet" page. (A friendlier offline page is #235.)
+- A page the guest has never opened can't open offline, so the phone shows the app's own offline page (D185): "No signal right now. Here's what's saved on your phone." It lists the plans saved on the phone and the pages kept, each one a tap away, and **Try again** loads the page they asked for once the signal is back. If nothing is saved yet, it says so. The back office and sign-in pages show the browser's own message instead.
 - The back office, sign-in and draft previews are never kept on the phone.
+- **Sent later (D150):** joining an occasion's list or saving something with no signal is kept on the phone and sent when the signal comes back, for up to a day. The sign-up says so: "No signal, so I've kept it on this phone." Android sends it in the background; on iPhone and in Firefox it goes the next time the site or app is opened. Booking, paying, prices and reminders are never kept to send later: the guest always sees those go through, or tries again.
+
+## Reminders on the phone
+
+On their booking page (The day), a guest with a booked trip can tap **Remind me on this phone** (#246, D149). The phone asks to allow notifications only then, never before, and no one needs it to book or pay.
+
+- **What they get:** one notification two days before the trip (or the day before, if they turn it on later), and one about the balance, two days before its date (or later, up to the date itself), while money is left. Each is sent once; a trip or balance date that moves is reminded again. Sent between 08:00 and 20:00. Tapping one opens their booking.
+- **Which phones:** Android phones and laptops in Chrome, Edge, Firefox or Samsung Internet; on iPhone (iOS 16.4 and later) only once the app is on the Home Screen. In a Safari tab the booking page says to add it first. Up to 6 phones per booking.
+- **Turn off reminders** stops them for that booking on that phone. Blocked notifications show how to allow them in the browser's settings.
+- **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, a booking's phones get pushes only when the booking's email or phone is on `NUXT_MESSAGES_ALLOWLIST`; the rest are held (D88).
+- **Settings, in Railway:** `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY` and `NUXT_PUSH_SUBJECT` (`mailto:` and an address the push services can write to). Make the key pair once, in PowerShell: `npx web-push generate-vapid-keys`. Without them the button doesn't show. Never change the key pair once guests use it: every phone would have to turn reminders on again.
+- **Check one:** in Supabase's Table Editor, `push_reminder` lists each reminder by booking, kind (trip or balance), date and status (sent, held, none, failed), with how many phones took it; `audit_log` has a row for each (category `messages`, action `push_trip` or `push_balance`). Neither holds an address. No back-office screen shows them yet.
 
 ## If a release goes wrong
 

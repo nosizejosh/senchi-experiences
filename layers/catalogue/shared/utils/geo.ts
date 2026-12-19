@@ -6,6 +6,9 @@
  * rate, a placeholder partner or any guest data.
  */
 import { bookingModeLabel, formatCedis, priceBasisLabel } from './money'
+import { productFaqs, type FaqFacts } from './productFaqs'
+import { START_PLACES } from './nearYou'
+import type { RefundTier } from './cancellation'
 
 export interface GeoTheme {
   slug: string
@@ -38,8 +41,15 @@ export interface GeoExperience {
   excluded: string[]
   photos: { src: string, alt: string, credit?: string }[]
   meetingPoint: string | null
+  /** Where it happens (#131, #135), when the host set it (optional for older fixtures) */
+  lat?: number | null
+  lng?: number | null
   bookingMode: string
   updatedAt: string
+  /** Its own cancellation terms as guest terms (D75); null when the booking's apply (optional for older fixtures) */
+  ownTerms?: RefundTier[] | null
+  /** When it runs, as its page shows it: rules still in force, closed days in the next 90 (optional for older fixtures) */
+  schedule?: FaqFacts['schedule']
 }
 
 export interface GeoPartner {
@@ -60,6 +70,8 @@ export interface GeoSite {
   appName: string
   bookingOpen: boolean
   bookingOpensText: string
+  /** The seller of record the product pages name (D6, D62); llms-full.txt's answers use it as the pages do */
+  sellerName?: string
 }
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
@@ -74,18 +86,29 @@ const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.
 
 export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
+/** Guest help (#334, D183): /help, and one page per question */
+export const helpUrl = (site: Pick<GeoSite, 'origin'>, slug?: string) => url(site, slug ? `/help/${slug}` : '/help')
+/** A guest help question, for the sitemap and llms.txt */
+export interface HelpLink { slug: string, question: string, topic: string, answer: string }
+
+/** The /near pages (#131, D182): one per starting place */
+export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 const day = (iso: string) => iso.slice(0, 10)
 
-export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords): string {
+export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = []): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
   const entries: { loc: string, lastmod?: string }[] = [
     { loc: url(site, '/'), lastmod: newest && day(newest) },
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
-    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) }))
+    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    // Near a place (#131): only once something has a place, dated like the newest of those
+    ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
+    // Guest help (#334): written in the repository, so no date of its own
+    ...(help.length ? [{ loc: helpUrl(site) }, ...help.map(h => ({ loc: helpUrl(site, h.slug) }))] : [])
   ]
   const body = entries
     .map(e => `  <url><loc>${xml(e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ''}</url>`)
@@ -110,6 +133,8 @@ export function robotsTxt(site: Pick<GeoSite, 'origin'>): string {
 
 /** Markdown link text and plain lines: no brackets or line breaks that could change the structure */
 const md = (s: string) => s.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim()
+/** An answer on its own line, word for word as the page shows it: only line breaks are folded, since nothing links from it */
+const line = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 const hoursText = (m: number | null) => !m ? null : m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 
@@ -136,7 +161,7 @@ function intro(site: GeoSite): string[] {
   ]
 }
 
-export function llmsTxt(site: GeoSite, r: GeoRecords): string {
+export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
   const lines = [...intro(site), '', '## Occasions', '']
   for (const t of r.themes) {
     const note = md([t.tagline, t.status === 'interest' ? 'Coming soon' : null].filter(Boolean).join(' '))
@@ -149,16 +174,27 @@ export function llmsTxt(site: GeoSite, r: GeoRecords): string {
       lines.push(`- [${md(e.name)}](${experienceUrl(site, e.slug)}): ${bits}`)
     }
   }
+  if (r.experiences.some(e => e.lat != null)) {
+    // Near a place (#131, D182): the same things by travel time from each starting place
+    lines.push('', '## By travel time', '')
+    for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
+  }
   if (r.partners.length) {
     lines.push('', '## Partners', '')
     for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
+  if (help.length) {
+    // Guest help (#334, D183): each answer on its own page, answer first
+    lines.push('', '## Help', '', `- [Help](${helpUrl(site)}): cancelling, paying, getting there and what to bring`)
+    for (const h of help) lines.push(`- [${md(h.question)}](${helpUrl(site, h.slug)}): ${md(h.topic)}`)
+  }
   lines.push('', '## API', '', `- [Public API (OpenAPI 3.1)](${url(site, '/api/v1/openapi.json')}): the same occasions, experiences and partners as JSON, plus day-by-day availability and the price for a group, and a booking path for assistants (quote, a 15-minute hold, a payment link the person opens to agree and pay); no key needed`)
-  lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers and each experience's details`, '')
+  lines.push(`- [MCP server](${url(site, '/mcp')}): the same as tools an assistant can call over Streamable HTTP (search, availability, a quote, a 15-minute hold with the payment link for the person, the booking's status); no key needed`)
+  lines.push('', '## Optional', '', `- [Everything above in full](${url(site, '/llms-full.txt')}): each occasion's questions and answers, and each experience's and stay's details and Questions`, '')
   return lines.join('\n')
 }
 
-export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
+export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
   const lines = [...intro(site)]
   lines.push('', '## Occasions')
   for (const t of r.themes) {
@@ -182,7 +218,16 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords): string {
       if (e.meetingPoint) lines.push(`Meeting point: ${md(e.meetingPoint)}`)
       if (e.description) lines.push('', md(e.description))
       if (e.included.length) lines.push('', `Included: ${e.included.map(md).join('; ')}`)
+      // The same questions and answers as the product's page (D96, #391), so an assistant needn't fetch each page
+      const faqs = productFaqs({ ...e, kind: e.kind ?? 'experience' }, site.sellerName ?? '')
+      if (faqs.length) lines.push('', '#### Questions')
+      for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
+  }
+  if (help.length) {
+    // Guest help (#334): each answer's first paragraph, with its page for the detail
+    lines.push('', '## Help')
+    for (const h of help) lines.push('', `**${line(h.question)}**`, `${line(h.answer)} [More](${helpUrl(site, h.slug)})`)
   }
   lines.push('')
   return lines.join('\n')
@@ -251,9 +296,20 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
 
 const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }
 
+/** A partner's checks in date that have an issuer, as schema.org credentials (#136): the same facts the page shows */
+type LdCheck = { line: string, until: string, issuer: string | null }
+export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
+  return (checks ?? []).filter(c => c.issuer).map(c => ({
+    '@type': 'EducationalOccupationalCredential',
+    'name': c.line,
+    'recognizedBy': { '@type': 'GovernmentOrganization', 'name': c.issuer },
+    'expires': c.until
+  }))
+}
+
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>>,
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests'>> & { trust?: { checks?: LdCheck[] } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -265,6 +321,7 @@ export function experienceLd(
   const priced = !!e.guestPricePesewas
   const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
   const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
+  const credentials = credentialsLd(e.trust?.checks)
   const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
     '@type': types.length === 1 ? types[0] : types,
@@ -273,7 +330,8 @@ export function experienceLd(
     'description': e.description ?? undefined,
     // brand on a Product or Service, provider on a trip or service: each where schema.org defines it
     ...(priced || kind === 'Service' ? { brand: { '@type': 'Organization', ...partner } } : {}),
-    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner } } : {})
+    // The partner's checks in date, on the one who runs it (#136)
+    ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
@@ -297,11 +355,13 @@ export function experienceLd(
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 
-export function partnerLd(site: GeoSite, p: { slug: string, name: string, products: { slug: string, name: string }[] }): Ld[] {
+export function partnerLd(site: GeoSite, p: { slug: string, name: string, products: { slug: string, name: string }[], checks?: LdCheck[] }): Ld[] {
+  const credentials = credentialsLd(p.checks)
   return [{
     '@type': 'LocalBusiness',
     'name': p.name,
     'url': partnerUrl(site, p.slug),
+    ...(credentials.length ? { hasCredential: credentials } : {}),
     'areaServed': { '@type': 'Place', 'name': 'Senchi and the Volta, Ghana' },
     'makesOffer': p.products.map(x => ({ '@type': 'Offer', 'itemOffered': { '@type': 'Service', 'name': x.name, 'url': experienceUrl(site, x.slug) } }))
   }, breadcrumbLd(site, [{ name: p.name, path: `/partners/${p.slug}` }])]

@@ -1,18 +1,27 @@
 name: Migrate database
 
-# Applies supabase/migrations to Supabase whenever develop changes, so nobody
+# Applies supabase/migrations to Supabase whenever develop or master changes, so nobody
 # runs `npm run db:migrate` by hand (D29), then loads the catalogue seeds
 # (scripts/seed-catalogue.mjs). Railway's "Wait for CI" holds the
 # deploy until this and the other checks pass, so new code never starts
 # before its tables exist. Migrations are additive only; the migration guard
 # refuses destructive ones in pull requests.
 #
-# Needs the repository secret SUPABASE_DATABASE_URL: the same session-pooler
-# URL as Railway's NUXT_DATABASE_URL. Never print it.
+# Two databases, never mixed (D132, #419, docs/code/42-production.md):
+# - develop → staging, from the repository secret SUPABASE_DATABASE_URL (the
+#   same session-pooler URL as staging's NUXT_DATABASE_URL), with test data.
+# - master → production, from PRODUCTION_DATABASE_URL (production's own
+#   Supabase project), seeded with NUXT_SITE_ENV=production: no test data.
+#   Until production exists that secret is missing and the job says so and
+#   stops without failing, so releases before go-live stay green. Once the
+#   repository variable PRODUCTION_EXISTS is true (Josh sets it with the
+#   secret), a missing secret fails the job, so production never deploys new
+#   code against an old schema.
+# Each job reads only its own secret. Never print them.
 
 on:
   push:
-    branches: [develop]
+    branches: [develop, master]
     paths:
       - 'supabase/migrations/**'
       - 'server/database/**'
@@ -22,11 +31,13 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: migrate-database
+  group: migrate-database-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   migrate:
+    name: migrate (staging)
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -57,4 +68,52 @@ jobs:
       - name: Load catalogue seeds (themes and presets upserted; partners and products only if missing)
         env:
           NUXT_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+        run: node scripts/seed-catalogue.mjs
+
+  migrate-production:
+    name: migrate (production)
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the production database secret is set
+        id: secret
+        env:
+          URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          EXISTS: ${{ vars.PRODUCTION_EXISTS }}
+        run: |
+          if [ -z "$URL" ] && [ "$EXISTS" = "true" ]; then
+            echo "::error::PRODUCTION_EXISTS is true but the secret PRODUCTION_DATABASE_URL is missing: production would deploy without its migrations (docs/code/42-production.md, step 6)."
+            exit 1
+          elif [ -z "$URL" ]; then
+            echo "::notice::PRODUCTION_DATABASE_URL is not set: production isn't created yet (#419, docs/code/42-production.md), so nothing was migrated."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.secret.outputs.set == 'true'
+
+      - uses: actions/setup-node@v7
+        if: steps.secret.outputs.set == 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.secret.outputs.set == 'true'
+        run: npm ci --legacy-peer-deps
+
+      - name: Apply migrations
+        if: steps.secret.outputs.set == 'true'
+        env:
+          NUXT_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: npm run db:migrate
+
+      - name: Load catalogue seeds, without test data
+        if: steps.secret.outputs.set == 'true'
+        env:
+          NUXT_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          NUXT_SITE_ENV: production
         run: node scripts/seed-catalogue.mjs

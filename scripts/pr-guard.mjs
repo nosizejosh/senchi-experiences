@@ -11,11 +11,17 @@
  *   Rules into checks (D87, #328): the base is `develop` (only release/* and
  *   hotfix/* go into `master`); a ready pull request names its Test plan
  *   sections; decision numbers in docs/decisions.md are unique and in order.
+ *   Test plans in the repository (D159, #484): a ready pull request names its
+ *   plan by its file in docs/test-plans/ and changes that file, and never
+ *   names a Claude Doc as its plan.
  *   One-way doors (D88, #329, docs/code/35-one-way-doors.md): a pull request
  *   that touches a door is labelled `one-way-door` for Josh's review, and when
  *   ready it names the door and where its proof is.
  *   Fresh review (D89, #330): a ready feature or one-way-door pull request
  *   reports its fresh review in Proof.
+ *   What's new (D93, #357): a ready pull request that changes pages,
+ *   components or server routes and names a test plan adds its line to
+ *   docs/unreleased.md, or says "no person-facing change".
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
  * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
@@ -24,7 +30,8 @@
  *     [--base develop] [--head feature/1-x]
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The text under `## <heading>` up to the next `## `, or null when the heading is missing */
@@ -40,16 +47,22 @@ export const stripComments = s => String(s ?? '').replace(/<!--[\s\S]*?(-->|$)/g
 
 /**
  * The template's "- Label: value" lines in a section, comments removed.
+ * Indented lines under a label (sub-bullets) are part of its value (#491).
  * Returns { labels: { label: value }, other: text that isn't a label line }.
  */
 export function fields (text, labels) {
   const found = {}
   const other = []
+  let current = null
   for (const line of stripComments(text).split('\n')) {
     const m = line.match(/^\s*[-*]\s*([^:]+):(.*)$/)
     const label = m && labels.find(l => l.toLowerCase() === m[1].trim().toLowerCase())
-    if (label) found[label] = m[2].trim()
-    else if (line.trim()) other.push(line.trim())
+    if (label) { found[label] = m[2].trim(); current = label }
+    else if (current && /^\s+\S/.test(line)) found[current] = `${found[current]} ${line.trim()}`.trim()
+    else {
+      if (!/^\s*$/.test(line)) current = null
+      if (line.trim()) other.push(line.trim())
+    }
   }
   return { labels: found, other: other.join('\n') }
 }
@@ -89,9 +102,28 @@ export function checkBase ({ base, head }) {
   return []
 }
 
+/**
+ * #479: a feature/<n>-… branch's pull request says "Closes #n" or "Part of #n",
+ * so commits for another issue on the branch are noticed before review.
+ */
+export function checkBranchIssue ({ head, body, draft }) {
+  const m = head?.match(/^feature\/(\d+)-/)
+  if (draft || !m) return []
+  const named = [...(body ?? '').matchAll(/\b(?:closes|part of|fixes|resolves)\s+#(\d+)/gi)].map(x => x[1])
+  if (named.includes(m[1])) return []
+  return [`The branch ${head} is for issue #${m[1]}, but the description doesn't say "Closes #${m[1]}" or "Part of #${m[1]}" (#479). Commits for another issue may have landed on this branch: check git branch --show-current before each commit, and move them.`]
+}
+
 export const PLAN_LABELS = ['Plan', 'New sections', 'Changed sections']
 
-/** D87: a ready pull request names its Test plan sections, or says "none" (CLAUDE.md rule 12, D64) */
+/** A test plan file: docs/test-plans/<area>.md (D156) */
+export const TEST_PLAN_FILE = /^docs\/test-plans\/(?!README\.md$)[^/]+\.md$/
+
+/**
+ * D87: a ready pull request names its Test plan sections, or says "none"
+ * (CLAUDE.md rule 12, D64). D159: the plan is a file in docs/test-plans/ that
+ * the pull request changes, never a Claude Doc.
+ */
 export function checkTestPlanSections ({ body, files, draft }) {
   if (draft || isDocsOnly(files)) return []
   const text = section(body, 'Test plan sections')
@@ -99,8 +131,20 @@ export function checkTestPlanSections ({ body, files, draft }) {
   const { labels } = fields(text, PLAN_LABELS)
   const plan = labels.Plan
   if (!plan) return ['Test plan sections: "Plan" is empty (D87). Name the plan and its sections, or write "none".']
-  if (!/^none\b/i.test(plan) && !labels['New sections'] && !labels['Changed sections']) {
+  if (/^none\b/i.test(plan)) return []
+  if (/claude\.ai\/(code\/)?artifact/i.test(plan)) {
+    return [`Test plan sections: ${plan} is a Claude Doc. Test plans live in docs/test-plans/<area>.md now (D156): add the tests there and name the file.`]
+  }
+  if (!labels['New sections'] && !labels['Changed sections']) {
     return [`Test plan sections: ${plan} is named but no sections are listed (D87). Fill in "New sections" or "Changed sections".`]
+  }
+  const named = [...new Set(plan.match(/docs\/test-plans\/[a-z0-9-]+\.md/g) ?? [])].filter(f => TEST_PLAN_FILE.test(f))
+  if (!named.length) {
+    return [`Test plan sections: name the plan by its file, docs/test-plans/<area>.md (D159); got "${plan}".`]
+  }
+  const unchanged = named.filter(f => !files.includes(f))
+  if (unchanged.length) {
+    return [`Test plan sections: ${unchanged.join(', ')} is named, but this pull request doesn't change it (D159). Add or change the tests there in this pull request.`]
   }
   return []
 }
@@ -112,7 +156,9 @@ const DECISION = /^## (\d{4}-\d{2}-\d{2}) — D(\d+): \S/
  * unique, and they rise down the file. A number reserved by a pull request
  * that merges late goes in its place by number, not at the bottom.
  */
-export function checkDecisions (text) {
+export const FIRST_DECISION_FILE = 214
+
+export function checkDecisions (text, files = {}) {
   const errors = []
   let last = 0
   const seen = new Map()
@@ -121,11 +167,25 @@ export function checkDecisions (text) {
     const m = line.match(DECISION)
     if (!m) { errors.push(`docs/decisions.md line ${i + 1}: a decision heading reads "## <date> — D<n>: <title>" (D87): ${line.slice(0, 60)}`); return }
     const n = Number(m[2])
+    if (n >= FIRST_DECISION_FILE) errors.push(`docs/decisions.md line ${i + 1}: D${n} is a new decision, so it goes in its own file docs/decisions/D${n}-<short-title>.md, which never conflicts with another pull request (#459, D214).`)
     if (seen.has(n)) errors.push(`docs/decisions.md line ${i + 1}: D${n} is used twice (also line ${seen.get(n)}). Take the next free number (D87).`)
     else if (n < last) errors.push(`docs/decisions.md line ${i + 1}: D${n} comes after D${last}. Move it up to its place by number (D87).`)
     seen.set(n, i + 1)
     last = Math.max(last, n)
   })
+  // From D214 each decision is a file: docs/decisions/D<n>-<title>.md, its first line the usual heading (#459, D214)
+  for (const [name, body] of Object.entries(files)) {
+    const f = name.match(/^D(\d+)-[a-z0-9][a-z0-9-]*\.md$/)
+    if (!f) { errors.push(`docs/decisions/${name}: name it D<n>-<short-title>.md, lower case with hyphens (D214).`); continue }
+    const n = Number(f[1])
+    const heading = String(body ?? '').split('\n')[0]
+    const h = heading.match(DECISION)
+    if (!h || Number(h[2]) !== n) errors.push(`docs/decisions/${name}: the first line reads "## <date> — D${n}: <title>" (D214).`)
+    if (n < FIRST_DECISION_FILE) errors.push(`docs/decisions/${name}: decisions before D${FIRST_DECISION_FILE} stay in docs/decisions.md (D214).`)
+    if (seen.has(n)) errors.push(`docs/decisions/${name}: D${n} is already used (docs/decisions.md line ${seen.get(n)}). Take the next free number (D87).`)
+    const dup = Object.keys(files).filter(o => o !== name && o.startsWith(`D${n}-`))
+    if (dup.length && name < dup[0]) errors.push(`docs/decisions/${name}: D${n} is used twice (also ${dup[0]}). Take the next free number (D87).`)
+  }
   return errors
 }
 
@@ -137,12 +197,12 @@ export function checkDecisions (text) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|startCheckout|payoutList)\.ts|api\/bookings\/\[code\]\/pay|api\/host\/\[slug\]\/payouts\/)/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms)\.ts$/],
-    lines: /resendInstance|emails\.send\(|sendSms\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_/i,
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/pushReminders\.ts$/],
+    lines: /resendInstance|emails\.send\(|sendSms\(|sendPush\(|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
   {
@@ -153,17 +213,23 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/],
+    paths: [/^server\/api\/org\/delete/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/destroyFile\.ts|api\/admin\/files\/)/],
     lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/apiV1|server\/routes\/(sitemap|robots|llms))/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
+  },
+  {
+    door: "Sharing guests' photos publicly",
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/],
+    lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
+    within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//],
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },
@@ -202,15 +268,38 @@ export function checkDoors ({ body, draft, doors }) {
 export const isFeature = body => /^\s*[-*]\s*\[x\]\s*Feature\b/im.test(section(body, 'Type') ?? '')
 
 /** D89: a ready feature or one-way-door pull request says what its fresh review found and what was done */
-export function checkFreshReview ({ body, files, draft, doors }) {
-  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length)) return []
+export function checkFreshReview ({ body, files, draft, doors, labels }) {
+  // A pull request Josh or the guard labelled one-way-door is reviewed too, whatever the files say (#478)
+  const labelled = labels?.includes('one-way-door')
+  if (draft || isDocsOnly(files) || !(isFeature(body) || doors?.length || labelled)) return []
   const text = section(body, 'Proof')
   if (text == null) return []
   const review = fields(text, ['Fresh review']).labels['Fresh review']
   if (!review || /^(none|n\/a|skipped|chore)\b/i.test(review)) {
-    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
+    return [`Proof: "Fresh review" is ${review ? `"${review}"` : 'missing'} (D89). A ${doors?.length || labelled ? 'one-way-door' : 'feature'} pull request is reviewed by an agent that didn't build it (.claude/skills/fresh-review): say what it found and what you did.`]
   }
   return []
+}
+
+/** Pages, components, layouts and server routes: what a person can see or do (tests and docs are never these) */
+export const PERSON_FACING = /^(app|layers\/[^/]+\/app)\/(pages|components|layouts)\/.+\.vue$|^(server|layers\/[^/]+\/server)\/(api|routes)\//
+
+/**
+ * D93, #357: a ready pull request that changes pages, components or server
+ * routes and names a test plan (testers have something to try) changes
+ * docs/unreleased.md too, so What's new tells them. A chore says "no
+ * person-facing change" in the template's What's new line.
+ */
+export function checkUnreleased ({ body, files, draft }) {
+  if (draft || isDocsOnly(files)) return []
+  const changed = files.filter(f => PERSON_FACING.test(f))
+  if (!changed.length || files.includes('docs/unreleased.md')) return []
+  const text = section(body, 'Test plan sections')
+  if (text == null) return []
+  const { labels, other } = fields(text, [...PLAN_LABELS, "What's new"])
+  if (!labels.Plan || /^none\b/i.test(labels.Plan)) return []
+  if (/no person-facing change/i.test(`${labels["What's new"] ?? ''} ${other}`)) return []
+  return [`This pull request changes ${changed[0]}${changed.length > 1 ? ` and ${changed.length - 1} more` : ''} and names a test plan, but docs/unreleased.md is unchanged (D93, #357). Add its line there, with the plan under Retest; or, if no person can tell, write "no person-facing change" in the What's new line of Test plan sections.`]
 }
 
 /**
@@ -224,11 +313,11 @@ export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabo
 export function checkPullRequest (pr) {
   const body = isDependabot(pr)
     ? [...checkDoors(pr)]
-    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkDoors(pr), ...checkFreshReview(pr)]
+    : [...checkTestPlanSections(pr), ...checkProof(pr), ...checkUnreleased(pr), ...checkDoors(pr), ...checkFreshReview(pr), ...checkBranchIssue(pr)]
   return [
     ...checkBase(pr),
     ...body,
-    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions))
+    ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles))
   ]
 }
 
@@ -262,10 +351,14 @@ function main (argv) {
   const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
   const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
+  const decisionFiles = {}
+  if (existsSync('docs/decisions')) for (const f of readdirSync('docs/decisions')) if (f !== 'README.md') decisionFiles[f] = readFileSync(join('docs/decisions', f), 'utf8')
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, doors })
+  let labels = []
+  try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, doors, labels })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

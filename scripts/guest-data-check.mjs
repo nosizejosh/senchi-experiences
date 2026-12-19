@@ -24,14 +24,21 @@
  * catalogue seeds. Removes what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+// The wording versions the server stores (#439, D133), read from their one home
+const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/themes/shared/utils/wording.ts', import.meta.url), 'utf8')
+  .matchAll(/export const (BOOKING_TERMS_VERSION|PRIVACY_VERSION|OFFERS_CONSENT) = '([^']+)'/g)].map(m => [m[1], m[2]]))
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
   process.exit(2)
 }
 const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
 const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
 if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
   console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
@@ -54,6 +61,7 @@ const eventKeys = []
 const userIds = []
 let twoFactorUser = null
 let signupTheme = null
+let restoreWording = null
 let ip = 0
 const month = new Date().toISOString().slice(0, 7)
 
@@ -107,11 +115,11 @@ try {
   check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
   const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
   // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
-  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
-  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas, `fees 1.95% of takings; kept = takings − refunds − fees − partners owed (${row.feesPesewas}, ${row.keptPesewas})`)
+  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
+  check(row.feesPesewas === Math.round(row.takingsPesewas * 0.0195) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0), `fees 1.95% of takings; kept = takings − refunds − fees − partners owed − taxes (#549) (${row.feesPesewas}, ${row.keptPesewas})`)
   r = await report(admin, 'senchi', 'csv')
   const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
-  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)}`, `the CSV's all row matches (${line})`)
+  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)}`, `the CSV's all row matches, taxes last (#549) (${line})`)
   check(!r.text.includes('Forget Me') && !r.text.includes('0000011') && !r.text.includes(EMAIL), 'the totals carry no guest details')
   const anon = person(H)
   check((await report(anon)).status === 401, 'signed out: the totals are 401')
@@ -153,6 +161,48 @@ try {
   check(friendRow.contactName === null && friendRow.contactPhone === null && friendRow.termsAcceptedAt === null && !JSON.stringify(byPhone).includes('Their Friend') && !JSON.stringify(byPhone).includes('240000012'), 'the friend\'s booking shows none of the friend\'s details')
   check(JSON.stringify(byPhone.alsoUsed) === JSON.stringify([EMAIL]), `the email on their own booking is offered to search too (${JSON.stringify(byPhone.alsoUsed)})`)
   check(byPhone.signups.length === 1 && byPhone.signups[0].consentOffers === true && byPhone.signups[0].consentAt, `the sign-up with its consent (${JSON.stringify(byPhone.signups[0])?.slice(0, 80)})`)
+  // #439, D133: the words agreed and their version
+  const su0 = byPhone.signups[0]
+  check(WORDING.BOOKING_TERMS_VERSION && WORDING.PRIVACY_VERSION && WORDING.OFFERS_CONSENT, `the versions read from wording.ts (${JSON.stringify(WORDING)})`)
+  check(byPhone.bookings.find(b => b.code === b1.code)?.termsVersion === WORDING.BOOKING_TERMS_VERSION, `their booking keeps the version of the terms they agreed (${byPhone.bookings.find(b => b.code === b1.code)?.termsVersion})`)
+  check(friendRow.termsVersion === null, 'the friend\'s booking shows no terms of theirs, version included')
+  r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: inDays(33), guests: 2, stops: [STOP], idempotencyKey: randomUUID(), contact: { name: 'Old Page', phone: '024 000 0018' }, acceptTerms: true, termsVersion: 'terms-2000-01-01-00000000' }, `10.80.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 409 && /terms changed/.test(r.text) && !r.json?.code, `a Book sheet opened before the terms changed: refused, reload (${r.status})`)
+  const [said, offers] = String(su0.consentWording ?? '').split('\n')
+  // The occasion page shows that very sentence: page and server work it out alike, or every real sign-up would be refused
+  const page = await anon('GET', `/${theme.slug}`)
+  const shown = page.text.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+  check(page.status === 200 && said?.length > 20 && shown.includes(said), `the occasion page /${theme.slug} shows the sentence stored (${page.status})`)
+  check(said?.length > 20 && offers === WORDING.OFFERS_CONSENT && su0.consentVersion === WORDING.PRIVACY_VERSION && !su0.consentWording.includes('240000011'), `the sign-up keeps the sentence ticked, the offers sentence and the privacy version (${JSON.stringify([su0.consentWording, su0.consentVersion])})`)
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: 'Words this page never showed.' })
+  check(r.status === 409 && /changed/.test(r.text), `a sign-up sent with other words than the page's: refused, reload (${r.status})`)
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: said })
+  const su19 = (await db.query(`SELECT consent_wording, consent_version FROM interest_signup WHERE phone = '+233240000019'`)).rows[0]
+  check(r.status === 200 && su19?.consent_wording === said && su19?.consent_version === WORDING.PRIVACY_VERSION, `the page's own words: stored as sent, no offers line (${r.status}, ${JSON.stringify(su19)})`)
+  // #493, D174: a sign-up kept on the phone, then the occasion's words change before it is sent
+  const iTheme = (await db.query(`SELECT id, slug, content FROM theme WHERE status = 'interest' AND content->'interest' ? 'consentText' ORDER BY slug LIMIT 1`)).rows[0]
+  const pageNow = (await anon('GET', `/api/themes/${iTheme.slug}`)).json
+  const oldWords = pageNow?.content?.interest?.consentText
+  check(typeof pageNow?.consentToken === 'string' && pageNow.consentToken.split('.')[1] === WORDING.PRIVACY_VERSION && oldWords?.length > 20, `the occasion page /${iTheme.slug} carries a signature over its sentence and privacy version (${pageNow?.consentToken ? 'yes' : 'no'})`)
+  restoreWording = { id: iTheme.id, content: iTheme.content }
+  await db.query(`UPDATE theme SET content = jsonb_set(content, '{interest,consentText}', to_jsonb($2::text)) WHERE id = $1`, [iTheme.id, `${oldWords.replace(/\.\s*$/, '')}, with dates and prices. Changed by guest-data-check.`])
+  const kept = { theme: iTheme.slug, phone: '+233240000021', consent: true, wording: oldWords, agreedAt: new Date(Date.now() - 3 * 3600_000).toISOString() }
+  r = await anon('POST', '/api/interest', kept, '10.83.0.1')
+  check(r.status === 409, `kept on the phone, sent without the signature after the words changed: refused (${r.status}; passes before #493 too)`)
+  await new Promise(res => setTimeout(res, 300))
+  check(readFileSync(process.env.SERVER_LOG ?? '/dev/null', 'utf8').includes(`[interest] a sign-up kept on a phone was refused: 409 ${iTheme.slug}`) || !process.env.SERVER_LOG, 'the refused kept sign-up is in the log, with the occasion only')
+  r = await anon('POST', '/api/interest', { ...kept, wording: `${oldWords} Plus words never shown.`, wordingToken: pageNow.consentToken }, '10.83.0.2')
+  check(r.status === 409, `the signature with words it doesn't cover: refused (${r.status}; passes before #493 too)`)
+  const preview = await admin('GET', `/api/admin/themes/${iTheme.slug}/page`)
+  check(preview.status === 200 && !('consentToken' in (preview.json ?? {})), `the draft preview carries no signature, so unpublished words can't be agreed to (${preview.status})`)
+  r = await anon('POST', '/api/interest', { ...kept, wordingToken: pageNow.consentToken }, '10.83.0.4')
+  const su21 = (await db.query(`SELECT consent_wording, consent_version, consent_at FROM interest_signup WHERE phone = '+233240000021'`)).rows
+  check(r.status === 200 && su21.length === 1 && su21[0].consent_wording === oldWords && su21[0].consent_version === pageNow.consentToken.split('.')[1] && su21[0].consent_version === WORDING.PRIVACY_VERSION && Math.abs(new Date(su21[0].consent_at) - new Date(kept.agreedAt)) < 2000, `with the page's signature: kept, with the words it showed and when they ticked (${r.status}, ${su21.length} row)`)
+  await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content])
+  restoreWording = null
+  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`)
+
   r = await admin('POST', '/api/admin/guests/find', { q: EMAIL.toUpperCase() })
   check(r.status === 200 && r.json.bookings.map(b => b.code).sort().join() === [b1.code, b2.code].sort().join(), `by email, whatever its case: both their bookings (${r.json?.bookings?.map(b => b.code)})`)
   check((await admin('POST', '/api/admin/guests/find', { q: 'not a phone' })).status === 400, 'neither a phone nor an email: 400')
@@ -194,6 +244,10 @@ try {
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
   const paymentsBefore = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
 
+  // A staff note naming them on their own booking (#379, D147)
+  r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'Forget Me asked for a quiet room.' })
+  check(r.status === 200, `a staff note on their booking (${r.status})`)
+
   console.log('== forgetting by phone, then by email')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
   check(r.status === 200, `forgotten (${r.status} ${r.text.slice(0, 120)})`)
@@ -207,6 +261,10 @@ try {
   const coPayer = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows[0]
   check(coPayer.name === 'Co Payer' && coPayer.phone === '+233240000013' && coPayer.forgotten_at === null, 'someone who paid a share of their booking keeps their own details')
   check((await db.query(`SELECT request_hash FROM booking WHERE code = $1`, [b1.code])).rows[0].request_hash === 'forgotten', 'the request hash made from their contact is gone too')
+  const note = (await db.query(`SELECT body, author_id, created_at FROM booking_note WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b1.code])).rows
+  check(note.length === 1 && note[0].body === 'Cleared when the guest asked to be forgotten.' && note[0].author_id && note[0].created_at, `the note's words cleared, who wrote it and when kept (${note[0]?.body})`)
+  r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'One more note' })
+  check(r.status === 409, `no new notes on a forgotten guest's booking (${r.status})`)
   const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
@@ -228,6 +286,9 @@ catch (err) {
   failures.push(String(err))
 }
 finally {
+  // The occasion's words first: later checks (axe, llms) read them
+  if (restoreWording) await db.query(`UPDATE theme SET content = $2 WHERE id = $1`, [restoreWording.id, restoreWording.content]).catch(e => console.error(e))
+  await db.query(`DELETE FROM interest_signup WHERE phone = '+233240000021'`).catch(e => console.error(e))
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM receipt WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
@@ -236,7 +297,7 @@ finally {
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
   }
-  if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone = '+233240000011' OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
+  if (signupTheme) await db.query(`DELETE FROM interest_signup WHERE theme_id = $1 AND (phone IN ('+233240000011', '+233240000019') OR (forgotten_at > now() - interval '30 minutes' AND phone IS NULL AND email IS NULL))`, [signupTheme])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   if (twoFactorUser) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [twoFactorUser])
   for (const id of userIds) {

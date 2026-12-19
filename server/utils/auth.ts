@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin, jwt, openAPI, organization, twoFactor } from 'better-auth/plugins'
 import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access'
 import { ac, roles } from './permissions'
+import { checkProfileUpdate } from './profileUpdate'
 import { v7 as uuidv7 } from 'uuid'
 import * as schema from '../database/schema'
 import { logAuditEvent } from './auditLogger'
@@ -46,8 +47,9 @@ export const createBetterAuth = () => betterAuth({
       }
     },
     ipAddress: {
-      // Railway's proxy sets X-Real-IP; X-Forwarded-For as fallback
-      ipAddressHeaders: ['x-real-ip', 'x-forwarded-for']
+      // Set on every request by server/middleware/0.client-ip.ts, replacing any
+      // copy the caller sent: the same trust rules as our other limits (#359, D172)
+      ipAddressHeaders: ['x-senchi-client-ip']
     }
   },
   secondaryStorage: cacheClient,
@@ -255,6 +257,15 @@ export const createBetterAuth = () => betterAuth({
     // Invitation-only sign-up unless NUXT_TENANT_SIGNUP_ENABLED=true (D24)
     // (gives a clear message; the databaseHooks.user.create.before rule is the backstop)
     before: createAuthMiddleware(async (ctx) => {
+      // Settings → Profile saves the name only (#472, D175): no photo until #501, a name of 2 to 80 characters, trimmed
+      if (ctx.path === '/update-user') {
+        checkProfileUpdate(ctx.body)
+        return
+      }
+      // Deleting a person is a one-way door (#510, D213): only System → Users → Delete may, through /api/admin/users/remove
+      if (ctx.path === '/admin/remove-user') {
+        throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
+      }
       if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return
@@ -263,8 +274,7 @@ export const createBetterAuth = () => betterAuth({
       }
     }),
     after: createAuthMiddleware(async (ctx) => {
-      const ipAddress = ctx.getHeader('x-forwarded-for')
-        || ctx.getHeader('remoteAddress') || undefined
+      const ipAddress = ctx.getHeader('x-senchi-client-ip') || undefined
       const userAgent = ctx.getHeader('user-agent') || undefined
 
       let targetType

@@ -14,9 +14,10 @@ Use Claude Code's `/code-review` if this session has it. Otherwise:
 ```bash
 mkdir -p /tmp/review-<n>
 git diff --merge-base origin/develop > /tmp/review-<n>/diff.patch     # stacked branch: diff against the branch below
+# in a shallow clone there is no merge base ("fatal: no merge base found"): diff against the commit the branch was cut from, `git diff <that sha> HEAD`
 gh api repos/nosizejosh/senchi-experiences/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
 cp CLAUDE.md /tmp/review-<n>/
-awk '/— D(<n1>|<n2>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md > /tmp/review-<n>/decisions.md
+cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
 
 Add the `docs/code/` pages the change touches. Nothing from the chat: no summary of what you meant, and no list of what you already checked.
@@ -25,7 +26,7 @@ Add the `docs/code/` pages the change touches. Nothing from the chat: no summary
 
 Start both as subagents, each with a fresh context, each told the repository is checked out read-only (no edits, commits, pushes or servers; never open `.env`).
 
-- **Standards:** does the diff follow CLAUDE.md, the decisions it names and the `docs/code/` pages for the area? Look for the Critical rules first (guest page bars, paid status only from the server, amounts from the server, no guest contact details in logs, security baseline, RLS on tenant tables), then one-way doors (`docs/code/35-one-way-doors.md`). Also: a test that can't fail (it recomputes the expected value the way the code does, or asserts through the code's own internals), and smoke lines that can't fail (`! grep` under `set -e`, #253) or check lines that log "skip" and pass when their fixture is missing (#386). Public words and structured data: nothing a guest page or JSON-LD says that the page's own facts don't (D96), and no placeholder config value (Josh's number, D42) published where search engines keep it (#386). Anything new the site keeps or sends about a visitor (on the phone or to the server) is in the privacy notice, in words that are true (#406, #410).
+- **Standards:** does the diff follow CLAUDE.md, the decisions it names and the `docs/code/` pages for the area? Look for the Critical rules first (guest page bars, paid status only from the server, amounts from the server, no guest contact details in logs, security baseline, RLS on tenant tables), then one-way doors (`docs/code/35-one-way-doors.md`). Also: a test that can't fail (it recomputes the expected value the way the code does, or asserts through the code's own internals), and smoke lines that can't fail (`! grep` under `set -e`, #253) or check lines that log "skip" and pass when their fixture is missing (#386). Public words and structured data: nothing a guest page or JSON-LD says that the page's own facts don't (D96), and no placeholder config value (Josh's number, D42) published where search engines keep it (#386). Anything new the site keeps or sends about a visitor (on the phone or to the server) is in the privacy notice, in words that are true (#406, #410). A pull request never loosens a guard, check or approval gate it must itself pass (the migration guard, the docs guard, a one-way-door test): changing one is its own pull request, decided with Josh (#347). New smoke lines were run against the production build before ready, as the user they name (#472: a user in no organisation gets a redirect, not the page). A smoke line added between a `check` and the `grep` or `nogrep` meant for its body changes what that grep reads (#546: the sitemap guard read a 404 page). Words that tell guests what happens (help, FAQs, notices) match the code that does it, not another doc (#546: a declined stop cancels the whole booking).
 - **Spec:** against the issue: what was asked for and is missing or partial, what was built that wasn't asked for, and what looks done but is wrong. Quote the issue line for each.
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
@@ -33,3 +34,5 @@ Ask each for findings most severe first: file and line, the failure scenario, th
 ## 3. Act on it
 
 Fix each real finding, or answer it in the pull request under **Proof** ("Fresh review: 5 findings, 4 fixed, 1 answered: …"). Re-run the checks the fixes touch. A fix to a check is proved red first again (D86).
+
+Before marking ready, run the docs guard on the description: `node scripts/pr-guard.mjs --body-file body.md --base-sha origin/develop --base develop --head <branch>` (#546: two ready pull requests failed it on the Commands line).

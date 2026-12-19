@@ -10,7 +10,7 @@ Every test you run gets one report: **Pass**, **Fail** or **Blocked**. A failure
 
 ## Sending a report
 
-Tap the test in /lab. The top of the page says which phone, browser and network the test is for and links to its steps in the plan.
+Tap the test in /lab. The top of the page says which phone, browser and network the test is for. Under it are the test's **Steps** (what to do, with the test data) and **Expected** (the exact result to compare with what you see), and, to open, the plan's test data and the section's notes.
 
 1. **What happened:** Pass, Fail or Blocked. Minutes spent starts at the expected time; change it to what you actually spent, including setting up.
 2. **Where you tested:** the phone (only those listed under My details that fit this test), browser and network; your town (never an exact location); your download speed from a speed test such as fast.com. Upload and latency are optional. The build fills itself in.

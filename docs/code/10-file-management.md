@@ -2,6 +2,29 @@
 
 This document covers the file upload system, storage providers, and file management service.
 
+## Organisation files (#267, D164, D165) — read this first
+
+Each organisation (host, partner, the platform) has its own file store for documents and photos. The starter's open `/api/file` routes are gone; everything below "Storage Providers" describes the providers it still uses.
+
+- **Table:** `file.organization_id` (nullable: rows from before #267 have none and are read by sys-admins only through `/api/admin/list/file`). RLS `file_select_member` lets members read their organisation's rows; the starter's own-upload policies stay. `file_id_org_unique (id, organization_id)` lets a tenant table point at a file of its own organisation only (a composite foreign key, as `partner_check` does in #136).
+- **Who:** owners, admins and sys-admins (`requireOrgFiles()` in `layers/files/server/utils/orgFiles.ts`, `canUseOrgFiles()` in `layers/files/shared/utils/orgFiles.ts`). Members are refused: documents can hold personal details. The page `/admin/<org>/files` is refused the same way on the server (`server/middleware/1.org-context.ts`) and in in-app navigation (`auth.global.ts`), and **Files** shows in the menu only for them.
+- **Routes** (all `?slug=<organisation>`; listed in `scripts/api-cross-tenant-routes.mjs`):
+  - `GET /api/org/files` — the list, newest first: id, name, type, size, when, who. Never a path or link.
+  - `POST /api/org/files` — multipart, one file. The type is told by the first bytes (`sniffFileType()`): PDF, JPEG, PNG or WebP, else 415; 10 MB, else 413; the upload rate limit applies. Stored at `org/<organisation id>/<YYYY-MM>/<new id>.<ext>`; the shown name is cleaned (`safeFileName()`). The audit log keeps type and size, not the name.
+  - `GET /api/org/files/:id` — the bytes, `inline`, with the recognised type, `nosniff` and `private, no-store`. Another organisation's id is 404.
+  - `DELETE /api/org/files/:id` — archives: `is_active = false`, the stored copy is kept.
+  - `GET /api/admin/files/archived?slug=` and `POST /api/admin/files/destroy` — sys-admins only (the second also needs two-step sign-in): list an organisation's archived files with what still points at each, and destroy one for good (#494, D190): `layers/files/server/utils/destroyFile.ts`. The stored copy is deleted, then the row's name, link and path are blanked (an empty `path` means destroyed, `isDestroyed()`); refused while a current check, licence, insurance, safety document, agreement or product photo points at it. The audit keeps no name.
+- **Store (D165):** a private Supabase Storage bucket in the staging and production Supabase projects, through Supabase's S3 endpoint with the server's S3 keys (they bypass Storage's own policies, so the app's checks are the gate). `S3CompatibleStorageProvider.read()` fetches with those keys, so the bucket never needs to be public and no signed links exist. On Railway (`RAILWAY_*` variables present) the local provider is refused with 503, because a deploy wipes the disk; CI and development use the local folder.
+
+### Setting up the store (Josh, once per environment)
+
+1. Supabase → the project (staging, later production) → **Storage** → **New bucket**: name `senchi-files`, **Public bucket off**.
+2. **Storage → S3 Configuration** (Settings): copy the **Endpoint** (`https://<project-ref>.storage.supabase.co/storage/v1/s3`) and the **Region**; **New access key**, copy the key id and secret once.
+3. Railway → the service → **Variables**: `NUXT_APP_STORAGE=s3`, `NUXT_S3_ENDPOINT=<endpoint>`, `NUXT_S3_REGION=<region>`, `NUXT_S3_BUCKET_NAME=senchi-files`, `NUXT_S3_ACCESS_KEY_ID`, `NUXT_S3_SECRET_ACCESS_KEY`. Leave `NUXT_S3_PUBLIC_URL` empty. The service restarts.
+4. In the back office, **Files** → **Add a file** with any small PDF, open it, remove it.
+
+Cost: the free plan includes 1 GB of files and up to 50 MB per upload; Pro (production, D132) includes 100 GB. No new spend.
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -142,42 +165,7 @@ Example: `2024-01-15/01952a3b-4c5d-7e8f-9012-abcdef123456.jpg`
 
 ## API Endpoints
 
-### Upload File
-
-**Endpoint:** `POST /api/file/upload`
-
-**File:** `server/api/file/upload.post.ts`
-
-```typescript
-// Request: multipart/form-data with single 'file' field
-// Response:
-{
-  success: true,
-  file: FileRecord
-}
-```
-
-**Error Codes:**
-- `400` - No file provided or multiple files
-- `413` - File too large
-- `415` - MIME type not allowed
-- `429` - Rate limit exceeded
-
-### Delete File
-
-**Endpoint:** `DELETE /api/file/[id]`
-
-**File:** `server/api/file/[id].delete.ts`
-
-```typescript
-// Response:
-{
-  success: true,
-  message: 'File deleted successfully'
-}
-```
-
-**Authorization:** Owner or admin only.
+The starter's `POST /api/file/upload` and `DELETE /api/file/[id]` were removed in #267 (D164): any signed-in person could write to the store. Use the organisation routes above.
 
 ---
 
@@ -291,8 +279,7 @@ All file operations are logged:
 | `server/services/file/storage/factory.ts` | Storage provider factory |
 | `server/services/file/storage/local.ts` | Local file storage |
 | `server/services/file/storage/s3-compatible.ts` | R2/S3 storage |
-| `server/api/file/upload.post.ts` | Upload endpoint |
-| `server/api/file/[id].delete.ts` | Delete endpoint |
+| `layers/files/server/api/org/files/` | Organisation file routes (#267) |
 | `server/database/schema/file.ts` | File table schema |
 | `layers/files/app/composables/useFileManager.ts` | Frontend composable |
 | `layers/files/app/pages/[tenant_slug]/files/index.vue` | File manager page |

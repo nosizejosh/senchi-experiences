@@ -1,0 +1,39 @@
+# 46 Weather-aware plans (#135, D181)
+
+Forecasts for the outdoor stops of booked trips, a warning to the guest when one crosses the partner's lines, and a move the partner says yes or no to. Design: the "Weather-aware plans (#135)" row of the v2 guest concepts canvas (A's card, B's options).
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `server/database/schema/catalogue.ts` | `product.lat`, `lng` (both or neither), `outdoors`, `weather_rain_mm`, `weather_wind_kmh` (either may be null) |
+| `server/database/schema/booking.ts` | `booking_line.weather` (`LineWeather`: when checked, rain, wind, temperature, over, the better departure and every option), `weather_told` (per channel), `weather_kept_at`, `move_to`, `move_asked_at`, `move_notified_at`, `move_answer`, `move_answered_at`. Migration `0055_weather_plans.sql` |
+| `layers/booking/shared/utils/weather.ts` | The rules: reading MET Norway's JSON, the hours a stop touches, the worst of them, crossing a line, `lineWeather()` (over, options, the better one), `weatherDue()` (7 days; daily, hourly on the day), and the words of the guest's warning and the partner's notice. Unit tests: `tests/unit/booking/weather.test.ts` |
+| `layers/booking/server/utils/weatherPlans.ts` | `weatherConfig()` (on with `NUXT_WEATHER_USER_AGENT`; a stand-in base only on localhost outside production), `forecastHours()` (cached per place until Expires, at most an hour), `checkWeather()` (the job), `guestWeatherChoice()` (keep, or ask to move), `notifyPartnerMoves()`, `answerMove()` (moves the places under slot locks), `partnerMoves()` |
+| `layers/booking/server/plugins/weather.ts` | The hourly job at 17 minutes past (Accra) |
+| `layers/booking/server/plugins/partnerTimeouts.ts` | Also tells partners about moves, every minute |
+| `layers/booking/server/api/bookings/[code]/weather.post.ts` | `POST /api/bookings/:code/weather`: the guest's keep or move, with the booking's signed token |
+| `layers/booking/server/api/partner/[slug]/lines/[id]/move.post.ts` | `POST /api/partner/:slug/lines/:id/move`: the partner's yes or no (owners and admins) |
+| `layers/booking/app/components/WeatherNotice.vue` | The card on the booking page (guest, no Nuxt UI) |
+| `layers/booking/app/components/PartnerHome.vue` | Moves to answer, with Yes and No |
+| `layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/products/[id].vue` | Where on the map, Happens outdoors, and the two lines |
+
+## How a stop is judged
+
+Only stops due a look are read (the `checkedAt` test is in the query), 200 at most a run. A place whose forecast fails isn't asked again for 30 minutes.
+
+
+The stop's hours are from its start to its end (its minutes, at least one hour); the worst rain and wind over them count. It is over when either reaches the partner's line. Every other departure that day is judged the same way, with room worked out from its slot (the line's own places count as its); the better one is the closest in time that is under the lines and has room, the earlier on a tie. A departure the forecast doesn't reach yet counts as over. Slots for that day are made from the schedule if the nightly sync hasn't.
+
+## Moves
+
+`guestWeatherChoice()` (by product and day of the trip, so a product on two days is two stops) allows one ask per stop: the forecast over the line, the day not started, a partner with an owner or admin (`partnerCanAnswer()`), and a departure from `movableDepartures()`: room, the product's notice ahead, and no overlap with the booking's other stops that day (`weatherClashes()`). `checkWeather()` stores `askable` with the forecast, and the card and the warning offer a move only when it's true. `answerMove()` locks the booking, then the line, then the slots in id order (the order `releasePlaces()` and `moveBooking()` use), and refuses once the day has started. `moveBooking()` clears a move asked for the old day.
+
+## Messages
+
+The guest's warning goes once per stop through `notifyGuest()` (kind `weather_alert`), each channel claimed on `booking_line.weather_told`; a channel that failed is tried again on the next run. Not sent when the guest kept the time or already asked to move. The partner's notice goes once per move (claimed on `move_notified_at`), by email to owners and admins and SMS to the business number, through the outbox, audited as `partner.move_told` with no address.
+
+## Checks
+
+- `tests/unit/booking/weather.test.ts`: the rules.
+- `scripts/partner-portal-check.mjs` (smoke), with a stand-in MET Norway on `NUXT_WEATHER_API_BASE`: the forecast and the better departure saved, one request at the place with a User-Agent, the guest warned, the options on the booking page, a wrong token, a time it doesn't run, a second ask while one waits, nothing moving before yes, the partner's Home, the minute job's notice, a member refused, yes moving the places between slots, answering twice, no, and keep.

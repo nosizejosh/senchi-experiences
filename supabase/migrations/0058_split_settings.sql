@@ -1,0 +1,2 @@
+ALTER TABLE "theme" ADD COLUMN "split_pays" text;--> statement-breakpoint
+ALTER TABLE "theme" ADD CONSTRAINT "theme_split_pays_check" CHECK ("theme"."split_pays" is null or "theme"."split_pays" in ('full', 'deposit'));

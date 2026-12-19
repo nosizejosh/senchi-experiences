@@ -15,13 +15,17 @@ interface Exception { id: string, onDate: string, closed: boolean, capacity: num
 interface Detail {
   canEdit: boolean
   product: Record<string, any>
-  supplier: { name: string, slug: string }
+  supplier: { name: string, slug: string, partnerType: string | null }
   partnership: { id: string, rateBasis: string, commissionPercent: number | null, status: string } | null
   rateBasis: string
   margin: number | null
   blockers: string[]
+  /** The partner's checks this host keeps, per kind (#136) */
+  checks: Array<{ kind: string, label: string, expiresOn: string | null, status: 'valid' | 'expiring' | 'expired' | 'missing' }>
   rules: Rule[]
   exceptions: Exception[]
+  /** Bookable occasions whose default bundle names this product (#428, D135) */
+  bookableThemes: Array<{ slug: string, name: string }>
 }
 
 const { data, refresh, error } = await useFetch<Detail>(() => `/api/host/${slug.value}/products/${id.value}`)
@@ -31,9 +35,10 @@ useHead({ title: computed(() => data.value ? `${data.value.product.name} · Cata
 const f = reactive({
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', bookingMode: 'on_request',
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
-  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null,
+  included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  needsLicence: false, rateInWriting: false, termsOnFile: false, licenceOnFile: false
+  needsLicence: false, rateInWriting: false, termsOnFile: false,
+  requiredChecks: [] as string[]
 })
 function load() {
   const p = data.value?.product
@@ -44,9 +49,10 @@ function load() {
     publicPrice: p.publicPricePesewas == null ? null : p.publicPricePesewas / 100,
     markupPercent: p.markupPercent, rateIsEstimate: p.rateIsEstimate,
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
-    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
+    meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile, licenceOnFile: p.licenceOnFile
+    needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
+    requiredChecks: [...(p.requiredChecks ?? [])]
   })
 }
 watch(data, load, { immediate: true })
@@ -76,6 +82,26 @@ const photosChanged = computed(() => {
 
 const canEdit = computed(() => !!data.value?.canEdit)
 const commission = computed(() => data.value?.rateBasis === 'commission')
+/* Where it is (#135, #131): "lat, lng" as Google Maps copies it */
+const placeParts = computed(() => {
+  const t = f.place.trim()
+  if (!t) return null
+  const m = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/)
+  if (!m) return 'bad'
+  const lat = Number(m[1])
+  const lng = Number(m[2])
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : 'bad'
+})
+const placeError = computed(() => placeParts.value === 'bad' ? 'Write it as latitude, longitude, like 6.2546, 0.0839' : null)
+function placeBody() {
+  const p = placeParts.value
+  return {
+    ...(p === 'bad' ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null }),
+    outdoors: f.outdoors,
+    weatherRainMm: f.outdoors ? (f.weatherRainMm || null) : null,
+    weatherWindKmh: f.outdoors ? (f.weatherWindKmh || null) : null
+  }
+}
 const toPesewas = (cedis: number | null) => (cedis == null || Number.isNaN(cedis) ? null : Math.round(cedis * 100))
 const previewInput = computed(() => ({
   rateBasis: data.value?.rateBasis ?? 'net_rate',
@@ -85,22 +111,39 @@ const previewInput = computed(() => ({
   commissionPercent: data.value?.partnership?.commissionPercent ?? 0
 }))
 const previewPrice = computed(() => guestPricePesewas(previewInput.value))
-const previewMargin = computed(() => marginPesewas(previewInput.value))
+/** What we keep, itemised: the price, the taxes in it, Paystack's fee, the partner, us (#549, D215) */
+const previewParts = computed(() => marginParts(previewInput.value, data.value?.taxes ?? []))
 const status = computed(() => data.value?.product.status as 'draft' | 'published' | 'unpublished')
 const tested = computed(() => data.value?.product.testedOn as string | null)
 
 const saving = ref(false)
 // Live from the form; the server checks again when publishing
-const blockers = computed(() => publishBlockers({
-  rateInWriting: f.rateInWriting,
-  termsOnFile: f.termsOnFile,
-  testedOn: tested.value,
-  guestPricePesewas: previewPrice.value,
-  needsLicence: f.needsLicence,
-  licenceOnFile: f.licenceOnFile,
-  rateIsEstimate: f.rateIsEstimate,
-  partnershipStatus: data.value?.partnership?.status ?? null
-}))
+const blockers = computed(() => [
+  ...publishBlockers({
+    rateInWriting: f.rateInWriting,
+    termsOnFile: f.termsOnFile,
+    testedOn: tested.value,
+    guestPricePesewas: previewPrice.value,
+    needsLicence: f.needsLicence,
+    licenceOnFile: true,
+    rateIsEstimate: f.rateIsEstimate,
+    partnershipStatus: data.value?.partnership?.status ?? null
+  }),
+  // The partner's checks (#136, D166): what this product requires must be on file and in date
+  ...(data.value?.partnership
+    ? checkBlockers({ needsLicence: f.needsLicence, requiredChecks: f.requiredChecks }, (data.value?.checks ?? []).filter(x => x.expiresOn).map(x => ({ kind: x.kind, expiresOn: x.expiresOn! })), new Date().toISOString().slice(0, 10))
+    : ownProductProblems({ needsLicence: f.needsLicence }))
+])
+// A water or tour product starts with what D7 asks: insurance and a licence (a boat's registration and life jackets on a cruise)
+watch(() => f.needsLicence, (on) => {
+  if (!on || f.requiredChecks.length || !data.value?.partnership) return
+  f.requiredChecks = data.value.supplier.partnerType === 'cruise' ? ['boat_registration', 'life_jackets', 'insurance'] : ['gta_licence', 'insurance']
+})
+const CHECK_COLOR: Record<string, 'success' | 'warning' | 'error' | 'neutral'> = { valid: 'success', expiring: 'warning', expired: 'error', missing: 'neutral' }
+const CHECK_WORD: Record<string, string> = { valid: 'In date', expiring: 'Runs out soon', expired: 'Ran out', missing: 'Not on file' }
+function toggleCheck(kind: string, on: boolean) {
+  f.requiredChecks = on ? [...new Set([...f.requiredChecks, kind])] : f.requiredChecks.filter(k => k !== kind)
+}
 const lines = (s: string) => s.split('\n').map(l => l.trim()).filter(Boolean)
 
 // Own cancellation terms (D62, #273): the partner's Schedule A row, what the partner keeps by days before.
@@ -116,22 +159,25 @@ const ownPreview = computed(() => own.on ? termsLine(ownTerms(own.steps)) : null
 async function save(extra: Record<string, unknown> = {}) {
   saving.value = true
   try {
-    await $fetch(`/api/host/${slug.value}/products/${id.value}`, {
+    const answer = await $fetch<{ bookableThemes?: Array<{ name: string }> }>(`/api/host/${slug.value}/products/${id.value}`, {
       method: 'PATCH',
       body: {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
-        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null,
+        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, licenceOnFile: f.licenceOnFile,
+        needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...extra
       }
     })
     await refresh()
     toast.add({ title: extra.status === 'published' ? 'Published' : extra.status === 'unpublished' ? 'Unpublished' : 'Saved', color: 'success' })
-  } catch (e: any) {
+    // Off sale while a bookable occasion still names it (#428, D135): said here, flagged for 82Brands in System → Themes
+    if (answer?.bookableThemes?.length) toast.add({ title: 'An occasion guests can book still has this', description: `${answer.bookableThemes.map(t => t.name).join(', ')} now shows this stop without a price, until it's published again or taken out of the occasion.`, color: 'warning' })
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save', description: e?.data?.data?.blockers?.join('; '), color: 'error' })
   } finally {
     saving.value = false
@@ -167,7 +213,8 @@ async function addRule() {
       }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not add the rule', color: 'error' })
   }
 }
@@ -176,7 +223,8 @@ async function setShowPlaces(on: boolean) {
     await $fetch(`/api/host/${slug.value}/products/${id.value}`, { method: 'PATCH', body: { showPlaces: on } })
     await refresh()
   }
-  catch (e: any) {
+  catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save that', color: 'error' })
   }
 }
@@ -191,7 +239,8 @@ async function addException() {
       body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
     })
     await refresh()
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: e?.data?.statusMessage ?? 'Could not save the date', color: 'error' })
   }
 }
@@ -275,7 +324,14 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <div class="rounded-md bg-elevated p-3">
                   <p class="text-xs text-muted">Guest price</p>
                   <p class="text-lg font-semibold text-highlighted">{{ formatCedis(previewPrice) ?? '—' }} <span class="text-sm font-normal text-muted">{{ priceBasisLabel(f.priceBasis) }}</span></p>
-                  <p v-if="previewMargin != null" class="text-xs text-muted">We keep {{ formatCedis(previewMargin) }} after fees</p>
+                  <dl v-if="previewParts" class="mt-1 grid grid-cols-[1fr_auto] gap-x-3 text-xs text-muted">
+                    <template v-for="t in previewParts.taxes" :key="t.key"><dt>{{ t.label }} {{ percentOf(t.rateBp) }} in it</dt><dd class="text-right tabular-nums">−{{ formatCedis(t.amountPesewas) }}</dd></template>
+                    <dt>Paystack fee 1.95%</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.feePesewas) }}</dd>
+                    <dt>{{ commission ? 'The partner, after our commission' : 'The partner\'s rate' }}</dt><dd class="text-right tabular-nums">−{{ formatCedis(previewParts.partnerPesewas) }}</dd>
+                    <dt class="font-medium text-default">We keep</dt><dd class="text-right font-medium tabular-nums" :class="previewParts.keptPesewas < 0 ? 'text-error' : 'text-default'">{{ previewParts.keptPesewas < 0 ? `−${formatCedis(-previewParts.keptPesewas)}` : formatCedis(previewParts.keptPesewas) }}</dd>
+                  </dl>
+                  <!-- Taxes come out of the price (D215): a markup that covered the fee may not cover them (#549) -->
+                  <p v-if="previewParts && previewParts.keptPesewas < 0" class="mt-2 text-xs text-error">We lose {{ formatCedis(-previewParts.keptPesewas) }} on each sale once taxes are taken out. Raise the markup to keep something.</p>
                 </div>
               </div>
               <USwitch v-model="f.rateIsEstimate" label="This rate is an estimate" description="Turn off once the partner's rate is in writing." />
@@ -322,6 +378,14 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Not included" hint="One per line"><UTextarea v-model="f.excluded" :rows="4" class="w-full" /></UFormField>
               </div>
               <UFormField label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Where on the map" hint="Latitude, longitude: copy from Google Maps" :error="placeError ?? undefined"><UInput v-model="f.place" placeholder="6.2546, 0.0839" class="w-full" /></UFormField>
+                <UFormField label="Outdoors" hint="Weather warnings for guests (#135)"><USwitch v-model="f.outdoors" label="Happens outdoors" /></UFormField>
+              </div>
+              <div v-if="f.outdoors" class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Warn guests at rain of (mm in an hour)" hint="The partner's line; empty = not rain"><UInputNumber v-model="f.weatherRainMm" :min="0.1" :step="0.5" class="w-full" /></UFormField>
+                <UFormField label="Warn guests at wind of (km/h)" hint="The partner's line; empty = not wind"><UInputNumber v-model="f.weatherWindKmh" :min="1" class="w-full" /></UFormField>
+              </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'">
                 <UFormField label="Minutes"><UInputNumber v-model="f.durationMinutes" :min="5" class="w-full" /></UFormField>
                 <UFormField label="Min guests"><UInputNumber v-model="f.minGuests" :min="1" class="w-full" /></UFormField>
@@ -432,7 +496,17 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UCheckbox v-model="f.rateInWriting" label="Partner's rate is in writing" />
               <UCheckbox v-model="f.termsOnFile" label="Partner's terms are on file" />
               <UCheckbox v-model="f.needsLicence" label="Water or tour product (needs a licence)" />
-              <UCheckbox v-if="f.needsLicence" v-model="f.licenceOnFile" label="Operator's licence and insurance on file" />
+              <!-- The partner's checks it needs in date (#136, D166); the partner's page keeps them -->
+              <div v-if="data.partnership" class="rounded-md border border-default p-3">
+                <p class="text-sm font-medium">Checks this needs</p>
+                <p class="mb-2 text-xs text-muted">It can't be published, and comes off sale, while one is missing or has run out. Record them on <NuxtLink :to="`/admin/${slug}/catalogue/partners/${data.partnership.id}#checks`" class="text-primary hover:underline">the partner's page</NuxtLink>.</p>
+                <ul class="space-y-1.5">
+                  <li v-for="c in data.checks" :key="c.kind" class="flex flex-col gap-1">
+                    <UCheckbox :model-value="f.requiredChecks.includes(c.kind)" :label="c.label" @update:model-value="(v: boolean | 'indeterminate') => toggleCheck(c.kind, v === true)" />
+                    <UBadge :color="CHECK_COLOR[c.status]" variant="subtle" size="sm" class="ml-6 self-start">{{ CHECK_WORD[c.status] }}<template v-if="c.expiresOn && c.status !== 'missing'"> · {{ c.expiresOn }}</template></UBadge>
+                  </li>
+                </ul>
+              </div>
               <div class="flex items-center justify-between gap-2 text-sm">
                 <span>{{ tested ? `Tested in person on ${tested}` : 'Not tested in person yet' }}</span>
                 <UButton v-if="canEdit" size="xs" :color="tested ? 'neutral' : 'primary'" variant="outline" :label="tested ? 'Clear' : 'Mark tested today'" @click="save({ tested: !tested })" />
@@ -447,6 +521,9 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <UButton v-if="status !== 'published'" block :loading="saving" :disabled="blockers.length > 0" label="Save and publish" @click="save({ status: 'published' })" />
               <UButton v-else block color="warning" variant="outline" :loading="saving" label="Unpublish" @click="save({ status: 'unpublished' })" />
             </div>
+            <p v-if="canEdit && status === 'published' && data?.bookableThemes?.length" class="mt-2 text-sm text-warning">
+              In the bundle of {{ data.bookableThemes.map(t => t.name).join(', ') }}, which guests can book. Unpublishing leaves that stop without a price there until it's published again; 82Brands sees it flagged in System → Themes.
+            </p>
           </UCard>
         </aside>
       </div>

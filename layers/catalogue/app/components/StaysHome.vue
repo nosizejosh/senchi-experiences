@@ -144,7 +144,7 @@ const listingLink = (stay: StayResult) => ({ path: `/stays/${stay.slug}`, query:
       </div>
       <div v-if="when === 'pick'" class="mt-3">
         <label for="stay-date" class="text-sm font-bold">Arriving on</label>
-        <input id="stay-date" ref="dateInput" v-model="picked" type="date" :min="tomorrow" :max="latest" class="mt-1 block h-12 rounded-ds-m border border-ds-line bg-white px-3 text-base" @click="openDatePicker($event.target)">
+        <input id="stay-date" ref="dateInput" v-model="picked" type="date" :min="tomorrow" :max="latest" class="mt-1 block h-12 rounded-ds-m border border-ds-line bg-white px-3 text-base" @click="openDatePicker($event.target, $event)">
         <p v-if="!validArrival" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to 18 months ahead.</p>
       </div>
 

@@ -6,8 +6,8 @@
  * D27; the API checks again). The phone or email typed here never goes into
  * the address bar or the browser's history. docs/manual/19-reports-and-guest-data.md
  */
-interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
-interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, source: string | null, createdAt: string }
+interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
+interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 interface Found { bookings: GuestBooking[], signups: Signup[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
@@ -39,6 +39,47 @@ async function search(also?: string) {
 const live = computed(() => (found.value?.bookings ?? []).filter(b => b.live))
 const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length)
 
+// Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
+interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
+const orgSlug = ref('')
+const askedSlug = ref('')
+const archived = ref<{ organization: string, files: ArchivedFile[], destroyed: number } | null>(null)
+const toDestroy = ref<ArchivedFile | null>(null)
+const typedDestroy = ref('')
+async function lookUpFiles() {
+  busy.value = 'files'
+  archived.value = null
+  try {
+    const slug = orgSlug.value.trim().toLowerCase()
+    archived.value = await $fetch('/api/admin/files/archived', { query: { slug } })
+    askedSlug.value = slug
+  }
+  catch (e) {
+    toast.add({ title: 'Not found', description: problem(e), color: 'error' })
+  }
+  finally {
+    busy.value = ''
+  }
+}
+async function destroyFile() {
+  const f = toDestroy.value
+  if (!f) return
+  busy.value = 'destroy'
+  try {
+    await $fetch('/api/admin/files/destroy', { method: 'POST', body: { slug: askedSlug.value, id: f.id, expectName: f.name } })
+    toast.add({ title: 'File destroyed', description: 'The stored copy is gone and its name is cleared.' })
+    toDestroy.value = null
+    orgSlug.value = askedSlug.value
+    await lookUpFiles()
+  }
+  catch (e) {
+    toast.add({ title: 'Not destroyed', description: problem(e), color: 'error' })
+  }
+  finally {
+    busy.value = ''
+  }
+}
+
 async function exportCopy() {
   busy.value = 'export'
   try {
@@ -58,6 +99,13 @@ async function exportCopy() {
     busy.value = ''
   }
 }
+
+// The monthly retention job (#433, D134): what it would forget now, counts only
+const retention = ref<{ cutoff: string, months: number, forgotten: number } | null>(null)
+onMounted(async () => {
+  try { retention.value = await $fetch('/api/admin/guests/retention') }
+  catch { /* the line just doesn't show */ }
+})
 
 const confirming = ref(false)
 // Other numbers and emails on the bookings and sign-ups just forgotten: search them too
@@ -92,6 +140,9 @@ async function forget() {
       <p class="max-w-3xl text-sm text-muted">
         When a guest asks what we hold about them, or asks to be forgotten. Search each phone number and email they booked or signed up with. Forgetting clears their name, phone and email from what that search finds, and keeps the bookings, payments and partner records without them.
       </p>
+      <p v-if="retention" class="max-w-3xl text-sm text-muted">
+        Kept for {{ retention.months }} months: on the 1st of each month, guests whose last trip and last sign-up were before {{ retention.cutoff }} are forgotten the same way, unless they booked or signed up again. {{ retention.forgotten ? `${retention.forgotten} ${retention.forgotten === 1 ? 'guest is' : 'guests are'} that old now.` : 'Nobody is that old yet.' }}
+      </p>
     </div>
 
     <form class="flex flex-wrap items-end gap-2" @submit.prevent="search()">
@@ -121,7 +172,7 @@ async function forget() {
           <li v-for="b in found.bookings" :key="b.code" class="flex flex-wrap justify-between gap-2 p-3">
             <span class="min-w-0">
               <span class="font-medium text-highlighted">{{ b.code }}</span> · {{ b.host }} · {{ b.theme }} · {{ b.date }} · {{ b.status }}<span v-if="b.live" class="font-medium text-warning"> · still to come</span>
-              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? b.termsAcceptedAt.slice(0, 10) : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
+              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? `${b.termsAcceptedAt.slice(0, 10)}, ${b.termsVersion ?? 'version not recorded'}` : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
             </span>
           </li>
         </ul>
@@ -133,6 +184,7 @@ async function forget() {
         <ul v-if="found.signups.length" class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="s in found.signups" :key="s.theme + s.createdAt" class="p-3">
             <span class="font-medium text-highlighted">{{ s.theme }}</span> · agreed to be contacted {{ s.consentAt.slice(0, 10) }}{{ s.consentOffers ? ', and to offers' : '' }}<span v-if="s.source"> · from {{ s.source }}</span>
+            <span class="block text-xs text-muted">{{ s.consentWording ? `“${s.consentWording.replace(/\n/g, ' ')}” · ${s.consentVersion}` : 'Words not recorded (made before wording versions were kept)' }}</span>
           </li>
         </ul>
       </section>
@@ -145,6 +197,52 @@ async function forget() {
         <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come or has a refund on its way ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled and refunded.</span>
       </div>
     </template>
+
+    <section class="space-y-2 border-t border-default pt-4">
+      <h2 class="text-sm font-semibold text-highlighted">
+        Archived files
+      </h2>
+      <p class="max-w-3xl text-sm text-muted">
+        When a partner or host asks for their documents to be erased. Removing a file from an organisation's Files list only archives it. Here a file is destroyed: the stored copy is deleted and its name cleared. It can't be undone, and a file a current check, licence, agreement or product still points at can't be destroyed.
+      </p>
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="lookUpFiles()">
+        <UFormField label="Organisation address" name="org">
+          <UInput v-model="orgSlug" autocomplete="off" class="w-64" placeholder="dodi-world" />
+        </UFormField>
+        <UButton type="submit" label="Show archived files" icon="i-lucide-search" color="neutral" variant="outline" :loading="busy === 'files'" :disabled="!orgSlug.trim()" />
+      </form>
+      <template v-if="archived">
+        <p v-if="!archived.files.length" class="rounded-lg border border-default p-4 text-sm text-muted">
+          {{ archived.organization }} has no archived files{{ archived.destroyed ? `; ${archived.destroyed} already destroyed` : '' }}.
+        </p>
+        <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
+          <li v-for="f in archived.files" :key="f.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
+            <span class="min-w-0">
+              <span class="font-medium text-highlighted">{{ f.name }}</span> · {{ Math.max(1, Math.round(f.size / 1024)) }} KB · archived {{ f.archivedAt.slice(0, 10) }}
+              <span v-if="f.uses.length" class="block text-xs text-warning">Still in use: {{ f.uses.join('; ') }}</span>
+            </span>
+            <UButton label="Destroy" icon="i-lucide-trash-2" color="error" variant="soft" :disabled="f.uses.length > 0" @click="typedDestroy = ''; toDestroy = f" />
+          </li>
+        </ul>
+      </template>
+    </section>
+
+    <UModal :open="!!toDestroy" title="Destroy this file for good?" description="This can't be undone." @update:open="v => { if (!v) toDestroy = null }">
+      <template #body>
+        <p class="mb-2 text-sm">
+          The stored copy of <strong>{{ toDestroy?.name }}</strong> is deleted and its name is cleared. Nothing can bring it back. Only do this when the owner asked for it or the law requires it.
+        </p>
+        <UFormField label="Type DESTROY to go ahead" name="typedDestroy">
+          <UInput v-model="typedDestroy" autocomplete="off" class="w-40" />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Keep" color="neutral" variant="ghost" @click="toDestroy = null" />
+          <UButton label="Destroy" color="error" :disabled="typedDestroy.trim().toUpperCase() !== 'DESTROY'" :loading="busy === 'destroy'" @click="destroyFile" />
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>

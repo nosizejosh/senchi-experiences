@@ -64,10 +64,10 @@ To move an occasion to a different policy, change its `policyPreset` in `seeds/t
 
 ## Receipts after each payment and refund (D101)
 
-When Paystack confirms a payment or a refund, the payer gets a receipt by email: the amount, how it was paid, the reference, what is paid so far and what is still to pay by when. A refund receipt says which payment it went back to and that it can take a few working days.
+When Paystack confirms a payment or a refund, the payer gets a receipt by SMS and email: the amount, how it was paid, the reference, what is paid so far and what is still to pay by when. A refund receipt says which payment it went back to and that it can take a few working days.
 
-- **Who gets it:** the payer who paid (the organiser's email on the booking, or another payer's own). A payer who gave only a Ghana phone number gets it by SMS instead (D102).
+- **Who gets it:** the payer who paid (the organiser's email and phone on the booking, or another payer's own). A Ghana mobile number gets it by SMS, and an email address gets it by email as well, so a payer who gave both gets both (D102, D148). WhatsApp takes the SMS's place once the WhatsApp number is approved.
 - **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, only super-admins and `NUXT_MESSAGES_ALLOWLIST` get receipts; the rest are held (D88).
 - **SMS settings, in Railway:** `NUXT_SMS_PROVIDER=arkesel`, `NUXT_SMS_API_KEY` (from your Arkesel account) and `NUXT_SMS_SENDER_ID` (3–11 letters or digits, registered in Arkesel). Without them SMS receipts are `not_configured`. Allowlist numbers on staging are written +233….
-- **Settings, in Railway:** `NUXT_APP_NAME` and `NUXT_APP_NOTIFY_EMAIL` (the sender), `NUXT_PUBLIC_SELLER_NAME` (the seller named), `NUXT_APP_URL` (the link). If one is missing, no receipt goes out and the booking's record says which. Change them in Railway and restart; no release needed.
-- **Check one:** the booking's data, `/api/bookings/<code>?token=…` (the token from the guest's booking link), lists each receipt's channel (email or sms) and status: sent, held, no_address, not_configured or failed.
+- **Settings, in Railway:** `NUXT_APP_NAME` and `NUXT_APP_NOTIFY_EMAIL` (the sender), `NUXT_PUBLIC_SELLER_NAME` (the seller named; unset, the guest pages name no seller and `/api/health` says `"seller":"missing"`), `NUXT_APP_URL` (the link). If one is missing, no receipt goes out and the booking's record says which. Change them in Railway and restart; no release needed.
+- **Check one:** the booking's data, `/api/bookings/<code>?token=…` (the token from the guest's booking link), lists each receipt's channel (email or sms) and status: sent, held, no_address, not_configured or failed. Each channel has its own line, and each send is in the audit log under `messages`, with no address or number.

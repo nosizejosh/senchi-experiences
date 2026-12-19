@@ -2,11 +2,11 @@
  * The pull request guard (scripts/pr-guard.mjs) that the docs guard runs.
  * Each rule is shown failing on a bad description before passing a good one.
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -63,6 +63,53 @@ describe('Proof in every pull request (D86, #327)', () => {
   })
 })
 
+describe('one file per decision from D214 (#459)', () => {
+  const file = (n: number, extra = '') => `## 2026-12-17 — D${n}: A title\n- **Decision:** x${extra}\n`
+  const log = '## 2026-12-16 — D187: Old\n- **Decision:** x\n'
+
+  it('passes well-formed decision files, including the real folder', () => {
+    expect(checkDecisions(log, { 'D214-one-file.md': file(214), 'D215-next.md': file(215) })).toEqual([])
+    const dir = join(__dirname, '../../../docs/decisions')
+    const real = Object.fromEntries(readdirSync(dir).filter(f => f !== 'README.md').map(f => [f, readFileSync(join(dir, f), 'utf8')]))
+    expect(Object.keys(real).length).toBeGreaterThan(0)
+    expect(checkDecisions(readFileSync(join(__dirname, '../../../docs/decisions.md'), 'utf8'), real)).toEqual([])
+  })
+
+  it('fails a bad name, a heading that disagrees, a reused number and a new decision in decisions.md', () => {
+    expect(checkDecisions(log, { 'decision-214.md': file(214) })).toEqual([expect.stringMatching(/name it D<n>-<short-title>\.md/)])
+    expect(checkDecisions(log, { 'D214-x.md': file(215) })).toEqual([expect.stringMatching(/first line reads.*D214/)])
+    expect(checkDecisions(log, { 'D214-a.md': file(214), 'D214-b.md': file(214) })).toEqual([expect.stringMatching(/D214 is used twice/)])
+    expect(checkDecisions(log + '## 2026-12-17 — D214: Late\n', {})).toEqual([expect.stringMatching(/goes in its own file docs\/decisions\/D214/)])
+    expect(checkDecisions(log, { 'D190-x.md': file(190) })).toEqual([expect.stringMatching(/before D214 stay in docs\/decisions\.md/)])
+    expect(checkDecisions(log + '## 2026-12-16 — D188: Old\n', { 'D188-x.md': file(188) }).join()).toMatch(/already used/)
+  })
+})
+
+describe('indented lines under a Proof label are its content (#491)', () => {
+  it('reads sub-bullets as the field, and still sees an empty one', () => {
+    const labels = ['Red first', 'Screenshots']
+    const nested = fields('- Red first:\n  - npm run test:run: 3 failed\n  - reverted the fix\n- Screenshots: none\n', labels)
+    expect(nested.labels['Red first']).toBe('- npm run test:run: 3 failed - reverted the fix')
+    expect(nested.labels.Screenshots).toBe('none')
+    expect(fields('- Red first:\n- Screenshots: none\n', labels).labels['Red first']).toBe('')
+    expect(fields('- Red first:\n\nplain text\n  - not under a label\n', labels).labels['Red first']).toBe('')
+  })
+})
+
+describe('the branch number matches the issue (#479)', () => {
+  it('fails a ready feature branch whose description names another issue, or none', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #389', draft: false })).toEqual([expect.stringMatching(/#469.*Closes #469/)])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'no link', draft: false })).toHaveLength(1)
+  })
+  it('passes Closes or Part of the same number, and skips drafts, other branches and Dependabot', () => {
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: 'Part of #470, closes #469', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/469-x', body: '', draft: true })).toEqual([])
+    expect(checkBranchIssue({ head: 'release/0.4.0', body: '', draft: false })).toEqual([])
+    expect(checkBranchIssue({ head: 'feature/no-number', body: '', draft: false })).toEqual([])
+  })
+})
+
 describe('rules into checks (D87, #328)', () => {
   const decisions = readFileSync(join(__dirname, '../../../docs/decisions.md'), 'utf8')
   const d = (n: number, title = 'A decision') => `## 2026-12-06 — D${n}: ${title}\n- **Decision:** x\n`
@@ -97,16 +144,26 @@ describe('rules into checks (D87, #328)', () => {
   })
 
   it('fails a plan named with no sections', () => {
-    const body = template.replace('- Plan:', '- Plan: Senchi test plan: guest booking')
+    const body = template.replace('- Plan:', '- Plan: docs/test-plans/guest-booking.md')
     expect(checkTestPlanSections({ body, files: code, draft: false })).toEqual([expect.stringMatching(/no sections are listed/)])
   })
 
-  it('passes "none", or a plan with its sections, and skips drafts and docs-only', () => {
+  it('passes "none", or a plan with its sections and its file changed, and skips drafts and docs-only', () => {
     expect(checkTestPlanSections({ body: template.replace('- Plan:', '- Plan: none'), files: code, draft: false })).toEqual([])
-    const named = template.replace('- Plan:', '- Plan: Senchi test plan: guest booking').replace('- New sections:', '- New sections: F')
-    expect(checkTestPlanSections({ body: named, files: code, draft: false })).toEqual([])
+    const named = template.replace('- Plan:', '- Plan: docs/test-plans/guest-booking.md').replace('- New sections:', '- New sections: F')
+    expect(checkTestPlanSections({ body: named, files: [...code, 'docs/test-plans/guest-booking.md'], draft: false })).toEqual([])
     expect(checkTestPlanSections({ body: template, files: code, draft: true })).toEqual([])
     expect(checkTestPlanSections({ body: template, files: ['docs/x.md'], draft: false })).toEqual([])
+  })
+
+  it('fails a plan named without its file changed, and a Claude Doc as the plan (D159, #484)', () => {
+    const named = template.replace('- Plan:', '- Plan: docs/test-plans/guest-booking.md').replace('- New sections:', '- New sections: F')
+    expect(checkTestPlanSections({ body: named, files: code, draft: false })).toEqual([expect.stringMatching(/guest-booking\.md is named, but this pull request doesn't change it \(D159\)/)])
+    expect(checkTestPlanSections({ body: named, files: [...code, 'docs/test-plans/payouts.md'], draft: false })).toHaveLength(1)
+    const byName = named.replace('docs/test-plans/guest-booking.md', 'Senchi test plan: guest booking')
+    expect(checkTestPlanSections({ body: byName, files: [...code, 'docs/test-plans/guest-booking.md'], draft: false })).toEqual([expect.stringMatching(/name the plan by its file/)])
+    const doc = named.replace('docs/test-plans/guest-booking.md', '[Senchi test plan: guest booking](https://claude.ai/artifact/8u27MXdtmsRn3THDupqN4d)')
+    expect(checkTestPlanSections({ body: doc, files: [...code, 'docs/test-plans/guest-booking.md'], draft: false })).toEqual([expect.stringMatching(/is a Claude Doc.*D156/)])
   })
 
   it('runs every rule together', () => {
@@ -120,14 +177,27 @@ describe('one-way doors (D88, #329)', () => {
   it('finds each door from the files a pull request changes', () => {
     expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
+    // Gift cards are money 82Brands holds (#62, D170)
+    for (const f of ['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/giftCardLedger.ts', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/codeSettings.ts', 'layers/booking/server/api/bookings/[code]/gift-card.post.ts', 'layers/booking/server/api/gift/index.post.ts', 'layers/booking/server/api/admin/gift-cards/[id]/action.post.ts', 'layers/booking/server/api/admin/affiliates/[id]/paid.post.ts', 'layers/booking/shared/utils/codes.ts']) {
+      expect(doorsOpened([f])).toEqual(['Money moving'])
+    }
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
     const r = 'layers/booking/server/utils/receipts.ts'
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['layers/files/server/api/admin/files/destroy.post.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
+    // The MCP server and the cores it shares with /api/v1 (#120, D152)
+    for (const f of ['layers/booking/server/routes/mcp.ts', 'layers/booking/server/mcp/tools.ts', 'layers/booking/server/utils/agentPath.ts', 'layers/catalogue/server/utils/v1Read.ts', 'layers/booking/server/api/v1/quotes.post.ts']) expect(doorsOpened([f])).toEqual(['Publishing'])
     expect(doorsOpened(['server/utils/auth.ts', 'server/middleware/1.org-context.ts'])).toEqual(['Auth, permissions and RLS'])
+    expect(doorsOpened(['layers/memories/server/utils/publishStory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/utils/destroyMemory.ts'])).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened(['layers/memories/server/api/memories/[code]/link.post.ts'])).toEqual(["Sharing guests' photos publicly"])
+    const q = 'layers/memories/server/utils/albumItems.ts'
+    expect(doorsOpened([q], { [q]: ['  await db.delete(memoryItem).where(eq(memoryItem.id, id))'] })).toEqual(["Sharing guests' photos publicly"])
+    expect(doorsOpened([q], { [q]: ['  await db.select().from(memoryItem)'] })).toEqual([])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
   })
 
@@ -179,11 +249,53 @@ describe('fresh review before ready (D89, #330)', () => {
     expect(checkFreshReview({ body: feature.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false })).toHaveLength(1)
   })
 
+  it('fails a ready pull request carrying the one-way-door label with a chore or empty review (#478)', () => {
+    expect(checkFreshReview({ body: filled.replace('- Fresh review:', '- Fresh review: chore'), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([expect.stringMatching(/one-way-door/)])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['one-way-door'] })).toHaveLength(1)
+    expect(checkFreshReview({ body: reviewed(filled), files: code, draft: false, doors: [], labels: ['one-way-door'] })).toEqual([])
+    expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [], labels: ['chore'] })).toEqual([])
+  })
+
   it('passes a reported review, and skips chores, drafts and docs-only', () => {
     expect(checkFreshReview({ body: reviewed(feature), files: code, draft: false })).toEqual([])
     expect(checkFreshReview({ body: filled, files: code, draft: false, doors: [] })).toEqual([])
     expect(checkFreshReview({ body: feature, files: code, draft: true })).toEqual([])
     expect(checkFreshReview({ body: feature, files: ['docs/x.md'], draft: false })).toEqual([])
+  })
+})
+
+describe('What\'s new before ready (D93, #357)', () => {
+  const planned = filled.replace('- Plan:', '- Plan: Senchi test plan: the planner (link)').replace('- Changed sections:', '- Changed sections: C (C4)')
+  const page = ['layers/booking/app/pages/booking/[code].vue', 'tests/unit/booking/x.test.ts', 'docs/decisions.md']
+
+  it('fails a ready pull request that changes a page and names a plan but leaves docs/unreleased.md alone', () => {
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*docs\/unreleased\.md is unchanged/)])
+    for (const f of ['app/components/BookSheet.vue', 'layers/themes/app/layouts/guest.vue', 'layers/booking/server/api/bookings/index.post.ts', 'server/routes/robots.txt.ts']) {
+      expect(checkUnreleased({ body: planned, files: [f, 'docs/decisions.md'], draft: false }), f).toHaveLength(1)
+    }
+  })
+
+  it('passes when docs/unreleased.md changed, or the line says no person-facing change', () => {
+    expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased.md'], draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned.replace("- What's new:", "- What's new: no person-facing change"), files: page, draft: false })).toEqual([])
+  })
+
+  it('does not count the template\'s own hint as an answer', () => {
+    expect(planned).toContain('no person-facing change')
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toHaveLength(1)
+  })
+
+  it('skips plan "none", other files, drafts and docs-only', () => {
+    expect(checkUnreleased({ body: filled.replace('- Plan:', '- Plan: none'), files: page, draft: false })).toEqual([])
+    expect(checkUnreleased({ body: filled, files: page, draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: ['scripts/pr-guard.mjs', 'tests/unit/booking/x.test.ts', 'layers/booking/server/utils/quote.ts', 'docs/decisions.md'], draft: false })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: page, draft: true })).toEqual([])
+    expect(checkUnreleased({ body: planned, files: ['docs/manual/21-guests.md'], draft: false })).toEqual([])
+  })
+
+  it('runs with the other rules', () => {
+    const body = planned.replace('- Commands run, with their result lines:', '- Commands run, with their result lines: 3 passed').replace('- Red first:', '- Red first: no new check').replace('- Screenshots:', '- Screenshots: no UI change').replace('- Test plan on the production build:', '- Test plan on the production build: none')
+    expect(checkPullRequest({ body, files: page, draft: false, base: 'develop', head: 'feature/1-x', doors: [] }).join('\n')).toMatch(/unreleased/)
   })
 })
 

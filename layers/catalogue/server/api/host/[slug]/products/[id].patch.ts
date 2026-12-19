@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 
 /**
  * PATCH /api/host/:slug/products/:id — edit a product (#28). The guest
@@ -31,6 +32,13 @@ const body = z.object({
   photos: z.array(z.unknown()).max(20).optional(),
   meetingPoint: z.string().trim().max(200).nullable().optional(),
   durationMinutes: z.number().int().min(5).max(60 * 24 * 14).nullable().optional(),
+  /** Where it happens (#135, #131): both or neither */
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  /** Outdoors, and the partner's lines for a weather warning (#135, D181) */
+  outdoors: z.boolean().optional(),
+  weatherRainMm: z.number().min(0.1).max(100).nullable().optional(),
+  weatherWindKmh: z.number().int().min(1).max(200).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
   maxGuests: z.number().int().min(1).max(500).nullable().optional(),
   /** Stays: the fewest nights, whatever the arrival day (#215) */
@@ -38,8 +46,11 @@ const body = z.object({
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
+  /** The partner checks it needs in date (#136, D166); a host's own product needs none */
+  requiredChecks: z.array(z.enum(CHECK_KIND_KEYS)).max(CHECK_KIND_KEYS.length).optional(),
   rateInWriting: z.boolean().optional(),
   termsOnFile: z.boolean().optional(),
+  /** Kept by the server from the required checks since #136; ignored if sent */
   licenceOnFile: z.boolean().optional(),
   tested: z.boolean().optional(),
   /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
@@ -52,7 +63,8 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, ...input } = parsed.data
+  const { tested, photos, licenceOnFile: _ticked, ...input } = parsed.data
+  if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
     if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
@@ -76,11 +88,19 @@ export default defineEventHandler(async (event) => {
   if (tested === true && !p.testedOn) Object.assign(next, { testedOn: new Date().toISOString().slice(0, 10), testedBy: user.id })
   if (tested === false) Object.assign(next, { testedOn: null, testedBy: null })
   if (next.maxGuests != null && next.maxGuests < next.minGuests) throw createError({ statusCode: 400, statusMessage: 'Maximum guests is below the minimum' })
+  if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
 
   next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent })
 
+  // The partner's checks (#136, D166): a product with none to require (the host's own) requires none;
+  // "licence on file" now means every required check is in date today
+  if (!p.partnershipId && next.requiredChecks.length) throw createError({ statusCode: 400, statusMessage: 'Your own products need no partner checks' })
+  const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
+  const checkProblems = p.partnershipId ? checkBlockers(next, kept, ghanaToday()) : ownProductProblems(next)
+  next.licenceOnFile = next.needsLicence && !checkProblems.length
+
   if (next.status === 'published') {
-    const blockers = publishBlockers({ ...next, partnershipStatus: deal?.status ?? null })
+    const blockers = [...publishBlockers({ ...next, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...checkProblems]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
@@ -88,11 +108,17 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
-    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile,
+    rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
     testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
   }).where(eq(product.id, p.id))
+
+  // A check archived while this was saving must not leave it on sale (D167): look again now it is written
+  if (next.status === 'published' && next.requiredChecks.length) {
+    const off = await unpublishOutOfDate({ hostId: org.id, actorId: user.id, reason: 'check changed while publishing' })
+    if (off.some(x => x.id === p.id)) throw createError({ statusCode: 409, statusMessage: 'A check this product needs changed while you were publishing; it stays off sale', data: { blockers: off.find(x => x.id === p.id)!.blockers } })
+  }
 
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
@@ -101,5 +127,7 @@ export default defineEventHandler(async (event) => {
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
-  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status }
+  // Taken off sale while a bookable theme still names it: said back, the theme is flagged in System → Themes (#428, D135)
+  const bookableThemes = p.status === 'published' && next.status !== 'published' ? await bookableThemesWith(p.slug, p.id) : []
+  return { ok: true, guestPricePesewas: next.guestPricePesewas, status: next.status, bookableThemes }
 })

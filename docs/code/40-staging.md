@@ -15,13 +15,13 @@ Staging is the Railway environment that deploys `develop`. Today it is the proje
 | Test data | The catalogue seeds, loaded by `migrate.yml`, plus what testers create. Each test plan's section 0 says what to set up |
 | Test Lab | Testers, rounds, reports, screenshots and pay records live in staging's database. Testers sign in at `/lab` on staging and never on production |
 
-Production (#419) gets a new Railway environment that deploys `master`, with its own Supabase project, live keys, messages switched on and the brand domain. Testers have no accounts there.
+Production (#419, D132, `42-production.md`) is a new Railway environment that deploys `master`, with its own Supabase project, live keys, messages switched on and the brand domain. Testers have no accounts there.
 
 ## Running cost
 
 Staging is the environment Railway already bills, so #284 adds no new cost. It keeps running after go-live, paid from 82Brands profit (Finance). Estimates, not quotes:
 
-- **Railway:** the Hobby plan is US$5 a month, and that includes US$5 of usage. Today the one environment fits in it, or nearly. Once production exists, the two environments share that US$5, and staging's share of the usage runs about US$5 to US$7 a month (one Node service, always on, about 0.5 GB of memory at US$10 per GB a month, plus a little CPU). That is about GH₵60 to GH₵80 at about GH₵11.4 to the dollar.
+- **Railway:** the Hobby plan is US$5 a month, and that includes US$5 of usage. Today the one environment fits in it, or nearly. Once production exists, the two environments share that US$5, and staging's share of the usage runs about US$5 to US$7 a month (one Node service, always on, about 0.5 GB of memory at US$10 per GB a month, plus a little CPU). That is about GH₵65 to GH₵90 at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026.
 - **Supabase:** the free plan (two active projects, 500 MB per database). It pauses a project after a week with no database activity, but the background worker reads the job queue all day, so staging stays awake. If it ever pauses, open the project in Supabase to restore it.
 
 ## Josh's steps (browser, once)
@@ -66,5 +66,5 @@ Then report back to the Site chat with "staging done", or with the step number t
 
 ## Rules
 
-- Live keys never go on staging, and `NUXT_MESSAGES_LIVE` is never set here. #419 adds a hard block that refuses a live key outside production (D88).
+- Live keys never go on staging, and `NUXT_MESSAGES_LIVE` is never set here. A live key is refused anywhere but production (D132): staging's `/api/health` shows `"env":"staging"` and `"payments":"test"`, and `"payments":"refused"` means a live key was put here.
 - Testers book only on staging. A bug found on production is reproduced on staging, or locally on the production build (`learnings.md`), never by testers on the live site.

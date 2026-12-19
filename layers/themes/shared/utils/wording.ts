@@ -1,0 +1,49 @@
+/**
+ * The words a guest agrees to, and which version of them (#439, D133; TRD
+ * Data protection: "Consents are stored with date and wording version").
+ *
+ * - Booking terms: a booking keeps `terms_version` beside `terms_accepted_at`.
+ *   The version covers the booking terms page (/terms) and the tick's
+ *   sentence. The one-line terms shown beside the tick come from the
+ *   booking's own copy of its policy (`booking.policy`), kept at submit.
+ * - "Tell me when" consent: a sign-up keeps the exact sentence ticked
+ *   (`consent_wording`, it can differ by occasion) and `consent_version`,
+ *   which covers the privacy notice (/privacy) and the offers sentence.
+ *
+ * A version is its kind, the date its words last changed and the first 8
+ * characters of their fingerprint. Change the words of /terms or /privacy,
+ * the words around a tick (TermsAgree.vue, InterestSignup.vue) or a sentence
+ * below, and tests/unit/themes/wording.test.ts fails until the version here
+ * is the one it prints, so new words always get a new version. The words of
+ * any version are in this repository's history at the commit that set it.
+ * The terms version is sent with the tick and checked by the server, so a
+ * page opened before a release can't agree to words it never showed.
+ */
+
+/** The sentence beside the terms tick on the Book sheet and the booking page */
+export const AGREE_TERMS = 'I agree to the booking terms'
+
+/** The optional offers tick on a "Tell me when" sign-up */
+export const OFFERS_CONSENT = 'Also send me occasional offers. (Optional)'
+
+/** Version of /terms with AGREE_TERMS and the words around the tick on the booking page (TermsAgree.vue) */
+export const BOOKING_TERMS_VERSION = 'terms-2026-12-15-0ea526d5'
+
+/** Said when a page sends an older version than the server's (a release came in between) */
+export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
+
+/** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
+export const PRIVACY_VERSION = 'privacy-2026-12-17-a92d29ee'
+
+/**
+ * The consent sentence a "Tell me when" sign-up shows: an interest-list
+ * occasion's own sentence if it has one, otherwise the standard one. The
+ * occasion page and POST /api/interest both use this, so what is stored is
+ * what was shown.
+ */
+export function interestConsentSentence(t: { name: string, status: string, content?: Record<string, unknown> | null }): string {
+  const own = t.status === 'interest' ? (t.content?.interest as { consentText?: unknown } | undefined)?.consentText : undefined
+  return typeof own === 'string' && own.trim()
+    ? own
+    : `Message me on WhatsApp or by email when ${t.name} can be booked. I can stop these messages at any time.`
+}

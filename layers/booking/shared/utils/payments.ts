@@ -1,3 +1,4 @@
+import { FIRST_PAYMENT } from './guestBooking'
 /**
  * Money on a booking, per payment (#104, D31 groundwork). Pure and
  * unit-tested (tests/unit/booking/payments.test.ts). A booking holds several
@@ -67,10 +68,11 @@ export interface PayerShare {
  * What to charge next, and why. One payer with no share: the deposit first
  * (or the whole total when the deposit is the total), then the balance. A
  * payer with a share: what's left of their share. Nothing when it's paid.
+ * Pass the booking's status: a confirmed booking is asked only for its balance.
  * Refunds don't reopen a charge: a refunded booking isn't paid again.
  */
 export function nextCharge(
-  b: { totalPesewas: number | null, depositPesewas: number | null },
+  b: { totalPesewas: number | null, depositPesewas: number | null, status: string },
   payer: PayerShare,
   payments: PaymentRow[]
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
@@ -83,6 +85,10 @@ export function nextCharge(
   const paid = paidBy(() => true)
   if (paid >= b.totalPesewas) return null
   if (paid === 0) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas, purpose: 'full' } : { amountPesewas: b.depositPesewas, purpose: 'deposit' }
+  // A gift card paid part of the deposit (#62, D170): the rest of the deposit, not the whole balance.
+  // Only on a first payment (the same statuses the booking page uses, FIRST_PAYMENT): once it is confirmed, the deposit has done its job, and a move to a dearer
+  // day (which recomputes the deposit from the new total) asks for the balance, never a top-up (#567)
+  if (paid < b.depositPesewas && FIRST_PAYMENT.has(b.status)) return b.depositPesewas >= b.totalPesewas ? { amountPesewas: b.totalPesewas - paid, purpose: 'full' } : { amountPesewas: b.depositPesewas - paid, purpose: 'deposit' }
   return { amountPesewas: b.totalPesewas - paid, purpose: 'balance' }
 }
 

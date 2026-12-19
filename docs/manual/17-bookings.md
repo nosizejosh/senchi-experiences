@@ -21,8 +21,20 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 - **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
-- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates".
+- **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates". Tap a number, or an assistant's name, to see those bookings in **Bookings** (#431).
 - **Latest bookings:** the newest ten made in those dates, with the guest's name but no phone or email. Tap a code to open it.
+
+### 82Brands' Home <!-- for: sys-admin -->
+
+In the 82Brands organisation, Home has the same dates, period, cards, chart and table, but for **every host together**. Only sys-admins see it; anyone else in 82Brands sees a note, and no host can see these figures (D188).
+
+- **Bookings** and **Money collected:** as on a host's Home, across all hosts.
+- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
+- **Payouts due:** what partners are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
+- **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
+- **The chart:** money collected and our margin per day, week or month.
+- **Latest bookings, all hosts:** the newest ten made in those dates: code, host, day, status and amount. No guest names or contact details. Tap a code to open the booking in its host, or the host's name to open its Home.
+- Buttons under the cards go to System → Organisations, Payments and Test Lab, and to each host's Home.
 
 ### Visits and API calls on Home <!-- for: sys-admin -->
 
@@ -50,7 +62,11 @@ When a quote request, quote or balance turns red, 82Brands is emailed once, with
 
 Status and dates stay in the address, so a link to the list can be shared. The search words don't: they may be a guest's name, phone or email, which shouldn't sit in browser history. The browser tab keeps them until it's closed, so Back finds your search again.
 
-Each row shows the date, guests, status, the total and what's been paid so far.
+Each row shows the date, guests, status, the total and what's been paid so far, and, when an AI assistant brought the booking, **made by** or **sent by** and the assistant's name.
+
+### Bookings from AI assistants
+
+Opening Bookings from Home's **From AI assistants** card shows only the bookings that number counts: made by assistants or sent by them (or by one assistant, if you tapped its name), made in Home's dates, for any trip date. The filter shows above the list; **Show all bookings** clears it. The list and the card count the same way, so their numbers agree. The name an agent gave itself is never shown.
 
 ## One booking
 
@@ -72,13 +88,60 @@ A quote request (status **Wants a quote**) shows **Build the quote**.
 
 Saving sends nothing: the guest sees the quote from their link. Tap **Send the quote on WhatsApp** (or **Copy their link** for email). The message says what to pay: the deposit, or the whole amount when the trip is too close for a balance. While the quote is unpaid you can change it and **Save changes**; the guest's link shows the new prices.
 
-A request whose day has passed can't be priced: the page says so. Cancel it, or ask the guest to plan a new day.
+A request whose day has passed can't be priced: the page says so. Change the date, or cancel it.
 
-The quote prices the stops the guest asked for, at the group size they asked for. To add or remove a stop or change the numbers, ask the guest to change their plan and send it again (#376).
+### Adding or taking off a stop
+
+Before you save, you can change which stops the quote has:
+
+1. Tap **Add a stop**, pick one of your published stops and, on a trip of more than a day, its day. It joins the list marked **New**, with its catalogue price shown as a guide. Enter its price: a new stop needs no reason.
+2. Tap the bin beside a stop to take it off. It's crossed out and **Comes off when saved**; tap the arrow to keep it after all. At least one stop must stay: to drop the whole day, cancel the booking.
+3. Save as usual. The stops change only when the quote is saved, together with the prices, and each change is in the history (**Stop added**, **Stop taken off**).
+
+Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
+
+## Changing the date
+
+Owners and admins can move a request, a quote or a booked day (paid in part or in full) to another day:
+
+1. On the booking, tap **Change the date** and pick the new first day. Every stop keeps its day of the trip.
+2. Read what the server works out: the new total, what's paid (it stays paid), what's left and by when, and each stop's new date.
+   - If you priced the booking (a quote), its prices stay.
+   - If the guest booked at catalogue prices, the new day is priced from the catalogue (a peak weekend may cost more). Tick **Keep today's price** to keep it as it is.
+3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
+4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
+
+Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy their link**. Their booking page already shows the new day.
+
+It refuses:
+- a booking the guest is paying right now (wait for the payment or the 15 minutes), or one waiting on a partner's answer;
+- a new day where a stop is closed or full: nothing changes;
+- a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
+
+Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
+
+## Sending the quote or the booking again
+
+On the booking's **Guest** card, owners and admins can send the guest their details again:
+- **Email the quote** while a quote waits to be paid: the stops and prices, the total, what to pay by when, your note and their link.
+- **Email their booking** once it's booked: the day, the stops, what's paid and what's left, and their link. Use it after **Change the date**, too.
+
+If the guest gave only a phone number, the button says **Text …** and sends a short SMS instead.
+
+The page asks first, showing where it goes. Until messages go live, the outbox holds anything not addressed to the team: the page says **Held by the outbox**. Each send is in the history (**Sent to the guest**, with how and the result). Sending the same thing twice within two minutes is refused.
+
+## Notes
+
+Anyone in your organisation can add a note under a booking's **History**: what the organiser asked for on the phone, what the driver should know. Type it in **Add a note** and tap **Add note**. It shows in the history as **Note**, with your name and the time.
+
+- Guests never see notes, and partners don't either.
+- Don't write card numbers or Ghana Card, passport or other ID numbers. The page refuses the ones it recognises and says why, but it can't catch every way of writing them, so leave them out yourself. Phone numbers are fine.
+- Notes can't be edited or removed. To correct one, add another.
+- If a guest asks to be forgotten, the words of the notes on their bookings are cleared.
 
 ## Partner answers
 
-A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Tap the one the partner told you.
+A stop the partner must confirm shows **Partner said yes** and **Partner said no** while it waits. Partners with a login answer it themselves ([23 Partners](23-partners.md)); for one without, tap the one the partner told you.
 - **Yes** confirms that stop. Once every stop is confirmed, so is the booking.
 - **No** cancels the whole booking and refunds the guest in full. A box shows the refund and asks you to confirm. Ring the guest first: they may rather swap the stop, and only a new plan can do that.
 
@@ -94,9 +157,6 @@ The refund goes back to the card or mobile money it came from. If the amount cha
 
 ## Not here yet
 
-These are planned but not built yet:
-- changing dates (#377);
-- resending messages (#378);
-- notes on a booking (#379).
+- changing the number of guests on a booking: the guest plans again.
 
 Partner payouts and monthly statements: [18 Payouts](18-payouts.md). Guest data and reports are #47.

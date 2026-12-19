@@ -30,7 +30,8 @@ Every guest page sets `definePageMeta({ layout: 'guest', auth: false })`: no sig
 
 - **Needs** a theme that isn't hidden, a WhatsApp number or an email, and `consent: true` (the required tick). Offers are a separate, unticked box (PRD consent rules).
 - **Phones** are stored as `+233…`. `024 123 4567`, `0241234567`, `233…` and `+233…` are accepted, and other countries in international form (`normalisePhone`, shared with the form).
-- **Once per contact per theme:** a repeat gives the same answer and stores nothing new, so the response never reveals who is on a list.
+- **The words agreed (#439, D133):** the form shows `interestConsentSentence()` (an interest-list theme's own `content.interest.consentText`, else the standard sentence) and sends it as `wording`; the server works the sentence out the same way from the published theme, refuses different words with 409 ("Reload the page") unless the page's `consentToken` (sent as `wordingToken`) proves this site showed them in the last 8 days; then it keeps those words and the privacy version the token carries (#493, D174; `layers/themes/server/utils/consentToken.ts`; only the public `GET /api/themes/:slug` signs, fresh on each request), and stores it in `consent_wording` (with `OFFERS_CONSENT` on a second line when offers were ticked and the version is today's) and the version in `consent_version`. So the form can't be sent from a theme's `?preview=draft` page whose sentence differs from the published one. Sentences and versions: `layers/themes/shared/utils/wording.ts`.
+- **Once per contact per theme:** a repeat gives the same answer, so the response never reveals who is on a list. It renews that sign-up's time, words, version and offers choice (a fresh agreement, so the 24 months of D134 start again) and adds no row.
 - **Limits:** 5 sign-ups per IP per 10 minutes (`server/utils/rateLimit.ts`, in memory, as auth is, D21), plus a hidden honeypot field.
 - **Never logged or echoed.** The table has no tenant policy (`code/20`), so only the server reads it.
 
@@ -86,15 +87,15 @@ The stay's page groups what's open by day ("Saturday", "Sunday, the day you leav
 
 `AskWhatsApp` sits in the guest layout's header on every guest page, the error page too: **Ask a person** opens WhatsApp with the support number and "Hi! I have a question about this page: <address>". The number is `runtimeConfig.public.supportWhatsapp` (`NUXT_PUBLIC_SUPPORT_WHATSAPP`, digits with the country code); until the business line exists it defaults to Josh's number as a placeholder. `whatsappLink()` in `layers/themes/shared/utils/contact.ts` builds the link and returns null for a missing or broken number, which hides the button. On phones the header drops the Occasions link to make room.
 
-## Who runs this (#194)
+## Who runs this (#194, #136)
 
 Experience pages have a **Who runs this** box under what's included: the partner (linked) and what they do, then one line per fact on file, worked out on the server by `trustFacts()` (`layers/catalogue/shared/utils/trust.ts`) and returned as `trust` on `GET /api/experiences/:slug`:
 
-- the month the host tried it in person (`product.tested_on`, a publishing check);
-- for products that need a licence and have it on file: valid until the partner's `licence_expires_on`, or "on file" with no date; past that date, a warning that I'm checking the renewal and will confirm before the guest pays;
-- insurance, only while the partner's `insurance_expires_on` is in the future.
+- the day the host tried it in person (`product.tested_on`, a publishing check): "I tried it in person on 12 January 2027";
+- each partner check the product's host keeps that is in date (`partner_check`, D166), required ones first, in its kind's own sentence with the month it runs to ("Boat registered with the Ghana Maritime Authority, until June 2027"); a check that ran out is not shown;
+- a safety note for a water stop (a boat check is required, or the partner runs cruises) or a road stop (a transfer, a driver, or a roadworthy check), from `SAFETY_NOTES`: advice, not a claim about the partner.
 
-Nothing else is claimed: no file ids, contacts or rates leave the server. Life jackets and other kit show only when the product's Included list says so. The trust layer on tickets and partner checks (#136) builds on this in Phase 1.
+Occasion pages' tickets (`ThemeDetails`, server-rendered, `hydrate-never`) show up to three `badges` per stop from `ticketBadges()` (checks first, "Tried 12 Jan" last) and the safety note inside the first water stop's ticket and the first road stop's ticket; `buildThemePage()` returns `badges` and `safety` per bundle item. Partner pages list the partner's checks in date kept by the hosts of its published products (never another host's record). JSON-LD gives checks with an issuer as the provider's `hasCredential` (`credentialsLd()` in `geo.ts`). Nothing else is claimed: no record ids, notes, documents, contacts or rates leave the server. Life jackets show on the page only from the check (or the product's Included list).
 
 ## Photos (#193)
 
@@ -132,3 +133,12 @@ Shown on Near you cards (after the price), the experience page's price box, and 
 
 A row that scrolls sideways with `snap-start` cards needs scroll padding equal to its side padding (`scroll-px-4` with `px-4`), or the browser snaps the first card to the screen edge (#180).
 
+## The laptop calendar (#297, D186)
+
+`openDatePicker(el, event)` in `layers/catalogue/app/utils/datePicker.ts` is called from each date field's `@click` (Stays' "Arriving on", the stay booking box, the planner's When) and, after two frames, for **Pick a date**. On a mouse-and-hover device it stops the browser's own calendar (`event.preventDefault()`) and dynamically imports `calendar/laptopCalendar.ts`; elsewhere it calls `showPicker()` as before (a phone's picker).
+
+- **`LaptopCalendar.vue`** is reka-ui's unstyled `Calendar*` parts with plain CSS from the design tokens (`.lc-*`, no Nuxt UI), Monday first, `en-GH`, six rows always. The field's `min` and `max` grey out the days outside them. It is a `role="dialog"` named "Choose the date: <the field's label>"; keyboard users land on the chosen day and move with the arrow keys, Page Up and Page Down; Escape closes it.
+- **`laptopCalendar.ts`** mounts it in its own Vue app on `<body>` at the field's place (under it, or above when there are fewer than 380 px below), sets the field's value, fires `input` and `change`, and returns focus to the field. A second tap on the same field closes it.
+- **Not in a page's own JavaScript.** Only `datePicker.ts` names the calendar, through `import()`; `guest-weight.test.ts` fails a static import or a use of reka-ui or `@internationalized/date` anywhere else in guest files, and `flow-check.mjs` fails if a script the page loads by itself holds the calendar's code.
+- **The field is the value.** A date field stays a native `<input type="date">`: it is what the page binds, what a form sends and how a keyboard user types a date. The calendar fills it in.
+- **Test with a mouse context** (`hover: hover`): Playwright's desktop Chrome; phone checks use `hasTouch` and `isMobile`, where `showPicker()` is counted instead.

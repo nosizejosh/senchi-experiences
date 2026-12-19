@@ -13,6 +13,8 @@ interface ThemeCard {
   tagline: string | null
   hasDraft: boolean
   version: number | null
+  /** A bookable theme's bundle products not on sale (#428, D135): guests see those stops without a price */
+  unpublishedBundle: Array<{ product: string, label: string, reason: string }>
 }
 
 const route = useRoute()
@@ -71,8 +73,14 @@ const muted = (t: ThemeTokens) => themeCssVars(t)['--theme-muted'] as string
             <UBadge v-if="t.hasDraft" color="warning" variant="subtle">
               Unpublished edits
             </UBadge>
+            <UBadge v-if="t.unpublishedBundle.length" color="error" variant="subtle">
+              {{ t.unpublishedBundle.length }} bundle {{ t.unpublishedBundle.length === 1 ? 'item' : 'items' }} not on sale
+            </UBadge>
           </div>
         </div>
+        <p v-if="t.unpublishedBundle.length" class="rounded-theme bg-theme-surface p-3 text-sm text-theme-ink">
+          Bookable, but guests see {{ t.unpublishedBundle.map(b => b.label).join(', ') }} without a price: publish {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} in Catalogue, or take {{ t.unpublishedBundle.length === 1 ? 'it' : 'them' }} out of the bundle in the editor.
+        </p>
 
         <p v-if="t.tagline" class="text-base">
           {{ t.tagline }}

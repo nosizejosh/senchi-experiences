@@ -23,6 +23,7 @@ export default defineNuxtConfig({
     './layers/system-maintenance',
     './layers/files',
     './layers/testlab',
+    './layers/groups',
     './layers/manual',
     './layers/auth'
   ],
@@ -92,6 +93,8 @@ export default defineNuxtConfig({
   // The service worker and manifest are never cached on the way, so an update reaches phones on their next check
   routeRules: {
     '/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
+    // The reminders' own worker (#246, D149): never from a cache, so a change reaches phones on their next check
+    '/push/sw.js': { headers: { 'cache-control': 'no-cache, no-store, must-revalidate' } },
     '/manifest.webmanifest': { headers: { 'cache-control': 'no-cache' } }
   },
 

@@ -1,0 +1,42 @@
+import { createHash } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { theme } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
+import { GROUP_CODE } from '../../../shared/utils/groupPlan'
+import { groupPhone, joinCodeOn, loadGroup, phoneKey, isGuestOfHonour, sendJoinCode } from '../../utils/groupData'
+
+/**
+ * POST /api/groups/codes — public (#99, D161). Texts a 6-digit code to a
+ * Ghana mobile before someone starts or joins a group plan: { phone, group }
+ * to join (the link's code) or { phone, theme } to start (the occasion's
+ * slug). The text names the occasion from the database, never words from
+ * the request. Only while NUXT_GROUP_JOIN_CODE is on. 5 an hour per address
+ * and 3 an hour per number; the number is never logged or echoed. Answers
+ * { sent: true }, or { sent: false, why } where why is `off` or `not_ghana`
+ * (no code is needed then) or the outbox's reason (held, not_configured,
+ * failed). The limits come first. The guest of honour's number, for a
+ * surprise plan that names it, gets { sent: true } and no text, so the answer
+ * gives nothing away; a surprise plan's text doesn't name the occasion (D180).
+ */
+export default defineEventHandler(async (event) => {
+  if (!joinCodeOn()) return { sent: false, why: 'off' }
+  const body = await readBody<{ phone?: unknown, group?: unknown, theme?: unknown }>(event).catch(() => null)
+  const phone = groupPhone(body?.phone)
+  if (!phone) throw createError({ statusCode: 400, statusMessage: 'Give a phone number, like 024 555 0199.' })
+  const key = createHash('sha256').update(phone).digest('hex').slice(0, 16)
+  if (!allowRequest(`group-code-ip:${clientIp(event)}`, 5, 3_600_000) || !allowRequest(`group-code-phone:${key}`, 3, 3_600_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of codes. Wait a while, then try again.' })
+  }
+  const g = typeof body?.group === 'string' && GROUP_CODE.test(body.group) ? await loadGroup(body.group) : null
+  setHeader(event, 'cache-control', 'no-store')
+  // The guest of honour's number gets no code to a surprise plan (D180), and the answer looks like any other: nothing says why
+  if (g && isGuestOfHonour(g, phoneKey(phone))) return { sent: true }
+  const slug = g
+    ? g.themeSlug
+    : typeof body?.theme === 'string' && /^[a-z0-9-]{2,60}$/.test(body.theme) ? body.theme : null
+  const [t] = slug ? await getAdminDB().select({ name: theme.name }).from(theme).where(eq(theme.slug, slug)).limit(1) : []
+  if (!t) throw createError({ statusCode: 400, statusMessage: 'Which plan is the code for?' })
+  // A surprise plan's text doesn't name the occasion (D180)
+  return await sendJoinCode(phone, g?.surprise ? null : t.name)
+})

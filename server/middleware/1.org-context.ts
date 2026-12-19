@@ -8,7 +8,8 @@
  *    organisation and only for sys-admins. Enforced here, on the server, so a
  *    non-admin never receives the page at all (404); a sys-admin on another
  *    organisation's address is sent to the platform's System page.
- *    Files (/admin/<org>/files) is for sys-admins only, the same way (#73).
+ *    Files (/admin/<org>/files) is for the organisation's owners and admins
+ *    and sys-admins; members and others get 404 (#267, D164).
  * 2. The session's active organisation follows the organisation in the URL,
  *    so organisation-scoped APIs always act on the organisation on screen.
  *
@@ -23,7 +24,7 @@ import { memberRole } from '../utils/orgKinds'
 
 const SKIP = /^\/(api|_nuxt|__nuxt|_ipx|_fonts|__)/
 const LOCALES = new Set(['fr', 'es'])
-const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', '403', 'favicon.ico', 'robots.txt'])
+const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', 'help', 'near', '403', 'favicon.ico', 'robots.txt'])
 
 export default defineEventHandler(async (event) => {
   if (event.method !== 'GET') return
@@ -58,13 +59,14 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  // Files (/admin/<org>/files) lists every upload through the sys-admin list
-  // route, so it is a sys-admin page until a tenant-scoped files API exists (#73, D60)
-  if (parts[2] === 'files' && !isSystemAdmin(session.user.role)) {
-    throw createError({ statusCode: 404, statusMessage: 'Page not found' })
-  }
-
   const db = getAdminDB()
+  // Files (/admin/<org>/files): the organisation's owners and admins, and
+  // sys-admins (#267, D164); the API checks the same (requireOrgFiles)
+  if (parts[2] === 'files' && !isSystemAdmin(session.user.role)) {
+    const [owner] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1)
+    const role = owner ? await memberRole(owner.id, session.user.id) : null
+    if (role !== 'owner' && role !== 'admin') throw createError({ statusCode: 404, statusMessage: 'Page not found' })
+  }
   if (isSystemPage) {
     if (!isSystemAdmin(session.user.role)) {
       throw createError({ statusCode: 404, statusMessage: 'Page not found' })

@@ -115,6 +115,15 @@ export class S3CompatibleStorageProvider implements StorageProvider {
     return `https://${this.bucketName}.s3.amazonaws.com/${path}`
   }
 
+  /** GET with the server's keys: works on a private bucket, so nothing needs a public link (D165) */
+  async read(path: string): Promise<Uint8Array | null> {
+    this.ensureInitialized()
+    const response = await this.client!.fetch(`${this.endpoint}/${this.bucketName}/${path}`, { method: 'GET' })
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error(`Read failed: ${response.status} ${response.statusText}`)
+    return new Uint8Array(await response.arrayBuffer())
+  }
+
   async exists(path: string): Promise<boolean> {
     this.ensureInitialized()
 

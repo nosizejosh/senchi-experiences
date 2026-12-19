@@ -62,6 +62,13 @@ describe('llms.txt', () => {
     expect(t).toContain('- [Dodi Island cruise 2 h](https://example.test/experiences/dodi-island-cruise): run by Dodi World, GH₵411 a person, 2 h 30 min')
     expect(t).toContain('https://example.test/llms-full.txt')
   })
+  it('lists the /near pages and puts them in the sitemap only once something has a place (#131)', () => {
+    expect(t).not.toContain('/near/')
+    expect(sitemapXml(site, records)).not.toContain('/near/')
+    const placed = { ...records, experiences: records.experiences.map((e, i) => i === 0 ? { ...e, lat: 6.2546, lng: 0.0839 } : e) }
+    expect(llmsTxt(site, placed)).toContain('- [Near Accra](https://example.test/near/accra): what\'s on, in bands by road time from Accra (an estimate)')
+    expect(sitemapXml(site, placed)).toContain('<loc>https://example.test/near/kotoka-airport</loc>')
+  })
   it('says guests can book once booking is open', () => {
     expect(llmsTxt({ ...site, bookingOpen: true }, records)).toContain('Guests plan and pay on the site')
   })
@@ -71,6 +78,30 @@ describe('llms.txt', () => {
     expect(f).toContain('Price: GH₵411 a person, fees included')
     expect(f).toContain('Included: Life jackets; Lunch')
     expect(f).toContain('Meeting point: Dodi jetty')
+  })
+  it('each product carries its page\'s Questions, from its own facts (#391, D96)', () => {
+    const stay = { slug: 'senchi-f2', name: 'F2, a flat for two', kind: 'stay_night', description: null, partnerName: 'Senchi Retreat', partnerSlug: 'senchi', guestPricePesewas: 70400, priceBasis: 'night', durationMinutes: null, minGuests: 1, maxGuests: 2, minNights: 2, included: ['Breakfast'], excluded: ['Transfers'], photos: [], meetingPoint: null, bookingMode: 'on_request', updatedAt: '2026-11-29T08:00:00.000Z', ownTerms: [{ minDaysBefore: 3, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }], schedule: { rules: [], closedDates: [] } }
+    const cruise = { ...records.experiences[0]!, schedule: { rules: [{ daysOfWeek: [6], startTimes: ['10:00'], from: '2026-01-01', until: null }], closedDates: [] } }
+    const f = llmsFullTxt({ ...site, sellerName: '82Brands' }, { ...records, experiences: [cruise, stay] })
+    const cruisePart = f.slice(f.indexOf('### Dodi Island cruise'), f.indexOf('### F2'))
+    const stayPart = f.slice(f.indexOf('### F2'))
+    expect(cruisePart).toContain('#### Questions\n\n**How much is it?**\nGH₵411 a person.')
+    expect(cruisePart).toContain('**When does it run?**\nSaturdays at 10:00.')
+    expect(cruisePart).toContain('**How long does it take?**\nAbout 2 hours 30 minutes.')
+    expect(cruisePart).toContain('**Where do we meet?**\nDodi jetty.')
+    expect(cruisePart).toContain('**Who runs it?**\nDodi World runs it. It\'s sold by 82Brands.')
+    expect(cruisePart).toContain('Your occasion\'s terms may differ')
+    expect(stayPart).toContain('**How many people does it sleep?**\nUp to 2 people.')
+    expect(stayPart).toContain('**How many nights do we need to stay?**\nAt least 2 nights.')
+    expect(stayPart).toContain('**What isn\'t included?**\nTransfers.')
+    expect(stayPart).toContain('**Is it confirmed straight away?**\nNo: Senchi Retreat confirms it after you pay.')
+    expect(stayPart).not.toContain('Your occasion\'s terms may differ')
+    expect(stayPart).not.toContain('How long does it take?')
+  })
+  it('answers keep the page\'s words, brackets included', () => {
+    const cruise = { ...records.experiences[0]!, included: ['Life jackets [all sizes]'] }
+    const f = llmsFullTxt({ ...site, sellerName: '82Brands' }, { ...records, experiences: [cruise] })
+    expect(f).toContain('**What\'s included?**\nLife jackets [all sizes].')
   })
 })
 

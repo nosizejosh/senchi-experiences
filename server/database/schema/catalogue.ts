@@ -17,10 +17,13 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
+  index,
   integer,
   jsonb,
   pgTable,
+  real,
   smallint,
   text,
   timestamp,
@@ -55,6 +58,8 @@ export const theme = pgTable('theme', {
   bookingMode: text('booking_mode'),
   /** policy_preset.slug */
   policyPresetSlug: text('policy_preset_slug'),
+  /** How a group's split is paid (#548, D192): 'full' (all at once by the deadline, the default when null) or 'deposit' (each share's deposit part by the deadline, the rest by the balance date) */
+  splitPays: text('split_pays'),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
   /** [{ product, partner, label, booking }] by slug */
@@ -70,6 +75,7 @@ export const theme = pgTable('theme', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
+  check('theme_split_pays_check', sql`${t.splitPays} is null or ${t.splitPays} in ('full', 'deposit')`),
   check('theme_status_check', sql`${t.status} in ('bookable', 'interest', 'hidden')`),
   check('theme_booking_mode_check', sql`${t.bookingMode} is null or ${t.bookingMode} in ('instant', 'on_request', 'quote', 'mixed')`)
 ])
@@ -142,7 +148,7 @@ export const policyPreset = pgTable('policy_preset', {
  */
 export const interestSignup = pgTable('interest_signup', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
-  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'cascade' }),
+  themeId: uuid('theme_id').notNull().references(() => theme.id, { onDelete: 'restrict' }),
   name: text('name'),
   phone: text('phone'),
   email: text('email'),
@@ -150,6 +156,9 @@ export const interestSignup = pgTable('interest_signup', {
   consentAt: timestamp('consent_at').notNull(),
   /** Also agreed to offers */
   consentOffers: boolean('consent_offers').notNull().default(false),
+  /** The exact sentence they ticked, and the privacy notice's version (#439, D133); null before #439 */
+  consentWording: text('consent_wording'),
+  consentVersion: text('consent_version'),
   source: text('source'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   /** The person asked to be forgotten (#47, #348, D125): name, phone and email were cleared; the count by theme stays */
@@ -252,6 +261,14 @@ export const product = pgTable('product', {
   excluded: jsonb('excluded').$type<string[]>().notNull().default([]),
   meetingPoint: text('meeting_point'),
   durationMinutes: integer('duration_minutes'),
+  /** Where the stop happens, for forecasts and travel times (#135, D181; #131): decimal degrees, both or neither */
+  lat: doublePrecision('lat'),
+  lng: doublePrecision('lng'),
+  /** Happens outdoors, so the weather can spoil it (#135, D181) */
+  outdoors: boolean('outdoors').notNull().default(false),
+  /** The partner's lines for a weather warning (#135, D181): rain in an hour (mm) and wind (km/h); null means not that one. Both null: no warnings */
+  weatherRainMm: real('weather_rain_mm'),
+  weatherWindKmh: integer('weather_wind_kmh'),
   minGuests: integer('min_guests').notNull().default(1),
   maxGuests: integer('max_guests'),
   noticeHours: integer('notice_hours').notNull().default(24),
@@ -282,6 +299,13 @@ export const product = pgTable('product', {
   licenceOnFile: boolean('licence_on_file').notNull().default(false),
   testedOn: date('tested_on'),
   testedBy: uuid('tested_by').references(() => user.id, { onDelete: 'set null' }),
+  /**
+   * The partner checks this product needs in date to be published and stay
+   * on sale (#136, D166): kinds from CHECK_KINDS (trust.ts). A water or tour
+   * product (needs_licence) must require insurance and a licence. The server
+   * keeps licence_on_file in step with them.
+   */
+  requiredChecks: text('required_checks').array().notNull().default(sql`'{}'::text[]`),
   /** draft | published | unpublished */
   status: text('status').notNull().default('draft'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -297,6 +321,8 @@ export const product = pgTable('product', {
     foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
   }).onDelete('restrict'),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
+  check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
+  check('product_weather_check', sql`(${t.weatherRainMm} is null or ${t.weatherRainMm} > 0) and (${t.weatherWindKmh} is null or ${t.weatherWindKmh} > 0)`),
   check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
   check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('product_status_check', sql`${t.status} in ('draft', 'published', 'unpublished')`),
@@ -304,6 +330,7 @@ export const product = pgTable('product', {
   check('product_guests_check', sql`${t.minGuests} >= 1 and (${t.maxGuests} is null or ${t.maxGuests} >= ${t.minGuests})`),
   check('product_counts_check', sql`${t.noticeHours} >= 0 and ${t.dailyInstantAllotment} >= 0 and ${t.markupPercent} >= 0`),
   check('product_min_nights_check', sql`${t.minNights} between 1 and 30`),
+  check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),
   // A partner's product needs its partnership; a host's own product needs none
   check('product_partnership_check', sql`(${t.supplierOrganizationId} = ${t.organizationId}) = (${t.partnershipId} is null)`),
   // Publishing needs every check (water and tour products also need the licence)
@@ -422,4 +449,49 @@ export const productSaveDay = pgTable('product_save_day', {
   }).onDelete('cascade'),
   uniqueIndex('product_save_day_product_date_idx').on(t.productId, t.onDate),
   check('product_save_day_counts_check', sql`${t.saves} >= 0 and ${t.unsaves} >= 0`)
+])
+
+/**
+ * A partner's licence, certificate or safety check, kept by the host that saw
+ * it (#136, D166). The guest never sees the record, only the sentence its
+ * kind gives (CHECK_KINDS in trust.ts) while it is in date. A renewal is a
+ * new record; a wrong one is archived, never deleted. The document, when
+ * there is one, is a file in the host's own store (#267): the composite key
+ * refuses another organisation's file. Host members read (RLS); only the
+ * server writes.
+ */
+export const partnerCheck = pgTable('partner_check', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  partnershipId: uuid('partnership_id').notNull(),
+  partnerOrganizationId: uuid('partner_organization_id').notNull(),
+  kind: text('kind').notNull(),
+  /** The day the host saw the document or did the check */
+  checkedOn: date('checked_on').notNull(),
+  /** The day it runs out (a check the host did: when to check again) */
+  expiresOn: date('expires_on').notNull(),
+  fileId: uuid('file_id'),
+  /** Staff only, never shown to guests; no ID or card numbers */
+  note: text('note'),
+  checkedBy: uuid('checked_by').references(() => user.id, { onDelete: 'set null' }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  archivedBy: uuid('archived_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('partner_check_partner_idx').on(t.organizationId, t.partnerOrganizationId, t.kind),
+  foreignKey({
+    name: 'partner_check_partnership_match_fk',
+    columns: [t.partnershipId, t.organizationId, t.partnerOrganizationId],
+    foreignColumns: [partnership.id, partnership.hostOrganizationId, partnership.partnerOrganizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'partner_check_file_same_org_fk',
+    columns: [t.fileId, t.organizationId],
+    foreignColumns: [file.id, file.organizationId]
+  }).onDelete('restrict'),
+  check('partner_check_kind_check', sql`${t.kind} in ('gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene')`),
+  check('partner_check_dates_check', sql`${t.expiresOn} >= ${t.checkedOn}`),
+  check('partner_check_note_check', sql`${t.note} is null or char_length(${t.note}) between 1 and 300`)
 ])

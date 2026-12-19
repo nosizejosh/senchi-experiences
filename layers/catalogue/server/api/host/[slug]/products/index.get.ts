@@ -1,3 +1,5 @@
+import { getTaxSettings } from '../../../../utils/taxSettings'
+import { taxesFor } from '../../../../../shared/utils/tax'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { organization, partnership, product, productSaveDay } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -5,6 +7,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 /** GET /api/host/:slug/products — the host's catalogue with prices and publishing state (#28) */
 export default defineEventHandler(async (event) => {
   const { org, canEdit } = await requireHostAccess(event)
+  // Margins are after taxes (#549, D215)
+  const taxSettings = (await getTaxSettings()).settings
   const rows = await getAdminDB()
     .select({
       id: product.id, slug: product.slug, name: product.name, kind: product.kind, status: product.status,
@@ -12,7 +16,7 @@ export default defineEventHandler(async (event) => {
       netRatePesewas: product.netRatePesewas, publicPricePesewas: product.publicPricePesewas, markupPercent: product.markupPercent,
       guestPricePesewas: product.guestPricePesewas, rateIsEstimate: product.rateIsEstimate,
       rateInWriting: product.rateInWriting, termsOnFile: product.termsOnFile, testedOn: product.testedOn,
-      needsLicence: product.needsLicence, licenceOnFile: product.licenceOnFile,
+      needsLicence: product.needsLicence, licenceOnFile: product.licenceOnFile, requiredChecks: product.requiredChecks, supplierId: product.supplierOrganizationId,
       supplierName: organization.name, partnershipId: product.partnershipId, partnershipStatus: partnership.status,
       rateBasis: partnership.rateBasis, commissionPercent: partnership.commissionPercent
     })
@@ -31,13 +35,19 @@ export default defineEventHandler(async (event) => {
     .groupBy(productSaveDay.productId)
   const savesOf = new Map(saves.map(x => [x.productId, x.saves]))
 
+  // The partners' checks this host keeps (#136): "ready" means in date today, as publishing does
+  const kept = await keptChecks(org.id, rows.filter(r => r.partnershipId).map(r => r.supplierId))
+  const today = ghanaToday()
   return {
     canEdit,
-    products: rows.map(r => ({
+    products: rows.map(({ supplierId, ...r }) => ({
       ...r,
       saves30: savesOf.get(r.id) ?? 0,
-      margin: marginPesewas({ rateBasis: r.rateBasis ?? 'net_rate', netRatePesewas: r.netRatePesewas, publicPricePesewas: r.publicPricePesewas, markupPercent: r.markupPercent, commissionPercent: r.commissionPercent }),
-      blockers: publishBlockers({ ...r, testedOn: r.testedOn ?? null })
+      margin: marginPesewas({ rateBasis: r.rateBasis ?? 'net_rate', netRatePesewas: r.netRatePesewas, publicPricePesewas: r.publicPricePesewas, markupPercent: r.markupPercent, commissionPercent: r.commissionPercent }, taxesFor(r.kind, taxSettings)),
+      blockers: [
+        ...publishBlockers({ ...r, licenceOnFile: true, testedOn: r.testedOn ?? null }),
+        ...(r.partnershipId ? checkBlockers(r, kept.get(supplierId) ?? [], today) : ownProductProblems(r))
+      ]
     }))
   }
 })

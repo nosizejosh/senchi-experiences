@@ -14,13 +14,17 @@
  *   node scripts/flow-check.mjs [base-url]   (default http://localhost:3000)
  *
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
- * The browser's calendar can't be seen by a script, so each date field's
- * showPicker() is counted instead, and whether the field had been drawn yet.
+ * Laptops get the designed calendar (#297, D186) and phones the browser's own,
+ * which a script can't see, so each date field's showPicker() is counted
+ * instead (and whether the field had been drawn yet, #292).
  */
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
+import { AxeBuilder } from '@axe-core/playwright'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+requireFreshBuild(base)
 const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
 
@@ -46,15 +50,72 @@ page.on('pageerror', e => errors.push(e.message))
 const pickers = () => page.evaluate(() => window.__pickers.slice())
 
 try {
-  // Stays door: one tap on "Pick a date" opens the calendar (#257)
+  // Stays door, laptop: one tap on "Pick a date" opens the designed calendar under the field, not the browser's (#257, #297)
+  const scripts = []
+  page.on('response', (r) => { if (/\.js(\?|$)/.test(r.url()) && r.url().startsWith(base)) scripts.push(r.url()) })
   await page.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+  const dialog = () => page.locator('[role="dialog"][aria-label^="Choose the date"]')
+  expect(await dialog().count() === 0, 'Stays door: no calendar is loaded or open until a date field is tapped')
+  // The calendar's code (reka-ui's Calendar and the date library) is in no script the page loaded by itself (D52, D53)
+  const withCalendar = async urls => (await Promise.all([...new Set(urls)].map(async u => (await (await fetch(u)).text()).includes('data-reka-calendar-cell-trigger') ? u : null))).filter(Boolean)
+  const pageScripts = scripts.length
+  expect((await withCalendar(scripts)).length === 0, `Stays door: none of the ${pageScripts} scripts the page loads holds the calendar's code`)
   await page.getByRole('button', { name: 'Pick a date' }).click()
-  await page.waitForTimeout(300)
-  expect((await pickers()).includes('stay-date'), 'Stays door: tapping "Pick a date" opens the calendar on the same tap')
-  expect((await page.evaluate(() => window.__unpainted.slice())).length === 0, 'Stays door: the calendar opens only once the date field is drawn, so it sits under the field (#292)')
-  await page.evaluate(() => { window.__pickers = [] })
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  expect((await withCalendar(scripts.slice(pageScripts))).length === 1, 'Stays door, laptop: the calendar\'s code arrives with the tap, in one script')
+  {
+    // Accessible while open (WCAG 2.1 A and AA, as scripts/axe-check.mjs)
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    expect(violations.length === 0, `Stays door, laptop: the open calendar has no axe problems${violations.length ? `: ${violations.map(v => `${v.id} ${v.nodes[0]?.target?.join(' ')}`).join('; ')}` : ''}`)
+  }
+  expect(await dialog().count() === 1, 'Stays door, laptop: tapping "Pick a date" opens the designed calendar on the same tap')
+  expect((await pickers()).length === 0, 'Stays door, laptop: the browser\'s own calendar does not open as well')
+  expect((await dialog().getAttribute('aria-label')) === 'Choose the date: Arriving on', 'Stays door, laptop: the calendar is named for its field')
+  {
+    const f = await page.locator('#stay-date').boundingBox()
+    const d = await dialog().boundingBox()
+    expect(!!f && !!d && d.y >= f.y + f.height && Math.abs(d.x - f.x) < 40, `Stays door, laptop: the calendar sits under the "Arriving on" field (field bottom ${f?.y + f?.height}, calendar top ${d?.y}, lefts ${f?.x} and ${d?.x})`)
+  }
+  expect(await dialog().locator('[role="button"][data-disabled], [role="button"][data-unavailable]').count() > 0, 'Stays door, laptop: days before tomorrow are greyed out')
+  const free = dialog().locator('[data-reka-calendar-cell-trigger]:not([data-disabled]):not([data-unavailable]):not([data-outside-view])')
+  const target = free.nth(4)
+  const wanted = await target.getAttribute('data-value')
+  const before = await page.locator('#stay-date').inputValue()
+  await target.click()
+  expect(await dialog().count() === 0 && (await page.locator('#stay-date').inputValue()) === wanted && wanted !== before, `Stays door, laptop: choosing a day sets the field (${before} to ${wanted}) and closes the calendar`)
+  expect(await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: focus goes back to the date field')
   await page.locator('#stay-date').click()
-  expect((await pickers()).includes('stay-date'), 'Stays door: tapping the date field opens the calendar again')
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  expect(await dialog().count() === 1 && await dialog().locator('[data-selected]').getAttribute('data-value') === wanted, 'Stays door, laptop: tapping the field opens the calendar again, on the chosen day')
+  await page.locator('#stay-date').click()
+  await page.waitForTimeout(500)
+  expect(await dialog().count() === 0, 'Stays door, laptop: a second tap on the field closes it')
+  await page.locator('#stay-date').click()
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  await page.keyboard.press('Escape')
+  expect(await dialog().count() === 0 && await page.evaluate(() => document.activeElement?.id) === 'stay-date', 'Stays door, laptop: Escape closes it and returns to the field')
+  await page.locator('#stay-date').click()
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  await page.mouse.click(5, 5)
+  expect(await dialog().count() === 0, 'Stays door, laptop: a tap anywhere else closes it')
+  expect((await pickers()).length === 0, 'Stays door, laptop: the browser\'s own calendar never opened')
+
+  // Stays door, phone: the phone's own picker, no calendar of ours (#297)
+  {
+    const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    await touch.route(/images\.unsplash\.com/, r => r.abort())
+    await touch.addInitScript(() => {
+      window.__pickers = []
+      HTMLInputElement.prototype.showPicker = function () { window.__pickers.push(this.id || this.getAttribute('aria-label') || this.type) }
+    })
+    const ph = await touch.newPage()
+    await ph.goto(`${base}/?start=stays`, { waitUntil: 'networkidle' })
+    await ph.getByRole('button', { name: 'Pick a date' }).tap()
+    await ph.waitForTimeout(500)
+    expect((await ph.evaluate(() => window.__pickers.slice())).includes('stay-date'), 'Stays door, phone: "Pick a date" opens the phone\'s own picker')
+    expect(await ph.locator('[role="dialog"][aria-label^="Choose the date"]').count() === 0, 'Stays door, phone: no calendar of ours')
+    await touch.close()
+  }
 
   // Stays door cards (#259): the first row shows at once; the rest come on scroll or "Show all"
   {
@@ -86,11 +147,20 @@ try {
     await phone.context().close()
   }
 
-  // Planner: the When field opens the calendar from anywhere on it (#171)
+  // Planner, laptop: the When field opens the designed calendar from anywhere on it (#171, #297)
   await page.goto(`${base}/plan/lake-day-out`, { waitUntil: 'networkidle' })
   await page.evaluate(() => { window.__pickers = [] })
   await page.locator('[aria-label="Choose the date"]').click()
-  expect((await pickers()).includes('Choose the date'), 'Planner: tapping When opens the calendar')
+  await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+  expect(await dialog().count() === 1 && (await pickers()).length === 0, 'Planner, laptop: tapping When opens the designed calendar, not the browser\'s')
+  {
+    const shown = await page.locator('.stub-value').first().innerText()
+    const day = dialog().locator('[data-reka-calendar-cell-trigger]:not([data-disabled]):not([data-unavailable]):not([data-outside-view]):not([data-selected])').nth(3)
+    const iso = await day.getAttribute('data-value')
+    await day.click()
+    await page.waitForTimeout(300)
+    expect(await dialog().count() === 0 && (await page.locator('[aria-label="Choose the date"]').inputValue()) === iso && (await page.locator('.stub-value').first().innerText()) !== shown, `Planner, laptop: choosing ${iso} changes the When on the pass ("${shown}" to "${await page.locator('.stub-value').first().innerText()}")`)
+  }
 
   // The chat start (#111): tiles answer each question, "That's it" opens the sky; a fresh context so no saved plan skips it
   {
@@ -116,7 +186,9 @@ try {
     await page.goto(`${base}/stays/${stay.slug}`, { waitUntil: 'networkidle' })
     await page.evaluate(() => { window.__pickers = [] })
     await page.locator('input[type="date"]').first().click()
-    expect((await pickers()).length > 0, `Stay page (${stay.slug}): tapping the date opens the calendar`)
+    await dialog().waitFor({ timeout: 8000 }).catch(() => {})
+    expect(await dialog().count() === 1 && (await pickers()).length === 0, `Stay page (${stay.slug}), laptop: tapping the date opens the designed calendar`)
+    await page.keyboard.press('Escape')
   }
   else {
     console.log('skip no published stay, so no stay page to check')
@@ -375,7 +447,7 @@ async function agentTerms() {
     const sheetTerms = (await (await fetch(`${base}/api/plan/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: trip.theme, date: trip.date, guests: trip.guests, stops: trip.stops }) })).json()).policy?.cancellation
     const tickWords = (await tick.evaluate(el => el.closest('label')?.textContent ?? '')).replace(/\s+/g, ' ').trim()
     expect(!!sheetTerms && tickWords === `I agree to the booking terms: ${sheetTerms}`, `the tick shows the Book sheet's own terms words (got "${tickWords}", sheet "${sheetTerms}")`)
-    const payBtn = p.getByRole('button', { name: /^Pay / })
+    const payBtn = p.getByRole('button', { name: /^Pay (the balance, )?GH₵/ })
     await payBtn.click()
     await p.waitForTimeout(300)
     const asked = await tick.evaluate((el) => {
@@ -402,7 +474,7 @@ async function agentTerms() {
     })
     await q.goto(`${base}/booking/${g.code}?token=${encodeURIComponent(g.token)}`, { waitUntil: 'networkidle' })
     const before = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).count()
-    await q.getByRole('button', { name: /^Pay / }).click()
+    await q.getByRole('button', { name: /^Pay (the balance, )?GH₵/ }).click()
     await q.waitForTimeout(400)
     const after = await q.getByRole('checkbox', { name: /I agree to the booking terms/ }).isVisible()
     const alerts = await q.getByRole('alert').allTextContents()

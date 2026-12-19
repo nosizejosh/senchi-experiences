@@ -6,6 +6,11 @@
  *   node scripts/ui-sweep.mjs <email> <password>            # laptop 1280x700
  *   VP=phone node scripts/ui-sweep.mjs <email> <password>   # phone 390x800
  *
+ * It also reports sections that are squeezed or clipped (#437, D137): an element
+ * with text whose rendered height is under 4px though its content is taller
+ * (a flex child that shrank to nothing), or one with overflow hidden whose
+ * content is taller than the box. Both fail the sweep.
+ *
  * For Proof (D86, D89, the verify skill): PAGES=/a,/b sweeps only those pages
  * (guest pages too), SHOTS=<dir> saves a screenshot of each as it first
  * appears, and leaving out the email and password sweeps signed out.
@@ -17,10 +22,11 @@
  */
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { scanSqueezedClipped } from './lib/sweep-scan.mjs'
 const H = 'http://localhost:3000'
 const [email, password] = process.argv.slice(2)
-const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/access-control',
-  '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/customers', '/admin/senchi/catalogue', '/admin/senchi/files', '/admin/senchi/profile',
+const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/split-payment', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/access-control',
+  '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/guests', '/admin/senchi/catalogue', '/admin/senchi/files', '/admin/senchi/profile',
   '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/audit-log',
   '/admin/82brands/help', '/admin/82brands/help/payments-console', '/admin/senchi/help/catalogue', '/admin/82brands/whats-new', '/admin/senchi/whats-new']
 const pages = process.env.PAGES ? process.env.PAGES.split(',').map(p => p.trim()).filter(Boolean) : allPages
@@ -31,6 +37,7 @@ const vp = process.env.VP === 'phone' ? { width: 390, height: 800 } : { width: 1
 const page = await browser.newPage({ viewport: vp })
 if (email && password) await page.request.post(`${H}/api/auth/sign-in/email`, { data: { email, password }, headers: { origin: H } })
 const bad = []
+const flat = []
 for (const p of pages) {
   await page.goto(H + p, { waitUntil: 'networkidle' }); await page.waitForTimeout(700)
   if (shots) await page.screenshot({ path: `${shots}/${process.env.VP === 'phone' ? 'phone' : 'laptop'}${p.replace(/[^a-z0-9]+/gi, '-').replace(/-$/, '') || '-home'}.png` })
@@ -58,10 +65,15 @@ for (const p of pages) {
     }
     return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
   })
+  Object.assign(r, await page.evaluate(scanSqueezedClipped))
   const ok = r.maxBottom <= r.vh + 2
   if (!ok) bad.push(p)
+  for (const [kind, list] of [['SQUEEZED', r.squeezed], ['CLIPPED', r.clipped]]) {
+    for (const l of list) { console.log(`${kind.padEnd(8)} ${p} ${l}`); flat.push(`${p} ${kind.toLowerCase()}`) }
+  }
   console.log(`${ok ? 'ok ' : 'CUT'} ${p.padEnd(34)} bottom ${String(r.maxBottom).padStart(5)} / ${r.vh} | tab: ${r.title}`)
 }
 console.log('unreachable content on:', bad.length ? bad.join(' ') : 'none')
-process.exitCode = bad.length ? 1 : 0
+console.log('squeezed or clipped sections:', flat.length ? flat.join(', ') : 'none')
+process.exitCode = bad.length || flat.length ? 1 : 0
 await browser.close()

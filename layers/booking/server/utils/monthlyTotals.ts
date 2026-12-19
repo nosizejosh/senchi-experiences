@@ -38,6 +38,23 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       from payment_refund r join booking b on b.id = r.booking_id
       where r.organization_id = ${orgId}::uuid and r.status = 'processed'
       group by 1, 2),
+    taxed as (
+      -- Each payment carries its booking's share of taxes (#549, D215): amount × the booking's taxes / its total; refunds take theirs back
+      select month, theme, sum(pesewas)::bigint as pesewas from (
+        select to_char(p.paid_at at time zone 'UTC', 'YYYY-MM') as month, b.theme_slug as theme,
+          round(p.amount_pesewas::numeric * (select coalesce(sum((t->>'amountPesewas')::int), 0) from jsonb_array_elements(coalesce(b.tax_breakdown->'taxes', '[]'::jsonb)) t) / nullif(b.total_pesewas, 0)) as pesewas
+        from payment p join booking b on b.id = p.booking_id
+        where p.organization_id = ${orgId}::uuid and p.status = 'success' and p.paid_at is not null
+          -- A card taxed at its sale (D215, a setting) carries its taxes there, not again when it's spent
+          and not exists (select 1 from gift_card g where g.id = p.gift_card_id and g.tax_breakdown is not null)
+        union all
+        select to_char(coalesce(r.processed_at, r.updated_at) at time zone 'UTC', 'YYYY-MM'), b.theme_slug,
+          -round(r.amount_pesewas::numeric * (select coalesce(sum((t->>'amountPesewas')::int), 0) from jsonb_array_elements(coalesce(b.tax_breakdown->'taxes', '[]'::jsonb)) t) / nullif(b.total_pesewas, 0))
+        from payment_refund r join booking b on b.id = r.booking_id join payment rp on rp.id = r.payment_id
+        where r.organization_id = ${orgId}::uuid and r.status = 'processed'
+          -- A refund of a payment that carried no taxes here (a card taxed at its sale) takes none back
+          and not exists (select 1 from gift_card g where g.id = rp.gift_card_id and g.tax_breakdown is not null)
+      ) x where pesewas is not null group by 1, 2),
     owed as (
       select to_char(i.on_date, 'YYYY-MM') as month, b.theme_slug as theme, sum(i.amount_pesewas)::bigint as pesewas
       from payout_item i join booking_line l on l.id = i.booking_line_id join booking b on b.id = l.booking_id
@@ -50,14 +67,14 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
       group by 1, 2),
     keys as (
       select month, theme from made union select month, theme from taken union select month, theme from refunded
-      union select month, theme from owed union select month, theme from paid)
+      union select month, theme from owed union select month, theme from paid union select month, theme from taxed)
     select k.month, k.theme,
       coalesce(made.bookings, 0) as bookings, coalesce(made.guests, 0) as guests,
       coalesce(taken.pesewas, 0) as takings, coalesce(refunded.pesewas, 0) as refunds,
-      coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid
+      coalesce(owed.pesewas, 0) as owed, coalesce(paid.pesewas, 0) as paid, coalesce(taxed.pesewas, 0) as taxes
     from keys k join months using (month)
       left join made using (month, theme) left join taken using (month, theme) left join refunded using (month, theme)
-      left join owed using (month, theme) left join paid using (month, theme)
+      left join owed using (month, theme) left join paid using (month, theme) left join taxed using (month, theme)
     order by k.month, k.theme`)
   const cells: TotalsCell[] = (r.rows as Record<string, unknown>[]).map(x => ({
     month: String(x.month),
@@ -67,7 +84,8 @@ export async function monthlyTotals(orgId: string, range: { from: string, to: st
     takingsPesewas: Number(x.takings),
     refundsPesewas: Number(x.refunds),
     partnersOwedPesewas: Number(x.owed),
-    partnersPaidPesewas: Number(x.paid)
+    partnersPaidPesewas: Number(x.paid),
+    taxesPesewas: Number(x.taxes)
   }))
   const months = (await db.execute(sql`select to_char(m, 'YYYY-MM') as month from generate_series(${from}::date, ${to}::date, interval '1 month') m`)).rows.map(x => String((x as { month: string }).month))
   return totalsRows(months, cells)

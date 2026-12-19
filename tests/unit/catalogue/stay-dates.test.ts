@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, arrivalFor, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { readFileSync } from 'node:fs'
+import { OCCASION_START_DAY, addDays, arrivalFor, defaultStartDate, nextWeekday, startDayOf, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+
+describe('each occasion\'s default day (#167)', () => {
+  // Wednesday 2 December 2026: three days on is Saturday the 5th
+  it('starts a business trip midweek, the two-night weekends on a Friday and the rest on a Saturday', () => {
+    expect(defaultStartDate('business-trip', '2026-12-02')).toBe('2026-12-08') // Tuesday
+    expect(defaultStartDate('romantic-weekend', '2026-12-02')).toBe('2026-12-11') // Friday
+    expect(defaultStartDate('lake-day-out', '2026-12-02')).toBe('2026-12-05')
+    expect(defaultStartDate(undefined, '2026-12-02')).toBe('2026-12-05')
+  })
+  it('never starts sooner than three days from today', () => {
+    for (const slug of [...Object.keys(OCCASION_START_DAY), 'lake-day-out']) {
+      for (let i = 0; i < 14; i++) {
+        const today = addDays('2026-12-01', i)
+        const d = defaultStartDate(slug, today)
+        expect(d >= addDays(today, 3) && d <= addDays(today, 9)).toBe(true)
+        expect(new Date(`${d}T00:00:00Z`).getUTCDay()).toBe(startDayOf(slug))
+      }
+    }
+  })
+  it('names only occasions that are seeded', () => {
+    const slugs = (JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string }>).map(t => t.slug)
+    expect(Object.keys(OCCASION_START_DAY).filter(s => !slugs.includes(s))).toEqual([])
+  })
+})
 
 describe('stay dates (#196)', () => {
   it('finds weekdays and adds days', () => {

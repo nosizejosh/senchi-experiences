@@ -5,7 +5,7 @@
  * booking code and what is late only, never the guest's contact. Emailed to
  * the attention addresses (D83) until WhatsApp alerts exist (#43).
  */
-import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { check, date, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { organization } from './organization'
@@ -33,4 +33,37 @@ export const lateAlert = pgTable('late_alert', {
   index('late_alert_unsent_idx').on(t.organizationId).where(sql`${t.notifiedAt} is null`),
   check('late_alert_kind_check', sql`${t.kind} in ('partner', 'quote_request', 'quote', 'balance')`),
   check('late_alert_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
+])
+
+export const CHECK_REMINDER_STAGES = ['warn', 'day'] as const
+
+/**
+ * A partner check's reminders, each told once (#518, D189): 30 days before
+ * it runs out (`warn`) and on the day (`day`). One row per partner, kind,
+ * expiry day and stage, so a run that finds it again sends nothing and a
+ * renewed check (a new expiry day) starts its own two. Holds no document, no
+ * note and no file name: the email is built from Catalogue when it is sent.
+ * Emailed to the attention addresses (D83), else the host's owners, through
+ * the outbox (D88).
+ */
+export const checkReminder = pgTable('check_reminder', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host that keeps the check */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  /** e.g. warn:<partner organisation id>:insurance:2027-02-01 */
+  itemKey: text('item_key').notNull(),
+  stage: text('stage', { enum: CHECK_REMINDER_STAGES }).notNull(),
+  partnerOrganizationId: uuid('partner_organization_id').notNull(),
+  kind: text('kind').notNull(),
+  expiresOn: date('expires_on').notNull(),
+  /** email (handed to Resend, or held by the outbox, D88) | none (no address, no email set up, or the check was renewed or archived before it was told) */
+  notifiedVia: text('notified_via'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  notifyError: text('notify_error'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  uniqueIndex('check_reminder_org_item_unique').on(t.organizationId, t.itemKey),
+  index('check_reminder_unsent_idx').on(t.organizationId).where(sql`${t.notifiedAt} is null`),
+  check('check_reminder_stage_check', sql`${t.stage} in ('warn', 'day')`),
+  check('check_reminder_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
 ])

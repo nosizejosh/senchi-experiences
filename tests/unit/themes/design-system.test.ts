@@ -4,9 +4,10 @@
  * design system's guest mode.
  */
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CSS_PATH, TOKENS_PATH, designSystemCss } from '../../../scripts/design-css.mjs'
-import { DEFAULT_THEME_TOKENS, contrastRatio } from '../../../layers/themes/shared/utils/themeSkin'
+import { DEFAULT_THEME_TOKENS, contrastRatio, mix } from '../../../layers/themes/shared/utils/themeSkin'
 
 interface Tok { name: string, value: string | Record<string, string> }
 const tokens = JSON.parse(readFileSync(TOKENS_PATH, 'utf8'))
@@ -56,5 +57,55 @@ describe('default look', () => {
     expect(DEFAULT_THEME_TOKENS.accent).toBe(color('primary', 'guest'))
     expect(DEFAULT_THEME_TOKENS.accentInk).toBe(color('on-primary', 'guest'))
     expect(tokens.type.families.sans).toContain(DEFAULT_THEME_TOKENS.headingFont)
+  })
+})
+
+describe('Nuxt UI\'s warning colour follows the design system (#238, D143)', () => {
+  const main = readFileSync(join(__dirname, '../../../app/assets/css/main.css'), 'utf8')
+  const light = main.match(/:root:not\(\.dark\)\s*\{([^}]*)\}/)?.[1] ?? ''
+
+  it('light mode sets --ui-warning from the design system\'s warning', () => {
+    expect(light).toMatch(/--ui-warning:\s*var\(--ds-warning\)/)
+  })
+
+  it('subtle and soft alerts and badges (the colour on its own 10% tint) pass AA on every back-office surface', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+        const bg = mix(color('warning', mode), color(surface, mode), 0.1)
+        expect(contrastRatio(color('warning', mode), bg), `${mode}: warning on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('Nuxt UI\'s own shade 500 does not: why the colour is set', () => {
+    expect(contrastRatio('#F59E0B', mix('#F59E0B', color('surface', 'backoffice'), 0.1))).toBeLessThan(3)
+  })
+})
+
+describe('Nuxt UI\'s error and success colours follow the design system (#499)', () => {
+  const main = readFileSync(join(__dirname, '../../../app/assets/css/main.css'), 'utf8')
+  const light = main.match(/:root:not\(\.dark\)\s*\{([^}]*)\}/)?.[1] ?? ''
+  const pairs = [['error', 'danger'], ['success', 'success']] as const
+
+  it('light mode maps --ui-error and --ui-success to the design system', () => {
+    expect(light).toMatch(/--ui-error:\s*var\(--ds-danger\)/)
+    expect(light).toMatch(/--ui-success:\s*var\(--ds-success\)/)
+  })
+
+  it('subtle badges and alerts pass AA on every back-office surface, and a solid button passes with white text', () => {
+    for (const [, token] of pairs) {
+      expect(contrastRatio('#ffffff', color(token, 'backoffice')), `white on solid ${token}`).toBeGreaterThanOrEqual(4.5)
+      for (const mode of ['backoffice', 'partner']) {
+        for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+          const bg = mix(color(token, mode), color(surface, mode), 0.1)
+          expect(contrastRatio(color(token, mode), bg), `${mode}: ${token} on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    }
+  })
+
+  it('Nuxt UI\'s own shade 500 does not: why they are set', () => {
+    expect(contrastRatio('#ffffff', '#EF4444')).toBeLessThan(4.5)
+    expect(contrastRatio('#22C55E', mix('#22C55E', color('surface', 'backoffice'), 0.1))).toBeLessThan(3)
   })
 })

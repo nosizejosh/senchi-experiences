@@ -6,7 +6,7 @@ audience: [host]
 
 # 21 Guests
 
-**Guests** in the menu lists everyone who has booked with you, worked out from your bookings. There is nothing to add or keep up to date: a new booking shows its guest here straight away.
+**Guests** in the menu lists everyone who has booked with you, worked out from your bookings. There is nothing to add or keep up to date: a new booking shows its guest here straight away. It was called Customers before; its address is now `/guests`, and an old bookmark to `/customers` takes you there.
 
 ## One line per guest
 

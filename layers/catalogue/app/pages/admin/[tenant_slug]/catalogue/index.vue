@@ -33,7 +33,8 @@ interface PartnerRow {
   profileStatus: string | null
   ratesAreEstimates: boolean
   ratesFixedUntil: string | null
-  licenceExpiresOn: string | null
+  checksExpired: number
+  checksExpiring: number
   products: number
   published: number
 }
@@ -141,7 +142,8 @@ async function createProduct() {
     })
     newOpen.value = false
     await navigateTo(`/admin/${slug.value}/catalogue/products/${res.id}`)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: 'Could not add the product', description: e?.data?.statusMessage ?? e?.message, color: 'error' })
   } finally {
     creating.value = false
@@ -167,7 +169,8 @@ async function createPartner() {
     partnerOpen.value = false
     await refreshPartners()
     await navigateTo(`/admin/${slug.value}/catalogue/partners/${res.partnershipId}`)
-  } catch (e: any) {
+  } catch (caught) {
+    const e = asApiError(caught)
     toast.add({ title: 'Could not add the partner', description: e?.data?.statusMessage ?? e?.message, color: 'error' })
   } finally {
     creating.value = false
@@ -234,7 +237,12 @@ onMounted(() => {
               <p class="font-medium text-highlighted">{{ p.name }}</p>
               <p class="text-xs text-muted">{{ TYPE_LABEL[p.partnerType ?? 'other'] ?? 'Partner' }}</p>
             </div>
-            <UBadge v-if="p.ratesAreEstimates" color="warning" variant="subtle" size="sm">Estimates</UBadge>
+            <div class="flex flex-col items-end gap-1">
+              <UBadge v-if="p.ratesAreEstimates" color="warning" variant="subtle" size="sm">Estimates</UBadge>
+              <!-- Licences and checks running out (#136, D167) -->
+              <UBadge v-if="p.checksExpired" color="error" variant="subtle" size="sm">{{ p.checksExpired }} check{{ p.checksExpired === 1 ? '' : 's' }} ran out</UBadge>
+              <UBadge v-else-if="p.checksExpiring" color="warning" variant="subtle" size="sm">{{ p.checksExpiring }} check{{ p.checksExpiring === 1 ? '' : 's' }} run{{ p.checksExpiring === 1 ? 's' : '' }} out soon</UBadge>
+            </div>
           </div>
           <p class="mt-3 text-sm text-muted">
             {{ p.products }} product{{ p.products === 1 ? '' : 's' }}, {{ p.published }} published

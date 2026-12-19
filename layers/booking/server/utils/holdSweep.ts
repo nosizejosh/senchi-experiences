@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { returnCardPayments } from './giftCards'
 
 export const HOLD_SWEEP_QUEUE = 'bookings.holds'
 
@@ -46,5 +47,7 @@ export async function sweepExpiredHolds() {
   for (const code of result.quotes) {
     await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'quoted', reason: 'the quote ran out unpaid' }) })
   }
+  // A gift card that paid part of a deposit gets its money back once the booking ended unpaid (#62, D170)
+  await returnCardPayments()
   return { slots: result.slots, bookings: result.codes.length + result.quotes.length }
 }

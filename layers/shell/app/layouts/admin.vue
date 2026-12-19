@@ -17,9 +17,16 @@ const { profile: orgProfile } = useOrgProfile()
 usePageTitle()
 const canViewSystem = computed(() => (user.value as any)?.role === 'sys-admin' && !!orgProfile.value?.isPlatform)
 const isHostOrg = computed(() => !!orgProfile.value?.isHost)
+// Partner pages (#64, D169): a partner-only organisation's Home is its partner Home;
+// an organisation that is a host too gets "To answer" beside its host pages
+const isPartnerOrg = computed(() => !!orgProfile.value?.isPartner)
+const partnerOnly = computed(() => isPartnerOrg.value && !isHostOrg.value && !orgProfile.value?.isPlatform)
+// Files: the organisation's owners and admins, and sys-admins (#267, D164)
+const canUseFiles = computed(() => canUseOrgFiles(orgProfile.value?.myRole, (user.value as { role?: string } | null)?.role === 'sys-admin'))
 // Design system mode (D36): partner colours for a partner-only organisation,
-// back office for hosts and the platform (an organisation that is both is a host)
-const dsMode = computed(() => orgProfile.value?.isPartner && !orgProfile.value?.isHost && !orgProfile.value?.isPlatform ? 'partner' : 'backoffice')
+// back office for hosts and the platform (an organisation that is both is a host), except on its partner pages (#64, D169)
+const onPartnerPage = computed(() => /^\/admin\/[^/]+\/partner(\/|$)/.test(route.path))
+const dsMode = computed(() => orgProfile.value?.isPartner && (onPartnerPage.value || (!orgProfile.value?.isHost && !orgProfile.value?.isPlatform)) ? 'partner' : 'backoffice')
 useHead(() => ({ htmlAttrs: { 'data-mode': dsMode.value } }))
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
@@ -30,7 +37,31 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   onSelect: () => {
     open.value = false
   }
-}, ...(isHostOrg.value ? [{
+}, ...(isPartnerOrg.value ? [
+  ...(partnerOnly.value ? [] : [{
+    label: 'To answer',
+    icon: 'i-lucide-bell-ring',
+    to: `/admin/${tenantSlug.value}/partner`,
+    exact: true,
+    onSelect: () => {
+      open.value = false
+    }
+  }]), {
+    // The partner's own stops by day, and their payouts and statements (#64, D169)
+    label: partnerOnly.value ? 'Trips' : 'Partner trips',
+    icon: 'i-lucide-calendar-days',
+    to: `/admin/${tenantSlug.value}/partner/trips`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
+    label: partnerOnly.value ? 'Your money' : 'Partner money',
+    icon: 'i-lucide-wallet',
+    to: `/admin/${tenantSlug.value}/partner/money`,
+    onSelect: () => {
+      open.value = false
+    }
+  }] : []), ...(isHostOrg.value ? [{
   // Home is the host's Today (#45, D104); then every booking
   label: 'Bookings',
   icon: 'i-lucide-calendar-check',
@@ -70,9 +101,16 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
-  label: t('nav.customers'),
+  label: t('nav.guests'),
   icon: 'i-lucide-users',
-  to: `/admin/${tenantSlug.value}/customers`,
+  to: `/admin/${tenantSlug.value}/guests`,
+  onSelect: () => {
+    open.value = false
+  }
+}] : []), ...(canUseFiles.value ? [{
+  label: 'Files',
+  icon: 'i-lucide-folder-lock',
+  to: `/admin/${tenantSlug.value}/files`,
   onSelect: () => {
     open.value = false
   }

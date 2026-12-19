@@ -81,7 +81,7 @@ The stop sheet shows all the stop's photos (`option.photos`, else the cover) in 
 
 ## Privacy and security
 
-`/plan/*` is a public guest page (`docs/code/16-security-baseline.md`). It calls only public APIs, holds nothing on the server and stores no contact details. The saved plan lives in the guest's browser.
+`/plan/*` is a public guest page (`docs/code/16-security-baseline.md`). It calls only public APIs, holds nothing on the server and stores no contact details. The saved plan lives in the guest's browser, until the guest shares it with a group (D160): then the group's copy lives on the server.
 
 ## Checks
 
@@ -106,7 +106,7 @@ Before the sky, a conversation under the pass: Direction C's live pass with the 
 
 - **When:** `?chat=1` on `/plan/:theme`: from **Plan your day / trip** on occasion pages, and every own day (`/plan?mood=` adds it, with `said=` from Tell me). Rendered on the server, so the first question and its tiles are in the HTML. A plan already on the phone skips it (for an own day, one with stops), and so do the Stays door, saved lists and keep or skip, which arrive with `with`/`stay` and no `chat`.
 - **The questions** (`planChat.ts`, unit-tested): `chatSteps()`: "what for" only on an own day, "how many" only when the occasion's group size gives a choice (Romantic weekend doesn't ask), then "what should the day have". `chatQuestion()` words them; the first on an occasion is "Let's plan your lake day-out. Which day?".
-- **The tiles:** `whatTiles(mood)` (three per mood and **Something else**, which asks for the guest's own words); `whenTiles(today)` (the coming Saturday after today, the next, **Pick a date**, which opens the pass's own calendar); `groupTiles(min, max)` (up to four within the group size; a range asks **Exactly how many?** with − and +); `feelTiles()` (one published thing per kind not yet in the day, the occasion's own first; **Surprise me** on an empty own day adds the occasion's stops; **That's it**). Tiles arrive one after another in the occasion's motion mood (`m-arrive`; 90, 120 or 50 ms apart, all at once on Still pages, docs/code/37) after a short typing pause (450 ms), shrink a little when pressed and buzz where the phone allows (#113); none of the movement with less motion.
+- **The tiles:** `whatTiles(mood)` (three per mood and **Something else**, which asks for the guest's own words); `whenTiles(today, slug)` (the occasion's own day after today, a Saturday unless `OCCASION_START_DAY` says otherwise (#167, D187), then the next, **Pick a date**, which opens the pass's own calendar); `groupTiles(min, max)` (up to four within the group size; a range asks **Exactly how many?** with − and +); `feelTiles()` (one published thing per kind not yet in the day, the occasion's own first; **Surprise me** on an empty own day adds the occasion's stops; **That's it**). Tiles arrive one after another in the occasion's motion mood (`m-arrive`; 90, 120 or 50 ms apart, all at once on Still pages, docs/code/37) after a short typing pause (450 ms), shrink a little when pressed and buzz where the phone allows (#113); none of the movement with less motion.
 - **Words:** the talk bar answers the question instead of changing the plan: `parsePlanChange` for a day and a group (answering those questions too), `parseAddStops` for things to add, and on "what for" the words become the day's name (`dayName()`: at most 40 characters, the date and group words trimmed off). Anything else gets a nudge to tap a tile.
 - **The pass shows every answer:** in the chat it stays in view (sticky under the header) with a tail listing the last three stops at their times; When and Who change as answered; an own day's name replaces its title ("A birthday" under "A celebration") and is saved with the plan (`SavedPlan.name`). The total is in the dock as always, from the quote engine.
 - **The end:** **That's it**, the last answer, or **Show me my day** (top right) closes the chat, says "Here's your day. Shape it however you like: tap a stop, drag it, or tell me." and drops `chat` from the address, keeping `own`.
@@ -124,6 +124,12 @@ Before the sky, a conversation under the pass: Direction C's live pass with the 
 - **The total:** the dock asks `POST /api/plan/quote` with the kept stops (and nights when a stay is kept), 250 ms after a change, and shows the total, or "so far" and how many prices are to confirm. Group size and the date come from the plan saved for the occasion, else two people next Saturday; the group can be changed with − and + in the top line.
 - **See my day:** `planLink()` opens the planner with `?with=` the kept stops in deck order (a kept stay as `stay=`, with `nights`), `date` and `guests`, the same address the Stays door and saved lists use. The planner lays them out and says "Here's your day: …".
 - **Saved on the phone:** decisions go in the planner's IndexedDB store under `deck:<occasion>` (`usePlanStore().loadDeck`, `saveDeck`); a card no longer in the deck is dropped on load.
+
+## Plan it together (#99, D160)
+
+Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups layer, loaded on tap) to share the plan with a group: the plan as saved (`theme`, `name`, `date`, `guests`, `nights`, `stops`) goes to `POST /api/groups`, and the guest lands on `/g/<code>` (`docs/code/44-groups.md`).
+
+`?g=<code>` opens the group's plan instead of the phone's, for an organiser only (the member's token is on this phone and the group says `me.organiser`). It is never saved on the phone; a bar says "You're changing the group's plan" with **Save for the group** (the `plan` action with the `planRev` it opened with; 409 when another organiser saved first) and **Back without saving**. Book works as usual from here.
 
 ## Take the plan with you (#96)
 

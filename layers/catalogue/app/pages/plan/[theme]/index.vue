@@ -10,6 +10,8 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
+import type { SavedPlan } from '../../../composables/usePlanStore'
+
 definePageMeta({ layout: 'guest', auth: false })
 
 interface BundleStop {
@@ -88,15 +90,10 @@ const { data: options } = useFetch<Option[]>('/api/experiences', { server: false
 const todayIso = () => new Date().toISOString().slice(0, 10)
 /** The quote engine plans up to 548 days (18 months) ahead (#170) */
 const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
-function nextSaturday(): string {
-  const d = new Date(`${todayIso()}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + 3)
-  while (d.getUTCDay() !== 6) d.setUTCDate(d.getUTCDate() + 1)
-  return d.toISOString().slice(0, 10)
-}
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-const date = ref(nextSaturday())
+/* Each occasion starts on its own day (#167): a business trip midweek, a romantic weekend on a Friday, the rest on a Saturday */
+const date = ref(defaultStartDate(slug.value, todayIso()))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
@@ -202,11 +199,55 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', backOnline)
 })
 
+/*
+ * A shared plan (#99, D160): ?g=<code> opens the group's plan for an
+ * organiser to change or book. It comes from the server, is never saved on
+ * the phone, and "Save for the group" sends it back with the plan's revision,
+ * so a change someone else made meanwhile isn't overwritten.
+ */
+const groupCode = ref<string | null>(null)
+const groupRev = ref(0)
+const groupSaving = ref(false)
+const groupNote = ref<string | null>(null)
+const groupStart = ref(false)
+/** How many are on the group's list of who's coming (#100, D176): the size can't go below it, and each stop's count follows their choices */
+const groupNamed = ref(0)
+async function fromGroup(): Promise<SavedPlan | null> {
+  const g = typeof route.query.g === 'string' && GROUP_CODE.test(route.query.g) ? route.query.g : null
+  if (!g || !readGroupToken(g)) return null
+  const v = await useGroupApi(g).get().catch(() => null)
+  // A trip already past can't be changed here: the planner would put a fresh day in its place
+  if (!v || 'same' in v || !v.me?.organiser || v.theme !== slug.value || v.plan.date < todayIso()) return null
+  groupCode.value = g
+  groupRev.value = v.planRev
+  groupNamed.value = v.roster?.length ?? 0
+  // The planner's own counts, not the list's (D176): the server works those out again on save
+  return { ...(v.plannerPlan ?? v.plan), savedAt: '' } as SavedPlan
+}
+async function saveForGroup() {
+  if (!groupCode.value) return
+  groupSaving.value = true
+  groupNote.value = null
+  try {
+    await useGroupApi(groupCode.value).act({ do: 'plan', version: groupRev.value, plan: { theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value } })
+    await navigateTo(`/g/${groupCode.value}`)
+  }
+  catch (e) {
+    groupNote.value = groupError(e)
+  }
+  finally {
+    groupSaving.value = false
+  }
+}
+const groupPlanBody = () => ({ theme: slug.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, nights: hasStay.value ? nights.value : undefined, stops: stops.value })
+const groupStarted = (r: { code: string }) => navigateTo(`/g/${r.code}`)
+
 onMounted(async () => {
   offline.value = !navigator.onLine
   window.addEventListener('offline', wentOffline)
   window.addEventListener('online', backOnline)
-  const p = (await fromStaysDoor()) ? null : await store.load(storeKey.value)
+  const fromG = await fromGroup()
+  const p = fromG ?? ((await fromStaysDoor()) ? null : await store.load(storeKey.value))
   // The chat start (#111) is for a fresh plan: a plan already on the phone opens on the sky
   if (chatting.value && p && (own ? !!p.stops?.length : true)) endChat(false)
   if (p && p.date >= todayIso() && !chatting.value) {
@@ -279,7 +320,7 @@ watch([date, guests, nights, ready, () => stops.value.map(s => `${s.product}:${s
   timer = setTimeout(requote, 250)
 })
 watch([date, guests, stops, nights, wishes, spend, feel, ready, ownName], () => {
-  if (!ready.value) return
+  if (!ready.value || groupCode.value) return
   store.save({ theme: storeKey.value, name: ownName.value ?? undefined, date: date.value, guests: guests.value, stops: shaped.value || stops.value.some(s => s.auto) ? stops.value : undefined, nights: hasStay.value ? nights.value : undefined, wishes: wishes.value.length ? wishes.value : undefined, spend: spend.value ?? undefined, feel: feel.value ?? undefined }).then(() => { saved.value = true })
 }, { deep: true })
 
@@ -492,8 +533,8 @@ function lockedReply(product: string): boolean {
 
 /* The When picker: open the calendar from anywhere on the field, laptops included (#171) */
 const dateInput = ref<HTMLInputElement | null>(null)
-function openPicker() {
-  openDatePicker(dateInput.value)
+function openPicker(e?: Event) {
+  openDatePicker(dateInput.value, e)
 }
 
 /* Wishes: what the guest wants in free time that I can't book yet, kept for their host (#175) */
@@ -742,7 +783,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso()).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), slug.value).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -805,7 +846,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso())[i]!
+    const tile = whenTiles(todayIso(), slug.value)[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()
@@ -949,7 +990,18 @@ useHead({ titleTemplate: null })
       <NuxtLink v-if="own" to="/" class="font-semibold hover:underline">Back home</NuxtLink>
       <NuxtLink v-else :to="`/${t.slug}`" class="font-semibold hover:underline">Back to {{ t.name }}</NuxtLink>
       <button v-if="chatting" type="button" class="font-semibold underline underline-offset-2" @click="endChat(true)">Show me my day</button>
+      <span v-else-if="groupCode" class="text-theme-muted">The group's plan</span>
       <span v-else-if="saved" class="text-theme-muted">Saved on this phone</span>
+    </div>
+    <!-- A shared plan (#99): an organiser changing or booking it -->
+    <div v-if="groupCode" class="group-bar mt-3" role="region" aria-label="The group's plan">
+      <p class="text-sm"><b>You're changing the group's plan.</b> Everyone sees it once you save. Book from here when it's ready: booking takes the plan as saved for the group, and then everyone can pay their own share.</p>
+      <p v-if="groupNamed" class="mt-1 text-sm">{{ groupNamed === 1 ? '1 person is' : `${groupNamed} people are` }} on the list of who's coming, so the group can't be smaller. How many go on each stop follows their choices.</p>
+      <p v-if="groupNote" class="mt-1 text-sm font-semibold text-ds-danger" role="alert">{{ groupNote }}</p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" class="group-save" :disabled="groupSaving" @click="saveForGroup">{{ groupSaving ? 'Saving…' : 'Save for the group' }}</button>
+        <NuxtLink :to="`/g/${groupCode}`" class="cal-btn">Back without saving</NuxtLink>
+      </div>
     </div>
 
     <template v-if="!bookable">
@@ -1172,6 +1224,10 @@ useHead({ titleTemplate: null })
         <!-- Take the plan with you (#96): send it to someone, or put it in the calendar -->
         <div v-if="stops.length" class="ml-[5.25rem] mt-4 flex flex-wrap gap-2">
           <ShareButton label="Share this plan" :title="`${t.name}, ${niceDate}`" :text="shareText" :url="shareUrl" @shared="onShared" />
+          <button v-if="!groupCode" type="button" class="cal-btn" @click="groupStart = true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20a6 6 0 0 1 12 0M14.5 20a4.5 4.5 0 0 1 6.5-4" /></svg>
+            <span>Plan it together</span>
+          </button>
           <button type="button" class="cal-btn" @click="addToCalendar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
             <span>Add to my calendar</span>
@@ -1320,8 +1376,10 @@ useHead({ titleTemplate: null })
       </div>
     </dialog>
 
+    <!-- Plan it together (#99): loaded on tap -->
+    <LazyGroupJoinSheet v-if="groupStart" mode="start" :trip-name="ownName || t.name" :plan="groupPlanBody()" @done="groupStarted" @close="groupStart = false" />
     <!-- Book (#311): loaded on tap -->
-    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" @close="bookOpen = false" />
+    <LazyBookSheet v-if="bookOpen && quote" :request="planRequest()" :times="bookTimes" :title="bookTitle" :when="bookWhen" :lines="bookLines" :quote="quote" :staff="staff && !config.bookingOpen" :group="groupCode" @close="bookOpen = false" />
 
     <!-- While dragging: the new time, and what it would do, by the finger (#187) -->
     <div v-if="drag && dragTo" class="drag-bubble" :style="bubbleStyle" aria-hidden="true">
@@ -1422,6 +1480,9 @@ useHead({ titleTemplate: null })
 .card.is-locked .card-tap { z-index: 0; }
 .thumb { width: 3.5rem; height: 3.5rem; flex: none; overflow: hidden; border-radius: var(--ds-radius-m); background: var(--ds-surface-muted); }
 .cal-btn { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding: 0 0.875rem; border: 1px solid var(--theme-border); border-radius: 999px; background: var(--theme-bg); color: var(--theme-ink); font-size: 0.875rem; font-weight: 700; }
+.group-bar { padding: 0.75rem 1rem; border: 2px solid var(--theme-accent); border-radius: var(--ds-radius-l); background: var(--theme-bg); }
+.group-save { min-height: 44px; padding: 0 1rem; border-radius: 999px; background: var(--theme-accent); color: var(--theme-accent-ink); font-size: 0.875rem; font-weight: 800; }
+.group-save:disabled { opacity: 0.6; }
 .cal-btn:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
 .night-offer { margin-top: 1rem; padding: 1rem; border-radius: var(--ds-radius-xl); background: var(--ds-lagoon-deep); color: #fff; }
 .night-btn { min-height: 44px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 999px; font-size: 0.9375rem; font-weight: 700; color: #fff; }

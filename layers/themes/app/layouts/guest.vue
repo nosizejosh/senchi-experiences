@@ -7,6 +7,7 @@
  */
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const year = new Date().getFullYear()
+const seller = useRuntimeConfig().public.sellerName as string
 // Every guest page is in the design system's guest mode (D36), the error page too
 useHead({ htmlAttrs: { 'data-mode': 'guest' } })
 
@@ -20,8 +21,10 @@ useHead(() => {
 })
 onMounted(() => prefs.readPhone())
 // Where the guest came from (#384, D112): read the address as the first page loads, before a page
-// tidies its query away; the Book sheet sends it with the booking
-if (import.meta.client) rememberCameFrom()
+// tidies its query away; the Book sheet sends it with the booking. The link window is a setting (D171),
+// read with the page on the server (plugins/linkDays.server.ts) so the phone keeps tags as long as the privacy notice says
+const linkDays = useState<number>('link-days', () => CAME_FROM_DAYS)
+if (import.meta.client) rememberCameFrom(undefined, undefined, linkDays.value)
 const settingsOpen = ref(false)
 const settingsWanted = ref(false)
 function openSettings() {
@@ -75,12 +78,13 @@ onNuxtReady(() => { toastWanted.value = true })
     <footer class="border-t border-theme-border mt-12">
       <div class="mx-auto max-w-5xl px-4 py-8 text-sm text-theme-muted flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
         <p>
-          © {{ year }} 82Brands, Accra. Trips at Senchi and the Volta, run by licensed local partners.
+          © {{ year }} {{ seller }}. Trips at Senchi and the Volta, run by licensed local partners.
           <span class="block mt-1">Prices are in Ghana cedis. Pounds, dollars and euros are a guide: <a href="https://www.exchangerate-api.com" rel="noopener" class="underline hover:text-theme-ink">Rates By Exchange Rate API</a>.</span>
         </p>
         <nav class="flex flex-wrap gap-x-4 gap-y-2">
           <!-- In the footer and only shown in the browser: loads once the page is idle (#259) -->
           <LazyInstallApp hydrate-on-idle />
+          <NuxtLink to="/help" class="hover:text-theme-ink">Help</NuxtLink>
           <NuxtLink to="/privacy" class="hover:text-theme-ink">Privacy</NuxtLink>
           <NuxtLink to="/terms" class="hover:text-theme-ink">Terms</NuxtLink>
           <!-- Light on data, Less motion, Buzz (#113): the sheet loads when asked for -->

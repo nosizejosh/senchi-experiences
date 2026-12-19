@@ -1,0 +1,196 @@
+import { logAuditEvent } from './auditLogger'
+import { resendInstance } from './drivers'
+import { safeSubject } from './outbox'
+import { sendSms } from './sms'
+
+/**
+ * One dispatcher for every message to a guest (#401, D148, TRD T8).
+ *
+ * The channels, in order:
+ * 1. **WhatsApp** to the phone, once it is approved. Until #29's number and
+ *    #43's templates exist there is no WhatsApp sender, so it is skipped.
+ * 2. **SMS** to the phone when WhatsApp didn't get through: not on WhatsApp,
+ *    a refusal, or no WhatsApp sender yet (D102).
+ * 3. **Email** to the address, as the copy, whatever the phone got.
+ *
+ * Each message goes once per channel: the caller's ledger claims a channel
+ * before sending (a repeat finds it sent, held or being sent and stays out).
+ * Everything passes the outbox (D88) through `resendInstance` and `sendSms()`;
+ * a held message is final and counts as reached, so staging never falls
+ * through from a held WhatsApp to a text. Each attempt writes one audit row (category
+ * `messages`) with the channel and status, never an address or the text.
+ *
+ * A clear refusal on any channel is marked `failed` and, after the other
+ * channels have had their turn, thrown as `MessageRetry` so the caller's
+ * job tries again; a retry sends only the channels that failed. A channel
+ * another job is sending (or a crash left `sending`) also ends in
+ * `MessageRetry`, so the job looks again and reclaims it after 10 minutes. (When #43
+ * adds WhatsApp, a WhatsApp refusal that an SMS then covered must not be
+ * retried: the guest would get the message twice on one phone.)
+ */
+
+export type Channel = 'whatsapp' | 'email' | 'sms'
+
+/**
+ * What happened on one channel. `unclear`: the provider may have sent it, so
+ * it counts as sent and is never resent (stored as sent with the reason).
+ * `sending`: another job has it. `skipped`: no sender for the channel yet (WhatsApp until #43).
+ */
+export type Outcome = 'sent' | 'unclear' | 'held' | 'sending' | 'no_address' | 'not_configured' | 'failed' | 'skipped'
+
+/** A message's text per channel; `missing` names the settings a channel can't go without */
+export type EmailContent = { subject: string, text: string, from: string, idempotencyKey: string } | { missing: string[] }
+export type SmsContent = { text: string, label: string } | { missing: string[] }
+export interface Content { email: () => EmailContent, sms: () => SmsContent }
+
+/** Where one message is recorded, once per channel (the receipt table for receipts) */
+export interface Ledger {
+  /** Takes the channel for this send; otherwise the status it already has */
+  claim (channel: Exclude<Channel, 'whatsapp'>): Promise<{ claimed: true } | { claimed: false, status: string }>
+  /** Records the outcome on a claimed channel; `unclear` is stored as sent with its reason */
+  mark (channel: Exclude<Channel, 'whatsapp'>, status: 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed', extra?: { providerId?: string | null, error?: string | null, sentAt?: Date | null }): Promise<void>
+}
+
+/** The guest kinds this sends today; #43 adds the TRD's booking messages */
+export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert'
+
+export interface GuestMessage {
+  kind: GuestMessageKind
+  /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's */
+  booking: { id: string, code: string, contactEmail: string | null, contactPhone: string | null }
+  /** Who it is for: the organiser (payer 1) is reached on the booking's contact, any other payer on their own */
+  payer: { isOrganiser: boolean, email: string | null, phone: string | null }
+  content: Content
+  ledger: Ledger
+}
+
+/** Where a payer is reached: the organiser on the booking's contact, any other payer on their own details */
+export function payerContact (booking: GuestMessage['booking'], payer: GuestMessage['payer']) {
+  return {
+    email: (payer.isOrganiser ? booking.contactEmail : payer.email) || null,
+    phone: (payer.isOrganiser ? booking.contactPhone : payer.phone) || null
+  }
+}
+
+export interface DispatchResult {
+  outcomes: Partial<Record<Channel, Outcome>>
+  /** One line for the job log: booking code and each channel's outcome, never an address */
+  summary: string
+}
+
+export class MessageRetry extends Error {}
+
+/** A channel whose message reached the guest or was kept back on purpose (held is final, D88): no fallback after it */
+export const reached = (o: Outcome | undefined) => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending'
+
+/**
+ * Which channels a message tries, in order, for the addresses it has.
+ * WhatsApp has no sender until Meta's number (#29) and approved templates
+ * (#43) exist, so it is never planned yet: #43 adds it before `sms`, with
+ * SMS sent only when WhatsApp didn't reach.
+ */
+export function channelsFor (to: { email: string | null, phone: string | null }): Channel[] {
+  return [
+    ...(to.phone ? ['sms' as const] : []),
+    ...(to.email ? ['email' as const] : [])
+  ]
+}
+
+/** The audit log's status for each outcome: a held message is not a sent one (D88) */
+const AUDIT_STATUS: Record<Outcome, 'success' | 'failure' | 'pending' | 'held'> = {
+  sent: 'success', unclear: 'success', held: 'held', sending: 'pending', no_address: 'failure', not_configured: 'failure', failed: 'failure', skipped: 'failure'
+}
+
+async function audit (m: GuestMessage, channel: Channel, outcome: Outcome, error?: string | null) {
+  await logAuditEvent({
+    category: 'messages',
+    action: m.kind,
+    targetType: 'booking',
+    targetId: m.booking.id,
+    status: AUDIT_STATUS[outcome],
+    details: JSON.stringify({ code: m.booking.code, channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
+  })
+}
+
+async function sendEmail (c: EmailContent, to: string): Promise<{ outcome: Outcome, providerId?: string | null, error?: string }> {
+  if ('missing' in c) return { outcome: 'not_configured', error: `Not set: ${c.missing.join(', ')}` }
+  // Resend drops a repeat of the same key, as a last guard behind the claim
+  const res = await resendInstance.emails.send({ from: c.from, to, subject: c.subject, text: c.text }, { idempotencyKey: c.idempotencyKey })
+  if (res.error) {
+    if ((res.error as { name?: string }).name === 'missing_api_key') return { outcome: 'not_configured', error: 'NUXT_RESEND_API_KEY not set' }
+    // The provider's words, without any address or number it might echo back
+    return { outcome: 'failed', error: safeSubject(String(res.error.message)) }
+  }
+  if (res.data?.id === 'outbox') return { outcome: 'held', error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' }
+  return { outcome: 'sent', providerId: res.data?.id ?? null }
+}
+
+async function sendText (c: SmsContent, to: string): Promise<{ outcome: Outcome, providerId?: string | null, error?: string }> {
+  if ('missing' in c) return { outcome: 'not_configured', error: `Not set: ${c.missing.join(', ')}` }
+  const r = await sendSms(to, c.text, c.label)
+  return { outcome: r.status, providerId: r.id, error: r.error }
+}
+
+/** One channel: claim, send, record, audit */
+async function attempt (m: GuestMessage, to: ReturnType<typeof payerContact>, channel: 'email' | 'sms'): Promise<Outcome> {
+  const claim = await m.ledger.claim(channel)
+  if (!claim.claimed) return claim.status as Outcome
+  let r: { outcome: Outcome, providerId?: string | null, error?: string }
+  // Building the text is ours: if it throws, nothing went out, so it is failed and retried
+  let content: EmailContent | SmsContent
+  try {
+    content = channel === 'email' ? m.content.email() : m.content.sms()
+  }
+  catch (err) {
+    r = { outcome: 'failed', error: `Could not write the message: ${safeSubject((err as Error).message)}` }
+    await m.ledger.mark(channel, 'failed', { error: r.error })
+    await audit(m, channel, r.outcome, r.error)
+    return r.outcome
+  }
+  try {
+    r = channel === 'email' ? await sendEmail(content as EmailContent, to.email!) : await sendText(content as SmsContent, to.phone!)
+  }
+  catch (err) {
+    const why = safeSubject((err as Error).message)
+    // An email is retried: Resend's idempotency key drops a repeat if the first one got there (D101).
+    // A text that may have gone is never resent: a second one is worse than a missing one (D102)
+    r = channel === 'email' ? { outcome: 'failed', error: why } : { outcome: 'unclear', error: `${why}; not resent in case it went` }
+  }
+  const at = r.outcome === 'sent' || r.outcome === 'unclear' ? new Date() : null
+  const stored = r.outcome === 'unclear' ? 'sent' : r.outcome as 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed'
+  await m.ledger.mark(channel, stored, { providerId: r.providerId ?? null, error: r.error ?? null, sentAt: at })
+  await audit(m, channel, r.outcome, r.error)
+  return r.outcome
+}
+
+/**
+ * Sends one guest message on the channels it should go by (see the top of
+ * this file). Throws `MessageRetry` when a channel clearly refused, after the
+ * others have gone, so the job retries only what failed.
+ */
+export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
+  const outcomes: DispatchResult['outcomes'] = {}
+  const to = payerContact(m.booking, m.payer)
+  const plan = channelsFor(to)
+
+  if (!plan.length) {
+    // Neither an email nor a phone: recorded once on the email line so the booking shows why
+    const claim = await m.ledger.claim('email')
+    if (claim.claimed) {
+      await m.ledger.mark('email', 'no_address', { error: 'The payer gave no email or phone' })
+      await audit(m, 'email', 'no_address', 'The payer gave no email or phone')
+      outcomes.email = 'no_address'
+    }
+    else outcomes.email = claim.status as Outcome
+  }
+  // WhatsApp's sender comes with #43; until then a phone falls through to SMS
+  if (to.phone) outcomes.whatsapp = 'skipped'
+  if (plan.includes('sms') && !reached(outcomes.whatsapp)) outcomes.sms = await attempt(m, to, 'sms')
+  if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
+
+  const summary = `${m.kind} for ${m.booking.code}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
+  if (Object.values(outcomes).includes('failed')) throw new MessageRetry(`${summary}; retrying what failed`)
+  // Another job has a channel, or one crashed holding it: come back, so a crash is reclaimed after 10 minutes
+  if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`)
+  return { outcomes, summary }
+}

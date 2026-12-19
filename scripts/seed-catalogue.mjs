@@ -4,8 +4,9 @@
  *
  * - seeds/themes.json and seeds/policy-presets.json are platform content kept
  *   in the repository: upserted by slug, so the repository wins.
- * - seeds/promo-codes.json: offer codes (#275, D100), platform content too,
- *   upserted by code.
+ * - seeds/promo-codes.json: offer codes (#275, D100), loaded once: a code
+ *   already in the database is never changed by the seed. After that they
+ *   are changed in System → Gift cards and codes (#62, D171).
  * - seeds/partners.json creates Senchi Retreat (if missing), the launch
  *   partners, their profiles, partnerships and draft products, but only what
  *   does not exist yet. Once seeded, partners and products belong to the
@@ -19,6 +20,9 @@
  *   for testing the Stays door, once each, until the same date (#203), and
  *   Senchi Retreat's own units as test stays the host supplies itself (#207).
  *   Each stay's fit (who it suits) is filled only while it was never set.
+ *
+ * With NUXT_SITE_ENV=production (production's migration job, D132) it loads
+ * no test data: no stock photos, test lodges or test units.
  *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
@@ -39,10 +43,13 @@ const presets = read('policy-presets.json').presets
 // Offer codes (#275, D100): platform content like themes
 const promoCodes = (() => { try { return read('promo-codes.json').codes } catch { return [] } })()
 const catalogue = read('partners.json')
+// Production's database (NUXT_SITE_ENV=production, set by migrate.yml's production job, D132)
+// never gets test data: no stock photos, no test lodges, no test units
+const production = process.env.NUXT_SITE_ENV === 'production'
 // Stock photos for testing (#193); the file goes when real photos come in (#50)
-const stock = (() => { try { return read('stock-photos.json') } catch { return null } })()
+const stock = production ? null : (() => { try { return read('stock-photos.json') } catch { return null } })()
 // Test lodges with published stays for testing the Stays door (#203); same date and fate as the stock photos
-const testStays = (() => { try { return read('test-stays.json') } catch { return null } })()
+const testStays = production ? null : (() => { try { return read('test-stays.json') } catch { return null } })()
 
 const url = process.env.NUXT_DATABASE_URL
 if (!url) {
@@ -101,9 +108,7 @@ try {
     await client.query(
       `INSERT INTO promo_code (id, code, label, amounts, max_uses, starts_on, ends_on, active, min_spend)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (code) DO UPDATE SET
-         label = EXCLUDED.label, amounts = EXCLUDED.amounts, min_spend = EXCLUDED.min_spend, max_uses = EXCLUDED.max_uses,
-         starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on, active = EXCLUDED.active, updated_at = now()`,
+       ON CONFLICT (code) DO NOTHING`,
       [randomUUID(), c.code, c.label, json(c.amounts), c.maxUses, c.startsOn ?? null, c.endsOn ?? null, c.active !== false, json(c.minSpend ?? {})]
     )
     count.codes++
@@ -179,11 +184,11 @@ try {
     for (const p of partner.products) {
       const res = await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis,
-           booking_mode, needs_licence, net_rate_pesewas, rate_is_estimate, meeting_point, duration_minutes, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, 'draft')
+           booking_mode, needs_licence, net_rate_pesewas, rate_is_estimate, meeting_point, duration_minutes, lat, lng, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true, $12, $13, $14, $15, 'draft')
          ON CONFLICT (organization_id, slug) DO NOTHING`,
         [randomUUID(), host.id, org.id, deal.id, p.key, p.kind, p.name, p.priceBasis, p.bookingMode,
-          p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null]
+          p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null, p.place?.lat ?? null, p.place?.lng ?? null]
       )
       count.productsCreated += res.rowCount
     }
@@ -261,6 +266,11 @@ try {
       [host.id, 'senchi-f4-studio', testStays.hostUnits.find(u => u.slug === 'senchi-f4-studio')?.description]
     )
     count.stayFits += studio.rowCount
+    // Where each test stay is (#131), only where it was never set (the back office wins once it sets one)
+    for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
+      if (!p.place) continue
+      await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat IS NULL AND lng IS NULL', [p.place.lat, p.place.lng, host.id, p.slug])
+    }
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue
@@ -295,5 +305,5 @@ try {
 }
 
 if (!process.exitCode) {
-  console.log(`Seeded: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
+  console.log(`Seeded${production ? ' (production: no test data)' : ''}: ${count.themes} themes (${count.themesKept} kept as published in System → Themes), ${count.presets} presets and ${count.codes} offer codes upserted; created ${count.hostCreated} host, ${count.partnersCreated} partners, ${count.partnershipsCreated} partnerships, ${count.productsCreated} products; stock photos on ${count.stockPhotos}, more photos on ${count.morePhotos}; test lodges ${count.testLodges}; Senchi test units ${count.testUnits}; stay fits ${count.stayFits}`)
 }

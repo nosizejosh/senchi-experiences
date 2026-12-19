@@ -13,8 +13,9 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { CHECK_KIND_KEYS } from './trust'
 
-export const API_V1_VERSION = '1.1.0'
+export const API_V1_VERSION = '1.2.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -121,7 +122,7 @@ interface ScheduleIn {
   rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, minNights?: number, places?: number }>
   closedDates: string[]
 }
-interface TrustIn { triedIn?: string | null, licence?: string | null, licenceUntil?: string | null, insuranceUntil?: string | null }
+interface TrustIn { triedOn?: string | null, triedIn?: string | null, checks?: Array<{ kind: string, line: string, until: string, issuer: string | null }>, licence?: string | null, licenceUntil?: string | null, insuranceUntil?: string | null }
 
 /** One product with when it runs and what's on file about who runs it */
 export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, trust?: TrustIn | null }, origin: string) {
@@ -133,9 +134,16 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
           closedDates: e.schedule.closedDates
         }
       : null,
-    // Facts on file only (#194), field by field
+    // Facts on file only (#194), field by field; the day tried and each check in date added by #136 (D166)
     trust: e.trust
-      ? { triedIn: e.trust.triedIn ?? null, licence: e.trust.licence ?? null, licenceUntil: e.trust.licenceUntil ?? null, insuranceUntil: e.trust.insuranceUntil ?? null }
+      ? {
+          triedIn: e.trust.triedIn ?? null,
+          licence: e.trust.licence ?? null,
+          licenceUntil: e.trust.licenceUntil ?? null,
+          insuranceUntil: e.trust.insuranceUntil ?? null,
+          triedOn: e.trust.triedOn ?? null,
+          checks: (e.trust.checks ?? []).map(c => ({ kind: c.kind, text: c.line, until: c.until, issuer: c.issuer }))
+        }
       : null
   }
 }
@@ -168,6 +176,8 @@ export function v1Quote(q: {
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], wording?: Record<string, string> } | null
   ownTerms: Array<{ product: string, refundTiers: RefundTierIn[] }>
   needsQuote: boolean
+  /** The taxes in the total as guests may see them (#549, D215) */
+  taxes?: TaxesOut | null
 }, origin: string) {
   return {
     theme: q.theme,
@@ -197,12 +207,17 @@ export function v1Quote(q: {
     depositPesewas: q.quote.depositPesewas,
     balancePesewas: q.quote.balancePesewas,
     balanceDueDate: q.quote.balanceDueDate,
+    // What the total includes (#549, D215): prices include taxes; null when none are charged
+    taxes: q.taxes ?? null,
     policy: q.policy
       ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
       : null,
     planUrl: toUrl(origin, `/plan/${q.theme}`)
   }
 }
+
+/** The taxes in a total, as guests may see them (#549, D215): `more` when some aren't itemised */
+interface TaxesOut { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean }
 
 interface BookingIn {
   code: string
@@ -223,6 +238,7 @@ interface BookingIn {
   refundedPesewas: number
   policy: { name: string, depositPercent: number, refundTiers: RefundTierIn[], summary: string | null } | null
   lines: Array<{ product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers: RefundTierIn[] | null }>
+  taxes?: TaxesOut | null
 }
 
 const iso = (d: Date | string | null) => d == null ? null : new Date(d).toISOString()
@@ -245,6 +261,7 @@ export function v1Booking(b: BookingIn, tokens: { page?: string, status: string 
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balanceDueDate,
+    taxes: b.taxes ?? null,
     holdExpiresAt: b.status === 'awaiting_payment' ? iso(b.holdExpiresAt) : null,
     quoteValidUntil: b.quoteValidUntil,
     termsAccepted: b.termsAccepted,
@@ -423,7 +440,13 @@ export function openApiSpec(origin: string) {
                   triedIn: { type: ['string', 'null'], description: 'The month Senchi tried it, YYYY-MM' },
                   licence: { type: ['string', 'null'], enum: ['valid', 'on_file', 'expired', null], description: 'Only for products that need a licence' },
                   licenceUntil: { type: ['string', 'null'], format: 'date' },
-                  insuranceUntil: { type: ['string', 'null'], format: 'date' }
+                  insuranceUntil: { type: ['string', 'null'], format: 'date' },
+                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day Senchi tried it in person' },
+                  checks: {
+                    type: 'array',
+                    description: 'The partner\'s licences, certificates and safety checks on file and in date, as a guest reads them',
+                    items: { type: 'object', properties: { kind: { type: 'string', enum: [...CHECK_KIND_KEYS] }, text: str, until: { type: 'string', format: 'date' }, issuer: strN }, required: ['kind', 'text', 'until'] }
+                  }
                 }
               }
             }
@@ -465,6 +488,7 @@ export function openApiSpec(origin: string) {
             lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
+            taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },
             policy: { type: ['object', 'null'], properties: { name: str, depositPercent: int, refundTiers: { type: 'array', items: ref('RefundTier') }, cancellation: strN } },
             planUrl: str
           },
@@ -489,6 +513,7 @@ export function openApiSpec(origin: string) {
             cancelReason: strN, theme: str, date: str, nights: intN, guests: int, currency: { type: 'string', const: 'GHS' },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
+taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },
             holdExpiresAt: { type: ['string', 'null'], format: 'date-time', description: 'While awaiting payment: pay before this or the places are let go' },
             quoteValidUntil: { type: ['string', 'null'], format: 'date' },
             termsAccepted: { type: 'boolean', description: 'The person has agreed to the terms (they do so on the payment page)' },

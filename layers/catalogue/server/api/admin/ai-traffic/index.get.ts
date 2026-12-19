@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { requireAuth } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { flushAiCounts } from '../../../utils/countAi'
 import { AI_NAMES, aiBookings, lastMonths, type ReportBooking } from '../../../../shared/utils/aiTraffic'
 
 /**
@@ -15,6 +16,8 @@ export default defineEventHandler(async (event) => {
   if (!isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   const n = Math.min(12, Math.max(1, Number(getQuery(event).months) || 6))
   const months = lastMonths(n, new Date())
+  // Calls are counted in memory and written once a minute (#414): write them now, so the page is up to date
+  await flushAiCounts()
   const db = getAdminDB()
   const counts = (await db.execute(sql`
     select to_char(month, 'YYYY-MM-DD') as month, kind, client, count from ai_traffic

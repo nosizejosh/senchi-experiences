@@ -26,9 +26,25 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_SUPER_ADMIN_INITIAL_PASSWORD` | — | Only used on an empty database. Delete it after the first sign-in. |
 | `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
+| `NUXT_WEATHER_USER_AGENT` | not set | Weather-aware plans (#135, D181): forecasts from MET Norway for outdoor stops, warnings to guests and moves. Off until set. Set it to the site's name and a contact, like `SenchiExperiences/1.0 (bookings@yourdomain)`, only after a person has read and accepted MET Norway's terms (https://docs.api.met.no/doc/TermsOfService). |
+| `NUXT_GROUP_JOIN_CODE` | `true` | Shared trip plans (D161): `true` texts a 6-digit code to a Ghana mobile before someone starts or joins a group plan, so nobody votes as someone else. `false`: a first name and number are enough (use on staging while texts are held, or if SMS costs too much). |
 | `NUXT_PWA_SELF_DESTROY` | unset | The guest app's kill switch: `true` and redeploy removes the app's saved copies and service worker from every phone. Only when a release breaks the app itself; delete it and redeploy afterwards. See `10-guest-app.md`. |
 
 The full list with explanations is in `.env.example` in the repository.
+
+## Groups and split payment
+
+**System → Groups and split payment** sets the numbers a group's split payment runs on (#548, D191). Saving needs two-step sign-in, is checked and is recorded in the audit log; new splits use the numbers within a minute, and a split already set keeps its deadline.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Hours the group has to pay after splitting | 24 | 1 to 168 |
+| Deadline at least this many hours before the trip | 12 | 0 to 72 |
+| Offer a split only with at least this many minutes to pay | 60 | 15 to 720 |
+| Minutes a group booking is held while the organiser chooses how to pay | 15 | 15 to 120 |
+| Smallest share | GH₵1 | GH₵1 to GH₵1,000 |
+
+The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
 
 ## Setting up Google sign-in
 

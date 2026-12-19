@@ -1,0 +1,229 @@
+import { refreshBookingTaxes } from './bookingTaxes'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { booking, bookingLine, hold, payment, paymentRefund, payoutItem, slot } from '~~/server/database/schema'
+import type { BookingStatus } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { planDay, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import { addDaysIso, isIsoDate } from '../../../catalogue/shared/utils/quote'
+import { slotsFor } from '../../../catalogue/shared/utils/slots'
+import { allocate, type HoldNeed, type LockedSlot } from '../../shared/utils/holds'
+import { bookingMoney } from '../../shared/utils/payments'
+import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
+import { daysBetween } from '../../shared/utils/payouts'
+import { BookingError } from './submitBooking'
+
+export const moveBody = z.object({
+  /** The new first day, YYYY-MM-DD */
+  date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
+  /** Keep today's prices instead of the catalogue's for the new day */
+  keepPrice: z.boolean().optional(),
+  /** Why the day changes, kept in the history (3 to 200 characters) */
+  reason: z.string().trim().min(3).max(200),
+  /** Staff have agreed the new day with every partner on the booking (needed when a booked day has partner stops) */
+  partnersAgreed: z.boolean().optional()
+})
+export type MoveBody = z.infer<typeof moveBody>
+
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+const DAY_MS = 86_400_000
+
+/**
+ * What moving a booking to `date` would do (#377, D145), without changing
+ * anything: the new total from the server (the catalogue's price for the
+ * stops on the new day, D35, unless the price is kept), what's paid, what's
+ * left and by when. `moveBooking()` runs the same and then saves it.
+ */
+export async function planMove(organizationId: string, code: string, input: { date: string, keepPrice?: boolean }) {
+  const db = getAdminDB()
+  const [b] = await db.select().from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, organizationId))).limit(1)
+  if (!b) throw new BookingError(404, 'Booking not found')
+  const why = cantMove(b.status)
+  if (why) throw new BookingError(409, why)
+  const today = new Date().toISOString().slice(0, 10)
+  if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')
+  if (input.date < today) throw new BookingError(400, 'The new day has passed.')
+  if (input.date > new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)) throw new BookingError(400, 'Bookings open up to 18 months ahead.')
+
+  const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
+  const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []
+  if (paidOut.length) throw new BookingError(409, 'A partner has already been paid for part of this booking, so its day can\'t change.')
+
+  const booked = b.status !== 'requested' && b.status !== 'quoted'
+  const keepPrice = staffPriced(b) || !!input.keepPrice
+  // A booked day is planned again on the new date: its catalogue price, and its stops' schedules for the places
+  let plan: PlannedDay | null = null
+  if (booked) {
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: lines.map(l => ({ product: l.productSlug, day: l.day })) })
+    const shut = plan.quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => l.label)
+    if (shut.length) throw new BookingError(409, `Not open on the new day: ${shut.join(', ')}.`, { shut })
+  }
+  const [payments, refunds] = await Promise.all([
+    db.select().from(payment).where(eq(payment.bookingId, b.id)),
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
+  ])
+  const money = bookingMoney(payments, refunds)
+  const netPaid = Math.max(0, money.netPesewas - money.refundPendingPesewas)
+  const result = moveMoney({
+    status: b.status as BookingStatus,
+    totalPesewas: b.totalPesewas,
+    discountPesewas: b.discountPesewas ?? 0,
+    newEnginePesewas: plan ? (plan.quote.lines.some(l => l.amountPesewas == null) ? null : plan.quote.lines.reduce((n, l) => n + l.amountPesewas!, 0)) : null,
+    keepPrice,
+    netPaidPesewas: netPaid,
+    policy: b.policy ? { depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore } : null,
+    newDate: input.date,
+    today,
+    quoteValidUntil: b.quoteValidUntil
+  })
+  if (!result.ok) throw new BookingError(409, result.reason)
+  const partners = lines.some(l => l.supplierOrganizationId && l.supplierOrganizationId !== b.organizationId)
+  return {
+    booking: b,
+    lines,
+    plan,
+    keepPrice,
+    preview: {
+      from: b.onDate,
+      to: input.date,
+      totalBeforePesewas: b.totalPesewas,
+      ...result,
+      paidPesewas: netPaid,
+      leftPesewas: result.totalPesewas == null ? null : Math.max(0, result.totalPesewas - netPaid),
+      /** Prices stay: staff priced this booking (a quote), or chose to keep them */
+      priceKept: keepPrice,
+      /** Staff must confirm the partners agreed the new day */
+      needsPartners: booked && partners,
+      stops: lines.map(l => ({ label: l.label, from: l.onDate, to: addDaysIso(input.date, l.day) }))
+    }
+  }
+}
+
+/**
+ * Moves a booking to another day (#377, D145), under a lock on the booking:
+ * every stop keeps its day of the trip; prices follow `planMove()`; a booked
+ * day's places move from the old slots to the new ones in one go (or the
+ * move is refused and nothing changes); the booking keeps its terms
+ * snapshot, and its balance date follows the new day. Money already paid
+ * stays; nothing is charged or refunded here. Audited as
+ * `booking.date_changed` with the reason.
+ */
+export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string }) {
+  const planned = await planMove(organizationId, code, input)
+  const { booking: b0, plan, preview } = planned
+  if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
+  const delta = daysBetween(b0.onDate, input.date)
+  const db = getAdminDB()
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from booking where id = ${b0.id}::uuid for update`)
+    const [b] = await tx.select().from(booking).where(eq(booking.id, b0.id)).limit(1)
+    // Anything that changed since the plan (a payment, a partner, another move) means planning again
+    if (b!.status !== b0.status || b!.onDate !== b0.onDate || b!.totalPesewas !== b0.totalPesewas) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
+    // A payment or refund that landed since the preview changes what's paid: plan again rather than save stale money
+    const [pays, refs] = await Promise.all([
+      tx.select().from(payment).where(eq(payment.bookingId, b!.id)),
+      tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
+    ])
+    const m = bookingMoney(pays, refs)
+    if (Math.max(0, m.netPesewas - m.refundPendingPesewas) !== preview.paidPesewas) throw new BookingError(409, 'A payment or refund came in while you were moving it. Open it again and retry.')
+    const lines = (await tx.select().from(bookingLine).where(eq(bookingLine.bookingId, b!.id))).filter(l => l.status !== 'cancelled')
+    if (plan) await movePlaces(tx, b!.id, lines, plan, delta)
+    const priced = !preview.priceKept && plan ? new Map(plan.quote.lines.map(l => [l.product, l])) : null
+    for (const l of lines) {
+      const p = priced?.get(l.productSlug)
+      await tx.update(bookingLine).set({
+        onDate: addDaysIso(input.date, l.day),
+        // A weather move asked for the old day ends with it (D181): the forecast is looked at again for the new day
+        moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, weather: null, weatherTold: null, weatherKeptAt: null,
+        ...(p ? { units: p.units, unitPricePesewas: p.unitPricePesewas, amountPesewas: p.amountPesewas } : {})
+      }).where(eq(bookingLine.id, l.id))
+    }
+    await tx.update(booking).set({
+      onDate: input.date,
+      status: preview.status,
+      totalPesewas: preview.totalPesewas,
+      depositPesewas: preview.depositPesewas,
+      balancePesewas: preview.balancePesewas,
+      balanceDueDate: preview.balanceDueDate,
+      quoteValidUntil: preview.quoteValidUntil
+    }).where(eq(booking.id, b!.id))
+    // New prices on the new date: the taxes in them, under the booking's own terms (#549, D215)
+    await refreshBookingTaxes(tx, b!.id)
+  })
+  await logAuditEvent({
+    userId: by.userId,
+    category: 'booking',
+    action: 'booking.date_changed',
+    targetType: 'booking',
+    targetId: code,
+    details: JSON.stringify({ from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.needsPartners ? { partnersAgreed: true } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) })
+  })
+  return { ...preview, result: 'moved' as const }
+}
+
+/**
+ * Moves a booked day's places (#377, D145): each line's converted holds are
+ * released from the old slots and the same quantity is booked on the slots
+ * `delta` days later, at the same departure where the new day has it, else
+ * the first with room. Slots are made from the stops' schedules if missing
+ * and locked in id order, like submit. If any stop doesn't fit, nothing moves.
+ */
+async function movePlaces(tx: Tx, bookingId: string, lines: Array<typeof bookingLine.$inferSelect>, plan: PlannedDay, delta: number) {
+  const old = (await tx.execute(sql`
+    select h.id, h.booking_line_id, h.slot_id, h.quantity, s.product_id, s.on_date::text as on_date, s.start_time, h.organization_id
+    from hold h join slot s on s.id = h.slot_id
+    where h.booking_id = ${bookingId}::uuid and h.status = 'converted'
+    order by s.on_date, s.start_time`)).rows as Array<{ id: string, booking_line_id: string, slot_id: string, quantity: number, product_id: string, on_date: string, start_time: string, organization_id: string }>
+  if (!old.length) return
+  const lineIndex = new Map(lines.map((l, i) => [l.id, i]))
+  const needs: HoldNeed[] = []
+  const productIds = new Map<string, string>()
+  for (const l of lines) {
+    const mine = old.filter(h => h.booking_line_id === l.id)
+    if (!mine.length) continue
+    productIds.set(l.productSlug, mine[0]!.product_id)
+    const sameTime = mine.every(h => h.start_time === mine[0]!.start_time)
+    needs.push({ line: lineIndex.get(l.id)!, product: l.productSlug, dates: mine.map(h => addDaysIso(h.on_date, delta)), startTime: sameTime ? mine[0]!.start_time : null, quantity: mine[0]!.quantity })
+  }
+  // The new days' slots, made from each stop's schedule where the nightly job hasn't yet
+  for (const need of needs) {
+    const stop = plan.stops.find(s => s.product === need.product)
+    if (!stop) continue
+    const productId = productIds.get(need.product)!
+    const orgId = plan.products.get(need.product)?.organizationId ?? old.find(h => h.product_id === productId)!.organization_id
+    for (const d of need.dates) {
+      const made = slotsFor(stop.rules, stop.exceptions, d, 1)
+      if (made.length) await tx.insert(slot).values(made.map(m => ({ organizationId: orgId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
+    }
+  }
+  const dates = [...new Set(needs.flatMap(n => n.dates))]
+  const pids = [...productIds.values()]
+  const fresh = await tx.select({ id: slot.id }).from(slot).where(and(inArray(slot.productId, pids), inArray(slot.onDate, dates)))
+  if (!fresh.length) throw new BookingError(409, 'Nothing runs on the new day for this booking\'s stops.')
+  const ids = [...new Set([...fresh.map(s => s.id), ...old.map(h => h.slot_id)])].sort()
+  await tx.execute(sql`select id from slot where id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by id for update`)
+  const rows = (await tx.execute(sql`
+    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
+      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
+    from slot s where s.id in (${sql.join(fresh.map(s => sql`${s.id}::uuid`), sql`, `)})`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
+  // A stay moved by fewer days than it lasts keeps some of its own nights: its own places there don't count against it
+  const own = new Map<string, number>()
+  for (const h of old) own.set(h.slot_id, (own.get(h.slot_id) ?? 0) + h.quantity)
+  const locked: LockedSlot[] = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Math.max(0, r.booked - (own.get(r.id) ?? 0)), closed: r.closed, heldLive: Number(r.held_live) }))
+  const fit = allocate(needs, productIds, locked)
+  if (!fit.ok) {
+    const labels = lines.filter(l => fit.full.includes(l.productSlug)).map(l => l.label)
+    throw new BookingError(409, `No room on the new day for ${labels.join(', ')}.`, { full: fit.full })
+  }
+  for (const h of old) {
+    await tx.execute(sql`update slot set booked = greatest(0, booked - ${h.quantity}), updated_at = now() where id = ${h.slot_id}::uuid`)
+    await tx.update(hold).set({ status: 'released' }).where(eq(hold.id, h.id))
+  }
+  for (const h of fit.holds) {
+    const line = lines[h.line]!
+    await tx.insert(hold).values({ organizationId: line.organizationId, bookingId, bookingLineId: line.id, slotId: h.slotId, quantity: h.quantity, expiresAt: new Date(), status: 'converted' })
+    await tx.execute(sql`update slot set booked = booked + ${h.quantity}, updated_at = now() where id = ${h.slotId}::uuid`)
+    await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, line.id))
+  }
+}

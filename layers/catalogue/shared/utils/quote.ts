@@ -64,6 +64,8 @@ export interface QuoteStop {
   minNights?: number
   /** How many of the group this stop is for (#207): two flats put together each take their share. Defaults to everyone */
   guests?: number
+  /** The product's kind (stay_night, experience, …): which taxes apply (#549, D215) */
+  kind?: string | null
 }
 
 export interface QuoteInput {
@@ -82,6 +84,8 @@ export interface QuoteInput {
 }
 
 export interface QuoteLine {
+  /** The product's kind, for its taxes (#549, D215); null for a stop not published yet */
+  kind: string | null
   product: string
   label: string
   units: number | null
@@ -205,6 +209,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     const need = minNights ? minNightsOn(stop, date) : null
     const note = !stop.priceBasis ? 'Not open for booking yet' : need ? (need.byDay ? `At least ${need.nights} nights when you arrive on a ${WEEKDAY[weekday(date)]}` : `At least ${need.nights} nights`) : unitPrice == null ? 'Price to confirm with the partner' : u.note
     return {
+      kind: stop.kind ?? null,
       product: stop.product,
       label: stop.label,
       units: u.units,

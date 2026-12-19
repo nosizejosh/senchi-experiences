@@ -33,8 +33,8 @@ function files(dir: string): string[] {
 const EXAMPLE = /@(example\.(com|org|net|test)|[a-z0-9.-]+\.test|b\.c)$/i
 // Other people's services the code may name. Anything else is ours (our domain isn't settled, #40) and belongs in settings
 const THIRD_PARTY = new Set(['api.paystack.co', 'api.flutterwave.com', 'api.sandbox.pawapay.io', 'api.pawapay.io', 'docs.pawapay.io', 'sms.arkesel.com',
-  'api.github.com', 'open.er-api.com', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
-  'nuxt.com', 'www.google.com', 'zoom.us', 'www.better-auth.com', 'localhost', '127.0.0.1', 'staging.example.com', 'example.com'])
+  'api.github.com', 'open.er-api.com', 'api.met.no', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
+  'nuxt.com', 'www.google.com', 'zoom.us', 'www.better-auth.com', 'www.cloudflare.com', 'localhost', '127.0.0.1', 'staging.example.com', 'example.com'])
 
 describe('no sender, seller or domain written into code (#41, D101)', () => {
   const all = [...dirs.flatMap(files), ...configs]
@@ -46,6 +46,15 @@ describe('no sender, seller or domain written into code (#41, D101)', () => {
   it('no email address in server code or config', () => {
     const found = all.flatMap(f => [...readFileSync(join(root, f), 'utf8').matchAll(/[\w.%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi)]
       .map(m => m[0]).filter(a => !EXAMPLE.test(a)).map(a => `${relative(root, join(root, f))}: ${a}`))
+    expect(found).toEqual([])
+  })
+  it('no seller name or fallback for it in code, pages or config (#389)', () => {
+    // The seller comes from NUXT_PUBLIC_SELLER_NAME alone: no name of ours written into a file, and no `|| 'something'` after the variable
+    const everything = [...all, ...['app', 'layers'].flatMap(files).filter(f => /(^|\/)app\//.test(f) || f.startsWith('app/'))]
+    expect(everything).toContain('layers/themes/app/layouts/guest.vue')
+    expect(everything).toContain('app/pages/privacy.vue')
+    const found = [...new Set(everything)].flatMap(f => readFileSync(join(root, f), 'utf8').split('\n')
+      .filter(l => /82Brands,\s*Accra/i.test(l) || /(SELLER_NAME|sellerName)[^\n]*(\|\||\?\?)\s*['"`][^'"`]/i.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`))
     expect(found).toEqual([])
   })
   it('no link to any host but a known third party\'s, so our own domain is never in code', () => {
