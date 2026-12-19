@@ -13,4 +13,4 @@ How to write it:
 
 **For guests and AI assistants** <!-- for: everyone -->
 
-- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth waits until one is paid or lets go (#496).
+- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
