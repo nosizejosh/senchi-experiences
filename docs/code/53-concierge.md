@@ -18,7 +18,7 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 | `layers/concierge/app/composables/useConcierge.ts` | The planner's side: the status when the talk box is used (`wake()`), the browser's id, the conversation for this occasion in this tab, the first-use line, `ask()` |
 | `layers/concierge/app/pages/admin/[tenant_slug]/system/concierge.vue` | System → Concierge |
 | `layers/catalogue/app/pages/plan/[theme]/index.vue` | The talk bar: `applyChange()` and the chat start send what they can't do to `askConcierge()`; the reply area shows "You asked", the reply, Undo and the concierge's buttons; **New** on a stop it added |
-| `server/database/schema/concierge.ts`, `supabase/migrations/0066_concierge.sql` | `concierge_conversation` and `concierge_spend`: platform tables, RLS on with no policy |
+| `server/database/schema/concierge.ts`, `supabase/migrations/0075_concierge.sql` | `concierge_conversation` and `concierge_spend`: platform tables, RLS on with no policy |
 
 ## One message (`conciergeTurn`)
 
