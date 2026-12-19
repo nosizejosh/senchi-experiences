@@ -97,6 +97,7 @@ onBeforeUnmount(() => {
 const adding = ref(false)
 const open = ref<string | null>(null)
 const reminding = ref(false)
+const inviting = ref(false)
 const saveParts = ref<number | null>(null)
 async function saveAll() {
   try {
@@ -126,7 +127,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   <div class="pb-44 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2 text-sm">
-        <NuxtLink :to="`/g/${code}`" class="back">Back</NuxtLink>
+        <!-- The guest of honour isn't in the group's plan (D258): the group's page has nothing for them -->
+        <NuxtLink v-if="!view?.me.honour" :to="`/g/${code}`" class="back">Back</NuxtLink>
+        <span v-else class="w-10" />
         <b class="text-base">Memories</b>
         <span v-if="view" class="stack" aria-hidden="true"><span v-for="f in view.faces.slice(0, 6)" :key="f.id" class="av">{{ f.face }}</span></span>
         <span v-else class="w-10" />
@@ -137,6 +140,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <h1 class="font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ view.title }}</h1>
         <p class="note mt-0.5">{{ shortDay(view.date) }} · {{ view.people === 1 ? 'just you' : `${view.people} of you` }} · {{ countWords }}</p>
         <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can see this' : `Only the ${view.people} of you can see this` }}. Not Senchi, not our partners.</p>
+        <p v-if="view.honour" class="waiting mt-3">{{ view.honour.inAlbum ? `${view.honour.name} has opened the album.` : `${view.honour.name} isn't in the group's plan, so they can't see this yet.` }} <button type="button" class="inline-link" @click="inviting = true">{{ view.honour.inAlbum ? 'Invite them on another phone' : `Invite ${view.honour.name}` }}</button></p>
         <OfflineNote text="No signal. This is the album as it was when you last opened it." class="mt-3" @back="refresh()" />
         <p v-if="waiting" class="waiting mt-3" role="status">{{ waiting === 1 ? '1 photo is' : `${waiting} photos are` }} waiting on this phone. I'll send {{ waiting === 1 ? 'it' : 'them' }} when the signal returns.</p>
         <p v-if="refusedLater.length" class="waiting mt-3" role="status">{{ refusedLater.length === 1 ? '1 item that waited' : `${refusedLater.length} items that waited` }} couldn't be added: {{ [...new Set(refusedLater)].join(' · ') }}</p>
@@ -226,6 +230,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     <LazyMemoriesAddSheet v-if="adding && view" :code="code" :people="view.people" :left="view.me.left" @changed="added" @close="adding = false; added()" />
     <LazyMemoriesViewer v-if="open && view" :id="open" :view="view" :order="order.includes(open) ? order : [open]" @changed="refresh(true)" @go="(id: string) => open = id" @close="open = null" />
     <LazyMemoriesRemind v-if="reminding" :code="code" @close="reminding = false" />
+    <LazyMemoriesInvite v-if="inviting && view?.honour" :code="code" :name="view.honour.name" :in-album="view.honour.inAlbum" @close="inviting = false; refresh(true)" />
   </div>
 </template>
 
@@ -258,6 +263,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 .off { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 999px; background: rgb(34 34 34 / 0.85); color: #fff; font-size: 0.625rem; font-weight: 700; }
 .empty { padding: 1.25rem 1rem; border-radius: 20px; background: var(--ds-surface-muted); }
 .waiting { padding: 0.625rem 0.875rem; border-radius: 14px; background: var(--ds-surface-tint); color: var(--ds-ink); font-size: 0.8125rem; }
+.inline-link { min-height: 24px; border: 0; padding: 0; background: none; font: inherit; font-weight: 700; text-decoration: underline; color: var(--ds-ink); }
 .link { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; font-size: 0.875rem; font-weight: 700; text-decoration: underline; color: var(--ds-ink); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.875rem 0 1.125rem; border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -4px 16px rgb(34 34 34 / 0.1); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 52px; padding: 0 1.125rem; border: 0; border-radius: 999px; background: var(--theme-accent, var(--ds-ink)); color: var(--theme-accent-ink, #fff); font-weight: 800; }

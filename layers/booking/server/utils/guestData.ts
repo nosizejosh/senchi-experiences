@@ -4,6 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { GUEST_RETENTION_MONTHS, memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { albumItemsAdded, forgetAlbumPeople } from '../../../memories/server/utils/memoryForget'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -38,7 +39,7 @@ const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves 60 days after the trip (D160) */
 export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone and link key (shared trip plans, #515)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)']
+export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone and link key (shared trip plans, #515)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -116,8 +117,10 @@ async function matches(key: Key) {
     ...bookings.filter(b => b.organiser).flatMap(b => [b.contactPhone, b.contactEmail?.toLowerCase()]),
     ...signups.flatMap(s => [s.phone, s.email?.toLowerCase()])
   ].filter((x): x is string => !!x && x !== mine))]
+  // What they added to each trip's album (#589, D259), counted: forgetting destroys it
+  const added = await albumItemsAdded(plans.map(p => p.id))
   // A plan whose trip is still to come: forgetting would drop them from it, so they leave it themselves (Leave this plan)
-  return { key, bookings, signups, alsoUsed, plans: plans.map(p => ({ ...p, live: p.endsOn >= today })) }
+  return { key, bookings, signups, alsoUsed, plans: plans.map(p => ({ ...p, albumItems: added.get(p.id) ?? 0, live: p.endsOn >= today })) }
 }
 
 /** What we hold for this phone or email: bookings (as organiser or payer), interest sign-ups with their consent, shared trip plans they joined, and other contacts they used */
@@ -237,25 +240,28 @@ export async function exportGuest(q: string, by: string) {
  * shown. One transaction with its audit entry: the codes and the
  * fields cleared, never the contact.
  */
-export async function forgetGuest(q: string, expect: { bookings: number, signups: number, plans?: number }, by: string) {
+export async function forgetGuest(q: string, expect: { bookings: number, signups: number, plans?: number, albumItems?: number }, by: string) {
   const key = guestKey(q)
   if (!key) throw new GuestDataError(400, 'Give a phone number or an email address')
   const m = await matches(key)
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   const livePlans = m.plans.filter(p => p.live)
-  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan, which removes their name and number at once.', { livePlans: livePlans.length })
-  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
+  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once.', { livePlans: livePlans.length })
+  const albumItems = m.plans.reduce((n, p) => n + p.albumItems, 0)
+  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
   if (!m.bookings.length && !m.signups.length && !m.plans.length && !cards) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
-  if (m.bookings.length || m.signups.length || m.plans.length) await anonymise(m, { userId: by, reason: 'request' })
+  // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
+  const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by })
+  if (m.bookings.length || m.signups.length || m.plans.length) await anonymise(m, { userId: by, reason: 'request' }, album)
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
   if (cards) {
     await forgetCardContacts({ sendTo })
     await getAdminDB().insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.gift_cards_forgotten', targetType: 'guest', targetId: 'gift cards', status: 'success', details: JSON.stringify({ cards }) })
   }
-  return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, alsoUsed: m.alsoUsed }
+  return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, albumItems: album.items, alsoUsed: m.alsoUsed }
 }
 
 /**
@@ -263,7 +269,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
  * (#348, D125), on request from System → Guests and data. The retention
  * job (#433, D134) clears the same fields per guest. Never deletes a row.
  */
-async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: string, reason: 'request' }) {
+async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: string, reason: 'request' }, album: { items: number, people: number }) {
   // Their own bookings are anonymised with the organiser's payer row; other people who paid a share keep theirs.
   // On someone else's booking only their own payer row is cleared
   const own = m.bookings.filter(b => b.organiser).map(b => b.id)
@@ -291,7 +297,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
     }
     // Audited in the same transaction: no guest is forgotten without its entry
-    await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, fields: FORGOTTEN_FIELDS }) })
+    await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, albumItems: album.items, albumPeople: album.people, fields: FORGOTTEN_FIELDS }) })
   })
 }
 

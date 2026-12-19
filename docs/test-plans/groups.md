@@ -149,7 +149,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 **Steps:**
 1. On Phone B tap **Who's in**, **Leave this plan**, then **Leave**.
 
-**Expected:** Phone B is back to "Join to vote and comment"; "Who's in" drops by one on both phones; Phone B's old comments now say "Guest".
+**Expected:** before **Leave**, the sheet says "I'll take your name, your number and your comments off this plan." Phone B is back to "Join to vote and comment"; "Who's in" drops by one on both phones; Phone B's comments are gone from both phones, and Phone A's stay (D260).
 
 ### E5. Booking from the group · 5 min · guest
 **Steps:**
