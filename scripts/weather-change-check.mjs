@@ -65,7 +65,7 @@ let twoStepWas = null
 const stormy = new Set()
 const met = createServer((req, res) => {
   const hours = []
-  for (let d = 0; d < 10; d++) {
+  for (let d = 0; d < 16; d++) {
     const day = inDays(d)
     for (let h = 0; h < 24; h++) {
       const wet = stormy.has(day) && h >= 13
@@ -126,7 +126,7 @@ try {
   const cruise = (await db.query(`
     INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, lat, lng, outdoors, weather_rain_mm, weather_wind_kmh)
     VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Weather check cruise', 'per_person', 20000, 26300, 'instant', 'published', true, true, current_date, 120, 6.2546, 0.0839, true, 2, 30) RETURNING id`, [host.id, dodi, deal.id, WX])).rows[0].id
-  // The room: Senchi's own, GH₵600 a night, two rooms
+  // The room: Senchi's own, GH₵600 a night, four rooms
   const room = (await db.query(`
     INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
     VALUES (gen_random_uuid(), $1, $1, $2, 'stay_night', 'Weather check room', 'night', 60000, 2, 'instant', 'published', true, true, current_date) RETURNING id`, [host.id, STAY])).rows[0].id
@@ -135,7 +135,7 @@ try {
     INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, duration_minutes, outdoors)
     VALUES (gen_random_uuid(), $1, $1, $2, 'meal', 'Weather check cooking class', 'per_person', 10000, 'instant', 'published', true, true, current_date, 90, false) RETURNING id`, [host.id, SWAP])).rows[0].id
   productIds.push(cruise, room, klass)
-  for (const [id, times, cap] of [[cruise, '{10:00,14:00}', 6], [room, '{}', 2], [klass, '{14:00}', 6]]) {
+  for (const [id, times, cap] of [[cruise, '{10:00,14:00}', 6], [room, '{}', 4], [klass, '{14:00}', 6]]) {
     await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', $3, $4, current_date)`, [host.id, id, times, cap])
   }
 
@@ -214,7 +214,7 @@ try {
   const yesAt = Date.now()
   r = await record(bb, cb, host.id, 'yes')
   cb = await change(bb.code)
-  const deadline = Math.min(yesAt + 24 * 3_600_000, Date.parse(`${inDays(7)}T12:00:00Z`))
+  const deadline = Math.min(yesAt + 24 * 3_600_000, Date.parse(`${inDays(7)}T12:00:00Z`), Date.parse(`${inDays(6)}T12:00:00Z`))
   check(r.status === 200 && cb.status === 'held' && cb.pay_pesewas === 60000 && Math.abs(new Date(cb.hold_until).getTime() - deadline) < 60_000, `every yes: held until ${cb.hold_until}, GH₵600 to pay (${r.json?.status})`)
   const heldRows = (await db.query(`SELECT h.status, s.on_date::text AS d, s.start_time FROM hold h JOIN slot s ON s.id = h.slot_id WHERE h.weather_change_id = $1 ORDER BY s.start_time`, [cb.id])).rows
   check(heldRows.length === 2 && heldRows.every(h => h.status === 'active') && heldRows.some(h => h.d === inDays(6) && h.start_time === '') && heldRows.some(h => h.d === inDays(7) && h.start_time === '14:00'), `held: the room on ${inDays(6)} and the cruise on ${inDays(7)} (${JSON.stringify(heldRows)})`)
@@ -323,6 +323,83 @@ try {
   const back = (await db.query(`SELECT r.amount_pesewas, r.reason FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [lateRef])).rows
   check(/refund/.test(late?.note ?? '') && back.length === 1 && back[0].amount_pesewas === 60000 && back[0].reason === 'late_payment' && v.nights === 1 && v.lines.find(l => l.product === WX).date === inDays(8), `a payment after the deadline: refunded in full, the plan as it was (${late?.note}; ${JSON.stringify(back)})`)
 
+  console.log('== E: a second payment for one change goes back; paid after the deadline goes back; paid in time but verified late applies')
+  const heldChange = async (date) => {
+    stormy.add(inDays(date + 1))
+    const bk = (await book({ theme: 'anniversary-or-birthday', date: inDays(date), guests: 2, nights: 1, stops: [STAY, { product: WX, day: 1 }], times: { [WX]: '14:00' } })).json
+    await payInFull(bk)
+    await stormOn(bk.code, WX)
+    const asked = await ask(bk, 1, { kind: 'next_day' })
+    if (asked.status !== 200) throw new Error(`asking on ${inDays(date)} failed: ${asked.status} ${asked.text.slice(0, 160)}`)
+    let ch = await change(bk.code)
+    await record(bk, ch, dodi, 'yes')
+    await record(bk, ch, host.id, 'yes')
+    ch = await change(bk.code)
+    return { bk, ch }
+  }
+  const e1 = await heldChange(8)
+  const pathE = `/api/bookings/${e1.bk.code}/weather-change/pay`
+  const first = (await payStart(pathE, { token: e1.bk.token, change: e1.ch.id })).json
+  // After 30 minutes a second tap opens a new checkout; both get paid at Paystack
+  await db.query(`UPDATE payment SET created_at = now() - interval '31 minutes' WHERE reference = $1`, [first.reference])
+  const second = (await payStart(pathE, { token: e1.bk.token, change: e1.ch.id })).json
+  check(second?.reference && second.reference !== first.reference, `a new checkout after 30 minutes (${first.reference} → ${second?.reference})`)
+  const totalE = (await view(e1.bk)).totalPesewas
+  // The first was paid first at Paystack, but its notice comes in second: the second applied it, so the first goes back
+  const s2 = await settle(second.reference, 60000, new Date().toISOString())
+  const s1 = await settle(first.reference, 60000, new Date(Date.now() - 120_000).toISOString())
+  const refundedE = (await db.query(`SELECT p.reference, r.amount_pesewas FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = ANY($1)`, [[first.reference, second.reference]])).rows
+  v = await view(e1.bk)
+  check(/applied/.test(s2?.note) && /refund/.test(s1?.note) && refundedE.length === 1 && refundedE[0].reference === first.reference && refundedE[0].amount_pesewas === 60000 && v.totalPesewas === totalE + 60000, `the one that applied it is kept, the other refunded in full, the total up once (${s2?.note}; ${s1?.note}; ${JSON.stringify(refundedE)})`)
+  const e2 = await heldChange(9)
+  const late2 = (await payStart(`/api/bookings/${e2.bk.code}/weather-change/pay`, { token: e2.bk.token, change: e2.ch.id })).json
+  await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [e2.ch.id])
+  const s3 = await settle(late2.reference, 60000, new Date().toISOString())
+  check(/refund/.test(s3?.note) && (await change(e2.bk.code)).status === 'held' && (await view(e2.bk)).nights === 1, `paid at Paystack after the deadline, before the minute job ended it: not applied, refunded (${s3?.note})`)
+  const e3 = await heldChange(11)
+  const inTime = (await payStart(`/api/bookings/${e3.bk.code}/weather-change/pay`, { token: e3.bk.token, change: e3.ch.id })).json
+  const paidAt = new Date(Date.now() - 60_000).toISOString()
+  await db.query(`UPDATE weather_change SET hold_until = now() - interval '30 seconds' WHERE id = $1`, [e3.ch.id])
+  await db.query(`UPDATE hold SET expires_at = now() - interval '30 seconds' WHERE weather_change_id = $1`, [e3.ch.id])
+  await minuteJob()
+  check((await change(e3.bk.code)).ended_reason === 'unpaid', 'the minute job ended it unpaid')
+  const s4 = await settle(inTime.reference, 60000, paidAt)
+  check(/applied/.test(s4?.note) && (await change(e3.bk.code)).status === 'applied' && (await view(e3.bk)).nights === 2, `paid at Paystack before the deadline, verified after the job ended it: applied, its places still free (${s4?.note})`)
+
+  console.log('== F: money owed back isn\'t sent after a cancellation; the cancellation keeps the swapped stop\'s share')
+  const f = (await book({ theme: 'anniversary-or-birthday', date: inDays(2), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
+  await payInFull(f)
+  await stormOn(f.code, WX)
+  await db.query(`UPDATE booking_line l SET refund_tiers = '[{"minDaysBefore":0,"refundPercent":50}]' FROM booking b WHERE b.id = l.booking_id AND b.code = $1 AND l.product_slug = $2`, [f.code, WX])
+  await ask(f, 0, { kind: 'swap', swap: SWAP })
+  let cf = await change(f.code)
+  await record(f, cf, host.id, 'yes')
+  cf = await change(f.code)
+  // GH₵526 paid; half the cruise back (GH₵263) less the class (GH₵200): GH₵63 owed back; the cruise keeps GH₵263
+  check(cf.status === 'applied' && cf.refund_pesewas === 26300 && cf.back_pesewas === 6300 && (await view(f)).totalPesewas === 46300, `swapped: GH₵63 owed back, total GH₵463 (${cf.back_pesewas}, ${(await view(f)).totalPesewas})`)
+  r = await admin('GET', `/api/host/senchi/bookings/${f.code}/cancel?why=guest`)
+  const expectF = r.json?.refundPesewas
+  // Kept: the class under the launch terms inside 7 days (GH₵200) and the cruise's GH₵263 already kept: GH₵526 − 463 = GH₵63 back
+  check(r.status === 200 && expectF === 6300 && r.json.keptPesewas === 46300, `the cancellation keeps the cruise's GH₵263 and the class: GH₵63 back (${r.status} ${expectF} kept ${r.json?.keptPesewas})`)
+  r = await admin('POST', `/api/host/senchi/bookings/${f.code}/cancel`, { why: 'guest', expectRefundPesewas: expectF })
+  check(r.status === 200, `cancelled (${r.status} ${r.text.slice(0, 80)})`)
+  r = await admin('POST', `/api/host/senchi/bookings/${f.code}/weather-changes/${cf.id}/refund`, { confirm: true })
+  const fRefunds = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [f.code])).rows[0].n
+  check(r.status === 409 && /ended/.test(r.text) && fRefunds === 6300, `the change's refund can't be sent after it: GH₵63 back in all, once (${r.status}, ${fRefunds})`)
+
+  console.log('== G: after a same-day move is declined, the next day and swaps are still offered')
+  stormy.add(inDays(4))
+  const g = (await book({ theme: 'anniversary-or-birthday', date: inDays(3), guests: 2, nights: 1, stops: [STAY, { product: WX, day: 1 }], times: { [WX]: '14:00' } })).json
+  await payInFull(g)
+  await stormOn(g.code, WX)
+  r = await admin('POST', `/api/bookings/${g.code}/weather`, { token: g.token, product: WX, day: 1, to: '10:00' }, `10.96.0.${++ip}`)
+  check(r.status === 200, `a same-day move asked (${r.status} ${r.text.slice(0, 80)})`)
+  v = await view(g)
+  check(!v.weatherOffers?.[`${WX}-1`], 'while it waits, no other choices')
+  r = await admin('POST', `/api/host/senchi/bookings/${g.code}/lines/${WX}/move`, { answer: 'no', day: 1 })
+  v = await view(g)
+  check(r.status === 200 && (v.weatherOffers?.[`${WX}-1`]?.swaps?.length ?? 0) > 0, `after the no, the choices come with the booking (${r.status} ${JSON.stringify(v.weatherOffers)?.slice(0, 120)})`)
+
   console.log('== messages: the guest and the suppliers told through the outbox, once; no guest contact in the audit log')
   await minuteJob()
   const told = (await db.query(`SELECT c.told, c.events, b.code FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = ANY($1)`, [[...codes]])).rows
@@ -330,6 +407,8 @@ try {
   check(told.length >= 4 && allTold, `every step told on each channel (${JSON.stringify(told.map(t => [t.code, Object.keys(t.told)]))})`)
   const audit = (await db.query(`SELECT details FROM audit_log WHERE target_id = ANY($1) AND (action LIKE 'booking.weather_change%' OR action IN ('partner.change_told', 'payment.weather_change_refund'))`, [[...codes]])).rows.map(x => String(x.details)).join('\n')
   check(audit.length > 0 && !/wxc-guest@|240000098|Weather change guest/.test(audit), 'the audit log names no guest contact')
+  const outcomes = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.change_told' AND target_id = $1 AND details LIKE '%"outcome"%'`, [c.code])).rows.map(x => String(x.details)).join()
+  check(/"outcome":"applied"/.test(outcomes) && /dropped staff (held|sent|not_configured)/.test(outcomes), `on a swap the partner whose stop goes is told too, through Senchi's staff when it has no login (${outcomes.slice(0, 160)})`)
 }
 catch (err) {
   console.error(err)
