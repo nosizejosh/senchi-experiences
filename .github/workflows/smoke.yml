@@ -819,6 +819,10 @@ jobs:
           for s in payments-console platform-switches security audit-log test-lab; do check -b /tmp/cjp $H/api/manual/$s; [ "$code" = 404 ]; done
           check -b /tmp/cj "$H/api/manual?for=/admin/%5Btenant_slug%5D/system/payments"; [ "$code" = 200 ]; jq -e '(.pages | map(.slug) | index("payments-console")) != null and .match.slug == "payments-console"' /tmp/body
           check -b /tmp/cj $H/api/manual/payments-console; [ "$code" = 200 ]; grep -q '3-refund' /tmp/body
+          # Search reads every section's text (#666): signed out nothing; no role, no results; a sys-admin finds the refund steps
+          check "$H/api/manual/search?q=refund"; [ "$code" = 401 ]
+          check -b /tmp/cjp "$H/api/manual/search?q=refund"; [ "$code" = 200 ]; jq -e '.results == []' /tmp/body
+          check -b /tmp/cj "$H/api/manual/search?q=refu"; [ "$code" = 200 ]; jq -e '[.results[] | select(.slug == "payments-console" and .anchor == "3-refund")] | length == 1' /tmp/body
           check -b /tmp/cj $H/admin/82brands/help/payments-console; [ "$code" = 200 ]; grep -q 'id="3-refund"' /tmp/body; nogrep -q '<ManualView' /tmp/body  # drawn on the server, not left as an unknown tag
           check -b /tmp/cj $H/admin/82brands/help; [ "$code" = 200 ]; grep -q 'Payments console' /tmp/body; grep -q 'Running a test round' /tmp/body
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/lab/help); echo "signed-out /lab/help -> $loc"; echo "$loc" | grep -q '/signin'
@@ -888,6 +892,7 @@ jobs:
           check -b /tmp/cjp "$H/api/manual?for=/admin/%5Btenant_slug%5D/catalogue"; [ "$code" = 200 ]; jq -e '.match.slug == "catalogue" and (.pages | map(.slug) | index("catalogue")) != null and (.pages | map(.slug) | index("payments-console")) == null' /tmp/body
           check -b /tmp/cjp $H/api/manual/payments-console; [ "$code" = 404 ]
           check -b /tmp/cjp $H/api/manual/catalogue; [ "$code" = 200 ]
+          check -b /tmp/cjp "$H/api/manual/search?q=how+do+I+refund+a+guest"; [ "$code" = 200 ]; jq -e '.results[0].slug == "bookings" and .results[0].anchor == "cancelling" and (.results[0].sentence | test("refund")) and ([.results[].slug] | index("payments-console")) == null' /tmp/body
           check -b /tmp/cjp $H/api/whats-new; [ "$code" = 200 ]; jq -e '([.releases[].groups[].label] | index("Platform")) == null and ([.releases[].retest] | map(select(. != null)) | length) == 0' /tmp/body
           check -b /tmp/cjp $H/admin/senchi/whats-new; [ "$code" = 200 ]; grep -q 'Changes to the app' /tmp/body; nogrep -q 'Slice 0 foundation' /tmp/body
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
@@ -896,6 +901,7 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'dodi-world' and u.email = 'plain@example.com'"
           check -b /tmp/cjp $H/api/manual; [ "$code" = 200 ]; jq -e '(.pages | map(.slug)) as $s | ($s | index("organisations")) != null and ($s | index("catalogue")) == null and ($s | index("payments-console")) == null and ([.pages[].headings[].text] | map(select(test("82Brands"))) | length) == 0' /tmp/body
           check -b /tmp/cjp $H/api/manual/organisations; [ "$code" = 200 ]; grep -q 'becoming-a-host' /tmp/body; nogrep -q 'NUXT_\|adding-a-host-or-partner' /tmp/body
+          check -b /tmp/cjp "$H/api/manual/search?q=adding+a+host+or+partner"; [ "$code" = 200 ]; jq -e '[.results[] | select((.anchor // "") | test("adding-a-host"))] | length == 0' /tmp/body
           check -b /tmp/cjp $H/api/manual/catalogue; [ "$code" = 404 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "delete from member where user_id = (select id from \"user\" where email = 'plain@example.com')"
 
