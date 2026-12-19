@@ -1,0 +1,116 @@
+name: Nightly production backup
+
+# Production's database starts on Supabase's free plan, which keeps no
+# backups (D244). Every night this dumps it and encrypts the dump with
+# Josh's public key before it touches the disk (scripts/db-backup.sh, D245),
+# and keeps the encrypted file as this run's artifact for 14 days. Only Josh
+# holds the private key, in his password manager. The repository is public,
+# so anyone signed in to GitHub can download an artifact: the encryption is
+# what keeps guests' details safe, so nothing unencrypted is ever uploaded,
+# printed or cached here.
+#
+# Fails loudly: a missing secret or key, or an empty or unreadable dump,
+# fails the run and emails the attention addresses. Until production exists
+# (the repository variable PRODUCTION_EXISTS, set with its secret in
+# docs/code/42-production.md step 6) it says so and stops without failing,
+# as migrate.yml does.
+#
+# Restore: docs/code/42-production.md, "Restoring the nightly backup".
+# Keep it after Supabase Pro too, as an off-site copy (D245).
+
+on:
+  schedule:
+    - cron: '17 2 * * *'  # 02:17 GMT, quiet in Ghana; runs from develop, the default branch
+  workflow_dispatch:
+
+concurrency:
+  group: production-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: backup (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the production secret and the backup key are set
+        id: ready
+        env:
+          URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          EXISTS: ${{ vars.PRODUCTION_EXISTS }}
+        run: |
+          if [ -z "$URL" ] && [ "$EXISTS" != "true" ]; then
+            echo "Production doesn't exist yet (no PRODUCTION_DATABASE_URL, PRODUCTION_EXISTS not true): nothing to back up."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ -n "$URL" ] || { echo "::error::PRODUCTION_EXISTS is true but the secret PRODUCTION_DATABASE_URL is missing (docs/code/42-production.md step 6)."; exit 1; }
+          [[ "$RECIPIENT" == age1* ]] || { echo "::error::Set the repository variable BACKUP_AGE_RECIPIENT to the backup's public key (docs/code/42-production.md, 'The nightly backup')."; exit 1; }
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.ready.outputs.go == 'true'
+        with:
+          sparse-checkout: scripts/db-backup.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install age and the database's own pg_dump
+        if: steps.ready.outputs.go == 'true'
+        env:
+          URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          # pg_dump must be at least the server's version: read it, then install that client from PostgreSQL's own apt repository
+          major=$(psql "$URL" -X -tAc "select current_setting('server_version_num')::int / 10000")
+          echo "Production runs PostgreSQL $major"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq "postgresql-client-$major" > /dev/null
+          echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
+
+      - name: Dump and encrypt
+        if: steps.ready.outputs.go == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          pg_dump --version
+          mkdir -p backup
+          scripts/db-backup.sh "backup/senchi-production-$(date -u +%Y-%m-%d).dump.age"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.ready.outputs.go == 'true'
+        with:
+          name: senchi-production-backup
+          path: backup/*.dump.age
+          retention-days: 14
+          if-no-files-found: error
+
+      # Loud: GitHub's own failure email reaches only the person who last changed the schedule,
+      # so the attention addresses are emailed through Resend as well (the same 82Brands key as the server's)
+      - name: Email the attention addresses
+        if: failure()
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          TO: ${{ vars.BACKUP_ALERT_TO }}
+          FROM: ${{ vars.BACKUP_ALERT_FROM }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$RESEND_API_KEY" ] || [ -z "$TO" ] || [ -z "$FROM" ]; then
+            echo "::error::The backup failed, and no email could go: set the secret RESEND_API_KEY and the variables BACKUP_ALERT_TO and BACKUP_ALERT_FROM."
+            exit 1
+          fi
+          to=$(jq -cn --arg t "$TO" '$t | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')
+          jq -n --arg from "$FROM" --argjson to "$to" --arg run "$RUN" '{
+            from: $from, to: $to,
+            subject: "Senchi: last night'"'"'s production backup failed",
+            text: "The nightly encrypted backup of production failed, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last green run (kept 14 days). docs/code/42-production.md has the set-up and the restore."
+          }' > mail.json
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.resend.com/emails \
+            -H "Authorization: Bearer $RESEND_API_KEY" -H 'Content-Type: application/json' --data @mail.json)
+          echo "Resend answered $status"
+          [ "$status" = "200" ]
