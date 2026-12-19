@@ -29,6 +29,7 @@ An organisation that is both host and partner is shown in back office mode.
 ## How Nuxt UI follows
 
 - **Light mode:** `--ui-primary` is the mode's `primary` (ember for guests, deeper ember in the back office, deep lagoon for partners). In `backoffice` and `partner` modes, Nuxt UI's surfaces, text and borders come from the tokens too.
+- **Colours on their own tint:** Nuxt UI's subtle and soft badges and alerts draw a colour as text on a 10% tint of itself. `tests/unit/themes/design-system.test.ts` keeps primary, warning, error, success and info at AA (4.5:1) that way on `surface`, `surface-raised` and `surface-muted` in the back office and partner modes (D143, #471, D246). A token change that fails it is made a shade darker, not exempted.
 - **Guest pages:** these set all their `--ui-*` variables inline from the theme (`useThemeSkin`). That inline style wins, so an occasion's accent still re-skins buttons on its page.
 - **Dark mode:** keeps Nuxt UI's own palette until the design system has a dark theme (#143).
 - **Fonts:** the app font is Plus Jakarta Sans (400–800, self-hosted by @nuxt/fonts). Theme heading fonts fall back to a serif or a sans depending on the font, so nothing flashes from sans to serif while fonts load.

@@ -24,8 +24,8 @@ Migration `0046_partner_logins.sql` only adds.
 | --- | --- |
 | `GET /api/partner/:slug/home` | `asks` (to answer and not past the deadline, soonest first), `comingUp` (booked or said yes, today and the 6 days after), `owedPesewas` (payouts not paid), `canAnswer` |
 | `GET /api/partner/:slug/trips?when=upcoming\|past` | Stops from today on (up to 300), or before today, newest first (100) |
-| `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement |
-| `GET /api/partner/:slug/statement?host=&month=&format=` | `partnerStatement(host, partner, month)` (D124) as CSV or PDF; 404 for a host they don't supply |
+| `GET /api/partner/:slug/money` | Payouts from every host (reference only once paid), and each host's months with a statement. `affiliate` is null unless an `affiliate` row has this organisation as its `partner_organization_id` (#610, D228); then it holds the affiliate payouts (`payout.affiliate_id`), apart from the partner payouts, with their own owed total, the earnings not yet on a payout (`waitingPesewas`) and each host's months with an affiliate statement |
+| `GET /api/partner/:slug/statement?host=&month=&format=` | `partnerStatement(host, partner, month)` (D124) as CSV or PDF; 404 for a host they don't supply. With `&affiliate=<id>`, `affiliateStatement()` (D228) for an affiliate that is this organisation (`ownAffiliate()`); 404 for any other |
 | `POST /api/partner/:slug/lines/:id/answer` | `{ answer: 'accept' }` or `{ answer: 'decline', reason, confirm: true }`; owners and admins |
 
 ## Answering
@@ -47,4 +47,4 @@ The text is `askNotice()`: stop, day, time, units, what they're paid, the deadli
 
 ## Checks
 
-`tests/unit/booking/partner-portal.test.ts` (states, amounts, the deadline in words, the reasons against the migration, the notice and its SMS length); `scripts/partner-portal-check.mjs` (smoke step "partner logins": signed out, a member, the ask and what it hides, the notice once and held, yes, no with its reason and confirm, before payment and cancelled unpaid, after the deadline, the same stop on two days, Trips, Your money, statements, the pages); `scripts/api-cross-tenant.mjs` (another organisation's partner pages are 403; a partner answering another partner's stop is 404).
+`tests/unit/booking/partner-portal.test.ts` (states, amounts, the deadline in words, the reasons against the migration, the notice and its SMS length); `scripts/partner-portal-check.mjs` (smoke step "partner logins": signed out, a member, the ask and what it hides, the notice once and held, yes, no with its reason and confirm, before payment and cancelled unpaid, after the deadline, the same stop on two days, Trips, Your money, statements, a partner that is also an affiliate (#610), the pages); `scripts/api-cross-tenant.mjs` (another organisation's partner pages are 403; a partner answering another partner's stop is 404).

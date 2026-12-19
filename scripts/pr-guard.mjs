@@ -235,7 +235,7 @@ export const DOORS = [
   },
   {
     door: 'Secrets and env',
-    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup)\.yml$/],
+    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup|backup)\.yml$/, /^scripts\/db-backup\.sh$/],
     lines: /\bsecrets\.|permissions:|NUXT_[A-Z_]*(SECRET|KEY|TOKEN|PASSWORD)/,
     within: /^\.github\/workflows\/|^nuxt\.config\.ts$/
   }
