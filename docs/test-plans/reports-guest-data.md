@@ -167,7 +167,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. On staging, plan any occasion for a date at least 2 days ahead, tap **Plan it together**, and start the shared plan with the first name "Abena" and GP (enter the SMS code). Add a comment on a stop, and tap **I'm coming**.
 2. In System → Guests and data, find GP.
 
-**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
+**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment · 0 photos and clips in the album". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
 
 ### D2. Their copy holds their part of the plan · 2 min · sysadmin
 **Steps:** Tap **Download their copy** and open the file.
@@ -185,4 +185,18 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 **Steps:** System → Audit log, find the newest "guest.forgotten".
 
 **Expected:** its target is "shared plans only", its details have `"plans":1` and the fields cleared (group\_member.first\_name and so on), and no phone number, name or link code.
+
+### D5. Forgetting destroys the photos and clips they added to an album · 8 min · sysadmin
+**Steps:**
+1. On staging, a shared plan whose trip was **yesterday** (Josh moves its dates if needed), with "Abena" on GP and a second member on another phone. Each opens **Memories** from the group page. Abena adds 2 photos and taps **Remind me on this phone in a year**; the second member adds 1 photo, and Abena hearts it.
+2. In System → Guests and data, find GP. Then, before forgetting, Abena adds a third photo. Tap **Forget this guest**, type FORGET and tap **Forget**.
+3. Find GP again and forget.
+4. Open the album on both phones.
+
+**Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
+
+### D6. Each destroyed photo in the audit log · 2 min · sysadmin
+**Steps:** System → Audit log, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
+
+**Expected:** one "memory_removed_guest_forgotten" per photo, each with the photo's id as its target, you as the user and "guest forgotten" in its details; no phone number or name. The "guest.forgotten" details have `"albumItems":3`.
 
