@@ -150,7 +150,42 @@ export interface StaffQuoteLine { product: string, label: string, units: number 
  * nothing (Josh types it).
  */
 export function quotePrefill(lines: StaffQuoteLine[]): Record<string, number | null> {
-  return Object.fromEntries(lines.map(l => [l.product, l.amountPesewas ?? (l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null)]))
+  // An airport pick-up has a line per arrival (#540): its stop is priced as one, the lines added up
+  const out: Record<string, number | null> = {}
+  for (const l of lines) {
+    const own = l.amountPesewas ?? (l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null)
+    out[l.product] = l.product in out ? (out[l.product] == null || own == null ? null : out[l.product]! + own) : own
+  }
+  return out
+}
+
+/**
+ * One stop a quote row (#540): a pick-up's arrivals priced together, with
+ * their units added up and how many arrivals there are.
+ */
+export function quoteRows(lines: StaffQuoteLine[]): Array<StaffQuoteLine & { arrivals: number }> {
+  const out = new Map<string, StaffQuoteLine & { arrivals: number }>()
+  for (const l of lines) {
+    const was = out.get(l.product)
+    if (!was) out.set(l.product, { ...l, arrivals: 1 })
+    else out.set(l.product, { ...was, units: was.units != null && l.units != null ? was.units + l.units : null, amountPesewas: was.amountPesewas != null && l.amountPesewas != null ? was.amountPesewas + l.amountPesewas : null, arrivals: was.arrivals + 1 })
+  }
+  return [...out.values()]
+}
+
+/**
+ * Shares a stop's quoted amount between its lines (#540): by their units
+ * (cars), evenly when none say, in whole pesewas that add up to the amount
+ * exactly; any pesewas over go to the first lines.
+ */
+export function shareAmount(amount: number, units: Array<number | null>): number[] {
+  if (units.length <= 1) return [amount]
+  const w = units.every(u => u != null && u > 0) ? units as number[] : units.map(() => 1)
+  const sum = w.reduce((n, x) => n + x, 0)
+  const parts = w.map(x => Math.floor(amount * x / sum))
+  let left = amount - parts.reduce((n, x) => n + x, 0)
+  for (let i = 0; left > 0; i = (i + 1) % parts.length, left--) parts[i]!++
+  return parts
 }
 
 /**

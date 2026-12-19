@@ -3,6 +3,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, ne, or } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
+import { AIRPORT_WAIT_MINUTES, DEFAULT_BAGS_PER_CAR } from '../../shared/utils/pickup'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -41,6 +42,10 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       minNights: product.minNights,
       noticeHours: product.noticeHours,
       bookingMode: product.bookingMode,
+      airportPickup: product.airportPickup,
+      bagsPerCar: product.bagsPerCar,
+      childSeats: product.childSeats,
+      pickupWaitMinutes: product.pickupWaitMinutes,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
@@ -66,9 +71,11 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
   // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
   const schedules = await productSchedules(listed.map(p => p.id))
-  for (const { id, partnerCancellation, ...p } of listed) {
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
-    experiences.push({ ...p, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
+    const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? DEFAULT_BAGS_PER_CAR, childSeats, waitMinutes: pickupWaitMinutes ?? AIRPORT_WAIT_MINUTES } : null
+    experiences.push({ ...p, pickup, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
     const had = partners.get(p.partnerSlug)
     if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
     else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
