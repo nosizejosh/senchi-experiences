@@ -52,7 +52,7 @@ export interface Ledger {
 }
 
 /** The guest kinds this sends today; #43 adds the TRD's booking messages */
-export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert'
+export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'weather_move_answer'
 
 export interface GuestMessage {
   kind: GuestMessageKind
