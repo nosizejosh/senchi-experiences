@@ -1,9 +1,9 @@
 import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupTraveller, interestSignup, organization, payment, paymentRefund, pushSubscription, receipt, theme } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { GUEST_RETENTION_MONTHS, oldEnough, retentionCutoff } from '../../shared/utils/retention'
+import { GUEST_RETENTION_MONTHS, memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -135,6 +135,28 @@ export async function findGuest(q: string) {
 }
 
 /**
+ * Group trips' albums this number opened (#133, D208): the trip, the day,
+ * how many items they added, until when it is kept and on how many phones
+ * the anniversary note is waiting. Never a photo: the
+ * guest saves those themselves with Save everything. Found by the phone
+ * while the group keeps it (D160: 60 days after the trip).
+ */
+async function albumsOf(key: Key) {
+  if (!('phone' in key)) return []
+  const rows = await getAdminDB().select({
+    trip: sql<string>`coalesce(${groupPlan.plan}->>'name', ${groupPlan.themeSlug})`,
+    date: groupPlan.onDate,
+    endsOn: groupPlan.endsOn,
+    added: sql<number>`(select count(*)::int from memory_item i where i.member_id = ${memoryMember.id})`,
+    phones: sql<number>`(select count(*)::int from memory_reminder r where r.member_id = ${memoryMember.id} and r.sent_at is null)`
+  }).from(memoryMember)
+    .innerJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
+    .innerJoin(groupPlan, eq(groupPlan.id, memoryMember.groupId))
+    .where(eq(groupMember.phone, key.phone))
+  return rows.map(r => ({ trip: r.trip, date: r.date, itemsAdded: r.added, keptUntil: memoryKeptUntil(r.endsOn), anniversaryNoteOnPhones: r.phones, photos: 'Not included: open the album and use Save all' }))
+}
+
+/**
  * Everything we hold for this phone or email, for the guest's copy: each of
  * their own bookings with its stops, payers, payments, refunds and receipts;
  * on someone else's booking only their own payer row, payments and refunds;
@@ -200,7 +222,8 @@ export async function exportGuest(q: string, by: string) {
       joinedAt: p.joinedAt,
       onTheList: places.filter(x => x.memberId === p.id).map(({ memberId: _m, ...x }) => x)[0] ?? null,
       comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
-    }))
+    })),
+    albums: await albumsOf(m.key)
   }
   await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : m.plans.length ? 'shared plans only' : 'nothing found'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length }) })
   return out

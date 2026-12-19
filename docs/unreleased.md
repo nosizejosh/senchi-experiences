@@ -53,6 +53,10 @@ How to write it:
 **Quotes** <!-- for: host -->
 - A quote a group has split between its members can't be priced again, have its stops changed or move to another day: cancel it and ask the group to book again (#534).
 
+**Memories** <!-- for: tester, host -->
+- **Memories, the group's album:** from the trip's first day, members of a shared plan open **Memories** from the group page: everyone on the trip adds photos and clips from their phone or its camera, sees the best of the day and everything newest first, hearts, saves, marks **Not in our story** and removes their own (organisers any). Only the people on the trip see it, never Senchi, the host or partners; it is deleted 13 months after the trip, and **Save all** downloads the lot until then. With no signal, the phone keeps what was added and sends it later (#133, D208 to D211, D240, D243).
+- **Privacy notice:** Memories is now open, for the people who joined by the trip's last day; each phone's key is also kept as a cookie only the album reads; hidden details are removed from photos and clips when they arrive; hearts and marks are kept; leaving the plan closes the album (privacy-2026-12-19-76a9c8fc).
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
@@ -60,3 +64,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
+- [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
