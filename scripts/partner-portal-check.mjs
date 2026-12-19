@@ -58,6 +58,9 @@ let partnerId = null
 let productId = null
 let wxProductId = null
 let payoutId = null
+let affId = null
+let otherAffId = null
+let affPayoutId = null
 const groupPlans = []
 let ip = 0
 
@@ -265,6 +268,31 @@ try {
   r = await owner('GET', `${P}/statement?host=${randomUUID()}&month=${week.slice(0, 7)}&format=csv`)
   check(r.status === 404, `a host they don't supply → 404 (got ${r.status})`)
 
+  console.log('== a partner that is also an affiliate: its affiliate payouts on Your money, apart from its partner payouts (#610, D228)')
+  r = await owner('GET', `${P}/money`)
+  check(r.status === 200 && r.json.affiliate === null && !r.text.includes('Owed to you as an affiliate'), 'a partner that is no affiliate has no affiliate side')
+  affId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Portal affiliate', $2) RETURNING id`, [`portal-aff-${suffix}`, partnerId])).rows[0].id
+  otherAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'Someone else') RETURNING id`, [`portal-other-${suffix}`])).rows[0].id
+  const bid = (code) => `(SELECT id FROM booking WHERE code = '${code}')`
+  affPayoutId = randomUUID()
+  await db.query(`INSERT INTO payout (id, organization_id, affiliate_id, code, week_of, amount_pesewas, status, method, reference, paid_at) VALUES ($1, $2, $3, $4, $5, 8000, 'paid', 'manual', 'AFFMOMO9', now())`, [affPayoutId, host, affId, `PO-PAFF-${suffix}`, week])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status, payout_id, paid_at, reference) VALUES (gen_random_uuid(), $1, ${bid(b1.code)}, $2, $3, 8000, 8000, 'paid', $4, now(), 'AFFMOMO9')`, [affId, b1.code, week, affPayoutId])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, ${bid(b2.code)}, $2, $3, 1500, 1500)`, [affId, b2.code, week])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, ${bid(b3.code)}, $2, $3, 999, 999)`, [otherAffId, b3.code, week])
+  r = await owner('GET', `${P}/money`)
+  const ap = r.json?.affiliate?.payouts?.find(p => p.id === affPayoutId)
+  check(r.status === 200 && ap?.status === 'paid' && ap.reference === 'AFFMOMO9' && ap.stops === 1 && r.json.affiliate.waitingPesewas === 1500 && r.json.affiliate.owedPesewas === 0, `its affiliate payout, paid with its reference, and what is still waiting (${JSON.stringify(r.json?.affiliate)?.slice(0, 160)})`)
+  check(!r.json.payouts.some(p => p.id === affPayoutId) && r.json.owedPesewas === 0 && r.json.payouts.some(p => p.id === payoutId), 'its affiliate payout is not among its partner payouts, and does not add to what is owed as a partner')
+  check(r.json.affiliate.statements.some(x => x.hostId === host && x.affiliateId === affId && x.month === week.slice(0, 7)) && !JSON.stringify(r.json).includes(otherAffId), "the affiliate's statement month is listed; another affiliate's earnings are not")
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 200 && r.text.includes(b1.code) && r.text.includes(b2.code) && !r.text.includes(b3.code) && !r.text.includes(GUEST), `its affiliate statement as CSV: its own earnings only, no guest details (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=pdf`)
+  check(r.status === 200 && r.text.startsWith('%PDF'), `and as PDF (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${otherAffId}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 404 && !r.text.includes(b3.code), `another affiliate's statement → 404 (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 200 && !r.text.includes(b2.code), 'its partner statement is unchanged: no affiliate earnings in it')
+
   console.log('== weather: a warning, a move asked, the partner\'s yes and no (#135, D181; up to 75 s)')
   if (!process.env.NUXT_WEATHER_API_BASE?.startsWith('http://localhost:')) {
     failures.push('NUXT_WEATHER_API_BASE must be a stand-in on localhost (here and on the server)')
@@ -448,6 +476,9 @@ catch (err) {
 }
 finally {
   const ids = [...codes]
+  await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = ANY($1)`, [[affId, otherAffId].filter(Boolean)]).catch(e => console.error(e))
+  if (affPayoutId) await db.query(`DELETE FROM payout WHERE id = $1`, [affPayoutId]).catch(e => console.error(e))
+  await db.query(`DELETE FROM affiliate WHERE id = ANY($1)`, [[affId, otherAffId].filter(Boolean)]).catch(e => console.error(e))
   if (payoutId) {
     await db.query(`DELETE FROM payout_item WHERE payout_id = $1`, [payoutId])
     await db.query(`DELETE FROM payout WHERE id = $1`, [payoutId])

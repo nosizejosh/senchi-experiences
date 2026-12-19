@@ -20,6 +20,9 @@ How to write it:
 **Guests and data**
 - System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
 
+**Partners** <!-- for: partner -->
+- Your money: a partner that is also an affiliate now sees what it is owed and was paid as an affiliate, and its affiliate statements, apart from its partner payouts (#610).
+
 **Weather moves** <!-- for: tester, host, partner -->
 - A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
 - Guests are told the answer to a move by text and email, whoever answers.
