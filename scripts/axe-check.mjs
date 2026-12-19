@@ -44,7 +44,10 @@ async function backofficeRecords(request) {
   const products = (await json('/api/host/senchi/products'))?.products ?? []
   const product = (products.find(p => p.partnershipId) ?? products[0])?.id
   const partner = (await json('/api/host/senchi/partners'))?.partners?.[0]?.partnershipId
-  const pages = { booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
+  // A company (#63): the corporate check runs in another smoke group, so make one here when none exists
+  let company = (await json('/api/host/senchi/companies'))?.companies?.[0]?.id
+  if (!company) company = (await (await request.post(`${base}/api/host/senchi/companies`, { data: { name: 'Axe gate company' }, headers: { origin: base } })).json().catch(() => null))?.id
+  const pages = { company: company && `/admin/senchi/companies/${company}`, booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
   const missing = Object.keys(pages).filter(k => !pages[k])
   if (missing.length) {
     console.error(`FAIL no ${missing.join(', ')} to open: those pages would drop out unseen`)
