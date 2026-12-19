@@ -22,7 +22,8 @@ export default defineEventHandler(async (event) => {
   try {
     if (q.data.affiliate && !(await ownAffiliate(access.org.id, q.data.affiliate))) throw new PayoutError(404, 'No affiliate earnings at this host')
     const st = q.data.affiliate ? await affiliateStatement(q.data.host, q.data.affiliate, range) : await partnerStatement(q.data.host, access.org.id, range)
-    const name = `Statement ${st.host.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'host'} ${q.data.month}.${q.data.format}`
+    // An affiliate statement says so in its name, so it never overwrites the partner statement for the same host and month
+    const name = `${q.data.affiliate ? 'Affiliate statement' : 'Statement'} ${st.host.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'host'} ${q.data.month}.${q.data.format}`
     setHeader(event, 'cache-control', 'private, no-store')
     setHeader(event, 'content-disposition', `attachment; filename="${name}"`)
     if (q.data.format === 'csv') {
