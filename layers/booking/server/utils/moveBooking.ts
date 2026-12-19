@@ -122,6 +122,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
     const [b] = await tx.select().from(booking).where(eq(booking.id, b0.id)).limit(1)
     // Anything that changed since the plan (a payment, a partner, another move) means planning again
     if (b!.status !== b0.status || b!.onDate !== b0.onDate || b!.totalPesewas !== b0.totalPesewas) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
+    // Split while staff were moving it (#534, D222): checked again under the lock
+    if (b!.split && b!.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
     // A payment or refund that landed since the preview changes what's paid: plan again rather than save stale money
     const [pays, refs] = await Promise.all([
       tx.select().from(payment).where(eq(payment.bookingId, b!.id)),

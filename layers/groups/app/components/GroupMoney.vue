@@ -203,7 +203,7 @@ async function pay() {
       </div>
     </template>
     <p v-else-if="b.status === 'requested'" class="mt-2 text-sm">The host is pricing the day. Once the quote comes, {{ organiser ? 'you can pay it all or split it here' : 'the organisers can split it here' }}.</p>
-    <p v-else-if="b.status === 'expired'" class="mt-2 text-sm">Nothing was paid or split in time, so the places were let go. Book again from <b>Change or book</b>.</p>
+    <p v-else-if="b.status === 'expired'" class="mt-2 text-sm">{{ b.quoteValidUntil ? 'Nothing was paid or split before the quote ran out.' : 'Nothing was paid or split in time, so the places were let go.' }} Book again from <b>Change or book</b>.</p>
     <p v-else-if="organiser && b.link" class="mt-2 text-sm"><a :href="b.link" class="font-semibold underline">Open the booking</a></p>
     <p v-if="error" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ error }}</p>
   </section>

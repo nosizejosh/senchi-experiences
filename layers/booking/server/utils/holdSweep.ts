@@ -38,15 +38,15 @@ export async function sweepExpiredHolds() {
     const quotes = (await tx.execute(sql`
       update booking set status = 'expired', updated_at = now()
       where status = 'quoted' and (quote_valid_until < current_date or (split is not null and hold_expires_at <= now()))
-      returning code
-    `)).rows as Array<{ code: string }>
-    return { slots: expired, codes: bookings.map(b => b.code), quotes: quotes.map(q => q.code) }
+      returning code, split is not null as split
+    `)).rows as Array<{ code: string, split: boolean }>
+    return { slots: expired, codes: bookings.map(b => b.code), quotes: quotes.map(q => ({ code: q.code, split: q.split })) }
   })
   for (const code of result.codes) {
     await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'awaiting_payment', reason: 'holds ran out before payment' }) })
   }
-  for (const code of result.quotes) {
-    await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: code, details: JSON.stringify({ from: 'quoted', reason: 'the quote ran out unpaid' }) })
+  for (const q of result.quotes) {
+    await logAuditEvent({ category: 'booking', action: 'booking.expired', targetType: 'booking', targetId: q.code, details: JSON.stringify({ from: 'quoted', reason: q.split ? 'the group\'s shares weren\'t all in by the split\'s deadline' : 'the quote ran out unpaid' }) })
   }
   // A gift card that paid part of a deposit gets its money back once the booking ended unpaid (#62, D170)
   await returnCardPayments()
