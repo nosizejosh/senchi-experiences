@@ -60,6 +60,7 @@ How to write it:
 
 **Back office** <!-- for: host, partner -->
 - Buttons and menus that showed only an icon now have names a screen reader reads out, tables that scroll sideways can be scrolled from the keyboard, links in text are underlined, and the blue role badges and coloured notices are easier to read (#471).
+- The back office's ember is a shade deeper, so its pale-tinted badges and notices are easy to read on grey panels too (#595).
 
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
