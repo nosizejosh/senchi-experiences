@@ -486,7 +486,9 @@ try {
     r = await split(E.code, E.tokens[0], { do: 'start', method: 'allowance', members: [], expect: r.json.shares.map(x => x.sharePesewas) })
     const rowE = (await db.query('SELECT split, team_budget FROM booking WHERE code = $1', [codeE])).rows[0]
     v = await view(E.code, E.tokens[0])
-    check(r.status === 200 && rowE.split === 'custom' && rowE.team_budget?.allowancePesewas === 30_000 && v.booking.split === 'allowance' && v.booking.teamBudget?.company === 'Axmed Ghana', `split by the team budget, kept as custom shares with the budget beside them (${rowE.split})`)
+    check(r.status === 200 && rowE.split === 'custom' && rowE.team_budget?.allowancePesewas === 30_000 && rowE.team_budget?.allowancesPesewas === 90_000 && v.booking.split === 'allowance' && v.booking.teamBudget?.company === 'Axmed Ghana', `split by the team budget, kept as custom shares with the budget and the allowances beside them (${rowE.split}, ${rowE.team_budget?.allowancesPesewas})`)
+    r = await split(E.code, E.tokens[1], { do: 'drop', payer: 2 })
+    check(r.status === 409 && /yours to pay/.test(r.json?.statusMessage ?? ''), `a team member can't drop their extra onto the company (${r.status})`)
     for (const t of E.tokens.slice(1)) {
       const co = (await payShare(E.code, t)).json
       check(co?.amountPesewas === over, `a team member's checkout is for their GH₵111 over the allowance (${co?.amountPesewas})`)
@@ -510,7 +512,7 @@ try {
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama)\b/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {

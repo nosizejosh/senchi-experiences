@@ -15,7 +15,8 @@ const people = [{ id: 'ama', skips: [], payer: 0 }, { id: 'kwame', skips: [], pa
 describe('allowanceShares', () => {
   it('has each person pay only what their part is over the allowance; the company the rest', () => {
     const r = allowanceShares(183_300, lines, people, 3, new Set(), 3, 50_000)
-    expect(r).toEqual({ shares: [162_200, 21_100, 0], partOf: { ama: 71_100, kwame: 71_100, esi: 41_100 } })
+    // Ama is the company's organiser: her own GH₵211 over the allowance is in the company's share, beyond the allowances (D220)
+    expect(r).toEqual({ shares: [162_200, 21_100, 0], partOf: { ama: 71_100, kwame: 71_100, esi: 41_100 }, allowancesPesewas: 141_100 })
   })
   it('keeps an extra under the smallest share with the company, and anyone whose payer is the company', () => {
     expect(allowanceShares(183_300, lines, people, 3, new Set(), 3, 71_050)).toMatchObject({ shares: [183_300, 0, 0] })
@@ -25,11 +26,17 @@ describe('allowanceShares', () => {
     const r = allowanceShares(400_000, [{ product: 'cruise', amountPesewas: 400_000 }], people.slice(0, 2), 4, new Set(), 2, 50_000)
     expect(r).toMatchObject({ shares: [350_000, 50_000] })
   })
-  it('always adds up to the total, scaled from the lines (an offer code)', () => {
-    for (const allowance of [0, 100, 20_000, 41_100, 70_000, 200_000]) {
+  it('charges each person exactly their part over the allowance, whatever the allowance (an offer code scales the parts)', () => {
+    // 173,300 against lines of 183,300: the parts scale to 67,221 · 67,221 · 38,858 (71,100 × 173,300 ÷ 183,300 and so on, rounded) (worked out from the lines, not the code)
+    const parts = { ama: 67_221, kwame: 67_221, esi: 38_858 }
+    for (const allowance of [100, 20_000, 41_100, 60_000, 70_000, 200_000]) {
       const r = allowanceShares(173_300, lines, people, 3, new Set(), 3, allowance)
-      if ('error' in r) expect(r.error).toMatch(/company's share/)
-      else expect(r.shares.reduce((n, x) => n + x, 0)).toBe(173_300)
+      if ('error' in r) throw new Error(r.error)
+      const over = (n: number) => (n - allowance >= 100 ? n - allowance : 0)
+      expect(r.partOf).toEqual(parts)
+      expect(r.shares.slice(1)).toEqual([over(parts.kwame), over(parts.esi)])
+      expect(r.allowancesPesewas).toBe(Math.min(parts.ama, allowance) + Math.min(parts.kwame, allowance) + Math.min(parts.esi, allowance))
+      expect(r.shares[0]).toBe(r.allowancesPesewas + Math.max(0, parts.ama - allowance) + (over(parts.kwame) ? 0 : Math.max(0, parts.kwame - allowance)) + (over(parts.esi) ? 0 : Math.max(0, parts.esi - allowance)))
     }
   })
   it('refuses a company share under the smallest share, and unpriced stops', () => {
@@ -48,16 +55,22 @@ describe('allowanceOf and checkBudget', () => {
     expect(checkBudget({ company: 'Axmed', perPersonPesewas: 50_000, totalPesewas: 1 })).toEqual({ error: 'Give an allowance per person, or a budget for the whole team.' })
     expect(checkBudget({ company: 'A', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/company's name/) })
     expect(checkBudget({ company: 'www.example.com', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/no links/) })
+    expect(checkBudget({ company: 'Acme 024-412-3456', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/no links or numbers/) })
+    expect(checkBudget({ company: 'Acme 024.412.3456', totalPesewas: 50_000 })).toMatchObject({ error: expect.stringMatching(/no links or numbers/) })
+    expect(checkBudget({ company: 'Studio 54 Ltd', totalPesewas: 50_000 })).toMatchObject({ budget: { company: 'Studio 54 Ltd' } })
     expect(checkBudget({ company: 'Axmed', totalPesewas: 50 })).toEqual({ error: 'The amount has to be from 1 cedi to 1,000,000 cedis.' })
   })
 })
 
 describe('the receipts', () => {
   const r: ReceiptInput = { kind: 'payment', appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://x.example/b', code: 'SNCH-1', tripDate: '2027-01-09', amountPesewas: 162_200, reference: 'SNCH-1-1', at: '2027-01-01T10:00:00Z', channel: 'card', paidPesewas: 183_300, refundedPesewas: 0, totalPesewas: 183_300 }
-  it('the company\'s says what it paid for', () => {
-    const m = receiptMessage({ ...r, team: { company: 'Axmed Ghana', people: 3, allowancePesewas: 50_000, payer: 'company' } })
+  it('the company\'s says what of it is the allowances and what goes beyond them', () => {
+    const team = { company: 'Axmed Ghana', people: 3, allowancePesewas: 50_000, payer: 'company' as const, allowancesInThisPesewas: 141_100 }
+    const m = receiptMessage({ ...r, team })
     expect(m.subject).toBe('Receipt: GH₵1,622.00 paid for SNCH-1 by Axmed Ghana')
-    expect(m.text).toContain('Paid by: Axmed Ghana, for the team: up to GH₵500.00 a person for 3 people. Anyone who chose more paid the rest themselves, with their own receipt.')
+    expect(m.text).toContain('Paid by: Axmed Ghana, for the team.\n  Allowances, up to GH₵500.00 a person for 3 people: GH₵1,411.00\n  Beyond the allowances (the organiser\'s own choices, places not named yet, people without a share of their own, small amounts, or a share Axmed Ghana took on): GH₵211.00\nEach person who chose more than the allowance and paid it themselves has their own receipt.')
+    // A later payment, the allowances used up (a share it covered): all of it beyond
+    expect(receiptMessage({ ...r, amountPesewas: 21_100, team: { ...team, allowancesInThisPesewas: 0 } }).text).not.toContain('Allowances,')
     expect(receiptSms({ ...r, team: { company: 'Axmed Ghana', people: 3, allowancePesewas: 50_000, payer: 'company' } })).toContain('GHS 1,622.00 paid for SNCH-1 by Axmed Ghana for the team, ref SNCH-1-1.')
   })
   it('a team member\'s says it\'s their part beyond the allowance', () => {
