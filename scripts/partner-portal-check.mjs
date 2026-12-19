@@ -270,7 +270,7 @@ try {
 
   console.log('== a partner that is also an affiliate: its affiliate payouts on Your money, apart from its partner payouts (#610, D228)')
   r = await owner('GET', `${P}/money`)
-  check(r.status === 200 && r.json.affiliate === null && !r.text.includes('Owed to you as an affiliate'), 'a partner that is no affiliate has no affiliate side')
+  check(r.status === 200 && r.json.affiliate === null, 'a partner that is no affiliate has no affiliate side')
   affId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Portal affiliate', $2) RETURNING id`, [`portal-aff-${suffix}`, partnerId])).rows[0].id
   otherAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'Someone else') RETURNING id`, [`portal-other-${suffix}`])).rows[0].id
   const bid = (code) => `(SELECT id FROM booking WHERE code = '${code}')`
@@ -285,7 +285,7 @@ try {
   check(!r.json.payouts.some(p => p.id === affPayoutId) && r.json.owedPesewas === 0 && r.json.payouts.some(p => p.id === payoutId), 'its affiliate payout is not among its partner payouts, and does not add to what is owed as a partner')
   check(r.json.affiliate.statements.some(x => x.hostId === host && x.affiliateId === affId && x.month === week.slice(0, 7)) && !JSON.stringify(r.json).includes(otherAffId), "the affiliate's statement month is listed; another affiliate's earnings are not")
   r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=csv`)
-  check(r.status === 200 && r.text.includes(b1.code) && r.text.includes(b2.code) && !r.text.includes(b3.code) && !r.text.includes(GUEST), `its affiliate statement as CSV: its own earnings only, no guest details (got ${r.status})`)
+  check(r.status === 200 && r.text.includes(b1.code) && r.text.includes(b2.code) && !r.text.includes(b3.code) && !r.text.includes(GUEST) && /Affiliate statement/.test(r.disposition ?? ''), `its affiliate statement as CSV, named as one: its own earnings only, no guest details (got ${r.status}, ${r.disposition})`)
   r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=pdf`)
   check(r.status === 200 && r.text.startsWith('%PDF'), `and as PDF (got ${r.status})`)
   r = await owner('GET', `${P}/statement?host=${host}&affiliate=${otherAffId}&month=${week.slice(0, 7)}&format=csv`)
@@ -467,6 +467,9 @@ try {
     r = await owner('GET', page)
     check(r.status === 200 && !r.text.includes(GUEST), `${page.replace(PSLUG, 'p')} renders (got ${r.status})`)
   }
+  // The affiliate side (#610) renders on Your money while the partner is an affiliate, with its payout's reference
+  r = await owner('GET', `/admin/${PSLUG}/partner/money`)
+  check(r.text.includes('Owed to you as an affiliate') && r.text.includes('AFFMOMO9'), 'Your money shows its affiliate side, with the affiliate payout')
   r = await owner('GET', `/admin/${PSLUG}`)
   check(/bookings? to answer|Nothing to answer/.test(r.text) && r.text.includes('data-mode="partner"'), 'Home is the partner Home, in partner mode')
 }
