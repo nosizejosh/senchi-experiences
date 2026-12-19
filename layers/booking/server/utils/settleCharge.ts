@@ -17,6 +17,7 @@ import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
 import { changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -166,6 +167,8 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
     return { reason: 'late_payment' }
   }
   const money = bookingMoney(payments, refunds)
+  // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
+  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
@@ -191,7 +194,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
  * own holds. All or nothing: if any slot can't take it, nothing changes
  * except that the holds are let go, and the answer is false.
  */
-async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
+export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
   const holds = (await tx.execute(sql`
     select id, slot_id, quantity, status, (status = 'active' and expires_at > now()) as live
     from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
@@ -244,7 +247,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   // A split booking takes its places only when the last share makes the total, and never after it ended (#101, D178).
   // Each payer counts up to their share: someone paying twice never stands in for someone who hasn't paid
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
-  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas
+  // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
+  const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
+  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas + transfers
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
   const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places

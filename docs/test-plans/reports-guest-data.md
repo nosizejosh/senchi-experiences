@@ -28,12 +28,12 @@ As the member from 0.1, in Back office → **Reports**.
 ### A2. Fees and kept add up · 3 min · sysadmin
 **Steps:** Check the All occasions row by hand.
 
-**Expected:** Paystack fees (est.) is 1.95% of Takings, to the pesewa. Kept equals Takings less Refunds, the fees and Partners owed. A negative Kept is red.
+**Expected:** Paystack fees (est.) is 1.95% of Takings, to the pesewa. Kept equals Takings less Refunds, the fees, the taxes, Partners owed and Affiliates owed. A negative Kept is red.
 
 ### A3. The CSV for Money OS · 3 min · sysadmin
 **Steps:** Tap **CSV** and open it in Excel or Google Sheets.
 
-**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs and partners\_paid\_ghs. The `all` row matches the page. No names, phone numbers or emails.
+**Expected:** One row per month and occasion with the columns month, occasion, bookings, guests, takings\_ghs, refunds\_ghs, paystack\_fees\_est\_ghs, partners\_owed\_ghs, kept\_ghs, partners\_paid\_ghs, taxes\_ghs, affiliates\_owed\_ghs and affiliates\_paid\_ghs, in that order. The `all` row matches the page. No names, phone numbers or emails.
 
 ### A4. Up to 24 months · 1 min · sysadmin
 **Steps:** Set From to 24 months ago.
@@ -167,7 +167,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. On staging, plan any occasion for a date at least 2 days ahead, tap **Plan it together**, and start the shared plan with the first name "Abena" and GP (enter the SMS code). Add a comment on a stop, and tap **I'm coming**.
 2. In System → Guests and data, find GP.
 
-**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
+**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment · 0 photos and clips in the album". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once."
 
 ### D2. Their copy holds their part of the plan · 2 min · sysadmin
 **Steps:** Tap **Download their copy** and open the file.
@@ -185,4 +185,33 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 **Steps:** System → Audit log, find the newest "guest.forgotten".
 
 **Expected:** its target is "shared plans only", its details have `"plans":1` and the fields cleared (group\_member.first\_name and so on), and no phone number, name or link code.
+
+### D5. Forgetting destroys the photos and clips they added to an album · 8 min · sysadmin
+**Steps:**
+1. On staging, a shared plan whose trip was **yesterday** (Josh moves the shared plan's own dates, `group_plan.on_date` and `ends_on`, if needed), with "Abena" on GP and a second member on another phone. Each opens **Memories** from the group page. Abena adds 2 photos and taps **Remind me on this phone in a year**; the second member adds 1 photo, and Abena hearts it.
+2. In System → Guests and data, find GP. Then, before forgetting, Abena adds a third photo. Tap **Forget this guest**, type FORGET and tap **Forget**.
+3. Find GP again and forget.
+4. Open the album on both phones.
+
+**Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." (one photo reads "and the photo or clip they added to albums is destroyed") The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
+
+### D6. Each destroyed photo in the audit log · 2 min · sysadmin
+**Steps:** System → Audit log, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
+
+**Expected:** one "memory_removed_guest_forgotten" per photo, each with the photo's id as its target, you as the user and "guest forgotten" in its details; no phone number or name. The "guest.forgotten" details have `"albumItems":3`.
+
+### D7. A surprise's guest of honour is found by their number · 4 min · sysadmin
+**Steps:**
+1. On staging, on a shared plan whose trip is at least 2 days ahead, an organiser taps **Make it a surprise** for "Kojo", with the teaser "Keep Saturday free", "Something blue" to wear and a Ghana number of yours (GH) that is on no booking, sign-up or plan.
+2. In System → Guests and data, find GH. Tap **Download their copy** and open the file.
+
+**Expected:** "Surprises for them (1)": the occasion · the plan's date · "for Kojo, the guest of honour" · "still to come", and under it "The organisers gave their number, kept only as a keyed hash · 0 photos and clips in the album". No code, no organiser's name or number, and not the teaser. **Forget this guest** is grey: "A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off." The copy's `surprisesForThem` has the occasion, the date, `firstName` Kojo, `whatTheirLinkSaid` "Keep Saturday free", `whatToWear` "Something blue", `clues` with any clue the organisers wrote, and a line about their number; no code and no one else.
+
+### D8. Forget the guest of honour after the trip · 5 min · sysadmin
+**Steps:**
+1. Josh moves D7's plan to yesterday. An organiser invites Kojo to the album (Memories, section H) on GH's phone, and Kojo adds a photo.
+2. Find GH again, tap **Forget this guest**, read the dialog, type FORGET and tap **Forget**.
+3. Open Kojo's `/s/` link and the album on GH's phone. As the organiser, open the group page.
+
+**Expected:** step 2's line says "1 photo or clip in the album" and the dialog adds that the surprise is cleared from its plan "(their first name, the organisers' words and their number's hash), as when organisers turn it off" and that the 1 photo or clip is destroyed. The `/s/` link says it's gone; the album on GH's phone shows "This album has ended" and the photo is gone for the organiser too. The plan is no longer a surprise. Finding GH again finds nothing.
 

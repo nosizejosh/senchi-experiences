@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { albumState, anniversaryOf, anniversaryText, clipLength, mayDestroy, scrubMemory, creditName, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, wall, MEMORY_WORDS, type WallItem } from '../../../layers/memories/shared/utils/memories'
+import { albumState, anniversaryOf, inviteExpiry, anniversaryText, clipLength, mayDestroy, scrubMemory, creditName, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, wall, MEMORY_WORDS, type WallItem } from '../../../layers/memories/shared/utils/memories'
 import { crc32, memoryParts, zipStream } from '../../../layers/memories/server/utils/zip'
 import { pushAllowed } from '../../../server/utils/push'
 
@@ -248,5 +248,37 @@ describe('hidden details out on the server (D243)', () => {
     expect(has(out, 'udta') || has(out, 'meta') || has(out, '+05.6') || has(out, 'location')).toBe(false)
     expect(isoMediaSeconds(out)).toBe(15)
     expect([...out.slice(-11)]).toEqual([...mov.slice(-11)])
+  })
+})
+
+describe('the guest of honour\'s invite (#588, D258)', () => {
+  it('works for 7 days, never past the album\'s last day', () => {
+    const now = new Date('2026-12-19T10:00:00Z')
+    expect(inviteExpiry(now, '2028-01-31').toISOString()).toBe('2026-12-26T10:00:00.000Z')
+    expect(inviteExpiry(now, '2026-12-21').toISOString()).toBe('2026-12-21T23:59:59.000Z')
+  })
+
+  it('the guest of honour removes only their own, never the photographer\'s set', () => {
+    const honour = { member: 'h', role: 'member' as const }
+    expect(mayDestroy({ memberId: 'h', shelf: 'group' }, honour)).toBe(true)
+    expect(mayDestroy({ memberId: 'a', shelf: 'group' }, honour)).toBe(false)
+    expect(mayDestroy({ memberId: 'h', shelf: 'partner' }, honour)).toBe(false)
+  })
+})
+
+describe('forgetting a guest destroys what they added (#589, D259)', () => {
+  it('a sys-admin forgetting a guest may destroy any of their items', () => {
+    expect(mayDestroy({ memberId: 'x', shelf: 'group' }, { forgotten: 'admin-1' })).toBe(true)
+  })
+})
+
+describe('the photographer\'s set (#587, D208)', () => {
+  it('only the photographer takes back its own; nobody in the group removes it', () => {
+    const theirs = { memberId: 'p', shelf: 'partner', supplierOrganizationId: 'org-a' }
+    expect(mayDestroy(theirs, { partner: 'org-a', user: 'u' })).toBe(true)
+    expect(mayDestroy(theirs, { partner: 'org-b', user: 'u' })).toBe(false)
+    expect(mayDestroy({ memberId: 'm', shelf: 'group', supplierOrganizationId: null }, { partner: 'org-a', user: 'u' })).toBe(false)
+    expect(mayDestroy(theirs, { member: 'm', role: 'organiser' })).toBe(false)
+    expect(mayDestroy(theirs, { job: 'retention' })).toBe(true)
   })
 })

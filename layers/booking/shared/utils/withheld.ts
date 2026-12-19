@@ -12,6 +12,8 @@ export interface WithheldCell {
   payeeKind: 'partner' | 'affiliate'
   payeeId: string
   payee: string
+  /** Its TIN or Ghana Card PIN for the return (#606, D257); null until a sys-admin adds it */
+  tin: string | null
   /** Payouts and affiliate payments in the month that had tax withheld */
   payments: number
   /** What was due on those payments before withholding (what the tax was taken on), and what was held back */
@@ -50,10 +52,21 @@ const rates = (bp: number[]) => bp.map(r => `${(r / 100).toFixed(2).replace(/\.?
 /** The CSV Finance files from: one row per month and payee who had something withheld, then the month's total, amounts in cedis */
 export function withheldCsv(rows: WithheldMonth[]): string {
   return [
-    csvRow(['month', 'remit_by', 'payee', 'payee_kind', 'payments', 'due_ghs', 'rate', 'withheld_ghs']),
+    csvRow(['month', 'remit_by', 'payee', 'payee_tin', 'payee_kind', 'payments', 'due_ghs', 'rate', 'withheld_ghs']),
     ...[...rows].reverse().flatMap(m => [
-      ...m.payees.map(p => csvRow([m.month, m.remitBy, p.payee, p.payeeKind, p.payments, plainCedis(p.duePesewas), rates(p.ratesBp), plainCedis(p.withheldPesewas)])),
-      csvRow([m.month, m.remitBy, 'total', '', m.payees.reduce((n, p) => n + p.payments, 0), plainCedis(m.duePesewas), '', plainCedis(m.withheldPesewas)])
+      ...m.payees.map(p => csvRow([m.month, m.remitBy, p.payee, p.tin ?? '', p.payeeKind, p.payments, plainCedis(p.duePesewas), rates(p.ratesBp), plainCedis(p.withheldPesewas)])),
+      csvRow([m.month, m.remitBy, 'total', '', '', m.payees.reduce((n, p) => n + p.payments, 0), plainCedis(m.duePesewas), '', plainCedis(m.withheldPesewas)])
     ])
   ].join('\r\n') + '\r\n'
+}
+
+/**
+ * A payee's TIN for the withholding return (#606, D257): a GRA TIN, a capital
+ * letter and 10 digits (C0012345678), or a Ghana Card PIN (GHA-123456789-0),
+ * which replaced individuals' TINs from 1 April 2021. Capitals, no spaces;
+ * null when it doesn't look like one.
+ */
+export function tidyPayeeTin(input: string): string | null {
+  const t = input.toUpperCase().replace(/\s+/g, '')
+  return /^[A-Z]\d{10}$/.test(t) || /^GHA-\d{9}-\d$/.test(t) ? t : null
 }

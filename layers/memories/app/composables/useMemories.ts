@@ -90,6 +90,10 @@ export function useMemoriesApi(code: string) {
     key,
     get: (since?: string) => $fetch<AlbumView | { same: true, stamp: string }>(`/api/memories/${code}`, { headers: headers(), query: since ? { since } : {} }),
     act: (body: { do: 'heart' | 'unheart' | 'hide' | 'unhide' | 'remove', item: string }) => $fetch<{ ok: true }>(`/api/memories/${code}/act`, { method: 'POST', headers: headers(), body }),
-    parts: () => $fetch<{ parts: number, items: number }>(`/api/memories/${code}/all`, { headers: headers(), query: { count: 1 } })
+    parts: (shelf?: 'partner') => $fetch<{ parts: number, items: number }>(`/api/memories/${code}/all`, { headers: headers(), query: { count: 1, ...shelf ? { shelf } : {} } }),
+    /** Show them in the main album: the photographer's set on the wall too, for this person (#587) */
+    settings: (body: { showPartner: boolean }) => $fetch<{ showPartner: boolean }>(`/api/memories/${code}/settings`, { method: 'POST', headers: headers(), body }),
+    /** An organiser's one-time link for a surprise's guest of honour (D258) */
+    invite: () => $fetch<{ path: string, expiresAt: string, forName: string }>(`/api/memories/${code}/invite`, { method: 'POST', headers: headers() })
   }
 }

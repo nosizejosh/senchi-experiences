@@ -1,5 +1,5 @@
 {
-  "id": "4d6367e6-1bbe-4389-a792-4e58f3df5983",
+  "id": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -4719,6 +4719,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -4818,6 +4824,10 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -5857,12 +5867,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "swapped_at": {
-          "name": "swapped_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6381,12 +6385,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'active'"
-        },
-        "weather_change_id": {
-          "name": "weather_change_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -7045,12 +7043,6 @@
         },
         "gift_card_id": {
           "name": "gift_card_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "weather_change_id": {
-          "name": "weather_change_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -8879,399 +8871,6 @@
         "trip_share_opened_check": {
           "name": "trip_share_opened_check",
           "value": "\"trip_share\".\"opened\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.weather_change": {
-      "name": "weather_change",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "booking_id": {
-          "name": "booking_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "line_id": {
-          "name": "line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'asked'"
-        },
-        "ended_reason": {
-          "name": "ended_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_date": {
-          "name": "from_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "from_time": {
-          "name": "from_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_date": {
-          "name": "to_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_time": {
-          "name": "to_time",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "to_day": {
-          "name": "to_day",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "extra_night": {
-          "name": "extra_night",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "stay_line_id": {
-          "name": "stay_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "swap_product_id": {
-          "name": "swap_product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "swap_product_slug": {
-          "name": "swap_product_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "swap_label": {
-          "name": "swap_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_pesewas": {
-          "name": "added_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refund_pesewas": {
-          "name": "refund_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "difference_pesewas": {
-          "name": "difference_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_before_pesewas": {
-          "name": "total_before_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_after_pesewas": {
-          "name": "total_after_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pay_pesewas": {
-          "name": "pay_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "back_pesewas": {
-          "name": "back_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "priced": {
-          "name": "priced",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "suppliers": {
-          "name": "suppliers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asked_at": {
-          "name": "asked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "hold_until": {
-          "name": "hold_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_at": {
-          "name": "applied_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "applied_payment_id": {
-          "name": "applied_payment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refund_sent_at": {
-          "name": "refund_sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "refund_sent_by": {
-          "name": "refund_sent_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "events": {
-          "name": "events",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "told": {
-          "name": "told",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "weather_change_booking_idx": {
-          "name": "weather_change_booking_idx",
-          "columns": [
-            {
-              "expression": "booking_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "weather_change_open_line_idx": {
-          "name": "weather_change_open_line_idx",
-          "columns": [
-            {
-              "expression": "line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"weather_change\".\"status\" in ('asked', 'held')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "weather_change_held_idx": {
-          "name": "weather_change_held_idx",
-          "columns": [
-            {
-              "expression": "hold_until",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"weather_change\".\"status\" = 'held'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "weather_change_organization_id_organization_id_fk": {
-          "name": "weather_change_organization_id_organization_id_fk",
-          "tableFrom": "weather_change",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "weather_change_refund_sent_by_user_id_fk": {
-          "name": "weather_change_refund_sent_by_user_id_fk",
-          "tableFrom": "weather_change",
-          "tableTo": "user",
-          "columnsFrom": [
-            "refund_sent_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "weather_change_booking_same_org_fk": {
-          "name": "weather_change_booking_same_org_fk",
-          "tableFrom": "weather_change",
-          "tableTo": "booking",
-          "columnsFrom": [
-            "booking_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "weather_change_line_same_org_fk": {
-          "name": "weather_change_line_same_org_fk",
-          "tableFrom": "weather_change",
-          "tableTo": "booking_line",
-          "columnsFrom": [
-            "line_id",
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "weather_change_kind_check": {
-          "name": "weather_change_kind_check",
-          "value": "\"weather_change\".\"kind\" in ('next_day', 'swap')"
-        },
-        "weather_change_status_check": {
-          "name": "weather_change_status_check",
-          "value": "\"weather_change\".\"status\" in ('asked', 'declined', 'held', 'applied', 'ended')"
-        },
-        "weather_change_ended_check": {
-          "name": "weather_change_ended_check",
-          "value": "\"weather_change\".\"ended_reason\" is null or \"weather_change\".\"ended_reason\" in ('unpaid', 'full', 'booking_ended', 'day_started')"
-        },
-        "weather_change_time_check": {
-          "name": "weather_change_time_check",
-          "value": "\"weather_change\".\"from_time\" ~ '^[0-2][0-9]:[0-5][0-9]$' and \"weather_change\".\"to_time\" ~ '^[0-2][0-9]:[0-5][0-9]$'"
-        },
-        "weather_change_swap_check": {
-          "name": "weather_change_swap_check",
-          "value": "(\"weather_change\".\"kind\" = 'swap') = (\"weather_change\".\"swap_product_id\" is not null) and (\"weather_change\".\"extra_night\" = (\"weather_change\".\"stay_line_id\" is not null)) and not (\"weather_change\".\"kind\" = 'swap' and \"weather_change\".\"extra_night\")"
-        },
-        "weather_change_money_check": {
-          "name": "weather_change_money_check",
-          "value": "\"weather_change\".\"added_pesewas\" >= 0 and \"weather_change\".\"refund_pesewas\" >= 0 and \"weather_change\".\"pay_pesewas\" >= 0 and \"weather_change\".\"back_pesewas\" >= 0 and not (\"weather_change\".\"pay_pesewas\" > 0 and \"weather_change\".\"back_pesewas\" > 0) and \"weather_change\".\"quantity\" > 0"
         }
       },
       "isRLSEnabled": false

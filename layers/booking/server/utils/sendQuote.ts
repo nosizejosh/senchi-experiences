@@ -8,6 +8,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { splitPayment } from '../../../catalogue/shared/utils/quote'
 import { BookingError } from './submitBooking'
 import { stopLines, type NewStop } from './quoteStops'
+import { shareAmount } from '../../shared/utils/staff'
 
 export const quoteBody = z.object({
   /** A price for every stop on the booking, in pesewas; 0 for a stop that's included */
@@ -79,9 +80,13 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
 
     const policy = b!.policy
     const split = splitPayment(total, { date: b!.onDate, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today })
-    for (const l of lines) {
-      const amount = priced.get(l.productSlug)!
-      await tx.update(bookingLine).set({ amountPesewas: amount, unitPricePesewas: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
+    // A stop with several lines (an airport pick-up's arrivals, #540) shares its amount between them, adding up exactly
+    for (const [product, amount] of priced) {
+      const mine = lines.filter(l => l.productSlug === product).sort((x, y) => x.sortOrder - y.sortOrder)
+      const parts = shareAmount(amount, mine.map(l => l.units))
+      for (const [i, l] of mine.entries()) {
+        await tx.update(bookingLine).set({ amountPesewas: parts[i]!, unitPricePesewas: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
+      }
     }
     await tx.update(booking).set({
       status: 'quoted',

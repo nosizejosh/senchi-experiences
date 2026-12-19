@@ -8,6 +8,7 @@ audience: [sys-admin]
 
 **Settings in the back office.** Some settings change from System instead of Railway, take effect within a minute and are recorded in the audit log:
 
+- **System → Concierge** (#61, D251): the AI concierge's monthly cap, the percent at which you get an email, and the rates its spend is counted at. Needs two-step sign-in and a reason ([32 The concierge](32-concierge.md)).
 - **System → Suggestions** (#216): the points the planner gives when it picks a stay for a trip (made for the occasion, the feel and spend asked for, empty beds, units put together, tight, the host's own stay, on request, and the price bands for stays with none set). Change a number and the **Try a trip** list on the right re-ranks at once, with each stay's points broken down, before you save. **Save** applies them to guests; **Undo changes** goes back to what's saved; **Back to the defaults** puts the code's defaults in the boxes (save to apply). Sys-admins only.
 
 ## Railway variables
@@ -27,6 +28,8 @@ Some behaviour is controlled by **Railway variables** (service → Variables). C
 | `NUXT_PUBLIC_APP_NAME` | Senchi Experiences | The name in browser tabs ("Payments · 82Brands · Senchi Experiences"), on the home page and on sign-in. Change it when the brand is chosen (#21). |
 | `NUXT_PLATFORM_ORG_NAME`, `NUXT_PLATFORM_ORG_SLUG` | 82Brands, `82brands` | The platform organisation created at start-up. |
 | `NUXT_WEATHER_USER_AGENT` | not set | Weather-aware plans (#135, D181): forecasts from MET Norway for outdoor stops, warnings to guests and moves. Off until set. Set it to the site's name and a contact, like `SenchiExperiences/1.0 (bookings@yourdomain)`, only after a person has read and accepted MET Norway's terms (https://docs.api.met.no/doc/TermsOfService). |
+| `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | not set | The AI concierge in the planner (#61, D250): on only with both, `true` and the model provider's key. Leave off until the model test has passed for the model (docs/concierge/model-test.md), the Data Protection Commission registration lists the provider, and the lawyer has answered on consent (D239). Its cap and rates are in System → Concierge ([32 The concierge](32-concierge.md)). |
+| `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic`, `claude-haiku-5-5` | Which company and model the concierge uses: `anthropic`, `openai` or `gemini`, and that company's model name. Set them to the model test's winner. The privacy notice names the provider in use by itself; change the rates in System → Concierge with them. |
 | `NUXT_GROUP_JOIN_CODE` | `true` | Shared trip plans (D161): `true` texts a 6-digit code to a Ghana mobile before someone starts or joins a group plan, so nobody votes as someone else. `false`: a first name and number are enough (use on staging while texts are held, or if SMS costs too much). |
 | `NUXT_PWA_SELF_DESTROY` | unset | The guest app's kill switch: `true` and redeploy removes the app's saved copies and service worker from every phone. Only when a release breaks the app itself; delete it and redeploy afterwards. See `10-guest-app.md`. |
 

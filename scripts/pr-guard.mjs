@@ -197,7 +197,7 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers)|transfers\/))/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/]
   },
   {
     door: 'Messages to real people',
@@ -222,20 +222,24 @@ export const DOORS = [
     paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
   },
   {
+    door: "Guests' words to an AI provider",
+    paths: [/^layers\/concierge\/(server|shared)\//]
+  },
+  {
     door: "Sharing guests' photos publicly",
-    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/],
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },
   {
     door: 'Secrets and env',
-    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup)\.yml$/],
+    paths: [/^\.env\.example$/, /^server\/utils\/runtimeConfig\.ts$/, /^\.github\/workflows\/(migrate|branch-cleanup|backup)\.yml$/, /^scripts\/db-backup\.sh$/],
     lines: /\bsecrets\.|permissions:|NUXT_[A-Z_]*(SECRET|KEY|TOKEN|PASSWORD)/,
     within: /^\.github\/workflows\/|^nuxt\.config\.ts$/
   }

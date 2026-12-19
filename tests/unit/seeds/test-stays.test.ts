@@ -81,3 +81,18 @@ describe('photos for the listing grid (#228)', () => {
     }
   })
 })
+
+describe('the test pick-up in seeds/test-stays.json (#540, D262)', () => {
+  it('is a made-up driver\'s airport pick-up, priced by the engine', () => {
+    for (const d of file.pickups) {
+      expect(d.name.startsWith('Test driver: ')).toBe(true)
+      expect(d.slug.startsWith('test-')).toBe(true)
+      const p = d.product
+      expect(p.slug.startsWith('test-')).toBe(true)
+      expect(p.description).toMatch(/Test data\.$/)
+      expect(p.priceBasis).toBe('car')
+      expect(p.maxGuests).toBeGreaterThan(0)
+      expect(p.guestPricePesewas, p.slug).toBe(guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: p.netRatePesewas, publicPricePesewas: null, markupPercent: p.markupPercent } as never))
+    }
+  })
+})

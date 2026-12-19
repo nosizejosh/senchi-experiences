@@ -8,6 +8,7 @@ import { refundPayment } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import type { PartnerReason } from '../../shared/utils/partnerPortal'
+import { transfersPesewas } from './transfers'
 
 export const PARTNER_TIMEOUT_QUEUE = 'bookings.partner-timeouts'
 
@@ -60,7 +61,8 @@ export async function answerLine(code: string, product: string, answer: Answer, 
       if (b!.status !== 'awaiting_partner' || waiting) return { kind: 'accepted' as const, code: b!.code, steps: [] as BookingStatus[], from: b!.status, lineId: line.id }
       const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
       const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-      const full = b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas >= b!.totalPesewas
+      // A booking on credit counts the bank transfers recorded on it too (#583, D254)
+      const full = b!.totalPesewas != null && bookingMoney(payments, refunds).paidPesewas + (b!.onCreditAt ? await transfersPesewas(tx, b!.id) : 0) >= b!.totalPesewas
       const steps: BookingStatus[] = full ? ['confirmed', 'paid'] : ['confirmed']
       await tx.update(booking).set({ status: steps.at(-1)! }).where(eq(booking.id, b!.id))
       return { kind: 'accepted' as const, code: b!.code, steps, from: b!.status, lineId: line.id }

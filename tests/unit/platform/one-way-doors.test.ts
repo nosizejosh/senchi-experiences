@@ -300,6 +300,47 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
   })
 
+  it('the guest of honour\'s invite (D258): only an organiser makes one; only a tap spends it, once, with the key in the same transaction', () => {
+    const make = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/invite.post.ts'), 'utf8')
+    expect(make).toMatch(/if \(a\.me\.role !== 'organiser'\) throw createError\(\{ statusCode: 403/)
+    expect(make).toMatch(/tokenHash: hashInviteToken\(token\)/)
+    const inv = readFileSync(join(root, 'layers/memories/server/utils/memoryInvite.ts'), 'utf8')
+    const peek = inv.slice(inv.indexOf('export async function peekInvite'), inv.indexOf('export async function redeemInvite'))
+    const redeem = inv.slice(inv.indexOf('export async function redeemInvite'))
+    // Reading the invite (its page, a chat app's preview) changes nothing
+    expect(peek).not.toMatch(/\.(update|insert|delete)\(/)
+    // Spent only if unused and in date, and the key is issued in that same transaction, after the claim
+    expect(redeem).toMatch(/await db\.transaction\(async \(tx\) => \{\n {4}const \[inv\] = await tx\.update\(memoryInvite\)\.set\(\{ usedAt: new Date\(\) \}\)\n\s+\.where\(and\(eq\(memoryInvite\.tokenHash, hashInviteToken\(token\)\), isNull\(memoryInvite\.usedAt\), gt\(memoryInvite\.expiresAt, new Date\(\)\)\)\)/)
+    expect(redeem.indexOf('tx.update(memoryInvite)')).toBeLessThan(redeem.indexOf('addPhoneKey('))
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/album-invites/'))
+    expect(routes.map(f => f.file).sort()).toEqual(['layers/memories/server/api/album-invites/[token].get.ts', 'layers/memories/server/api/album-invites/[token].post.ts'])
+    for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('.get.ts') ? /defineEventHandler\(event => peekInvite\(event\)\)/ : /defineEventHandler\(event => redeemInvite\(event\)\)/)
+  })
+
+  it('forgetting a guest destroys their album items only through destroyMemory(), before anything else is forgotten (D259)', () => {
+    const f = readFileSync(join(root, 'layers/memories/server/utils/memoryForget.ts'), 'utf8')
+    expect(f).toMatch(/for \(const it of items\) await destroyMemory\(it, \{ forgotten: by\.userId \}, storage!\)/)
+    expect(f.indexOf('destroyMemory(it')).toBeLessThan(f.indexOf('.delete(memoryMember)'))
+    const g = readFileSync(join(root, 'layers/booking/server/utils/guestData.ts'), 'utf8')
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeGreaterThan(g.indexOf('What matches changed since you looked'))
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeLessThan(g.indexOf('await anonymise(m,'))
+  })
+
+  it('the photographer\'s routes (#587): the partner\'s own people first, only its own items, taken back only through destroyMemory()', () => {
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/'))
+    expect(routes.length).toBe(5)
+    for (const f of routes) {
+      const body = f.text.slice(f.text.indexOf('defineEventHandler'))
+      expect(body, f.file).toMatch(/^defineEventHandler\(async \(event\) => \{\n {2}const (access|\{ access(, set)?, groupId \}) = await require(Photographer|PhotoSet)\(event(, \{ write: true \})?\)/)
+      if (/\.(post|delete)\.ts$/.test(f.file)) expect(body, f.file).toContain('{ write: true }')
+    }
+    const p = readFileSync(join(root, 'layers/memories/server/utils/memoryPartner.ts'), 'utf8')
+    expect(p).toMatch(/if \(!access\.role\) throw createError\(\{ statusCode: 403/)
+    expect(p).toMatch(/eq\(memoryItem\.supplierOrganizationId, partnerId\)\)\)\.limit\(1\)/)
+    const del = routes.find(f => f.file.endsWith('[id].delete.ts'))!
+    expect(del.text).toMatch(/await destroyMemory\(item, \{ partner: access\.org\.id, user: access\.user\.id \}/)
+  })
+
   it('the anniversary note goes through sendPush, which asks the outbox', () => {
     const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
     expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)
