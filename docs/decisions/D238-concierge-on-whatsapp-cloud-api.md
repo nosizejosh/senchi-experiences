@@ -1,10 +1,9 @@
 ## 2026-12-19 — D238: The concierge comes to WhatsApp through Meta's Cloud API directly, after the web, and only about our own trips
-- **Status: proposed (#61).** Josh chooses on the pull request; the file is rewritten to the choice before it merges.
-- **Decision (proposed, option A):**
+- **Decision (#61; Josh, 19 Dec 2026: as proposed, option A):**
   - **Web first, WhatsApp second.** The concierge (D237) opens on the web in Phase 1 (from March 2027). It comes to WhatsApp only once Meta has verified 82Brands and the number exists (#29) and the templates and message log are built (#43). The same concierge answers in both places.
   - **Meta's Cloud API directly,** as D15 chose for messages: no reseller in between, so no reseller's fee per message.
   - **Only about our own trips.** Since 15 January 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. Business assistants for a company's own bookings and support are still allowed. The concierge answers about occasions, stays, experiences, prices, bookings and Senchi; anything else gets one short line saying what it can help with.
-  - **Voice notes.** A guest's WhatsApp voice note in Twi, Fante, Ga or Ewe goes through Khaya (D236). Before acting, the concierge writes back what it heard and asks the guest to confirm, the WhatsApp version of the chips.
+  - **Voice notes and other languages.** Ghanaian languages are shelved (D236) and no speech provider is used, so a voice note gets a short reply asking the guest to type their question. Messages are answered in English (D237).
   - **A person when asked.** "Talk to a person", or two misunderstandings in a row, stops the concierge in that chat and raises a Today item for the host (D129's alert path), with the chat for context. A person replies from there.
   - **It sends messages to real people,** so it goes through the outbox and the live switch (`NUXT_MESSAGES_LIVE` and the allowlist, D88) and is listed in `docs/code/35-one-way-doors.md` when built.
 - **Cost (Meta's rates from 1 October 2026; Ghana is in Meta's "Rest of Africa" market):**
