@@ -284,6 +284,14 @@ try {
   r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
   check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
+  // Credit terms (#583, D254): another host's company, booking or transfer is 404 before any role or two-step check
+  made.transferId = randomUUID()
+  await q(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES ($1, $2, $3, 100, current_date, 'XT-REF')`, [made.transferId, senchi.id, made.bookingId])
+  r = await b.call('PUT', `${base}/companies/${made.accountId}/credit`, { credit: { days: 60, limitPesewas: 100000000 } }); check(r.status === 404, `grant Senchi's company credit under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/credit`, { confirm: true, expectPesewas: 1234 }); check(r.status === 404, `put Senchi's booking on credit under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/transfers`, { amountPesewas: 100, receivedOn: '2026-01-01', reference: 'XT-REF', seen: true }); check(r.status === 404, `record a transfer on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/transfers/${made.transferId}/reverse`, { reason: 'Taken over' }); check(r.status === 404, `reverse Senchi's transfer under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT credit_days FROM corporate_account WHERE id = $1`, [made.accountId]))?.credit_days == null && (await one(`SELECT status FROM bank_transfer WHERE id = $1`, [made.transferId]))?.status === 'received' && (await one(`SELECT on_credit_at FROM booking WHERE id = $1`, [made.bookingId]))?.on_credit_at == null, `Senchi's company, booking and transfer unchanged`)
 
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
@@ -425,6 +433,7 @@ try {
     await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
     await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
   }
+  if (made.transferId) await q(`DELETE FROM bank_transfer WHERE id = $1`, [made.transferId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

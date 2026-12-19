@@ -36,6 +36,12 @@
  * - a team budget (#103): organisers only, one amount; the company pays up
  *   to the allowance for each person and each person the rest; one
  *   payment and receipt for the company; nobody over it, nothing to split;
+ * - a team trip linked to a company record (#614, D253): only staff link it,
+ *   never to another host's company; the plan, split and receipt use the
+ *   record's name and the organisers' own stays; no split under an invoice
+ *   for the whole trip; the company's invoice bills its share only and is
+ *   paid only by its own payments; its page lists the trip with what it
+ *   paid; a plan with no budget takes the company's default allowance;
  * - a day the host prices (#534): not split before its quote; once quoted it
  *   splits with a deadline no later than the quote's last day, stays a quote
  *   until every share is in, can't be priced again or moved, and at the
@@ -75,6 +81,7 @@ const PRICE = 41_100
 const PHONES = ['447700900401', '447700900402', '447700900403', '447700900404', '447700900405', '447700900406', '447700900407', '447700900408', '447700900409']
 const codes = new Set()
 const groups = new Set()
+const companies = new Set()
 const eventKeys = []
 let productId = null
 let ip = 0
@@ -514,6 +521,105 @@ try {
     check(r.status === 200 && (await view(F.code, F.tokens[1])).budget === null, 'an organiser takes the budget off')
   }
 
+  console.log('== a team trip linked to a company record (#614, D253)')
+  {
+    const hostSlug = (await db.query('SELECT o.slug FROM organization o JOIN product p ON p.organization_id = o.id WHERE p.slug = $1 LIMIT 1', [SLUG])).rows[0].slug
+    const hostId = (await db.query('SELECT id FROM organization WHERE slug = $1', [hostSlug])).rows[0].id
+    const otherId = (await db.query('SELECT id FROM organization WHERE id <> $1 ORDER BY created_at LIMIT 1', [hostId])).rows[0].id
+    const mk = async (org, name, allowance) => {
+      const id = (await db.query('INSERT INTO corporate_account (id, organization_id, name, tin, default_allowance_pesewas) VALUES (gen_random_uuid(), $1, $2, $3, $4) RETURNING id', [org, name, 'C0012345678', allowance])).rows[0].id
+      companies.add(id)
+      return id
+    }
+    const coId = await mk(hostId, `Linked Company ${randomUUID().slice(0, 4)} Ltd`, 25_000)
+    const coName = (await db.query('SELECT name FROM corporate_account WHERE id = $1', [coId])).rows[0].name
+    const theirs = await mk(otherId, `Another Host's Company ${randomUUID().slice(0, 4)}`, null)
+    const link = (code, accountId) => call('POST', `/api/host/${hostSlug}/bookings/${code}/company`, { accountId })
+    const staff = code => call('GET', `/api/host/${hostSlug}/bookings/${code}`)
+
+    const L = await group(['Serwa', 'Nana', 'Kakra'], 0)
+    await split(L.code, L.tokens[0], { do: 'budget', company: 'Typed Name Co', perPersonPesewas: 30_000 })
+    r = await book(L, L.tokens[0])
+    const codeL = r.json?.code
+    codes.add(codeL)
+    r = await link(codeL, theirs)
+    check(r.status === 404, `another host's company can't be linked (${r.status})`)
+    r = await link(codeL, coId)
+    v = await view(L.code, L.tokens[1])
+    const planBudget = (await db.query('SELECT budget FROM group_plan WHERE code = $1', [L.code])).rows[0].budget
+    check(r.status === 200 && r.json.teamBudgetSet === false && v.budget?.company === coName && v.budget.linked === true && v.budget.allowancePesewas === 30_000 && planBudget.company === 'Typed Name Co', `linked: the plan shows the record's name and keeps its own allowance; the typed name stays on the plan (${v.budget?.company}, ${v.budget?.allowancePesewas}, ${planBudget.company})`)
+    r = await split(L.code, L.tokens[0], { do: 'budget', company: 'Renamed By Organiser', perPersonPesewas: 30_000 })
+    v = await view(L.code, L.tokens[1])
+    check(r.status === 200 && v.budget?.company === coName && (await db.query('SELECT budget FROM group_plan WHERE code = $1', [L.code])).rows[0].budget.company === 'Typed Name Co', `an organiser changes the allowance but not the linked name (${v.budget?.company})`)
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeL}/invoices`, { po: null })
+    const whole = r.json?.number
+    check(r.status === 200 && !!whole, `an invoice for the whole trip before the split (${r.status} ${whole})`)
+    r = await split(L.code, L.tokens[0], { do: 'preview', method: 'allowance', members: [] })
+    check(r.status === 409 && r.json?.statusMessage?.includes(whole), `no split while an invoice bills the whole trip (${r.status} ${r.json?.statusMessage})`)
+    r = await call('POST', `/api/host/${hostSlug}/invoices/${whole}/void`, { reason: 'The team splits it' })
+    r = await split(L.code, L.tokens[0], { do: 'preview', method: 'allowance', members: [] })
+    const over = PRICE - 30_000
+    const companyShare = 3 * PRICE - 2 * over
+    check(r.status === 200 && r.json.teamBudget?.company === coName && r.json.shares[0].sharePesewas === companyShare, `the split names the record (${r.json?.teamBudget?.company}, ${r.json?.shares?.[0]?.sharePesewas})`)
+    r = await split(L.code, L.tokens[0], { do: 'start', method: 'allowance', members: [], expect: r.json.shares.map(x => x.sharePesewas) })
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeL}/invoices`, { po: null })
+    const shareNo = r.json?.number
+    const content = (await db.query('SELECT content, total_pesewas FROM invoice WHERE number = $1', [shareNo])).rows[0]
+    check(r.status === 200 && content?.total_pesewas === companyShare && content.content.share?.payer === 1 && content.content.lines.map(l => l.amountPesewas).join() === `${90_000},${companyShare - 90_000}` && content.content.buyer.name === coName, `the company's invoice bills its share only: GH₵900 of allowances and GH₵${(companyShare - 90_000) / 100} beyond (${content?.total_pesewas}, ${content?.content?.lines?.map(l => l.amountPesewas)})`)
+    v = await view(L.code, L.tokens[0])
+    // Kakra (payer 3) is covered by the organiser: the company's share grows, so its invoice is out of date until issued again
+    r = await split(L.code, L.tokens[0], { do: 'cover', payer: 3 })
+    let s = await staff(codeL)
+    let stale = s.json?.invoices?.find(i => i.number === shareNo)
+    check(r.status === 200 && stale?.outOfDate === true && stale.sharePesewas === companyShare + over && stale.paid.state === 'unpaid', `a covered share makes the company's invoice out of date, never paid on the old amount (${stale?.outOfDate}, ${stale?.sharePesewas})`)
+    const stalePdf = (await call('GET', `/api/host/${hostSlug}/invoices/${shareNo}`)).text
+    check(stalePdf.includes('Out of date: the company') && !stalePdf.includes('Paid in full'), 'its PDF says it is out of date')
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeL}/invoices`, { po: null })
+    const newShareNo = r.json?.number
+    check(r.status === 200 && r.json.replaced === shareNo && (await db.query('SELECT total_pesewas FROM invoice WHERE number = $1', [newShareNo])).rows[0]?.total_pesewas === companyShare + over, `issued again, it bills the new share and voids the old (${r.json?.replaced})`)
+    const coShare = companyShare + over
+    for (const t of L.tokens.slice(1, 2)) {
+      const co = (await payShare(L.code, t)).json
+      await paid(co.reference, co.amountPesewas)
+    }
+    await sleep(1500)
+    s = await staff(codeL)
+    const inForce = () => s.json?.invoices?.find(i => i.number === newShareNo)
+    check(inForce()?.paid?.state === 'unpaid' && inForce()?.share === true, `the team members' payments don't count on the company's invoice (${inForce()?.paid?.state})`)
+    const co = (await call('POST', `/api/bookings/${codeL}/pay`, { token: decodeURIComponent(v.booking.link.split('token=')[1]) })).json
+    check(co?.amountPesewas === coShare, `the invoice's link pays the company's share (${co?.amountPesewas})`)
+    await paid(co.reference, co.amountPesewas)
+    await sleep(2000)
+    s = await staff(codeL)
+    check(inForce()?.paid?.state === 'paid', `the company's payment pays its invoice (${inForce()?.paid?.state})`)
+    const pdf = (await call('GET', `/api/host/${hostSlug}/invoices/${newShareNo}`)).text.replace(/\\\(/g, '(').replace(/\\\)/g, ')')
+    check(pdf.includes('share of the team') && pdf.includes('Team allowances, GHS 300.00 each') && pdf.includes('Paid in full'), 'the PDF says whose share it is, its allowances, and paid in full')
+    const team = (await db.query('SELECT team_budget FROM booking WHERE code = $1', [codeL])).rows[0].team_budget
+    check(team?.company === coName, `the company's receipt names the record (${team?.company})`)
+    r = await call('GET', `/api/host/${hostSlug}/companies/${coId}`)
+    const trip = r.json?.trips?.find(t => t.code === codeL)
+    check(r.status === 200 && trip?.team === true && trip.paidPesewas === coShare && trip.totalPesewas === 3 * PRICE, `the company's page lists the trip and what it paid: its share, not the team's extras (${trip?.paidPesewas})`)
+    // A plan with no budget takes the company's default allowance when the host links it
+    const N = await group(['Akua', 'Yaw'], 0)
+    r = await book(N, N.tokens[0])
+    const codeN = r.json?.code
+    codes.add(codeN)
+    r = await link(codeN, coId)
+    v = await view(N.code, N.tokens[1])
+    check(r.status === 200 && r.json.teamBudgetSet === true && v.budget?.allowancePesewas === 25_000 && v.budget.company === coName && v.budget.linked, `a plan with no budget takes the company's GH₵250 a person (${v.budget?.allowancePesewas})`)
+    r = await split(N.code, N.tokens[0], { do: 'budget', perPersonPesewas: 20_000 })
+    v = await view(N.code, N.tokens[1])
+    check(r.status === 200 && v.budget?.allowancePesewas === 20_000, `the organisers change it for this trip (${r.status} ${v.budget?.allowancePesewas})`)
+    // Split per person, not by the budget: each pays their own share, so there's no company invoice
+    r = await split(N.code, N.tokens[0], { do: 'preview', method: 'equal', members: [(await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Yaw').id] })
+    r = await split(N.code, N.tokens[0], { do: 'start', method: 'equal', members: [(await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Yaw').id], expect: r.json.shares.map(x => x.sharePesewas) })
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeN}/invoices`, { po: null })
+    check(r.status === 409 && /each pays their own share/.test(r.json?.statusMessage ?? ''), `a booking split per person gets no company invoice (${r.status})`)
+    r = await link(codeN, null)
+    v = await view(N.code, N.tokens[1])
+    check(r.status === 200 && v.budget?.linked === false && v.budget.allowancePesewas === 20_000, `the link taken off: the trip is no longer linked and keeps its budget (${v.budget?.linked})`)
+  }
+
   console.log('== splitting a day the host prices, once it is quoted (#534, D221, D222)')
   {
     const hostSlug = (await db.query("SELECT o.slug FROM organization o JOIN product p ON p.organization_id = o.id WHERE p.slug = 'senchi-f2' LIMIT 1")).rows[0].slug
@@ -610,9 +716,11 @@ finally {
     await db.query('DELETE FROM payer_reminder WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids]).catch(() => {})
     await db.query('DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
+    await db.query('DELETE FROM invoice WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))', [ids])
     await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])
   }
   if (groups.size) await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[...groups]])
+  if (companies.size) await db.query('DELETE FROM corporate_account WHERE id = ANY($1)', [[...companies]])
   if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
   if (productId) {
     await db.query('DELETE FROM slot WHERE product_id = $1', [productId])

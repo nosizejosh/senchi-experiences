@@ -7,6 +7,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
+import { transfersPesewas } from './transfers'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -25,6 +26,12 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // A booking on credit: the bank transfers recorded on it count as paid (#583, D254)
+  if (b.onCreditAt) {
+    const t = await transfersPesewas(db, id)
+    money.paidPesewas += t
+    money.netPesewas += t
+  }
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
   const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])

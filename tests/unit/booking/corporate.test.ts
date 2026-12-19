@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
+import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, shareInvoice, shareNote, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
 import { DEFAULT_TAX_SETTINGS, taxesFor, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
 import { PDF_LINE } from '../../../layers/booking/shared/utils/payouts'
 
@@ -13,7 +13,7 @@ const on = (): TaxSettings => {
 describe('company details (D223)', () => {
   it('are tidied: trimmed, empty as nothing, the TIN in capitals without spaces, the email in lower case', () => {
     expect(tidyAccount({ name: '  Acme   Ghana Ltd ', address: ' ', tin: 'c001 234 5678', billingEmail: ' HR@Acme.com.gh ', notes: '' }))
-      .toEqual({ name: 'Acme Ghana Ltd', address: null, tin: 'C0012345678', billingEmail: 'hr@acme.com.gh', notes: null, active: true })
+      .toEqual({ name: 'Acme Ghana Ltd', address: null, tin: 'C0012345678', billingEmail: 'hr@acme.com.gh', notes: null, active: true, defaultAllowancePesewas: null })
   })
   it('need a name, a TIN of capitals, digits and dashes, and an email that looks like one', () => {
     expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', tin: 'C0012345678' }))).toEqual([])
@@ -181,5 +181,51 @@ describe('invoices (D224)', () => {
     expect(text).not.toContain('Pay by mobile money')
     expect(text).not.toContain('Prices include taxes and levies')
     expect(invoicePaid('issued', 700000, 350000, true)).toEqual({ state: 'ended', leftPesewas: 0 })
+  })
+})
+
+describe('a company and its team trips (#614, D253)', () => {
+  it('a default allowance is GH₵1 to GH₵1,000,000, or none', () => {
+    expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', defaultAllowancePesewas: 30000 }))).toEqual([])
+    expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', defaultAllowancePesewas: null }))).toEqual([])
+    expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', defaultAllowancePesewas: 99 })).map(p => p.field)).toEqual(['defaultAllowancePesewas'])
+    expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', defaultAllowancePesewas: 100_000_001 })).map(p => p.field)).toEqual(['defaultAllowancePesewas'])
+    expect(accountProblems(tidyAccount({ name: 'Acme Ghana Ltd', defaultAllowancePesewas: 300.5 })).map(p => p.field)).toEqual(['defaultAllowancePesewas'])
+  })
+
+  it('the company\'s share is invoiced as its allowances and, apart, what is beyond them, adding up exactly', () => {
+    // A trip of GH₵1,233 for 3 with VAT 15% and a levy 2.5% in it; the company pays GH₵1,011: GH₵900 of allowances and GH₵111 beyond
+    const taxes = [{ label: 'VAT', rateBp: 1500, amountPesewas: 16083 }, { label: 'NHIL', rateBp: 250, amountPesewas: 2680 }]
+    const r = shareInvoice({ sharePesewas: 101100, totalPesewas: 123300, taxes, allowancesPesewas: 90000, allowancePesewas: 30000, people: 3, date: '2027-02-06' })
+    expect(r.totalPesewas).toBe(101100)
+    expect(r.lines.map(l => [l.label, l.amountPesewas, l.units])).toEqual([['Team allowances, GHS 300.00 each', 90000, 3], ['Beyond the allowances', 11100, null]])
+    // Each tax in proportion to the share
+    expect(r.taxes.map(t => t.amountPesewas)).toEqual([13187, 2197])
+    // The lines' taxes add up to the share's, and each line's net and taxes add up to its amount
+    for (const [n, t] of r.taxes.entries()) expect(r.lines.reduce((x, l) => x + l.taxes[n]!.amountPesewas, 0)).toBe(t.amountPesewas)
+    for (const l of r.lines) expect(l.netPesewas + l.taxes.reduce((x, t) => x + t.amountPesewas, 0)).toBe(l.amountPesewas)
+    expect(r.netPesewas + r.taxes.reduce((x, t) => x + t.amountPesewas, 0)).toBe(101100)
+  })
+
+  it('a share within the allowances has one line; with no taxes, the lines carry none', () => {
+    const r = shareInvoice({ sharePesewas: 60000, totalPesewas: 90000, taxes: [], allowancesPesewas: 90000, allowancePesewas: 30000, people: 3, date: '2027-02-06' })
+    expect(r.lines).toEqual([{ label: 'Team allowances, GHS 300.00 each', units: 3, unitLabel: '3 people', amountPesewas: 60000, date: '2027-02-06', netPesewas: 60000, taxes: [] }])
+    expect(r.netPesewas).toBe(60000)
+  })
+
+  it('the PDF of a share says whose share it is and that team members\' extras are not on it', () => {
+    const content = {
+      seller: { name: '82Brands', tin: null }, buyer: { name: 'Acme Ghana Ltd', address: null, tin: 'C0012345678' }, po: null,
+      booking: { code: 'SNCH-TEAM01', occasion: 'Team day-out', date: '2027-02-06', nights: null, guests: 3 },
+      ...shareInvoice({ sharePesewas: 101100, totalPesewas: 123300, taxes: [], allowancesPesewas: 90000, allowancePesewas: 30000, people: 3, date: '2027-02-06' }),
+      discountPesewas: 0, depositPesewas: null, balancePesewas: null, balanceDueDate: null, payBy: null, terms: null, note: shareNote('Acme Ghana Ltd')
+    }
+    const text = invoiceLines({ number: 'INV-2026-0009', issuedOn: '2026-12-19', status: 'issued', content }, { state: 'unpaid', receivedPesewas: 0, leftPesewas: 101100 }).join('\n')
+    expect(text).toContain('Acme Ghana Ltd\'s share of the team\'s trip.')
+    expect(text).toContain('not on this invoice.')
+    expect(text).toContain('Team allowances, GHS 300.00 each')
+    expect(text).toMatch(/Beyond the allowances\s+111\.00/)
+    expect(text).toContain('Due in full.')
+    expect(text.split('\n').every(l => l.length <= PDF_LINE)).toBe(true)
   })
 })

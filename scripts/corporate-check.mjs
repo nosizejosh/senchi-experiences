@@ -143,6 +143,11 @@ try {
   check(r.status === 201 && t.status === 'requested', `requested (${t?.status})`)
   r = await admin('POST', `${B}/bookings/${t.code}/invoices`, {})
   check(r.status === 409 && /company/.test(r.text), `no invoice before a company is named (got ${r.status})`)
+  // Naming the company is what lets a booking (a team trip too, #614, D253) bill the company: owners and admins only
+  r = await anon('POST', `${B}/bookings/${t.code}/company`, { accountId: acme })
+  check(r.status === 401, `signed out can't name the company (got ${r.status})`)
+  r = await member('POST', `${B}/bookings/${t.code}/company`, { accountId: acme })
+  check(r.status === 403, `a member can't name the company (got ${r.status})`)
   r = await admin('POST', `${B}/bookings/${t.code}/company`, { accountId: acme })
   check(r.status === 200 && r.json?.company === name, `named for ${name} (got ${r.status})`)
   let s = await admin('GET', `${B}/bookings/${t.code}`)
