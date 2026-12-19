@@ -7,7 +7,7 @@ The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real
 | Step | Tool | Pages | Fails when |
 | --- | --- | --- | --- |
 | Pages and assets sent compressed | curl | `/`, an occasion, a build file, `/api/health` | A page or build file isn't brotli or gzip when asked, `<html>` has no `lang`, or an API reply is compressed (they stay plain) |
-| Accessibility gate | `scripts/axe-check.mjs` (axe-core through `playwright-core` with the runner's Chrome) | Home, Stays door, planner, Saved, privacy, all 11 occasions, a published stay and experience; at 390 px and 1280 px | Any WCAG 2.1 A or AA problem axe finds |
+| Accessibility gate | `scripts/axe-check.mjs` (axe-core through `playwright-core` with the runner's Chrome) | Home, Stays door, planner, Saved, privacy, all 11 occasions, a published stay and experience, a shared plan, the live day and family link, and a paid booking's own page (#488, `scripts/booking-page-check.mjs` leaves it with `KEEP_BOOKING=1`); at 390 px and 1280 px | Any WCAG 2.1 A or AA problem axe finds |
 | Lint (#85) | `npm run lint` (ESLint 9, `eslint.config.mjs`: Nuxt's recommended TypeScript and Vue rules without formatting, plus the layer boundaries); CI's build-and-test job runs it first | Any error. Warnings are shown but pass: 183 `any`s and loose props kept from the starter, tracked in #262. New code should add none |
 | Offline gate (#31, #255) | `scripts/offline-check.mjs` (`playwright-core` with the runner's Chrome, service worker on) | The lake day-out planner: change the group offline, reload offline, come back online | The change is lost, any price shows for the changed plan while offline, or it isn't priced again within 10 s of the signal returning |
 | Flow checks (#257) | `scripts/flow-check.mjs` (`playwright-core` with the runner's Chrome; counts `showPicker()` calls, since a script can't see the browser's calendar) | Stays door **Pick a date** and its field, the Stays door's cards (first four, the rest on scroll and by **Show all**), the planner's When, a published stay's booking box | Any of them needs a second tap before the calendar opens, or the Stays door shows no cards or not all of them. Add a check here when a flow bug gets past the smoke test |
@@ -24,7 +24,7 @@ CHROME_PATH=/usr/bin/google-chrome node scripts/axe-check.mjs
 CHROME_PATH=/usr/bin/google-chrome npx lhci autorun --config=./lighthouserc.cjs
 ```
 
-`LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
+`LHCI_BASE` points Lighthouse elsewhere; `LHCI_EXTRA` adds paths (the smoke test adds the first published stay and experience, and the signed pages its checks leave: `.group-page`, `.live-page`, `.booking-page`). For a booking page locally: `KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs`, then `LHCI_EXTRA="$(cat .booking-page)"` (and `AXE_EXTRA` the same). Locally the config doesn't find them itself, so a change to product pages needs them named, or the run skips the pages you changed: `LHCI_EXTRA="/stays/test-weekend-cabin /experiences/test-weekend-cabin"`.
 
 ## Compression
 
