@@ -65,9 +65,9 @@ Production starts on Supabase's free plan, which keeps no backups (D244), so Git
 8a. Install age: `winget install FiloSottile.age`, then close and reopen PowerShell.
 8b. Make the key pair: `age-keygen -o senchi-backup-key.txt`. It prints `Public key: age1…`.
 8c. Open `senchi-backup-key.txt` in Notepad, copy all of it into your password manager as "Senchi backup key (age)", then delete the file: `Remove-Item senchi-backup-key.txt`. Without this key no backup can be read; nobody else has it.
-8d. On https://github.com/nosizejosh/senchi-experiences/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails (the same as `NUXT_ATTENTION_EMAILS`, comma separated); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Senchi Experiences <hello@…>` (an address on your Resend domain).
-8e. On the **Secrets** tab add the secret `RESEND_API_KEY`, the same Resend key as Railway's `NUXT_RESEND_API_KEY`.
-8f. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml, choose **Run workflow** on `develop`. The run must be green, its log must say `Backed up … tables`, and it must have one artifact, `senchi-production-backup`. From then on it runs every night at 02:17 GMT; a failure emails the addresses in 8d.
+8d. On https://github.com/nosizejosh/senchi-experiences/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails, the same as production's `NUXT_ATTENTION_EMAILS`, comma separated (change both together); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Senchi Experiences <hello@…>` (an address on your Resend domain).
+8e. In Resend (https://resend.com/api-keys) choose **Create API key**: name `GitHub backup alerts`, permission **Sending access**, domain the one the server sends from. On the GitHub **Secrets** tab add it as `RESEND_API_KEY`. A key of its own, so it can be revoked without touching Railway's.
+8f. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml, choose **Run workflow** on `develop`. The run must be green, its log must say `Backed up … tables, … bookings`, and it must have one artifact, `senchi-production-backup`. From then on it runs every night at 02:17 GMT; a failure, or a run stopped at its time limit, emails the addresses in 8d. GitHub turns scheduled runs off in a repository with no pushes for 60 days and emails you first: if that happens, open that page and choose **Enable workflow**.
 8g. Once, try a restore of that first backup on your laptop (below, "Restoring the nightly backup", into a local database), so you know the key and the steps work before you need them.
 
 **D. Production's Railway environment**
@@ -126,19 +126,21 @@ The email (Resend) and SMS (Arkesel) keys stay the same: they belong to 82Brands
 
 ## Restoring the nightly backup (D245)
 
-Restore into a new Supabase project, or a database on your laptop to check one; never over the live database. On a laptop, in PowerShell:
+Restore into a new Supabase project, or a database on your laptop to check one; never over the live database. The decrypted dump holds guests' details, so it goes straight from `age` into `pg_restore` and is never saved as a file. On a laptop, in PowerShell:
 
-1. Install the tools once: `winget install FiloSottile.age` and `winget install PostgreSQL.PostgreSQL.17` (the server it installs is what a local test restore uses; note the password it asks for). Close and reopen PowerShell, then `$env:Path += ';C:\Program Files\PostgreSQL\17\bin'`.
-2. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml, open the green run for the night you want (each is kept 14 days), and download **senchi-production-backup** under **Artifacts**. Unzip it: you get `senchi-production-<date>.dump.age`.
-3. Paste the key from your password manager ("Senchi backup key (age)") into a new file `key.txt` in the same folder, then decrypt: `age -d -i key.txt -o senchi.dump senchi-production-<date>.dump.age`. Delete `key.txt` straight away: `Remove-Item key.txt`.
-4. Restore it:
-   - **Test on your laptop:** the database's rules name Supabase's roles, so make them first: `psql -U postgres -c "create role anon; create role authenticated; create role service_role"` (once; "already exists" is fine). Then `createdb -U postgres senchi_restore` and `pg_restore --no-owner --no-privileges -U postgres -d senchi_restore senchi.dump`.
-   - **For real, into a new Supabase project** (only when production's own project is lost, with the Site chat): make the project as in B, copy its session-pooler connection string, and run `pg_restore --no-owner --no-privileges -d "<connection string>" senchi.dump`.
+1. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml and the green run for the night you want (each is kept 14 days). Its log says `Production runs PostgreSQL N` and `Backed up … tables, B bookings`: note N and B. Download **senchi-production-backup** under **Artifacts** and unzip it: you get `senchi-production-<date>.dump.age`.
+2. Install the tools once: `winget install FiloSottile.age` and `winget install -i PostgreSQL.PostgreSQL.N` with N from step 1 (`-i` shows the installer, so it asks for the password of the local `postgres` user: note it). Close and reopen PowerShell, then `$env:Path += ';C:\Program Files\PostgreSQL\N\bin'`.
+3. In Notepad, paste the key from your password manager ("Senchi backup key (age)") and save it as `key.txt` in the same folder, with **Encoding: UTF-8** (age can't read PowerShell's default UTF-16).
+4. The database's grants name four roles; make the ones that are missing:
+   - **Test on your laptop:** `psql -U postgres -c "create role anon nologin" -c "create role authenticated nologin" -c "create role service_role nologin" -c "create role rls_client nologin"`, then `createdb -U postgres senchi_restore`. Use `postgresql://postgres:<the password from step 2>@localhost:5432/senchi_restore` below.
+   - **For real, into a new Supabase project** (only when production's own project is lost, with the Site chat): make the project as in B and copy its session-pooler connection string; Supabase has the first three roles, so `psql "<connection string>" -c "create role rls_client nologin"`.
+5. Decrypt straight into the restore (one line; `cmd /c` passes the bytes through unchanged, which PowerShell's own pipe may not):
+   `cmd /c "age -d -i key.txt senchi-production-<date>.dump.age | pg_restore --no-owner -d <connection string>"`
    One error is expected and harmless: `schema "public" already exists`. Any other error: stop and tell the Site chat.
-5. Check it: `psql -U postgres -d senchi_restore -c "select count(*) from booking"` (or with the connection string) should match what the back office showed that night.
-6. Delete `senchi.dump` when you're done (`Remove-Item senchi.dump`): it holds guests' details unencrypted. Keep only the `.age` file if you need a copy.
+6. Delete the key file at once: `Remove-Item key.txt`.
+7. Check it: `psql "<connection string>" -c "select count(*) from booking"` must show B from step 1.
 
-A real restore then means pointing production at the new project: `PRODUCTION_DATABASE_URL` in GitHub (C) and `NUXT_DATABASE_URL` in production's Railway variables (D, step 11). Do that with the Site chat.
+A real restore then means pointing production at the new project: `PRODUCTION_DATABASE_URL` in GitHub (C) and `NUXT_DATABASE_URL` in production's Railway variables (D, step 11). Do that with the Site chat. Partners' files and photos are in the file store (R2 or S3), not the database: this backup doesn't hold them.
 
 ## Rules
 
@@ -147,4 +149,4 @@ A real restore then means pointing production at the new project: `PRODUCTION_DA
 - The same rule covers the other payout gateways (D12): outside production, Flutterwave takes only a test key (`FLWSECK_TEST…`) and PawaPay only its sandbox.
 - Production's variables are changed only by Josh, in production's own Variables tab. A change made to staging is not copied.
 - Never copy production's database into staging. Testers reproduce on staging with their own data (`learnings.md`).
-- The backup's private key lives only in Josh's password manager. Never put it in GitHub, Railway or a chat; a decrypted `senchi.dump` is deleted after use (D245).
+- The backup's private key lives only in Josh's password manager. Never put it in GitHub, Railway or a chat, and never save a decrypted backup as a file (D245).
