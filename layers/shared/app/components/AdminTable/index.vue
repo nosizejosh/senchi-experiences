@@ -231,6 +231,8 @@ defineExpose({
       sticky
       class="flex-1"
       tabindex="0"
+      role="region"
+      aria-label="Table"
     >
       <template #[`${selectColumnId}-header`]="{ table }">
         <UCheckbox

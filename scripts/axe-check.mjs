@@ -8,8 +8,9 @@
  *
  * With AXE_BACKOFFICE=1 it checks the back office instead (#471), signed in
  * as the sys-admin (NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD):
- * Senchi's pages as a host, 82Brands' System pages, and one booking, product,
- * partner and theme of each kind. Until then back-office contrast was held
+ * Senchi's pages as a host, 82Brands' Settings and System pages, a theme and a
+ * help article (scripts/lib/backoffice-pages.mjs), and one booking, product
+ * (one with a partner) and partner page from the database. Until then back-office contrast was held
  * only by the token tests (tests/unit/themes/design-system.test.ts).
  *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
@@ -20,6 +21,7 @@ import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { AxeBuilder } from '@axe-core/playwright'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { BACKOFFICE_PAGES } from './lib/backoffice-pages.mjs'
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
@@ -29,28 +31,20 @@ export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/l
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 
 const backoffice = process.env.AXE_BACKOFFICE === '1'
-/** The back office (#471): every page a host or sys-admin uses, from docs/feature-map.md. Partner mode needs a partner's login: later */
-export const BACKOFFICE_PAGES = [
-  '/admin/senchi', '/admin/senchi/bookings', '/admin/senchi/catalogue', '/admin/senchi/guests', '/admin/senchi/inbox', '/admin/senchi/files',
-  '/admin/senchi/payouts', '/admin/senchi/reports', '/admin/senchi/help', '/admin/senchi/whats-new', '/admin/senchi/profile',
-  '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security',
-  '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',
-  '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
-  '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions',
-  '/admin/82brands/system/themes', '/admin/82brands/system/themes/lake-day-out', '/admin/82brands/system/taxes', '/admin/82brands/system/gift-cards',
-  '/admin/82brands/system/split-payment', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab'
-]
-
-/** One booking, product and partner page, from what the database has */
+/** One booking, product (one from a partner, so its partner checks show) and partner page; all three or the gate fails */
 async function backofficeRecords(request) {
   const json = async path => (await request.get(base + path)).json().catch(() => null)
-  const bookings = await json('/api/host/senchi/bookings')
-  const products = await json('/api/host/senchi/products')
-  const partners = await json('/api/host/senchi/partners')
-  const code = (bookings?.bookings ?? bookings?.rows ?? bookings ?? [])[0]?.code
-  const product = (products?.products ?? products ?? [])[0]?.id
-  const partner = partners?.partners?.[0]?.partnershipId
-  return [code && `/admin/senchi/bookings/${code}`, product && `/admin/senchi/catalogue/products/${product}`, partner && `/admin/senchi/catalogue/partners/${partner}`].filter(Boolean)
+  const code = (await json('/api/host/senchi/bookings'))?.bookings?.[0]?.code
+  const products = (await json('/api/host/senchi/products'))?.products ?? []
+  const product = (products.find(p => p.partnershipId) ?? products[0])?.id
+  const partner = (await json('/api/host/senchi/partners'))?.partners?.[0]?.partnershipId
+  const pages = { booking: code && `/admin/senchi/bookings/${code}`, product: product && `/admin/senchi/catalogue/products/${product}`, partner: partner && `/admin/senchi/catalogue/partners/${partner}` }
+  const missing = Object.keys(pages).filter(k => !pages[k])
+  if (missing.length) {
+    console.error(`FAIL no ${missing.join(', ')} to open: those pages would drop out unseen`)
+    process.exit(1)
+  }
+  return Object.values(pages)
 }
 
 /** Pages that need published products; checked when the catalogue has them */
@@ -71,8 +65,9 @@ const failures = []
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
-  let pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
-  if (backoffice) {
+  let pages
+  if (!backoffice) pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
+  else {
     const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
     const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password: process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD }, headers: { origin: base } })
     if (!signIn.ok()) {
@@ -86,8 +81,10 @@ for (const width of [390, 1280]) {
     const res = await page.goto(base + path, { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
     // A back-office page that didn't render (refused, moved, an error) would pass axe with nothing on it
-    if (backoffice && (res?.status() !== 200 || /went wrong/i.test(await page.title()) || !(await page.locator('html[data-mode=backoffice]').count()))) {
-      failures.push(`${width}px ${path}: didn't render as a back-office page (${res?.status()}, ${await page.title()})`)
+    // A redirect to another page in the back office (not a member, a System page under a host) answers 200 too
+    const landed = new URL(page.url()).pathname
+    if (backoffice && (res?.status() !== 200 || landed !== path.split('?')[0] || /went wrong/i.test(await page.title()) || !(await page.locator('html[data-mode=backoffice]').count()))) {
+      failures.push(`${width}px ${path}: didn't render as a back-office page (${res?.status()}, landed on ${landed}, ${await page.title()})`)
       console.log(`FAIL ${width}px ${path} (didn't render: ${res?.status()})`)
       await page.close()
       continue
