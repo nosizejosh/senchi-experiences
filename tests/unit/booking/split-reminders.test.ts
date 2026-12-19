@@ -1,0 +1,82 @@
+/**
+ * Reminders to split payers (#102, D218): which round is due when, the
+ * organiser's six-hour gap, and that a reminder names nobody else.
+ */
+import { describe, expect, it } from 'vitest'
+import { byWhen, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type SplitReminderBooking, type SplitReminderPayer } from '../../../layers/booking/shared/utils/splitReminders'
+
+const NOW = new Date('2027-01-01T10:00:00Z')
+const H = 3_600_000
+const collecting = (hoursLeft: number): SplitReminderBooking => ({ status: 'awaiting_payment', split: 'equal', deadline: new Date(NOW.getTime() + hoursLeft * H), pays: 'full', balanceDueDate: null })
+const kwame: SplitReminderPayer = { number: 2, isOrganiser: false, status: 'due', nowPesewas: 45_000 }
+const ama: SplitReminderPayer = { number: 1, isOrganiser: true, status: 'due', nowPesewas: 45_000 }
+const none = new Set<string>()
+
+describe('roundDue', () => {
+  it('sends start to a payer as soon as the bill is split, never to the organiser who split it', () => {
+    expect(roundDue(collecting(24), kwame, none, null, NOW)).toBe('start')
+    expect(roundDue(collecting(24), ama, none, null, NOW)).toBeNull()
+  })
+  it('sends last three hours before the deadline, an hour or more after start', () => {
+    const started = new Date(NOW.getTime() - 2 * H)
+    expect(roundDue(collecting(4), kwame, new Set(['start']), started, NOW)).toBeNull()
+    expect(roundDue(collecting(3), kwame, new Set(['start']), started, NOW)).toBe('last')
+    expect(roundDue(collecting(2), kwame, new Set(['start']), new Date(NOW.getTime() - 30 * 60_000), NOW)).toBeNull()
+    expect(roundDue(collecting(2), kwame, new Set(['start', 'last']), started, NOW)).toBeNull()
+    expect(roundDue(collecting(2), ama, none, null, NOW)).toBe('last')
+  })
+  it('sends nothing to someone who has paid, was covered or dropped out, or after the deadline', () => {
+    expect(roundDue(collecting(24), { ...kwame, nowPesewas: 0 }, none, null, NOW)).toBeNull()
+    expect(roundDue(collecting(24), { ...kwame, status: 'covered' }, none, null, NOW)).toBeNull()
+    expect(roundDue(collecting(24), { ...kwame, status: 'dropped' }, none, null, NOW)).toBeNull()
+    expect(roundDue(collecting(0), kwame, none, null, NOW)).toBeNull()
+    expect(roundDue({ ...collecting(24), split: null }, kwame, none, null, NOW)).toBeNull()
+  })
+  it('reminds of the rest a week and a day before the balance date of a split paid by deposit', () => {
+    const b = (due: string): SplitReminderBooking => ({ status: 'confirmed', split: 'equal', deadline: null, pays: 'deposit', balanceDueDate: due })
+    expect(roundDue(b('2027-01-09'), kwame, none, null, NOW)).toBeNull()
+    expect(roundDue(b('2027-01-08'), kwame, none, null, NOW)).toBe('balance7')
+    expect(roundDue(b('2027-01-08'), kwame, new Set(['balance7']), null, NOW)).toBeNull()
+    expect(roundDue(b('2027-01-02'), kwame, none, null, NOW)).toBe('balance1')
+    expect(roundDue(b('2027-01-02'), kwame, new Set(['balance7']), null, NOW)).toBe('balance1')
+    expect(roundDue(b('2027-01-01'), kwame, new Set(['balance1']), null, NOW)).toBeNull()
+    expect(roundDue(b('2026-12-31'), kwame, none, null, NOW)).toBeNull()
+    expect(roundDue({ ...b('2027-01-02'), pays: 'full' }, kwame, none, null, NOW)).toBeNull()
+  })
+})
+
+describe('an organiser\'s reminder', () => {
+  it('goes at most once every six hours to one payer', () => {
+    expect(nudgeAllowed(null, NOW)).toEqual({ ok: true })
+    expect(nudgeAllowed(new Date(NOW.getTime() - 5 * H), NOW)).toEqual({ ok: false, at: new Date(NOW.getTime() + H) })
+    expect(nudgeAllowed(new Date(NOW.getTime() - 6 * H), NOW)).toEqual({ ok: true })
+  })
+  it('numbers each reminder', () => {
+    expect(nextNudge(['start', 'last'])).toBe(1)
+    expect(nextNudge(['start', 'nudge:1', 'nudge:2'])).toBe(3)
+  })
+})
+
+describe('splitReminderMessage', () => {
+  const base = { appName: 'Senchi Experiences', firstName: 'Kwame', organiserName: 'Ama', code: 'SNCH-104', tripDate: '2027-01-09', amountPesewas: 45_000, deposit: false, deadline: new Date('2027-01-02T14:00:00Z'), balanceDueDate: '2027-01-02', link: 'https://senchi.example/g/abcdefghjkmn' }
+  it('says who split it, the share, the deadline and the group page', () => {
+    const m = splitReminderMessage({ ...base, round: 'start' })
+    expect(m.sms).toBe('Senchi Experiences: Kwame, Ama split the trip on Sat 9 Jan (SNCH-104). Your share is GHS 450.00, to pay by 14:00 Sat 2 Jan. If a share is missing then, the places go and everyone who paid is refunded. Pay: https://senchi.example/g/abcdefghjkmn')
+    expect(m.subject).toBe('Please pay your share for SNCH-104')
+    expect(m.text).toContain('Pay on the group\'s page, by mobile money or card: https://senchi.example/g/abcdefghjkmn')
+  })
+  it('words the last call, a deposit, the balance and an organiser\'s reminder', () => {
+    expect(splitReminderMessage({ ...base, round: 'last' }).sms).toContain('3 hours left: your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) is due by 14:00 Sat 2 Jan.')
+    expect(splitReminderMessage({ ...base, round: 'start', deposit: true }).sms).toContain('Your deposit is GHS 450.00')
+    expect(splitReminderMessage({ ...base, round: 'balance7' }).sms).toContain('the rest of your share for the trip on Sat 9 Jan (SNCH-104), GHS 450.00, is due by 2 Jan 2027.')
+    expect(splitReminderMessage({ ...base, round: 'nudge:1' }).sms).toContain('Ama asks you to pay your share, GHS 450.00, for the trip on Sat 9 Jan (SNCH-104) by 14:00 Sat 2 Jan.')
+  })
+  it('stays in plain characters and names nobody but the payer and the organiser', () => {
+    const m = splitReminderMessage({ ...base, round: 'start' })
+    expect(m.sms).toMatch(/^[\x20-\x7E]+$/)
+    expect(m.sms.length).toBeLessThanOrEqual(306)
+  })
+  it('writes Ghana time', () => {
+    expect(byWhen(new Date('2027-01-02T09:05:00Z'))).toBe('09:05 Sat 2 Jan')
+  })
+})
