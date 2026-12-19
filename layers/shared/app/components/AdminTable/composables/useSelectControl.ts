@@ -6,7 +6,7 @@ export default function useSelectControl<T extends RowData>(tableRef: ShallowRef
   const selectColumnId = 'admin-table-select'
   const getRowId = (originalRow: T, index: number) => {
     if (rowId) {
-      return `${(originalRow as Record<string, any>)[rowId] || index}`
+      return `${(originalRow as Record<string, unknown>)[rowId] || index}`
     } else {
       return `${index}`
     }
