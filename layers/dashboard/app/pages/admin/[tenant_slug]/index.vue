@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { sub } from 'date-fns'
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { HomeFigures, Period, Range } from '#layers/shell/types'
+import type { HomeFigures, PlatformHomeFigures, Period, Range } from '#layers/shell/types'
 
 const { t } = useI18n()
 const { isNotificationsSlideoverOpen } = useDashboard()
@@ -27,6 +27,17 @@ const { data: figures, error: homeError } = await useFetch<HomeFigures>(() => `/
   query: computed(() => ({ from: ghanaDay(range.value.start), to: ghanaDay(range.value.end), period: period.value }))
 })
 const { profile } = useOrgProfile()
+// 82Brands' Home is the platform Home (#524, D188): the same figures across every host, for sys-admins.
+// The server refuses everyone else (403); then the page says so instead of showing figures.
+const isPlatform = computed(() => !!profile.value?.isPlatform)
+const { data: platformFigures, error: platformError, execute: loadPlatform } = useFetch<PlatformHomeFigures>('/api/admin/platform/home', {
+  query: computed(() => ({ from: ghanaDay(range.value.start), to: ghanaDay(range.value.end), period: period.value })),
+  immediate: false,
+  watch: false
+})
+watch([isPlatform, range, period], () => { if (isPlatform.value) loadPlatform() }, { immediate: true, deep: true })
+const platformRefused = computed(() => platformError.value?.statusCode === 403 || platformError.value?.statusCode === 401)
+const platformFailed = computed(() => platformError.value && !platformRefused.value ? platformError.value : null)
 const isHost = computed(() => profile.value ? profile.value.isHost : !!figures.value)
 // A partner-only organisation's Home is its partner Home (#64, D169)
 const partnerOnly = computed(() => !!profile.value?.isPartner && !profile.value.isHost && !profile.value.isPlatform)
@@ -64,7 +75,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
 
       <UDashboardToolbar v-if="!partnerOnly">
         <template #left>
-          <template v-if="isHost">
+          <template v-if="isHost || (isPlatform && (platformFigures || platformFailed))">
             <HomeDateRangePicker v-model="range" class="-ms-1" />
             <HomePeriodSelect v-model="period" :range="range" />
           </template>
@@ -82,10 +93,19 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         <HomeAssistants :range="range" />
         <HomeSales v-if="figures" :figures="figures" />
       </template>
+      <template v-else-if="isPlatform && !platformRefused">
+        <UAlert v-if="platformFailed" color="error" variant="subtle" title="Could not load the figures" :description="platformFailed.statusMessage || platformFailed.message" />
+        <template v-if="platformFigures">
+          <HomePlatformStats :figures="platformFigures" />
+          <HomePlatformLinks :slug="String(tenantSlug)" />
+          <HomePlatformChart :figures="platformFigures" />
+          <HomePlatformLatest :figures="platformFigures" />
+        </template>
+      </template>
       <PartnerHome v-else-if="partnerOnly" :slug="String(tenantSlug)" />
       <UCard v-else>
         <p class="text-sm text-muted">
-          Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages.
+          {{ isPlatform ? "82Brands' figures across all hosts show here for sys-admins." : "Bookings, guests and money show here in a host organisation. Use the menu for this organisation's pages." }}
         </p>
       </UCard>
     </template>

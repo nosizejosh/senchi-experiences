@@ -35,6 +35,7 @@ How to write it:
 
 **Platform**
 - **System → Gift cards and codes** sets every money-off rule: gift cards (sold, spent, held; freeze; refund to the buyer), referral codes, affiliates and what they're owed, offer codes, and the **Settings** with a review, a reason and a history. Everything starts off. Offer codes are now changed here; the seed file only loads a code the first time. The link window (how long a campaign link counts) is a setting too, and the privacy notice reads it (#62, D170, D171).
+- **Home in 82Brands** keeps its dashboard: the same dates, period, cards, chart and table, now across every host: bookings, money collected, our margin (guest price less the partner's net rate, before Paystack's fees), payouts due to partners and money that needs attention, a chart of money collected and margin, the latest bookings of all hosts (no guest details), and links to System and each host's Home. Sys-admins only; hosts never see the margin (#524, D188).
 - **System → Test Lab → Test plans** shows the master test plan from the repository (`docs/test-plans`), area by area, searchable by number or words, with retired tests and what changed on the test site and in the last release. Plans load from the deployed files by themselves; the paste box is gone (#484, D156, D157).
 - Rate limits, sign-in's included, now count a request under the address Railway saw, and take Cloudflare's guest address only from Cloudflare: a request sent straight to Railway can no longer dodge them by changing its headers (#359, D172). When Cloudflare goes in front, set `NUXT_CF_EDGE_SECRET` and the zone's header rule (production guide, step H).
 - Organisation files need a private Supabase Storage bucket and its S3 keys in Railway before **Add a file** works there: `NUXT_APP_STORAGE=s3` and the `NUXT_S3_…` variables (steps in `docs/code/10-file-management.md`); until then it says storage isn't set up (#267, D165).
@@ -105,6 +106,8 @@ How to write it:
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A (new), B (new)
 - [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new), H (new), I (new), J (new), K (new), L (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new), E (new)
+- [Senchi test plan: back office](test-plans/back-office.md): A, B, C, D, E, F, G (new; G9, G10 added), H (new), I (new), J (new), K (new), L (new)
+- [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): A, B, C, D (new)
 - [Senchi test plan: search and structured data](test-plans/search-structured-data.md): C (new)
 - [Senchi test plan: files and trust](test-plans/files-and-trust.md): 0 (new), A (new), B (new), C (new), D (new), E (new)
 - [Senchi test plan: partner logins](test-plans/partner-logins.md): 0 (new), A (new), B (new), C (new), D (new), E (new), F (new), G (new)
