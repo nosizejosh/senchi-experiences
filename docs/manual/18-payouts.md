@@ -52,6 +52,7 @@ Pick the partner and the month, then **PDF** or **CSV**. It lists each stop on a
 An affiliate (a creator, an HR contact or a partner, D171) earns a share of each booking that came by their link, once its trip is done. They're paid on this list once a month (#533, D228):
 
 - The first build of a month adds each affiliate's earnings from trips in earlier months to their payout, marked **Affiliate**. **See the bookings** shows each booking and its share. This month's earnings wait until the month ends.
-- An affiliate's payout starts only once what they're owed reaches the smallest monthly payout (GH₵50 to start, set in System → Gift cards and codes → Settings). Less waits for the next month.
-- Pay it like a partner's: **Mark paid** with the mobile-money reference, or **Pay now** (sys-admins) once their Paystack recipient is set in System → Gift cards and codes → Affiliates. Withholding tax for a person is at the individuals' rate.
+- An affiliate's payout starts only once what they're owed (across all hosts) reaches the smallest monthly payout (GH₵50 to start, set in System → Gift cards and codes → Settings). Less waits for the next month.
+- 82Brands pays affiliates, so only a sys-admin can: **Mark paid** with the mobile-money reference, or **Pay now** once their Paystack recipient is set in System → Gift cards and codes → Affiliates. A host's owners and admins see these payouts but can't mark them paid. Withholding tax for a person is at the individuals' rate.
+- The 7-day aim is for partners: an affiliate's payout never turns red.
 - **Monthly statement:** pick the affiliate (marked "(affiliate)") and the month: each booking that earned them a share that month, the payout it's on, and when it was paid. No guest details, so you can send it as it is.

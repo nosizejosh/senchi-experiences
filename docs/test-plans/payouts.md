@@ -220,3 +220,13 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 **Expected:** Before the recipient is set, Pay now isn't offered and the payout says to add it. After, it goes to Paystack, asks for the code, then turns Paid.
 
+### F6. A host owner can't pay an affiliate · 2 min · sysadmin
+**Steps:** Signed in as the owner from 0.1 (not a sys-admin), open Payouts with an affiliate's payout owed.
+
+**Expected:** The affiliate's payout shows, with **See the bookings**, but no **Mark paid** or **Pay now**. Partners' payouts still have **Mark paid**.
+
+### F7. An affiliate that is a partner · 4 min · sysadmin
+**Steps:** Make Dodi World an affiliate (System → Affiliates, partner: Dodi World) with last month's earnings, and build the list. Then look at System → Taxes → Withheld for GRA after paying it.
+
+**Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
+
