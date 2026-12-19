@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+import { answersState, cantChange, cedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+
+// #590, D261: the weather change's rules
+const ok = { status: 'paid', holdLive: false, split: false, onDate: '2027-03-14', today: '2027-03-12', outdoors: true, over: true, openChange: false, moveWaiting: false }
+
+describe('cantChange', () => {
+  it('lets an outdoor stop over the line, before its day, on a booking going ahead', () => {
+    expect(cantChange(ok)).toBeNull()
+    expect(cantChange({ ...ok, status: 'confirmed' })).toBeNull()
+    expect(cantChange({ ...ok, status: 'balance_due' })).toBeNull()
+  })
+  it('refuses a booking being paid, or not going ahead', () => {
+    expect(cantChange({ ...ok, holdLive: true })).toMatch(/being paid/)
+    expect(cantChange({ ...ok, status: 'awaiting_payment' })).toMatch(/being paid/)
+    for (const status of ['cancelled', 'refunded', 'expired', 'completed', 'awaiting_partner', 'quoted']) expect(cantChange({ ...ok, status })).toMatch(/isn't going ahead/)
+  })
+  it('refuses a group paying in shares, indoors, under the line, on or after the day, and a second ask', () => {
+    expect(cantChange({ ...ok, split: true })).toMatch(/shares/)
+    expect(cantChange({ ...ok, outdoors: false })).toMatch(/outdoor/)
+    expect(cantChange({ ...ok, over: false })).toMatch(/outdoor/)
+    expect(cantChange({ ...ok, today: '2027-03-14' })).toMatch(/day has started/)
+    expect(cantChange({ ...ok, today: '2027-03-15' })).toMatch(/day has started/)
+    expect(cantChange({ ...ok, openChange: true })).toMatch(/already asked/)
+    expect(cantChange({ ...ok, moveWaiting: true })).toMatch(/move to another time/)
+  })
+})
+
+describe('nextDayOf', () => {
+  it('moves inside a trip of several days to the stop\'s next day, with no extra night', () => {
+    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, movedBefore: false })).toEqual({ kind: 'within', toDay: 1 })
+    expect(nextDayOf({ day: 1, nights: 2, hasStay: false, movedBefore: false })).toEqual({ kind: 'within', toDay: 2 })
+  })
+  it('on the last day, only with a stay: one more night', () => {
+    expect(nextDayOf({ day: 2, nights: 2, hasStay: true, movedBefore: false })).toEqual({ kind: 'extend', toDay: 3 })
+    expect(nextDayOf({ day: 2, nights: 2, hasStay: false, movedBefore: false })).toBeNull()
+  })
+  it('a day trip gets none (staff change the date), and a moved stop never moves again', () => {
+    expect(nextDayOf({ day: 0, nights: null, hasStay: false, movedBefore: false })).toBeNull()
+    expect(nextDayOf({ day: 0, nights: 0, hasStay: true, movedBefore: false })).toBeNull()
+    expect(nextDayOf({ day: 0, nights: 2, hasStay: true, movedBefore: true })).toBeNull()
+  })
+})
+
+describe('droppedRefund (D84\'s line rule)', () => {
+  const base = { amountPesewas: 110_000, terms: null, policy: null, tripDate: '2027-03-12', totalPesewas: 395_000, discountPesewas: 0 }
+  it('uses the launch terms when there are none: full 14 days out, half from 7, none inside 7', () => {
+    expect(droppedRefund({ ...base, today: '2027-02-26' })).toBe(110_000)
+    expect(droppedRefund({ ...base, today: '2027-03-05' })).toBe(55_000)
+    expect(droppedRefund({ ...base, today: '2027-03-06' })).toBe(0)
+  })
+  it('the stop\'s own terms come first, then the booking\'s policy', () => {
+    expect(droppedRefund({ ...base, terms: [{ minDaysBefore: 2, refundPercent: 100 }, { minDaysBefore: 0, refundPercent: 0 }], today: '2027-03-10' })).toBe(110_000)
+    expect(droppedRefund({ ...base, policy: [{ minDaysBefore: 0, refundPercent: 25 }], today: '2027-03-11' })).toBe(27_500)
+  })
+  it('keeps rounded up as a cancellation does, and an offer code shrinks the stop alike', () => {
+    expect(droppedRefund({ ...base, amountPesewas: 33_333, policy: [{ minDaysBefore: 0, refundPercent: 50 }], today: '2027-03-11' })).toBe(16_666)
+    // 110000 × 385000 / 395000 = 107215 (rounded down), half back = 107215 − 53608
+    expect(droppedRefund({ ...base, totalPesewas: 385_000, discountPesewas: 10_000, policy: [{ minDaysBefore: 0, refundPercent: 50 }], today: '2027-03-11' })).toBe(53_607)
+  })
+  it('a stop with no price returns nothing', () => {
+    expect(droppedRefund({ ...base, amountPesewas: null, today: '2027-02-01' })).toBe(0)
+  })
+})
+
+describe('changeMoney', () => {
+  it('more: the guest pays the difference, and the total grows by it', () => {
+    expect(changeMoney({ totalBeforePesewas: 395_000, addedPesewas: 70_400, refundPesewas: 0, netPaidPesewas: 395_000 })).toEqual({ totalAfterPesewas: 465_400, differencePesewas: 70_400, payPesewas: 70_400, backPesewas: 0 })
+  })
+  it('the difference is added less the refund (a swap): either way round', () => {
+    expect(changeMoney({ totalBeforePesewas: 395_000, addedPesewas: 80_000, refundPesewas: 55_000, netPaidPesewas: 395_000 })).toMatchObject({ differencePesewas: 25_000, payPesewas: 25_000, backPesewas: 0 })
+    expect(changeMoney({ totalBeforePesewas: 395_000, addedPesewas: 55_000, refundPesewas: 110_000, netPaidPesewas: 395_000 })).toEqual({ totalAfterPesewas: 340_000, differencePesewas: -55_000, payPesewas: 0, backPesewas: 55_000 })
+  })
+  it('less on a booking not yet paid in full: only what was paid above the new total goes back', () => {
+    // Deposit 118,500 paid of 395,000: the new total is still above it, so it comes off the balance
+    expect(changeMoney({ totalBeforePesewas: 395_000, addedPesewas: 55_000, refundPesewas: 110_000, netPaidPesewas: 118_500 })).toMatchObject({ totalAfterPesewas: 340_000, backPesewas: 0, payPesewas: 0 })
+    expect(changeMoney({ totalBeforePesewas: 200_000, addedPesewas: 0, refundPesewas: 120_000, netPaidPesewas: 100_000 })).toMatchObject({ totalAfterPesewas: 80_000, backPesewas: 20_000 })
+  })
+  it('the same price: nothing to pay, nothing back', () => {
+    expect(changeMoney({ totalBeforePesewas: 395_000, addedPesewas: 0, refundPesewas: 0, netPaidPesewas: 395_000 })).toEqual({ totalAfterPesewas: 395_000, differencePesewas: 0, payPesewas: 0, backPesewas: 0 })
+  })
+  it('a total never drops below a cedi', () => {
+    expect(changeMoney({ totalBeforePesewas: 10_000, addedPesewas: 0, refundPesewas: 10_000, netPaidPesewas: 10_000 })).toMatchObject({ totalAfterPesewas: 100, backPesewas: 9_900 })
+  })
+})
+
+describe('changeDeadline', () => {
+  it('24 hours after the last yes when the stop is far off', () => {
+    expect(changeDeadline(new Date('2027-03-10T18:00:00Z'), '2027-03-15', '14:00')?.toISOString()).toBe('2027-03-11T18:00:00.000Z')
+  })
+  it('2 hours before the new stop when that comes first', () => {
+    expect(changeDeadline(new Date('2027-03-14T18:00:00Z'), '2027-03-15', '14:00')?.toISOString()).toBe('2027-03-15T12:00:00.000Z')
+  })
+  it('none when the 2 hours before have already passed', () => {
+    expect(changeDeadline(new Date('2027-03-15T12:30:00Z'), '2027-03-15', '14:00')).toBeNull()
+    expect(changeDeadline(new Date('2027-03-15T12:00:00Z'), '2027-03-15', '14:00')).toBeNull()
+  })
+})
+
+describe('pickSwaps', () => {
+  const c = (slug: string, pricePesewas: number | null, room = true) => ({ slug, name: slug, pricePesewas, room })
+  it('up to three with room and a price, closest in price first, then cheaper, then by name', () => {
+    const got = pickSwaps([c('far', 10_000), c('full', 110_000, false), c('noprice', null), c('above', 120_000), c('below', 100_000), c('same', 110_000), c('b-twin', 100_000)], 110_000)
+    expect(got.map(x => x.slug)).toEqual(['same', 'b-twin', 'below'])
+  })
+  it('none when nothing fits', () => {
+    expect(pickSwaps([c('full', 1, false)], 5)).toEqual([])
+  })
+})
+
+describe('answersState', () => {
+  it('one no ends it, every yes holds it, otherwise it waits', () => {
+    expect(answersState([{ organizationId: 'a', answer: 'yes' }, { organizationId: 'b', answer: null }])).toBe('waiting')
+    expect(answersState([{ organizationId: 'a', answer: 'yes' }, { organizationId: 'b', answer: 'yes' }])).toBe('all_yes')
+    expect(answersState([{ organizationId: 'a', answer: null }, { organizationId: 'b', answer: 'no' }])).toBe('declined')
+    expect(answersState([])).toBe('waiting')
+  })
+})
+
+const next: ChangeSummary = { kind: 'next_day', label: 'Island cruise', fromDate: '2027-03-14', fromTime: '14:00', toDate: '2027-03-15', toTime: '14:00', extraNight: true, swapLabel: null }
+const swap: ChangeSummary = { kind: 'swap', label: 'Island cruise', fromDate: '2027-03-14', fromTime: '14:00', toDate: '2027-03-14', toTime: '14:00', extraNight: false, swapLabel: 'Chef\'s cooking class' }
+
+describe('words', () => {
+  it('money and the change in a line', () => {
+    expect(cedis(70_400)).toBe('GH₵704')
+    expect(cedis(70_450)).toBe('GH₵704.50')
+    expect(cedis(-1_250_000)).toBe('GH₵12,500')
+    expect(differenceWords(70_400)).toBe('GH₵704 more')
+    expect(differenceWords(-11_000)).toBe('GH₵110 less')
+    expect(differenceWords(0)).toBe('The same price')
+    expect(changeWords(next)).toBe('Island cruise moved to Mon 15 Mar 14:00, with one more night')
+    expect(changeWords(swap)).toBe('Island cruise swapped for Chef\'s cooking class, Sun 14 Mar 14:00')
+  })
+})
+
+describe('changeAskNotice', () => {
+  it('tells each supplier what they\'re asked, with the link and no guest details', () => {
+    const stay = changeAskNotice({ role: 'stay', change: next, code: 'SNCH-ABC234', link: 'https://x/admin/senchi/partner', appName: 'Senchi' })
+    expect(stay.subject).toBe('Weather change: one more night? (SNCH-ABC234)')
+    expect(stay.text).toContain('one more night for the booking, the night of Sun 14 Mar')
+    expect(stay.text).toContain('nothing is charged until everyone involved says yes')
+    const stop = changeAskNotice({ role: 'stop', change: next, code: 'SNCH-ABC234', link: 'L', appName: 'Senchi' })
+    expect(stop.text).toContain('Island cruise on Mon 15 Mar 14:00 instead of Sun 14 Mar 14:00')
+    const sw = changeAskNotice({ role: 'swap', change: swap, code: 'SNCH-ABC234', link: 'L', appName: 'Senchi', surprise: true })
+    expect(sw.subject).toBe('Surprise · Weather change: Chef\'s cooking class instead? (SNCH-ABC234)')
+    expect(sw.text.startsWith('It\'s a SURPRISE')).toBe(true)
+  })
+  it('asks staff to call a partner with no login, or to answer for their own stop', () => {
+    expect(changeAskNotice({ role: 'stop', change: next, code: 'C', link: 'L', appName: 'S', staffFor: 'Dodi World' }).text).toContain('Dodi World can\'t answer here yet: call them')
+    expect(changeAskNotice({ role: 'stay', change: next, code: 'C', link: 'L', appName: 'S', staffFor: null }).text).toContain('You run this: record your yes or no')
+  })
+})
+
+describe('changeGuestMessage', () => {
+  const m = (o: Partial<Parameters<typeof changeGuestMessage>[0]>) => changeGuestMessage({ kind: 'asked', change: next, suppliers: ['Dodi World', 'Senchi Retreat'], payPesewas: 70_400, backPesewas: 0, link: 'https://x/booking/C', appName: 'Senchi', ...o })
+  it('each step in plain words with the link', () => {
+    expect(m({}).text).toContain('I\'ve asked Dodi World and Senchi Retreat for this: Island cruise moved to Mon 15 Mar 14:00, with one more night. Nothing moves or is charged until they all say yes')
+    expect(m({ kind: 'answer', supplier: 'Dodi World', answer: 'yes' }).subject).toBe('Dodi World said yes: Island cruise')
+    expect(m({ kind: 'declined', supplier: 'Senchi Retreat' }).text).toContain('Senchi Retreat can\'t do it, so Island cruise stays on Sun 14 Mar 14:00. Nothing was charged.')
+    const held = m({ kind: 'held', holdUntil: new Date('2027-03-13T18:00:00Z') })
+    expect(held.subject).toBe('Held for you until Sat 13 Mar, 18:00: pay GH₵704 to keep it')
+    expect(held.text).toContain('Not paid by then? Island cruise stays on Sun 14 Mar 14:00, nothing is charged, and the places go back.')
+    expect(m({ kind: 'applied' }).text).toContain('Done: Island cruise moved to Mon 15 Mar 14:00, with one more night.')
+    expect(m({ kind: 'applied', change: swap, payPesewas: 0, backPesewas: 55_000 }).text).toContain('GH₵550 goes back to you by the terms')
+    expect(m({ kind: 'ended', endedReason: 'unpaid' }).text).toContain('The time to pay ran out')
+    expect(m({ kind: 'ended', endedReason: 'full' }).text).toContain('The places went before everyone answered')
+    expect(m({ kind: 'refund_sent', backPesewas: 55_000 }).subject).toBe('GH₵550 on its way back to you')
+    for (const k of ['asked', 'answer', 'declined', 'held', 'applied', 'ended', 'refund_sent'] as const) expect(m({ kind: k, supplier: 'Dodi World', answer: 'yes' }).sms).toMatch(/https:\/\/x\/booking\/C$/)
+  })
+})
