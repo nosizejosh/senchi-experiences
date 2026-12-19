@@ -46,7 +46,7 @@ interface View {
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean, taxedAtSale?: boolean, refundedPesewas?: number }>
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
@@ -136,6 +136,8 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
+// Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
+const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 // Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
 /** The priced stops on the bill (#549): one line each, as the total adds them up */
 const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
@@ -434,6 +436,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
+          <p v-if="cardTaxed && v.taxes" class="mt-2 text-[0.8125rem] text-theme-muted">{{ cedis(cardTaxed) }} of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again.</p>
           <!-- A company's invoice (#63, D224): the PDF, with this page's own token -->
           <p v-if="v.invoice" class="mt-3 border-t border-theme-border pt-3 text-[0.8125rem]"><a :href="`/api/bookings/${v.code}/invoice?token=${encodeURIComponent(token)}`" class="underline" download>Invoice {{ v.invoice }} (PDF)</a></p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>

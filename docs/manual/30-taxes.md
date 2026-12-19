@@ -24,6 +24,13 @@ Under a total, a guest sees what's in it, for example a day for two on a GH₵25
 
 They see it on the Book sheet, on their booking page and, by email, on their receipt, which also names 82Brands' TIN while VAT is on. A text receipt names the total and links to the booking page.
 
+Where there's no room for every line, one line says what's included (#568, D225):
+
+- **The planner and Keep or skip:** under the running total, "including GH₵86.77 in taxes and levies" (or just "taxes and levies" when a tax is hidden from guests).
+- **A group's booking:** what the total includes, and under each person's share, their share of the taxes.
+- **A refund receipt:** what the refund takes back of each tax, its part of the total. A refund onto a gift card taxed at its sale takes none back.
+- **Gift cards taxed at the sale:** /gift shows the taxes in the amount chosen before paying. A booking paid partly by such a card says that part's taxes were charged when the card was bought; they aren't charged again, and an affiliate's margin leaves them out.
+
 A booking keeps the taxes it was made with. A change in System → Taxes applies to new quotes and bookings only, unless the booking's total changes later (a host's quote, a move), when its taxes are worked out again under its own terms.
 
 ## In the back office (82Brands)
@@ -43,6 +50,7 @@ Where the taxes show for staff:
 - **Reports:** a **Taxes in it** column; **Kept** is takings less refunds, fees, partners and taxes. The CSV's last column is `taxes_ghs`.
 - **Payouts:** each payout shows what's due, the withholding tax at its rate and what to pay. Pay now, the transfer and Mark paid use what's left to pay. While a payout is owed it follows today's settings; once sent or paid it never changes. The partner's Money page and statement show the same three figures.
 - **Affiliates:** an affiliate's earning shows the margin with its taxes taken out; marking them paid withholds at the individuals' rate (or the partner's, if the affiliate is a partner) and says what was withheld and what to send.
+- **One threshold per payee:** a partner that is also an affiliate has one year: its payouts from every host and its affiliate earnings count together against the threshold, on the payout list and when its earnings are paid (D225).
 
 Example: with withholding on at 7.5% from GH₵2,000 a year, a partner's first GH₵400 payout of the year has nothing withheld. A GH₵3,000 payout to a partner past the threshold has GH₵225.00 withheld and GH₵2,775.00 sent.
 

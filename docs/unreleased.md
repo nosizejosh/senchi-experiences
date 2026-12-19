@@ -29,6 +29,13 @@ How to write it:
 - **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
 - **Invoices**: on a booking named for a company, issue its invoice with their purchase-order number and download it as PDF; the company can download it from the booking's link too. Issue it again when the booking changes (the old one becomes void) or void it with a reason. Each shows paid, part paid or unpaid.
 
+**Taxes in the rest of the totals** <!-- for: tester, host -->
+- While a tax is on, the planner's total and Keep or skip say what they include ("including GH₵86.77 in taxes and levies"), and a group's booking says what the total and each share include.
+- Refund receipts say what the refund takes back of each tax.
+- Gift cards taxed at the sale show their taxes on /gift before paying; a booking paid by such a card says that part's taxes were charged when the card was bought.
+- Withholding: a partner that is also an affiliate has one year's threshold for both, its payouts and its affiliate earnings.
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
+- [Senchi test plan: taxes](test-plans/taxes.md): F (new)
