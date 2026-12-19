@@ -1,4 +1,7 @@
+import { and, eq } from 'drizzle-orm'
 import { z } from '../../../../../../../../../shared/app/utils/zod'
+import { booking } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireHostAccess } from '../../../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isBookingCode } from '../../../../../../../../shared/utils/holds'
 import { BookingError } from '../../../../../../../utils/submitBooking'
@@ -22,6 +25,9 @@ export default defineEventHandler(async (event) => {
   if (!isBookingCode(code) || !/^[0-9a-f-]{36}$/.test(id)) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Confirm the refund.' })
+  // Another host's booking is 404 before anything else is said about it, two-step sign-in included
+  const [b] = await getAdminDB().select({ id: booking.id }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id))).limit(1)
+  if (!b) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
   await requireTwoStep(access.user.id, 'send a refund')
   try {
     return await sendChangeRefund(code, id, access.org.id, { userId: access.user.id })
