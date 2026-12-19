@@ -86,7 +86,7 @@ export const themeBundleAlert = pgTable('theme_bundle_alert', {
   reason: text('reason').notNull(),
   /** When this run first found it missing */
   firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).defaultNow().notNull(),
-  /** The first email: email (handed to Resend, or held by the outbox, D88) | none (no address, no email set up, or it was back on sale before it was told) */
+  /** The first email: email (handed to Resend, or held by the outbox, D88) | none (no address or no email set up; never reminded, D265) */
   notifiedVia: text('notified_via'),
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   notifyError: text('notify_error'),

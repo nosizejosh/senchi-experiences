@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundleAlertMessage, dueGaps, planGaps, THEME_BUNDLE_AGAIN_DAYS, type BundleGap, type OpenGap } from '../../../layers/themes/shared/utils/themeBundleAlerts'
 
 const gap = (theme: string, product: string): BundleGap => ({ theme, product, label: `${product} label`, reason: 'not published in Catalogue yet' })
-const open = (id: string, theme: string, product: string, o: Partial<OpenGap> = {}): OpenGap => ({ id, themeSlug: theme, productSlug: product, label: `${product} label`, reason: 'not published in Catalogue yet', notifiedAt: null, remindedAt: null, ...o })
+const open = (id: string, theme: string, product: string, o: Partial<OpenGap> = {}): OpenGap => ({ id, themeSlug: theme, productSlug: product, label: `${product} label`, reason: 'not published in Catalogue yet', notifiedAt: null, notifiedVia: null, remindedAt: null, ...o })
 const day = 86_400_000
 
 describe('theme bundle gaps (#485, D265)', () => {
@@ -26,13 +26,26 @@ describe('theme bundle gaps (#485, D265)', () => {
     const t0 = new Date('2027-01-10T08:00:00Z')
     const rows = [
       open('new', 't', 'a'),
-      open('fresh', 't', 'b', { notifiedAt: new Date(t0.getTime() - (THEME_BUNDLE_AGAIN_DAYS * day - 60_000)) }),
-      open('due', 't', 'c', { notifiedAt: new Date(t0.getTime() - THEME_BUNDLE_AGAIN_DAYS * day) }),
-      open('done', 't', 'd', { notifiedAt: new Date(t0.getTime() - 30 * day), remindedAt: new Date(t0.getTime() - 27 * day) })
+      open('fresh', 't', 'b', { notifiedVia: 'email', notifiedAt: new Date(t0.getTime() - (THEME_BUNDLE_AGAIN_DAYS * day - 60_000)) }),
+      open('due', 't', 'c', { notifiedVia: 'email', notifiedAt: new Date(t0.getTime() - THEME_BUNDLE_AGAIN_DAYS * day) }),
+      open('done', 't', 'd', { notifiedVia: 'email', notifiedAt: new Date(t0.getTime() - 30 * day), remindedAt: new Date(t0.getTime() - 27 * day) })
     ]
     const due = dueGaps(rows, t0)
     expect(due.first.map(g => g.id)).toEqual(['new'])
     expect(due.again.map(g => g.id)).toEqual(['due'])
+  })
+
+  it('a gap marked none (never emailed) gets no reminder, even once email is set up', () => {
+    const t0 = new Date('2027-01-10T08:00:00Z')
+    const due = dueGaps([open('none', 't', 'a', { notifiedVia: 'none', notifiedAt: new Date(t0.getTime() - 10 * day) })], t0)
+    expect(due.first).toEqual([])
+    expect(due.again).toEqual([])
+  })
+
+  it('names the occasion by its name when given', () => {
+    const m = bundleAlertMessage([open('1', 'lake-day-out', 'boat')], [], 'https://app.example', undefined, { 'lake-day-out': 'Lake day-out' })
+    expect(m.subject).toBe('Senchi: Lake day-out is bookable but boat label is not on sale')
+    expect(m.text).toContain('- Lake day-out: boat label (boat)')
   })
 
   it('the email names occasions, products and why, links to System → Themes and carries nothing else', () => {
