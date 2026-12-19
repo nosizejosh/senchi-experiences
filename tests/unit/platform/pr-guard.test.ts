@@ -199,6 +199,9 @@ describe('one-way doors (D88, #329)', () => {
     expect(doorsOpened([q], { [q]: ['  await db.delete(memoryItem).where(eq(memoryItem.id, id))'] })).toEqual(["Sharing guests' photos publicly"])
     expect(doorsOpened([q], { [q]: ['  await db.select().from(memoryItem)'] })).toEqual([])
     expect(doorsOpened(['.env.example'])).toEqual(['Secrets and env'])
+    // Production's backup reads its database and uploads a copy (D245): any change to it, with or without a secret
+    expect(doorsOpened(['.github/workflows/backup.yml'])).toEqual(['Secrets and env'])
+    expect(doorsOpened(['scripts/db-backup.sh'])).toEqual(['Secrets and env'])
   })
 
   it('finds doors from added lines: destructive SQL, policies, deletes, sends, secrets', () => {

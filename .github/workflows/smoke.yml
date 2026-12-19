@@ -176,6 +176,20 @@ jobs:
         if: matrix.group == 'admin'
         run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
 
+      - name: Production's nightly backup is encrypted and restores with its grants (#579, D245)
+        # Against this group's database before the server starts: a throwaway key, an empty database refused,
+        # then decrypted straight into pg_restore, as docs/code/42-production.md's restore does
+        if: matrix.group == 'admin'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          PATH="/usr/lib/postgresql/17/bin:$PATH" scripts/backup-check.sh
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
+          PGPASSWORD: postgres
+
       - uses: actions/download-artifact@v8
         with:
           name: smoke-build
