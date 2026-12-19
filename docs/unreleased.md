@@ -10,3 +10,11 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Companies, rate cards and invoices** <!-- for: tester, host -->
+- **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.
+- **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
+- **Invoices**: on a booking named for a company, issue its invoice with their purchase-order number and download it as PDF; the company can download it from the booking's link too. Issue it again when the booking changes (the old one becomes void) or void it with a reason. Each shows paid, part paid or unpaid.
+
+**Retest**
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)

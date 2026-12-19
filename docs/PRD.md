@@ -208,7 +208,7 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 | Group trips: shared plans, rosters, split payment by mobile money or card, payment tracker and reminders, team budgets (D31, epic #98) | Phase 1, March to June 2027; groundwork in Phase 0 |
 | AI chat concierge (web and WhatsApp) | Phase 1, March to June 2027 |
 | Gift vouchers, referral and affiliate codes | Phase 1 |
-| Corporate accounts, invoicing, annual rate cards | Phase 1 |
+| Corporate accounts, invoicing, annual rate cards | Phase 1: built in #63 (D223, D224). Still later: credit terms (#583), emailing invoices (#584), company staff booking for themselves (#585) |
 | Partners confirming by tapping WhatsApp buttons; price-list photo to catalogue | Phase 1 |
 | Senchi's own flats, channel manager (Airbnb, Booking.com), founding-guest codes | Phase 2, about three months before opening |
 | In-stay QR ordering, offline host app | Phase 2 |
