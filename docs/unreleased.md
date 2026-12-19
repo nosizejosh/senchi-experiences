@@ -17,7 +17,7 @@ How to write it:
 **The AI concierge: switch, budget and conversations**
 - System → Concierge: whether it's on and why not, this month's spend against the cap (GH₵500 to start), the cap and rates (two-step sign-in and a reason), and the last 30 days' conversations to read, each read audited (#61).
 - `scripts/concierge-model-test.mjs` and Actions → Concierge model test run the blind model test (D252).
-- **Privacy notice:** a new section, The AI helper in the planner: who runs the model and where, what it gets (words without contact details, and the plan on screen), 30 days kept, reads recorded; the planner paragraph says words it answers are sent (privacy-2026-12-19-946f3823).
+- **Privacy notice:** a new section, The AI helper in the planner: who runs the model and where, what it gets (words without contact details, and the plan on screen), 30 days kept, reads recorded; the planner paragraph says words it answers are sent (privacy-2026-12-19-a9e2111a).
 
 **For guests** <!-- for: everyone -->
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).

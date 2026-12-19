@@ -1,6 +1,6 @@
 # Concierge model test, 2026-12-19 (stand-in models: proves the scoring, chooses nothing)
 
-Blind: the models are A to C in a random order; `key.json` says which is which. Read the transcripts before opening it. Site: a local production build with `--test-catalogue`. Plans start on 2027-01-23 (Saturday), 2027-01-22 (Friday) or 2027-01-20 (Wednesday). Rules: `scripts/concierge-model-test.mjs`, D237 and D252.
+Blind: the models are A to C in a random order; `key.json` says which is which. Read the transcripts before opening it (for this stand-in run they weren't kept: the stand-ins' words are scripted). Site: a local production build with `--test-catalogue`. Plans start on 2027-01-23 (Saturday), 2027-01-22 (Friday) or 2027-01-20 (Wednesday). Rules: `scripts/concierge-model-test.mjs`, D237 and D252.
 
 Pass: facts 30/30, tools 27/30 or better, voice 27/30 or better, length 24/30 or better.
 

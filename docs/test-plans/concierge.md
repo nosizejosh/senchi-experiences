@@ -40,7 +40,7 @@ With the concierge on (0) and a fresh phone (02).
 1. Open Lake day-out's planner and go to the sky (as in A1). Look at the talk box's hint.
 2. Tap the talk box.
 
-**Expected:** before the tap the hint is "Move lunch to 3pm", as when it's off (nothing about the AI helper shows until you go to the talk box). After the tap the hint is "Ask me anything about your day", and above the box a line: "I'm an AI helper. What you type here that I can't do myself goes to <provider> (in the United States) so I can answer, and is kept for 30 days. Please don't type names or phone numbers." with **Privacy notice** and **Got it**. Nothing has been sent yet.
+**Expected:** before the tap the hint is "Move lunch to 3pm", as when it's off (nothing about the AI helper shows until you go to the talk box). After the tap the hint is "Ask me anything about your day", and above the box a line: "I'm an AI helper. What you type here that I can't do myself goes to <provider> (in the United States) so I can answer. We keep it for 30 days. Please don't type names or phone numbers." with **Got it** and **Privacy notice**. Nothing has been sent yet.
 
 ### B2. Got it, and it stays gone · 2 min · guest
 **Steps:**
@@ -52,7 +52,7 @@ With the concierge on (0) and a fresh phone (02).
 **Steps:**
 1. Tap **Privacy notice** from the line (or open /privacy#concierge).
 
-**Expected:** the section "The AI helper in the planner" names the same provider and country, says the words go with phone numbers, emails and codes taken out, are kept 30 days, are read only by system administrators and each read is recorded, and that the helper can't take payments or book.
+**Expected:** the section "The AI helper in the planner" names the same provider and country and what that provider keeps, says the words go with phone numbers, emails and codes taken out and asks you not to type names, that we keep them 30 days, that only system administrators read them and each read is recorded, and that the helper can't take payments or book.
 
 ## C. Asking
 
@@ -127,7 +127,7 @@ On the sky of Lake day-out's planner, concierge on.
 1. Open Lake day-out → **Plan your day** and answer the day and group with the tiles.
 2. At "what should the day have", type `something relaxing for my mum, she's 70` and send.
 
-**Expected:** the reply comes in the conversation as one of my bubbles, not the "I can't book that yet" nudge; anything it adds shows on the pass's last stops.
+**Expected:** on a fresh phone (02), the line about the AI helper shows above the box as soon as you tap it, before you send. The reply comes in the conversation as one of my bubbles, not the "I can't book that yet" nudge; anything it adds shows on the pass's last stops.
 
 ### C12. Book after a change · 4 min · guest
 **Steps:**

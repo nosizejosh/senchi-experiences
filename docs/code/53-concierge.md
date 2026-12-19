@@ -9,7 +9,8 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 | `layers/concierge/shared/utils/concierge.ts` | Imports nothing, so the model test runs it as it is. `CONCIERGE_PROVIDERS` (name, country, default model), `CONCIERGE_LIMITS`, `CONCIERGE_FIXED` (the English-only and limit lines), `scrubContact()` (phone numbers of 9+ digits, emails, `SNCH-` and `SNX-` codes), `cedisText()`, `CONCIERGE_TOOLS`, `conciergeSystemPrompt()`, `planContextLine()`, the settings (`CONCIERGE_DEFAULTS`, bounds, diff), `costMicroUsd()`, `microUsdToPesewas()`, `capState()` |
 | `layers/concierge/server/utils/conciergeModels.ts` | Imports nothing. `modelCall()` for Anthropic (Messages API, instructions and tools marked for its cache), OpenAI (Chat Completions) and Gemini (generateContent, a smaller schema), over `fetch`; `ModelError` (status and a short reason, never the request); `runTurn()`: the model answers or calls tools, each run by `exec`, up to 6 calls |
 | `layers/concierge/server/utils/conciergeTools.ts` | `runConciergeTool()`: each tool through `v1Read.ts` and `planDay()`; answers as short JSON with GH₵ written out (`quoteForModel()`); `change_plan` and `plan_link` record the effect for the planner; a refusal becomes `{ refused }` for the model to pass on |
-| `layers/concierge/server/utils/conciergeService.ts` | `conciergeEnv()` (the switch, key, provider, model, stand-in base), the settings (`getConciergeSettings`, `saveConciergeSettings`, history), `monthSpend()`, `conciergeOn()` (switch, key, cap; 30 seconds), `conciergeTurn()` (below), the 80% and 100% emails, `deleteOldConversations()` |
+| `layers/concierge/server/utils/conciergeEnv.ts` | `conciergeEnv()`: the switch, key, provider, model, stand-in base (unit-tested) |
+| `layers/concierge/server/utils/conciergeService.ts` | The settings (`getConciergeSettings`, `saveConciergeSettings`, history), `monthSpend()`, `conciergeOn()` (switch, key, cap; 30 seconds), `conciergeTurn()` (below), the 80% and 100% emails, `deleteOldConversations()` |
 | `layers/concierge/server/api/concierge/status.get.ts` | `GET /api/concierge/status`: `{ on, provider: { name, country } }`, nothing else |
 | `layers/concierge/server/api/concierge/chat.post.ts` | `POST /api/concierge/chat`: one message (below) |
 | `layers/concierge/server/api/admin/concierge/` | `GET` (sys-admins: status, settings, history, the month, the last 30 days' conversations without words), `PUT` (two-step sign-in, a reason, the version read), `GET :id` (one conversation, audited) |
@@ -22,18 +23,18 @@ The concierge answers in the planner's talk bar when the planner can't do what t
 ## One message (`conciergeTurn`)
 
 1. Off (no switch or key): `{ ended: 'off' }`. 10 a minute from one address, else 429. Over the month's cap: `{ ended: 'limit', reply }` (the fixed line).
-2. The occasion must be bookable. An existing conversation needs its token (only its hash is stored; wrong is 404) and under 20 messages; a new one needs this browser under 5 today and the address under 30 today, and returns its token once.
+2. The occasion must be bookable. An existing conversation needs its token (only its hash is stored; wrong is 404), and the message is counted in the same `UPDATE … WHERE turns < 20` that checks the limit; a new one needs the address under 30 today and, under an advisory lock on the browser's hash, this browser under 5 today, and returns its token once.
 3. The words go through `scrubContact()`. The plan on screen (slugs, date, group, nights) is priced by `planDay()` for the plan line; the browser never sends an amount.
 4. History: earlier guest words and replies only (the last 12); tool answers are asked for again. The new message is the plan line plus the words.
-5. `runTurn()` with the tools, a 20-second limit and 6 calls. A provider error, a timeout or no answer: `{ ended: 'error' }`, counted as a fallback, and the planner replies as always.
-6. The conversation and the month are updated in one go each (tokens, cost at the settings' rates, the outcome); the 80% and 100% emails are claimed by stamping the month first, so each goes once.
+5. `runTurn()` with the tools, a 20-second limit and 6 calls. A provider error, a timeout or no answer: `{ ended: 'error' }`, counted as a fallback (with the tokens of the calls already made, from `TurnError`), and the planner replies as always.
+6. The conversation and the month are updated in one go each (words, tokens, cost at the settings' rates, the outcome); the 80% and 100% emails are claimed by stamping the month first, so each goes once.
 7. The answer: `reply`, and `plan` (with the engine's names), `link`, `person`, `removed`, `conversation`, `turnsLeft` as they apply.
 
 ## The planner
 
 - `useConcierge()` asks the status only when the guest goes to the talk box (`wake()` on focus and on the mic) or sends before that, once a page. Asked as the page loaded, the first-use line became the largest paint late and cost the planner its speed bar (73 against 98 on the phone profile, D248), so nothing about the concierge is in the page until then.
 - Only when `applyChange()` (or the chat start's "what should the day have") understood nothing, and the phone is online, does `askConcierge()` send. Its plan is applied with `shape()` (one Undo step), the date, group and nights with their own setters, and the quote engine prices it again as always.
-- The first-use line names the provider from the status; **Got it** or the first message stores `senchi:concierge-notice`. The browser keeps `senchi:concierge-device` (random) and, in the tab, `senchi:concierge:<occasion>` (the conversation's id and token).
+- The first-use line shows in the sky and the chat start alike and names the provider from the status. `ask()` holds a message (`{ held: true }`, nothing sent) until the line has been on screen (`shown()`, called by the planner after it renders): the mic or a very quick send gets "Before I answer, read the line above…" and the words back in the box. **Got it** or the first message sent stores `senchi:concierge-notice`. The browser keeps `senchi:concierge-device` (random) and, in the tab, `senchi:concierge:<occasion>` (the conversation's id and token).
 
 ## Checks
 
