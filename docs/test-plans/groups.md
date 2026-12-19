@@ -584,3 +584,70 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 
 **Expected:** after 2: no "Reminded …" under the friend (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
 
+
+## L. A team budget
+
+A company paying for a team trip (#103, D219, D220). Three phones as in section K: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame), **Phone C** (Esi), on a plan for 3 whose stops are all priced, each person's part about GH₵411 (one stop at GH₵411 a person, or any plan: below, "the part" is what **Who's coming** shows for that person). The company is "Test Company Ltd" and the allowance GH₵300. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/team-budget.test.ts` and the production build, 19 Dec 2026).
+
+### L1. Setting a team budget · 3 min · guest
+**Steps:**
+1. On Phone A open **Who's coming** and tap **A company is paying? Set a team budget**.
+2. Type "Test Company Ltd", keep **An allowance for each person**, type 300 and tap **Save the budget**.
+3. On Phone B open **Who's coming**.
+
+**Expected:** after 2: "Team budget: Test Company Ltd pays up to GH₵300 a person. Choose within it, or pay anything over it yourself." and **Change the team budget**. After 3: the same line, no link to change it, and no **A company is paying?** link.
+
+### L2. What a budget can't be · 2 min · guest
+**Steps:**
+1. On Phone A tap **Change the team budget**, type "www.testcompany.com" as the company and tap **Save the budget**.
+2. Put back "Test Company Ltd", type 0.50 as the amount and save.
+
+**Expected:** after 1: "Just the company's name, please: no links or numbers." After 2: "The amount has to be from 1 cedi to 1,000,000 cedis." The budget stays GH₵300.
+
+### L3. Who is over the allowance · 2 min · guest
+**Steps:**
+1. On Phone B look at **Who's coming**.
+
+**Expected:** under each person's "about GH₵…", "GH₵… over the allowance": the part less GH₵300 (GH₵111 for a part of GH₵411). Someone whose part is GH₵300 or less shows no such line.
+
+### L4. A budget for the whole team · 2 min · guest
+**Steps:**
+1. On Phone A change the budget to **A budget for the whole team**, 900, and save.
+
+**Expected:** "Team budget: Test Company Ltd pays up to GH₵300 a person (GH₵900 for the team of 3)." The lines over the allowance are as in L3.
+
+### L5. Splitting by the budget · 5 min · sysadmin
+**Steps:**
+1. On Phone A book the plan (G1) and tap **Split it**.
+2. Leave the first choice, "Test Company Ltd pays up to GH₵300 each; anyone over pays the rest", and tap **See the shares**.
+3. Tap **Split it like this**.
+
+**Expected:** after 1: that choice is first and picked; there is no **Who pays a share** list; "You pay for Test Company Ltd in one payment, with one receipt for the company. Each person over the allowance pays the rest with their own receipt." After 2: "Test Company Ltd (you pay)" with the total less the others' shares, Kwame and Esi each with their part less GH₵300; the three add up to the total. After 3: the card says "Test Company Ltd pays up to GH₵300 a person; anyone over it pays the rest.", Ama's row "Ama (you) for Test Company Ltd", and Phone B's **Pay my share · GH₵…** is Kwame's part less GH₵300. No "Deposit" anywhere, even on an occasion set to *Deposit first* (J6).
+
+### L6. Paying, and the company's receipt · 8 min · sysadmin
+**Steps:**
+1. On Phone B and Phone C pay each share with a test card or test mobile money.
+2. On Phone A tap **Pay my share** and pay.
+3. Open the booking contact's email (Phone A's), and Phone B's texts.
+
+**Expected:** after 2: **Paid in full**. After 3: the company's receipt, subject "Receipt: GH₵… paid for SNCH-… by Test Company Ltd", with "Paid by: Test Company Ltd, for the team: up to GH₵300.00 a person for 3 people. Anyone who chose more paid the rest themselves, with their own receipt." One receipt for the company. Phone B (a Ghana number on the allowlist): "<site>: GHS … paid for SNCH-…, your part beyond Test Company Ltd's allowance, ref SNCH-…-P2-1. …".
+
+### L7. Choosing within it · 6 min · sysadmin
+**Steps:**
+1. On a new plan for 3 with the GH₵300 allowance, have Esi open **Choices** and skip stops until her part is GH₵300 or less (her line over the allowance goes).
+2. Book it and split it by the budget; look at the shares.
+
+**Expected:** two shares only: Test Company Ltd and Kwame. Esi has no share and no **Pay my share**; her row isn't in the list of payers.
+
+### L8. Nobody over the allowance · 3 min · sysadmin
+**Steps:**
+1. On a new plan, set the allowance to 1000, book it and choose the budget in **Split it**, then **See the shares**.
+
+**Expected:** "Everyone is within Test Company Ltd's allowance, so the company pays it all: tap I'll pay it all." and no shares.
+
+### L9. Taking the budget off · 2 min · guest
+**Steps:**
+1. On Phone A tap **Change the team budget**, then **No budget**.
+2. Look at **Who's coming** on Phone B.
+
+**Expected:** after 1: only **A company is paying? Set a team budget** for Phone A. After 2: no team budget line and no "over the allowance" lines. A booking already split by the budget keeps it.
