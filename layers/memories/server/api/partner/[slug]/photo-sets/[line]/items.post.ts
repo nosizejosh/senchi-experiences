@@ -1,0 +1,39 @@
+import { allowRequest } from '~~/server/utils/rateLimit'
+import { CLIP_MAX_BYTES, SMALL_MAX_BYTES } from '../../../../../../shared/utils/memories'
+import { addItem } from '../../../../../utils/memoryStore'
+import { partnerAlbum, requirePhotoSet } from '../../../../../utils/memoryPartner'
+
+/**
+ * POST /api/partner/:slug/photo-sets/:line/items — the photographer adds one
+ * photo or clip to their set (#587, D208), on its own shelf: the same form
+ * and checks as a guest's (told by its bytes, 10 MB a photo, 40 MB and 30
+ * seconds a clip, hidden details stripped, a retry with the same `clientId`
+ * answers the same item), up to 200 a set. Owners and admins; while the
+ * album is open (409 before or after). 120 a minute per partner.
+ */
+export default defineEventHandler(async (event) => {
+  const { access, groupId } = await requirePhotoSet(event, { write: true })
+  if (!allowRequest(`memories-partner-add:${access.org.id}`, 120, 60_000)) {
+    throw createError({ statusCode: 429, statusMessage: 'Too many at once. Wait a minute and the rest will follow.' })
+  }
+  if (Number(getHeader(event, 'content-length') ?? 0) > CLIP_MAX_BYTES + SMALL_MAX_BYTES + 64 * 1024) {
+    throw createError({ statusCode: 413, statusMessage: 'That clip is over 40 MB.' })
+  }
+  const album = await partnerAlbum(groupId, access.org.id)
+  const parts = (await readMultipartFormData(event)) ?? []
+  const field = (name: string) => parts.find(p => p.name === name && !p.filename)?.data.toString('utf8').slice(0, 100) ?? ''
+  const file = parts.find(p => p.name === 'file' && p.data?.length)
+  if (!file) throw createError({ statusCode: 400, statusMessage: 'Choose a photo or clip' })
+  const small = parts.find(p => p.name === 'small' && p.data?.length) ?? null
+  const r = await addItem(album, {
+    clientId: field('clientId'),
+    file: new Uint8Array(file.data),
+    small: small ? new Uint8Array(small.data) : null,
+    takenAt: field('takenAt') || null,
+    seconds: field('seconds'),
+    width: field('width'),
+    height: field('height')
+  }, { partner: access.org.id })
+  setResponseStatus(event, r.again ? 200 : 201)
+  return r
+})
