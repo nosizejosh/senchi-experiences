@@ -271,3 +271,32 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 **Steps:** On a booking on credit (F4), tap **Change the date** and pick another day; then on the Company card try **Change** or **None**; then quote a second booking, issue its invoice, change a stop's price and send the quote again, and tap **Confirm on credit**.
 
 **Expected:** The move: "This booking is on credit with its company, so its day can't change here. Cancel it and book the new day, or ask 82Brands." The company: "This booking is on credit with its company, so the company can't change." The second booking: "The invoice in force says GH₵15,840.00, not the booking's GH₵…: issue it again first."
+
+## G. Emailing an invoice
+
+Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
+
+### G1. Email it to an address that isn't allowed · 3 min · backoffice
+**Steps:** On the team day-out with an invoice in force (D2), under the invoice tap **Email it**, read the window, and tap **Send**.
+
+**Expected:** The window says "To hr@… , Test Company Ltd's billing email." (the address from section 0). After **Send**: **Held in the outbox**, "Messages aren't live here, so only the team's addresses get mail. It is in the history." The invoice says "Emailed <today>", and the history has **Invoice emailed** with "result: held" and no address.
+
+### G2. Not twice in 10 minutes · 1 min · backoffice
+**Steps:** Tap **Email it** → **Send** again at once.
+
+**Expected:** **Not sent**: "It was sent a minute ago. Wait 10 minutes between sends." (or "2 minutes ago", and so on).
+
+### G3. To your own address · 4 min · backoffice
+**Steps:** On the company's page, change the billing email to your own test address that is on staging's allowlist. Wait 10 minutes after G1, then **Email it** → **Send**, and open the email.
+
+**Expected:** **Invoice emailed**, "Sent to <your address> with the PDF." The email's subject is "Invoice INV-… for SNCH-… from <seller>". It says "Hello Test Company Ltd,", the booking, the total and "Left to pay: GH₵…", has the pay link, and carries the invoice as a PDF named "Invoice INV-….pdf", the same as the download. The guest's name appears nowhere.
+
+### G4. No billing email · 2 min · backoffice
+**Steps:** Clear the company's billing email, then **Email it** on its invoice.
+
+**Expected:** The window says the company has no billing email and links to its page; **Send** can't be tapped.
+
+### G5. A member · 1 min · backoffice
+**Steps:** As the member, open the booking.
+
+**Expected:** No **Email it** under the invoice.

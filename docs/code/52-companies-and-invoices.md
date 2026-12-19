@@ -67,6 +67,13 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 `scripts/corporate-check.mjs` (smoke step "Companies, rate cards and invoices"), the team-trip section of `scripts/split-check.mjs` (D253), `tests/unit/booking/corporate.test.ts`, the RLS rows in `scripts/rls-cross-tenant.mjs`, and the cross-tenant routes in `scripts/api-cross-tenant.mjs`.
 
+## Emailing an invoice (D255, #584)
+
+- `invoice.last_sent_at` and `sent_count` (migration 0068).
+- `sendInvoice()` (`layers/booking/server/utils/corporate.ts`) locks the invoice row, refuses a void invoice, an ended booking, a company with no billing email and a send in the last 10 minutes (`INVOICE_RESEND_MINUTES`), and claims the send (stamps `last_sent_at`, counts it) before sending, so two taps send once. It builds the owner's PDF (`invoiceDocument()` with the origin, so the pay link is in it) and the words (`invoiceEmail()`, shared), and sends through `resendInstance` (D88) with the PDF attached: `held` when the outbox holds it, `sent`, or `failed` (502, and the claim is given back). Audited `invoice.sent` with the number and the result, never the address.
+- Route: `POST /api/host/:slug/invoices/:number/send` (owners, admins, sys-admins; `confirm: true`). The staff booking gives the billing email to owners and admins only, for the window.
+- Checks: the emailing lines in `scripts/corporate-check.mjs` (held, not twice, a member 403, signed out 401, no address in the log or audit, a refused send given back) and `api-cross-tenant.mjs`.
+
 ## Credit terms (D254, #583)
 
 - **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
