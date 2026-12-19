@@ -63,10 +63,10 @@ export function cleanStayFit(input: StayFitInput, occasions: readonly string[], 
   if (input.comfortableFor != null && input.comfortableFor !== '') {
     const n = input.comfortableFor
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) return { error: 'Best for is a whole number of guests, 1 or more' }
-    if (sleeps == null) return { error: 'Set Max guests before Best for' }
-    if (n > sleeps) return { error: `Best for can't be more than it sleeps (${sleeps})` }
+    // With no Max guests there is nothing to be fewer than, so it's left out (not refused: the box is locked then)
+    if (sleeps != null && n > sleeps) return { error: `Best for can't be more than it sleeps (${sleeps})` }
     // Best for as many as it sleeps says nothing: leave it out
-    if (n < sleeps) fit.comfortableFor = n
+    if (sleeps != null && n < sleeps) fit.comfortableFor = n
   }
   return { fit }
 }

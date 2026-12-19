@@ -16,6 +16,14 @@ describe('cleanStayFit', () => {
     }
   })
 
+  it('saves the studio\'s seeded fit in the order the page shows it', () => {
+    const studio = stays.hostUnits.find((u: { slug: string }) => u.slug === 'senchi-f4-studio')
+    expect(cleanStayFit(studio.fit, themes, 2)).toEqual({ fit: {
+      suits: ['business-trip', 'lake-day-out', 'stay-by-the-volta', 'wellness-reset'],
+      feel: ['quiet', 'solo', 'work'], band: 'light', together: 'senchi-retreat', comfortableFor: 1
+    } })
+  })
+
   it('saves an empty fit as {} so the seed never fills it again', () => {
     expect(cleanStayFit({ suits: [], feel: [], band: null, together: null, comfortableFor: null }, themes, 2)).toEqual({ fit: {} })
     expect(cleanStayFit({}, themes, null)).toEqual({ fit: {} })
@@ -48,7 +56,7 @@ describe('cleanStayFit', () => {
     expect(cleanStayFit({ comfortableFor: 1 }, themes, 2)).toEqual({ fit: { comfortableFor: 1 } })
     expect(cleanStayFit({ comfortableFor: 2 }, themes, 2)).toEqual({ fit: {} })
     expect(cleanStayFit({ comfortableFor: 3 }, themes, 2)).toEqual({ error: 'Best for can\'t be more than it sleeps (2)' })
-    expect(cleanStayFit({ comfortableFor: 1 }, themes, null)).toEqual({ error: 'Set Max guests before Best for' })
+    expect(cleanStayFit({ comfortableFor: 1 }, themes, null)).toEqual({ fit: {} })
     expect(cleanStayFit({ comfortableFor: 0 }, themes, 2)).toHaveProperty('error')
   })
 })
