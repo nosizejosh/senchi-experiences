@@ -6,7 +6,8 @@
  * partner confirms theirs, and a schedule's start times win when known.
  *
  * Rules:
- * - A transfer from Accra means a day from Accra: pick-up at 07:00, about 90 minutes
+ * - A transfer from Accra means a day from Accra: pick-up at 07:00 (or the
+ *   departure the booking holds, #566), about 90 minutes
  *   each way (the brief's Accra–Senchi time), and the drive back no earlier
  *   than 17:00, leaving any spare hour as free time before it.
  * - Experiences and day passes follow each other with 15 minutes between,
@@ -15,7 +16,8 @@
  * - Meals: lunch no earlier than 12:00, dinner (named so) no earlier than 18:30.
  * - Dinner (unless the guest moved it) comes after the day's other stops.
  * - Add-ons (a cake, a set-up) and other transport (to a venue) sit with the
- *   stop before them, at its time, and take no time.
+ *   stop before them, at its time, and take no time; transport with a held
+ *   departure sits at that time instead (#566).
  * - A stop laid out after its last scheduled start says so.
  * - A stay ends the first day (check-in from 14:00); units put together for a
  *   group (#207) check in at the same time; then the nights, and the
@@ -128,9 +130,11 @@ export function layoutDay(input: LayoutStop[], opts: { nights?: number } = {}): 
   let cursor = transfer ? PICKUP : 9 * 60
 
   if (transfer) {
-    items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(PICKUP), end: null, day: 0 })
-    items.push({ type: 'travel', label: 'About 90 minutes on the Akosombo road', start: toClock(PICKUP), minutes: DRIVE_MINUTES })
-    cursor = PICKUP + DRIVE_MINUTES + BUFFER
+    // The departure the booking holds wins over the layout's 07:00 (#566)
+    const pickup = transfer.at ? toMinutes(transfer.at) : PICKUP
+    items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(pickup), end: null, day: 0 })
+    items.push({ type: 'travel', label: 'About 90 minutes on the Akosombo road', start: toClock(pickup), minutes: DRIVE_MINUTES })
+    cursor = pickup + DRIVE_MINUTES + BUFFER
   }
 
   const nights = stay ? Math.max(1, Math.round(opts.nights ?? 1)) : 0
@@ -212,7 +216,9 @@ function runDay(items: LayoutItem[], list: LayoutStop[], start: number, day: num
   let prev: { product: string, label: string, start: number, end: number } | null = null
   for (const s of list) {
     if (s.kind === 'add_on' || s.kind === 'transfer') {
-      items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(prev?.start ?? cursor), end: null, day })
+      // Transport with a held departure sits at it (#566); otherwise with the stop before
+      const at = s.kind === 'transfer' && s.at ? toMinutes(s.at) : (prev?.start ?? cursor)
+      items.push({ type: 'stop', product: s.product, label: s.label, kind: s.kind, start: toClock(at), end: null, day })
       continue
     }
     let earliest = upToHalfHour(cursor)

@@ -282,7 +282,7 @@ NUXT_APP_STORAGE=local
 
 **Monitoring.** Sentry for errors (browser and server), PostHog for the booking funnel and AI-referred visits, an uptime check on the home page and the webhook endpoint, and a daily health message to Josh on WhatsApp: bookings, payments, failures, jobs stuck.
 
-**Backups.** Supabase Pro's daily backups from go-live, plus a weekly encrypted export kept outside Supabase.
+**Backups.** Production starts on Supabase's free plan, which keeps none, so a nightly encrypted export kept outside Supabase (#579) runs from before the first real guest; Supabase Pro's daily backups are added when real bookings become regular (D244, replacing Pro from go-live).
 
 **Monthly running costs (estimates)**
 
