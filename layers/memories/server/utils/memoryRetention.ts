@@ -1,5 +1,5 @@
 import { and, eq, isNull, lte, sql } from 'drizzle-orm'
-import { groupPlan, memoryItem, memoryMember, memoryReminder, theme } from '~~/server/database/schema'
+import { groupMember, groupPlan, memoryItem, memoryMember, memoryReminder, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
@@ -86,8 +86,11 @@ export async function runMemoryAnniversary(now = new Date()) {
     code: groupPlan.code, endsOn: groupPlan.endsOn, name: sql<string | null>`${groupPlan.plan}->>'name'`, themeName: theme.name
   }).from(memoryReminder)
     .innerJoin(groupPlan, eq(groupPlan.id, memoryReminder.groupId))
+    .innerJoin(memoryMember, eq(memoryMember.id, memoryReminder.memberId))
+    .leftJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
     .leftJoin(theme, eq(theme.slug, groupPlan.themeSlug))
-    .where(isNull(memoryReminder.sentAt))
+    // Someone who left the plan has left the album too (D240): no note
+    .where(and(isNull(memoryReminder.sentAt), isNull(groupMember.leftAt)))
   const due = rows.filter(r => [today, yesterday].includes(anniversaryOf(r.endsOn)))
   if (!due.length) return { due: 0, sent: 0, held: 0, notSent: 0 }
   const settings = pushSettings()

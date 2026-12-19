@@ -5,7 +5,7 @@ import { memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { orgFileStorage } from '../../../files/server/utils/orgFiles'
 import { planStops } from '../../../groups/server/utils/groupData'
-import { CLIENT_ID, CLIP_MAX_BYTES, CLIP_MAX_SECONDS, GROUP_MAX_ITEMS, MEMBER_MAX_ITEMS, MEMORY_EXT, MEMORY_WORDS, PHOTO_MAX_BYTES, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
+import { CLIENT_ID, CLIP_MAX_BYTES, CLIP_MAX_SECONDS, GROUP_MAX_ITEMS, MEMBER_MAX_ITEMS, MEMORY_EXT, MEMORY_WORDS, PHOTO_MAX_BYTES, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
 import type { Album } from './memoryData'
 import { itemCounts } from './memoryData'
 
@@ -79,6 +79,9 @@ export async function addItem(a: Album, n: NewItem) {
   if (before.member >= MEMBER_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.member)
   if (before.group >= GROUP_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.group)
 
+  // Hidden details out here too, whatever the phone did (D243): a clip's location, a photo sent without redrawing
+  const file = scrubMemory(c.type, n.file)
+  const small = n.small?.length ? scrubMemory(c.smallType!, n.small) : null
   const now = new Date()
   const taken = takenTime(n.takenAt, a.group.onDate, now)
   const stop = stopAt(await planStops(a.group.plan), taken.toISOString())
@@ -86,9 +89,9 @@ export async function addItem(a: Album, n: NewItem) {
   const id = uuidv7()
   const objectKey = `memories/${a.group.id}/${id}.${MEMORY_EXT[c.type]}`
   const smallKey = c.smallType ? `memories/${a.group.id}/${id}.t.${c.smallType === 'image/webp' ? 'webp' : 'jpg'}` : null
-  await storage.upload(Buffer.from(n.file), objectKey, c.type)
+  await storage.upload(Buffer.from(file), objectKey, c.type)
   try {
-    if (smallKey) await storage.upload(Buffer.from(n.small!), smallKey, c.smallType!)
+    if (smallKey) await storage.upload(Buffer.from(small!), smallKey, c.smallType!)
     const added = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`memories:${a.group.id}`}))`)
       const [dup] = await tx.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
@@ -98,7 +101,7 @@ export async function addItem(a: Album, n: NewItem) {
       if (now2.group >= GROUP_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.group)
       await tx.insert(memoryItem).values({
         id, groupId: a.group.id, memberId: a.me.id, kind: c.kind, stop, takenAt: taken, seconds: c.seconds,
-        width: whole(n.width, 10_000), height: whole(n.height, 10_000), size: n.file.length, type: c.type,
+        width: whole(n.width, 10_000), height: whole(n.height, 10_000), size: file.length, type: c.type,
         objectKey, smallKey, clientId: n.clientId
       })
       return { id, again: false }

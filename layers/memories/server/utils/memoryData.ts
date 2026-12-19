@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { H3Event } from 'h3'
-import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm'
-import { groupMember, groupPlan, memoryHeart, memoryItem, memoryMember, theme } from '~~/server/database/schema'
+import { and, asc, count, desc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm'
+import { groupMember, groupPlan, memoryHeart, memoryItem, memoryKey, memoryMember, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { GROUP_CODE, faceLetters } from '../../../groups/shared/utils/groupPlan'
 import { ALBUM_COOKIE, ALBUM_KEY, MEMBER_MAX_ITEMS, MEMORY_KEY_HEADER, albumCookiePaths, albumState, clipLength, creditName } from '../../shared/utils/memories'
 
 /**
- * Memories (#133, D208 to D211, D240 to D242): finding the album and the
+ * Memories (#133, D208 to D211, D240 to D243): finding the album and the
  * member behind a request, issuing album keys, and the view the page shows.
  * Nobody without an album key of this album reads anything: no key is 401,
  * a key of another album (or of none) is 404, the same as a code that
@@ -66,10 +66,11 @@ export async function requireAlbum(event: H3Event, opts: { write?: boolean } = {
     id: memoryMember.id, role: memoryMember.role, groupMemberId: memoryMember.groupMemberId,
     liveRole: groupMember.role, leftAt: groupMember.leftAt,
     g: { id: groupPlan.id, code: groupPlan.code, themeSlug: groupPlan.themeSlug, plan: groupPlan.plan, onDate: groupPlan.onDate, endsOn: groupPlan.endsOn, forgottenAt: groupPlan.forgottenAt }
-  }).from(memoryMember)
+  }).from(memoryKey)
+    .innerJoin(memoryMember, eq(memoryMember.id, memoryKey.memberId))
     .innerJoin(groupPlan, eq(groupPlan.id, memoryMember.groupId))
     .leftJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
-    .where(and(eq(memoryMember.keyHash, hashAlbumKey(key)), eq(groupPlan.code, code))).limit(1)
+    .where(and(eq(memoryKey.keyHash, hashAlbumKey(key)), eq(groupPlan.code, code))).limit(1)
   // Leaving the plan ends the album too (D240): only people on the trip see it
   if (!row || row.leftAt) throw albumNotFound()
   const state = albumState(row.g.onDate, row.g.endsOn, albumToday())
@@ -86,18 +87,33 @@ export function setAlbumCookies(event: H3Event, code: string, key: string, keptU
   for (const path of albumCookiePaths(code)) setCookie(event, ALBUM_COOKIE, key, { path, httpOnly: true, sameSite: 'strict', secure, expires })
 }
 
+/** Phones a person may open the album on at once (D243); a sixth retires the oldest */
+export const MEMBER_MAX_KEYS = 5
+
 /**
- * Issue an album key to a group member (D210): the first time they open the
- * album, and again (the same album member, a new key; the old one stops
- * working) each time they come back from the group page with their group
- * token. The role is copied from the group now.
+ * Whether a group member was on the trip (D243): they joined the plan by the
+ * end of its last day. Someone who joins from a forwarded link afterwards is
+ * not, and gets no album key.
+ */
+export const onTheTrip = (gm: { createdAt: Date }, endsOn: string) => gm.createdAt.getTime() <= Date.parse(`${endsOn}T23:59:59.999Z`)
+
+/**
+ * Issue an album key to a group member's phone (D210, D243): the first time
+ * they open the album there, and again when that phone has lost its key and
+ * comes back from the group page with its group token. Each phone has its
+ * own key; a new one never stops another phone's, except that over
+ * MEMBER_MAX_KEYS the oldest goes. The role is copied from the group now.
  */
 export async function issueKey(groupId: string, gm: { id: string, role: string }): Promise<{ key: string, memberId: string }> {
   const key = newAlbumKey()
   const role = gm.role === 'organiser' ? 'organiser' : 'member'
-  const [row] = await getAdminDB().insert(memoryMember).values({ groupId, groupMemberId: gm.id, role, keyHash: hashAlbumKey(key) })
-    .onConflictDoUpdate({ target: [memoryMember.groupId, memoryMember.groupMemberId], set: { keyHash: hashAlbumKey(key), role, updatedAt: new Date() } })
+  const db = getAdminDB()
+  const [row] = await db.insert(memoryMember).values({ groupId, groupMemberId: gm.id, role })
+    .onConflictDoUpdate({ target: [memoryMember.groupId, memoryMember.groupMemberId], set: { role, updatedAt: new Date() } })
     .returning({ id: memoryMember.id })
+  await db.insert(memoryKey).values({ memberId: row!.id, keyHash: hashAlbumKey(key) })
+  const keep = db.select({ id: memoryKey.id }).from(memoryKey).where(eq(memoryKey.memberId, row!.id)).orderBy(desc(memoryKey.createdAt)).limit(MEMBER_MAX_KEYS)
+  await db.delete(memoryKey).where(and(eq(memoryKey.memberId, row!.id), notInArray(memoryKey.id, keep)))
   return { key, memberId: row!.id }
 }
 

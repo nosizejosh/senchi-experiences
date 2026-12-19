@@ -119,8 +119,9 @@ export async function findGuest(q: string) {
 }
 
 /**
- * Group trips' albums this phone added to (#133, D208): the trip, the day,
- * how many items they added and until when it is kept. Never a photo: the
+ * Group trips' albums this number opened (#133, D208): the trip, the day,
+ * how many items they added, until when it is kept and on how many phones
+ * the anniversary note is waiting. Never a photo: the
  * guest saves those themselves with Save everything. Found by the phone
  * while the group keeps it (D160: 60 days after the trip).
  */
@@ -130,12 +131,13 @@ async function albumsOf(key: Key) {
     trip: sql<string>`coalesce(${groupPlan.plan}->>'name', ${groupPlan.themeSlug})`,
     date: groupPlan.onDate,
     endsOn: groupPlan.endsOn,
-    added: sql<number>`(select count(*)::int from memory_item i where i.member_id = ${memoryMember.id})`
+    added: sql<number>`(select count(*)::int from memory_item i where i.member_id = ${memoryMember.id})`,
+    phones: sql<number>`(select count(*)::int from memory_reminder r where r.member_id = ${memoryMember.id} and r.sent_at is null)`
   }).from(memoryMember)
     .innerJoin(groupMember, eq(groupMember.id, memoryMember.groupMemberId))
     .innerJoin(groupPlan, eq(groupPlan.id, memoryMember.groupId))
     .where(eq(groupMember.phone, key.phone))
-  return rows.map(r => ({ trip: r.trip, date: r.date, itemsAdded: r.added, keptUntil: memoryKeptUntil(r.endsOn), photos: 'Not included: open the album and use Save everything' }))
+  return rows.map(r => ({ trip: r.trip, date: r.date, itemsAdded: r.added, keptUntil: memoryKeptUntil(r.endsOn), anniversaryNoteOnPhones: r.phones, photos: 'Not included: open the album and use Save all' }))
 }
 
 /**

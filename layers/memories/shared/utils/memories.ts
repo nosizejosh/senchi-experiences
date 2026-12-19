@@ -1,5 +1,5 @@
 /**
- * Memories (#133, D208 to D211, D240 to D242): the rules the album's page
+ * Memories (#133, D208 to D211, D240 to D243): the rules the album's page
  * and server share. Pure, so both sides and the unit tests use the same
  * numbers and words (tests/unit/memories/memories.test.ts).
  */
@@ -217,4 +217,113 @@ export function anniversaryText(title: string, waiting: number, url: string) {
     url,
     tag: 'memories-anniversary'
   }
+}
+
+/**
+ * Hidden details out, on the server too (D243), whatever the phone did: a
+ * photo's Exif, XMP, IPTC and comments (where it was taken, the camera, the
+ * time), and a clip's user data and metadata boxes (an iPhone's or Android's
+ * location among them). Pixels and sound are untouched. JPEG and PNG lose
+ * those segments and chunks; WebP its EXIF and XMP chunks (and their flags);
+ * an MP4 or MOV has its `udta` and `meta` boxes turned into empty `free`
+ * boxes of the same size (zeroed), so no offset in the file moves. A WebM is kept as it is (a
+ * browser's recorder writes no location). Returns a new array.
+ */
+export function scrubMemory(type: MemoryType, input: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(input)
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const name = (i: number) => String.fromCharCode(bytes[i]!, bytes[i + 1]!, bytes[i + 2]!, bytes[i + 3]!)
+  if (type === 'image/jpeg') {
+    const keep: Uint8Array[] = [bytes.subarray(0, 2)]
+    let i = 2
+    while (i + 4 <= bytes.length && bytes[i] === 0xFF) {
+      const marker = bytes[i + 1]!
+      if (marker === 0xDA) break // the image itself starts: copy the rest as it is
+      if (marker === 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker === 0x01 || marker === 0xFF) {
+        keep.push(bytes.subarray(i, i + 2))
+        i += 2
+        continue
+      }
+      const len = view.getUint16(i + 2)
+      const end = Math.min(bytes.length, i + 2 + len)
+      // APP1 (Exif, XMP), APP13 (IPTC), COM: dropped; the rest (JFIF, the colour profile, the tables) kept
+      if (marker !== 0xE1 && marker !== 0xED && marker !== 0xFE) keep.push(bytes.subarray(i, end))
+      i = end
+    }
+    keep.push(bytes.subarray(i))
+    const out = new Uint8Array(keep.reduce((n, k) => n + k.length, 0))
+    let o = 0
+    for (const k of keep) {
+      out.set(k, o)
+      o += k.length
+    }
+    return out
+  }
+  if (type === 'image/png') {
+    const keep: Uint8Array[] = [bytes.subarray(0, 8)]
+    let i = 8
+    while (i + 12 <= bytes.length) {
+      const len = view.getUint32(i)
+      const end = Math.min(bytes.length, i + 12 + len)
+      if (!['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME'].includes(name(i + 4))) keep.push(bytes.subarray(i, end))
+      i = end
+    }
+    const out = new Uint8Array(keep.reduce((n, k) => n + k.length, 0))
+    let o = 0
+    for (const k of keep) {
+      out.set(k, o)
+      o += k.length
+    }
+    return out
+  }
+  if (type === 'image/webp') {
+    const keep: Uint8Array[] = []
+    let i = 12
+    while (i + 8 <= bytes.length) {
+      const len = view.getUint32(i + 4, true)
+      const end = Math.min(bytes.length, i + 8 + len + (len % 2))
+      const id = name(i)
+      if (id !== 'EXIF' && id !== 'XMP ') {
+        const chunk = new Uint8Array(bytes.subarray(i, end))
+        if (id === 'VP8X' && chunk.length > 8) chunk[8] = chunk[8]! & ~0x0C // the EXIF and XMP flags
+        keep.push(chunk)
+      }
+      i = end
+    }
+    const body = keep.reduce((n, k) => n + k.length, 0)
+    const out = new Uint8Array(12 + body)
+    out.set(bytes.subarray(0, 12))
+    new DataView(out.buffer).setUint32(4, 4 + body, true)
+    let o = 12
+    for (const k of keep) {
+      out.set(k, o)
+      o += k.length
+    }
+    return out
+  }
+  if (type === 'video/mp4' || type === 'video/quicktime') {
+    const walk = (start: number, end: number, depth: number) => {
+      let i = start
+      while (i + 8 <= end) {
+        let size = view.getUint32(i)
+        let head = 8
+        if (size === 1) {
+          if (i + 16 > end) return
+          size = Number(view.getBigUint64(i + 8))
+          head = 16
+        }
+        else if (size === 0) size = end - i
+        if (size < head || i + size > end) return
+        const t = name(i + 4)
+        if (t === 'udta' || t === 'meta') {
+          bytes.set([0x66, 0x72, 0x65, 0x65], i + 4) // 'free'
+          bytes.fill(0, i + head, i + size) // and nothing left in it to read
+        }
+        else if (depth < 3 && (t === 'moov' || t === 'trak' || t === 'mdia' || t === 'minf')) walk(i + head, i + size, depth + 1)
+        i += size
+      }
+    }
+    walk(0, bytes.length, 0)
+  }
+  return bytes
 }
