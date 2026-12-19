@@ -16,9 +16,14 @@
 - **Why:** #590: "Both change the price, so each needs money taken or refunded … and its own decision before building." Asking first and charging after everyone says yes keeps the guest from paying for something a partner may refuse, and the hold keeps the places while they pay. Refunds keep D104's two-step rule, so no money leaves without a person.
 - **Replaces:** D229's "Not in this: a move to another day … and a swap for an indoor stop".
 - **As built (19 December, same pull request):**
-  - **Bookings paid in shares** (D177) don't get these choices yet: who pays the difference is the organiser's call, so the guest is told to ask a person. Follow-up: a `later` issue.
+  - **Bookings paid in shares** (D177) don't get these choices yet: who pays the difference is the organiser's call, so the guest is told to ask a person. Follow-up: #642.
   - **The next day's money:** the stop's old price comes off and its price on the new day goes on (plus the night), so the difference is the new total less the old, as above.
   - **The difference** is paid as a balance payment pointing at the change (`payment.weather_change_id`); money owed back is sent as a refund with the reason `admin`, by an owner or admin with two-step sign-in. Neither needed a new value in a database check.
   - **One more night** is its own line on the stay, at the stay's rate that night, so the partner is paid that night's rate (the stay's own line keeps its rate).
-  - **A payment made at Paystack before the deadline** but verified after it still applies the change if its places are free; otherwise it's refunded in full.
+  - **A payment made at Paystack before the deadline** but verified after it still applies the change if its places are free. One made after the deadline, or a second payment for a change already paid, never applies and is refunded in full at once, as a late payment is (D71): it bought nothing, so no person need send it. Only the payment that applied the change is kept (`applied_payment_id`).
+  - **The deadline** is also never later than 2 hours before the stop as it stands, so on a next-day move the guest can't wait to see the day's weather and pay after it ("never on the stop's day").
+  - **Offer codes:** the booking keeps its money off as it was, so new prices are full prices and the dropped stop's refund is on its full price.
+  - **Who is told:** every supplier hears the outcome (applied or ended); on a swap, the partner whose stop goes too. A partner with no login is told through the host's owners and admins, as D229 does for asks. The host's owners and admins are emailed when money owed back waits to be sent (D104: nothing waits silently).
+  - **When offered:** the choices don't depend on D181's same-day move: they show after a same-day move is declined, and on stops the host runs itself (the host says yes). Staff's Change the date (D145) waits while a change is asked or held. Swaps leave out stops already on the booking.
+  - **A later cancellation** keeps what a swapped-out stop kept on the day of the swap (it's on its partner's payout list), and money a change owes back can't be sent once the booking has ended (the cancellation decided it).
 

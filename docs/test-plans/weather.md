@@ -187,6 +187,14 @@ The button says **Pick one to ask** until one is picked.
 
 **Expected:** one text and one email "Asked: <cruise> moved to <date> <time>" saying "I've asked <partner> for this: … Nothing moves or is charged until they say yes, and your plan stays as it is until then." with your booking link.
 
+### E7. After a same-day move is declined · 5 min · guest
+**Steps:**
+1. Book another like W2, wait for the run, then ask to move the cruise to another time that day (B1).
+2. As the partner, say **No, keep <old>** (C3).
+3. Reload the booking page.
+
+**Expected:** while the move waits, there's no **Keep <weekday> dry**. After the no, the card says "They can't move it: <cruise> stays at <old>." and under it **Keep <weekday> dry** with the next day and the swap.
+
 ## F. The answers (#590, D261)
 Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
 
@@ -215,7 +223,7 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 **Steps:**
 1. On F3's card tap **Yes** on Senchi Retreat's row.
 
-**Expected:** the change says **Held: the guest pays** and "The guest pays GH₵<one night> by <time>, or it ends and the places go back." The time is 24 hours after the yes, or 2 hours before the cruise if that's sooner.
+**Expected:** the change says **Held: the guest pays** and "The guest pays GH₵<one night> by <time>, or it ends and the places go back." The time is 24 hours after the yes, or 2 hours before the cruise as it stands if that's sooner.
 
 ### F5. A no ends it · 4 min · backoffice
 **Steps:**
@@ -267,4 +275,10 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 2. Confirm.
 
 **Expected:** with two-step sign-in off, "Not sent" and "Turn on two-step sign-in in Settings → Security before you send a refund". With it on, a confirm "GH₵… goes back to how the guest paid. It can't be undone. Needs two-step sign-in."; after **Send**, the card says "GH₵… sent back <time>" and the button goes; the guest gets "GH₵… on its way back to you". Senchi's owners were emailed "Send a refund of GH₵… (<code>)" when it applied.
+
+### G6. The partner whose stop is swapped out is told · 3 min · backoffice
+**Steps:**
+1. After G4, check the cruise partner's owners' email (or, for a partner with no login, Senchi's owners' email).
+
+**Expected:** one email "Cancelled: weather change (<code>)" saying "<cruise> on <day> <time> was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list." For a partner with no login, Senchi's owners get it as "Tell <partner>: Cancelled: weather change (<code>)".
 
