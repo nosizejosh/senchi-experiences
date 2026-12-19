@@ -1,0 +1,1 @@
+ALTER TABLE "booking_line" ADD COLUMN "move_answer_told" jsonb;

@@ -121,7 +121,7 @@
   },
   "weather": {
     "name": "Senchi test plan: weather",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "C1", "C2", "C3", "C4", "C5", "B3"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "C1", "C2", "C3", "C4", "C5", "B3", "D1", "D2", "D3", "D4", "D5", "D6"],
     "retired": []
   }
 }
