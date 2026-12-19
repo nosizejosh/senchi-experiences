@@ -254,6 +254,8 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
       if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') throw new BookingError(409, 'There is nothing to pay on this booking.')
+    // A booking on credit is paid against its invoice, by its link or bank transfer (#583, D254)
+    if (b!.onCreditAt) throw new BookingError(409, 'This booking is on credit: it is paid against its invoice, not with a gift card.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, opts.payer))).limit(1)
     if (!payer) throw new BookingError(404, 'Payer not found')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))

@@ -5,8 +5,8 @@
  * with the day it must reach GRA and a CSV for Finance. Payees and amounts
  * only, never a guest or a booking. Sys-admins (the API checks).
  */
-import { staffCedis } from '../../shared/utils/staff'
-import type { WithheldMonth } from '../../shared/utils/withheld'
+import { fetchProblem, staffCedis } from '../../shared/utils/staff'
+import { tidyPayeeTin, type WithheldCell, type WithheldMonth } from '../../shared/utils/withheld'
 
 const monthOf = (back: number) => {
   const d = new Date()
@@ -24,6 +24,35 @@ watch(query, () => { if (valid.value) refresh() })
 const csvUrl = computed(() => `/api/admin/withheld?from=${from.value}&to=${to.value}&format=csv`)
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const rates = (bp: number[]) => bp.map(r => percentOf(r)).join(', ')
+const noTin = (m: WithheldMonth) => m.payees.filter(p => !p.tin).length
+
+/* Each payee's TIN or Ghana Card PIN for the return (#606, D257): a sys-admin with two-step sign-in sets it */
+const toast = useToast()
+const editing = ref<WithheldCell | null>(null)
+const editOpen = computed({ get: () => !!editing.value, set: (v: boolean) => { if (!v) editing.value = null } })
+const tinText = ref('')
+const tinProblem = computed(() => tinText.value.trim() && !tidyPayeeTin(tinText.value) ? 'A TIN (C0012345678) or a Ghana Card PIN (GHA-123456789-0)' : null)
+function editTin(p: WithheldCell) {
+  editing.value = p
+  tinText.value = p.tin ?? ''
+}
+const saving = ref(false)
+async function saveTin() {
+  if (!editing.value) return
+  saving.value = true
+  try {
+    await $fetch('/api/admin/payees/tin', { method: 'PUT', body: { kind: editing.value.payeeKind, id: editing.value.payeeId, tin: tinText.value.trim() || null } })
+    toast.add({ title: tinText.value.trim() ? 'TIN saved' : 'TIN cleared', description: `${editing.value.payee}, on every month's list and CSV.`, color: 'success' })
+    editing.value = null
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -49,21 +78,42 @@ const rates = (bp: number[]) => bp.map(r => percentOf(r)).join(', ')
           <span><span class="text-muted">remit by {{ m.remitBy }} ·</span> <span class="font-medium tabular-nums">{{ staffCedis(m.withheldPesewas) }}</span></span>
         </div>
         <p v-if="!m.payees.length" class="px-3 py-2 text-sm text-muted">Nothing withheld.</p>
-        <table v-else class="w-full text-sm">
-          <thead class="text-left text-xs text-muted">
-            <tr><th class="px-3 py-1 font-normal">Payee</th><th class="px-3 py-1 text-right font-normal">Payments</th><th class="px-3 py-1 text-right font-normal">Withheld on</th><th class="px-3 py-1 text-right font-normal">Rate</th><th class="px-3 py-1 text-right font-normal">Withheld</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in m.payees" :key="p.payeeKind + p.payeeId" class="border-t border-default">
-              <td class="px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · affiliate</span></td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ p.payments }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.duePesewas) }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ rates(p.ratesBp) }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.withheldPesewas) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <p v-if="m.payees.length && noTin(m)" class="px-3 py-2 text-sm text-warning">{{ noTin(m) === 1 ? '1 payee has' : `${noTin(m)} payees have` }} no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it.</p>
+        <div v-if="m.payees.length" class="overflow-x-auto" tabindex="0" role="region" :aria-label="`${monthLabel(m.month)}: payees, scrolls sideways`">
+          <table class="w-full text-sm">
+            <thead class="text-left text-xs text-muted">
+              <tr><th class="px-3 py-1 font-normal">Payee</th><th class="px-3 py-1 font-normal">TIN</th><th class="px-3 py-1 text-right font-normal">Payments</th><th class="px-3 py-1 text-right font-normal">Withheld on</th><th class="px-3 py-1 text-right font-normal">Rate</th><th class="px-3 py-1 text-right font-normal">Withheld</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in m.payees" :key="p.payeeKind + p.payeeId" class="border-t border-default">
+                <td class="min-w-36 px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · affiliate</span></td>
+                <td class="whitespace-nowrap px-3 py-1">
+                  <span v-if="p.tin" class="tabular-nums">{{ p.tin }}</span>
+                  <UButton size="xs" variant="link" class="px-1" :color="p.tin ? 'neutral' : 'warning'" :label="p.tin ? 'Change' : 'Add TIN'" :aria-label="`${p.tin ? 'Change' : 'Add'} ${p.payee}'s TIN`" @click="editTin(p)" />
+                </td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ p.payments }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.duePesewas) }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ rates(p.ratesBp) }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.withheldPesewas) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
+
+    <UModal v-model:open="editOpen" :title="`${editing?.payee ?? ''}'s TIN`" description="A TIN (a company's, C0012345678) or a Ghana Card PIN (a person's, GHA-123456789-0), as GRA's withholding return asks. Leave it empty to clear it.">
+      <template #body>
+        <UFormField label="TIN or Ghana Card PIN" name="payee-tin" :error="tinProblem ?? undefined">
+          <UInput v-model="tinText" class="w-full" maxlength="20" autocomplete="off" />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = null" />
+          <UButton label="Save" :loading="saving" :disabled="!!tinProblem" @click="saveTin" />
+        </div>
+      </template>
+    </UModal>
   </section>
 </template>

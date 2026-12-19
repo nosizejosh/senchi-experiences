@@ -652,6 +652,12 @@ A company paying for a team trip (#103, D219, D220). Three phones as in section 
 
 **Expected:** after 1: only **A company is paying? Set a team budget** for Phone A. After 2: no team budget line and no "over the allowance" lines. A booking already split by the budget keeps it.
 
+### L10. A trip the host linked to a company · 3 min · guest
+**Steps:**
+1. Ask the host to link the team's booking to Test Company Ltd's record (companies and invoices plan, E1), then open **Who's coming** on Phone A and tap **Change the team budget**.
+
+**Expected:** "The host linked this trip to Test Company Ltd's account, so its name is on the receipt and the invoice." The form asks only for the budget and its amount, with no box for the company's name. The rest is tested in the companies and invoices plan, section E.
+
 ## M. Splitting a day the host prices
 
 A group's booking that waits for the host's price, split once it's quoted (#534, D221, D222). Three phones as in section K; Phone A is Josh's sys-admin browser, which also sends the quote from the back office (Bookings). The plan is a **team day-out** for 3 (team day-outs always book by quote), at least a week ahead. Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 19 Dec 2026).

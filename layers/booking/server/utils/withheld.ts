@@ -33,17 +33,18 @@ export async function withheldMonthly(range: { from: string, to: string }) {
       from affiliate_earning e join affiliate a on a.id = e.affiliate_id where e.status = 'paid' and e.payout_id is null and e.withheld_pesewas > 0
         and e.paid_at >= ${from}::date and e.paid_at < (${to}::date + interval '1 month')
     )
-    select p.month, p.kind, p.payee_id, coalesce(o.name, af.name, 'Unknown payee') as payee, count(distinct p.payment)::int as payments,
+    select p.month, p.kind, p.payee_id, coalesce(o.name, af.name, 'Unknown payee') as payee, coalesce(o.tax_id, af.tax_id) as tin, count(distinct p.payment)::int as payments,
       sum(p.due)::bigint as due, sum(p.withheld)::bigint as withheld, array_agg(distinct p.rate) as rates
     from paid p
       left join organization o on p.kind = 'partner' and o.id::text = p.payee_id
       left join affiliate af on p.kind = 'affiliate' and af.id::text = p.payee_id
-    group by p.month, p.kind, p.payee_id, o.name, af.name`)
+    group by p.month, p.kind, p.payee_id, o.name, af.name, o.tax_id, af.tax_id`)
   const cells: WithheldCell[] = (r.rows as Array<Record<string, unknown>>).map(x => ({
     month: String(x.month),
     payeeKind: x.kind as WithheldCell['payeeKind'],
     payeeId: String(x.payee_id),
     payee: String(x.payee),
+    tin: x.tin == null ? null : String(x.tin),
     payments: Number(x.payments),
     duePesewas: Number(x.due),
     withheldPesewas: Number(x.withheld),
