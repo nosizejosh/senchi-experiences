@@ -63,7 +63,7 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
@@ -283,13 +283,13 @@ async function saveSettings() {
         <li v-for="a in affiliates" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
           <span class="min-w-0">
             <span class="font-medium text-highlighted">{{ a.name }}</span> · <span class="font-mono">?ref={{ a.slug }}</span><span v-if="!a.active" class="text-muted"> · off</span>
-            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : 'the general share' }} · {{ a.bookings }} bookings · owed {{ money(a.owedPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
+            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
           </span>
           <span class="flex flex-wrap gap-1">
             <UButton size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Earnings" @click="showEarnings(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
-            <UButton size="xs" label="Mark paid" :disabled="!a.owedPesewas" @click="paying = { affiliate: a, reference: '', sure: false }" />
+            <UButton size="xs" label="Mark paid by hand" :disabled="!a.byHandPesewas" @click="paying = { affiliate: a, reference: '', sure: false }" />
           </span>
         </li>
       </ul>
@@ -454,7 +454,7 @@ async function saveSettings() {
     <UModal :open="!!paying" title="Mark what's owed as paid?" description="Send the money first, by Paystack transfer or by hand." @update:open="v => { if (!v) paying = null }">
       <template #body>
         <div v-if="paying" class="space-y-3">
-          <p class="text-sm">{{ paying.affiliate.name }}: {{ money(paying.affiliate.owedPesewas) }} owed<template v-if="paying.affiliate.whtRateBp">, less withholding tax {{ percentOf(paying.affiliate.whtRateBp) }} {{ money(paying.affiliate.owedPesewas - paying.affiliate.toSendPesewas) }}</template>: <b>send {{ money(paying.affiliate.toSendPesewas) }}</b>. Less than {{ money(current?.settings.affiliate.minPayoutPesewas) }} carries to next month.</p>
+          <p class="text-sm">{{ paying.affiliate.name }}: {{ money(paying.affiliate.byHandPesewas) }} owed this month<template v-if="paying.affiliate.whtRateBp">, less withholding tax {{ percentOf(paying.affiliate.whtRateBp) }} {{ money(paying.affiliate.byHandPesewas - paying.affiliate.toSendPesewas) }}</template>: <b>send {{ money(paying.affiliate.toSendPesewas) }}</b>. Less than {{ money(current?.settings.affiliate.minPayoutPesewas) }} carries to next month. Affiliates are paid on Payouts each month for the month before: this is only for this month's earnings, paid early outside the list.</p>
           <UFormField label="The transfer's reference"><UInput v-model="paying.reference" class="w-full" maxlength="80" /></UFormField>
           <UCheckbox v-model="paying.sure" label="I sent it; this can't be undone" />
         </div>

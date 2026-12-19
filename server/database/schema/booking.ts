@@ -42,6 +42,8 @@ import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import { corporateAccount } from './corporate'
+// codes.ts imports `payout` back (affiliate_earning.payout_id): both references are lazy (`() => x.id`), so the cycle is safe
+import { affiliate } from './codes'
 import type { RefundTier } from './catalogue'
 
 /** TRD booking states */
@@ -603,7 +605,8 @@ export const pushReminder = pgTable('push_reminder', {
 ])
 
 /**
- * Payout (#46, D124): what a host owes one partner, built each Monday from
+ * Payout (#46, D124): what a host owes one partner (or, from #533 and D228,
+ * one affiliate: its earnings on the host's bookings of completed months), built each Monday from
  * delivered stops and late guest cancellations (PRD Payouts, TRD Partner
  * payouts). A partner has at most one open (`owed`) payout per host: new
  * items join it until it is paid. Paid by hand with the mobile-money
@@ -615,9 +618,11 @@ export const payout = pgTable('payout', {
   organizationId: uuid('organization_id')
     .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The partner it pays; null when it pays an affiliate (#533, D228) */
   partnerOrganizationId: uuid('partner_organization_id')
-    .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The affiliate it pays (#533, D228): its earnings on this host's bookings, monthly; a person or a partner organisation */
+  affiliateId: uuid('affiliate_id').references(() => affiliate.id, { onDelete: 'restrict' }),
   /** PO-<yyyymmdd>-<n>: the Monday of the list it was first on, then a number */
   code: text('code').notNull().unique(),
   /** The Monday of the list it was first on */
@@ -647,6 +652,10 @@ export const payout = pgTable('payout', {
   unique('payout_id_org_unique').on(t.id, t.organizationId),
   // One open payout per partner per host: new items join it
   uniqueIndex('payout_one_open_idx').on(t.organizationId, t.partnerOrganizationId).where(sql`${t.status} = 'owed'`),
+  // One open payout per affiliate per host too (#533, D228)
+  uniqueIndex('payout_affiliate_open_idx').on(t.organizationId, t.affiliateId).where(sql`${t.status} = 'owed' and ${t.affiliateId} is not null`),
+  // Exactly one payee: a partner or an affiliate (D228)
+  check('payout_payee_check', sql`(${t.partnerOrganizationId} is null) <> (${t.affiliateId} is null)`),
   index('payout_org_idx').on(t.organizationId, t.weekOf),
   uniqueIndex('payout_transfer_idx').on(t.transferCode).where(sql`${t.transferCode} is not null`),
   check('payout_status_check', sql`${t.status} in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')`),

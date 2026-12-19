@@ -435,6 +435,13 @@
       "when": 1797693855290,
       "tag": "0061_companies_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797693876005,
+      "tag": "0062_affiliate_payouts",
+      "breakpoints": true
     }
   ]
 }

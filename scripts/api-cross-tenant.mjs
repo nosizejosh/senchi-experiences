@@ -254,6 +254,16 @@ try {
   r = await b.call('GET', `${base}/payouts/statement?partner=${sPartner}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's partner's statement under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
+  // An affiliate with an earning on Senchi's booking, on an affiliate payout of Senchi's (#533, D228)
+  made.affiliateId = (await one(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'XT affiliate') RETURNING id`, [`xt-aff-${suffix}`])).id
+  made.affPayoutId = randomUUID()
+  await q(`INSERT INTO payout (id, organization_id, affiliate_id, code, week_of, amount_pesewas) VALUES ($1, $2, $3, $4, current_date, 5000)`, [made.affPayoutId, senchi.id, made.affiliateId, `PO-XA-${suffix}`])
+  await q(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, payout_id) VALUES (gen_random_uuid(), $1, $2, $3, '2027-01-10', 5000, 5000, $4)`, [made.affiliateId, made.bookingId, made.bookingCode, made.affPayoutId])
+  r = await b.call('GET', `${base}/payouts/statement?affiliate=${made.affiliateId}&month=2027-01&format=csv`); check(r.status === 404 && !r.text.includes(made.bookingCode), `Senchi's affiliate's statement under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts`); check(r.status === 200 && !r.text.includes(`PO-XA-${suffix}`) && !r.text.includes(made.affiliateId), `host B's payout list holds none of Senchi's affiliate payouts or affiliates (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts/${made.affPayoutId}`); check(r.status === 404, `GET Senchi's affiliate payout under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/${made.affPayoutId}/paid`, { reference: 'XT12345', expectPesewas: 5000 }); check(r.status === 404, `mark Senchi's affiliate payout paid under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT status FROM payout WHERE id = $1`, [made.affPayoutId]))?.status === 'owed', `Senchi's affiliate payout unchanged`)
 
   console.log(`== host B's owner and Senchi Retreat's companies, rate cards and invoices (#63)`)
   made.accountId = randomUUID()
@@ -405,6 +415,11 @@ try {
   if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
+  if (made.affiliateId) {
+    await q(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [made.affiliateId])
+    await q(`DELETE FROM payout WHERE affiliate_id = $1`, [made.affiliateId])
+    await q(`DELETE FROM affiliate WHERE id = $1`, [made.affiliateId])
+  }
   if (made.marginBookingId) { await q(`DELETE FROM payment WHERE booking_id = $1`, [made.marginBookingId]); await q(`DELETE FROM booking WHERE id = $1`, [made.marginBookingId]) }
   if (made.accountId) {
     await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])

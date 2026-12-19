@@ -41,6 +41,10 @@ How to write it:
 **Gift card monthly totals**
 - System → Gift cards and codes shows gift cards by month for Finance (sold, rewards, spent, refunded back, refunded to buyers, expired, held at the month's end) with a CSV for Money OS (gift cards and codes test plan I, sys-admins).
 
+**Affiliates on the payout list** <!-- for: tester, host -->
+- Payouts lists affiliates too, marked **Affiliate**: each month their earnings from the month before join their payout once they reach the smallest monthly payout. Pay it by hand or with Pay now, like a partner's.
+- Monthly statement: pick an affiliate to download theirs as PDF or CSV (payouts test plan F, sys-admins).
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
