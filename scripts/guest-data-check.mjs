@@ -330,6 +330,8 @@ try {
   check(r.json?.plans?.[0]?.albumItems === 2, `the search counts the 2 photos and clips she added to the album (${r.json?.plans?.[0]?.albumItems})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 1 } })
   check(r.status === 409 && /changed/.test(r.text) && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a search that counted a different number of album items: refused, nothing destroyed (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  check(r.status === 409 && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a forget that doesn't say how many album items it was shown: refused, nothing destroyed (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 2 } })

@@ -249,11 +249,11 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const livePlans = m.plans.filter(p => p.live)
   if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan, which removes their name and number at once.', { livePlans: livePlans.length })
   const albumItems = m.plans.reduce((n, p) => n + p.albumItems, 0)
-  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || (expect.albumItems !== undefined && albumItems !== expect.albumItems)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
+  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
   if (!m.bookings.length && !m.signups.length && !m.plans.length && !cards) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
-  // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten, and a retry finishes it
+  // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by })
   if (m.bookings.length || m.signups.length || m.plans.length) await anonymise(m, { userId: by, reason: 'request' }, album)
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working

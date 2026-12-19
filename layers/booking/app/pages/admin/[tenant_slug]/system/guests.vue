@@ -120,7 +120,7 @@ async function forget() {
   busy.value = 'forget'
   try {
     const r = await $fetch<{ bookings: string[], signups: number, plans: number, albumItems: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length, albumItems: albumItems.value } } })
-    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans no longer carry this${r.albumItems ? `, and the ${r.albumItems} photos and clips they added to albums are destroyed` : ''}.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
+    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans no longer carry this${r.albumItems ? `, and the ${r.albumItems === 1 ? 'photo or clip' : `${r.albumItems} photos and clips`} they added to albums ${r.albumItems === 1 ? 'is' : 'are'} destroyed` : ''}.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
     leftover.value = r.alsoUsed
     confirming.value = false
     found.value = null
