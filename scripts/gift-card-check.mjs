@@ -514,6 +514,12 @@ finally {
   await db.end()
   paystack.close()
 }
+// A held email's subject can name the card's recipient: the log never carries it (#612)
+if (process.env.SERVER_LOG) {
+  const { readFileSync } = await import('node:fs')
+  const log = readFileSync(process.env.SERVER_LOG, 'utf8')
+  check(!/\bEsi\b/.test(log) && !log.includes(BUYER), 'the server log has no recipient\'s name or buyer\'s address')
+}
 if (failures.length) {
   console.error(`${failures.length} gift card check(s) failed`)
   process.exit(1)

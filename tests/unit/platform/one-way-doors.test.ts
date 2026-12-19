@@ -85,11 +85,18 @@ describe('every email passes the outbox (D88)', () => {
   it('holds an email to a guest: Resend is never called, the caller sees it as sent', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resendInstance } = await import('../../../server/utils/drivers')
-    const r = await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Your booking', text: 'x' })
+    const r = await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Your gift card for Esi: GH₵300.00', text: 'x' })
     expect(sent).not.toHaveBeenCalled()
     expect(r.error).toBeNull()
     expect(log.mock.calls.flat().join(' ')).toMatch(/\[outbox\] email held/)
     expect(log.mock.calls.flat().join(' ')).not.toContain('guest@gmail.com')
+    // A subject can name a guest (a gift card's recipient): never logged (#612)
+    expect(log.mock.calls.flat().join(' ')).not.toContain('Esi')
+    log.mockClear()
+    // A receipt's subject keeps its booking code, so the log says which booking's message was held
+    await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Receipt: GH₵300.00 paid for SNCH-7KQ2MD (Kwame Mensah)', text: 'x' })
+    expect(log.mock.calls.flat().join(' ')).toMatch(/\[outbox\] email held.* ref=SNCH-7KQ2MD$/)
+    expect(log.mock.calls.flat().join(' ')).not.toContain('Kwame')
     log.mockRestore()
   })
 
