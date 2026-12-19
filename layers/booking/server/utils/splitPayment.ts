@@ -34,6 +34,18 @@ const ENDED = ['cancelled', 'refunded', 'expired', 'completed']
 /** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say */
 export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
 
+/**
+ * What payer `number` of a split booking owes now (#548, D192): their deposit
+ * part while the deposit is collected, else what's left of their share, never
+ * under the smallest share. Checkout charges this, and the booking page's Pay
+ * shows it to the booker, payer 1 (#600), so the two can't differ. 0 when they
+ * owe nothing now (paid, covered, dropped out, or not a payer).
+ */
+export async function splitDueNow(db: Db | Tx, b: Parameters<typeof splitDue>[0] & { id: string, policy: unknown }, number: number, payments: Parameters<typeof splitDue>[3]) {
+  const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
+  return splitDue(b, splitPaysOf(b), payers, payments, (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
+}
+
 /** The group's booking still in play, newest first: one that ended doesn't stop the group booking again */
 export async function groupBooking(db: Db | Tx, groupId: string) {
   const rows = await db.select().from(booking).where(eq(booking.groupPlanId, groupId)).orderBy(sql`${booking.createdAt} desc`).limit(5)
