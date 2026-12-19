@@ -168,17 +168,17 @@ The rest of the totals itemise their taxes too (#568, D225). Start with the four
 **Expected:** The dock shows **GH₵500** and under it "Includes GH₵86.77 in taxes and levies".
 
 ### F3. A tax hidden from guests · 4 min · sysadmin
-**Steps:** In System → Taxes, untick **Show guests the tourism levy** and save. Wait 15 seconds and reload F1's plan. Tick it again afterwards.
+**Steps:** In System → Taxes, switch off **Guests see it on their bill** under Tourism levy and save with a reason. Wait 15 seconds and reload F1's plan. Switch it back on afterwards.
 
 **Expected:** "including taxes and levies", with no amount.
 
 ### F4. A group's shares · 10 min · guest
 **Steps:** Share F1's plan with a second phone, book it for 2 from the group page, and as the organiser choose to split it equally between the two of you.
 
-**Expected:** Under what's paid: "The total includes GH₵86.77 in taxes and levies." Under each GH₵250 share: "Your share includes GH₵43.39 in taxes and levies" (and the other person's, by their first name).
+**Expected:** Under what's paid: "The total includes GH₵86.77 in taxes and levies." Under the organiser's GH₵250 share "… share includes GH₵43.39 in taxes and levies" and under the second person's "… share includes GH₵43.38 …" (the last share takes the remainder, so they add up to GH₵86.77). Each phone says "Your share" for its own.
 
 ### F5. A refund receipt · 8 min · backoffice
-**Steps:** Book F1's day with your test email and pay the 30% deposit (GH₵150). In the back office, **Cancel the booking** with a full refund. Wait for the refund receipt.
+**Steps:** Book F1's day with your test email and pay the 30% deposit (GH₵150). In the back office, **Cancel the booking**, choose **Full refund** and give a reason in **Why does everything go back?** ("test round"). Wait for the refund receipt.
 
 **Expected:** The receipt says "The refund of GH₵150.00 takes back:" then VAT 15%: GH₵18.59, NHIL 2.5%: GH₵3.10, GETFund levy 2.5%: GH₵3.10, Tourism levy 1%: GH₵1.24.
 
@@ -190,4 +190,4 @@ The rest of the totals itemise their taxes too (#568, D225). Start with the four
 ### F7. A booking paid by such a card · 8 min · guest
 **Steps:** Buy F6's GH₵500 card. Book F1's day and pay the GH₵150 deposit with the card's code. Open the booking's **Pay** tab. Put **Taxed** back to when it's spent afterwards.
 
-**Expected:** Under the payments: "GH₵150 of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again."
+**Expected:** Under the payments: "GH₵150 of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again. The payment's email receipt says "This payment of GH₵150.00 was by a gift card whose taxes were charged when the card was bought, so they aren't charged again."

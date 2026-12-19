@@ -5,7 +5,7 @@
  * Expected amounts were worked out with splitInclusive() at the D215 rates.
  */
 import { describe, expect, it } from 'vitest'
-import { cardSaleRates, cardSaleTaxes, DEFAULT_TAX_SETTINGS, guestTaxes, taxBreakdown, taxesIncluded, taxesPart, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
+import { cardSaleRates, cardSaleTaxes, sharesIncluded, DEFAULT_TAX_SETTINGS, guestTaxes, taxBreakdown, taxesIncluded, taxesPart, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
 import { taxesLessCardPart } from '../../../layers/booking/shared/utils/codes'
 
 const on = (): TaxSettings => {
@@ -23,6 +23,11 @@ describe('what a total or a share includes (#568)', () => {
   })
   it('takes a share\'s part in proportion: GH₵200 of GH₵500', () => {
     expect(taxesIncluded(day(on()), { ofPesewas: 20000, totalPesewas: 50000 })).toEqual({ pesewas: 3471 })
+  })
+  it('shares out so the shares add up to the total\'s: two GH₵250 shares of 86.77 (fresh review)', () => {
+    expect(sharesIncluded(8677, [25000, 25000], 50000)).toEqual([4339, 4338])
+    expect(sharesIncluded(8677, [10000, 20000, 20000], 50000)).toEqual([1735, 3471, 3471])
+    expect(sharesIncluded(8677, [10000], 50000)).toEqual([1735])
   })
   it('names no amount when a tax isn\'t itemised for guests, and nothing when there are no taxes', () => {
     const s = on()
@@ -49,7 +54,15 @@ describe('a gift card taxed at the sale (#568, D215)', () => {
     expect(cardSaleRates(on())).toBeNull()
     const s = on()
     s.giftCards.taxAt = 'sale'
-    expect(cardSaleRates(s)).toEqual({ taxes: [{ key: 'vat', label: 'VAT', rateBp: 1500 }, { key: 'nhil', label: 'NHIL', rateBp: 250 }, { key: 'getfund', label: 'GETFund levy', rateBp: 250 }, { key: 'tourism', label: 'Tourism levy', rateBp: 100 }], shown: ['vat', 'nhil', 'getfund', 'tourism'] })
+    expect(cardSaleRates(s)).toEqual({ shown: [{ key: 'vat', label: 'VAT', rateBp: 1500 }, { key: 'nhil', label: 'NHIL', rateBp: 250 }, { key: 'getfund', label: 'GETFund levy', rateBp: 250 }, { key: 'tourism', label: 'Tourism levy', rateBp: 100 }], otherRateBp: 0 })
+  })
+  it('never names a tax hidden from guests: only its rate, in the rest (fresh review)', () => {
+    const s = on()
+    s.giftCards.taxAt = 'sale'
+    s.show.lines.tourism = false
+    expect(cardSaleRates(s)).toEqual({ shown: [{ key: 'vat', label: 'VAT', rateBp: 1500 }, { key: 'nhil', label: 'NHIL', rateBp: 250 }, { key: 'getfund', label: 'GETFund levy', rateBp: 250 }], otherRateBp: 100 })
+    s.show.breakdown = false
+    expect(cardSaleRates(s)).toEqual({ shown: [], otherRateBp: 2100 })
   })
   it('splits a card\'s price on the page exactly as the server splits it at issue, hidden taxes too', () => {
     for (const hide of [null, 'tourism', 'breakdown', 'kind'] as const) {

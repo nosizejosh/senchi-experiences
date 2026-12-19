@@ -260,25 +260,35 @@ try {
   await admin('POST', '/api/host/senchi/payouts/build')
   const po2 = (await db.query(`SELECT * FROM payout WHERE partner_organization_id = $1 AND status = 'owed'`, [partnerId])).rows[0]
   check(po2?.amount_pesewas === 40000 && po2.withheld_pesewas === 0, `400.00 paid + 400.00 due is under GH₵1,000: nothing withheld (${po2?.withheld_pesewas})`)
-  // ...until its affiliate earnings this year count too: 400.00 + 500.00 earned + 400.00 due passes it
+  // ...until its affiliate earnings this year count too: paying the affiliate 500.00 (900.00 in the year, under it)
+  // takes the partner's year past GH₵1,000 with the 400.00 owed, and the owed payout follows at once, before any build
   affiliateId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Tax check affiliate', $2) RETURNING id`, [`tax-aff-${suffix}`, partnerId])).rows[0].id
   const b3id = (await db.query(`SELECT id FROM booking WHERE code = $1`, [b3.code])).rows[0].id
-  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status, paid_at, reference) VALUES (gen_random_uuid(), $1, $2, $3, $4, 50000, 50000, 'paid', now(), 'momo-aff')`, [affiliateId, b3id, b3.code, delivered])
-  await admin('POST', '/api/host/senchi/payouts/build')
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, $2, $3, $4, 50000, 50000, 'owed')`, [affiliateId, b3id, b3.code, delivered])
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff', confirm: true, expectPesewas: 50000 })
+  check(r.status === 200 && r.json?.withheld === 0, `the affiliate's 500.00: with the partner's 400.00 paid it's 900.00, under GH₵1,000, nothing withheld (got ${r.status} ${r.json?.withheld ?? r.json?.statusMessage})`)
   again = (await db.query(`SELECT withheld_pesewas FROM payout WHERE id = $1`, [po2.id])).rows[0]
-  check(again?.withheld_pesewas === 3000, `with the partner's 500.00 of affiliate earnings this year it passes: 30.00 withheld (${again?.withheld_pesewas})`)
+  check(again?.withheld_pesewas === 3000, `the partner's owed 400.00 passes it now (900.00 + 400.00): 30.00 withheld at once, no build needed (${again?.withheld_pesewas})`)
+  r = await admin('POST', `/api/host/senchi/payouts/${po2.id}/paid`, { reference: 'momo-tax-check-2', expectPesewas: 40000 })
+  check(r.status === 409, `so paying the old 400.00 is refused: 370.00 is what's sent now (got ${r.status})`)
   // And the other way: the affiliate's next earnings count the partner's paid payouts
   await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 20000, 20000, 'owed')`, [affiliateId, b.code, delivered])
   r = await admin('GET', '/api/admin/affiliates')
   const aff = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
   check(aff?.whtRateBp === 750 && aff.toSendPesewas === 18500, `its owed 200.00 counts the partner's 400.00 of payouts too (900.00 + 200.00 passes GH₵1,000): 7.5% withheld, 185.00 to send (${aff?.whtRateBp}, ${aff?.toSendPesewas})`)
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-2', confirm: true, expectPesewas: 18500 })
+  check(r.status === 200 && r.json?.withheld === 1500 && r.json.sent === 18500, `Mark paid withholds the same: 15.00 withheld, 185.00 sent (got ${r.status} ${JSON.stringify(r.json)})`)
 
   console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
   r = await anon('GET', '/api/gift/buy')
   check(r.status === 200 && r.json?.saleTax === null, `cards taxed when spent: no rates for the page (${JSON.stringify(r.json?.saleTax)})`)
   await save((x) => { x.giftCards.taxAt = 'sale' })
   r = await anon('GET', '/api/gift/buy')
-  check(JSON.stringify(r.json?.saleTax?.taxes?.map(t => t.rateBp)) === '[1500,250,250,100]' && r.json.saleTax.shown?.length === 4 && !('withholding' in (r.json.saleTax ?? {})) && !('vatNumber' in (r.json.saleTax ?? {})), `cards taxed at the sale: the rates on an experience and which guests see, never the settings (${JSON.stringify(r.json?.saleTax)})`)
+  check(JSON.stringify(r.json?.saleTax?.shown?.map(t => t.rateBp)) === '[1500,250,250,100]' && r.json.saleTax.otherRateBp === 0, `cards taxed at the sale: the four rates on an experience (${JSON.stringify(r.json?.saleTax)})`)
+  await save((x) => { x.show.lines.tourism = false })
+  r = await anon('GET', '/api/gift/buy')
+  check(!JSON.stringify(r.json?.saleTax).includes('Tourism') && r.json?.saleTax?.shown?.length === 3 && r.json.saleTax.otherRateBp === 100, `a tax hidden from guests is not named to the page, only counted in the rest (${JSON.stringify(r.json?.saleTax)})`)
+  await save((x) => { x.show.lines.tourism = true })
   await save((x) => { x.giftCards.taxAt = 'spend' })
 }
 catch (err) {

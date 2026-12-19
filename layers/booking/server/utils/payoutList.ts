@@ -178,6 +178,18 @@ async function withholdOn(tx: Parameters<Parameters<ReturnType<typeof getAdminDB
   await tx.update(payout).set({ whtKind: r.kind === 'individual' ? 'services' : r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas }).where(eq(payout.id, payoutId))
 }
 
+/**
+ * Works out withholding again on a partner's owed payouts (D225), inside a
+ * transaction that holds the payout list's lock: after the partner's affiliate
+ * earnings are paid, so the year they pass the threshold reaches its payouts
+ * before anyone pays them (Mark paid and Pay now check the amount shown).
+ */
+export async function rewithholdPartner(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], partnerId: string) {
+  const wht = (await getTaxSettings()).settings.withholding
+  const owed = await tx.select({ id: payout.id }).from(payout).where(and(eq(payout.partnerOrganizationId, partnerId), eq(payout.status, 'owed')))
+  for (const o of owed) await withholdOn(tx, o.id, partnerId, wht)
+}
+
 /** A host's payouts, open and failed first, then the latest paid, with their partner and whether pay now can reach them */
 export async function listPayouts(orgId: string) {
   const db = getAdminDB()

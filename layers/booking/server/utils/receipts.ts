@@ -141,7 +141,10 @@ async function receiptInput(
     giftCardLast4: card?.last4 ?? null,
     ...taxes,
     // A refund's part of the booking's taxes (#568); none for a card taxed at its sale, whose taxes were on the card (D215)
-    refundTaxes: kind === 'refund' && !card?.taxedAtSale ? taxesPart(taxes.taxes, refund!.amountPesewas, b.totalPesewas) : null
+    // Nor for money that was never part of the price: paid too late or twice, going straight back (D71)
+    refundTaxes: kind === 'refund' && !card?.taxedAtSale && !['overpaid', 'late_payment'].includes(refund!.reason) ? taxesPart(taxes.taxes, refund!.amountPesewas, b.totalPesewas) : null,
+    /** This payment was by a gift card taxed at its sale (#568, D225): its taxes were charged when the card was bought */
+    cardTaxedAtSale: kind === 'payment' && !!card?.taxedAtSale
   }
 }
 

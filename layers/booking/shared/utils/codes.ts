@@ -281,12 +281,12 @@ export function bookingMargin(lines: Array<{ amountPesewas: number | null, units
  * The taxes counted against an affiliate's margin (#568, D215): each stop's,
  * less the part paid by gift cards taxed at their sale, whose taxes were
  * charged when the card was bought and aren't owed again. Shared by each
- * stop's part of the booking's total, rounded down so nothing is counted twice.
+ * stop's part of the booking's total, to the nearest pesewa as the monthly totals do.
  */
 export function taxesLessCardPart(taxPesewas: number[], cardTaxedPesewas: number, totalPesewas: number): number[] {
   if (!(cardTaxedPesewas > 0) || !(totalPesewas > 0)) return taxPesewas
   const k = Math.max(0, totalPesewas - Math.min(cardTaxedPesewas, totalPesewas)) / totalPesewas
-  return taxPesewas.map(t => Math.floor(t * k))
+  return taxPesewas.map(t => Math.round(t * k))
 }
 
 /**

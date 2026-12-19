@@ -9,7 +9,7 @@ import { BookingError } from './submitBooking'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { guestTaxes, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { guestTaxes, sharesIncluded, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 
 /**
  * Split payment (#101, D177, D178, D179): a booking made from a shared plan
@@ -222,6 +222,9 @@ export async function splitView(groupId: string, memberId: string | null) {
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
   // What the total and each share include (#568, D215): the guest-visible taxes, a share's part in proportion
   const taxes = guestTaxes(b.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show)
+  // Each share's part, the last taking the remainder so the shares add up to the total's (D225)
+  const whole = taxesIncluded(taxes)
+  const parts = whole?.pesewas != null && b.totalPesewas ? sharesIncluded(whole.pesewas, progress.rows.map(r => r.sharePesewas), b.totalPesewas) : null
   return {
     code: b.code,
     status: b.status,
@@ -242,7 +245,7 @@ export async function splitView(groupId: string, memberId: string | null) {
           const p = payers.find(x => x.id === r.id)!
           return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId,
             /** What this share includes (#568): its part of the taxes guests may see; pesewas null when some aren't itemised */
-            includes: taxesIncluded(taxes, { ofPesewas: r.sharePesewas, totalPesewas: b.totalPesewas }) }
+            includes: whole ? { pesewas: parts ? parts[progress.rows.indexOf(r)]! : null } : null }
         })
       : [],
     started: payments.length > 0,

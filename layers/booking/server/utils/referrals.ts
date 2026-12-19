@@ -13,6 +13,7 @@ import { ghanaToday } from '../../shared/utils/cancel'
 import { sendCard } from './giftCards'
 import { BookingError } from './submitBooking'
 import { payeeYear } from './payeeYear'
+import { rewithholdPartner } from './payoutList'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -268,7 +269,8 @@ export async function listAffiliates() {
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
   const wht = (await getTaxSettings()).settings.withholding
   // The year so far for each, on both paths (#568, D225), as Mark paid will count it
-  const years = new Map(await Promise.all(rows.map(async a => [a.id, await payeeYear(db, { partnerId: a.partnerOrganizationId, affiliateId: a.id })] as const)))
+  const years = new Map<string, number>()
+  for (const a of rows) years.set(a.id, await payeeYear(db, { partnerId: a.partnerOrganizationId, affiliateId: a.id }))
   return rows.map(a => {
     const s = sums.find(x => x.affiliate_id === a.id)
     // What to send when it's paid: what's owed less withholding tax (#549, D216), worked out the way Mark paid will
@@ -333,6 +335,8 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
   const { settings } = await getCodeSettings()
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
+    // The payout list's lock too (D225): a partner's payouts and its affiliate payments count one year, so they never count it at once
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     await tx.execute(sql`select id from affiliate where id = ${id}::uuid for update`)
     const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed')))
     const total = owed.reduce((n, e) => n + e.amountPesewas, 0)
@@ -355,6 +359,8 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
       withheld += held
       await tx.update(affiliateEarning).set({ status: 'paid', paidAt: new Date(), paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
     }
+    // This payment may take a partner past the threshold: its owed payouts follow at once, not at the next build (D225)
+    if (a?.partnerId) await rewithholdPartner(tx, a.partnerId)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })

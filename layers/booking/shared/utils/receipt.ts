@@ -39,6 +39,8 @@ export interface ReceiptInput {
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
   /** A refund's part of those taxes (#568): what it takes back; null when it takes none back (a card taxed at its sale) */
   refundTaxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** A payment by a gift card taxed at its sale (#568, D225): say its taxes were charged when the card was bought */
+  cardTaxedAtSale?: boolean
   /** 82Brands' TIN or VAT number, while VAT is on */
   vatNumber?: string | null
 }
@@ -92,6 +94,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       const left = r.totalPesewas - net
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
       lines.push(...taxText(r))
+      if (r.cardTaxedAtSale) lines.push(`This payment of ${cedis(r.amountPesewas)} was by a gift card whose taxes were charged when the card was bought, so they aren't charged again.`)
     }
   }
   else {
