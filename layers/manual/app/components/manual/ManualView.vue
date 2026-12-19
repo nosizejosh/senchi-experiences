@@ -32,7 +32,13 @@ useHead({ title: () => page.value?.title ? `${page.value.title} · Help` : 'Help
 // Opened from a search result or a link on another page, the router's own scroll runs before this page has
 // drawn, so the section was never reached (#667): go to it once the page is on screen, and when the hash changes
 function toSection() {
-  const id = decodeURIComponent(route.hash.slice(1))
+  let id = ''
+  try {
+    id = decodeURIComponent(route.hash.slice(1))
+  }
+  catch {
+    return
+  }
   if (id) nextTick(() => document.getElementById(id)?.scrollIntoView())
 }
 onMounted(toSection)
@@ -54,6 +60,8 @@ let timer: ReturnType<typeof setTimeout> | undefined
 watch(searchTerm, (q) => {
   clearTimeout(timer)
   if (!q.trim()) {
+    // A search still on its way is dropped
+    asked++
     results.value = []
     searching.value = false
     return
@@ -73,6 +81,7 @@ watch(searchTerm, (q) => {
     }
   }, 200)
 })
+onBeforeUnmount(() => clearTimeout(timer))
 const searchGroups = computed(() => searchTerm.value.trim()
   ? [{
       id: 'results',
