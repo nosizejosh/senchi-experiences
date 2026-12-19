@@ -1952,12 +1952,12 @@ After #303, #304, #306 and #309 are on staging. On your phone. Before you start,
 
 ## AL. Who a stay suits, set in the back office (#208)
 
-A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop. Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast**: Senchi's own flats are published with estimated rates, so saving them is refused until their rates are in writing (#618). Put the room back as each test says, so other sections keep their results.
+A stay's page now has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner's stay suggestions read. Sign in as the host's owner or admin on a laptop (AL5 and AL6: a sys-admin). Every expected result came from running the code on the seeded test stays. Use the test lodge **Riverside room with breakfast**: Senchi's own flats are published with estimated rates, so saving them is refused until their rates are in writing (#618). Put the room back as each test says, so other sections keep their results.
 
 ### AL1. What the riverside room suits · 3 min · backoffice
 **Steps:** Catalogue → Products → **Riverside room with breakfast**. Find **Who it suits**.
 
-**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay by the Volta. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Under "Keys your other stays use": `senchi-retreat` with Compact studio, F1, the big flat, F2, a flat for two, F3, a flat for two, F4, the garden flat. Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
+**Expected:** Occasions picked: Romantic weekend, Anniversary or birthday, A stay by the Volta. Feel picked: Quiet and Romantic. Price band **Middle**. Booked together as empty. Best for empty, with "Fewer than it sleeps (2); empty = all" under it. Nothing under "Keys your other stays use" (the flats belong to another supplier). Honeymoon, Wellness reset and Diaspora homecoming carry an "interest" badge.
 
 ### AL2. Only stays have it · 1 min · backoffice
 **Steps:** Open **Island cruise on the Volta**.
@@ -1993,3 +1993,13 @@ A stay's page now has **Who it suits**: the occasions, feel, price band, booked-
 **Steps:** On the riverside room (sleeps 2), set Best for to **1**, **Save** and reload. Then try **3**. Then clear it and save.
 
 **Expected:** 1 saves and reloads as 1. The box won't go above 2. Cleared, it saves and reloads empty.
+
+### AL9. A new stay gets the card once saved · 3 min · backoffice
+**Steps:** Open **Simple decorated set-up** (a draft add-on). Change Kind to **Night's stay** and look for Who it suits. Press **Save**, then look again. Change Kind back to **Add-on** and save.
+
+**Expected:** No card before saving. After saving as a night's stay, **Who it suits** shows with nothing picked, Price band **Let the price decide**, nothing under "Keys your other stays use", and Best for locked with "Set Max guests first". Changed back to Add-on and saved, the card goes.
+
+### AL10. A partner's room can't join the host's flats · 2 min · backoffice
+**Steps:** On the riverside room, look at "Keys your other stays use".
+
+**Expected:** Nothing listed: `senchi-retreat` belongs to Senchi Retreat's own flats, a different supplier. Typing it anyway and saving is accepted, but the planner never puts the room together with the flats.
