@@ -217,6 +217,16 @@ try {
     await client.query(`INSERT INTO trip_contact_view (id, organization_id, booking_line_id, partner_organization_id) VALUES ($1, $2, $3, $4)`, [id(), org, lineOf[pid], P])
   }
 
+  // Companies, their rate cards and invoices (#63, D223, D224): each host's own; never the partner
+  for (const [org, pid, bid, n] of [[A, prodAOwn, bookingA, 1], [B, prodB, bookingB, 2]]) {
+    const acct = id()
+    const card = id()
+    await client.query(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, 'RLS company')`, [acct, org])
+    await client.query(`INSERT INTO rate_card (id, organization_id, account_id, valid_from, valid_to) VALUES ($1, $2, $3, current_date, current_date + 30)`, [card, org, acct])
+    await client.query(`INSERT INTO rate_card_price (id, organization_id, rate_card_id, product_id, unit_price_pesewas) VALUES ($1, $2, $3, $4, 1000)`, [id(), org, card, pid])
+    await client.query(`INSERT INTO invoice (id, organization_id, booking_id, account_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, $3, $4, 1999, $5, $6, '{}', 1000)`, [id(), org, bid, acct, n, `INV-1999-${String(n).padStart(4, '0')}`])
+  }
+
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
   await client.query(
@@ -263,7 +273,12 @@ try {
     ['push_reminder', 1, 1, 0, 0],
     ['trip_event', 1, 1, 0, 0],
     ['trip_share', 0, 0, 0, 0],
-    ['trip_contact_view', 1, 1, 0, 0]
+    ['trip_contact_view', 1, 1, 0, 0],
+    // Companies, rate cards and invoices: each host's own (#63)
+    ['corporate_account', 1, 1, 0, 0],
+    ['rate_card', 1, 1, 0, 0],
+    ['rate_card_price', 1, 1, 0, 0],
+    ['invoice', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]

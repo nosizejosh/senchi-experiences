@@ -41,6 +41,7 @@ import { organization } from './organization'
 import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
+import { corporateAccount } from './corporate'
 import type { RefundTier } from './catalogue'
 
 /** TRD booking states */
@@ -154,6 +155,8 @@ export const booking = pgTable('booking', {
   groupPlanId: uuid('group_plan_id').references(() => groupPlan.id, { onDelete: 'restrict' }),
   /** Split payment (#101, D177): equal | choices | custom; null = one payer, the usual deposit and balance */
   split: text('split'),
+  /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
+  corporateAccountId: uuid('corporate_account_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -175,6 +178,12 @@ export const booking = pgTable('booking', {
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
+  foreignKey({
+    name: 'booking_corporate_account_same_org_fk',
+    columns: [t.corporateAccountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  index('booking_corporate_account_idx').on(t.corporateAccountId).where(sql`${t.corporateAccountId} is not null`),
   check('booking_awaiting_payment_check', sql`${t.status} <> 'awaiting_payment' or (${t.totalPesewas} is not null and ${t.depositPesewas} is not null and ${t.holdExpiresAt} is not null)`)
 ])
 
@@ -811,4 +820,75 @@ export const tripContactView = pgTable('trip_contact_view', {
     columns: [t.bookingLineId, t.organizationId],
     foreignColumns: [bookingLine.id, bookingLine.organizationId]
   }).onDelete('cascade')
+])
+
+/** What an invoice says, copied when it is issued (D224): it never changes after, whatever happens to the booking */
+export interface InvoiceContent {
+  seller: { name: string, tin: string | null }
+  buyer: { name: string, address: string | null, tin: string | null }
+  /** The company's purchase-order number, if they gave one */
+  po: string | null
+  booking: { code: string, occasion: string, date: string, nights: number | null, guests: number }
+  lines: Array<{ label: string, date: string, units: number | null, unitLabel: string | null, amountPesewas: number, netPesewas: number, taxes: Array<{ label: string, rateBp: number, amountPesewas: number }> }>
+  discountPesewas: number
+  totalPesewas: number
+  netPesewas: number
+  taxes: Array<{ label: string, rateBp: number, amountPesewas: number }>
+  depositPesewas: number | null
+  balancePesewas: number | null
+  balanceDueDate: string | null
+  /** The quote's last day, while it is a quote */
+  payBy: string | null
+  terms: string | null
+}
+
+/**
+ * An invoice (#63, D224): 82Brands, the seller (D24), bills a company for a
+ * booking. Numbered INV-<year>-<4 digits> in one series across every host,
+ * without gaps, under a lock. Issued, never edited: a booking whose total
+ * changes gets a new invoice and the old one is void, naming it. Paid is
+ * read from the booking's payments, never stored here.
+ */
+export const invoice = pgTable('invoice', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the booking belongs to */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  year: smallint('year').notNull(),
+  seq: integer('seq').notNull(),
+  /** INV-2027-0001 */
+  number: text('number').notNull().unique(),
+  /** issued | void */
+  status: text('status').notNull().default('issued'),
+  content: jsonb('content').$type<InvoiceContent>().notNull(),
+  totalPesewas: integer('total_pesewas').notNull(),
+  issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+  issuedBy: uuid('issued_by').references(() => user.id, { onDelete: 'set null' }),
+  voidedAt: timestamp('voided_at', { withTimezone: true }),
+  voidedBy: uuid('voided_by').references(() => user.id, { onDelete: 'set null' }),
+  voidReason: text('void_reason'),
+  /** The invoice that took its place, when it was replaced */
+  replacedBy: text('replaced_by')
+}, t => [
+  unique('invoice_year_seq_unique').on(t.year, t.seq),
+  foreignKey({
+    name: 'invoice_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'invoice_account_same_org_fk',
+    columns: [t.accountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  // One invoice in force per booking
+  uniqueIndex('invoice_one_issued_idx').on(t.bookingId).where(sql`${t.status} = 'issued'`),
+  index('invoice_account_idx').on(t.accountId, t.issuedAt),
+  check('invoice_status_check', sql`${t.status} in ('issued', 'void') and (${t.status} = 'issued') = (${t.voidedAt} is null)`),
+  check('invoice_number_check', sql`${t.number} ~ '^INV-[0-9]{4}-[0-9]{4,}$' and ${t.seq} >= 1`),
+  check('invoice_total_check', sql`${t.totalPesewas} > 0`),
+  check('invoice_void_reason_check', sql`${t.status} = 'issued' or char_length(coalesce(${t.voidReason}, '')) between 3 and 300`)
 ])

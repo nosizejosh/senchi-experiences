@@ -14,7 +14,7 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 | 2 | Themes at launch | All ten themes exist as data. Seven are bookable: Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday, Graduation, Funeral weekend, Business trip. Three are interest-list pages: Honeymoon, Wellness reset, Diaspora homecoming. |
 | 3 | Launch partners | Dodi World (cruise), Afrikiko Riverfront (riverside food), one resort day pass (Royal Senchi or Volta Hotel), one partner lodge, one driver. |
 | 4 | Framework and base | Nuxt, starting from NuxtLayersStarter, with FloatIQ's payment service ported in as a payments layer. |
-| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No invoicing in Phase 0. |
+| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No credit terms in Phase 0; companies get an invoice from the booking (D223, D224, #63). |
 | 6 | Seller | 82Brands sells and holds the Paystack account until the accountant advises otherwise. The seller's name is a config value. |
 | 7 | Licence model | Until the Ghana Tourism Authority answers, the site sells as the booking agent of licensed operators: each item names its operator and shows their terms. |
 
@@ -208,7 +208,7 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 | Group trips: shared plans, rosters, split payment by mobile money or card, payment tracker and reminders, team budgets (D31, epic #98) | Phase 1, March to June 2027; groundwork in Phase 0 |
 | AI chat concierge, in English: web first, then WhatsApp once Meta has verified 82Brands (#61, D237 to D239) | Phase 1, March to June 2027 |
 | Gift vouchers, referral and affiliate codes | Phase 1 |
-| Corporate accounts, invoicing, annual rate cards | Phase 1 |
+| Corporate accounts, invoicing, annual rate cards | Phase 1: built in #63 (D223, D224). Still later: credit terms (#583), emailing invoices (#584), company staff booking for themselves (#585) |
 | Partners confirming by tapping WhatsApp buttons; price-list photo to catalogue | Phase 1 |
 | Senchi's own flats, channel manager (Airbnb, Booking.com), founding-guest codes | Phase 2, about three months before opening |
 | In-stay QR ordering, offline host app | Phase 2 |

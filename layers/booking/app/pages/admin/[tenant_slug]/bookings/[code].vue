@@ -9,6 +9,7 @@
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
+import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
 interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
@@ -51,6 +52,10 @@ interface Staff {
   canEdit: boolean
   guestLink: string | null
   whatsapp: string | null
+  /** The company it's for, its rate card's unit prices by stop while it's quoted, and its invoices (#63, D223, D224) */
+  company: { id: string, name: string, tin: string | null } | null
+  cardPrices: Record<string, { unitPesewas: number, units: number | null, unitLabel: string }>
+  invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, paid: { state: InvoicePaid, leftPesewas: number } }>
 }
 
 const route = useRoute()
@@ -61,6 +66,11 @@ const { data: b, error, refresh } = await useFetch<Staff>(() => `/api/host/${slu
 // The tab title stays in browser history on shared office computers: the code only, no name
 useHead({ title: () => `Booking ${code.value}` })
 
+// A company's card prices start the quote (D223): in place of the catalogue's unit price
+const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
+  const c = b.value?.cardPrices?.[l.product]
+  return c ? { ...l, unitPricePesewas: c.unitPesewas, units: l.units ?? c.units } : l
+}))
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
 // Nothing is owed on a booking that has ended
 const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas) : null)
@@ -108,6 +118,7 @@ const ACTION: Record<string, string> = {
   'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
+  'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
   'payment.refund_not_started': 'Refund didn\'t start', 'payment.mismatch': 'Payment didn\'t match',
@@ -118,7 +129,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
@@ -282,13 +293,13 @@ async function copyLink() {
           />
           <AdminBookingQuote
             v-else-if="quoting"
-            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}`"
+            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}-${b.company?.id ?? ''}`"
             :slug="slug"
             :code="b.code"
             :status="b.status"
             :date="b.date"
             :nights="b.nights"
-            :lines="b.lines"
+            :lines="quoteLines"
             :quote-valid-until="b.quoteValidUntil"
             :quote-note="b.quoteNote"
             :policy="b.policy"
@@ -370,6 +381,8 @@ async function copyLink() {
             </ul>
             <p v-if="b.policy" class="mt-3 border-t border-default pt-3 text-xs text-muted">{{ b.policy.name }}{{ b.policy.summary ? `: ${b.policy.summary}` : '' }}</p>
           </UCard>
+
+          <AdminBookingCompany :slug="slug" :code="b.code" :status="b.status" :can-edit="b.canEdit" :company="b.company" :carded="Object.keys(b.cardPrices ?? {}).length > 0" :invoices="b.invoices ?? []" @changed="refresh" />
 
           <UButton v-if="movable" block color="neutral" variant="outline" icon="i-lucide-calendar-sync" label="Change the date" @click="moveOpen = true" />
           <UButton v-if="cancellable" block color="error" variant="outline" icon="i-lucide-ban" label="Cancel the booking" @click="cancelOpen = true" />

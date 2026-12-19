@@ -59,6 +59,8 @@ interface View {
   /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
   promoCode?: string | null
   discountPesewas?: number
+  /** A company's invoice in force (#63, D224) */
+  invoice?: string | null
 }
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
@@ -432,6 +434,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
+          <!-- A company's invoice (#63, D224): the PDF, with this page's own token -->
+          <p v-if="v.invoice" class="mt-3 border-t border-theme-border pt-3 text-[0.8125rem]"><a :href="`/api/bookings/${v.code}/invoice?token=${encodeURIComponent(token)}`" class="underline" download>Invoice {{ v.invoice }} (PDF)</a></p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
         </div>
       </section>

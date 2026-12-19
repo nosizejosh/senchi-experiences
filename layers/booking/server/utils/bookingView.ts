@@ -6,6 +6,7 @@ import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
+import { issuedInvoiceNumber } from './corporate'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -110,6 +111,8 @@ export async function bookingView(id: string) {
     referral: await referralFor(b.id),
     /** The booking page offers "Pay with a gift card" while cards are sold or any card still holds money (#62, D170): a card stays spendable when sales stop */
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
+    /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
+    invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     createdAt: b.createdAt
   }
 }
