@@ -160,6 +160,9 @@ export const booking = pgTable('booking', {
   /** A team budget's split (#103, D219, D220): the company, the allowance per person and how many it covered; the split is stored as `custom` */
   teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
+  /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
+  onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
+  creditDueOn: date('credit_due_on'),
   corporateAccountId: uuid('corporate_account_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -944,4 +947,42 @@ export const invoice = pgTable('invoice', {
   check('invoice_number_check', sql`${t.number} ~ '^INV-[0-9]{4}-[0-9]{4,}$' and ${t.seq} >= 1`),
   check('invoice_total_check', sql`${t.totalPesewas} > 0`),
   check('invoice_void_reason_check', sql`${t.status} = 'issued' or char_length(coalesce(${t.voidReason}, '')) between 3 and 300`)
+])
+
+/**
+ * A bank transfer for a booking on credit (#583, D254): recorded by a
+ * sys-admin with two-step sign-in who has seen it in 82Brands' account,
+ * never by the browser or a host. Counts towards what the booking has
+ * received until reversed (kept, with the reason). Never refunded through
+ * the app.
+ */
+export const bankTransfer = pgTable('bank_transfer', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the booking belongs to */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** The day it reached the account */
+  receivedOn: date('received_on').notNull(),
+  /** The bank's reference for it */
+  bankReference: text('bank_reference').notNull(),
+  /** received | reversed */
+  status: text('status').notNull().default('received'),
+  recordedBy: uuid('recorded_by').references(() => user.id, { onDelete: 'set null' }),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+  reversedBy: uuid('reversed_by').references(() => user.id, { onDelete: 'set null' }),
+  reversedAt: timestamp('reversed_at', { withTimezone: true }),
+  reverseReason: text('reverse_reason')
+}, t => [
+  foreignKey({
+    name: 'bank_transfer_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  index('bank_transfer_booking_idx').on(t.bookingId),
+  check('bank_transfer_amount_check', sql`${t.amountPesewas} > 0 and ${t.amountPesewas} <= 100000000`),
+  check('bank_transfer_status_check', sql`${t.status} in ('received', 'reversed') and (${t.status} = 'reversed') = (${t.reversedAt} is not null)`),
+  check('bank_transfer_text_check', sql`char_length(${t.bankReference}) between 3 and 40 and coalesce(char_length(${t.reverseReason}), 0) <= 300`)
 ])

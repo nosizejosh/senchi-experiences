@@ -12,7 +12,7 @@
  * All money is integer pesewas. See docs/code/52-companies-and-invoices.md.
  */
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, foreignKey, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
@@ -37,6 +37,9 @@ export const corporateAccount = pgTable('corporate_account', {
   /** What it pays for each person on a team trip unless the trip says otherwise (#614, D253); null for none */
   defaultAllowancePesewas: integer('default_allowance_pesewas'),
   active: boolean('active').notNull().default(true),
+  /** Credit terms (#583, D254): days after the trip's last day to pay, and the most it may owe at once; granted only by a sys-admin with two-step sign-in. Both null: no credit */
+  creditDays: smallint('credit_days'),
+  creditLimitPesewas: integer('credit_limit_pesewas'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -46,6 +49,7 @@ export const corporateAccount = pgTable('corporate_account', {
   check('corporate_account_name_check', sql`char_length(${t.name}) between 2 and 120`),
   check('corporate_account_tin_check', sql`${t.tin} is null or ${t.tin} ~ '^[A-Z0-9-]{6,20}$'`),
   check('corporate_account_allowance_check', sql`${t.defaultAllowancePesewas} is null or ${t.defaultAllowancePesewas} between 100 and 100000000`),
+  check('corporate_account_credit_check', sql`(${t.creditDays} is null) = (${t.creditLimitPesewas} is null) and (${t.creditDays} is null or ${t.creditDays} between 1 and 60) and (${t.creditLimitPesewas} is null or ${t.creditLimitPesewas} between 100 and 100000000)`),
   check('corporate_account_text_check', sql`coalesce(char_length(${t.address}), 0) <= 300 and coalesce(char_length(${t.notes}), 0) <= 1000 and coalesce(char_length(${t.billingEmail}), 0) <= 254`)
 ])
 
