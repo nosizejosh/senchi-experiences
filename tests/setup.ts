@@ -57,12 +57,13 @@ vi.mock('~/server/utils/auth', () => ({
 }))
 
 // Global test utilities
-;(global as any).defineEventHandler = vi.fn((handler) => handler)
-;(global as any).getRequestURL = vi.fn(() => new URL('http://localhost:3000/test'))
-;(global as any).createError = vi.fn((options) => ({
+const g = globalThis as Record<string, unknown>
+g.defineEventHandler = vi.fn(<T>(handler: T) => handler)
+g.getRequestURL = vi.fn(() => new URL('http://localhost:3000/test'))
+g.createError = vi.fn((options: Record<string, unknown>) => ({
   ...options,
   name: 'Error'
 }))
-;(global as any).setHeader = vi.fn()
-;(global as any).setResponseHeader = vi.fn()
-;(global as any).setResponseStatus = vi.fn()
+g.setHeader = vi.fn()
+g.setResponseHeader = vi.fn()
+g.setResponseStatus = vi.fn()
