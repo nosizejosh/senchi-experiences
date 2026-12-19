@@ -246,7 +246,7 @@ On the test site once #666's search pull request is merged, with the accounts fr
 ### F5. A partner never finds a staff section · 2 min · backoffice
 **Steps:** As the partner owner, search `adding a host or partner`, then `how do I get paid`.
 
-**Expected:** The first shows Join history, People and roles, Becoming a host and others, but never "Adding a host or partner (82Brands)". The second shows **Your money** first ("Your money shows what you're owed now, each payout once it's paid…").
+**Expected:** The first shows Becoming a host (partner → full tenant), Join history, People and roles, Organisations and others, but never "Adding a host or partner (82Brands)". The second shows **Your money** first ("Your money shows what you're owed now, each payout once it's paid…").
 
 ### F6. Half a word, nothing found, and the empty box · 2 min · sysadmin
 **Steps:** As the sys-admin, open Search. Look at the list before typing. Type `refu`. Then clear it and type `zzqx`.

@@ -47,9 +47,9 @@ No `@nuxt/content`: its query endpoint is public by default and it needs SQLite 
 
 Search runs on the server over every section's text, because the manual (about 37,000 words) is too big to send to a phone and sections for other readers must never reach it (D92). No AI, no index on disk: the pages are in memory once per server start.
 
-- **The words:** lower case, accents off; stop words ("how do I …") dropped unless that leaves none; a light stemmer, so refunds, refunded and refunding are one word. Typing, the last word may match the start of a longer one ("refu").
-- **Ranking:** first by how many of the words a section has, anywhere in its page title, heading or text. Among sections with as many, each word counts by how rare it is in what this reader may see, squared (so "refund" outweighs "guest"), in the heading, a little in the page title, and in the text with BM25's saturation and length (a short section that says it four times beats a long one that says it once); then the manual's order.
-- **The sentence:** the one with the most of the words, rare ones counting more, cut to about 200 characters around the first.
+- **The words:** lower case, accents off; stop words ("how do I …") dropped unless that leaves none; a light stemmer that gives every form of a word the same stem (plurals, then -ing or -ed, then a doubled last letter and a silent e: refund, refunds, refunded, refunding; booking and bookings; archive and archived). Typing, the last word as typed may be the start of a longer word ("refu", "cancell"). Each section's words and stems are made once per server start and kept beside the page.
+- **Ranking:** first by how many of the words a section has in its heading or text (a word only in the page's title doesn't count, as it would leave no sentence to show). Among sections with as many, each word counts by how rare it is in what this reader may see, squared (so "refund" outweighs "guest"), in the heading, a little in the page title, and in the text with BM25's saturation and length (a short section that says it four times beats a long one that says it once); then the manual's order.
+- **The sentence:** the one with the most of the words, rare ones counting more, cut to about 200 characters around the first; a match in the heading only shows the section's first sentence.
 - A section hidden from the reader by `<!-- for: … -->` is not searched for them, so its words can't find it either.
 
 ## The "?" button
