@@ -42,6 +42,11 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 **Expected:** It shows **Inactive** on its page and in the list. Section C's company list doesn't offer it.
 
+### A6. A team allowance per person · 2 min · backoffice
+**Steps:** On the test company, **Change** → **Team allowance per person, GH₵** 250 → **Save**. Then **Change** again, type 0.50 and **Save**.
+
+**Expected:** After the first save, Details shows **Team allowance per person GH₵250.00**. The second isn't saved: "An allowance from 1 cedi to 1,000,000 cedis, or nothing". Clear the box and save to have none ("—").
+
 ## B. Rate cards
 
 ### B1. The lowest price beside each product · 3 min · backoffice
@@ -147,3 +152,57 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Steps:** On the second team day-out from D1, quote it (any prices), **Issue the invoice**, then **Cancel the booking** (nothing paid, so nothing goes back). Download its invoice.
 
 **Expected:** The invoice shows **Booking ended**, with no amount left to pay. The PDF says "This booking has ended: nothing more is due on it." and has no pay link.
+
+## E. Team trips
+
+A team trip linked to the company (#614, D253). Three phones as in the groups plan's section L: **Phone A** (Ama, the organiser), **Phone B** (Kwame), **Phone C** (Esi), on an anniversary plan for 3 whose one stop costs GH₵411 a person (the trip GH₵1,233), with a team budget of GH₵300 a person typed as "Typed Name Co". The back office is Senchi Retreat's owner on a laptop; the test company has its team allowance of GH₵250 (A6). Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
+
+### E1. Link the team's booking · 4 min · backoffice
+**Steps:**
+1. On Phone A book the plan (groups plan G1), but don't split it yet.
+2. In the back office open the booking. On the **Company** card, **Name one** → the test company → **Save**.
+3. On Phone B open **Who's coming**.
+
+**Expected:** after 2: the card names the company. No "Team budget set" message: the plan had a budget. After 3: "Team budget: Test Company Ltd pays up to GH₵300 a person." and "The host linked this trip to Test Company Ltd's account, so its name is on the receipt and the invoice."
+
+### E2. The organisers keep the allowance, not the name · 2 min · guest
+**Steps:** On Phone A tap **Change the team budget**, change the amount to 300 again and **Save the budget**.
+
+**Expected:** The form has no box for the company's name. The line still names Test Company Ltd and GH₵300 a person.
+
+### E3. No split under an invoice for the whole trip · 4 min · backoffice
+**Steps:**
+1. On the booking's Company card, **Issue the invoice**.
+2. On Phone A tap **Split it**, keep the budget choice and **See the shares**.
+3. In the back office, **Void it** with the reason "The team splits it".
+
+**Expected:** after 2: "The host has invoiced Test Company Ltd for the whole trip (INV-…). Ask them to void that invoice, then split it; they can then invoice the company's share." and no shares. After 3: the invoice is **Void**.
+
+### E4. The split and the company's invoice · 5 min · sysadmin
+**Steps:**
+1. On Phone A tap **Split it**, keep "Test Company Ltd pays up to GH₵300 each; …", **See the shares** and **Split it like this**.
+2. In the back office, **Issue the invoice** and download it.
+
+**Expected:** after 1: Test Company Ltd GH₵1,011, Kwame GH₵111, Esi GH₵111. After 2: the Company card's invoice says "The company's share of the team trip", **Unpaid**, GH₵1,011.00. The PDF names Test Company Ltd and says "Test Company Ltd's share of the team's trip. … those are not on this invoice.", with two lines: "Team allowances, GHS 300.00 each" (3 people) **900.00** and "Beyond the allowances" **111.00**, Total **1,011.00**, and "Due in full by <the split's deadline>."
+
+### E5. Only the company's payments pay it · 8 min · sysadmin
+**Steps:**
+1. On Phone B and Phone C pay each GH₵111 share (test card or test mobile money).
+2. Look at the invoice on the Company card.
+3. Open the invoice's pay link (owner's download) or tap **Pay my share** on Phone A, and pay GH₵1,011.00.
+
+**Expected:** after 2: still **Unpaid**, GH₵1,011.00 left. After 3: **Paid**; the PDF says "Paid in full. Thank you." The company's receipt (Phone A's email) says "Paid by: Test Company Ltd, for the team."
+
+### E6. The company's trips · 2 min · backoffice
+**Steps:** Open the test company's page.
+
+**Expected:** **Trips** lists the booking with "team share", its total **GH₵1,233.00** and **They paid GH₵1,011.00**, not the team's GH₵222.00.
+
+### E7. A plan with no budget takes the company's allowance · 4 min · backoffice
+**Steps:**
+1. Make a new plan for 2 (Phone A and Phone B) with no team budget and book it.
+2. In the back office, name the test company on its booking.
+3. On Phone B open **Who's coming**.
+4. In the back office, set the Company card to **None**.
+
+**Expected:** after 2: "Team budget set: Test Company Ltd's allowance per person is now the trip's team budget. The organisers can change it." After 3: "Team budget: Test Company Ltd pays up to GH₵250 a person." After 4: the line keeps GH₵250 a person, without the line about the host linking the trip.
