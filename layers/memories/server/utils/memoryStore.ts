@@ -5,7 +5,7 @@ import { memoryItem } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { orgFileStorage } from '../../../files/server/utils/orgFiles'
 import { planStops } from '../../../groups/server/utils/groupData'
-import { CLIENT_ID, CLIP_MAX_BYTES, CLIP_MAX_SECONDS, GROUP_MAX_ITEMS, MEMBER_MAX_ITEMS, MEMORY_EXT, MEMORY_WORDS, PHOTO_MAX_BYTES, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
+import { CLIENT_ID, CLIP_MAX_BYTES, CLIP_MAX_SECONDS, GROUP_MAX_ITEMS, MEMBER_MAX_ITEMS, PARTNER_MAX_ITEMS, MEMORY_EXT, MEMORY_WORDS, PHOTO_MAX_BYTES, SMALL_MAX_BYTES, isoMediaSeconds, kindOf, scrubMemory, sniffMemoryType, stopAt, takenTime, type MemoryType } from '../../shared/utils/memories'
 import type { Album } from './memoryData'
 import { itemCounts } from './memoryData'
 
@@ -69,15 +69,18 @@ export function checkItem(n: Pick<NewItem, 'file' | 'small' | 'seconds'>): { typ
  * under a lock on the album so two phones at once can't pass the limit; if
  * the row can't be added the objects are deleted again.
  */
-export async function addItem(a: Album, n: NewItem) {
+export async function addItem(a: Album, n: NewItem, opts: { partner?: string } = {}) {
+  // The photographer's set (#587): its own shelf and limit, never counted in the group's 300
+  const limit = (c: { group: number, member: number }) => opts.partner
+    ? (c.member >= PARTNER_MAX_ITEMS ? MEMORY_WORDS.partner : null)
+    : c.member >= MEMBER_MAX_ITEMS ? MEMORY_WORDS.member : c.group >= GROUP_MAX_ITEMS ? MEMORY_WORDS.group : null
   if (!CLIENT_ID.test(n.clientId)) throw refuse(400, 'Send the item again from the album')
   const db = getAdminDB()
   const [again] = await db.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
   if (again) return { id: again.id, again: true }
   const c = checkItem(n)
-  const before = await itemCounts(db, a.group.id, a.me.id)
-  if (before.member >= MEMBER_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.member)
-  if (before.group >= GROUP_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.group)
+  const full = limit(await itemCounts(db, a.group.id, a.me.id))
+  if (full) throw refuse(409, full)
 
   // Hidden details out here too, whatever the phone did (D243): a clip's location, a photo sent without redrawing
   const file = scrubMemory(c.type, n.file)
@@ -96,13 +99,13 @@ export async function addItem(a: Album, n: NewItem) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`memories:${a.group.id}`}))`)
       const [dup] = await tx.select({ id: memoryItem.id }).from(memoryItem).where(and(eq(memoryItem.memberId, a.me.id), eq(memoryItem.clientId, n.clientId))).limit(1)
       if (dup) return { id: dup.id, again: true }
-      const now2 = await itemCounts(tx, a.group.id, a.me.id)
-      if (now2.member >= MEMBER_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.member)
-      if (now2.group >= GROUP_MAX_ITEMS) throw refuse(409, MEMORY_WORDS.group)
+      const full2 = limit(await itemCounts(tx, a.group.id, a.me.id))
+      if (full2) throw refuse(409, full2)
       await tx.insert(memoryItem).values({
         id, groupId: a.group.id, memberId: a.me.id, kind: c.kind, stop, takenAt: taken, seconds: c.seconds,
         width: whole(n.width, 10_000), height: whole(n.height, 10_000), size: file.length, type: c.type,
-        objectKey, smallKey, clientId: n.clientId
+        objectKey, smallKey, clientId: n.clientId,
+        ...opts.partner ? { shelf: 'partner', supplierOrganizationId: opts.partner } : {}
       })
       return { id, again: false }
     })
