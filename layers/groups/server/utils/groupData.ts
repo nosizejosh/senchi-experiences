@@ -604,6 +604,8 @@ export async function leaveGroup(groupId: string, memberId: string) {
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
     await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
+    await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
       if (!left) {
