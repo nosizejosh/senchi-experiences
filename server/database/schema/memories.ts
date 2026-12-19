@@ -16,7 +16,7 @@
  * See docs/code/49-memories.md.
  */
 
-import { boolean, check, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { groupMember, groupPlan } from './group'
@@ -34,12 +34,40 @@ export const memoryMember = pgTable('memory_member', {
   /** The group member this is; the row stays after D160 forgets their name (then "a friend") */
   groupMemberId: uuid('group_member_id').references(() => groupMember.id, { onDelete: 'set null' }),
   role: text('role').notNull().default('member'),
+  /**
+   * The guest of honour of a surprise (D180, D258): not a group member, so no
+   * group_member row; let in by an organiser's one-time invite. At most one an
+   * album. Their credit is the surprise's first name while the plan keeps it.
+   */
+  honour: boolean('honour').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('memory_member_group_idx').on(t.groupId),
   unique('memory_member_group_member_unique').on(t.groupId, t.groupMemberId),
-  check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`)
+  uniqueIndex('memory_member_honour_unique').on(t.groupId).where(sql`${t.honour}`),
+  check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`),
+  check('memory_member_honour_check', sql`not ${t.honour} or (${t.groupMemberId} is null and ${t.role} = 'member')`)
+])
+
+/**
+ * An organiser's invite to the album for a surprise's guest of honour (D258):
+ * a link that works once, on the phone that taps Open the album, for 7 days
+ * (never past the album's end). Kept hashed. A new invite ends the album's
+ * unused ones. Opening the link's page uses nothing; only the tap does, so a
+ * chat app's link preview can't spend it.
+ */
+export const memoryInvite = pgTable('memory_invite', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** The organiser's album member who made it */
+  madeBy: uuid('made_by').references(() => memoryMember.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('memory_invite_group_idx').on(t.groupId)
 ])
 
 /**
