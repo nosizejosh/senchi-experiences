@@ -200,3 +200,18 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 **Expected:** one "memory_removed_guest_forgotten" per photo, each with the photo's id as its target, you as the user and "guest forgotten" in its details; no phone number or name. The "guest.forgotten" details have `"albumItems":3`.
 
+### D7. A surprise's guest of honour is found by their number · 4 min · sysadmin
+**Steps:**
+1. On staging, on a shared plan whose trip is at least 2 days ahead, an organiser taps **Make it a surprise** for "Kojo", with the teaser "Keep Saturday free", "Something blue" to wear and a Ghana number of yours (GH) that is on no booking, sign-up or plan.
+2. In System → Guests and data, find GH. Tap **Download their copy** and open the file.
+
+**Expected:** "Surprises for them (1)": the occasion · the plan's date · "for Kojo, the guest of honour" · "still to come", and under it "The organisers gave their number, kept only as a keyed hash · 0 photos and clips in the album". No code, no organiser's name or number, and not the teaser. **Forget this guest** is grey: "A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off." The copy's `surprisesForThem` has the occasion, the date, `firstName` Kojo, `whatTheirLinkSaid` "Keep Saturday free", `whatToWear` "Something blue" and a line about their number; no code and no one else.
+
+### D8. Forget the guest of honour after the trip · 5 min · sysadmin
+**Steps:**
+1. Josh moves D7's plan to yesterday. An organiser invites Kojo to the album (Memories, section H) on GH's phone, and Kojo adds a photo.
+2. Find GH again, tap **Forget this guest**, read the dialog, type FORGET and tap **Forget**.
+3. Open Kojo's `/s/` link and the album on GH's phone. As the organiser, open the group page.
+
+**Expected:** step 2's line says "1 photo or clip in the album" and the dialog adds that the surprise is cleared from its plan "(their first name, the organisers' words and their number's hash), as when organisers turn it off" and that the 1 photo or clip is destroyed. The `/s/` link says it's gone; the album on GH's phone shows "This album has ended" and the photo is gone for the organiser too. The plan is no longer a surprise. Finding GH again finds nothing.
+
