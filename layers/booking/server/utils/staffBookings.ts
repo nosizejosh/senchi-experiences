@@ -8,6 +8,7 @@ import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
 import { cardPricesFor, invoicesOf } from './corporate'
+import { creditOffer, creditView } from './credit'
 
 /**
  * The back office's bookings (#45, D104), for one host. The host comes from
@@ -24,7 +25,8 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
-  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)`
+  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
 const themeNameSql = sql<string>`coalesce((select t.name from theme t where t.slug = "booking"."theme_slug"), "booking"."theme_slug")`
@@ -221,6 +223,9 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     company: company ?? null,
     cardPrices,
     invoices,
+    /** On credit (#583, D254): the due day, what's left, overdue and the bank transfers; or, for a company with terms, what credit would do */
+    credit: await creditView(b),
+    creditOffer: opts.canEdit && company ? await creditOffer(b) : null,
     canEdit: opts.canEdit,
     guestLink: link,
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null

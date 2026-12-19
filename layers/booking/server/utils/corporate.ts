@@ -105,14 +105,18 @@ export async function tripsOf(orgId: string, accountId: string) {
       (b.team_budget is not null and b.split is not null) as team,
       coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
         from payment p where p.booking_id = b.id and p.status = 'success'
-          and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int as paid
+          and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
+      + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
+      b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
     from booking b where b.corporate_account_id = ${accountId}::uuid and b.organization_id = ${orgId}::uuid
     order by b.on_date desc, b.created_at desc limit 100`)
-  return (r.rows as Array<{ code: string, on_date: string, status: string, total_pesewas: number | null, guests: number, team: boolean, paid: number }>).map(x => ({
+  return (r.rows as Array<{ code: string, on_date: string, status: string, total_pesewas: number | null, guests: number, team: boolean, paid: number, on_credit: boolean, credit_due_on: string | null }>).map(x => ({
     code: x.code, onDate: x.on_date, status: x.status, guests: Number(x.guests), totalPesewas: x.total_pesewas == null ? null : Number(x.total_pesewas),
     /** A team trip split by its budget: the company pays its share, not the whole */
     team: !!x.team,
-    paidPesewas: Math.max(0, Number(x.paid))
+    paidPesewas: Math.max(0, Number(x.paid)),
+    /** On credit (#583, D254): the day what's left is due */
+    creditDueOn: x.on_credit ? x.credit_due_on : null
   }))
 }
 
@@ -373,7 +377,9 @@ async function received(bookingId: string, payer: number | null = null) {
     payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer)))
   ])
   const payments = payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))
-  return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas
+  // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
+  const transfers = payer == null ? Number(((await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as n from bank_transfer where booking_id = ${bookingId}::uuid and status = 'received'`)).rows[0] as { n: number }).n) : 0
+  return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas + transfers
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
@@ -409,7 +415,7 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const [i] = await db.select().from(invoice).where('number' in where ? and(eq(invoice.number, where.number), eq(invoice.organizationId, where.orgId)) : and(eq(invoice.bookingId, where.bookingId), eq(invoice.status, 'issued'))).orderBy(desc(invoice.issuedAt)).limit(1)
   if (!i) throw new CorporateError(404, 'Invoice not found')
   const got = await received(i.bookingId, i.content.share?.payer ?? null)
-  const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
+  const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status, creditDueOn: booking.creditDueOn, onCreditAt: booking.onCreditAt }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
   const ended = !!b && ENDED.includes(b.status)
   // A company's share that changed since this was issued (#614, D253): never "paid in full" on the old amount
   const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
@@ -419,7 +425,7 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   return {
     number: i.number,
     status: i.status,
-    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got), outOfDate: stale ? nowShare : null }, link, ended),
+    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got), outOfDate: stale ? nowShare : null, creditDueOn: b?.onCreditAt ? b.creditDueOn : null }, link, ended),
     footer: `${i.content.seller.name} - invoice ${i.number}`
   }
 }

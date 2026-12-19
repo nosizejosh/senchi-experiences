@@ -240,7 +240,7 @@ export function pieces(s: string, width = PDF_LINE): string[] {
  * names, addresses and reasons wrap; the pay link is cut into whole pieces
  * (never shortened), and goes once the booking has ended or is paid.
  */
-export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number, outOfDate?: number | null }, link: string | null = null, ended = false): string[] {
+export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number, outOfDate?: number | null, creditDueOn?: string | null }, link: string | null = null, ended = false): string[] {
   const c = i.content
   const w = 78
   const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
@@ -275,10 +275,13 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
       ? [money('  of which, before taxes', c.netPesewas), ...c.taxes.map(t => money(`  ${t.label} ${percentOf(t.rateBp)}`, t.amountPesewas))]
       : [`  Includes no taxes or levies.`]),
     '',
-    ...(c.depositPesewas != null && c.balancePesewas
-      ? [money('Deposit', c.depositPesewas), money(`Balance${c.balanceDueDate ? `, due by ${c.balanceDueDate}` : ''}`, c.balancePesewas)]
-      : [`Due in full${c.payBy ? ` by ${c.payBy}` : ''}.`]),
-    ...(c.payBy && c.depositPesewas != null && c.balancePesewas ? [`The deposit secures the day; pay it by ${c.payBy}.`] : []),
+    // On credit (#583, D254): the whole amount by its day, whatever the invoice said of a deposit when issued
+    ...(paid.creditDueOn
+      ? [`On credit: due in full by ${paid.creditDueOn}.`]
+      : c.depositPesewas != null && c.balancePesewas
+        ? [money('Deposit', c.depositPesewas), money(`Balance${c.balanceDueDate ? `, due by ${c.balanceDueDate}` : ''}`, c.balancePesewas)]
+        : [`Due in full${c.payBy ? ` by ${c.payBy}` : ''}.`]),
+    ...(!paid.creditDueOn && c.payBy && c.depositPesewas != null && c.balancePesewas ? [`The deposit secures the day; pay it by ${c.payBy}.`] : []),
     '',
     `Received so far: GHS ${grouped(paid.receivedPesewas)}. ${state}`,
     ...(link && !ended && paid.state !== 'paid' && paid.state !== 'void' ? ['', 'Pay by mobile money or card at:', ...pieces(link)] : []),

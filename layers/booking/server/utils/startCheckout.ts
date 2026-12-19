@@ -57,7 +57,15 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
     // A split payer owes what's due now (#548, D192): their deposit part while the deposit is collected, else what's left of their share; never under the smallest share (askNow)
     const splitNow = b!.split ? splitDue(b!, splitPaysOf(b!), await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b!.id)), payments, (await getSplitSettings()).minSharePesewas).rows.find(r => r.id === payer.id)?.nowPesewas ?? 0 : null
-    const charge = splitNow != null ? (splitNow > 0 ? { amountPesewas: splitNow, purpose: 'share' as const } : null) : nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+    let charge: { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null = splitNow != null ? (splitNow > 0 ? { amountPesewas: splitNow, purpose: 'share' as const } : null) : nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+    // A booking on credit (#583, D254): everything left, after Paystack payments and the bank transfers a sys-admin recorded
+    if (b!.onCreditAt && charge) {
+      const [{ n }] = (await tx.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as n from bank_transfer where booking_id = ${b!.id}::uuid and status = 'received'`)).rows as Array<{ n: number }>
+      const paidIn = payments.filter(p => p.status === 'success').reduce((x, p) => x + p.amountPesewas, 0)
+      const left = (b!.totalPesewas ?? 0) - paidIn - Number(n)
+      if (left <= 0) throw new BookingError(409, 'There is nothing to pay on this booking.')
+      charge = { amountPesewas: left, purpose: 'balance' }
+    }
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
     const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl
