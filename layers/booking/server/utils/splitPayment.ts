@@ -237,6 +237,8 @@ export async function splitView(groupId: string, memberId: string | null) {
           return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId }
         })
       : [],
+    /** Each payer's row id by number, for the organisers' reminder times (#102); not sent to the page */
+    payerIds: payers.map(p => ({ id: p.id, number: p.number })),
     started: payments.length > 0,
     /** The member who booked: payer 1, who covers what others don't */
     bookedBy: payers[0]?.groupMemberId ?? null

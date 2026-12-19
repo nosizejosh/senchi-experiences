@@ -89,6 +89,24 @@ async function change(kind: 'cover' | 'drop', number: number) {
 }
 const confirmOut = ref<number | null>(null)
 
+/* The tracker (#102, D217, D218) */
+const STATE: Record<string, string> = { paid: 'Paid', deposit_paid: 'Deposit paid', part: 'Paid part', owes: 'Not paid yet', covered: 'Covered by the organiser', dropped: 'Dropped out' }
+const note = ref('')
+const owing = computed(() => b.value.payers.filter(p => p.status === 'due' && !p.me && (p.nowPesewas ?? 0) > 0))
+const time = (iso: string) => formatDate(new Date(iso), { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
+async function remind(payer: number | 'all', name?: string) {
+  note.value = ''
+  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number }>)
+  if (!r) return
+  note.value = payer === 'all'
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last 6 hours.` : '')
+    : `Reminder sent to ${name}.`
+  emit('changed')
+}
+async function showAmounts(show: boolean) {
+  if (await run(() => api.split({ do: 'amounts', show }))) emit('changed')
+}
+
 async function pay() {
   const r = await run(() => api.pay())
   if (r) window.location.assign(r.authorizationUrl)
@@ -99,7 +117,7 @@ async function pay() {
   <section class="money mt-4" aria-labelledby="g-money-h">
     <p class="g-label">Booked · {{ b.code }}</p>
     <h2 id="g-money-h" class="text-lg font-extrabold">{{ STATUS[b.status] ?? b.status }}</h2>
-    <p v-if="b.totalPesewas != null" class="text-sm">{{ formatCedis(b.paidPesewas) || 'GH₵0' }} of {{ formatCedis(b.totalPesewas) }} paid<template v-if="b.split && waiting && b.deadline"> · {{ deposit ? 'each deposit' : 'every share' }} by {{ when(b.deadline) }}</template></p>
+    <p v-if="b.totalPesewas != null" class="text-sm"><template v-if="b.paidPesewas != null">{{ formatCedis(b.paidPesewas) || 'GH₵0' }} of {{ formatCedis(b.totalPesewas) }} paid</template><template v-else>{{ b.paidCount.paid }} of {{ b.paidCount.of }} have paid{{ deposit ? ' their deposit' : '' }}</template><template v-if="b.split && waiting && b.deadline"> · {{ deposit ? 'each deposit' : 'every share' }} by {{ when(b.deadline) }}</template></p>
     <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
 
     <template v-if="b.split">
@@ -108,10 +126,15 @@ async function pay() {
           <span class="flex-1 font-semibold">{{ p.firstName }}<template v-if="p.me"> (you)</template></span>
           <span v-if="p.status === 'covered'" class="text-ds-ink-muted">covered by the organiser</span>
           <span v-else-if="p.status === 'dropped'" class="text-ds-ink-muted">dropped out</span>
-          <template v-if="p.status === 'due' || p.paidPesewas">
+          <template v-if="p.sharePesewas != null && (p.status === 'due' || p.paidPesewas)">
             <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
             <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ !p.leftPesewas ? 'Paid' : deposit ? (p.nowPesewas ? `${formatCedis(p.nowPesewas)} deposit to pay` : 'Deposit paid') : `${formatCedis(p.leftPesewas)} to pay` }}</span>
           </template>
+          <span v-else-if="p.status === 'due'" :class="p.state === 'paid' || p.state === 'deposit_paid' ? 'tag paid' : 'tag'">{{ STATE[p.state] }}</span>
+          <span v-if="organiser && collecting && !p.me && p.status === 'due' && (p.nowPesewas ?? 0) > 0" class="flex w-full flex-wrap items-center gap-2">
+            <button type="button" class="g-chip" :disabled="busy" @click="remind(p.number, p.firstName)">Remind {{ p.firstName }}</button>
+            <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ time(p.remindedAt) }}</span>
+          </span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
             <button v-if="!p.paidPesewas && confirmOut !== p.number" type="button" class="g-chip" :disabled="busy" @click="confirmOut = p.number">Take out of the split</button>
@@ -119,6 +142,12 @@ async function pay() {
           </span>
         </li>
       </ul>
+      <div v-if="organiser && collecting" class="mt-3 space-y-2">
+        <button v-if="owing.length > 1" type="button" class="g-chip" :disabled="busy" @click="remind('all')">Remind everyone who hasn't paid</button>
+        <label class="g-check"><input type="checkbox" :checked="b.showAmounts" :disabled="busy" @change="showAmounts(($event.target as HTMLInputElement).checked)"> Show everyone's amounts to the group</label>
+        <p class="text-[0.8125rem] text-ds-ink-muted">Everyone who pays gets a text (and an email where there is one) when the bill is split and 3 hours before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. You can remind someone yourself every 6 hours.</p>
+      </div>
+      <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">
         <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
         <p v-if="mine.nowPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>

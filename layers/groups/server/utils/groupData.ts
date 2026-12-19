@@ -9,6 +9,8 @@ import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/sh
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
+import { lastReminded } from '../../../booking/server/utils/splitReminders'
+import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
@@ -319,7 +321,17 @@ export interface GroupView {
   /** I'm on the list (my own entry's id) */
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
-  booking: (NonNullable<Awaited<ReturnType<typeof splitView>>> & { stamp: string, link: string | null }) | null
+  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas'> & {
+    stamp: string
+    link: string | null
+    /** Who has paid (#102, D217): amounts null where this member may not see them */
+    payers: TrackedPayer[]
+    /** null when amounts are hidden from this member */
+    paidPesewas: number | null
+    paidCount: { paid: number, of: number }
+    /** The organisers showed everyone's amounts to the whole group */
+    showAmounts: boolean
+  }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
    * get the guest of honour's link code. Null when not a surprise.
@@ -331,15 +343,23 @@ export interface GroupView {
 
 /** Changes when the group's booking or its money does, so an open page knows to look again */
 export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
-  v ? `${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}`).join(',')}` : ''
+  // Hashed: members compare it, and it carries amounts they may not see (#102, D217)
+  v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}`).digest('base64url').slice(0, 16) : ''
 
 /** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
 export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
   if (!me) return null
   const v = await splitView(g.id, me.id)
   if (!v) return null
-  const [row] = me.role === 'organiser' ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
-  return { ...v, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
+  const organiser = me.role === 'organiser'
+  const [row] = organiser ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
+  // Who has paid is everyone's; amounts are the organisers' and each payer's own, unless shown to all (#102, D217)
+  const shown = organiser || g.showAmounts
+  const ids = row && v.split ? await lastReminded(row.id) : null
+  const byNumber = ids ? new Map(v.payerIds.flatMap(p => ids.has(p.id) ? [[p.number, ids.get(p.id)!] as [number, Date]] : [])) : null
+  const payers = trackPayers(v.payers, { shown, deposit: v.phase === 'deposit', reminded: byNumber })
+  const { payerIds: _ids, ...rest } = v
+  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
