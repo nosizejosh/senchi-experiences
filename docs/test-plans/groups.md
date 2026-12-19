@@ -688,7 +688,7 @@ A group's booking that waits for the host's price, split once it's quoted (#534,
 1. On Phone B and Phone C pay each share (test card, test mobile money).
 2. On Phone A pay the last share.
 
-**Expected:** after 1: the card still says **Priced · waiting for payment**, "2 of 3 have paid". After 2: within a minute **Paid in full**; the back office shows the booking paid.
+**Expected:** after 1: on Phone B the card still says **Priced · waiting for payment**, "2 of 3 have paid" (on Phone A, "GH₵… of GH₵… paid"). After 2: within a minute **Paid in full**; the back office shows the booking paid.
 
 ### M6. A quote whose last day is today · 4 min · sysadmin
 **Steps:**
@@ -702,4 +702,10 @@ A group's booking that waits for the host's price, split once it's quoted (#534,
 1. Split M6's quote, and pay only Kwame's share.
 2. Wait until after midnight (or run it in the evening and look the next morning).
 
-**Expected:** the card says **The time to pay ran out**, "Not every share was in by the deadline, so the quote ended. Everyone who paid gets it back in full."; Kwame gets a refund receipt; System → Payments lists the refund. **Pay my share** is gone.
+**Expected:** the card says **The time to pay ran out**, "Not every share was in by the deadline, so the quote ended. Everyone who paid gets it back in full."; Kwame gets a refund receipt; System → Payments lists the refund ("… so the booking ended and this share was refunded in full."). **Pay my share** is gone, and the booking page's Pay says the quote has ended.
+
+### M8. The booking page of a split quote · 2 min · sysadmin
+**Steps:**
+1. On a quote split as in M3, open the booking page from **Open the booking** (Phone A).
+
+**Expected:** "Pay … by <the split's deadline day>", not the quote's last day. Paystack asks Ama for her own share.

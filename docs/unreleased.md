@@ -16,5 +16,8 @@ How to write it:
 - Team budgets: a company paying for a team trip sets an allowance per person (or a budget for the team); everyone sees how far their choices go over it, the company pays up to it in one payment with one receipt, and each person pays anything over it themselves (#103).
 - A day the host prices (a team day-out, a large group) can be split once the quote comes, with everyone paying by the quote's last day at the latest (#534).
 
+**Quotes** <!-- for: host -->
+- A quote a group has split between its members can't be priced again, have its stops changed or move to another day: cancel it and ask the group to book again (#534).
+
 **Retest**
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
