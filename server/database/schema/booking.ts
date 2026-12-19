@@ -236,6 +236,8 @@ export const bookingLine = pgTable('booking_line', {
   moveNotifiedAt: timestamp('move_notified_at', { withTimezone: true }),
   moveAnswer: text('move_answer'),
   moveAnsweredAt: timestamp('move_answered_at', { withTimezone: true }),
+  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229) */
+  moveAnswerTold: jsonb('move_answer_told').$type<Record<string, string>>(),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
   /**
