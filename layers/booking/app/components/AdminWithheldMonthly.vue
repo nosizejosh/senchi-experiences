@@ -79,7 +79,7 @@ async function saveTin() {
         </div>
         <p v-if="!m.payees.length" class="px-3 py-2 text-sm text-muted">Nothing withheld.</p>
         <p v-if="m.payees.length && noTin(m)" class="px-3 py-2 text-sm text-warning">{{ noTin(m) === 1 ? '1 payee has' : `${noTin(m)} payees have` }} no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it.</p>
-        <div v-if="m.payees.length" class="overflow-x-auto">
+        <div v-if="m.payees.length" class="overflow-x-auto" tabindex="0" role="region" :aria-label="`${monthLabel(m.month)}: payees, scrolls sideways`">
           <table class="w-full text-sm">
             <thead class="text-left text-xs text-muted">
               <tr><th class="px-3 py-1 font-normal">Payee</th><th class="px-3 py-1 font-normal">TIN</th><th class="px-3 py-1 text-right font-normal">Payments</th><th class="px-3 py-1 text-right font-normal">Withheld on</th><th class="px-3 py-1 text-right font-normal">Rate</th><th class="px-3 py-1 text-right font-normal">Withheld</th></tr>
