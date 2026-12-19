@@ -83,7 +83,8 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     pricePesewas: p.guestPricePesewas!,
     onRequest: p.bookingMode !== 'instant',
     own: p.supplierOrganizationId === p.organizationId,
-    fit: (p.stayFit as StayFit | null) ?? null,
+    // A together key joins units of one supplier only (#208, D263): two places typing the same key never meet
+    fit: p.stayFit ? { ...(p.stayFit as StayFit), together: (p.stayFit as StayFit).together ? `${p.supplierOrganizationId}:${(p.stayFit as StayFit).together}` : null } : null,
     // The fewest nights for this arrival day (#215): stays that need more than the trip has are left out
     minNights: minNightsOn(stopOf(p), date).nights
   }))
