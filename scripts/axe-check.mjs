@@ -21,6 +21,12 @@ const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.me
 export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', ...themes]
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
+/**
+ * An album's key (#133, D241): its page shows photos only to a phone with the
+ * album's cookie, so the album the memories check kept is checked as a member
+ * sees it. ALBUM_KEY is that key; the cookie goes only on the album's own path.
+ */
+const albumKey = (process.env.ALBUM_KEY || '').trim()
 
 /** Pages that need published products; checked when the catalogue has them */
 async function catalogPages() {
@@ -40,6 +46,10 @@ const failures = []
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
+  if (albumKey) {
+    const albums = extra.map(p => /^\/g\/([a-z0-9]{12})\/memories$/.exec(p)?.[1]).filter(Boolean)
+    await ctx.addCookies(albums.flatMap(code => [`/g/${code}/memories`, `/api/memories/${code}`].map(path => ({ name: 'senchi_album', value: albumKey, domain: new URL(base).hostname, path, httpOnly: true, sameSite: 'Strict' }))))
+  }
   for (const path of [...GUEST_PAGES, ...extra, ...await catalogPages()]) {
     const page = await ctx.newPage()
     await page.goto(base + path, { waitUntil: 'networkidle' })

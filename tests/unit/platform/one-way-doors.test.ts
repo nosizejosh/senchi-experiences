@@ -251,3 +251,56 @@ describe('gift cards are money (#62, D170)', () => {
     }
   })
 })
+
+describe('guests\' photos (#133, D208, D210, D211)', () => {
+  const files = serverFiles()
+  const albumRoutes = files.filter(f => f.file.startsWith('layers/memories/server/api/memories/'))
+
+  it('only destroyMemory() deletes an album item, and it deletes both stored copies before the row', () => {
+    const deletes = files.filter(f => /\.delete\(\s*memoryItem\s*\)|delete\s+from\s+"?memory_item"?/i.test(f.text)).map(f => f.file)
+    expect(deletes).toEqual(['layers/memories/server/utils/destroyMemory.ts'])
+    const d = readFileSync(join(root, 'layers/memories/server/utils/destroyMemory.ts'), 'utf8')
+    expect(d.indexOf('storage.delete(item.objectKey)')).toBeGreaterThan(0)
+    expect(d.indexOf('storage.delete(item.smallKey)')).toBeLessThan(d.indexOf('.delete(memoryItem)'))
+    expect(d).toMatch(/if \(!mayDestroy\(item, by\)\) throw/)
+    // No foreign key takes an item's row away without its stored copies
+    const fks = getTableConfig(schema.memoryItem).foreignKeys.map(fk => fk.onDelete)
+    expect(fks.filter(x => x === 'cascade')).toEqual([])
+  })
+
+  it('no route reads an album without the album key: every album route but the key\'s own starts with requireAlbum()', () => {
+    expect(albumRoutes.length).toBeGreaterThanOrEqual(7)
+    for (const f of albumRoutes.filter(r => !r.file.endsWith('/key.post.ts'))) {
+      const body = f.text.slice(f.text.indexOf('defineEventHandler'))
+      expect(body, f.file).toMatch(/^defineEventHandler\(async \(event\) => \{\n(?: {2}if \(!allowRequest[^\n]*\n[^\n]*\n {2}\}\n)? {2}const a = await requireAlbum\(event(?:, \{ write: true \})?\)/)
+      // A change needs the key in the header, never the cookie alone
+      if (/\.(post|delete)\.ts$/.test(f.file)) expect(body, f.file).toContain('requireAlbum(event, { write: true })')
+    }
+    // ...and requireAlbum() itself reads the cookie only when it isn't a change (D241)
+    expect(readFileSync(join(root, 'layers/memories/server/utils/memoryData.ts'), 'utf8')).toMatch(/const key = keyOf\(event, \{ cookie: !opts\.write \}\)\n {2}if \(!key\) throw albumNoKey\(\)/)
+    // The key's own route needs the group's token (or an album key) before it issues anything
+    const key = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/key.post.ts'), 'utf8')
+    expect(key).toMatch(/const gm = await memberOf\(event, g\.id\)\n {2}if \(!gm\) throw albumNoKey\(\)/)
+  })
+
+  it('no route outside the album and the sys-admin\'s abuse and job routes touches album items; nothing reads them for marketing', () => {
+    const readers = files.filter(f => /\bmemoryItem\b|memory_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/') && f !== 'server/database/schema/memories.ts')
+    // A guest's copy counts what they added and names the trip (B6), never an item's content
+    expect(readers).toEqual(['layers/booking/server/utils/guestData.ts'])
+    expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`'])
+    const admin = files.filter(f => f.file.startsWith('layers/memories/server/api/admin/'))
+    expect(admin.length).toBe(2)
+    for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
+  })
+
+  it('the anniversary note goes through sendPush, which asks the outbox', () => {
+    const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
+    expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)
+    expect(r.indexOf('set({ sentAt: now })')).toBeLessThan(r.indexOf('await sendPush('))
+  })
+
+  it('the album\'s files are a door', () => {
+    const photos = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Sharing guests\' photos publicly')!
+    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
+  })
+})
