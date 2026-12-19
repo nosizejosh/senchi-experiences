@@ -40,7 +40,8 @@ onMounted(() => {
     </template>
 
     <template #body>
-      <div class="space-y-6 max-w-3xl">
+      <!-- Read-only, so nothing in it takes focus; when it runs past a phone's screen the panel scrolls, and this lets the keyboard scroll it (#471, axe in CI) -->
+      <div class="space-y-6 max-w-3xl" tabindex="0" role="region" aria-label="Your profile">
         <UPageCard variant="subtle">
           <div class="flex items-center gap-4">
             <UAvatar :src="user?.image || undefined" :alt="user?.name || ''" size="lg" />
