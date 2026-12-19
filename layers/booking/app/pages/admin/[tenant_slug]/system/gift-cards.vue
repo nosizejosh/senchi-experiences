@@ -257,6 +257,7 @@ async function saveSettings() {
         </table>
       </div>
       <p class="text-xs text-muted">Guests buy cards at <NuxtLink to="/gift" class="underline">/gift</NuxtLink>. Codes are never shown here: only the last four characters.</p>
+      <AdminCardMonthly />
     </section>
 
     <!-- Referral codes -->

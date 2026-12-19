@@ -458,6 +458,35 @@ try {
   check(r.status === 200 && card.send_to === null && card.recipient_name === null && card.note === null && card.status === 'active' && card.balance_pesewas === 30000, `forgotten: no address, names or message on the card; still 300.00 to spend (${r.status})`)
   check(paystack.state.inits.filter(i => /^GC-/.test(i.reference)).every(i => i.email !== BUYER), 'Paystack was never given the card\'s address')
 
+  console.log('== monthly totals for Finance, from the ledger (#538, D227)')
+  // Three cards in a month nothing else touches (March 2001): one sold and part spent with a refund back onto it,
+  // one sold taxed at its sale and refunded to its buyer, one referral reward that runs out mid-March with money on it
+  const at = d => `${d}T10:00:00Z`
+  const mk = async (o) => {
+    const id = randomUUID()
+    cardIds.add(id)
+    await db.query(`INSERT INTO gift_card (id, status, source, amount_pesewas, balance_pesewas, valid_until, extend_days, issued_at, tax_breakdown) VALUES ($1, $2, $3, $4, $5, $6, 30, $7, $8)`, [id, o.status, o.source, o.amount, o.balance, o.until, at(o.issued), o.tax ? JSON.stringify({ totalPesewas: o.amount, netPesewas: o.amount - o.tax, taxes: [{ key: 'vat', label: 'VAT', rateBp: 1500, amountPesewas: o.tax }], lines: [] }) : null])
+    let bal = 0
+    for (const [kind, amount, day] of o.moves) {
+      bal += amount
+      await db.query(`INSERT INTO gift_card_entry (id, gift_card_id, kind, amount_pesewas, balance_after_pesewas, created_at) VALUES ($1, $2, $3, $4, $5, $6)`, [randomUUID(), id, kind, amount, bal, at(day)])
+    }
+  }
+  await mk({ status: 'active', source: 'sale', amount: 50000, balance: 35000, until: '2001-12-31', issued: '2001-02-10', moves: [['issue', 50000, '2001-02-10'], ['spend', -20000, '2001-03-05'], ['refund_back', 5000, '2001-03-06']] })
+  await mk({ status: 'refunded', source: 'sale', amount: 30000, balance: 0, until: '2001-12-31', issued: '2001-03-01', tax: 4462, moves: [['issue', 30000, '2001-03-01'], ['buyer_refund', -30000, '2001-03-02']] })
+  await mk({ status: 'active', source: 'referral', amount: 10000, balance: 10000, until: '2001-03-15', issued: '2001-02-20', moves: [['issue', 10000, '2001-02-20']] })
+  r = await anon('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-03')
+  const o = await owner('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-03')
+  check(r.status === 401 && o.status === 403, `signed out 401, a host owner 403 (got ${r.status}, ${o.status})`)
+  r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-03')
+  const [feb, mar] = r.json?.rows ?? []
+  check(feb?.cardsSold === 1 && feb.soldPesewas === 50000 && feb.rewardsPesewas === 10000 && feb.heldPesewas === 60000, `February: one card sold for 500.00, a 100.00 reward, 600.00 held at the end (${JSON.stringify(feb)})`)
+  check(mar?.cardsSold === 1 && mar.soldPesewas === 30000 && mar.saleTaxesPesewas === 4462 && mar.spentPesewas === 20000 && mar.refundedBackPesewas === 5000 && mar.refundedToBuyersPesewas === 30000, `March: 300.00 sold with 44.62 of taxes, 200.00 spent, 50.00 back onto a card, 300.00 to a buyer (${JSON.stringify(mar)})`)
+  check(mar?.cardsExpired === 1 && mar.expiredPesewas === 10000 && mar.heldPesewas === 35000, `the reward ran out on 15 March with 100.00 on it; 350.00 held at the end (${mar?.expiredPesewas}, ${mar?.heldPesewas})`)
+  check(feb && mar && feb.heldPesewas + mar.soldPesewas + mar.rewardsPesewas + mar.refundedBackPesewas - mar.spentPesewas - mar.refundedToBuyersPesewas - mar.expiredPesewas === mar.heldPesewas, 'March adds up from February\'s held')
+  r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-03&format=csv')
+  check(r.status === 200 && r.text.includes('2001-03,1,300.00,44.62,0.00,200.00,50.00,300.00,1,100.00,350.00') && !/SNX-|@/.test(r.text), `the CSV: one row a month, no code or buyer (${r.text.split('\n')[2]?.trim()})`)
+
   console.log('== nothing that spends a card, or reaches the buyer, is in the audit log')
   const logs = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE created_at >= $1`, [started])).rows
   const text = JSON.stringify(logs)
