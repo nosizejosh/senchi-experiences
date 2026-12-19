@@ -243,10 +243,16 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 
 ### E5. Before the trip, and a stop that doesn't deliver photos · 3 min · backoffice
 **Steps:**
-1. Josh moves the trip to next week; the partner's owner opens the trip's photos.
+1. Josh moves the shared plan's own dates (`group_plan.on_date` and `ends_on`) to next week; the partner's owner opens the trip's photos.
 2. Look at a stop of a product without **Delivers photos to the group's album**, and at a booking not planned as a group.
 
 **Expected:** "The album opens on (the trip's first day)", with no **Add photos and clips**. Neither of the other two shows **Photos for the group** on Trips.
+
+### E6. A cancelled photographer's stop · 4 min · backoffice
+**Steps:**
+1. With photos in the set, Josh cancels the booking (or the stop). The partner's owner opens **Photos for the group** for it.
+
+**Expected:** the trip still shows, with "Cancelled: you can take yours back"; there is no **Add photos and clips**, and **Take back** still works.
 
 ## F. The story and its public link (Phase 2, #133, D211): not run until the story exists
 
@@ -300,7 +306,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
@@ -329,7 +335,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 **Steps:**
 1. Open the same link again on Kojo's phone, then on another phone or a private window, and tap **Open the album** if it is offered.
 
-**Expected:** "This invite has been used or has ended" on the other phone (and on Kojo's, if he taps again). Kojo's own phone still opens **Memories** from its browser history.
+**Expected:** on the other phone, "This invite has been used or has ended". On Kojo's phone, "You opened this album on this phone" with **Open the album**, which opens it.
 
 ### H4. A new link ends the unused one · 3 min · guest
 **Steps:**
@@ -348,5 +354,10 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 1. Make a link and leave it unused. Josh moves its end a minute into the past (`memory_invite.expires_at`); open it.
 2. Make another link, then turn the surprise off from the group page. Open the link. Open the album on Kojo's phone.
 
-**Expected:** both links say "This invite has been used or has ended". Kojo still opens the album; his photos are now credited "a friend".
+**Expected:** both links say "This invite has been used or has ended". Kojo still opens the album; his photos are now credited "a friend". If the organisers make it a surprise again for someone else, the album's invite line names the new person as not yet in, and Kojo's photos are not credited to them.
 
+### H7. Holding the album's address gets no one into the plan · 3 min · guest
+**Steps:**
+1. On a surprise plan whose trip started today or earlier, copy the album's address from Kojo's phone (`/g/<code>/memories`) and open `/g/<code>` on a phone that has never joined. Tap **Join** and give a new first name and number.
+
+**Expected:** the group page shows nothing of the plan ("A plan shared with you"). Joining is refused: "The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name." A member already in can still join again on another phone with their own number.

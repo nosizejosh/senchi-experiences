@@ -9,7 +9,7 @@
  */
 import { ghanaDate } from '../../../../../../booking/shared/utils/receipt'
 
-interface PhotoSet { lineId: string, code: string, label: string, onDate: string, state: 'before' | 'open' | 'ended', opensOn: string, keptUntil: string, count: number }
+interface PhotoSet { lineId: string, code: string, label: string, onDate: string, state: 'before' | 'open' | 'ended', booked: boolean, opensOn: string, keptUntil: string, count: number }
 interface Item { id: string, kind: 'photo' | 'clip', takenAt: string, seconds: number | null, hasSmall: boolean }
 
 const route = useRoute()
@@ -20,7 +20,7 @@ const line = computed(() => typeof route.query.line === 'string' ? route.query.l
 const { data: list, error } = await useFetch<{ sets: PhotoSet[], canChange: boolean }>(() => `/api/partner/${slug.value}/photo-sets`)
 const { data: one, refresh } = await useFetch<{ set: PhotoSet, canChange: boolean, items: Item[] }>(() => `/api/partner/${slug.value}/photo-sets/${line.value}`, { immediate: !!line.value, watch: [line] })
 const set = computed(() => line.value ? one.value?.set ?? null : null)
-const stateText = (s: PhotoSet) => s.state === 'before' ? `The album opens on ${ghanaDate(s.opensOn)}` : s.state === 'open' ? `Open until ${ghanaDate(s.keptUntil)}` : 'The album has ended'
+const stateText = (s: PhotoSet) => !s.booked ? 'Cancelled: you can take yours back' : s.state === 'before' ? `The album opens on ${ghanaDate(s.opensOn)}` : s.state === 'open' ? `Open until ${ghanaDate(s.keptUntil)}` : 'The album has ended'
 const thumb = (i: Item) => `/api/partner/${slug.value}/photo-sets/${line.value}/items/${i.id}?small=1`
 
 const input = ref<HTMLInputElement | null>(null)
@@ -110,7 +110,7 @@ async function takeBack() {
             <h2 class="text-lg font-bold">{{ set.label }} · {{ ghanaDate(set.onDate) }}</h2>
             <p class="text-sm text-muted">{{ set.code }} · {{ stateText(set) }} · {{ one?.items.length ?? 0 }} from you (up to 200)</p>
           </div>
-          <div v-if="one?.canChange && set.state === 'open'" class="flex flex-wrap items-center gap-3">
+          <div v-if="one?.canChange && set.state === 'open' && set.booked" class="flex flex-wrap items-center gap-3">
             <UButton label="Add photos and clips" icon="i-lucide-image-plus" :loading="!!progress" @click="input?.click()" />
             <input ref="input" type="file" accept="image/*,video/*" multiple class="sr-only" aria-label="Choose photos and clips" @change="add">
             <span class="text-sm text-muted" role="status">{{ progress }}</span>

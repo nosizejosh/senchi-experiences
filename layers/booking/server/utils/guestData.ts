@@ -6,6 +6,7 @@ import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { GUEST_RETENTION_MONTHS, memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
 import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
+import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -107,10 +108,10 @@ async function matches(key: Key) {
   const surprises = 'phone' in key
     ? (await db.execute(sql`
         select gp.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", gp.surprise->>'forName' as "firstName",
-          gp.surprise->>'tease' as tease, gp.surprise->>'wear' as wear
+          gp.surprise->>'tease' as tease, gp.surprise->>'wear' as wear, coalesce(gp.surprise->'clues', '{}'::jsonb) as clues
         from group_plan gp
         where gp.surprise_phone_key = ${phoneKey(groupPhone(key.phone) ?? key.phone)} and gp.forgotten_at is null
-        order by gp.on_date limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, tease: string, wear: string | null }>
+        order by gp.on_date limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, tease: string, wear: string | null, clues: Record<string, string> }>
     : []
   if (rows.length > MAX || signups.length > MAX || plans.length > MAX || surprises.length > MAX) throw new GuestDataError(409, `More than ${MAX} bookings, sign-ups or shared plans carry this: ask the Site chat to handle it.`)
   const bookings = rows.map((b) => {
@@ -147,7 +148,7 @@ export async function findGuest(q: string) {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
     plans: m.plans.map(({ id: _id, endsOn: _e, ...p }) => p),
-    surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, ...p }) => p),
+    surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
   }
@@ -250,6 +251,7 @@ export async function exportGuest(q: string, by: string) {
       firstName: p.firstName,
       whatTheirLinkSaid: p.tease,
       whatToWear: p.wear ?? null,
+      clues: Object.values(p.clues ?? {}),
       theirNumber: 'Kept only as a keyed hash, so it can\'t join the plan or be sent a code for it',
       albumItemsAdded: p.albumItems
     }))
@@ -277,11 +279,11 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const liveSurprises = m.surprises.filter(p => p.live)
   if (liveSurprises.length) throw new GuestDataError(409, 'A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off.', { liveSurprises: liveSurprises.length })
   const albumItems = [...m.plans, ...m.surprises].reduce((n, p) => n + p.albumItems, 0)
-  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || (expect.albumItems !== undefined && albumItems !== expect.albumItems)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
+  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
   if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !cards) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
-  // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten, and a retry finishes it
+  // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by }, m.surprises.map(p => p.id))
   if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length) await anonymise(m, { userId: by, reason: 'request' }, album)
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
@@ -327,6 +329,8 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     // Surprises for them, after the trip (#604, D261): as turning the surprise off, the name, the organisers' words, the link and the number's hash go
     if (m.surprises.length) {
       await tx.update(groupPlan).set({ surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(inArray(groupPlan.id, m.surprises.map(p => p.id)))
+      // Their unused invites to the album end too (D258); their album member is already gone with their photos (D259)
+      for (const p of m.surprises) await endSurpriseInAlbum(tx, p.id)
     }
     // Audited in the same transaction: no guest is forgotten without its entry
     await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, albumPeople: album.people, fields: FORGOTTEN_FIELDS }) })

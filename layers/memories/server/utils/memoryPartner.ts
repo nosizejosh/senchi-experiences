@@ -16,19 +16,27 @@ import { albumGroupById, albumNotFound, albumToday, type Album } from './memoryD
  * members only look (as on the day, D207).
  */
 
-interface SetRow { line_id: string, code: string, label: string, on_date: string, group_id: string, trip_on: string, ends_on: string, count: number }
+interface SetRow { line_id: string, code: string, label: string, on_date: string, group_id: string, trip_on: string, ends_on: string, count: number, booked: boolean }
 
-/** Its stops that deliver photos to a group's album, newest first; one line when `lineId` is given */
+/**
+ * Its stops that deliver photos to a group's album, newest first; one line
+ * when `lineId` is given. A stop counts while its booking is confirmed or
+ * later and the stop isn't declined or cancelled; a stop the partner already
+ * added to stays listed whatever happens to the booking, so it can still see
+ * and take back its own (only adding needs the booking to stand).
+ */
 async function setRows(partnerId: string, lineId?: string): Promise<SetRow[]> {
   return (await getAdminDB().execute(sql`
     select l.id as line_id, b.code, l.label, l.on_date::text as on_date, gp.id as group_id, gp.on_date::text as trip_on, gp.ends_on::text as ends_on,
-      (select count(*)::int from memory_item i where i.group_id = gp.id and i.supplier_organization_id = ${partnerId}::uuid) as count
+      (select count(*)::int from memory_item i where i.group_id = gp.id and i.supplier_organization_id = ${partnerId}::uuid) as count,
+      (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status not in ('declined', 'cancelled')) as booked
     from booking_line l
     join booking b on b.id = l.booking_id
     join product p on p.id = l.product_id
     join group_plan gp on gp.id = b.group_plan_id
     where l.supplier_organization_id = ${partnerId}::uuid and b.organization_id <> ${partnerId}::uuid and p.delivers_photos
-      and b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status not in ('declined', 'cancelled')
+      and ((b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status not in ('declined', 'cancelled'))
+        or exists (select 1 from memory_item i where i.group_id = gp.id and i.supplier_organization_id = ${partnerId}::uuid))
       ${lineId ? sql`and l.id = ${lineId}::uuid` : sql``}
     order by gp.on_date desc, b.code
     limit 100`)).rows as unknown as SetRow[]
@@ -41,6 +49,8 @@ export interface PhotoSet {
   onDate: string
   /** before: the album opens on the trip's first day; open; ended: kept no more */
   state: 'before' | 'open' | 'ended'
+  /** The stop still stands (the booking confirmed or later, the stop not declined or cancelled): only then can they add */
+  booked: boolean
   opensOn: string
   keptUntil: string
   count: number
@@ -48,7 +58,7 @@ export interface PhotoSet {
 
 const toSet = (r: SetRow): PhotoSet => {
   const s = albumState(r.trip_on, r.ends_on, albumToday())
-  return { lineId: r.line_id, code: r.code, label: r.label, onDate: r.on_date, state: s.state, opensOn: r.trip_on, keptUntil: s.keptUntil, count: Number(r.count) }
+  return { lineId: r.line_id, code: r.code, label: r.label, onDate: r.on_date, state: s.state, booked: !!r.booked, opensOn: r.trip_on, keptUntil: s.keptUntil, count: Number(r.count) }
 }
 
 /**

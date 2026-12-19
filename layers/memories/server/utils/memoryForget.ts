@@ -35,8 +35,8 @@ export async function honourItemsAdded(groupIds: string[]): Promise<Map<string, 
  * ids and the sys-admin), then their album member row, and with it their
  * hearts, every phone's album key and the anniversary note's push address.
  * Run before the rest of forgetting: if the store refuses an item this
- * throws, nothing else is forgotten yet, and the same request again finishes
- * the job (what is gone stays gone).
+ * throws and nothing else is forgotten yet; what is gone stays gone, so a
+ * new search (with the smaller count) and forget finish the job.
  */
 export async function forgetAlbumPeople(groupMemberIds: string[], by: { userId: string }, honourOf: string[] = []) {
   if (!groupMemberIds.length && !honourOf.length) return { items: 0, people: 0 }

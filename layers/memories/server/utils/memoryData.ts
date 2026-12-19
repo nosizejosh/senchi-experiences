@@ -256,7 +256,8 @@ export async function albumView(a: Album): Promise<AlbumView> {
   const added = own.filter(i => i.memberId === a.me.id).length
   const honourIn = members.some(m => m.honour)
   const set = items.filter(i => i.shelf === 'partner')
-  const photographer = set.length ? person.get(set[0]!.memberId)?.name ?? 'Your photographer' : null
+  // One shelf for the trip's photographers: usually one; more are named together
+  const photographer = set.length ? [...new Set(set.map(i => person.get(i.memberId)?.name ?? 'Your photographer'))].join(' and ') : null
   return {
     code: g.code,
     title: g.plan.name || t?.name || 'Our trip',

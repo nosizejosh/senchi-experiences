@@ -12,13 +12,14 @@ import { partnerAlbum, requirePhotoSet } from '../../../../../utils/memoryPartne
  * album is open (409 before or after). 120 a minute per partner.
  */
 export default defineEventHandler(async (event) => {
-  const { access, groupId } = await requirePhotoSet(event, { write: true })
+  const { access, set, groupId } = await requirePhotoSet(event, { write: true })
   if (!allowRequest(`memories-partner-add:${access.org.id}`, 120, 60_000)) {
     throw createError({ statusCode: 429, statusMessage: 'Too many at once. Wait a minute and the rest will follow.' })
   }
   if (Number(getHeader(event, 'content-length') ?? 0) > CLIP_MAX_BYTES + SMALL_MAX_BYTES + 64 * 1024) {
     throw createError({ statusCode: 413, statusMessage: 'That clip is over 40 MB.' })
   }
+  if (!set.booked) throw createError({ statusCode: 409, statusMessage: 'This stop was cancelled, so you can\'t add to its set. You can still take yours back.' })
   const album = await partnerAlbum(groupId, access.org.id)
   const parts = (await readMultipartFormData(event)) ?? []
   const field = (name: string) => parts.find(p => p.name === name && !p.filename)?.data.toString('utf8').slice(0, 100) ?? ''
