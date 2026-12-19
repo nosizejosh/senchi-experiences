@@ -224,7 +224,7 @@ try {
   // b's 150.00 of 500.00 carries 150 × 86.77 / 500 = 26.03; the moved b2's 150.00 of 600.00 carries 150 × 104.14 / 600 = 26.04 (rounded half up)
   check(deposit.amountPesewas === 15000 && added === 5207, `the month's taxes grow by exactly 26.03 + 26.04 = 52.07 (${added})`)
   r = await owner('GET', `/api/host/senchi/reports/monthly?from=${month}&to=${month}&format=csv`)
-  check(r.text.split('\r\n')[0].endsWith(',taxes_ghs'), 'the CSV has a taxes column, last')
+  check(r.text.split('\r\n')[0].endsWith(',taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs'), 'the CSV has a taxes column, then the two affiliate columns last (D264)')
 
   console.log('== withholding on a payout: due, withheld, to pay')
   await pay(b)
