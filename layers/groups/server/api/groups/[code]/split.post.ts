@@ -1,7 +1,7 @@
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
 import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
-import { loadGroup, memberOf, notFound, bump } from '../../../utils/groupData'
+import { loadGroup, memberOf, notFound, bump, linkedCompany } from '../../../utils/groupData'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { BookingError } from '../../../../../booking/server/utils/submitBooking'
 import { changeShare, payerFor, previewSplit, startSplit } from '../../../../../booking/server/utils/splitPayment'
@@ -39,7 +39,8 @@ const body = z.discriminatedUnion('do', [
  *   group, or keep them to the organisers (the default, D217).
  * - Organisers set the team's `budget` (#103, D219): the company's name and
  *   an allowance per person or a budget for the whole team; `clear` takes it
- *   off. Splitting by `allowance` then has the company pay up to it for each
+ *   off. Once the host links the trip to a company record, the name sent is
+ *   ignored: the record's shows (#614, D253). Splitting by `allowance` then has the company pay up to it for each
  *   person, and each person pay anything over it.
  * - A payer may `drop` themselves before paying ("I can't pay").
  * No token: 401; a member doing an organiser's move: 403; a refused change
@@ -72,7 +73,9 @@ export default defineEventHandler(async (event) => {
     }
     if (a.do === 'remind') return { ok: true, ...(await nudgePayers(g.id, a.payer, { id: me.id, firstName: me.firstName })) }
     if (a.do === 'budget') {
-      const c = a.clear ? null : checkBudget({ company: a.company ?? '', perPersonPesewas: a.perPersonPesewas, totalPesewas: a.totalPesewas })
+      // A trip the host linked to a company record keeps the name the organisers typed (it comes back if the link is taken off); the record's shows (#614, D253)
+      const linked = a.clear ? null : await linkedCompany(g.id)
+      const c = a.clear ? null : checkBudget({ company: linked ? (g.budget?.company ?? linked.slice(0, 60)) : (a.company ?? ''), perPersonPesewas: a.perPersonPesewas, totalPesewas: a.totalPesewas })
       if (c && 'error' in c) throw createError({ statusCode: 400, statusMessage: c.error })
       await getAdminDB().update(groupPlan).set({ budget: c ? c.budget : null }).where(eq(groupPlan.id, g.id))
       await bump(getAdminDB(), g.id)
