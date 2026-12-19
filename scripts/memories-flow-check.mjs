@@ -45,9 +45,18 @@ const check = (ok, what) => {
 
 const dir = mkdtempSync(join(tmpdir(), 'album-flow-'))
 const photos = JSON.parse(readFileSync(new URL('./lib/memories-photos.json', import.meta.url), 'utf8'))
+/** A 3000 × 2000 gradient JPEG, drawn on a canvas in the page */
+async function bigJpeg(page) {
+  const b64 = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 2000
+    const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 3000, 2000)
+    grad.addColorStop(0, '#9fd3ee'); grad.addColorStop(1, '#0b7a78'); g.fillStyle = grad; g.fillRect(0, 0, 3000, 2000)
+    return c.toDataURL('image/jpeg', 0.8).split(',')[1]
+  })
+  return Buffer.from(b64, 'base64')
+}
 /** A 3000 × 2000 JPEG carrying Exif with a GPS position and a date in the trip, as a phone's camera writes it */
-function bigPhotoWithLocation(date) {
-  const jpg = Buffer.from(photos.p1, 'base64')
+function bigPhotoWithLocation(date, big) {
   // Exif: IFD0 with one pointer to the Exif IFD (DateTimeOriginal) and one to GPS (latitude ref "N")
   const le16 = n => [n & 255, n >> 8 & 255]
   const le32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >> 24 & 255]
@@ -64,14 +73,9 @@ function bigPhotoWithLocation(date) {
     ...when
   ])
   const app1 = Buffer.concat([Buffer.from([0xFF, 0xE1]), Buffer.from([(tiff.length + 8) >> 8, (tiff.length + 8) & 255]), Buffer.from('Exif\0\0'), tiff])
-  // A big picture: the gradient scaled up by the browser is enough; make the file itself big by re-encoding with ImageMagick when present
-  let body = jpg
-  try {
-    execFileSync('convert', ['-size', '3000x2000', 'gradient:#9fd3ee-#0b7a78', '-strip', '-quality', '80', join(dir, 'big.jpg')])
-    body = readFileSync(join(dir, 'big.jpg'))
-  }
-  catch { /* the small one still carries the Exif */ }
-  return Buffer.concat([body.subarray(0, 2), app1, body.subarray(2)])
+  // `big`: a 3000 × 2000 JPEG drawn by the browser itself (bigJpeg), so the check needs nothing installed
+  // on the runner: GitHub's has no ImageMagick, and a small fallback photo was never made smaller (#599)
+  return Buffer.concat([big.subarray(0, 2), app1, big.subarray(2)])
 }
 
 const db = new pg.Client({ connectionString: url })
@@ -116,7 +120,10 @@ try {
   const inputs = page.locator('dialog input[type=file]')
   await inputs.first().waitFor({ state: 'attached' })
   check(await inputs.count() === 2 && await inputs.nth(1).getAttribute('capture') === 'environment' && await inputs.first().getAttribute('multiple') !== null, 'two file inputs: the phone\'s picker (several at once) and its camera (capture)')
-  writeFileSync(join(dir, 'camera.jpg'), bigPhotoWithLocation(date))
+  const big = await bigJpeg(page)
+  // Fails loudly rather than testing a small photo the page never has to make smaller
+  if (big.readUInt16BE(0) !== 0xFFD8 || big.length < 20_000) throw new Error(`could not make the 3000 × 2000 test photo (${big.length} bytes)`)
+  writeFileSync(join(dir, 'camera.jpg'), bigPhotoWithLocation(date, big))
   writeFileSync(join(dir, 'fake.jpg'), 'this is not a picture at all')
   await inputs.first().setInputFiles([join(dir, 'camera.jpg'), join(dir, 'fake.jpg')])
   await page.getByText('Added 1').waitFor({ timeout: 20_000 }).catch(() => {})
@@ -172,6 +179,8 @@ try {
   await viewer.getByRole('button', { name: 'Remove', exact: true }).click()
   await page.getByRole('button', { name: 'Remove for everyone' }).click()
   await page.waitForFunction(() => !document.querySelector('dialog.m-view[open]'), null, { timeout: 10_000 }).catch(() => {})
+  // The viewer closes first; the album drops the photo once the server answers (#599: checked too early)
+  await page.waitForFunction(() => document.querySelectorAll('ul.grid4 li').length === 1, null, { timeout: 10_000 }).catch(() => {})
   check(await page.locator('ul.grid4 li').count() === 1 && (await db.query('SELECT count(*)::int AS n FROM memory_item WHERE group_id = $1', [groupId])).rows[0].n === 1, 'Remove for everyone takes it out')
 
   console.log('== removed while someone is looking (C6)')
