@@ -7,6 +7,7 @@ import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, typ
 import { ROSTER_MAX, cleanNote } from '../../../../shared/utils/groupRoster'
 import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
 import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
+import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { bump, changeRoster, checkPlan, endsOn, groupPhone, keepPlanned, leaveGroup, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
@@ -219,8 +220,11 @@ export default defineEventHandler(async (event) => {
     }
     case 'surprise': {
       if (!a.on) {
-        // Off: the guest of honour's link stops working and their number is forgotten
-        await db.update(groupPlan).set({ surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+        // Off: the guest of honour's link stops working and their number is forgotten; in the album, their invites end (D258)
+        await db.transaction(async (tx) => {
+          await tx.update(groupPlan).set({ surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+          await endSurpriseInAlbum(tx, g.id)
+        })
         return await done()
       }
       await db.transaction(async (tx) => {

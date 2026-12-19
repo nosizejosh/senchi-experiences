@@ -188,12 +188,12 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 
 ### D5. Forgetting destroys the photos and clips they added to an album · 8 min · sysadmin
 **Steps:**
-1. On staging, a shared plan whose trip was **yesterday** (Josh moves its dates if needed), with "Abena" on GP and a second member on another phone. Each opens **Memories** from the group page. Abena adds 2 photos and taps **Remind me on this phone in a year**; the second member adds 1 photo, and Abena hearts it.
+1. On staging, a shared plan whose trip was **yesterday** (Josh moves the shared plan's own dates, `group_plan.on_date` and `ends_on`, if needed), with "Abena" on GP and a second member on another phone. Each opens **Memories** from the group page. Abena adds 2 photos and taps **Remind me on this phone in a year**; the second member adds 1 photo, and Abena hearts it.
 2. In System → Guests and data, find GP. Then, before forgetting, Abena adds a third photo. Tap **Forget this guest**, type FORGET and tap **Forget**.
 3. Find GP again and forget.
 4. Open the album on both phones.
 
-**Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
+**Expected:** step 2's plan line ends "· 2 photos and clips in the album"; forgetting after the third photo is refused: "What matches changed since you looked. Search again before forgetting." In step 3 the line says 3, the dialog adds "The 3 photos and clips they added to their trips' albums are destroyed for good, for everyone in the group", and the toast ends "and the 3 photos and clips they added to albums are destroyed." (one photo reads "and the photo or clip they added to albums is destroyed") The second member's album no longer has Abena's photos (theirs stays, with no heart); Abena's phone shows "This album has ended".
 
 ### D6. Each destroyed photo in the audit log · 2 min · sysadmin
 **Steps:** System → Audit log, find the newest "memory_removed_guest_forgotten" entries and the newest "guest.forgotten".
@@ -205,7 +205,7 @@ As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or s
 1. On staging, on a shared plan whose trip is at least 2 days ahead, an organiser taps **Make it a surprise** for "Kojo", with the teaser "Keep Saturday free", "Something blue" to wear and a Ghana number of yours (GH) that is on no booking, sign-up or plan.
 2. In System → Guests and data, find GH. Tap **Download their copy** and open the file.
 
-**Expected:** "Surprises for them (1)": the occasion · the plan's date · "for Kojo, the guest of honour" · "still to come", and under it "The organisers gave their number, kept only as a keyed hash · 0 photos and clips in the album". No code, no organiser's name or number, and not the teaser. **Forget this guest** is grey: "A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off." The copy's `surprisesForThem` has the occasion, the date, `firstName` Kojo, `whatTheirLinkSaid` "Keep Saturday free", `whatToWear` "Something blue" and a line about their number; no code and no one else.
+**Expected:** "Surprises for them (1)": the occasion · the plan's date · "for Kojo, the guest of honour" · "still to come", and under it "The organisers gave their number, kept only as a keyed hash · 0 photos and clips in the album". No code, no organiser's name or number, and not the teaser. **Forget this guest** is grey: "A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off." The copy's `surprisesForThem` has the occasion, the date, `firstName` Kojo, `whatTheirLinkSaid` "Keep Saturday free", `whatToWear` "Something blue", `clues` with any clue the organisers wrote, and a line about their number; no code and no one else.
 
 ### D8. Forget the guest of honour after the trip · 5 min · sysadmin
 **Steps:**

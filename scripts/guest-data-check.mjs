@@ -330,6 +330,8 @@ try {
   check(r.json?.plans?.[0]?.albumItems === 2, `the search counts the 2 photos and clips she added to the album (${r.json?.plans?.[0]?.albumItems})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 1 } })
   check(r.status === 409 && /changed/.test(r.text) && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a search that counted a different number of album items: refused, nothing destroyed (${r.status})`)
+  r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
+  check(r.status === 409 && (await db.query(`SELECT count(*)::int AS n FROM memory_item WHERE member_id = $1`, [mmA])).rows[0].n === 2, `a forget that doesn't say how many album items it was shown: refused, nothing destroyed (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1, albumItems: 2 } })
@@ -367,7 +369,7 @@ try {
   check(![hCode, sCode, 'Yaa', '240000034', 'Keep Saturday'].some(x => r.text.includes(x)), 'what staff see has no codes, no organiser and not the teaser')
   r = await admin('POST', '/api/admin/guests/export', { q: HPHONE })
   const sf = r.json?.surprisesForThem?.[0]
-  check(r.status === 200 && sf?.firstName === 'Kojo' && sf.whatTheirLinkSaid === 'Keep Saturday free' && sf.whatToWear === 'Something blue' && ![hCode, sCode, 'Yaa', '240000034', hKey].some(x => r.text.includes(x)), `their copy: the name and words the organisers wrote for them, no codes, friends or hash (${JSON.stringify(sf)?.slice(0, 160)})`)
+  check(r.status === 200 && sf?.firstName === 'Kojo' && sf.whatTheirLinkSaid === 'Keep Saturday free' && sf.whatToWear === 'Something blue' && JSON.stringify(sf.clues) === '["Water"]' && ![hCode, sCode, 'Yaa', '240000034', hKey].some(x => r.text.includes(x)), `their copy: the name and words the organisers wrote for them, no codes, friends or hash (${JSON.stringify(sf)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: HPHONE, expect: { bookings: 0, signups: 0, plans: 0, surprises: 1 } })
   check(r.status === 409 && /surprise for them is still to come/.test(r.text) && (await db.query(`SELECT surprise_phone_key FROM group_plan WHERE id = $1`, [hp])).rows[0].surprise_phone_key === hKey, `a surprise still to come: refused, nothing changed (${r.status})`)
   await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [hp])
@@ -390,7 +392,7 @@ try {
   r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
   check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
   const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
+  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
 }
 catch (err) {
   console.error(err)
