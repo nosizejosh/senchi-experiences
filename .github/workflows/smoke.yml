@@ -827,6 +827,7 @@ jobs:
           check -b /tmp/cj "$H/api/manual/search?q=refu"; [ "$code" = 200 ]; jq -e '[.results[] | select(.slug == "payments-console" and .anchor == "3-refund")] | length == 1' /tmp/body
           # Ask Help (#666, D269): signed out nothing; a user with no role isn't offered it, and asking anyway is off
           check "$H/api/manual/ask"; [ "$code" = 401 ]
+          check -X POST -H 'content-type: application/json' -d '{}' "$H/api/manual/ask"; [ "$code" = 401 ]  # who is asking comes first, before the Origin or the body
           check -b /tmp/cjp "$H/api/manual/ask"; [ "$code" = 200 ]; jq -e '.on == false' /tmp/body
           check -b /tmp/cjp -H 'content-type: application/json' -H "origin: $H" -d '{"question":"how do I refund a guest"}' "$H/api/manual/ask"; [ "$code" = 200 ]; jq -e '.ended == "off"' /tmp/body
           check -b /tmp/cj $H/admin/82brands/help/payments-console; [ "$code" = 200 ]; grep -q 'id="3-refund"' /tmp/body; nogrep -q '<ManualView' /tmp/body  # drawn on the server, not left as an unknown tag

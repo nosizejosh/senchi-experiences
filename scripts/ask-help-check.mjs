@@ -35,6 +35,11 @@ if (!url || !adminEmails || !adminPassword) {
   console.error('NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
   process.exit(2)
 }
+// It puts the month's counters back as they were: only on a database of its own (CI's, or a local one)
+if (!/@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) {
+  console.error('Run this only against a local database: it resets the month\'s Ask Help counters when it ends')
+  process.exit(2)
+}
 const PORT = Number(process.env.CONCIERGE_STANDIN_PORT || 4013)
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
@@ -71,6 +76,9 @@ const host = person(H)
 const signedOut = person(H)
 const made = []
 let savedSpend
+let savedSetting
+let twoStepWas = true
+let saved = false
 let r
 
 async function makePerson(call, email, ip) {
@@ -87,6 +95,8 @@ const ask = (call, question, ip, more) => call('POST', '/api/manual/ask', { ques
 
 try {
   savedSpend = (await db.query(`SELECT * FROM help_spend WHERE month = $1`, [month])).rows[0] ?? null
+  savedSetting = (await db.query(`SELECT value FROM platform_setting WHERE key = 'help.ask'`)).rows[0]?.value ?? null
+  if (savedSetting) throw new Error('Ask Help settings are already saved on this database: run this check on a test database only')
   r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword }, '10.66.0.1')
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
   const testerId = await makePerson(tester, `ask-tester-${suffix}@example.test`, '10.66.1.1')
@@ -106,6 +116,15 @@ try {
   let n = seen.length
   r = await ask(host, 'how do I refund a guest', '10.66.2.1')
   check(r.status === 200 && r.json?.ended === 'off' && seen.length === n, `a host asking anyway: off, and the model isn't asked (got ${r.text})`)
+  await db.query(`UPDATE tester SET status = 'paused' WHERE user_id = $1`, [testerId])
+  r = await tester('GET', '/api/manual/ask', undefined, '10.66.1.1')
+  check(r.json?.on === false, `a paused tester isn't offered it (got ${r.text})`)
+  n = seen.length
+  r = await ask(tester, 'how do I add a screenshot to my report', '10.66.1.1')
+  check(r.json?.ended === 'off' && seen.length === n, `a paused tester asking anyway: off, no model call (got ${r.text})`)
+  r = await tester('GET', '/api/manual/search?q=screenshot', undefined, '10.66.1.1')
+  check(r.json?.results?.some(x => x.slug === 'lab-reporting'), 'a paused tester still reads and searches their pages')
+  await db.query(`UPDATE tester SET status = 'active' WHERE user_id = $1`, [testerId])
   r = await tester('POST', '/api/manual/ask', { question: 'how do I report' }, '10.66.1.1', { origin: 'https://elsewhere.example' })
   check(r.status === 403, `asking from another site's page: 403 (got ${r.status})`)
 
@@ -127,10 +146,12 @@ try {
   check(stored?.outcome === 'answered' && !stored.question.includes('0177') && stored.sources.length === 1 && stored.sections_sent >= 1 && Number(stored.cost_micro_usd) > 0, `kept: the question without the number, answered, its section and cost (got ${JSON.stringify(stored)})`)
 
   console.log('== not covered: from the model, a reply that cites nothing, and when search finds nothing')
+  n = seen.length
   r = await ask(tester, 'how do I report the moon landing', '10.66.1.1')
-  check(r.status === 200 && r.json?.covered === false && r.json.text === 'The manual doesn\'t cover that yet.' && r.json.sources?.length === 0, `the model's NOT_COVERED: the fixed line (got ${r.text})`)
+  check(r.status === 200 && r.json?.covered === false && r.json.text === 'The manual doesn\'t cover that yet.' && r.json.sources?.length === 0 && seen.length === n + 1, `the model asked, and its NOT_COVERED: the fixed line (got ${r.text}, ${seen.length - n} calls)`)
+  n = seen.length
   r = await ask(tester, 'invent a report step for me', '10.66.1.1')
-  check(r.status === 200 && r.json?.covered === false, `a reply that cites no section is not shown (got ${r.text})`)
+  check(r.status === 200 && r.json?.covered === false && seen.length === n + 1, `the model asked, and a reply that cites no section is not shown (got ${r.text}, ${seen.length - n} calls)`)
   n = seen.length
   r = await ask(tester, 'zzqx flibbert quorble', '10.66.1.1')
   check(r.status === 200 && r.json?.covered === false && seen.length === n, `nothing in the manual: not covered, and the model isn't asked (got ${r.text})`)
@@ -170,9 +191,36 @@ try {
   check(r.json?.questions?.some(q => q.question.includes('moon') && q.outcome === 'not_covered') && !r.text.includes('0177') && !r.text.includes('ci-concierge-dummy'), 'the unanswered questions are listed; no number, no key')
   const audit1 = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.questions_read'`)).rows[0].count)
   check(audit1 === audit0 + 1, 'opening the list is in the audit log')
-  const twoStep = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmails.split(',')[0].trim()])).rows[0]?.two_factor_enabled === true
-  r = await admin('PUT', '/api/admin/ask-help', { settings: { capCedis: 150, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: true, partners: false }, reason: 'check', basedOn: 'stale' }, '10.66.0.1')
-  check(r.status === (twoStep ? 409 : 403), `changing a setting needs two-step sign-in and the version read (got ${r.status}, two-step ${twoStep})`)
+  const adminEmail = adminEmails.split(',')[0].trim()
+  twoStepWas = (await db.query(`SELECT two_factor_enabled FROM "user" WHERE email = $1`, [adminEmail])).rows[0]?.two_factor_enabled === true
+  const next = { capCedis: 150, alertPercent: 80, perPersonPerDay: 20, testers: true, hosts: true, partners: false }
+  const basedOn = (await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')).json?.updatedAt ?? null
+  if (!twoStepWas) {
+    r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+    check(r.status === 403, `without two-step sign-in: 403 (got ${r.status})`)
+    // The rest needs a sys-admin with two-step sign-in: the flag the server reads, set for this check and put back
+    await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  }
+  r = await admin('PUT', '/api/admin/ask-help', { settings: { ...next, capCedis: 5001 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  check(r.status === 422 && /capCedis/.test(r.text), `a cap out of bounds: 422 (got ${r.status} ${r.text.slice(0, 100)})`)
+  r = await admin('PUT', '/api/admin/ask-help', { settings: { ...next, hosts: 'yes' }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  check(r.status === 422, `a setting of the wrong kind: 422, not the default (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/ask-help', { settings: { capCedis: 150 }, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  check(r.status === 422, `every setting must be sent: 422 (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn: '2020-01-01T00:00:00.000Z' }, '10.66.0.1')
+  check(r.status === 409, `a stale version: 409 (got ${r.status})`)
+  r = await admin('PUT', '/api/admin/ask-help', { settings: next, reason: 'ask-help-check', basedOn }, '10.66.0.1')
+  check(r.status === 200 && r.json?.changes?.includes('Ask Help monthly cap (GH₵): 100 → 150') && r.json.changes.includes('Offered to hosts: off → on'), `a save: 200 with its changes (got ${r.status} ${r.text.slice(0, 160)})`)
+  saved = true
+  r = await admin('GET', '/api/admin/ask-help', undefined, '10.66.0.1')
+  check(r.json?.settings?.capCedis === 150 && r.json.history?.[0]?.reason === 'ask-help-check' && r.json.history[0].changes.length === 2, `the history has who, why and what changed (got ${JSON.stringify(r.json?.history?.[0])})`)
+  const audited = Number((await db.query(`SELECT count(*) FROM audit_log WHERE action = 'help.ask_settings_changed' AND details LIKE '%ask-help-check%'`)).rows[0].count)
+  check(audited >= 1, 'the save is in the audit log')
+  // The host is offered it within 15 seconds (each process keeps the settings that long)
+  await new Promise(res => setTimeout(res, 16_000))
+  await db.query(`UPDATE help_spend SET cost_micro_usd = 0 WHERE month = $1`, [month])
+  r = await host('GET', '/api/manual/ask', undefined, '10.66.2.1')
+  check(r.json?.on === true, `with hosts switched on, the host is offered it (got ${r.text})`)
   r = await admin('GET', '/admin/82brands/system/concierge', undefined, '10.66.0.1')
   check(r.status === 200 && r.text.includes('Ask Help'), `System → Concierge shows Ask Help (got ${r.status})`)
 }
@@ -180,6 +228,11 @@ catch (e) {
   check(false, `Ask Help check stopped: ${e.message}`)
 }
 finally {
+  if (!twoStepWas) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmails.split(',')[0].trim()])
+  if (saved && !savedSetting) {
+    await db.query(`DELETE FROM platform_setting WHERE key = 'help.ask'`)
+    await db.query(`DELETE FROM setting_change WHERE key = 'help.ask' AND reason = 'ask-help-check'`)
+  }
   if (made.length) {
     await db.query(`DELETE FROM help_question WHERE user_id = ANY($1::text[])`, [made])
     await db.query(`DELETE FROM member WHERE user_id = ANY($1::uuid[])`, [made])
