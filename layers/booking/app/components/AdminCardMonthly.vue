@@ -6,7 +6,7 @@
  * expired and held at the month's end, with a CSV for Money OS. Totals only.
  */
 import { staffCedis } from '../../shared/utils/staff'
-import { heldFromMoves, type CardMonth } from '../../shared/utils/cardTotals'
+import type { CardMonth } from '../../shared/utils/cardTotals'
 
 const monthOf = (back: number) => {
   const d = new Date()
@@ -29,12 +29,11 @@ const COLS: Array<{ key: keyof CardMonth, label: string, money: boolean }> = [
   { key: 'spentPesewas', label: 'Spent', money: true },
   { key: 'refundedBackPesewas', label: 'Refunded back', money: true },
   { key: 'refundedToBuyersPesewas', label: 'Refunded to buyers', money: true },
+  { key: 'taxesRefundedPesewas', label: 'Taxes refunded', money: true },
   { key: 'expiredPesewas', label: 'Expired', money: true },
   { key: 'heldPesewas', label: 'Held at month end', money: true }
 ]
 const rows = computed(() => data.value?.rows ?? [])
-/** A month whose movements don't explain its change in what's held (a refund that extended an expired card, say): Finance looks */
-const odd = (i: number) => i > 0 && heldFromMoves(rows.value[i - 1]!.heldPesewas, rows.value[i]!) !== rows.value[i]!.heldPesewas
 </script>
 
 <template>
@@ -61,13 +60,13 @@ const odd = (i: number) => i > 0 && heldFromMoves(rows.value[i - 1]!.heldPesewas
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(r, i) in rows" :key="r.month" class="border-t border-default">
-            <td class="px-3 py-1.5 whitespace-nowrap">{{ monthLabel(r.month) }}<UBadge v-if="odd(i)" color="warning" variant="subtle" size="sm" class="ml-1">check</UBadge></td>
+          <tr v-for="r in rows" :key="r.month" class="border-t border-default">
+            <td class="px-3 py-1.5 whitespace-nowrap">{{ monthLabel(r.month) }}<UBadge v-if="!r.addsUp" color="warning" variant="subtle" size="sm" class="ml-1">check</UBadge></td>
             <td v-for="c in COLS" :key="c.key" class="px-3 py-1.5 text-right tabular-nums whitespace-nowrap">{{ c.money ? staffCedis(r[c.key] as number) : r[c.key] }}<span v-if="c.key === 'expiredPesewas' && r.cardsExpired" class="block text-xs text-muted">{{ r.cardsExpired }} {{ r.cardsExpired === 1 ? 'card' : 'cards' }}</span></td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p class="text-xs text-muted">Sold: cards bought and issued that month (taxes in sales: only while cards are taxed at the sale). Spent, refunded back and refunded to buyers: by the day it happened. Expired: what was left on cards whose use-by date fell that month and has passed. Held: on cards still valid after the month's last day; this month's is so far. "check" marks a month whose movements don't add up to its change in what's held.</p>
+    <p class="text-xs text-muted">Sold: cards bought and issued that month (taxes in sales: only while cards are taxed at the sale). Spent, refunded back (booking refunds onto cards) and refunded to buyers: by the day it happened; a refund to a buyer that Paystack turned down is taken back in the month it was turned down, with its taxes. Expired: what was left on cards whose use-by date fell that month and has passed. Held: on cards still valid after the month's last day; this month's is so far, on cards still valid today. A refund back onto an expired card brings it back: the months since its use-by date move (expired goes down, held goes up). "check" marks a month whose movements don't add up to its change in what's held.</p>
   </section>
 </template>
