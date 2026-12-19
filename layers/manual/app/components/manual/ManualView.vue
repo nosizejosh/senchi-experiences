@@ -146,6 +146,8 @@ function follow(e: MouseEvent) {
     <template v-else>
       <UPageHeader title="Help" description="How each part of the app works, for what you do here. Press ? on any page to open its section." />
       <UPageBody>
+        <!-- Ask Help (#666, D269): only when the server says this reader may ask -->
+        <ManualAskHelp :base="base" @search="searchOpen = true" />
         <p v-if="!pages.length" class="text-muted">There are no manual pages for your account yet.</p>
         <UPageGrid v-else>
           <UPageCard v-for="p in pages" :key="p.slug" :title="p.title" :description="p.description" :to="`${base}/${p.slug}`" icon="i-lucide-book-open" />

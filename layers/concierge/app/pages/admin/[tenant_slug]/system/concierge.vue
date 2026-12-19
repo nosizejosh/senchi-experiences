@@ -3,7 +3,8 @@
  * System → Concierge (#61, D251): whether the AI concierge is on for guests
  * and why not, this month's spend against the cap, the cap and the rates it is
  * counted at (two-step sign-in and a reason to change), and the conversations
- * kept for 30 days. Sys-admins only (server middleware refuses everyone else,
+ * kept for 30 days; then Ask Help's own switch, cap, settings and questions
+ * (#666, D269, `AdminAskHelpCard`). Sys-admins only (server middleware refuses everyone else,
  * D27; the API checks again). Reading a conversation is audited.
  */
 import type { ConciergeSettings } from '../../../../../shared/utils/concierge'
@@ -161,6 +162,9 @@ async function read(id: string) {
         </div>
       </section>
     </template>
+
+    <!-- Ask Help in the manual (#666, D269): the same provider and rates, its own cap -->
+    <AdminAskHelpCard />
 
     <UModal :open="reviewing" title="Save the concierge settings?" description="They apply from the next guest message." @update:open="v => reviewing = v">
       <template #body>
