@@ -65,6 +65,7 @@ export const COVERED = [
   'host/[slug]/bookings/[code]/invoices.post.ts',
   'host/[slug]/invoices/[number]/index.get.ts',
   'host/[slug]/invoices/[number]/void.post.ts',
+  'host/[slug]/invoices/[number]/send.post.ts',
   'host/[slug]/companies/[id]/credit.put.ts',
   'host/[slug]/bookings/[code]/credit.post.ts',
   'host/[slug]/bookings/[code]/transfers.post.ts',

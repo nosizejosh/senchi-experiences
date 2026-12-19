@@ -175,6 +175,37 @@ try {
   check(r.status === 409 && r.json?.data?.number === first, `the same again is refused, naming ${first} (got ${r.status})`)
   r = await admin('POST', `${B}/bookings/${t.code}/company`, { accountId: null })
   check(r.status === 409 && r.text.includes(first), `the company can't change while ${first} is in force (got ${r.status})`)
+
+  console.log('== emailing the invoice (#584, D255)')
+  r = await anon('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  check(r.status === 401, `signed out can't email it (got ${r.status})`)
+  r = await member('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  check(r.status === 403, `a member can't email it (got ${r.status})`)
+  r = await admin('POST', `${B}/invoices/${first}/send`, {})
+  check(r.status === 400, `only with confirm (got ${r.status})`)
+  const logBefore = process.env.SERVER_LOG ? (await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').length : 0
+  r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  check(r.status === 200 && r.json?.result === 'held', `to the billing email, not on the allowlist: held in the outbox (got ${r.status} ${r.json?.result})`)
+  if (process.env.SERVER_LOG) {
+    const added = (await import('node:fs')).readFileSync(process.env.SERVER_LOG, 'utf8').slice(logBefore)
+    check(added.includes('[outbox]') && added.includes(t.code) && !added.includes(`hr-${suffix}`), `the outbox line names the booking, never the address`)
+  }
+  r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  check(r.status === 409 && /Wait 10 minutes/.test(r.text), `not twice in 10 minutes (got ${r.status})`)
+  s = await admin('GET', `${B}/bookings/${t.code}`)
+  const sentRow = s.json?.invoices?.find(i => i.number === first)
+  check(!!sentRow?.lastSentAt && sentRow.sentCount === 1 && s.json.company?.billingEmail === `hr-${suffix}@acme.example`, `the card shows it was emailed once and where it goes (${sentRow?.sentCount})`)
+  const sentAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'invoice.sent' AND target_id = $1`, [t.code])).rows
+  check(sentAudit.length === 1 && sentAudit[0].details.includes('"result":"held"') && !sentAudit[0].details.includes('@'), 'audited as held, with no address')
+  r = await member('GET', `${B}/bookings/${t.code}`)
+  check(r.status === 200 && r.json?.company?.billingEmail === null, 'a member sees no billing email on the booking')
+  // An allowed address goes to the email provider; with none set up in CI it fails, says so, and gives the claim back
+  await db.query(`UPDATE corporate_account SET billing_email = $1 WHERE id = $2`, [adminEmails.split(',')[0].trim(), acme])
+  await db.query(`UPDATE invoice SET last_sent_at = now() - interval '11 minutes' WHERE number = $1`, [first])
+  r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  const after = (await db.query(`SELECT sent_count FROM invoice WHERE number = $1`, [first])).rows[0]
+  check(r.status === 502 && /didn't go/.test(r.text) && after.sent_count === 1, `a send the provider refuses: 502, and it can be tried again at once (got ${r.status}, ${after.sent_count})`)
+  await db.query(`UPDATE corporate_account SET billing_email = $1 WHERE id = $2`, [`hr-${suffix}@acme.example`, acme])
   r = await admin('GET', `${B}/invoices/${first}`)
   let text = pdfText(r)
   check(r.status === 200 && text.startsWith('%PDF') && text.includes(`Invoice ${first}`) && text.includes(`To:   ${name}, TIN C0012345678`) && text.includes('Purchase order: PO 2027/114') && text.includes('Deposit') && text.includes(t.code), `the PDF names the company, TIN, PO, booking and deposit (got ${r.status})`)
