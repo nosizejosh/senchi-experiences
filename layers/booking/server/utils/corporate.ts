@@ -10,6 +10,7 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
+import { transfersPesewas } from './transfers'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -209,8 +210,10 @@ const ENDED = ['cancelled', 'refunded', 'expired']
 export async function setBookingCompany(orgId: string, code: string, accountId: string | null, by: string) {
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
-    const [b] = (await tx.execute(sql`select id, status, corporate_account_id, group_plan_id, team_budget from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, status: string, corporate_account_id: string | null, group_plan_id: string | null, team_budget: { company: string } | null }>
+    const [b] = (await tx.execute(sql`select id, status, corporate_account_id, group_plan_id, team_budget, on_credit_at from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, status: string, corporate_account_id: string | null, group_plan_id: string | null, team_budget: { company: string } | null, on_credit_at: Date | null }>
     if (!b) throw new CorporateError(404, 'Booking not found')
+    // Its debt counts against this company's credit (#583, D254): the company stays as long as the booking does
+    if (b.on_credit_at && (b.corporate_account_id ?? null) !== accountId) throw new CorporateError(409, 'This booking is on credit with its company, so the company can\'t change.')
     if (ENDED.includes(b.status)) throw new CorporateError(409, `This booking is ${b.status}; its company can't change now.`)
     if ((b.corporate_account_id ?? null) === accountId) return null
     const [open] = await tx.select({ number: invoice.number }).from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
@@ -378,7 +381,7 @@ async function received(bookingId: string, payer: number | null = null) {
   ])
   const payments = payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))
   // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
-  const transfers = payer == null ? Number(((await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as n from bank_transfer where booking_id = ${bookingId}::uuid and status = 'received'`)).rows[0] as { n: number }).n) : 0
+  const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
   return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas + transfers
 }
 

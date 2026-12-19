@@ -7,6 +7,7 @@ import { partnerDeadline } from '../../shared/utils/partner'
 import { creditDueOn, creditLeft, creditProblems, creditRefusal, transferRefusal, type CreditTerms } from '../../shared/utils/credit'
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
+import { transfersPesewas } from './transfers'
 
 /**
  * Credit terms (#583, D254): 82Brands grants a company credit; staff confirm
@@ -32,19 +33,13 @@ export async function mustBeHosts(orgId: string, what: { booking: string } | { a
   if (!(await getAdminDB().execute(q)).rows.length) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 }
 
-/** What bank transfers recorded for a booking add up to, reversed ones left out */
-export async function transfersIn(db: Db | Tx, bookingId: string): Promise<number> {
-  const [r] = (await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as n from bank_transfer where booking_id = ${bookingId}::uuid and status = 'received'`)).rows as Array<{ n: number }>
-  return Number(r?.n ?? 0)
-}
-
 /** What a booking has received: Paystack payments less refunds, plus bank transfers */
 async function gotFor(db: Db | Tx, bookingId: string) {
   const [payments, refunds] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  return { paystack: bookingMoney(payments, refunds).netPesewas, transfers: await transfersIn(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
+  return { paystack: bookingMoney(payments, refunds).netPesewas, transfers: await transfersPesewas(db, bookingId), anyPaid: payments.some(p => p.status === 'success') }
 }
 
 /**
@@ -109,14 +104,14 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     if (!b!.corporateAccountId) throw new CorporateError(409, 'Name the company this booking is for first.')
     // The company's lock, so two of its bookings can't both use the last of its credit
     const [a] = (await tx.execute(sql`select name, active, credit_days, credit_limit_pesewas from corporate_account where id = ${b!.corporateAccountId}::uuid for update`)).rows as Array<{ name: string, active: boolean, credit_days: number | null, credit_limit_pesewas: number | null }>
-    const [open] = await tx.select({ number: invoice.number }).from(invoice).where(and(eq(invoice.bookingId, b!.id), eq(invoice.status, 'issued'))).limit(1)
+    const [open] = await tx.select({ number: invoice.number, totalPesewas: invoice.totalPesewas }).from(invoice).where(and(eq(invoice.bookingId, b!.id), eq(invoice.status, 'issued'))).limit(1)
     const got = await gotFor(tx, b!.id)
     const owed = await creditOwed(tx, b!.corporateAccountId, b!.id)
     const [{ now }] = (await tx.execute(sql`select now() as now`)).rows as Array<{ now: Date | string }>
     const at = new Date(now)
     const lapsed = b!.status === 'awaiting_payment' ? !b!.holdExpiresAt || b!.holdExpiresAt.getTime() <= at.getTime() : b!.status === 'quoted' ? !b!.quoteValidUntil || b!.quoteValidUntil < at.toISOString().slice(0, 10) : false
     const terms = a?.credit_days && a.credit_limit_pesewas ? { days: Number(a.credit_days), limitPesewas: Number(a.credit_limit_pesewas) } : null
-    const why = creditRefusal({ status: b!.status, totalPesewas: b!.totalPesewas, split: !!b!.split, paidPesewas: got.anyPaid ? Math.max(1, got.paystack) : got.transfers, onCredit: !!b!.onCreditAt, invoiceInForce: !!open, terms, companyActive: !!a?.active, owedPesewas: owed.owedPesewas, overdue: owed.overdue, lapsed })
+    const why = creditRefusal({ status: b!.status, totalPesewas: b!.totalPesewas, split: !!b!.split, paidPesewas: got.anyPaid ? Math.max(1, got.paystack) : got.transfers, onCredit: !!b!.onCreditAt, invoiceInForce: !!open, invoicePesewas: open?.totalPesewas ?? null, terms, companyActive: !!a?.active, owedPesewas: owed.owedPesewas, overdue: owed.overdue, lapsed })
     if (why) throw new CorporateError(409, why)
     if (expectPesewas !== b!.totalPesewas) throw new CorporateError(409, 'The total has changed since you looked. Look again.')
     if (!await takePlaces(tx, b!.id)) throw new CorporateError(409, 'A place on this booking has gone since it was held, so it can\'t be confirmed. Quote it again.')
@@ -201,9 +196,10 @@ export async function creditOffer(b: typeof booking.$inferSelect) {
   const c = await creditOf(b.corporateAccountId)
   if (!c) return null
   const db = getAdminDB()
-  const [open] = await db.select({ number: invoice.number }).from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
+  const [open] = await db.select({ number: invoice.number, totalPesewas: invoice.totalPesewas }).from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
+  const [acct] = await db.select({ active: corporateAccount.active }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1)
   const got = await gotFor(db, b.id)
   const lapsed = b.status === 'awaiting_payment' ? !b.holdExpiresAt || b.holdExpiresAt.getTime() <= Date.now() : b.status === 'quoted' ? !b.quoteValidUntil || b.quoteValidUntil < today() : false
-  const why = creditRefusal({ status: b.status, totalPesewas: b.totalPesewas, split: !!b.split, paidPesewas: got.anyPaid ? Math.max(1, got.paystack) : 0, onCredit: false, invoiceInForce: !!open, terms: { days: c.days, limitPesewas: c.limitPesewas }, companyActive: true, owedPesewas: c.owedPesewas, overdue: c.overdue, lapsed })
+  const why = creditRefusal({ status: b.status, totalPesewas: b.totalPesewas, split: !!b.split, paidPesewas: got.anyPaid ? Math.max(1, got.paystack) : 0, onCredit: false, invoiceInForce: !!open, invoicePesewas: open?.totalPesewas ?? null, terms: { days: c.days, limitPesewas: c.limitPesewas }, companyActive: !!acct?.active, owedPesewas: c.owedPesewas, overdue: c.overdue, lapsed })
   return { days: c.days, leftPesewas: c.leftPesewas, dueOn: creditDueOn(b.onDate, b.nights, c.days), totalPesewas: b.totalPesewas, refusal: why }
 }

@@ -195,15 +195,15 @@ async function saveCard() {
             <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Trips table, scrolls sideways">
               <table class="w-full text-sm">
                 <thead class="text-left text-xs text-muted">
-                  <tr><th class="py-1 font-normal">Booking</th><th class="py-1 font-normal">Date</th><th class="py-1 font-normal">Status</th><th class="py-1 text-right font-normal">Total</th><th class="py-1 text-right font-normal">They paid</th></tr>
+                  <tr><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">Date</th><th class="py-1 pr-3 font-normal">Status</th><th class="py-1 pl-3 text-right font-normal">Total</th><th class="py-1 pl-3 text-right font-normal">They paid</th></tr>
                 </thead>
                 <tbody>
                   <tr v-for="t in data.trips" :key="t.code" class="border-t border-default">
-                    <td class="py-1"><NuxtLink :to="`/admin/${slug}/bookings/${t.code}`" class="font-medium text-primary hover:underline">{{ t.code }}</NuxtLink><span v-if="t.team" class="text-muted"> · team share</span></td>
-                    <td class="py-1">{{ t.onDate }}</td>
-                    <td class="py-1">{{ t.status.replace(/_/g, ' ') }}<span v-if="t.creditDueOn" class="text-muted"> · on credit, due {{ t.creditDueOn }}</span></td>
-                    <td class="py-1 text-right tabular-nums">{{ staffCedis(t.totalPesewas) }}</td>
-                    <td class="py-1 text-right tabular-nums">{{ staffCedis(t.paidPesewas) }}</td>
+                    <td class="whitespace-nowrap py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${t.code}`" class="font-medium text-primary hover:underline">{{ t.code }}</NuxtLink><span v-if="t.team" class="text-muted"> · team share</span></td>
+                    <td class="whitespace-nowrap py-1 pr-3">{{ t.onDate }}</td>
+                    <td class="py-1 pr-3">{{ t.status.replace(/_/g, ' ') }}<span v-if="t.creditDueOn" class="text-muted"> · on credit, due {{ t.creditDueOn }}</span></td>
+                    <td class="py-1 pl-3 text-right tabular-nums whitespace-nowrap">{{ staffCedis(t.totalPesewas) }}</td>
+                    <td class="py-1 pl-3 text-right tabular-nums whitespace-nowrap">{{ staffCedis(t.paidPesewas) }}</td>
                   </tr>
                 </tbody>
               </table>

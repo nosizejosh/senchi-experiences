@@ -159,10 +159,10 @@ export const booking = pgTable('booking', {
   split: text('split'),
   /** A team budget's split (#103, D219, D220): the company, the allowance per person and how many it covered; the split is stored as `custom` */
   teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
-  /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
   creditDueOn: date('credit_due_on'),
+  /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
   corporateAccountId: uuid('corporate_account_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()

@@ -255,7 +255,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
       </form>
     </div>
 
-    <UModal v-if="creditOffer && !creditOffer.refusal" v-model:open="creditOpen" title="Confirm on credit?" description="The booking is confirmed with no money in. This can't be undone by tapping again.">
+    <UModal v-if="creditOffer && !creditOffer.refusal" v-model:open="creditOpen" title="Confirm on credit?" description="The booking is confirmed with no money in, and stays on credit until it is paid or cancelled.">
       <template #body>
         <p class="text-sm">{{ company?.name }} owes <b>{{ staffCedis(creditOffer.totalPesewas) }}</b> by <b>{{ creditOffer.dueOn }}</b>, against {{ inForce?.number }}. The places are taken now, and partners are paid as for any confirmed booking.</p>
         <UCheckbox v-model="owes" class="mt-3" :label="`${company?.name} has agreed to pay this by ${creditOffer.dueOn}`" />

@@ -138,7 +138,8 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     eq(booking.organizationId, organizationId),
     inArray(booking.status, [...ACTIVE_STATUSES]),
     // A request waits however old its day; anything else has a day still to come
-    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`)
+    // A booking on credit stays until it's paid: its due day comes after the trip (#583, D254)
+    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`, sql`${booking.onCreditAt} is not null`)
   )).orderBy(asc(booking.onDate))
   const ids = rows.map(r => r.id)
   const lines = ids.length

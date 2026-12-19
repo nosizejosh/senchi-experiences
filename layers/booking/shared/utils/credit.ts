@@ -3,6 +3,7 @@
  * share these rules. Amounts are integer pesewas; days are ISO dates.
  */
 import type { Problem } from './corporate'
+import { cedis } from './receipt'
 
 export const CREDIT_DAYS_MAX = 60
 export const CREDIT_LIMIT_MIN = 100
@@ -37,6 +38,8 @@ export interface CreditAsk {
   paidPesewas: number
   onCredit: boolean
   invoiceInForce: boolean
+  /** What the invoice in force bills: it must be the booking's total */
+  invoicePesewas?: number | null
   terms: CreditTerms | null
   companyActive: boolean
   /** What the company's other bookings on credit still owe */
@@ -57,15 +60,16 @@ export function creditRefusal(a: CreditAsk): string | null {
   if (a.onCredit) return 'This booking is on credit already.'
   if (!a.terms) return 'This company has no credit terms. A sys-admin sets them on the company\'s page.'
   if (!a.companyActive) return 'This company is marked inactive.'
+  if (a.overdue) return 'This company has a booking on credit that is overdue. No more credit until it is paid.'
   if (a.status !== 'quoted' && a.status !== 'awaiting_payment') return a.status === 'requested' ? 'Quote it first.' : `This booking is ${a.status.replace(/_/g, ' ')}; only a quote or a booking waiting for payment goes on credit.`
   if (a.lapsed) return 'Its time to pay has run out. Quote it again.'
   if (a.split) return 'The group split this booking, so each pays their own share: it can\'t go on credit.'
   if (a.paidPesewas > 0) return 'Someone has paid towards it already, so it is paid the usual way.'
   if (!a.totalPesewas) return 'It has no price yet.'
   if (!a.invoiceInForce) return 'Issue the invoice first: the company pays against it.'
-  if (a.overdue) return 'This company has a booking on credit that is overdue. No more credit until it is paid.'
+  if (a.invoicePesewas != null && a.invoicePesewas !== a.totalPesewas) return `The invoice in force says ${cedis(a.invoicePesewas)}, not the booking's ${cedis(a.totalPesewas)}: issue it again first.`
   const left = creditLeft(a.terms.limitPesewas, a.owedPesewas)
-  if (a.totalPesewas > left) return `It is more than the company's credit left (GH₵${(left / 100).toFixed(2)} of GH₵${(a.terms.limitPesewas / 100).toFixed(2)}).`
+  if (a.totalPesewas > left) return `It is more than the company's credit left (${cedis(left)} of ${cedis(a.terms.limitPesewas)}).`
   return null
 }
 
@@ -74,7 +78,7 @@ export function transferRefusal(t: { amountPesewas: number, receivedOn: string, 
   if (!b.onCredit) return 'Bank transfers are recorded only on a booking on credit.'
   if (['cancelled', 'refunded', 'expired'].includes(b.status)) return `This booking is ${b.status}; nothing more is due on it.`
   if (!Number.isInteger(t.amountPesewas) || t.amountPesewas <= 0) return 'Give the amount in cedis, like 2500 or 2500.50.'
-  if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (GH₵${(b.leftPesewas / 100).toFixed(2)}).`
+  if (t.amountPesewas > b.leftPesewas) return `That is more than is left to pay (${cedis(b.leftPesewas)}).`
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.receivedOn) || Number.isNaN(Date.parse(`${t.receivedOn}T00:00:00Z`))) return 'Give the day it reached the account.'
   if (t.receivedOn > today) return 'The day it reached the account can\'t be in the future.'
   if (!BANK_REF_RE.test(t.reference.trim())) return 'The bank\'s reference: 3 to 40 letters, digits, spaces and / . _ # -'
