@@ -8,6 +8,10 @@
  *   one isn't; a phone-only payer gets it by SMS (#44, D102) through a
  *   stand-in Arkesel on NUXT_SMS_API_BASE: held for a guest's number, sent
  *   for an allowlisted one, in plain characters with the code and link;
+ * - a payer who gave both an email and a phone gets one receipt per channel
+ *   (#463, D148): both sent for allowlisted addresses (one SMS, none more on a
+ *   repeated notice), both held for a guest's, and an audit row per channel
+ *   with neither the address nor the number;
  * - Paystack's notice twice still means one receipt;
  * - a processed refund sends its own receipt;
  * - the guest's address is never stored with the receipt.
@@ -196,6 +200,38 @@ try {
   await handled(db, `charge.success:${again4}`, 80)
   await sleep(1500)
   check(sms.length === n4, `a repeated notice sends no second SMS (${n4} -> ${sms.length})`)
+
+  console.log('== a payer who gave both an email and a phone: one receipt per channel, audited without the address (#463, D148)')
+  const b5 = await book({ email: ADMIN, phone: '024 000 0099' })
+  const p5 = await pay(b5)
+  const sms5 = (await receiptForChannel('payment', p5, 'sms'))
+  const email5 = (await receiptForChannel('payment', p5, 'email'))
+  check(sms5.length === 1 && sms5[0].status === 'sent', `allowlisted: the SMS is sent (${sms5.map(x => x.status).join(', ')}: ${sms5[0]?.error ?? 'ok'})`)
+  check(email5.length === 1 && (email5[0].status === 'sent' || (email5[0].status === 'not_configured' && email5[0].error === 'NUXT_RESEND_API_KEY not set')), `and the email is sent, or not configured only for the missing key (${email5.map(x => x.status).join(', ')}: ${email5[0]?.error ?? 'ok'})`)
+  check(sms.filter(m => m.message.includes(b5.code)).length === 1, 'one SMS at Arkesel for it')
+  const n5 = sms.length
+  const pay5 = (await db.query(`SELECT reference, amount_pesewas FROM payment WHERE id = $1`, [p5])).rows[0]
+  const again5 = paystack.state.nextId++
+  await notify(H, sk, 'charge.success', { id: again5, reference: pay5.reference, amount: pay5.amount_pesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${again5}`)
+  await handled(db, `charge.success:${again5}`, 80)
+  await sleep(1500)
+  const rows5 = (await db.query(`SELECT channel FROM receipt WHERE kind = 'payment' AND subject_id = $1`, [p5])).rows
+  check(sms.length === n5 && rows5.length === 2, `a repeated notice sends nothing more and adds no row (${n5} -> ${sms.length} SMS, ${rows5.length} rows)`)
+  const b6 = await book({ email: GUEST, phone: '024 000 0009' })
+  const p6 = await pay(b6)
+  const sms6 = (await receiptForChannel('payment', p6, 'sms'))
+  const email6 = (await receiptForChannel('payment', p6, 'email'))
+  check(sms6[0]?.status === 'held' && email6[0]?.status === 'held' && sms6.length === 1 && email6.length === 1, `a guest's: both held (sms ${sms6[0]?.status}, email ${email6[0]?.status})`)
+  check(!sms.some(m => m.message.includes(b6.code)), 'nothing reached Arkesel for it')
+  for (const [b, label] of [[b5, 'allowlisted'], [b6, 'guest']]) {
+    const audits = (await db.query(`SELECT a.status, a.details FROM audit_log a JOIN booking bk ON bk.id::text = a.target_id WHERE a.category = 'messages' AND bk.code = $1`, [b.code])).rows
+    // A row per attempt: a channel that failed or wasn't configured is tried again on a repeated notice (D148), one sent or held isn't
+    const channels = audits.map(x => JSON.parse(x.details).channel)
+    const text = JSON.stringify(audits)
+    check([...new Set(channels)].sort().join() === 'email,sms' && channels.filter(c => c === 'sms').length === 1, `${label}: audited on both channels, the SMS once (${channels.sort().join()})`)
+    check(!text.includes(ADMIN) && !text.includes(GUEST) && !/24 ?000 ?00(09|99)/.test(text), `${label}: neither the address nor the number in them`)
+  }
 
   console.log('== a processed refund sends its own receipt')
   twoFactorUser = (await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1 RETURNING id`, [ADMIN])).rows[0]?.id
