@@ -1,0 +1,232 @@
+#!/usr/bin/env node
+/**
+ * Credit terms end to end (#583, D254), against a running server, its
+ * database and the stand-in Paystack on port 4010 (scripts/lib/money-test.mjs):
+ *
+ * - granting credit: a sys-admin with two-step sign-in only; a host's owner
+ *   can't (403); without two-step, 403; bounds refused (422); audited;
+ * - confirming on credit: owners and admins with two-step sign-in, only a
+ *   quote with an invoice in force, at the total they saw, within the credit
+ *   left; the booking is confirmed with its due day (the trip's day plus the
+ *   net days) as its balance day; a second booking over the credit left, and
+ *   any booking while one is overdue, is refused;
+ * - paying: the pay link asks for everything left; a bank transfer is
+ *   recorded only by a sys-admin with two-step sign-in, never over what is
+ *   left; transfers and Paystack together make it paid; a transfer reversed
+ *   with a reason stops counting and the booking goes back to confirmed;
+ *   the invoice says "On credit: due in full by", and its paid state counts
+ *   transfers;
+ * - overdue: the company's page says so, and Today lists the booking late.
+ *
+ * Usage: node scripts/credit-check.mjs http://localhost:3000. Removes what it
+ * made. Refuses to run when NODE_ENV=production.
+ */
+import { randomUUID } from 'node:crypto'
+import pg from 'pg'
+import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run with NODE_ENV=production')
+  process.exit(2)
+}
+const H = process.argv[2] ?? 'http://localhost:3000'
+requireFreshBuild(H)
+const { NUXT_DATABASE_URL: url, NUXT_PAYSTACK_SECRET_KEY: sk, NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: adminPassword } = process.env
+if (!url || !sk?.startsWith('sk_test_') || !adminEmails || !adminPassword) {
+  console.error('NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY, NUXT_SUPER_ADMIN_EMAILS and NUXT_SUPER_ADMIN_INITIAL_PASSWORD must be set')
+  process.exit(2)
+}
+
+const { check, failures } = checker()
+const paystack = await fakePaystack(sk)
+const db = new pg.Client({ connectionString: url })
+await db.connect()
+const admin = person(H)
+const owner = person(H)
+const suffix = randomUUID().slice(0, 6)
+const codes = new Set()
+const eventKeys = []
+const userIds = []
+let accountId = null
+let ip = 0
+const B = '/api/host/senchi'
+const STOPS = ['group-transfer-accra-return', 'resort-day-pass-lunch', 'dodi-island-cruise']
+const PRICES = [250_000, 600_000, 734_000]
+const TOTAL = PRICES.reduce((n, p) => n + p, 0)
+
+async function book(days = 40) {
+  const r = await admin('POST', '/api/bookings', { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(days), guests: 20, contact: { name: 'Credit check guest', email: 'credit-check@example.com' }, acceptTerms: true }, `10.94.0.${++ip}`)
+  if (r.json?.code) codes.add(r.json.code)
+  return r.json
+}
+/** A team day-out named for the company, quoted at PRICES, with its invoice in force */
+async function quoted(days = 40) {
+  const b = await book(days)
+  await admin('POST', `${B}/bookings/${b.code}/company`, { accountId })
+  await admin('POST', `${B}/bookings/${b.code}/quote`, { lines: STOPS.map((p, i) => ({ product: p, amountPesewas: PRICES[i] })), validUntil: inDays(7) })
+  return b
+}
+const row = code => db.query('SELECT status, on_credit_at, credit_due_on::text AS due, balance_due_date::text AS balance_due FROM booking WHERE code = $1', [code]).then(r => r.rows[0])
+const twoStep = on => db.query('UPDATE "user" SET two_factor_enabled = $1 WHERE email = $2', [on, adminEmails.split(',')[0].trim()])
+const pdfText = r => (r.text ?? '').replace(/\\\(/g, '(').replace(/\\\)/g, ')')
+
+try {
+  const host = (await db.query(`SELECT id FROM organization WHERE slug = 'senchi'`)).rows[0]?.id
+  if (!host) throw new Error('Seed the catalogue first (no senchi organisation)')
+  let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
+  if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
+  // A host's owner who isn't a sys-admin, with two-step sign-in on
+  const email = `credit-owner-${suffix}@example.com`
+  const password = `Cr-${suffix}-Passw0rd!`
+  await admin('POST', '/api/auth/admin/create-user', { email, password, name: 'Credit check owner', role: 'user' })
+  const ownerId = (await db.query('UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id', [email])).rows[0].id
+  userIds.push(ownerId)
+  await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'owner', now())`, [randomUUID(), host, ownerId])
+  r = await owner('POST', '/api/auth/sign-in/email', { email, password }, '10.94.1.1')
+  if (r.status !== 200) throw new Error(`owner sign-in returned ${r.status}`)
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [ownerId])
+  r = await admin('POST', `${B}/companies`, { name: `Credit Check ${suffix} Ltd`, tin: 'C0012345678' })
+  accountId = r.json?.id
+
+  console.log('== granting credit (82Brands only)')
+  await twoStep(false)
+  r = await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: { days: 30, limitPesewas: 2_000_000 } })
+  check(r.status === 403 && /two-step/i.test(r.text), `a sys-admin without two-step sign-in can't grant credit (${r.status})`)
+  await twoStep(true)
+  r = await owner('PUT', `${B}/companies/${accountId}/credit`, { credit: { days: 30, limitPesewas: 2_000_000 } })
+  check(r.status === 403 && /Only 82Brands/.test(r.text), `a host's owner can't grant credit (${r.status})`)
+  r = await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: { days: 61, limitPesewas: 2_000_000 } })
+  check(r.status === 422, `61 days is refused (${r.status})`)
+  r = await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: { days: 30, limitPesewas: 2_000_000 } })
+  let co = await admin('GET', `${B}/companies/${accountId}`)
+  check(r.status === 200 && co.json?.credit?.days === 30 && co.json.credit.limitPesewas === 2_000_000 && co.json.credit.leftPesewas === 2_000_000, `30 days, up to GH₵20,000 (${JSON.stringify(co.json?.credit)})`)
+  const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'company.credit_set' AND target_id = $1`, [accountId])).rows[0]
+  check(!!audit && /"days":30/.test(audit.details) && /"limitPesewas":2000000/.test(audit.details), 'audited with the days and the limit')
+
+  console.log('== confirming on credit')
+  const a = await book()
+  await admin('POST', `${B}/bookings/${a.code}/company`, { accountId })
+  r = await admin('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 409 && /Quote it first/.test(r.text), `a request can't go on credit (${r.status})`)
+  await admin('POST', `${B}/bookings/${a.code}/quote`, { lines: STOPS.map((p, i) => ({ product: p, amountPesewas: PRICES[i] })), validUntil: inDays(7) })
+  let s = await admin('GET', `${B}/bookings/${a.code}`)
+  check(s.json?.totalPesewas === TOTAL && s.json?.creditOffer?.refusal?.startsWith('Issue the invoice first'), `quoted at GH₵${TOTAL / 100}; the card says to issue the invoice first (${s.json?.totalPesewas}, ${s.json?.creditOffer?.refusal})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/invoices`, {})
+  const inv = r.json?.number
+  r = await admin('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL - 1 })
+  check(r.status === 409 && /total has changed/.test(r.text), `the total staff saw must be the total (${r.status})`)
+  await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [ownerId])
+  r = await owner('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 403 && /two-step/i.test(r.text), `an owner without two-step sign-in can't (${r.status})`)
+  await db.query('UPDATE "user" SET two_factor_enabled = true WHERE id = $1', [ownerId])
+  r = await owner('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  let bk = await row(a.code)
+  const dueA = inDays(40 + 30)
+  check(r.status === 200 && bk.status === 'confirmed' && !!bk.on_credit_at && bk.due === dueA && bk.balance_due === dueA && r.json.creditDueOn === dueA, `the owner confirms it on credit: confirmed, due ${dueA}, the balance's day too (${r.status} ${bk.status} ${bk.due})`)
+  r = await owner('POST', `${B}/bookings/${a.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 409 && /on credit already/.test(r.text), `not twice (${r.status})`)
+  const onCredit = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.on_credit' AND target_id = $1`, [a.code])).rows[0]
+  check(!!onCredit && onCredit.details.includes(`"amountPesewas":${TOTAL}`) && onCredit.details.includes(inv), 'audited with the amount and the invoice')
+  r = await admin('GET', `${B}/invoices/${inv}`)
+  check(pdfText(r).includes(`On credit: due in full by ${dueA}.`) && !pdfText(r).includes('The deposit secures'), 'the invoice says the whole amount is due by its day')
+
+  console.log('== the credit left')
+  const b2 = await quoted(45)
+  await admin('POST', `${B}/bookings/${b2.code}/invoices`, {})
+  r = await admin('POST', `${B}/bookings/${b2.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 409 && /more than the company's credit left \(GH₵4160\.00 of GH₵20000\.00\)/.test(r.text), `a second booking over the credit left is refused (${r.json?.statusMessage})`)
+  co = await admin('GET', `${B}/companies/${accountId}`)
+  check(co.json?.credit?.owedPesewas === TOTAL && co.json.credit.leftPesewas === 2_000_000 - TOTAL && co.json.trips.find(t => t.code === a.code)?.creditDueOn === dueA, `the company owes GH₵${TOTAL / 100}, GH₵${(2_000_000 - TOTAL) / 100} left; its trips say on credit (${JSON.stringify(co.json?.credit)})`)
+
+  console.log('== paying: bank transfers and the pay link')
+  r = await owner('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: 500_000, receivedOn: inDays(0), reference: 'GCB FT1', seen: true })
+  check(r.status === 403 && /Only 82Brands/.test(r.text), `a host's owner can't record a transfer (${r.status})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: TOTAL + 1, receivedOn: inDays(0), reference: 'GCB FT1', seen: true })
+  check(r.status === 409 && /more than is left/.test(r.text), `never more than is left (${r.status})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: 500_000, receivedOn: inDays(1), reference: 'GCB FT1', seen: true })
+  check(r.status === 409 && /future/.test(r.text), `not a day to come (${r.status})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: 500_000, receivedOn: inDays(0), reference: 'GCB FT1' })
+  check(r.status === 400, `only with the tick that it was seen in the account (${r.status})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: 500_000, receivedOn: inDays(0), reference: 'GCB FT1', seen: true })
+  const firstTransfer = r.json?.id
+  check(r.status === 200 && r.json.leftPesewas === TOTAL - 500_000 && !r.json.paid, `GH₵5,000 recorded; GH₵${(TOTAL - 500_000) / 100} left (${r.status} ${r.json?.leftPesewas})`)
+  const pay = await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.94.2.${++ip}`)
+  check(pay.status === 200 && pay.json.amountPesewas === TOTAL - 500_000, `the pay link asks for everything left (${pay.json?.amountPesewas})`)
+  s = await admin('GET', `${B}/bookings/${a.code}`)
+  check(s.json?.invoices?.find(i => i.number === inv)?.paid?.state === 'part' && s.json.credit?.leftPesewas === TOTAL - 500_000 && s.json.credit.transfers.length === 1, `the invoice is part paid and the card lists the transfer (${s.json?.invoices?.find(i => i.number === inv)?.paid?.state})`)
+  r = await admin('POST', `${B}/bookings/${a.code}/transfers`, { amountPesewas: TOTAL - 500_000, receivedOn: inDays(0), reference: 'GCB FT2', seen: true })
+  bk = await row(a.code)
+  check(r.status === 200 && r.json.paid && bk.status === 'paid', `the rest by transfer: paid (${bk.status})`)
+  r = await owner('POST', `${B}/transfers/${firstTransfer}/reverse`, { reason: 'Recorded on the wrong booking' })
+  check(r.status === 403, `a host's owner can't reverse one (${r.status})`)
+  r = await admin('POST', `${B}/transfers/${firstTransfer}/reverse`, { reason: 'x' })
+  check(r.status === 400, `a reason of at least 3 characters (${r.status})`)
+  r = await admin('POST', `${B}/transfers/${firstTransfer}/reverse`, { reason: 'Recorded on the wrong booking' })
+  bk = await row(a.code)
+  s = await admin('GET', `${B}/bookings/${a.code}`)
+  check(r.status === 200 && bk.status === 'confirmed' && s.json.credit.leftPesewas === 500_000 && s.json.credit.transfers.find(t => t.id === firstTransfer)?.status === 'reversed', `reversed: kept, no longer counted, the booking back to confirmed with GH₵5,000 left (${bk.status} ${s.json?.credit?.leftPesewas})`)
+  r = await admin('POST', `${B}/transfers/${firstTransfer}/reverse`, { reason: 'Recorded on the wrong booking' })
+  check(r.status === 409, `not reversed twice (${r.status})`)
+  // The rest by card on the pay link: the stand-in Paystack takes it and the booking is paid
+  const left = await admin('POST', `/api/bookings/${a.code}/pay`, { token: a.token }, `10.94.2.${++ip}`)
+  const id = paystack.state.nextId++
+  paystack.state.charges.set(left.json.reference, { amount: left.json.amountPesewas, status: 'success', id })
+  await notify(H, sk, 'charge.success', { id, reference: left.json.reference, amount: left.json.amountPesewas, currency: 'GHS', status: 'success' })
+  eventKeys.push(`charge.success:${id}`)
+  await handled(db, `charge.success:${id}`, 80)
+  bk = await row(a.code)
+  s = await admin('GET', `${B}/bookings/${a.code}`)
+  check(left.json.amountPesewas === 500_000 && bk.status === 'paid' && s.json.invoices.find(i => i.number === inv)?.paid?.state === 'paid', `GH₵5,000 by card makes it paid: transfers and Paystack together (${left.json?.amountPesewas}, ${bk.status})`)
+  const audits = (await db.query(`SELECT action FROM audit_log WHERE target_id = $1 AND action LIKE 'booking.transfer%'`, [a.code])).rows.map(x => x.action)
+  check(audits.filter(x => x === 'booking.transfer_recorded').length === 2 && audits.includes('booking.transfer_reversed'), `each transfer and the reversal are audited (${audits.join(', ')})`)
+
+  console.log('== overdue')
+  const c = await quoted(50)
+  await admin('POST', `${B}/bookings/${c.code}/invoices`, {})
+  r = await admin('POST', `${B}/bookings/${c.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 200, `with the first paid, a second goes on credit (${r.status})`)
+  await db.query(`UPDATE booking SET on_date = current_date - 2, credit_due_on = current_date - 1, balance_due_date = current_date - 1 WHERE code = $1`, [c.code])
+  co = await admin('GET', `${B}/companies/${accountId}`)
+  check(co.json?.credit?.overdue === true, 'the company\'s page says Overdue')
+  s = await admin('GET', `${B}/bookings/${c.code}`)
+  check(s.json?.credit?.overdue === true, 'so does the booking\'s Company card')
+  await db.query(`UPDATE booking SET on_date = current_date, credit_due_on = current_date - 1, balance_due_date = current_date - 1 WHERE code = $1`, [c.code])
+  r = await admin('GET', `${B}/today`)
+  check(r.json?.balances?.some(x => x.code === c.code && x.late), 'Today lists it as a balance overdue (the late alert tells the host)')
+  r = await admin('POST', `${B}/bookings/${b2.code}/credit`, { confirm: true, expectPesewas: TOTAL })
+  check(r.status === 409 && /overdue/.test(r.text), `no more credit while one is overdue (${r.status})`)
+  r = await admin('PUT', `${B}/companies/${accountId}/credit`, { credit: null })
+  bk = await row(c.code)
+  check(r.status === 200 && !!bk.on_credit_at, 'taking the terms off leaves the bookings on credit as they are')
+}
+catch (err) {
+  check(false, `crashed: ${err.stack ?? err}`)
+}
+finally {
+  await twoStep(false).catch(() => {})
+  const ids = [...codes]
+  if (ids.length) {
+    for (const t of ['invoice', 'bank_transfer', 'receipt', 'payment_refund', 'hold', 'payment', 'booking_line', 'booking_payer']) {
+      await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids]).catch(() => {})
+    }
+    await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
+    await db.query('DELETE FROM late_alert WHERE booking_code = ANY($1)', [ids]).catch(() => {})
+    await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])
+  }
+  if (accountId) await db.query('DELETE FROM corporate_account WHERE id = $1', [accountId])
+  if (eventKeys.length) await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
+  for (const id of userIds) {
+    await db.query('DELETE FROM member WHERE user_id = $1', [id])
+    await db.query('DELETE FROM session WHERE user_id = $1', [id]).catch(() => {})
+    await db.query('DELETE FROM "user" WHERE id = $1', [id]).catch(() => {})
+  }
+  await db.end()
+  paystack.close()
+}
+
+if (failures.length) {
+  console.error(`\n${failures.length} credit check(s) failed`)
+  process.exit(1)
+}
+console.log('\nAll credit checks passed')
