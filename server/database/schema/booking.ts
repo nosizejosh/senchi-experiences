@@ -889,6 +889,10 @@ export interface InvoiceContent {
   /** The quote's last day, while it is a quote */
   payBy: string | null
   terms: string | null
+  /** An invoice for a company's share of a team trip (#614, D253): whose share and what it leaves out */
+  note?: string | null
+  /** The payer whose share this bills (1, the company, on a team trip split by its budget); absent: the whole booking */
+  share?: { payer: number } | null
 }
 
 /**

@@ -9,7 +9,7 @@
 import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
-interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, paid: { state: InvoicePaid, leftPesewas: number } }
+interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
 const props = defineProps<{
   slug: string
   code: string
@@ -46,7 +46,9 @@ const busy = ref(false)
 async function setCompany(accountId: string | null) {
   busy.value = true
   try {
-    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/company`, { method: 'POST', body: { accountId } })
+    const r = await $fetch<{ company?: string, teamBudgetSet?: boolean }>(`/api/host/${props.slug}/bookings/${props.code}/company`, { method: 'POST', body: { accountId } })
+    // A team trip with no budget took the company's default allowance (#614, D253)
+    if (r.teamBudgetSet) toast.add({ title: 'Team budget set', description: `${r.company}'s allowance per person is now the trip's team budget. The organisers can change it.`, color: 'success' })
     choosing.value = false
     choice.value = undefined
     emit('changed')
@@ -134,8 +136,9 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             </span>
           </div>
           <p class="text-xs text-muted">
-            Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
+            <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
+          <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
           <UButton v-if="canEdit && i.status === 'issued'" size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
         </li>
       </ul>

@@ -34,6 +34,8 @@ export const corporateAccount = pgTable('corporate_account', {
   billingEmail: text('billing_email'),
   /** For staff: the HR contact, their purchase-order rules, anything to remember */
   notes: text('notes'),
+  /** What it pays for each person on a team trip unless the trip says otherwise (#614, D253); null for none */
+  defaultAllowancePesewas: integer('default_allowance_pesewas'),
   active: boolean('active').notNull().default(true),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -43,6 +45,7 @@ export const corporateAccount = pgTable('corporate_account', {
   index('corporate_account_org_idx').on(t.organizationId, t.name),
   check('corporate_account_name_check', sql`char_length(${t.name}) between 2 and 120`),
   check('corporate_account_tin_check', sql`${t.tin} is null or ${t.tin} ~ '^[A-Z0-9-]{6,20}$'`),
+  check('corporate_account_allowance_check', sql`${t.defaultAllowancePesewas} is null or ${t.defaultAllowancePesewas} between 100 and 100000000`),
   check('corporate_account_text_check', sql`coalesce(char_length(${t.address}), 0) <= 300 and coalesce(char_length(${t.notes}), 0) <= 1000 and coalesce(char_length(${t.billingEmail}), 0) <= 254`)
 ])
 

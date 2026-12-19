@@ -11,8 +11,9 @@ import { lastCardDay } from '../../../../../shared/utils/corporate'
 interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, floorPesewas: number | null }
 interface Card { id: string, validFrom: string, validTo: string, note: string | null, inForce: boolean, prices: Price[] }
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
-interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean }
-interface Data { account: Account, cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean }
+interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
+interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -25,17 +26,23 @@ const BASIS: Record<string, string> = { per_person: 'a person', group: 'a group'
 
 // Details
 const editing = ref(false)
-const form = reactive({ name: '', address: '', tin: '', billingEmail: '', notes: '', active: true })
+const form = reactive({ name: '', address: '', tin: '', billingEmail: '', notes: '', active: true, allowance: '' })
 function startEdit() {
   const a = data.value!.account
-  Object.assign(form, { name: a.name, address: a.address ?? '', tin: a.tin ?? '', billingEmail: a.billingEmail ?? '', notes: a.notes ?? '', active: a.active })
+  Object.assign(form, { name: a.name, address: a.address ?? '', tin: a.tin ?? '', billingEmail: a.billingEmail ?? '', notes: a.notes ?? '', active: a.active, allowance: a.defaultAllowancePesewas != null ? String(a.defaultAllowancePesewas / 100) : '' })
   editing.value = true
 }
 const saving = ref(false)
 async function saveDetails() {
   saving.value = true
   try {
-    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: form })
+    const { allowance, ...rest } = form
+    const cedis = allowance.trim() ? Number(allowance.replace(/[,\s]/g, '').replace(/^GH₵/i, '')) : null
+    if (cedis != null && !Number.isFinite(cedis)) {
+      toast.add({ title: 'Not saved', description: 'Type the team allowance in cedis, like 250 or 250.50, or leave it empty.', color: 'error' })
+      return
+    }
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: { ...rest, defaultAllowancePesewas: cedis == null ? null : Math.round(cedis * 100) } })
     editing.value = false
     toast.add({ title: 'Company saved', color: 'success' })
     await refresh()
@@ -151,6 +158,30 @@ async function saveCard() {
 
           <UCard>
             <template #header>
+              <h2 class="font-semibold text-highlighted">Trips</h2>
+            </template>
+            <p v-if="!data.trips.length" class="text-sm text-muted">None yet. Name this company on a booking's Company card.</p>
+            <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Trips table, scrolls sideways">
+              <table class="w-full text-sm">
+                <thead class="text-left text-xs text-muted">
+                  <tr><th class="py-1 font-normal">Booking</th><th class="py-1 font-normal">Date</th><th class="py-1 font-normal">Status</th><th class="py-1 text-right font-normal">Total</th><th class="py-1 text-right font-normal">They paid</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in data.trips" :key="t.code" class="border-t border-default">
+                    <td class="py-1"><NuxtLink :to="`/admin/${slug}/bookings/${t.code}`" class="font-medium text-primary hover:underline">{{ t.code }}</NuxtLink><span v-if="t.team" class="text-muted"> · team share</span></td>
+                    <td class="py-1">{{ t.onDate }}</td>
+                    <td class="py-1">{{ t.status.replace(/_/g, ' ') }}</td>
+                    <td class="py-1 text-right tabular-nums">{{ staffCedis(t.totalPesewas) }}</td>
+                    <td class="py-1 text-right tabular-nums">{{ staffCedis(t.paidPesewas) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-3 text-xs text-muted">They paid: what the company paid towards each, less refunds. On a team trip split by its budget, that's the company's own share; team members' extras aren't counted.</p>
+          </UCard>
+
+          <UCard>
+            <template #header>
               <h2 class="font-semibold text-highlighted">Invoices</h2>
             </template>
             <p v-if="!data.invoices.length" class="text-sm text-muted">None yet. Issue one from a booking named for this company.</p>
@@ -190,6 +221,9 @@ async function saveCard() {
             <UFormField label="Notes for staff" name="notes">
               <UTextarea v-model="form.notes" :rows="2" class="w-full" maxlength="1000" />
             </UFormField>
+            <UFormField label="Team allowance per person, GH₵" name="allowance" help="Set on a team trip's budget when you link the trip and it has none; the organisers can change it for the trip">
+              <UInput v-model="form.allowance" inputmode="decimal" class="w-full" placeholder="None" />
+            </UFormField>
             <UCheckbox v-model="form.active" label="Active: can be named on new bookings" />
             <div class="flex justify-end gap-2">
               <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
@@ -201,6 +235,7 @@ async function saveCard() {
             <div><dt class="text-muted">Address</dt><dd class="whitespace-pre-line">{{ data.account.address ?? '—' }}</dd></div>
             <div><dt class="text-muted">TIN</dt><dd>{{ data.account.tin ?? '—' }}</dd></div>
             <div v-if="data.canEdit"><dt class="text-muted">Billing email</dt><dd>{{ data.account.billingEmail ?? '—' }}</dd></div>
+            <div><dt class="text-muted">Team allowance per person</dt><dd>{{ data.account.defaultAllowancePesewas != null ? staffCedis(data.account.defaultAllowancePesewas) : '—' }}</dd></div>
             <div v-if="data.account.notes"><dt class="text-muted">Notes</dt><dd class="whitespace-pre-line">{{ data.account.notes }}</dd></div>
           </dl>
         </UCard>
