@@ -21,12 +21,12 @@ Help is this manual inside the app. It shows only the pages for what you do here
 
 ## Asking how to do something
 
-When it's switched on for you (testers first; 82Brands decides when hosts and partners get it), Help's home starts with **Ask how to do something**. Type a question that starts "how do I …" and press **Ask**.
+When it's switched on for you (testers on a round first; 82Brands decides when hosts and partners get it), Help's home starts with **Ask how to do something**. Type a question that starts "how do I …" and press **Ask**.
 
 - The answer is the manual's own steps, put together by AI from the parts of the manual you can read, with a number after each step. The numbers and **From the manual** link to those parts: open one to check a step against the full text.
 - If the manual doesn't answer it, you see "The manual doesn't cover that yet." with **Search the manual** and **Feedback**: tell us what you were trying to do, so we can add it.
 - Your question and those parts of the manual go to the AI service named under the box, and nothing else about you or your work. Phone numbers, emails and booking codes in a question are taken out first. Questions are kept 30 days so 82Brands can see what the manual is missing, then deleted.
-- You can ask 20 questions a day. When Ask Help reaches its monthly budget, the box goes until the 1st; search always works.
+- You can ask up to a set number of questions a day (20 to start). When Ask Help reaches its monthly budget, the box goes until the 1st; search always works.
 
 ## What's new
 

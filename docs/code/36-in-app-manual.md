@@ -54,7 +54,7 @@ Search runs on the server over every section's text, because the manual (about 3
 
 ## Ask Help (#666, D269)
 
-"Ask how to do something" at the top of Help's home, off until `NUXT_HELP_ASK_ENABLED=true` and the concierge's key are set, and only for readers offered it (settings, D267).
+"Ask how to do something" at the top of Help's home, off until `NUXT_HELP_ASK_ENABLED=true` and the concierge's key are set, and only for readers offered it (settings, D267; a tester only while active). `askHelpGate()` decides in order: switch, key, role, cap.
 
 | Piece | Where |
 | --- | --- |
@@ -89,7 +89,7 @@ Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboar
 ## Checks
 
 - Unit: `tests/unit/manual/ask-help.test.ts` (no section for sys-admins is ever sent for a tester's, host's or partner's question, even one made of its words; reading answers; the settings; the switch; no tool list to any provider).
-- Smoke: "the manual: signed out…" (Ask Help 401 signed out, off for a user with no role); `scripts/ask-help-check.mjs` (admin group, the stand-in model on 4013): who is offered it, the Origin, an answer linking a real section, what reached the model, not covered three ways, a provider failure, the day's limit, the cap with search still working, the counters, System's figures, the audited list and two-step sign-in to change.
+- Smoke: "the manual: signed out…" (Ask Help 401 signed out, off for a user with no role); `scripts/ask-help-check.mjs` (admin group, the stand-in model on 4013): who is offered it (a paused tester isn't), the Origin, an answer linking a real section, what reached the model, not covered three ways, a provider failure, the day's limit, the cap with search still working, the counters, System's figures, the audited list, and saving: two-step sign-in, 422 out of bounds, of the wrong kind or missing, 409 stale, a save with its history and audit, and the host offered it after.
 - Unit: `tests/unit/manual/search.test.ts` (the words, real questions on the real manual, staff pages and sections never searched for others).
 - Unit: `tests/unit/manual/manual.test.ts` (frontmatter, staff pages, links, anchors, the "?" lookup, no Nuxt Content, /lab pages use only the link).
 - Smoke: "What's new: signed out gets nothing…" (401, nothing for a user with no role, the sys-admin sees 0.1.0 drawn on the server) and the host owner's What's new without Platform or Retest.
