@@ -1,0 +1,12 @@
+## 2026-12-19 — D245: Production's nightly backup: a GitHub Actions dump, encrypted with age to Josh's key, kept 14 days
+- **Decision:**
+  - Every night at 02:17 GMT, `.github/workflows/backup.yml` runs `scripts/db-backup.sh`: `pg_dump` (custom format, the server's own major version) of production's own schemas, `public`, `drizzle` and `rls`, piped straight into `age`, encrypted to one public key. The dump is never on disk, in the log or in an artifact unencrypted.
+  - Supabase's own schemas (auth, storage and the rest) come with any new project and aren't copied; nor is `pgboss`, which the server rebuilds when it starts, so a restored queue can't send a receipt or a payout twice.
+  - The encrypted file is the run's artifact, kept **14 days**. The repository is public, so anyone signed in to GitHub can download it: the encryption is what keeps guests' details safe.
+  - **Josh holds the only private key**, in his password manager. Its public key is the repository variable `BACKUP_AGE_RECIPIENT`. A lost private key means the backups can't be read: make a new pair, and the old files are useless.
+  - The run fails if a setting is missing, the database has fewer than 40 tables, the dump's table of contents has no booking data or can't be read, or the file is under 1 KB. It prints only counts. On any failure it emails the attention addresses through Resend (secret `RESEND_API_KEY`, the same 82Brands key as the server's; variables `BACKUP_ALERT_TO` and `BACKUP_ALERT_FROM`), because GitHub's own email reaches only whoever last changed the schedule.
+  - Until production exists (`PRODUCTION_EXISTS` not `true`) it says so and stops green, as `migrate.yml` does.
+  - It stays after the switch to Supabase Pro (D244), as a copy outside Supabase.
+  - Restoring goes into a new project or a local database, never over the live one (`docs/code/42-production.md`, "Restoring the nightly backup").
+- **Why:** D244 starts production on Supabase's free plan, which keeps no backups. #579 asked for a nightly copy that only Josh can read, with a restore guide, before production holds a real guest or payment (step G). GitHub Actions already holds production's database secret and costs nothing here. `age` is one small tool with one key, simpler than GPG.
+- **Replaces:** nothing; adds to D244. `docs/code/42-production.md` gains the set-up and the restore guide.
