@@ -2,7 +2,7 @@
 
 Dec 15, 2026 @Josh
 
-Tests for Back office → Reports (monthly totals by occasion) and System → Guests and data (a guest's copy, forgetting a guest) (#47, #348, D125). Run them on staging. Report failures by number (A2, C4).
+Tests for Back office → Reports (monthly totals by occasion) and System → Guests and data (a guest's copy, forgetting a guest) (#47, #348, D125), shared trip plans included (#515, D231). Run them on staging. Report failures by number (A2, C4).
 
 *Moved word for word from its Claude Doc on 16 Dec 2026 (#484, D156).*
 
@@ -126,7 +126,7 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 ### C3. Forget by email · 1 min · sysadmin
 **Steps:** Type FORGET and tap **Forget**.
 
-**Expected:** "Forgotten: 2 bookings and 0 sign-ups no longer carry this. They also used +233… (PH): search that too." A yellow line under the search offers PH as a link.
+**Expected:** "Forgotten: 2 bookings, 0 sign-ups and 0 shared plans no longer carry this. They also used +233… (PH): search that too." A yellow line under the search offers PH as a link.
 
 ### C4. The booking keeps everything but the guest · 2 min · sysadmin
 **Steps:** Open G1 in Bookings.
@@ -141,7 +141,7 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 ### C6. Forget the sign-up by phone · 2 min · sysadmin
 **Steps:** Forget PH.
 
-**Expected:** "Forgotten: 0 bookings and 1 sign-ups". Find PH again: nothing.
+**Expected:** "Forgotten: 0 bookings, 1 sign-ups and 0 shared plans". Find PH again: nothing.
 
 ### C7. The totals don't change · 1 min · sysadmin
 **Steps:** Open Reports for this month.
@@ -157,3 +157,32 @@ As the sys-admin, the day after G1's trip. It can't be undone: use only PH and E
 **Steps:** With #433 on staging, open System → Guests and data and read the second paragraph under the heading. Then open /privacy.
 
 **Expected:** "Kept for 24 months: on the 1st of each month, guests whose last trip and last sign-up were before \<today's date 24 months ago> are forgotten the same way, unless they booked or signed up again. Nobody is that old yet." The privacy notice has a section "How long we keep it" saying 24 months after your last trip or sign-up, removed at the next monthly clear-out.
+
+## D. Shared trip plans (#515, D231)
+
+As the sys-admin. Use a Ghana mobile of your own (GP) that is on no booking or sign-up.
+
+### D1. A plan is found by phone · 4 min · sysadmin
+**Steps:**
+1. On staging, plan any occasion for a date at least 2 days ahead, tap **Plan it together**, and start the shared plan with the first name "Abena" and GP (enter the SMS code). Add a comment on a stop, and tap **I'm coming**.
+2. In System → Guests and data, find GP.
+
+**Expected:** "Shared trip plans (1)": the occasion · the plan's date · "as Abena, an organiser" · "still to come", and under it "Joined <today> · 1 comment". No link code and no other member is shown. **Forget this guest** is grey: "A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan."
+
+### D2. Their copy holds their part of the plan · 2 min · sysadmin
+**Steps:** Tap **Download their copy** and open the file.
+
+**Expected:** `sharedPlans` has one entry: the occasion, the date, `firstName` Abena, `role` organiser, when they joined, `onTheList` with their name, the stops they skip and any note, and `comments` with your comment's words. No link code and no other member's name or number.
+
+### D3. Forget after the trip · 3 min · sysadmin
+**Steps:**
+1. The day after D1's plan date, find GP again and tap **Forget this guest**. Read the dialog, type FORGET and tap **Forget**.
+2. Open the shared plan's link on the phone that started it.
+
+**Expected:** the dialog says their details are also cleared "from 1 shared plan, where they become "Guest" and their comments are emptied". The toast says "Forgotten: 0 bookings, 0 sign-ups and 1 shared plans no longer carry this." Finding GP again shows "Nothing matches that phone number or email." The phone can no longer act in the plan as Abena (no votes or comments); anyone else in it sees "Guest" where Abena was, and the comment is gone.
+
+### D4. The forget in the audit log · 1 min · sysadmin
+**Steps:** System → Audit log, find the newest "guest.forgotten".
+
+**Expected:** its target is "shared plans only", its details have `"plans":1` and the fields cleared (group\_member.first\_name and so on), and no phone number, name or link code.
+

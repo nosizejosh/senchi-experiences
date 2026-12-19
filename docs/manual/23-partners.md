@@ -24,7 +24,7 @@ A booking someone else in your team has answered, or whose time ran out, leaves 
 
 ## Moves because of the weather
 
-If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer.
+If you've given us lines for rain or wind on a stop, a guest whose forecast crosses them may ask to move to another of your departures the same day. It shows on your **Home** as "Weather: the guest asks to move this", with the old and new times, and you're told once by text and email. **Yes, move it** moves their places to the new time at once (if it has filled up, you'll be told); **No, keep** leaves it as it was. Nothing changes until you answer, and the guest is told your answer by text and email. Without a login yet, we'll call you and record your answer for you.
 
 ## On the day
 

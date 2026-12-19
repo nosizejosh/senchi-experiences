@@ -1,6 +1,6 @@
 {
-  "id": "d3114d8c-c695-47e4-94d5-2b0cb498bb80",
-  "prevId": "c3129223-7ed0-4fad-a1dc-c4d4aa8df733",
+  "id": "64758dde-33a8-4860-942b-af6976b793ca",
+  "prevId": "3efbbd9c-b139-4848-8dc1-b3fbf9710f5d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5827,6 +5827,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "move_answer_told": {
+          "name": "move_answer_told",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "refund_tiers": {
           "name": "refund_tiers",
           "type": "jsonb",
@@ -7201,13 +7207,7 @@
           "name": "partner_organization_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "affiliate_id": {
-          "name": "affiliate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "code": {
           "name": "code",
@@ -7335,28 +7335,6 @@
           "method": "btree",
           "with": {}
         },
-        "payout_affiliate_open_idx": {
-          "name": "payout_affiliate_open_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "affiliate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"payout\".\"status\" = 'owed' and \"payout\".\"affiliate_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "payout_org_idx": {
           "name": "payout_org_idx",
           "columns": [
@@ -7422,19 +7400,6 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "payout_affiliate_id_affiliate_id_fk": {
-          "name": "payout_affiliate_id_affiliate_id_fk",
-          "tableFrom": "payout",
-          "tableTo": "affiliate",
-          "columnsFrom": [
-            "affiliate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
         "payout_paid_by_user_id_fk": {
           "name": "payout_paid_by_user_id_fk",
           "tableFrom": "payout",
@@ -7469,10 +7434,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "payout_payee_check": {
-          "name": "payout_payee_check",
-          "value": "(\"payout\".\"partner_organization_id\" is null) <> (\"payout\".\"affiliate_id\" is null)"
-        },
         "payout_status_check": {
           "name": "payout_status_check",
           "value": "\"payout\".\"status\" in ('owed', 'sending', 'awaiting_otp', 'paid', 'failed')"
@@ -10238,12 +10199,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "payout_id": {
-          "name": "payout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10253,21 +10208,6 @@
         }
       },
       "indexes": {
-        "affiliate_earning_payout_idx": {
-          "name": "affiliate_earning_payout_idx",
-          "columns": [
-            {
-              "expression": "payout_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "affiliate_earning_affiliate_idx": {
           "name": "affiliate_earning_affiliate_idx",
           "columns": [
@@ -10315,19 +10255,6 @@
             "id"
           ],
           "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "affiliate_earning_payout_id_payout_id_fk": {
-          "name": "affiliate_earning_payout_id_payout_id_fk",
-          "tableFrom": "affiliate_earning",
-          "tableTo": "payout",
-          "columnsFrom": [
-            "payout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

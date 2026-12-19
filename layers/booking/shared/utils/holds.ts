@@ -17,6 +17,25 @@ import { addDaysIso, type Quote, type QuoteStop } from '../../../catalogue/share
 /** How long a hold keeps space while the guest pays (TRD) */
 export const HOLD_MINUTES = 15
 
+/**
+ * Bookings one contact (a phone or an email) may have holding places on one
+ * product at the same time, waiting to be paid (#496, D230). A guest who
+ * starts over twice still gets through; a loop that books again and again for
+ * the same contact (a buggy agent) stops at three. A caller who makes up a new
+ * contact each time is held only by the address limits (D172).
+ */
+export const LIVE_HOLDS_PER_CONTACT = 3
+
+/**
+ * The products a new booking would hold places on where its contact already
+ * has `cap` bookings holding places (`live`: bookings per product slug).
+ * Empty when it may go ahead. Each product counts once, however many slots
+ * (a stay's nights) it holds.
+ */
+export function overHoldCap(needs: HoldNeed[], live: Record<string, number>, cap = LIVE_HOLDS_PER_CONTACT): string[] {
+  return [...new Set(needs.map(n => n.product))].filter(p => (live[p] ?? 0) >= cap)
+}
+
 export interface HoldNeed {
   /** Index into the quote's lines */
   line: number
