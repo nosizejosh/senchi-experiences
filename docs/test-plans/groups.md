@@ -343,6 +343,13 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 
 **Expected:** after 1: Next up says "Pay GH₵… to keep your places" with Ama's own share (a third of the total, any odd pesewas on hers), and the button says **Pay GH₵…**, the same amount; not GH₵0, not the deposit and not the total less what Kwame paid. After 2: Paystack asks for the same amount. With three shares of GH₵411 that is GH₵411 (worked out with `scripts/split-check.mjs` on the production build, 19 Dec 2026).
 
+### G14. The organiser has paid their share, the others haven't · 3 min · sysadmin
+**Steps:**
+1. On a new plan split three ways in equal shares (G4), before Kwame or Esi pays, on Phone A open the booking's own page and pay Ama's share with a test card.
+2. Back on the booking page, wait for the payment to show.
+
+**Expected:** Next up says **You've paid your part** and "The others have … to pay theirs. If they don't, the places go and you get yours back.", with no Pay button and no "Pay GH₵0". The pass still says **Your places are held** and "Left to pay" the others' shares (worked out with `scripts/split-check.mjs`, 19 Dec 2026).
+
 ## H. A surprise: the organisers' side
 
 A plan made a surprise for its guest of honour (#134, D180). Use the plan from A with Phone A as its organiser and Phone B as a member. **Phone C** is the guest of honour: a third phone or browser, with a number that is not in the plan.
