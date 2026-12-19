@@ -1023,6 +1023,8 @@ export const weatherChange = pgTable('weather_change', {
   holdUntil: timestamp('hold_until', { withTimezone: true }),
   appliedAt: timestamp('applied_at', { withTimezone: true }),
   endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** The payment that paid the difference and applied it; any other successful payment for this change is refunded */
+  appliedPaymentId: uuid('applied_payment_id'),
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),

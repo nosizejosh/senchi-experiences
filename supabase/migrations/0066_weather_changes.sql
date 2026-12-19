@@ -32,6 +32,7 @@ CREATE TABLE "weather_change" (
 	"hold_until" timestamp with time zone,
 	"applied_at" timestamp with time zone,
 	"ended_at" timestamp with time zone,
+	"applied_payment_id" uuid,
 	"refund_sent_at" timestamp with time zone,
 	"refund_sent_by" uuid,
 	"events" jsonb DEFAULT '[]'::jsonb NOT NULL,

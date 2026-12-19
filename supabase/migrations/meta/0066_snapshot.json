@@ -1,5 +1,5 @@
 {
-  "id": "bb078bde-9fb7-4f28-8643-59b901a2090e",
+  "id": "4d6367e6-1bbe-4389-a792-4e58f3df5983",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -9088,6 +9088,12 @@
         "ended_at": {
           "name": "ended_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_payment_id": {
+          "name": "applied_payment_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
