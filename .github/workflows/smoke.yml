@@ -139,6 +139,8 @@ jobs:
       NUXT_CONCIERGE_ENABLED: 'true'
       NUXT_CONCIERGE_API_KEY: ci-concierge-dummy
       NUXT_CONCIERGE_API_BASE: http://localhost:4013
+      # Ask Help (#666, D269): on, with the concierge's key and stand-in; scripts/ask-help-check.mjs runs the model on 4013 in the admin group
+      NUXT_HELP_ASK_ENABLED: 'true'
       PORT: '3000'
       # The build comes from this run's build job, made from the same commit before this
       # checkout, so its date is older than every checked-out file and the stale-build
@@ -823,6 +825,10 @@ jobs:
           check "$H/api/manual/search?q=refund"; [ "$code" = 401 ]
           check -b /tmp/cjp "$H/api/manual/search?q=refund"; [ "$code" = 200 ]; jq -e '.results == []' /tmp/body
           check -b /tmp/cj "$H/api/manual/search?q=refu"; [ "$code" = 200 ]; jq -e '[.results[] | select(.slug == "payments-console" and .anchor == "3-refund")] | length == 1' /tmp/body
+          # Ask Help (#666, D269): signed out nothing; a user with no role isn't offered it, and asking anyway is off
+          check "$H/api/manual/ask"; [ "$code" = 401 ]
+          check -b /tmp/cjp "$H/api/manual/ask"; [ "$code" = 200 ]; jq -e '.on == false' /tmp/body
+          check -b /tmp/cjp -H 'content-type: application/json' -H "origin: $H" -d '{"question":"how do I refund a guest"}' "$H/api/manual/ask"; [ "$code" = 200 ]; jq -e '.ended == "off"' /tmp/body
           check -b /tmp/cj $H/admin/82brands/help/payments-console; [ "$code" = 200 ]; grep -q 'id="3-refund"' /tmp/body; nogrep -q '<ManualView' /tmp/body  # drawn on the server, not left as an unknown tag
           check -b /tmp/cj $H/admin/82brands/help; [ "$code" = 200 ]; grep -q 'Payments console' /tmp/body; grep -q 'Running a test round' /tmp/body
           loc=$(curl -s -o /dev/null -w '%{redirect_url}' $H/lab/help); echo "signed-out /lab/help -> $loc"; echo "$loc" | grep -q '/signin'
@@ -984,6 +990,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000
+
+      - name: Ask Help in the manual, its model, limits, cap and System page (#666, D269)
+        if: matrix.group == 'admin'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/ask-help-check.mjs http://localhost:3000
 
       - name: Bookings, holds and idempotency (#35, #42)
         if: matrix.group == 'money'
