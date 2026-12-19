@@ -358,3 +358,25 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 1. Set every setting back to its default (H1) and save with the reason "Back to defaults".
 
 **Expected:** "Nothing changed" afterwards, and History lists each change from H2 to H10 with its reason.
+
+### H11. A set percentage back · 5 min · sysadmin
+**Steps:**
+1. Set **What a swap gives back** to **A set percentage** and **Percentage given back** to 50.
+2. Open the booking page from H7 (or book another like W3) and open **Keep <day> dry**.
+
+**Expected:** **Swap for Test cooking class** shows "GH₵<cruise − half the cruise − class>" more or less, with "GH₵<half the cruise> of <cruise> back": half of what was paid for the cruise, rounded down to the pesewa.
+
+### H12. Never later than the hours before the stop · 8 min · sysadmin
+**Steps:**
+1. Set **Time to pay** to 72 hours and **…but never later than this before the stop** to 12 hours.
+2. Book another like W1 for 2 days ahead, ask for the next day, and have both say yes.
+
+**Expected:** **Held for you until** is 12 hours before the cruise as it stands (its day at <time − 12 hours>), not 72 hours after the yes. With 0 hours, it would be the cruise's own start.
+
+### H13. A second move to the next day · 10 min · sysadmin
+**Steps:**
+1. Set **Times a stop can move to the next day** to 2.
+2. Book another like W2 (two nights, the cruise on the first day), move the cruise to the next day (asked, yes, applied).
+3. Mark it over the line again (or wait for the next run with the low line), and open **Keep <day> dry**.
+
+**Expected:** after the first move the next day is offered again, on the trip's last day with one more night at the stay. Set back to 1: "It has moved once already." and no next day.
