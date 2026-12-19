@@ -300,6 +300,8 @@ try {
 
   console.log('== each payee\'s TIN for the return (#606, D257)')
   check(mine?.tin === null, 'no TIN yet: the list says so')
+  r = await anon('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'C0012345678' })
+  check(r.status === 401, `signed out, refused (got ${r.status})`)
   r = await owner('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'C0012345678' })
   check(r.status === 403, `a host's owner can't set it (got ${r.status})`)
   r = await admin('PUT', '/api/admin/payees/tin', { kind: 'partner', id: mine.payeeId, tin: 'TIN 123' })
@@ -335,6 +337,12 @@ try {
   r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
   const person = r.json?.months?.[0]?.payees?.find(p => p.payeeId === personAffId)
   check(person?.payeeKind === 'affiliate' && person.payments === 1 && person.duePesewas === 150000 && person.withheldPesewas === 11250, `withheld for GRA: the person once, one payment, 112.50 on 1,500.00 (${JSON.stringify(person)})`)
+  check(person?.tin === 'GHA-123456789-0', `the person's Ghana Card PIN is on the list (${person?.tin})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
+  check(r.text.includes(`Tax check person ${suffix},GHA-123456789-0,affiliate,1,1500.00`), `and in the CSV (${r.text.split('\n').find(l => l.includes(`person ${suffix}`))?.trim()})`)
+  r = await admin('PUT', `/api/admin/affiliates/${personAffId}`, { slug: `tax-person-${suffix}`, name: `Tax check person ${suffix}`, reason: 'tax check: an edit after the PIN' })
+  const hist = (await db.query(`SELECT count(*)::int AS n FROM setting_change WHERE key = $1 AND (before::text LIKE '%123456789%' OR after::text LIKE '%123456789%')`, [`affiliate:${personAffId}`])).rows[0].n
+  check(r.status === 200 && hist === 0, `editing the affiliate keeps the PIN out of the setting history (got ${r.status}, ${hist} with it)`)
   // The year counts the payout, not its earnings again: at a GH₵2,500 threshold, 1,500.00 paid + 500.00 owed stays under it
   await save((x) => { x.withholding.thresholdPesewas = 250000 })
   const pb2 = (await book()).json
@@ -396,7 +404,7 @@ finally {
     await db.query(`DELETE FROM affiliate WHERE id = $1`, [affiliateId])
   }
   if (partnerId) await db.query(`DELETE FROM payout WHERE partner_organization_id = $1`, [partnerId])
-  await db.query(`DELETE FROM setting_change WHERE key = 'taxes' AND created_at >= $1`, [started])
+  await db.query(`DELETE FROM setting_change WHERE (key = 'taxes' OR key = $2) AND created_at >= $1`, [started, `affiliate:${personAffId}`])
   if (saved) await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('taxes', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [JSON.stringify(saved)])
   else await db.query(`DELETE FROM platform_setting WHERE key = 'taxes'`)
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
