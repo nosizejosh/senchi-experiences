@@ -262,6 +262,10 @@ export const createBetterAuth = () => betterAuth({
         checkProfileUpdate(ctx.body)
         return
       }
+      // Deleting a person is a one-way door (#510, D213): only System → Users → Delete may, through /api/admin/users/remove
+      if (ctx.path === '/admin/remove-user') {
+        throw new APIError('FORBIDDEN', { message: 'Delete a person from System → Users, which asks you to confirm' })
+      }
       if (ctx.path !== '/sign-up/email' || isTenantSignupEnabled()) return
       const email = String(ctx.body?.email || '')
       if (isSuperAdminEmail(email)) return
