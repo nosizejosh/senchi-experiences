@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, shareInvoice, shareNote, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
+import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, invoiceEmail, shareInvoice, shareNote, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
 import { DEFAULT_TAX_SETTINGS, taxesFor, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
 import { PDF_LINE } from '../../../layers/booking/shared/utils/payouts'
 
@@ -227,5 +227,30 @@ describe('a company and its team trips (#614, D253)', () => {
     expect(text).toMatch(/Beyond the allowances\s+111\.00/)
     expect(text).toContain('Due in full.')
     expect(text.split('\n').every(l => l.length <= PDF_LINE)).toBe(true)
+  })
+})
+
+describe('emailing an invoice (#584, D255)', () => {
+  const base = { number: 'INV-2027-0001', company: 'Acme Ghana Ltd', seller: '82Brands', appName: 'Senchi Experiences', code: 'SNCH-TEAM01', occasion: 'Team day-out', date: '2027-01-28', totalPesewas: 1_584_000, leftPesewas: 792_000, dueOn: null, link: 'https://example.test/booking/SNCH-TEAM01?token=abc' }
+  it('names the invoice, the booking, the total and what is left, with the pay link', () => {
+    const m = invoiceEmail(base)
+    expect(m.subject).toBe('Invoice INV-2027-0001 for SNCH-TEAM01 from 82Brands')
+    expect(m.text).toContain('Hello Acme Ghana Ltd,')
+    expect(m.text).toContain('Attached is invoice INV-2027-0001 for booking SNCH-TEAM01: Team day-out on 2027-01-28.')
+    expect(m.text).toContain('Total: GH₵15,840.00.')
+    expect(m.text).toContain('Left to pay: GH₵7,920.00.')
+    expect(m.text).toContain('Pay by mobile money or card: https://example.test/booking/SNCH-TEAM01?token=abc')
+  })
+  it('on credit says the day it is due; paid, no link', () => {
+    expect(invoiceEmail({ ...base, dueOn: '2027-02-27' }).text).toContain('Left to pay: GH₵7,920.00, due by 2027-02-27.')
+    const paid = invoiceEmail({ ...base, leftPesewas: 0 }).text
+    expect(paid).toContain('It is paid in full. Thank you.')
+    expect(paid).not.toContain('Pay by mobile money')
+  })
+  it('the subject carries the booking code the outbox logs; neither part names the guest', () => {
+    const m = invoiceEmail(base)
+    expect(m.subject).toMatch(/SNCH-TEAM01/)
+    // The email is built only from the invoice's own content, which never holds the guest (D224): there is no field to put one in
+    expect(Object.keys(base).sort()).toEqual(['appName', 'code', 'company', 'date', 'dueOn', 'leftPesewas', 'link', 'number', 'occasion', 'seller', 'totalPesewas'])
   })
 })

@@ -283,6 +283,7 @@ try {
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/invoices`, {}); check(r.status === 404, `invoice Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/send`, { confirm: true }); check(r.status === 404, `email Senchi's invoice under host B's address → 404 (got ${r.status})`)
   check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
   // Credit terms (#583, D254): another host's company, booking or transfer is 404 before any role or two-step check
   made.transferId = randomUUID()

@@ -306,3 +306,34 @@ export function wrap(s: string, width: number): string[] {
   if (line) out.push(line)
   return out
 }
+
+// ---------------------------------------------------------------------------
+// Emailing an invoice (#584, D255)
+// ---------------------------------------------------------------------------
+
+/** An invoice can be emailed at most once in this many minutes */
+export const INVOICE_RESEND_MINUTES = 10
+
+/**
+ * The email that carries an invoice to the company's billing email (D255):
+ * who it's for, the booking, the total and what's left (with the day it's
+ * due on credit), and the pay link while money is left. Never the guest's
+ * name or contact. Plain text; the PDF goes as an attachment.
+ */
+export function invoiceEmail(i: { number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null }) {
+  const gh = (p: number) => `GH₵${grouped(p)}`
+  const text = [
+    `Hello ${i.company},`,
+    '',
+    `Attached is invoice ${i.number} for booking ${i.code}: ${i.occasion} on ${i.date}.`,
+    '',
+    `Total: ${gh(i.totalPesewas)}.`,
+    i.leftPesewas > 0 ? `Left to pay: ${gh(i.leftPesewas)}${i.dueOn ? `, due by ${i.dueOn}` : ''}.` : 'It is paid in full. Thank you.',
+    ...(i.leftPesewas > 0 && i.link ? ['', `Pay by mobile money or card: ${i.link}`] : []),
+    '',
+    `Sold by ${i.seller}.`,
+    '',
+    i.appName
+  ].join('\n')
+  return { subject: `Invoice ${i.number} for ${i.code} from ${i.seller}`, text }
+}

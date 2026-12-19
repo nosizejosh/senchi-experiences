@@ -6,7 +6,7 @@ audience: [host]
 
 # 31 Companies: rate cards and invoices
 
-Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), D253 for team trips (#614) and D254 for credit (#583).
+Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), D253 for team trips (#614), D254 for credit (#583) and D255 for emailing invoices (#584).
 
 Companies that book team days get two things: **a rate card**, the prices agreed with them for up to a year, and **invoices** in their name, with their TIN and purchase-order number. Everyone in the host can see them; owners and admins change them.
 
@@ -39,7 +39,7 @@ On a booking, the **Company** card says who it's for.
 
 1. **Name one** and choose the company. While the booking is a request or quote, the quote starts each stop at the company's card price for the group; a price you change needs a reason, as always.
 2. Send the quote as usual. The company pays through the booking's link: the deposit, then the balance, unless it has credit terms (see **Credit** below).
-3. **Issue the invoice**, with their purchase-order number if they gave one. It gets the next number, like INV-2027-0001. Tap the number to download the PDF and send it to the company yourself.
+3. **Issue the invoice**, with their purchase-order number if they gave one. It gets the next number, like INV-2027-0001. Tap the number to download the PDF, or **Email it** (below).
 
 The company can't change while an invoice is in force: void it first.
 
@@ -50,6 +50,7 @@ An invoice names 82Brands and its TIN, the company with its address, TIN and PO 
 - **Paid, part paid, unpaid:** read from what the booking has received, each time you look.
 - **The booking changed** (a new quote, a new date, a new PO): **Issue it again**. The new invoice takes the next number and the old one becomes **void**, naming the new one. If nothing changed, it says the one in force already does.
 - **Void it** with a reason: it's kept, marked VOID, and its number is never used again.
+- **Email it** (owners and admins): sends the invoice in force to the company's **billing email**, with the PDF attached and the pay link while money is left. The window shows the address first. Until messages are live on a site, only the team's addresses get mail: anything else is **Held in the outbox**, and the card says so. An invoice can be emailed once every 10 minutes; the card shows when it was last emailed, and the history says **Invoice emailed** with the result, never the address. A company with no billing email: add one on its page first.
 - The guest's booking page offers the invoice in force as a PDF, so whoever pays can download it from the booking's link.
 - Owners' and admins' downloads carry the booking's pay link while money is left to pay; a member's copy doesn't.
 - If the booking is cancelled or refunded, its invoice shows **Booking ended**: it says nothing more is due and has no pay link. Void it if the company needs that on record.

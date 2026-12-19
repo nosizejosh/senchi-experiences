@@ -179,7 +179,9 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
-  const [company] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  const [found] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin, billingEmail: corporateAccount.billingEmail }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  // Where an emailed invoice goes (#584, D255): a person's address, for owners and admins only
+  const company = found ? { ...found, billingEmail: opts.canEdit ? found.billingEmail : null } : undefined
   const cardPrices = company && ['requested', 'quoted'].includes(b.status) ? await cardPricesFor(b) : {}
   const invoices = await invoicesOf(b.id)
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
