@@ -458,6 +458,49 @@ try {
   check(r.status === 200 && card.send_to === null && card.recipient_name === null && card.note === null && card.status === 'active' && card.balance_pesewas === 30000, `forgotten: no address, names or message on the card; still 300.00 to spend (${r.status})`)
   check(paystack.state.inits.filter(i => /^GC-/.test(i.reference)).every(i => i.email !== BUYER), 'Paystack was never given the card\'s address')
 
+  console.log('== monthly totals for Finance, from the ledger (#538, D227)')
+  // Cards in months nothing else touches (Feb to April 2001): one sold and part spent with a booking refund back onto it,
+  // one sold taxed at its sale and refunded to its buyer, one referral reward that runs out mid-March with money on it,
+  // one taxed card whose buyer refund Paystack turned down in April, and a sale at 23:59:59 on 31 March
+  const at = d => d.includes('T') ? d : `${d}T10:00:00Z`
+  const mk = async (o) => {
+    const id = randomUUID()
+    cardIds.add(id)
+    await db.query(`INSERT INTO gift_card (id, status, source, amount_pesewas, balance_pesewas, valid_until, extend_days, issued_at, tax_breakdown) VALUES ($1, $2, $3, $4, $5, $6, 30, $7, $8)`, [id, o.status, o.source, o.amount, o.balance, o.until, at(o.issued), o.tax ? JSON.stringify({ totalPesewas: o.amount, netPesewas: o.amount - o.tax, taxes: [{ key: 'vat', label: 'VAT', rateBp: 1500, amountPesewas: o.tax }], lines: [] }) : null])
+    let bal = 0
+    for (const [kind, amount, day, withRefund] of o.moves) {
+      bal += amount
+      await db.query(`INSERT INTO gift_card_entry (id, gift_card_id, kind, amount_pesewas, balance_after_pesewas, refund_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [randomUUID(), id, kind, amount, bal, withRefund ? randomUUID() : null, at(day)])
+    }
+  }
+  await mk({ status: 'active', source: 'sale', amount: 50000, balance: 35000, until: '2001-12-31', issued: '2001-02-10', moves: [['issue', 50000, '2001-02-10'], ['spend', -20000, '2001-03-05'], ['refund_back', 5000, '2001-03-06', true]] })
+  await mk({ status: 'refunded', source: 'sale', amount: 30000, balance: 0, until: '2001-12-31', issued: '2001-03-01', tax: 4462, moves: [['issue', 30000, '2001-03-01'], ['buyer_refund', -30000, '2001-03-02']] })
+  await mk({ status: 'active', source: 'referral', amount: 10000, balance: 10000, until: '2001-03-15', issued: '2001-02-20', moves: [['issue', 10000, '2001-02-20']] })
+  await mk({ status: 'active', source: 'sale', amount: 20000, balance: 20000, until: '2001-12-31', issued: '2001-03-20', tax: 2975, moves: [['issue', 20000, '2001-03-20'], ['buyer_refund', -20000, '2001-03-25'], ['refund_back', 20000, '2001-04-02']] })
+  await mk({ status: 'active', source: 'sale', amount: 7000, balance: 7000, until: '2001-12-31', issued: '2001-03-31T23:59:59Z', moves: [['issue', 7000, '2001-03-31T23:59:59Z']] })
+  r = await anon('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04')
+  const o = await owner('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04')
+  check(r.status === 401 && o.status === 403, `signed out 401, a host owner 403 (got ${r.status}, ${o.status})`)
+  r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04')
+  const [feb, mar, apr] = r.json?.rows ?? []
+  check(feb?.cardsSold === 1 && feb.soldPesewas === 50000 && feb.rewardsPesewas === 10000 && feb.heldPesewas === 60000 && feb.addsUp, `February: one card sold for 500.00, a 100.00 reward, 600.00 held at the end, adds up from January (${JSON.stringify(feb)})`)
+  check(mar?.cardsSold === 3 && mar.soldPesewas === 57000 && mar.saleTaxesPesewas === 7437 && mar.spentPesewas === 20000 && mar.refundedBackPesewas === 5000 && mar.refundedToBuyersPesewas === 50000 && mar.taxesRefundedPesewas === 7437, `March: 570.00 sold (the 23:59:59 sale on the 31st included) with 74.37 of taxes, 200.00 spent, 50.00 booking refund back, 500.00 and its 74.37 of taxes to buyers (${JSON.stringify(mar)})`)
+  check(mar?.cardsExpired === 1 && mar.expiredPesewas === 10000 && mar.heldPesewas === 42000 && mar.addsUp, `the reward ran out on 15 March with 100.00 on it; 420.00 held at the end; adds up (${mar?.expiredPesewas}, ${mar?.heldPesewas}, ${mar?.addsUp})`)
+  check(apr?.refundedBackPesewas === 0 && apr.refundedToBuyersPesewas === -20000 && apr.taxesRefundedPesewas === -2975 && apr.heldPesewas === 62000 && apr.addsUp && apr.cardsSold === 0, `April: the buyer refund Paystack turned down comes off refunds to buyers (−200.00) and its taxes off taxes refunded, not counted as refunded back; adds up (${JSON.stringify(apr)})`)
+  r = await admin('GET', '/api/admin/gift-cards/monthly?from=2001-02&to=2001-04&format=csv')
+  check(r.status === 200 && r.text.includes('2001-03,3,570.00,74.37,0.00,200.00,50.00,500.00,74.37,1,100.00,420.00,yes') && !/SNX-|@/.test(r.text), `the CSV: one row a month with its check, no code or buyer (${r.text.split('\n')[2]?.trim()})`)
+  // The real flows above (buying, paying, refunds back, a buyer refund, freezing) leave this month adding up, and a card
+  // whose use-by date is later this month (or today) is still held, not lost between held and expired
+  const now = new Date()
+  const thisMonth = now.toISOString().slice(0, 7)
+  const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).toISOString().slice(0, 10)
+  const beforeNow = (await admin('GET', `/api/admin/gift-cards/monthly?from=${thisMonth}&to=${thisMonth}`)).json?.rows?.[0]
+  await mk({ status: 'active', source: 'referral', amount: 4000, balance: 4000, until: monthEnd, issued: `${lastMonth}-01`, moves: [['issue', 4000, `${lastMonth}-01`]] })
+  r = await admin('GET', `/api/admin/gift-cards/monthly?from=${lastMonth}&to=${thisMonth}`)
+  const [lm, tm] = r.json?.rows ?? []
+  check(lm?.addsUp && tm?.addsUp && tm.heldPesewas === (beforeNow?.heldPesewas ?? -1) + 4000 && tm.expiredPesewas === beforeNow?.expiredPesewas, `this month adds up after the real flows, and a card valid until ${monthEnd} is held, not expired (${JSON.stringify(tm)})`)
+
   console.log('== nothing that spends a card, or reaches the buyer, is in the audit log')
   const logs = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE created_at >= $1`, [started])).rows
   const text = JSON.stringify(logs)
