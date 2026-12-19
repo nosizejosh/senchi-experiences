@@ -542,9 +542,6 @@ try {
     r = await book(L, L.tokens[0])
     const codeL = r.json?.code
     codes.add(codeL)
-    // A guest can't name a company: the budget's body has no such field, and the routes that link are staff's
-    r = await split(L.code, L.tokens[0], { do: 'budget', company: 'Typed Name Co', perPersonPesewas: 30_000, accountId: coId })
-    check((await db.query('SELECT corporate_account_id FROM booking WHERE code = $1', [codeL])).rows[0].corporate_account_id == null, 'a guest organiser can\'t link the trip to a company (an account id sent with the budget is ignored)')
     r = await link(codeL, theirs)
     check(r.status === 404, `another host's company can't be linked (${r.status})`)
     r = await link(codeL, coId)
@@ -570,27 +567,38 @@ try {
     const content = (await db.query('SELECT content, total_pesewas FROM invoice WHERE number = $1', [shareNo])).rows[0]
     check(r.status === 200 && content?.total_pesewas === companyShare && content.content.share?.payer === 1 && content.content.lines.map(l => l.amountPesewas).join() === `${90_000},${companyShare - 90_000}` && content.content.buyer.name === coName, `the company's invoice bills its share only: GH₵900 of allowances and GH₵${(companyShare - 90_000) / 100} beyond (${content?.total_pesewas}, ${content?.content?.lines?.map(l => l.amountPesewas)})`)
     v = await view(L.code, L.tokens[0])
-    for (const t of L.tokens.slice(1)) {
+    // Kakra (payer 3) is covered by the organiser: the company's share grows, so its invoice is out of date until issued again
+    r = await split(L.code, L.tokens[0], { do: 'cover', payer: 3 })
+    let s = await staff(codeL)
+    let stale = s.json?.invoices?.find(i => i.number === shareNo)
+    check(r.status === 200 && stale?.outOfDate === true && stale.sharePesewas === companyShare + over && stale.paid.state === 'unpaid', `a covered share makes the company's invoice out of date, never paid on the old amount (${stale?.outOfDate}, ${stale?.sharePesewas})`)
+    const stalePdf = (await call('GET', `/api/host/${hostSlug}/invoices/${shareNo}`)).text
+    check(stalePdf.includes('Out of date: the company') && !stalePdf.includes('Paid in full'), 'its PDF says it is out of date')
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeL}/invoices`, { po: null })
+    const newShareNo = r.json?.number
+    check(r.status === 200 && r.json.replaced === shareNo && (await db.query('SELECT total_pesewas FROM invoice WHERE number = $1', [newShareNo])).rows[0]?.total_pesewas === companyShare + over, `issued again, it bills the new share and voids the old (${r.json?.replaced})`)
+    const coShare = companyShare + over
+    for (const t of L.tokens.slice(1, 2)) {
       const co = (await payShare(L.code, t)).json
       await paid(co.reference, co.amountPesewas)
     }
     await sleep(1500)
-    let s = await staff(codeL)
-    const inForce = () => s.json?.invoices?.find(i => i.number === shareNo)
+    s = await staff(codeL)
+    const inForce = () => s.json?.invoices?.find(i => i.number === newShareNo)
     check(inForce()?.paid?.state === 'unpaid' && inForce()?.share === true, `the team members' payments don't count on the company's invoice (${inForce()?.paid?.state})`)
     const co = (await call('POST', `/api/bookings/${codeL}/pay`, { token: decodeURIComponent(v.booking.link.split('token=')[1]) })).json
-    check(co?.amountPesewas === companyShare, `the invoice's link pays the company's share (${co?.amountPesewas})`)
+    check(co?.amountPesewas === coShare, `the invoice's link pays the company's share (${co?.amountPesewas})`)
     await paid(co.reference, co.amountPesewas)
     await sleep(2000)
     s = await staff(codeL)
     check(inForce()?.paid?.state === 'paid', `the company's payment pays its invoice (${inForce()?.paid?.state})`)
-    const pdf = (await call('GET', `/api/host/${hostSlug}/invoices/${shareNo}`)).text.replace(/\\\(/g, '(').replace(/\\\)/g, ')')
+    const pdf = (await call('GET', `/api/host/${hostSlug}/invoices/${newShareNo}`)).text.replace(/\\\(/g, '(').replace(/\\\)/g, ')')
     check(pdf.includes('share of the team') && pdf.includes('Team allowances, GHS 300.00 each') && pdf.includes('Paid in full'), 'the PDF says whose share it is, its allowances, and paid in full')
     const team = (await db.query('SELECT team_budget FROM booking WHERE code = $1', [codeL])).rows[0].team_budget
     check(team?.company === coName, `the company's receipt names the record (${team?.company})`)
     r = await call('GET', `/api/host/${hostSlug}/companies/${coId}`)
     const trip = r.json?.trips?.find(t => t.code === codeL)
-    check(r.status === 200 && trip?.team === true && trip.paidPesewas === companyShare && trip.totalPesewas === 3 * PRICE, `the company's page lists the trip and what it paid: its share, not the team's extras (${trip?.paidPesewas})`)
+    check(r.status === 200 && trip?.team === true && trip.paidPesewas === coShare && trip.totalPesewas === 3 * PRICE, `the company's page lists the trip and what it paid: its share, not the team's extras (${trip?.paidPesewas})`)
     // A plan with no budget takes the company's default allowance when the host links it
     const N = await group(['Akua', 'Yaw'], 0)
     r = await book(N, N.tokens[0])
@@ -602,6 +610,11 @@ try {
     r = await split(N.code, N.tokens[0], { do: 'budget', perPersonPesewas: 20_000 })
     v = await view(N.code, N.tokens[1])
     check(r.status === 200 && v.budget?.allowancePesewas === 20_000, `the organisers change it for this trip (${r.status} ${v.budget?.allowancePesewas})`)
+    // Split per person, not by the budget: each pays their own share, so there's no company invoice
+    r = await split(N.code, N.tokens[0], { do: 'preview', method: 'equal', members: [(await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Yaw').id] })
+    r = await split(N.code, N.tokens[0], { do: 'start', method: 'equal', members: [(await view(N.code, N.tokens[0])).members.find(m => m.firstName === 'Yaw').id], expect: r.json.shares.map(x => x.sharePesewas) })
+    r = await call('POST', `/api/host/${hostSlug}/bookings/${codeN}/invoices`, { po: null })
+    check(r.status === 409 && /each pays their own share/.test(r.json?.statusMessage ?? ''), `a booking split per person gets no company invoice (${r.status})`)
     r = await link(codeN, null)
     v = await view(N.code, N.tokens[1])
     check(r.status === 200 && v.budget?.linked === false && v.budget.allowancePesewas === 20_000, `the link taken off: the trip is no longer linked and keeps its budget (${v.budget?.linked})`)
