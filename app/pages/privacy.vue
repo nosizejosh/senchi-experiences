@@ -15,12 +15,8 @@ useSeoMeta({ title: 'Privacy notice', robots: 'noindex' })
 // The link window is a setting (#62, D171): the notice says what the phone does
 const linkDays = useState<number>('link-days', () => 30)
 // The AI helper's provider (#61, D239): named from the setting in use, so the notice stays true if the model test picks another
-const { data: conciergeStatus } = await useFetch<{ provider: { name: string, country: string } }>('/api/concierge/status', { key: 'concierge-status-privacy' })
-const KEEPS: Record<string, string> = { Anthropic: 'deletes what it is sent within 30 days and does not use it to train its models', OpenAI: 'keeps what it is sent for up to 30 days to check for abuse', Google: 'keeps records of what it is sent for up to 55 days to check for abuse' }
-const concierge = computed(() => {
-  const p = conciergeStatus.value?.provider ?? { name: 'Anthropic', country: 'the United States' }
-  return { ...p, keeps: KEEPS[p.name] ?? 'keeps it only as its own terms say' }
-})
+const { data: conciergeStatus } = await useFetch<{ provider: { name: string, country: string, keeps: string } }>('/api/concierge/status', { key: 'concierge-status-privacy' })
+const concierge = computed(() => conciergeStatus.value?.provider ?? { name: 'the AI provider', country: 'another country', keeps: 'keeps it only as its own terms say' })
 </script>
 
 <template>
@@ -37,7 +33,7 @@ const concierge = computed(() => {
     <p>What you type in the "Tell me" box on the home page stays in your browser: we use it only to suggest occasions on the page and do not store it. If you tap the mic, your browser turns your speech into text using its own speech service (in Chrome, Google's; in Safari, Apple's), under that company's privacy terms. We receive only the text, and only on your screen.</p>
 
     <h2 id="concierge" class="font-heading text-xl">The AI helper in the planner</h2>
-    <p>When it is switched on, the planner's talk box has an AI helper. Words the planner understands itself (a date, how many of you, "lunch at 2") stay on your phone as below. Anything else you type or say there is sent to {{ concierge.name }}, which runs the AI model in {{ concierge.country }}, so it can answer: your words, with any phone number, email address or booking or gift card code taken out first, and the plan on your screen (the occasion, date, size of your group and stops). It never gets your name, contact details, payments or anything about other guests. {{ concierge.name }} {{ concierge.keeps }}. The first time you use it, the planner tells you this before anything is sent.</p>
+    <p>When it is switched on, the planner's talk box has an AI helper. Words the planner understands itself (a date, how many of you, "lunch at 2") stay on your phone as below. Anything else you type or say there is sent to {{ concierge.name }}, which runs the AI model in {{ concierge.country }}, so it can answer: your words, with any phone number, email address or booking or gift card code taken out first, and the plan on your screen (the occasion, date, size of your group and stops). We never send it your booking's name or contact details, payments or anything about other guests; please don't type names into it. {{ concierge.name }} {{ concierge.keeps }}. The first time you use it, the planner tells you this before anything is sent.</p>
     <p>We keep the conversation (your words without those details, and the helper's answers) for 30 days after your last message, so we can fix its mistakes; then we delete it. Only {{ seller }}'s system administrators can read it, and each time they do is recorded. Your browser keeps a random number so we can limit how many conversations one phone starts in a day (five); it says nothing about who you are. The helper can't take payments or book: you book and pay in the planner as usual.</p>
 
     <h2 class="font-heading text-xl">Planning on your phone</h2>

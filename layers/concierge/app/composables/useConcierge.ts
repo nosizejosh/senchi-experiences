@@ -10,6 +10,8 @@
  */
 export interface ConciergeAnswer {
   ended?: 'off' | 'error' | 'limit'
+  /** Not sent: the first-use line hadn't been on screen yet (D239); the planner shows it and asks again */
+  held?: boolean
   reply?: string
   plan?: { date: string, guests: number, nights?: number, stops: Array<{ product: string, day?: number }>, labels: Record<string, string> }
   link?: { url: string, label: string }
@@ -45,6 +47,8 @@ export function useConcierge(theme: () => string) {
   const stopped = ref(false)
   const busy = ref(false)
   const noticeSeen = ref(true)
+  /** The first-use line has been on screen on this page */
+  const noticeShown = ref(false)
   let device = ''
   let memoryConversation: { id: string, token: string } | null = null
 
@@ -70,6 +74,11 @@ export function useConcierge(theme: () => string) {
 
   const available = computed(() => !!status.value?.on && !stopped.value)
 
+  /** The planner calls this once the line is on screen */
+  function shown() {
+    noticeShown.value = true
+  }
+
   function seen() {
     noticeSeen.value = true
     store('local', NOTICE_KEY, '1')
@@ -92,6 +101,8 @@ export function useConcierge(theme: () => string) {
   async function ask(message: string, plan: { date: string, guests: number, nights?: number, stops: Array<{ product: string, day?: number }> }): Promise<ConciergeAnswer | null> {
     await wake()
     if (!available.value || busy.value) return null
+    // Nothing goes to the provider before the guest has had the line in front of them (D239)
+    if (!noticeSeen.value && !noticeShown.value) return { held: true }
     seen()
     busy.value = true
     try {
@@ -114,5 +125,5 @@ export function useConcierge(theme: () => string) {
     }
   }
 
-  return { status, available, busy, noticeSeen, seen, wake, ask }
+  return { status, available, busy, noticeSeen, shown, seen, wake, ask }
 }

@@ -791,7 +791,10 @@ const conciergeNew = ref<string[]>([])
 /** The reply that came from the concierge: "You asked" and its buttons show only while it's the one on screen */
 const conciergeReply = ref<string | null>(null)
 const personHref = computed(() => whatsappLink(config.supportWhatsapp as string | undefined, import.meta.client ? `${window.location.origin}${route.path}` : undefined))
-const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer, and is kept for 30 days. Please don't type names or phone numbers.` : '')
+/** The first-use line, in the sky and in the chat start alike; once it has been on screen a message may go (D239) */
+const noticeOnScreen = computed(() => concierge.available.value && !concierge.noticeSeen.value)
+watch(noticeOnScreen, (on) => { if (on) nextTick(() => concierge.shown()) })
+const conciergeNotice = computed(() => concierge.status.value ? `I'm an AI helper. What you type here that I can't do myself goes to ${concierge.status.value.provider.name} (in ${concierge.status.value.provider.country}) so I can answer. We keep it for 30 days. Please don't type names or phone numbers.` : '')
 async function askConcierge(text: string, say: (reply: string) => void) {
   // Whether it's on is asked when the talk box gets focus; a quick sender may get here first
   await concierge.wake()
@@ -799,6 +802,12 @@ async function askConcierge(text: string, say: (reply: string) => void) {
   conciergeAsked.value = text.trim().slice(0, 200)
   conciergeExtra.value = null
   const a = await concierge.ask(text, { date: date.value, guests: guests.value, ...(hasStay.value ? { nights: nights.value } : {}), stops: stops.value.map(s => ({ product: s.product, ...(s.day ? { day: s.day } : {}) })) })
+  if (a?.held) {
+    // Sent before the line about the AI helper was on screen (the mic, or a quick send): nothing went out; ask again
+    conciergeAsked.value = null
+    said.value = text
+    return say('Before I answer, read the line above about the AI helper. Then send that again.')
+  }
   if (!a?.reply) {
     conciergeAsked.value = null
     return say(cantDoReply())
@@ -1457,7 +1466,7 @@ useHead({ titleTemplate: null })
             <a v-if="conciergeExtra.person && personHref" :href="personHref" target="_blank" rel="noopener" class="concierge-chip">Ask a person on WhatsApp</a>
           </p>
         </div>
-        <div v-if="concierge.available.value && !concierge.noticeSeen.value && !chatting" class="mb-2 rounded-ds-l border border-ds-line px-3 py-2 text-[0.8125rem]">
+        <div v-if="noticeOnScreen" class="mb-2 rounded-ds-l border border-ds-line px-3 py-2 text-[0.8125rem]">
           <p>{{ conciergeNotice }}</p>
           <p class="mt-1.5 flex items-center gap-3">
             <button type="button" class="concierge-chip" @click="concierge.seen()">Got it</button>
@@ -1481,7 +1490,7 @@ useHead({ titleTemplate: null })
         </div>
         <form class="talk mt-3" @submit.prevent="said.trim() && talk(said)">
           <label for="plan-talk" class="sr-only">Change the plan in your own words</label>
-          <input id="plan-talk" ref="talkInput" v-model="said" @focus="concierge.wake()" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : concierge.available.value ? 'Ask me anything about your day' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted">
+          <input id="plan-talk" ref="talkInput" v-model="said" type="text" autocomplete="off" enterkeyhint="go" :placeholder="speech.listening.value ? (speech.heard.value || 'Listening…') : chatting ? 'Or say it in your own words' : concierge.available.value ? 'Ask me anything about your day' : own && !stops.length ? 'A boat cruise, then lunch' : 'Move lunch to 3pm'" class="min-w-0 flex-1 bg-transparent py-2.5 text-base outline-none placeholder:text-ds-ink-muted" @focus="concierge.wake()">
           <TalkButton :has-text="!!said.trim()" :listening="speech.listening.value" :supported="speech.supported.value" :send-label="concierge.available.value ? 'Ask or change the plan' : 'Change the plan'" @listen="concierge.wake(); speech.toggle()" />
         </form>
       </div>
