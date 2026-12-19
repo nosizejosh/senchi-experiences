@@ -432,7 +432,8 @@ try {
   // Kept: 2 × 50.00 = 100.00, less 50.00 off, less 1.95% of 450.00 (8.78) = 41.22; 10% = 4.12
   check(earned?.margin_pesewas === 4122 && earned.amount_pesewas === 412 && earned.status === 'owed', `margin 41.22, share 4.12 (${earned?.margin_pesewas} ${earned?.amount_pesewas})`)
   r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-check', confirm: true, expectPesewas: 412 })
-  check(r.status === 409 && /carries/.test(r.text), `less than the smallest payout carries to next month (got ${r.status})`)
+  // Early in a month the trip (3 days ago) is last month's: then it's the payout list's, not this page's (D228)
+  check(r.status === 409 && /carries|payout list/.test(r.text), `less than the smallest payout carries to next month, or last month's goes on the payout list (got ${r.status})`)
   r = await admin('GET', '/api/admin/affiliates')
   check(r.json?.find(a => a.id === affiliateId)?.owedPesewas === 412, 'the list shows what\'s owed')
 

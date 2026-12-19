@@ -266,7 +266,7 @@ try {
   // takes the partner's year past GH₵1,000 with the 400.00 owed, and the owed payout follows at once, before any build
   affiliateId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Tax check affiliate', $2) RETURNING id`, [`tax-aff-${suffix}`, partnerId])).rows[0].id
   const b3id = (await db.query(`SELECT id FROM booking WHERE code = $1`, [b3.code])).rows[0].id
-  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, $2, $3, $4, 50000, 50000, 'owed')`, [affiliateId, b3id, b3.code, delivered])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, $2, $3, $4, 50000, 50000, 'owed')`, [affiliateId, b3id, b3.code, today])
   r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff', confirm: true, expectPesewas: 50000 })
   check(r.status === 200 && r.json?.withheld === 0, `the affiliate's 500.00: with the partner's 400.00 paid it's 900.00, under GH₵1,000, nothing withheld (got ${r.status} ${r.json?.withheld ?? r.json?.statusMessage})`)
   again = (await db.query(`SELECT withheld_pesewas FROM payout WHERE id = $1`, [po2.id])).rows[0]
@@ -274,7 +274,7 @@ try {
   r = await admin('POST', `/api/host/senchi/payouts/${po2.id}/paid`, { reference: 'momo-tax-check-2', expectPesewas: 40000 })
   check(r.status === 409, `so paying the old 400.00 is refused: 370.00 is what's sent now (got ${r.status})`)
   // And the other way: the affiliate's next earnings count the partner's paid payouts
-  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 20000, 20000, 'owed')`, [affiliateId, b.code, delivered])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 20000, 20000, 'owed')`, [affiliateId, b.code, today])
   r = await admin('GET', '/api/admin/affiliates')
   const aff = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
   check(aff?.whtRateBp === 750 && aff.toSendPesewas === 18500, `its owed 200.00 counts the partner's 400.00 of payouts too (900.00 + 200.00 passes GH₵1,000): 7.5% withheld, 185.00 to send (${aff?.whtRateBp}, ${aff?.toSendPesewas})`)
@@ -305,7 +305,7 @@ try {
   await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 150000, 150000, 'owed')`, [personAffId, pb1.code, prevEnd2])
   await admin('POST', '/api/host/senchi/payouts/build')
   const pp = (await db.query(`SELECT * FROM payout WHERE affiliate_id = $1`, [personAffId])).rows[0]
-  check(pp?.amount_pesewas === 150000 && pp.wht_rate_bp === 750 && pp.withheld_pesewas === 11250, `last month's 1,500.00 on the list; over GH₵1,000 a person is withheld at the individuals' 7.5%: 112.50 (${JSON.stringify(pp && { due: pp.amount_pesewas, rate: pp.wht_rate_bp, withheld: pp.withheld_pesewas })})`)
+  check(pp?.amount_pesewas === 150000 && pp.wht_kind === 'individual' && pp.wht_rate_bp === 750 && pp.withheld_pesewas === 11250, `last month's 1,500.00 on the list; over GH₵1,000 a person is withheld at the individuals' 7.5%: 112.50 (${JSON.stringify(pp && { due: pp.amount_pesewas, rate: pp.wht_rate_bp, withheld: pp.withheld_pesewas })})`)
   r = await admin('POST', `/api/host/senchi/payouts/${pp.id}/paid`, { reference: 'momo-person', expectPesewas: 138750 })
   const pe = (await db.query(`SELECT status, withheld_pesewas FROM affiliate_earning WHERE affiliate_id = $1`, [personAffId])).rows
   check(r.status === 200 && pe.every(e => e.status === 'paid' && e.withheld_pesewas === 0), `Mark paid for 1,387.50; its earning paid, the withholding kept on the payout (${r.status})`)
@@ -319,6 +319,19 @@ try {
   r = await admin('GET', '/api/admin/affiliates')
   const pa = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === personAffId)
   check(pa?.owedPesewas === 50000 && pa.whtRateBp === 0 && pa.paidPesewas === 150000, `its year is 1,500.00, not 3,000.00: 500.00 more is under GH₵2,500, nothing withheld (${pa?.whtRateBp}, paid ${pa?.paidPesewas})`)
+
+  console.log('== an affiliate that is the partner organisation, on the payout list: the partner\'s rate and year (#533, D228)')
+  await save((x) => { x.withholding.thresholdPesewas = 100000 })
+  const pb3 = (await book()).json
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 40000, 40000, 'owed')`, [affiliateId, pb3.code, prevEnd2])
+  await admin('POST', '/api/host/senchi/payouts/build')
+  const op = (await db.query(`SELECT * FROM payout WHERE affiliate_id = $1`, [affiliateId])).rows[0]
+  check(op?.partner_organization_id === null && op.amount_pesewas === 40000 && op.wht_kind === 'services' && op.wht_rate_bp === 750 && op.withheld_pesewas === 3000, `its own affiliate payout of 400.00, withheld as the partner (services 7.5%, past GH₵1,000 with the partner's year): 30.00 (${JSON.stringify(op && { kind: op.wht_kind, rate: op.wht_rate_bp, withheld: op.withheld_pesewas })})`)
+  r = await admin('POST', `/api/host/senchi/payouts/${op.id}/paid`, { reference: 'momo-aff-list', expectPesewas: 37000 })
+  check(r.status === 200, `Mark paid for 370.00 (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  const asPartner = r.json?.months?.[0]?.payees?.find(p => p.payee === `Tax check partner ${suffix}`)
+  check(asPartner?.payeeKind === 'partner' && asPartner.payments === 3 && asPartner.duePesewas === 100000 && asPartner.withheldPesewas === 7500 && !r.json.months[0].payees.some(p => p.payeeId === affiliateId), `withheld for GRA: still one payee, the partner, now 3 payments, 75.00 on 1,000.00 (${JSON.stringify(asPartner)})`)
 
   console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
   r = await anon('GET', '/api/gift/buy')
@@ -356,6 +369,7 @@ finally {
   }
   if (affiliateId) {
     await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [affiliateId])
+    await db.query(`DELETE FROM payout WHERE affiliate_id = $1`, [affiliateId])
     await db.query(`DELETE FROM affiliate WHERE id = $1`, [affiliateId])
   }
   if (partnerId) await db.query(`DELETE FROM payout WHERE partner_organization_id = $1`, [partnerId])

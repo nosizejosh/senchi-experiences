@@ -378,12 +378,12 @@ try {
   let afr = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
   check(afr?.owedPesewas === 2500 && afr.onPayoutPesewas === 7000 && afr.paidPesewas === 0, `System → Affiliates: 25.00 not on a payout, 70.00 on the list (${afr?.owedPesewas}, ${afr?.onPayoutPesewas})`)
   r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-hand', confirm: true, expectPesewas: 2500 })
-  check(r.status === 409 && (await earningsOf()).every(e => e.status === 'owed'), `Mark paid by hand takes only what's off the list: 25.00 is under the smallest payout (409, got ${r.status})`)
+  check(r.status === 409 && /smallest payout/.test(r.text) && (await earningsOf()).every(e => e.status === 'owed'), `Mark paid by hand takes only this month's, off the list: 25.00 is under the smallest payout (409, got ${r.status})`)
 
   console.log('== an affiliate\'s statement names no guest')
   r = await staff.member.call('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&month=${prevMonth}&format=csv`)
   const aRows = r.text.split('\r\n')
-  check(r.status === 200 && aRows.find(l => l.includes(eb.code)) === `${prevEnd},${eb.code},Affiliate share,Affiliate share,1,40.00,100,40.00,${ap.code},owed,,,` && !aRows.some(l => l.includes(ec.code)), `CSV: last month's bookings, each a share, on its payout (${aRows.find(l => l.includes(eb.code))})`)
+  check(r.status === 200 && aRows.find(l => l.includes(eb.code)) === `${prevEnd},${eb.code},Booking by their link,Affiliate share,1,40.00,100,40.00,${ap.code},owed,,,` && !aRows.some(l => l.includes(ec.code)), `CSV: last month's bookings, each a share, on its payout (${aRows.find(l => l.includes(eb.code))})`)
   check(!r.text.includes(GUEST) && !r.text.includes('0000007'), 'no guest name or phone')
   r = await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&month=${prevMonth}&format=pdf`)
   check(r.status === 200 && r.text.startsWith('%PDF-1.4') && r.text.includes(`Affiliate: ${AFF}`) && !r.text.includes(GUEST), `a PDF for the affiliate (${r.status})`)
@@ -393,6 +393,9 @@ try {
 
   console.log('== paid by hand: its earnings follow')
   r = await staff.owner.call('POST', `/api/host/senchi/payouts/${ap.id}/paid`, { reference: 'MM-AFF-0001', expectPesewas: 7000 })
+  check(r.status === 403 && /82Brands/.test(r.text) && (await affPayouts())[0].status === 'owed', `a host owner can't mark an affiliate paid: 82Brands pays affiliates (403, got ${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [adminId])
+  r = await admin('POST', `/api/host/senchi/payouts/${ap.id}/paid`, { reference: 'MM-AFF-0001', expectPesewas: 7000 })
   earned = await earningsOf()
   const onIt = earned.filter(e => e.payout_id === ap.id)
   check(r.status === 200 && onIt.length === 2 && onIt.every(e => e.status === 'paid' && e.reference === 'MM-AFF-0001' && e.paid_at && e.withheld_pesewas === 0), `paid: both earnings paid with its reference, the withholding on the payout (${JSON.stringify(onIt.map(e => e.status))})`)
@@ -426,6 +429,18 @@ try {
     mine = (await earningsOf()).filter(e => e.payout_id === ap.id)
     check(arow.status === 'failed' && mine[0]?.status === 'owed' && mine[0].paid_at === null && mine[0].reference === null, `reversed: the payout owed again, its earning too (${arow.status}, ${mine[0]?.status})`)
   }
+
+  console.log('== System\'s Mark paid by hand: only this month\'s earnings, never one on the list')
+  const onListBefore = (await earningsOf()).filter(e => e.payout_id).map(e => `${e.booking_code}:${e.status}`).join()
+  const ed = await earn(6000, today)
+  // This month off the list: 25.00 + 60.00 = 85.00; with what's on the list it would be more, and refused
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-hand', confirm: true, expectPesewas: 8500 })
+  earned = await earningsOf()
+  check(r.status === 200 && earned.filter(e => [ec.code, ed.code].includes(e.booking_code)).every(e => e.status === 'paid' && e.reference === 'momo-aff-hand' && !e.payout_id), `85.00 of this month paid by hand (got ${r.status} ${r.json?.statusMessage ?? ''})`)
+  check(earned.filter(e => e.payout_id).map(e => `${e.booking_code}:${e.status}`).join() === onListBefore, 'nothing on a payout was touched')
+  await earn(7000, `${prevMonth}-25`)
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-hand-2', confirm: true, expectPesewas: 7000 })
+  check(r.status === 409 && /payout list/.test(r.text) && (await earningsOf()).filter(e => e.reference === 'momo-aff-hand-2').length === 0, `last month's 70.00 off the list is the payout list's: refused by hand (409, got ${r.status})`)
 }
 catch (err) {
   console.error(err)
