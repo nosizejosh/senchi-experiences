@@ -222,3 +222,47 @@ A team trip linked to the company (#614, D253). Three phones as in the groups pl
 2. On the Company card, **Issue the invoice**.
 
 **Expected:** "The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice."
+
+## F. Credit
+
+Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-admin with two-step sign-in on) for the sys-admin tests, and as Senchi Retreat's owner, with two-step sign-in, for confirming on credit. The booking is the team day-out from section 0, quoted at the card's prices (GH₵15,840.00, C2). Expected results were worked out by running the code (`scripts/credit-check.mjs`, `tests/unit/booking/credit.test.ts` and the production build, 19 Dec 2026).
+
+### F1. Only 82Brands grants credit · 2 min · backoffice
+**Steps:** As Senchi Retreat's owner (not a sys-admin), open the test company.
+
+**Expected:** A **Credit** card says "No credit: the company pays the deposit and balance through the booking's link. Only 82Brands grants credit." There's no **Set terms** button.
+
+### F2. Set the terms · 3 min · sysadmin
+**Steps:** As Josh, open the test company → **Credit** → **Set terms**: net days 61, limit 20000 → **Save**. Then net days 30 → **Save**.
+
+**Expected:** The first isn't saved: "Net days from 1 to 60 after the trip". The second shows **Terms** "30 days after the trip, up to GH₵20,000.00", **Owed now** GH₵0.00, **Credit left** GH₵20,000.00.
+
+### F3. Not before the invoice · 2 min · backoffice
+**Steps:** As the owner, open the quoted team day-out (section 0, quoted as in C2) with no invoice in force (void it if D2 issued one).
+
+**Expected:** The Company card says "Credit: 30 days after the trip; GH₵20,000.00 left." and "Issue the invoice first: the company pays against it." No **Confirm on credit**.
+
+### F4. Confirm on credit · 4 min · backoffice
+**Steps:** **Issue the invoice**, then **Confirm on credit**. Read the window, tick "Test Company Ltd has agreed to pay this by …" and tap **Confirm on credit**. Download the invoice.
+
+**Expected:** The window says the company owes **GH₵15,840.00** by the trip's day plus 30 days, against the invoice's number. After confirming: **Confirmed on credit**, the booking is **Booked, balance to come**, and the Company card says "On credit · GH₵15,840.00 left, due by <that day>". The PDF says "On credit: due in full by <that day>." and no deposit. The history has **On credit** with the amount.
+
+### F5. Over the credit left · 4 min · backoffice
+**Steps:** Book and quote a second team day-out for the company at the same prices (section 0, then C2) and issue its invoice.
+
+**Expected:** "It is more than the company's credit left (GH₵4160.00 of GH₵20000.00)." The company's **Credit** card: owed GH₵15,840.00, credit left GH₵4,160.00. Its **Trips** shows the first booking "on credit, due <day>".
+
+### F6. Bank transfers · 6 min · sysadmin
+**Steps:** As Josh, on the first booking's Company card: record GH₵15,841, today, "GCB FT1", ticked; then GH₵5,000, today, "GCB FT1", ticked; then download the invoice; then the rest, GH₵10,840, "GCB FT2".
+
+**Expected:** The first: "That is more than is left to pay (GH₵15840.00)." The second: **Transfer recorded**, "GH₵10,840.00 is left to pay."; the transfer is listed; the invoice shows **Part paid**, "Received so far: GHS 5,000.00". The third: "The booking is paid in full." and the booking is **Paid**. As the owner, there's no form to record a transfer.
+
+### F7. Reverse a transfer · 3 min · sysadmin
+**Steps:** As Josh, **Reverse** the GH₵5,000 transfer with the reason "Recorded on the wrong booking".
+
+**Expected:** It is crossed out with "Reversed: Recorded on the wrong booking"; the card says GH₵5,000.00 left; the booking is back to **Booked, balance to come**. Paying the GH₵5,000 by the invoice's link makes it **Paid** again.
+
+### F8. Overdue · 3 min · sysadmin
+**Steps:** In staging's Supabase table editor, set a booking on credit's `credit_due_on` and `balance_due_date` to yesterday, with money left on it. Open Today, the booking and the company.
+
+**Expected:** Today lists it under balances, late ("was due <day>"). The Company card and the company's **Credit** card say **Overdue**. Another booking for the company can't go on credit: "This company has a booking on credit that is overdue. No more credit until it is paid."
