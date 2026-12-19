@@ -7,6 +7,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
+import { changesForBooking } from './weatherChanges'
 import { splitDueNow } from './splitPayment'
 import { transfersPesewas } from './transfers'
 
@@ -107,6 +108,14 @@ export async function bookingView(id: string) {
       /** An airport pick-up's flight, landing time, people, children's seats and big bags (#540, D262): the guest's and staff's; never in /api/v1 */
       arrival: l.arrival ?? null
     })),
+    /**
+     * Weather changes (#590, D261): the latest for each stop, with the stop it began on (a swapped stop is no longer
+     * among the lines). What it does, where the answers stand, what to pay by when, and what goes back. No rates or ids of partners
+     */
+    weatherChanges: [...(await changesForBooking(b.id)).entries()].map(([lineId, c]) => {
+      const l = lines.find(x => x.id === lineId)
+      return { ...c, product: l?.productSlug ?? '', day: l?.day ?? 0, label: l?.label ?? '' }
+    }),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */

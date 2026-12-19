@@ -1,6 +1,6 @@
 # Senchi test plan: weather
 
-Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the guest's warning, a move asked, and the partner's answer, or staff's for a partner with no login (#536, D229). Run them on staging. Real forecasts can't be ordered, so the test data sets a wind line so low that any forecast crosses it. Report failures by number (A2, C3). Expected results were worked out by running the code (`scripts/partner-portal-check.mjs` with a stand-in forecast, and the production build, 16 Dec 2026), not by hand.
+Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the guest's warning, a move asked, and the partner's answer, or staff's for a partner with no login (#536, D229); and weather changes to the next day or an indoor swap, with the difference paid or sent back (#590, D261, sections E to G; worked out with `scripts/weather-change-check.mjs` on the production build, 19 Dec 2026). Run them on staging. Real forecasts can't be ordered, so the test data sets a wind line so low that any forecast crosses it. Report failures by number (A2, C3). Expected results were worked out by running the code (`scripts/partner-portal-check.mjs` with a stand-in forecast, and the production build, 16 Dec 2026), not by hand.
 
 ## 0. Test data
 
@@ -11,6 +11,17 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 3. Give the partner a login (partner logins plan, section 0) so someone can answer on the partner's Home.
 4. Book that product for a date 2 or 3 days ahead at its later departure, with your own phone or email on the allowlist, and pay the deposit. If it is sold on request, answer yes as the partner.
 5. Wait for the next hour's run (17 minutes past the hour, Ghana time).
+
+### 01. Weather changes: a stay, an indoor stop and four bookings · 25 min · sysadmin
+**Steps:** for sections E to G (#590, D261), with the product from 0 (here "the cruise", by its partner, with a login).
+1. In Catalogue, add a published product of Senchi's own that happens indoors: kind **Meal** (or Experience), per person, for example GH₵100, with a departure at the same time as the cruise's later one (14:00) every day. Call it "Test cooking class". Leave **Happens outdoors** off.
+2. Book, each with your own allowlisted phone or email, at the cruise's later departure, and pay in full:
+   - **W1**, 2 to 4 days ahead: one night at a Senchi room and the cruise on the second day (the last day).
+   - **W2**, 2 to 4 days ahead: two nights at a Senchi room and the cruise on the second day.
+   - **W3**, 2 to 4 days ahead: a day trip with the cruise only.
+   - **W4**, 2 to 4 days ahead: a day trip with the cruise only, after setting the cruise's **Own cancellation terms** to the partner keeping 0% from 0 days (so its terms give it all back). Set the terms back after booking.
+3. Wait for the next hour's run (17 minutes past) so each booking's cruise shows its forecast over the 1 km/h line.
+4. Then set the cruise's **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
 
 ## A. The warning
 
@@ -131,3 +142,143 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 1. Sign in as a member (not owner or admin) of the host and open a booking with a move waiting.
 
 **Expected:** the stop shows the guest's ask without **Yes** and **No**.
+
+## E. Keep the day dry: the choices (#590, D261)
+On the booking page of W1 to W4 (section 0, test 01), before the cruise's day. Every price comes from the server; nothing is held or charged until everyone asked says yes.
+
+### E1. The choices · 5 min · guest
+**Steps:**
+1. Open W2's booking page from its link.
+
+**Expected:** under the weather card's buttons, **Keep <the cruise's weekday> dry** and "I've priced each one. Nothing moves or is charged until they say yes." Then:
+- "<cruise> on <the next weekday> at <its time>", "Dry, wind … km/h" and **The same price** (inside a two-night trip it moves to the next day with no extra night);
+- "Swap for Test cooking class", "Indoors · <day> <time>" and "GH₵<the class for 2> more" (inside 7 days the launch terms give nothing back for the cruise, so the class is added in full).
+
+The button says **Pick one to ask** until one is picked.
+
+### E2. One more night on the last day · 5 min · guest
+**Steps:**
+1. Open W1's booking page.
+2. Pick the next-day choice.
+
+**Expected:** "<cruise> on <the next weekday> at <its time>" with "· <the room> one more night, <the cruise's weekday>" and "GH₵<one night at the room> more · you pay it once they say yes". After picking it, the button says **Ask <partner> and Senchi Retreat** and under it "Both have to say yes, before anything is held or charged."
+
+### E3. A day trip has no next day · 2 min · guest
+**Steps:**
+1. Open W3's booking page.
+
+**Expected:** only the swap is offered under **Keep <weekday> dry**; there's no next-day choice (moving a whole day trip is staff's Change the date).
+
+### E4. Asking · 3 min · guest
+**Steps:**
+1. On W2, pick the next-day choice and tap **Ask <partner>**.
+
+**Expected:** the card says **Change asked**, "I've asked for <cruise> on <date> <time>.", a row "<partner> · the stop" with **Waiting**, and "The same price. Nothing moves or is charged until they say yes; your plan stays at <time> until then." The day still shows the old date.
+
+### E5. Only one ask at a time · 2 min · guest
+**Steps:**
+1. Reload W2's page.
+
+**Expected:** the card still says **Change asked**, with no choices, **Move to** or **Other options**.
+
+### E6. Told once · 3 min · guest
+**Steps:**
+1. Within a minute of E4, check your phone and email.
+
+**Expected:** one text and one email "Asked: <cruise> moved to <date> <time>" saying "I've asked <partner> for this: … Nothing moves or is charged until they say yes, and your plan stays as it is until then." with your booking link.
+
+### E7. After a same-day move is declined · 5 min · guest
+**Steps:**
+1. Book another like W2, wait for the run, then ask to move the cruise to another time that day (B1).
+2. As the partner, say **No, keep <old>** (C3).
+3. Reload the booking page.
+
+**Expected:** while the move waits, there's no **Keep <weekday> dry**. After the no, the card says "They can't move it: <cruise> stays at <old>." and under it **Keep <weekday> dry** with the next day and the swap.
+
+## F. The answers (#590, D261)
+Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
+
+### F1. On the partner's Home · 3 min · backoffice
+**Steps:**
+1. As the cruise partner's owner, open Home after E4.
+
+**Expected:** a card "Weather: the guest asks for your stop on the next day", the heading "<cruise> moved to <date> <time>", the booking code, "Nothing changes unless you say yes. Then the places are held for the guest, and it's confirmed once they pay any difference.", and **Yes, we can** and **No, keep it as it is**. The partner was told once by text and email: "Weather change: move <cruise> to the next day? (<code>)".
+
+### F2. The same price applies at once · 3 min · backoffice
+**Steps:**
+1. On F1's card tap **Yes, we can**.
+2. Open W2's booking page.
+
+**Expected:** the card says **Changed** and "<cruise> on <date> <time>."; The day shows the cruise on the next day; the total is the same. The guest gets one text and email "Changed: …".
+
+### F3. Two to say yes · 5 min · backoffice
+**Steps:**
+1. On W1, ask for the next day (E2).
+2. As the partner, say **Yes, we can**.
+3. As Senchi's owner, open W1 in Bookings.
+
+**Expected:** after step 2 the guest's card shows the partner's row as **Yes** and Senchi Retreat's as **Waiting**, and the guest gets "<partner> said yes …". In step 3 a **Weather changes** card shows "<cruise> moved to <date> <time>, with one more night", "GH₵… more", **Waiting for answers**, and the rows "<partner> · the stop on the next day: yes" and "Senchi Retreat · one more night: waiting" with **Yes** and **No**.
+
+### F4. Staff record the last yes · 3 min · backoffice
+**Steps:**
+1. On F3's card tap **Yes** on Senchi Retreat's row.
+
+**Expected:** the change says **Held: the guest pays** and "The guest pays GH₵<one night> by <time>, or it ends and the places go back." The time is 24 hours after the yes, or 2 hours before the cruise as it stands if that's sooner.
+
+### F5. A no ends it · 4 min · backoffice
+**Steps:**
+1. On W3, pick the swap and ask.
+2. As Senchi's owner, on W3's **Weather changes** card tap **No** on Senchi Retreat's row.
+3. Open W3's booking page.
+
+**Expected:** the change says **A supplier said no**. The guest's card shows "They can't do it: <cruise> stays at <time>, and nothing was charged." above the forecast, with the choices again; the guest gets one text and email "<cruise> stays on …".
+
+### F6. A member can't record · 2 min · backoffice
+**Steps:**
+1. Sign in as a member (not owner or admin) of Senchi and open a booking with a change waiting.
+
+**Expected:** the **Weather changes** card shows the change and its answers without **Yes** and **No**.
+
+## G. Paying, the deadline and money back (#590, D261)
+
+### G1. Held for you · 3 min · guest
+**Steps:**
+1. After F4, open W1's booking page and check your phone and email.
+
+**Expected:** the card says **Held for you until <day, time>**, "<cruise> on <date> <time>, with one more night is yours once you pay GH₵<one night>.", **Pay GH₵<one night>**, and "Not paid by <day, time>? The plan stays on <its day> <time>, nothing is charged, and the places go back." The total and The day haven't changed. One text and email "Held for you until …: pay GH₵… to keep it".
+
+### G2. Paying applies it · 5 min · guest
+**Steps:**
+1. On G1's card tap **Pay GH₵…** and pay on Paystack's test page.
+2. Back on the booking page, wait a few seconds and reload.
+
+**Expected:** the card says **Changed**. The day shows the cruise on the next day and "<room> · one more night" on the night before it; the trip ends a day later; the total is up by GH₵<one night> and the booking is paid. One text and email "Changed: …". Back office: the change says **Done**.
+
+### G3. Not paid in time · 5 min · sysadmin
+**Steps:**
+1. Book another like W1, ask for the next day, and have both say yes (F3, F4).
+2. Don't pay. Wait until the time shown passes (or have it brought forward on staging), then a minute more.
+
+**Expected:** the card shows "The time to pay ran out: <cruise> stays at <time>, and nothing was charged." with the choices again; the guest gets one text and email "The time to pay ran out, so …"; the change says **Ended (not paid in time)**; the places are free again.
+
+### G4. A cheaper swap gives money back · 6 min · backoffice
+**Steps:**
+1. On W4 (its cruise's own terms give it all back), pick **Swap for Test cooking class** and ask.
+2. As Senchi's owner, tap **Yes** on Senchi Retreat's row.
+3. Open W4's booking page.
+
+**Expected:** the choice showed "GH₵<cruise − class> less · GH₵<cruise> of <cruise> back by its terms". After the yes it applies at once: the guest's page says **Changed**, "<cruise> swapped for Test cooking class, <day> <time>." and "GH₵<cruise − class> back to you by the terms. I'll tell you when it's on its way."; The day shows the class instead of the cruise; the total is the class's price.
+
+### G5. Sending it back needs two-step sign-in · 4 min · backoffice
+**Steps:**
+1. On W4's **Weather changes** card, tap **Send GH₵…** with two-step sign-in off, then on.
+2. Confirm.
+
+**Expected:** with two-step sign-in off, "Not sent" and "Turn on two-step sign-in in Settings → Security before you send a refund". With it on, a confirm "GH₵… goes back to how the guest paid. It can't be undone. Needs two-step sign-in."; after **Send**, the card says "GH₵… sent back <time>" and the button goes; the guest gets "GH₵… on its way back to you". Senchi's owners were emailed "Send a refund of GH₵… (<code>)" when it applied.
+
+### G6. The partner whose stop is swapped out is told · 3 min · backoffice
+**Steps:**
+1. After G4, check the cruise partner's owners' email (or, for a partner with no login, Senchi's owners' email).
+
+**Expected:** one email "Cancelled: weather change (<code>)" saying "<cruise> on <day> <time> was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list." For a partner with no login, Senchi's owners get it as "Tell <partner>: Cancelled: weather change (<code>)".
+

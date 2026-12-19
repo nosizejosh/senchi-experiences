@@ -46,6 +46,14 @@ How to write it:
 - A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
 - Guests are told the answer to a move by text and email, whoever answers.
 
+**Weather changes: the next day or an indoor swap** <!-- for: everyone -->
+- When the forecast spoils an outdoor stop, the booking page offers **Keep <day> dry**: the same stop on the next day (on a trip's last day, with one more night at the stay), or a swap for an indoor stop that day. Each shows its price difference before you ask (#590).
+- Everyone whose places change says yes first; nothing is held or charged until then. If it costs more, it's held for you until a time shown, and it's yours once you pay the difference. If it costs less, what the terms give back is sent to you.
+
+**Weather changes for hosts and partners** <!-- for: tester, host, partner -->
+- Partners answer a weather change on their Home: **Yes, we can** or **No, keep it as it is** (#590).
+- On a booking's page, **Weather changes** shows who must say yes and who has; owners and admins record the answer for a partner with no login or for your own room or stop, and send money a change owes back, with two-step sign-in. You're emailed when one is waiting to be sent.
+
 **Companies, rate cards and invoices** <!-- for: tester, host -->
 - **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.
 - **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
@@ -103,7 +111,7 @@ How to write it:
 - A car transfer can be an airport pick-up (Catalogue: **Picks up from the airport**, **Big bags a car**, **Children's seats**, **Minutes after landing**). Each arrival is its own line on the booking with its flight, which staff see on the booking and the driver on Home, Trips and Today. A quote prices a pick-up as one row and shares it between its arrivals. "Test driver: Airport Cars" has a test pick-up to try.
 
 **Retest**
-- [Senchi test plan: weather](test-plans/weather.md): D (new)
+- [Senchi test plan: weather](test-plans/weather.md): D (new), E (new), F (new), G (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
 - [Senchi test plan: taxes](test-plans/taxes.md): F (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new)

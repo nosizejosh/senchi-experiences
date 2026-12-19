@@ -1,5 +1,5 @@
-import { asc, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, payment, paymentRefund } from '~~/server/database/schema'
+import { and, asc, eq, sql } from 'drizzle-orm'
+import { booking, bookingLine, payment, paymentRefund, weatherChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { paymentNet } from '../../shared/utils/payments'
@@ -14,11 +14,14 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: string) {
   const [b] = await db.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
-  const [lines, payments, refunds] = await Promise.all([
+  const [lines, payments, refunds, swaps] = await Promise.all([
     db.select().from(bookingLine).where(eq(bookingLine.bookingId, bookingId)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
+    db.select({ lineId: weatherChange.lineId, refund: weatherChange.refundPesewas }).from(weatherChange).where(and(eq(weatherChange.bookingId, bookingId), eq(weatherChange.kind, 'swap'), eq(weatherChange.status, 'applied')))
   ])
+  // What each stop swapped out for the weather kept on the day of the swap (#590, D261)
+  const keptAlreadyPesewas = swaps.reduce((n, sw) => n + Math.max(0, (lines.find(l => l.id === sw.lineId)?.amountPesewas ?? 0) - sw.refund), 0)
   let plan
   try {
     plan = planCancel({
@@ -30,6 +33,7 @@ async function loadPlan(db: Db | Tx, bookingId: string, why: CancelWhy, today: s
     usesPartnerTerms: b!.policy?.usesPartnerTerms,
     totalPesewas: b!.totalPesewas,
     discountPesewas: b!.discountPesewas,
+    keptAlreadyPesewas,
     lines: lines.map(l => ({ amountPesewas: l.amountPesewas, status: l.status, refundTiers: l.refundTiers ?? null })),
     payments: payments.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refunds).refundable, payerId: p.payerId }))
     })

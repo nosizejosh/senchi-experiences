@@ -1,5 +1,6 @@
 import { partnerHome, requirePartnerAccess } from '../../../utils/partnerPortal'
 import { partnerMoves } from '../../../utils/weatherPlans'
+import { partnerChanges } from '../../../utils/weatherChanges'
 import { partnerToday } from '../../../utils/liveTrip'
 
 /**
@@ -12,5 +13,5 @@ import { partnerToday } from '../../../utils/liveTrip'
 export default defineEventHandler(async (event) => {
   const access = await requirePartnerAccess(event)
   setHeader(event, 'cache-control', 'private, no-store')
-  return { ...(await partnerHome(access.org.id)), moves: await partnerMoves(access.org.id), today: await partnerToday(access.org.id), canAnswer: access.canAnswer, partner: access.org.name }
+  return { ...(await partnerHome(access.org.id)), moves: await partnerMoves(access.org.id), changes: await partnerChanges(access.org.id), today: await partnerToday(access.org.id), canAnswer: access.canAnswer, partner: access.org.name }
 })

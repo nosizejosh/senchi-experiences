@@ -16,6 +16,7 @@ import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
+import { changePaymentRefund, settleChangePayment } from './weatherChanges'
 import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
@@ -119,6 +120,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date()
     }).where(eq(payment.id, pay.id))
 
+    // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
+    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b)
   })
 
@@ -155,6 +158,14 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const payments = await db.select().from(payment).where(eq(payment.bookingId, pay.bookingId))
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
   if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
+  // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
+  if (pay.weatherChangeId) {
+    if (!await changePaymentRefund(db, pay)) return null
+    await refundPayment(pay.id, { reason: 'late_payment' })
+    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', weatherChange: true }) })
+    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
+    return { reason: 'late_payment' }
+  }
   const money = bookingMoney(payments, refunds)
   // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
   money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0

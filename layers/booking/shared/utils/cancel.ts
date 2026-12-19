@@ -51,7 +51,7 @@ export const ghanaToday = (now = new Date()) => now.toISOString().slice(0, 10)
  * refund, everything still refundable goes back. Stops a partner hasn't
  * confirmed, and ones already declined or cancelled, keep nothing.
  */
-export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], totalPesewas?: number | null, discountPesewas?: number }): CancelPlan {
+export function planCancel(o: { why: CancelWhy, status: string, tripDate: string, today: string, policy: RefundTier[] | null | undefined, usesPartnerTerms?: boolean, lines: CancelLine[], payments: CancelPayment[], totalPesewas?: number | null, discountPesewas?: number, /** Kept already by stops swapped out for the weather (#590, D261): their terms were applied on the day of the swap, and their partners are paid it */ keptAlreadyPesewas?: number }): CancelPlan {
   const paid = o.payments.reduce((n, p) => n + Math.max(0, p.refundable), 0)
   const days = daysBetween(o.tripDate, o.today)
   const termsApply = o.why === 'guest' && TERMS_APPLY.has(o.status)
@@ -70,6 +70,9 @@ export function planCancel(o: { why: CancelWhy, status: string, tripDate: string
         policy: o.policy?.length ? o.policy : LAUNCH_TERMS
       })
     : { keptPesewas: 0, refundPesewas: paid }
+  // A stop swapped out for the weather already kept its share: a guest's cancellation never gives that back (it's on the partner's payout list)
+  const already = termsApply ? Math.max(0, o.keptAlreadyPesewas ?? 0) : 0
+  if (already > 0) return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas + already, paid), refundPesewas: Math.max(0, refundPesewas - already), perPayment: splitRefund(Math.max(0, refundPesewas - already), o.payments) }
   return { daysBefore: days, termsApply, keptPesewas: Math.min(keptPesewas, paid), refundPesewas, perPayment: splitRefund(refundPesewas, o.payments) }
 }
 

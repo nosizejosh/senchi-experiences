@@ -15,6 +15,8 @@ interface Line { product: string, label: string, day: number, date: string, star
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
+  /** Weather changes (#590, D261) */
+  staffWeatherChanges?: Array<{ id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Array<{ organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }> }>
   status: string
   /** Booked from a surprise plan (#134, D180) */
   surprise?: boolean
@@ -122,6 +124,7 @@ const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', 
 const ACTION: Record<string, string> = {
   'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
   'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
+  'booking.weather_change_asked': 'Guest asked for a weather change', 'booking.weather_change_accepted': 'Weather change: a yes', 'booking.weather_change_declined': 'Weather change: a no', 'booking.weather_change_ended': 'Weather change ended', 'partner.change_told': 'Told about a weather change', 'payment.weather_change_refund': 'Weather change refund sent',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'invoice.sent': 'Invoice emailed',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
@@ -288,6 +291,9 @@ async function copyLink() {
               </li>
             </ul>
           </UCard>
+
+          <!-- Weather changes (#590, D261): answers to record, the money, a refund to send -->
+          <AdminWeatherChanges v-if="b.staffWeatherChanges?.length" :slug="slug" :code="b.code" :can-edit="b.canEdit" :changes="b.staffWeatherChanges" @changed="refresh()" />
 
           <UAlert
             v-if="quoting && dayPassed"

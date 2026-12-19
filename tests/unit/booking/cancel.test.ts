@@ -142,3 +142,16 @@ describe('an offer code shrinks every stop alike for the terms (#275, D100)', ()
     expect(p.refundPesewas).toBe(42_500)
   })
 })
+
+describe('planCancel after a weather swap (#590, D261)', () => {
+  it('a guest cancellation keeps what a swapped-out stop already kept, and only then refunds', () => {
+    const base = { why: 'guest' as const, status: 'paid', tripDate: '2027-03-14', today: '2027-02-01', policy: [{ minDaysBefore: 0, refundPercent: 100 }], lines: [{ amountPesewas: 20_000, status: 'accepted', refundTiers: null }], payments: [{ id: 'p1', reference: 'R-1', paidAt: '2027-01-01', refundable: 52_600 }], totalPesewas: 52_600 }
+    expect(planCancel(base)).toMatchObject({ keptPesewas: 0, refundPesewas: 52_600 })
+    expect(planCancel({ ...base, keptAlreadyPesewas: 32_600 })).toMatchObject({ keptPesewas: 32_600, refundPesewas: 20_000, perPayment: [{ id: 'p1', amountPesewas: 20_000 }] })
+  })
+  it('a full refund still gives everything back', () => {
+    const r = planCancel({ why: 'full_refund', status: 'paid', tripDate: '2027-03-14', today: '2027-02-01', policy: null, lines: [], payments: [{ id: 'p1', reference: 'R-1', paidAt: null, refundable: 5_000 }], keptAlreadyPesewas: 3_000 })
+    expect(r).toMatchObject({ keptPesewas: 0, refundPesewas: 5_000 })
+  })
+})
+

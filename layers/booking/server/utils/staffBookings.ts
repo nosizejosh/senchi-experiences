@@ -4,6 +4,7 @@ import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAtt
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { staffChanges } from './weatherChanges'
 import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
@@ -198,6 +199,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   // Staff see every tax (#549, D215), whatever guests are shown
   const breakdown = b.taxBreakdown as TaxBreakdown | null
   return {
+    /** Weather changes (#590, D261): who must answer, who has, the money, and a refund to send */
+    staffWeatherChanges: await staffChanges(b.id),
     ...view,
     staffTaxes: breakdown && breakdown.taxes.length ? { netPesewas: breakdown.netPesewas, taxes: breakdown.taxes.map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: t.amountPesewas })) } : null,
     themeName: named?.name ?? b.themeSlug,

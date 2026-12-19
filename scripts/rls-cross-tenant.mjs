@@ -202,6 +202,15 @@ try {
     )
   }
 
+  // Weather changes (#590, D261): one per host, on its own booking's stop; the partner never reads them
+  for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) {
+    await client.query(
+      `INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, priced, suppliers)
+       VALUES ($1, $2, $3, $4, 'next_day', current_date, '10:00', current_date + 1, '10:00', 1, 2, 0, 0, 1000, 1000, '{}', '[]')`,
+      [id(), org, bid, lineOf[pid]]
+    )
+  }
+
   // Payouts (#46): each host owes P one, with one stop on it
   for (const [org, pid, code] of [[A, prodAP, 'PO-RLS-A'], [B, prodB, 'PO-RLS-B']]) {
     const po = id()
@@ -267,6 +276,8 @@ try {
     ['booking_payer', 1, 1, 0, 0],
     ['payment', 1, 1, 0, 0],
     ['payment_refund', 1, 1, 0, 0],
+    // Weather changes: each host's own; never the partner (it reads its asks through the server, #590)
+    ['weather_change', 1, 1, 0, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)

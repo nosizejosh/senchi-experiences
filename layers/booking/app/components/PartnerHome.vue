@@ -14,7 +14,9 @@ import type { TodayStop } from './PartnerToday.vue'
 interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 /** A move a guest asked for because of the weather (#135, D181) */
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
-interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
+/** A weather change a guest asked for (#590, D261): the next day, one more night, or a swap; the roles this partner answers for */
+interface Change { id: string, code: string, words: string, roles: Array<'stop' | 'stay' | 'swap'>, others: string, surprise?: boolean }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], changes?: Change[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -60,6 +62,21 @@ async function answerMove(m: Move, answer: 'yes' | 'no') {
     await refresh()
   }
 }
+async function answerChange(c: Change, answer: 'yes' | 'no') {
+  busy.value = c.id
+  try {
+    await $fetch(`/api/partner/${props.slug}/weather-changes/${c.id}`, { method: 'POST', body: { answer } })
+    toast.add({ title: answer === 'yes' ? 'Yes sent' : 'Kept as it was', color: 'success' })
+  }
+  catch (e) {
+    toast.add({ title: 'Not answered', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    await refresh()
+  }
+}
+const asked = (c: Change) => c.roles.map(r => r === 'stay' ? 'one more night at your stay' : r === 'swap' ? 'your stop instead' : 'your stop on the next day').join(' and ')
 async function yes(s: Stop) {
   busy.value = s.lineId
   try {
@@ -196,6 +213,27 @@ async function no() {
         <div v-if="data.canAnswer" class="flex flex-col gap-2">
           <UButton block size="xl" :label="`Yes, move it to ${m.moveTo}`" :loading="busy === m.lineId" :disabled="!!busy && busy !== m.lineId" @click="answerMove(m, 'yes')" />
           <UButton block size="lg" color="neutral" variant="outline" :label="`No, keep ${m.startTime.slice(0, 5)}`" :disabled="!!busy" @click="answerMove(m, 'no')" />
+        </div>
+      </article>
+
+      <!-- Weather changes (#590, D261): the next day, one more night, or a swap -->
+      <article v-for="c in data.changes ?? []" :key="`change-${c.id}`" class="rounded-xl border border-warning bg-elevated p-4 flex flex-col gap-3" :aria-label="`Weather change, ${c.code}`">
+        <p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-bold text-warning">
+          <UIcon name="i-lucide-cloud-rain" class="size-4 shrink-0" />
+          Weather: the guest asks for {{ asked(c) }}
+        </p>
+        <p v-if="c.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
+        </p>
+        <div class="flex flex-col">
+          <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ c.words }}</h3>
+          <span>{{ c.code }}</span>
+        </div>
+        <p class="text-sm text-muted">Nothing changes unless you say yes{{ c.others ? `, and ${c.others} say yes too` : '' }}. Then the places are held for the guest, and it's confirmed once they pay any difference.</p>
+        <div v-if="data.canAnswer" class="flex flex-col gap-2">
+          <UButton block size="xl" label="Yes, we can" :loading="busy === c.id" :disabled="!!busy && busy !== c.id" @click="answerChange(c, 'yes')" />
+          <UButton block size="lg" color="neutral" variant="outline" label="No, keep it as it is" :disabled="!!busy" @click="answerChange(c, 'no')" />
         </div>
       </article>
 
