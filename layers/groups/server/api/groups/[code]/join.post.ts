@@ -5,6 +5,9 @@ import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { GROUP_CODE } from '../../../../shared/utils/groupPlan'
 import { bump, checkJoiner, groupPhone, hashToken, joinCodeOn, loadGroup, newMemberToken, notFound, phoneKey, isGuestOfHonour, WRONG_CODE } from '../../../utils/groupData'
 
+/** A surprise plan from its first day (D258) */
+const SURPRISE_STARTED = 'The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name.'
+
 /**
  * POST /api/groups/:code/join — public with the link's code (#99, D160,
  * D161). { firstName, phone, code? } joins the group as a member; `code` is
@@ -47,6 +50,9 @@ export default defineEventHandler(async (event) => {
       await bump(tx as never, g.id)
       return had.id
     }
+    // A surprise takes no one new from its first day (D258): whoever holds the link then (the guest of honour, sent to the album,
+    // or someone they forward it to) must not join and see the rest of the day. Members already in can still join on another phone
+    if (locked?.surprise && new Date().toISOString().slice(0, 10) >= g.onDate) throw createError({ statusCode: 403, statusMessage: SURPRISE_STARTED })
     const inPlan = await tx.$count(groupMember, and(eq(groupMember.groupId, g.id), isNull(groupMember.leftAt)))
     if (inPlan >= 200) throw createError({ statusCode: 409, statusMessage: 'This plan has 200 people in it already.' })
     // A plan whose organisers have all left gets one back: the next person to join (D160)
