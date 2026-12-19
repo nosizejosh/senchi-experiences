@@ -7,11 +7,12 @@ import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
 import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
 import { bookingMoney } from '../../shared/utils/payments'
-import { receiptSettings } from '../../shared/utils/receipt'
+import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
+import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
 
 /**
@@ -393,12 +394,26 @@ export async function invoicesOf(bookingId: string) {
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
-  const [b] = await getAdminDB().select({ status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: booking.totalPesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
+  // What the last email of each invoice did (#584, D255): sent, or held in the outbox
+  const lastResult = new Map<string, string>()
+  if (rows.some(r => r.lastSentAt) && b) {
+    const sends = (await getAdminDB().execute(sql`select details from audit_log where action = 'invoice.sent' and target_type = 'booking' and target_id = ${b.code} order by created_at desc limit 50`)).rows as Array<{ details: string | null }>
+    for (const x of sends) {
+      try {
+        const d = JSON.parse(x.details ?? '{}') as { invoice?: string, result?: string }
+        if (d.invoice && !lastResult.has(d.invoice) && (d.result === 'sent' || d.result === 'held')) lastResult.set(d.invoice, d.result)
+      }
+      catch { /* not ours */ }
+    }
+  }
   return rows.map(({ sharePayer, ...r }) => {
     // The company's share changed since (an organiser covered or dropped one, D178): issue it again (#614, D253)
     const outOfDate = r.status === 'issued' && sharePayer != null && nowShare != null && nowShare !== r.totalPesewas
-    return { ...r, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }
+    // An invoice for the whole booking whose total moved since (a new quote, a move): it can't be emailed as it is
+    const staleTotal = r.status === 'issued' && sharePayer == null && b?.totalPesewas != null && b.totalPesewas !== r.totalPesewas
+    return { ...r, lastSendResult: lastResult.get(r.number) ?? null, emailable: r.status === 'issued' && !outOfDate && !staleTotal, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }
   })
 }
 
@@ -441,47 +456,61 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
 
 /**
  * Emails the invoice in force to the company's billing email (#584, D255),
- * with the PDF attached (the owner's copy, pay link included), through the
- * outbox (D88): held unless messages are live or the address is allowed.
- * Claimed first under the invoice's row lock (at most once every 10
- * minutes), so two taps send once; a send that fails gives the claim back.
+ * with the PDF attached (the owner's copy, pay link from NUXT_APP_URL, D101),
+ * through the outbox (D88): held unless messages are live or the address is
+ * allowed. Claimed first under the invoice's row lock (at most once every 10
+ * minutes), so two taps send once; a send that doesn't go, or an invoice
+ * voided in between, gives the claim back. An invoice that no longer says
+ * what the booking (or the company's share) does is refused: issue it again.
  * Audited with the number and the result, never the address.
  */
-export async function sendInvoice(orgId: string, number: string, origin: string, by: string) {
+export async function sendInvoice(orgId: string, number: string, by: string) {
   const s = receiptSettings()
-  if (s.missing.length) throw new CorporateError(409, `Email isn't set up here (${s.missing.join(', ')}), so the invoice can't be sent.`)
   const db = getAdminDB()
   const claim = await db.transaction(async (tx) => {
-    const [i] = (await tx.execute(sql`select i.id, i.status, i.last_sent_at, i.sent_count, i.content, b.status as booking_status, b.code, a.billing_email
+    const [i] = (await tx.execute(sql`select i.id, i.status, i.last_sent_at, i.sent_count, i.total_pesewas, i.content, b.id as booking_id, b.status as booking_status, b.code, b.total_pesewas as booking_total, a.billing_email
       from invoice i join booking b on b.id = i.booking_id join corporate_account a on a.id = i.account_id
-      where i.number = ${number} and i.organization_id = ${orgId}::uuid for update of i`)).rows as Array<{ id: string, status: string, last_sent_at: Date | string | null, sent_count: number, content: InvoiceContent, booking_status: string, code: string, billing_email: string | null }>
+      where i.number = ${number} and i.organization_id = ${orgId}::uuid for update of i`)).rows as Array<{ id: string, status: string, last_sent_at: Date | string | null, sent_count: number, total_pesewas: number, content: InvoiceContent, booking_id: string, booking_status: string, code: string, booking_total: number | null, billing_email: string | null }>
     if (!i) throw new CorporateError(404, 'Invoice not found')
+    if (s.missing.length) throw new CorporateError(409, `Email isn't set up here (${s.missing.join(', ')}), so the invoice can't be sent.`)
     if (i.status !== 'issued') throw new CorporateError(409, 'This invoice is void: send the one in force.')
     if (ENDED.includes(i.booking_status)) throw new CorporateError(409, `This booking is ${i.booking_status}; there is nothing to send.`)
+    // What it bills must still be what is owed: the booking's total, or the company's share as it is now (D253)
+    const now = i.content.share ? await shareNow(i.booking_id, i.content.share.payer) : i.booking_total
+    if (now != null && now !== Number(i.total_pesewas)) throw new CorporateError(409, `${number} says ${cedis(Number(i.total_pesewas))}, but ${i.content.share ? 'the company\'s share' : 'the booking'} is now ${cedis(now)}. Issue it again first, then email the new one.`)
     if (!i.billing_email) throw new CorporateError(409, `${i.content.buyer.name} has no billing email. Add it on the company's page first.`)
     const last = i.last_sent_at ? new Date(i.last_sent_at) : null
     if (last && Date.now() - last.getTime() < INVOICE_RESEND_MINUTES * 60_000) {
       const ago = Math.max(1, Math.round((Date.now() - last.getTime()) / 60_000))
-      throw new CorporateError(409, `It was sent ${ago === 1 ? 'a minute' : `${ago} minutes`} ago. Wait ${INVOICE_RESEND_MINUTES} minutes between sends.`)
+      throw new CorporateError(409, `It was emailed (or held in the outbox) ${ago === 1 ? 'a minute' : `${ago} minutes`} ago. Wait ${INVOICE_RESEND_MINUTES} minutes between sends.`)
     }
     await tx.execute(sql`update invoice set last_sent_at = now(), sent_count = sent_count + 1 where id = ${i.id}::uuid`)
     return { id: i.id, to: i.billing_email, count: Number(i.sent_count) + 1, last, code: i.code, content: i.content }
   })
-  let result: 'sent' | 'held' | 'failed'
+  const giveBack = () => db.execute(sql`update invoice set last_sent_at = ${claim.last ? claim.last.toISOString() : null}::timestamptz, sent_count = greatest(0, sent_count - 1) where id = ${claim.id}::uuid`)
+  let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'void'
+  let status: string = 'failure'
   try {
-    const doc = await invoiceDocument({ orgId, number }, origin)
-    const c = claim.content
-    const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: c.booking.date, totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn, link: doc.link })
-    const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
-    result = res.error ? 'failed' : (res.data as { id?: string } | null)?.id === 'outbox' ? 'held' : 'sent'
+    const doc = await invoiceDocument({ orgId, number }, s.base)
+    // Voided or replaced between the claim and now: never email a VOID PDF
+    if (doc.status !== 'issued') result = 'void'
+    else {
+      const c = claim.content
+      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link })
+      const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
+      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
+      status = sendStatus(res)
+      result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : 'failed') : status === 'held' ? 'held' : 'sent'
+    }
   }
   catch {
     result = 'failed'
   }
-  // A send that didn't go gives the claim back, so staff can try again at once
-  if (result === 'failed') await db.execute(sql`update invoice set last_sent_at = ${claim.last ? claim.last.toISOString() : null}::timestamptz, sent_count = greatest(0, sent_count - 1) where id = ${claim.id}::uuid`)
-  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.sent', targetType: 'booking', targetId: claim.code, status: result === 'failed' ? 'failure' : 'success', details: JSON.stringify({ invoice: number, result }) })
+  // One that didn't go gives the claim back, so staff can try again at once
+  if (result !== 'sent' && result !== 'held') await giveBack()
+  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.sent', targetType: 'booking', targetId: claim.code, status, details: JSON.stringify({ invoice: number, result }) })
+  if (result === 'void') throw new CorporateError(409, `${number} was voided a moment ago, so it wasn't sent. Email the one in force.`)
+  if (result === 'not_configured') throw new CorporateError(409, 'Email isn\'t set up here (NUXT_RESEND_API_KEY), so the invoice wasn\'t sent.')
   if (result === 'failed') throw new CorporateError(502, 'The email didn\'t go. Try again, or download the PDF and send it yourself.', { result })
   return { result }
 }

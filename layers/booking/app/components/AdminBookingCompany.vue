@@ -9,7 +9,7 @@
 import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
-interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, lastSentAt?: string | null, sentCount?: number, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
+interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, lastSentAt?: string | null, sentCount?: number, lastSendResult?: 'sent' | 'held' | null, emailable?: boolean, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
 const props = defineProps<{
   slug: string
   code: string
@@ -222,9 +222,9 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
           <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
-          <p v-if="i.lastSentAt" class="text-xs text-muted">Emailed {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
+          <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : 'Emailed' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
           <div v-if="canEdit && i.status === 'issued'" class="flex gap-3">
-            <UButton v-if="!ended" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
+            <UButton v-if="!ended && i.emailable" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
             <UButton size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
           </div>
         </li>
@@ -293,7 +293,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
 
     <UModal v-model:open="sendOpen" :title="`Email ${sending}?`" description="With the PDF attached and the pay link while money is left. Through the outbox: until messages are live, only the team's addresses get mail.">
       <template #body>
-        <p v-if="company?.billingEmail" class="text-sm">To <b>{{ company.billingEmail }}</b>, {{ company.name }}'s billing email.</p>
+        <p v-if="company?.billingEmail" class="text-sm">{{ sending }} for <b>{{ staffCedis(invoices.find(x => x.number === sending)?.totalPesewas ?? null) }}</b>, to <b>{{ company.billingEmail }}</b>, {{ company.name }}'s billing email.</p>
         <p v-else class="text-sm">{{ company?.name }} has no billing email. Add it on <NuxtLink :to="`/admin/${slug}/companies/${company?.id}`" class="text-primary underline">the company's page</NuxtLink> first.</p>
       </template>
       <template #footer>

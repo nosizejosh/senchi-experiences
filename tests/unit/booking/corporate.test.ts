@@ -247,7 +247,10 @@ describe('emailing an invoice (#584, D255)', () => {
     expect(paid).toContain('It is paid in full. Thank you.')
     expect(paid).not.toContain('Pay by mobile money')
   })
-  it('the subject carries the booking code the outbox logs, and nothing that names a person', () => {
-    expect(invoiceEmail(base).subject).toMatch(/SNCH-TEAM01/)
+  it('the subject carries the booking code the outbox logs; neither part names the guest', () => {
+    const m = invoiceEmail(base)
+    expect(m.subject).toMatch(/SNCH-TEAM01/)
+    // The email is built only from the invoice's own content, which never holds the guest (D224): there is no field to put one in
+    expect(Object.keys(base).sort()).toEqual(['appName', 'code', 'company', 'date', 'dueOn', 'leftPesewas', 'link', 'number', 'occasion', 'seller', 'totalPesewas'])
   })
 })
