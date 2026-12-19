@@ -9,7 +9,7 @@
 import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
-interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, share?: boolean, paid: { state: InvoicePaid, leftPesewas: number } }
+interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
 const props = defineProps<{
   slug: string
   code: string
@@ -138,6 +138,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <p class="text-xs text-muted">
             <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
+          <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
           <UButton v-if="canEdit && i.status === 'issued'" size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
         </li>
       </ul>

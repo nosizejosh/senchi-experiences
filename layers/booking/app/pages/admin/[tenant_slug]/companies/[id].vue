@@ -37,8 +37,12 @@ async function saveDetails() {
   saving.value = true
   try {
     const { allowance, ...rest } = form
-    const cedis = allowance.trim() ? Number(allowance.replace(/[^\d.]/g, '')) : null
-    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: { ...rest, defaultAllowancePesewas: cedis == null || Number.isNaN(cedis) ? null : Math.round(cedis * 100) } })
+    const cedis = allowance.trim() ? Number(allowance.replace(/[,\s]/g, '').replace(/^GH₵/i, '')) : null
+    if (cedis != null && !Number.isFinite(cedis)) {
+      toast.add({ title: 'Not saved', description: 'Type the team allowance in cedis, like 250 or 250.50, or leave it empty.', color: 'error' })
+      return
+    }
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: { ...rest, defaultAllowancePesewas: cedis == null ? null : Math.round(cedis * 100) } })
     editing.value = false
     toast.add({ title: 'Company saved', color: 'success' })
     await refresh()

@@ -200,7 +200,7 @@ describe('a company and its team trips (#614, D253)', () => {
     expect(r.totalPesewas).toBe(101100)
     expect(r.lines.map(l => [l.label, l.amountPesewas, l.units])).toEqual([['Team allowances, GHS 300.00 each', 90000, 3], ['Beyond the allowances', 11100, null]])
     // Each tax in proportion to the share
-    expect(r.taxes.map(t => t.amountPesewas)).toEqual([Math.round(16083 * 101100 / 123300), Math.round(2680 * 101100 / 123300)])
+    expect(r.taxes.map(t => t.amountPesewas)).toEqual([13187, 2197])
     // The lines' taxes add up to the share's, and each line's net and taxes add up to its amount
     for (const [n, t] of r.taxes.entries()) expect(r.lines.reduce((x, l) => x + l.taxes[n]!.amountPesewas, 0)).toBe(t.amountPesewas)
     for (const l of r.lines) expect(l.netPesewas + l.taxes.reduce((x, t) => x + t.amountPesewas, 0)).toBe(l.amountPesewas)

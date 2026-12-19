@@ -351,11 +351,11 @@ export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
   v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}`).digest('base64url').slice(0, 16) : ''
 
 /** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
-/** The company record the host linked the group's booking to (#614, D253): its name, or null. The latest booking still in play */
+/** The company record the host linked the group's booking to (#614, D253): its name, or null. The latest booking that hasn't ended (a completed trip hasn't, D223) */
 export async function linkedCompany(groupId: string): Promise<string | null> {
   const r = await getAdminDB().execute(sql`
     select c.name from booking b join corporate_account c on c.id = b.corporate_account_id
-    where b.group_plan_id = ${groupId}::uuid and b.status not in ('cancelled', 'refunded', 'expired', 'completed')
+    where b.group_plan_id = ${groupId}::uuid and b.status not in ('cancelled', 'refunded', 'expired')
     order by b.created_at desc limit 1`)
   return (r.rows[0] as { name?: string } | undefined)?.name ?? null
 }

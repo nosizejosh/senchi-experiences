@@ -221,7 +221,8 @@ export async function setBookingCompany(orgId: string, code: string, accountId: 
       allowance = a.allowance
     }
     // A team trip (#614, D253): the plan's budget, if it has one, names the company the organisers typed
-    const [plan] = b.group_plan_id ? await tx.select({ id: groupPlan.id, budget: groupPlan.budget }).from(groupPlan).where(eq(groupPlan.id, b.group_plan_id)).limit(1) : []
+    // Locked, so an organiser's budget saved at the same moment isn't overwritten by the company's default
+    const [plan] = b.group_plan_id ? await tx.select({ id: groupPlan.id, budget: groupPlan.budget }).from(groupPlan).where(eq(groupPlan.id, b.group_plan_id)).limit(1).for('update') : []
     // A split's budget names the record while linked, and the plan's typed name again once the link is off
     const teamBudget = b.team_budget ? { ...b.team_budget, company: name ?? plan?.budget?.company ?? b.team_budget.company } : undefined
     await tx.update(booking).set({ corporateAccountId: accountId, ...(teamBudget ? { teamBudget: teamBudget as typeof booking.$inferInsert['teamBudget'] } : {}) }).where(eq(booking.id, b.id))
@@ -316,6 +317,8 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     if (!b!.corporateAccountId) throw new CorporateError(409, 'Name the company this booking is for first.')
     if (!INVOICEABLE.includes(b!.status) || !b!.totalPesewas) throw new CorporateError(409, b!.status === 'requested' ? 'Quote it first: an invoice needs a price.' : `This booking is ${b!.status}; it can't be invoiced.`)
+    // A group that split the bill pays its own shares: only a team budget's split leaves the company a share to invoice (#614, D253)
+    if (b!.split && !b!.teamBudget) throw new CorporateError(409, 'The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice.')
     // The seller's name comes from configuration (D101), never from code: no invoice without it
     if (!receiptSettings().sellerName) throw new CorporateError(409, 'The seller\'s name isn\'t set (NUXT_PUBLIC_SELLER_NAME), so no invoice can be issued.')
     const content = await contentFor(tx, b!, po)
@@ -380,7 +383,18 @@ export async function invoicesOf(bookingId: string) {
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
   const [b] = await getAdminDB().select({ status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
-  return rows.map(({ sharePayer, ...r }) => ({ ...r, share: sharePayer != null, paid: invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }))
+  const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
+  return rows.map(({ sharePayer, ...r }) => {
+    // The company's share changed since (an organiser covered or dropped one, D178): issue it again (#614, D253)
+    const outOfDate = r.status === 'issued' && sharePayer != null && nowShare != null && nowShare !== r.totalPesewas
+    return { ...r, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }
+  })
+}
+
+/** A payer's share as it is now, for an invoice of a company's share (#614, D253) */
+async function shareNow(bookingId: string, payer: number): Promise<number | null> {
+  const [p] = await getAdminDB().select({ sharePesewas: bookingPayer.sharePesewas }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))).limit(1)
+  return p?.sharePesewas ?? null
 }
 
 /** The number of the booking's invoice in force, for the guest's page, or null */
@@ -397,12 +411,15 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const got = await received(i.bookingId, i.content.share?.payer ?? null)
   const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
   const ended = !!b && ENDED.includes(b.status)
-  const paid = invoicePaid(i.status, i.totalPesewas, got, ended)
+  // A company's share that changed since this was issued (#614, D253): never "paid in full" on the old amount
+  const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
+  const stale = nowShare != null && nowShare !== i.totalPesewas
+  const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
   const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
   return {
     number: i.number,
     status: i.status,
-    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got) }, link, ended),
+    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got), outOfDate: stale ? nowShare : null }, link, ended),
     footer: `${i.content.seller.name} - invoice ${i.number}`
   }
 }

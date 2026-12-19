@@ -240,7 +240,7 @@ export function pieces(s: string, width = PDF_LINE): string[] {
  * names, addresses and reasons wrap; the pay link is cut into whole pieces
  * (never shortened), and goes once the booking has ended or is paid.
  */
-export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number }, link: string | null = null, ended = false): string[] {
+export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number, outOfDate?: number | null }, link: string | null = null, ended = false): string[] {
   const c = i.content
   const w = 78
   const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
@@ -249,6 +249,7 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
   const hang = (first: string, text: string) => wrap(text, PDF_LINE - first.length).map((l, n) => `${n ? ' '.repeat(first.length) : first}${l}`)
   const state = paid.state === 'void'
     ? 'This invoice is void.'
+    : paid.outOfDate != null ? `Out of date: the company's share is now GHS ${grouped(paid.outOfDate)}. Ask for the new invoice.`
     : ended || paid.state === 'ended' ? 'This booking has ended: nothing more is due on it.'
       : paid.state === 'paid' ? 'Paid in full. Thank you.' : `Left to pay: GHS ${grouped(paid.leftPesewas)}.`
   return [
