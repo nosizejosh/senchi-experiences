@@ -439,7 +439,8 @@ try {
   check(r.status === 200, `asked under the defaults (${r.status} ${r.text.slice(0, 80)})`)
   r = await put({ ...R0.settings, payHours: 6, beforeStopHours: 3, latePayment: 'raise', swapRefund: 'full' })
   const R1 = r.json
-  check(r.status === 200 && R1.changes.length === 4 && (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.weather' AND created_at > now() - interval '1 minute'`)).rows[0].n >= 1, `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)})`)
+  const savedAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.weather' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
+  check(r.status === 200 && R1.changes.length === 4 && savedAudit.includes('"reason":"Weather check"') && savedAudit.includes('payHours: 24 hours → 6 hours'), `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)}; ${savedAudit.slice(0, 120)})`)
   r = await admin('GET', '/api/admin/rules/weather')
   check(r.json?.history?.[0]?.reason === 'Weather check' && r.json.settings.payHours === 6, 'the history keeps who and why')
   let ch1 = await change(h1.code)
@@ -460,14 +461,20 @@ try {
   const yes2 = Date.now()
   await record(h2, ch2, host.id, 'yes')
   ch2 = await change(h2.code)
-  check(ch2.status === 'held' && Math.abs(new Date(ch2.hold_until).getTime() - (yes2 + 6 * 3_600_000)) < 60_000, `6 hours to pay (${ch2.hold_until})`)
+  // 6 hours after the yes, but never later than 3 hours before the stop as it stands or the new one
+  const want2 = Math.min(yes2 + 6 * 3_600_000, Date.parse(`${ch2.from_date instanceof Date ? ch2.from_date.toISOString().slice(0, 10) : ch2.from_date}T14:00:00Z`) - 3 * 3_600_000)
+  check(ch2.status === 'held' && Math.abs(new Date(ch2.hold_until).getTime() - want2) < 60_000, `6 hours to pay, inside 3 hours before the stop (${ch2.hold_until})`)
   const lateH = (await payStart(`/api/bookings/${h2.code}/weather-change/pay`, { token: h2.token, change: ch2.id })).json
+  const vH0 = await view(h2)
   await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [ch2.id])
   const sH = await settle(lateH.reference, 60000, new Date().toISOString())
   const payH = (await db.query(`SELECT id FROM payment WHERE reference = $1`, [lateH.reference])).rows[0]
   const refH = (await db.query(`SELECT count(*)::int AS n FROM payment_refund WHERE payment_id = $1`, [payH.id])).rows[0].n
   const attH = (await db.query(`SELECT kind FROM money_attention WHERE dedupe_key = $1`, [`change_late:${payH.id}`])).rows
-  check(!/refund/.test(sH?.note ?? '') && refH === 0 && attH[0]?.kind === 'refund_not_started', `paid after its deadline: not refunded by itself, raised (${sH?.note}; ${refH}; ${JSON.stringify(attH)})`)
+  const heldH = (await db.query(`SELECT refund_held_at IS NOT NULL AS held FROM payment WHERE id = $1`, [payH.id])).rows[0].held
+  const vH = await view(h2)
+  check(!/refund/.test(sH?.note ?? '') && refH === 0 && heldH && attH[0]?.kind === 'refund_not_started', `paid after its deadline: not refunded by itself, held and raised (${sH?.note}; ${refH}; ${heldH}; ${JSON.stringify(attH)})`)
+  check(vH.paidPesewas === vH0.paidPesewas && vH.status === vH0.status && vH.totalPesewas === vH0.totalPesewas && vH.nights === 1, `the held payment isn't the booking's money: paid ${vH0.paidPesewas} → ${vH.paidPesewas}, ${vH0.status} → ${vH.status}`)
   r = await admin('GET', `/api/host/senchi/bookings/${h2.code}`)
   const toRefund = r.json?.staffWeatherChanges?.find(c => c.id === ch2.id)?.paymentsToRefund ?? []
   check(toRefund.length === 1 && toRefund[0].id === payH.id && toRefund[0].amountPesewas === 60000, `the booking's page shows it to refund (${JSON.stringify(toRefund)})`)
@@ -483,9 +490,17 @@ try {
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
   r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
   const backH = (await db.query(`SELECT amount_pesewas, reason FROM payment_refund WHERE payment_id = $1`, [payH.id])).rows
-  check(r.status === 200 && backH.length === 1 && backH[0].amount_pesewas === 60000 && backH[0].reason === 'late_payment', `refunded in full by staff (${r.status} ${JSON.stringify(backH)})`)
+  const attDone = (await db.query(`SELECT status FROM money_attention WHERE dedupe_key = $1`, [`change_late:${payH.id}`])).rows[0]?.status
+  check(r.status === 200 && backH.length === 1 && backH[0].amount_pesewas === 60000 && backH[0].reason === 'late_payment' && attDone === 'resolved', `refunded in full by staff, Josh's notice resolved (${r.status} ${JSON.stringify(backH)} ${attDone})`)
   r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
   check(r.status === 409, `refunding again → 409 (${r.status})`)
+
+  // Asked under "refund by itself": a late payment for it is still refunded by itself after the save
+  const late1 = (await payStart(`/api/bookings/${h1.code}/weather-change/pay`, { token: h1.token, change: ch1.id })).json
+  await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [ch1.id])
+  const s1H = await settle(late1.reference, 60000, new Date().toISOString())
+  const back1 = (await db.query(`SELECT r.reason FROM payment_refund r JOIN payment p ON p.id = r.payment_id WHERE p.reference = $1`, [late1.reference])).rows
+  check(/refund of late_payment/.test(s1H?.note ?? '') && back1[0]?.reason === 'late_payment', `a change asked before the save keeps "refund by itself" (${s1H?.note})`)
 
   // A swap gives back in full: GH₵526 back for the cruise, even inside 7 days
   const h3 = (await book({ theme: 'anniversary-or-birthday', date: inDays(1), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
@@ -494,6 +509,12 @@ try {
   r = await offers(h3, 0)
   const swH = r.json?.swaps?.find(x => x.product === SWAP)
   check(swH?.refundPesewas === 52600 && swH.differencePesewas === -32600, `a swap gives back in full: GH₵526 back, GH₵326 less (${JSON.stringify(swH)})`)
+
+  // Or a set percentage: half of GH₵526
+  r = await admin('GET', '/api/admin/rules/weather')
+  r = await put({ ...r.json.settings, swapRefund: 'percent', swapRefundPercent: 50 }, 'Weather check half', r.json.updatedAt)
+  const swHalf = (await offers(h3, 0)).json?.swaps?.find(x => x.product === SWAP)
+  check(r.status === 200 && swHalf?.refundPesewas === 26300 && swHalf.differencePesewas === -6300, `a set 50%: GH₵263 back, GH₵63 less (${JSON.stringify(swHalf)})`)
 
   // Swaps and the next day off
   r = await admin('GET', '/api/admin/rules/weather')
