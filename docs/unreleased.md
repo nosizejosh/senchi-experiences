@@ -53,6 +53,10 @@ How to write it:
 **Weather changes for hosts and partners** <!-- for: tester, host, partner -->
 - Partners answer a weather change on their Home: **Yes, we can** or **No, keep it as it is** (#590).
 - On a booking's page, **Weather changes** shows who must say yes and who has; owners and admins record the answer for a partner with no login or for your own room or stop, and send money a change owes back, with two-step sign-in. You're emailed when one is waiting to be sent.
+- When System → Weather leaves a late or second payment for a change to you, the card shows it with **Refund GH₵…** (two-step sign-in, in full, once), and you're emailed once (#651).
+
+**System → Weather**
+- The calls a weather change runs on are settings, each defaulting to how it was built: a late or second payment refunded by itself or raised for the host, groups paying in shares (off until #642), time to pay (24 hours) and the hours before the stop (2), what a swap gives back (its terms, in full, or a percentage), swaps offered (3) and next-day moves (1). Two-step sign-in, a reason and a history; a change keeps the rules it was asked under (#651, D268). Plan: weather, H new (sys-admin only).
 
 **Companies, rate cards and invoices** <!-- for: tester, host -->
 - **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.

@@ -282,3 +282,79 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 
 **Expected:** one email "Cancelled: weather change (<code>)" saying "<cruise> on <day> <time> was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list." For a partner with no login, Senchi's owners get it as "Tell <partner>: Cancelled: weather change (<code>)".
 
+
+## H. System → Weather: the calls as settings (#651, D268)
+
+Worked out with `scripts/weather-change-check.mjs` (section H) on the production build, 19 Dec 2026. Put every setting back to its default at the end (H10): other sections expect the defaults.
+
+### H1. The page and its defaults · 3 min · sysadmin
+**Steps:**
+1. In the platform organisation, open **System → Weather**.
+
+**Expected:** a **Weather changes** card with seven settings, each with "Default …" under it: **A payment after the deadline, or a second one for the same change**: Refund it in full by itself; **Groups paying in shares**: Not offered: ask a person (**Offered** greyed out, "waits for #642"); **Time to pay a dearer change after the last yes**: 24 hours (1 hour to 72 hours); **…but never later than this before the stop**: 2 hours (0 hours to 24 hours); **What a swap gives back for the dropped stop**: Its own terms on the day; **Indoor swaps offered**: 3 (0 to 5); **Times a stop can move to the next day**: 1 (0 to 2). **Review and save** is greyed out and it says "Nothing changed". **History (0)** opens to "No changes yet: these are the defaults."
+
+### H2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
+**Steps:**
+1. With two-step sign-in off, set **Time to pay** to 6 and tap **Review and save**, write "Test" as the reason and tap **Save**.
+2. Turn two-step sign-in on and save again, with an empty reason, then with "Testing H2".
+
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". The audit log has **rules.settings_changed** for rules.weather.
+
+### H3. Bounds, and choices not open yet · 3 min · sysadmin
+**Steps:**
+1. Try to type 73 in **Time to pay**, 6 in **Indoor swaps offered** and 3 in **Times a stop can move**.
+2. Pick **What a swap gives back** → **A set percentage**.
+
+**Expected:** 1: each field stops at its top (72, 5, 2). 2: a **Percentage given back** field appears, from 0% to 100%, default 100%; it hides again for the other two choices.
+
+### H4. Someone else saved first · 3 min · sysadmin
+**Steps:**
+1. Open System → Weather in two tabs.
+2. In the first, change **Indoor swaps offered** to 2 and save with a reason.
+3. In the second, change **Times a stop can move** to 2 and save.
+
+**Expected:** the second is "Not saved": "Someone saved weather changes since you opened them. Open them again to see their change." After a reload it shows 2 swaps, and saving then works.
+
+### H5. Time to pay follows the setting · 8 min · sysadmin
+**Steps:**
+1. Set **Time to pay** to 6 hours (reason "H5").
+2. Book another like W1 (01), ask for the next day, and have both say yes (F3, F4).
+
+**Expected:** the card says **Held for you until** 6 hours after the last yes (not 24), and the text and email say the same time.
+
+### H6. A change keeps the rules it was asked under · 8 min · sysadmin
+**Steps:**
+1. With **Time to pay** at 24 hours, book another like W1 and ask for the next day; don't answer yet.
+2. Set **Time to pay** to 6 hours and save.
+3. Have both say yes.
+
+**Expected:** **Held for you until** is 24 hours after the last yes: the change was asked under 24 hours. A change asked after step 2 gets 6 (H5).
+
+### H7. A swap gives back in full · 6 min · sysadmin
+**Steps:**
+1. Set **What a swap gives back** to **Always in full (the host bears it)**.
+2. Book another like W3 (a day trip, the cruise only, inside 7 days, no own terms), pay in full, and open **Keep <day> dry**.
+
+**Expected:** **Swap for Test cooking class** shows "GH₵<cruise − class> less · GH₵<cruise> of <cruise> back": all of it, where the launch terms (W3 under the defaults) gave nothing back and showed "GH₵<class> more". If asked and applied, the cruise's partner's payout list still shows what its terms keep.
+
+### H8. Swaps and the next day off · 4 min · sysadmin
+**Steps:**
+1. Set **Indoor swaps offered** to 0 and **Times a stop can move to the next day** to 0.
+2. Open H7's booking page (or W1's).
+
+**Expected:** **Keep <day> dry** offers no swaps, and the next day says "Moving to the next day isn't offered here. Ask us if you'd like to change the date." The same-day departures (section A) are unchanged.
+
+### H9. A late payment left for the host · 10 min · sysadmin
+**Steps:**
+1. Set **A payment after the deadline…** to **Raise it for the host to refund**.
+2. Book another like W1, ask for the next day, have both say yes, and open **Pay GH₵…** but don't finish it.
+3. Wait until **Held for you until** passes (or have it brought forward on staging), then pay on Paystack's test page.
+4. As Senchi's owner, open the booking in the back office; then tap **Refund GH₵…** with two-step sign-in off, then on, and confirm.
+
+**Expected:** 3: nothing changes on the plan and no refund is sent by itself; Josh gets a money attention email saying it waits for the host's owners and admins; Senchi's owners get one email "Refund a payment of GH₵… (<code>)". 4: the **Weather changes** card shows "GH₵… paid (<reference>) bought nothing: refund it in full" with **Refund GH₵…**; with two-step sign-in off, "Not refunded" and "Turn on two-step sign-in in Settings → Security before you send a refund"; with it on, a confirm "GH₵… goes back to how the guest paid. It can't be undone. Needs two-step sign-in.", then "GH₵… refunded" and the line goes. Tapping again isn't possible; the refund shows on the booking's payments.
+
+### H10. Put it back · 2 min · sysadmin
+**Steps:**
+1. Set every setting back to its default (H1) and save with the reason "Back to defaults".
+
+**Expected:** "Nothing changed" afterwards, and History lists each change from H2 to H10 with its reason.

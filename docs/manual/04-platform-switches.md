@@ -49,6 +49,22 @@ The full list with explanations is in `.env.example` in the repository.
 
 The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
 
+## Weather changes
+
+**System → Weather** sets the calls a weather change runs on (#651, D268): when an outdoor stop's forecast crosses its line, the guest can move it to the next day or swap it for an indoor stop ([08 The weather](08-guest-site.md#the-weather)). The defaults are how it was built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change already asked keeps the rules it was asked under; new asks follow the new ones within 15 seconds. The page keeps the history of changes, with who and why.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| A payment after the deadline, or a second one for the same change | Refund it in full by itself | Refund by itself, or raise it for the host to refund |
+| Groups paying in shares | Not offered: ask a person | Offered waits for #642 |
+| Time to pay a dearer change after the last yes | 24 hours | 1 to 72 hours |
+| …but never later than this before the stop | 2 hours | 0 to 24 hours |
+| What a swap gives back for the dropped stop | Its own terms on the day | Its own terms, always in full (the host bears it), or a set percentage (0 to 100%) |
+| Indoor swaps offered | 3 | 0 (off) to 5 |
+| Times a stop can move to the next day | 1 | 0 (off) to 2 |
+
+**Raise it for the host:** the payment isn't refunded by itself. Josh is told (money attention), the host's owners and admins are emailed once, and the booking's **Weather changes** card shows it with **Refund GH₵…** (two-step sign-in, in full, once). **The dropped partner** is paid what its own terms keep whatever the guest gets back, so more back than the terms give comes out of the host's share. The weather lines themselves (rain and wind) are set on each product in the catalogue.
+
 ## Setting up Google sign-in
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → choose or create a project → **APIs & Services → OAuth consent screen**: External; app name; support email; add your domain.
