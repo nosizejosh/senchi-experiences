@@ -1,3 +1,6 @@
+import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
+import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { bookingTaxTerms } from './bookingTaxes'
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, giftCard, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -133,6 +136,22 @@ async function receiptInput(
     totalPesewas: b.totalPesewas,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
-    giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null
+    giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null,
+    ...(await receiptTaxes(b))
   }
+}
+
+/**
+ * The taxes a receipt shows (#549, D215): every tax when receipts itemise
+ * everything (the first value; a receipt is the tax record), else as the
+ * booking page shows them; and the TIN while the booking's own terms have
+ * VAT on.
+ */
+async function receiptTaxes(b: typeof booking.$inferSelect) {
+  const { settings } = await getTaxSettings()
+  const breakdown = b.taxBreakdown as TaxBreakdown | null
+  const all = { ...settings.show, breakdown: true, lines: { vat: true, nhil: true, getfund: true, tourism: true }, kinds: Object.fromEntries(Object.keys(settings.show.kinds).map(k => [k, true])) as typeof settings.show.kinds }
+  // The TIN the booking was sold under: its own terms, not today's settings (D215)
+  const terms = bookingTaxTerms(b.taxTerms)
+  return { taxes: guestTaxes(breakdown, settings.show.receiptsAll ? all : settings.show), vatNumber: terms.lines.vat.on && terms.vatNumber ? terms.vatNumber : null }
 }

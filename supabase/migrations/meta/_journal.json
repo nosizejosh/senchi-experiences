@@ -414,6 +414,13 @@
       "when": 1797633188941,
       "tag": "0058_split_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797633235780,
+      "tag": "0059_taxes",
+      "breakpoints": true
     }
   ]
 }

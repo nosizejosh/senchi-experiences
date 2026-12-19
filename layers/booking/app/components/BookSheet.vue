@@ -27,6 +27,8 @@ interface SheetQuote {
   discountPesewas?: number
   /** What the quote engine said about the code sent with it */
   promo?: Promo | null
+  /** The taxes in the total, as guests may see them (#549, D215) */
+  taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
 }
 type Promo = { code: string, applied: true, label: string, discountPesewas: number, left: number | null }
   | { code: string, applied: false, reason?: string, message: string | null }
@@ -333,6 +335,7 @@ async function go(a: BookingAnswer) {
             <p class="row mt-1"><span>{{ applied.code }} · {{ applied.label }}</span><span>−{{ cedis(applied.discountPesewas) }}</span></p>
           </template>
           <p class="row" :class="{ 'mt-1': applied }"><span>Total</span><b>{{ cedis(q.totalPesewas) }}</b></p>
+          <TaxLines :taxes="q.taxes" class="mt-0.5" />
           <p class="row mt-1"><span>{{ payNowLabel }}</span><b>{{ cedis(deposit) }}</b></p>
           <p v-if="q.balancePesewas && due" class="row mt-1 text-ds-ink-muted"><span>The rest, by {{ due }}</span><span>{{ cedis(q.balancePesewas) }}</span></p>
         </template>

@@ -14,7 +14,7 @@ const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const route = useRoute()
 const token = String(route.params.token ?? '')
 
-interface Card { status: string, code: string | null, amountPesewas: number, balancePesewas: number, validUntil: string, recipientName: string | null, note: string | null, fromName: string | null, uses: Array<{ kind: string, amountPesewas: number, bookingCode: string | null, at: string }> }
+interface Card { taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null, status: string, code: string | null, amountPesewas: number, balancePesewas: number, validUntil: string, recipientName: string | null, note: string | null, fromName: string | null, uses: Array<{ kind: string, amountPesewas: number, bookingCode: string | null, at: string }> }
 const { data: card, error, refresh } = await useFetch<Card>(`/api/gift/${token}`, { key: `gift-${token.slice(0, 12)}` })
 if (error.value || !card.value) throw createError({ statusCode: 404, statusMessage: 'Gift card not found', fatal: true })
 const c = computed(() => card.value!)
@@ -70,7 +70,8 @@ const STATUS: Record<string, string> = {
 
     <p v-if="STATUS[c.status]" class="notice mt-4" role="status">{{ STATUS[c.status] }}</p>
     <div v-else class="mt-5 space-y-2 text-base">
-      <p><b>{{ cedis(c.balancePesewas) }}</b> left of {{ cedis(c.amountPesewas) }}. Use it by <b>{{ new Date(`${c.validUntil}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) }}</b>.</p>
+      <p><b>{{ cedis(c.balancePesewas) }}</b> left of {{ cedis(c.amountPesewas) }}. <template v-if="c.validUntil >= '9999-01-01'">It never runs out.</template><template v-else>Use it by <b>{{ new Date(`${c.validUntil}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) }}</b>.</template></p>
+      <TaxLines :taxes="c.taxes" />
       <p>Plan a day or a stay, book it, then tap <b>Pay with a gift card</b> on the booking page. Whatever's left stays on the card.</p>
       <NuxtLink to="/" class="btn is-main mt-4 w-full">Plan a trip</NuxtLink>
     </div>

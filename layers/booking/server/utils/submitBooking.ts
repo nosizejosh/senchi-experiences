@@ -182,6 +182,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           discountPesewas: promo?.discountPesewas ?? 0,
           affiliateId: affiliateId ?? null,
           codeTerms,
+          // The taxes in this price and the settings they came from (#549, D215)
+          taxTerms: plan.taxSettings as unknown as Record<string, unknown>,
+          taxBreakdown: plan.taxes as unknown as Record<string, unknown>,
           source: from?.source ?? null,
           medium: affiliateId ? 'affiliate' : from?.medium ?? null,
           campaign: from?.campaign ?? null,

@@ -22,6 +22,12 @@ How to write it:
 - **Friends' codes:** after a paid booking or a trip (a setting), a guest's booking page shows their own code to share on WhatsApp. A friend gets money off a first booking; the guest gets a gift card once the friend has been (#62, D171).
 - **Affiliate links:** a booking that came by an affiliate's link (`?ref=`) is theirs, can take money off, and earns them a share once the trip is done (#62, D171).
 
+**Taxes** <!-- for: tester, host, partner -->
+- **What's in a price:** when 82Brands switches a tax on, the Book sheet, the booking page and email receipts show what each total includes (VAT, NHIL, GETFund levy, tourism levy), with 82Brands' TIN on receipts. Prices don't change: taxes are inside them. Which taxes guests see is a setting (#549, D215).
+- **Hosts:** a booking shows its amount before taxes and each tax; Reports has a **Taxes in it** column, Kept takes them out, and the CSV ends with `taxes_ghs`; a product's price preview shows the taxes in it (#549, D215).
+- **Withholding tax:** when it's switched on, a payout shows what's due, the withholding tax and what's paid, on the payout list, the partner's Money page and the statement (#549, D216).
+- Everything starts off until the accountant confirms the rates.
+
 **Back office** <!-- for: host -->
 - A product's page in Catalogue takes **Where on the map** (latitude, longitude), **Happens outdoors**, and the partner's lines for rain and wind, for weather warnings (#135, D181).
 - **Settings → Profile** now saves only what it keeps: your name (2 to 80 characters) and your password. The email you sign in with is shown with how to change it (ask 82Brands). The photo picker, Username and Bio are gone (a picked photo was lost when you closed the tab, and Bio was never saved), and so is **Delete account**, which did nothing; ask 82Brands to turn an account off (#472, D175).
@@ -99,6 +105,8 @@ How to write it:
 - [Senchi test plan: trip companion](test-plans/trip-companion.md): A (new), B (new), C (new), D (new), E (new), F (new)
 - [Senchi test plan: gift cards and codes](test-plans/gift-cards-codes.md): A, B, C, E, F (new)
 - [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new), H (new), I (new), J (new)
+- [Senchi test plan: taxes](test-plans/taxes.md): B, C (new)
+- [Senchi test plan: groups](test-plans/groups.md): A (new), B (new), C (new), D (new), E (new), F (new), G (new), H (new), I (new)
 - [Senchi test plan: the planner](test-plans/planner.md): AG (changed), AG7, AG8, AG9, AG10, AG11 (new)
 - [Senchi test plan: planner](test-plans/planner.md): AK
 - [Senchi test plan: guest help](test-plans/guest-help.md): A (new), B (new), C (new)

@@ -87,7 +87,7 @@ async function buy() {
         <button type="submit" class="btn is-main w-full" :disabled="busy">{{ busy ? 'Opening Paystack…' : `Pay ${chosen && chosen > 0 ? cedis(chosen) : ''}` }}</button>
       </form>
       <ul class="terms mt-6 space-y-1.5 text-[0.8125rem] text-theme-muted">
-        <li>Use it within {{ sale.validMonths }} months, on any day or stay sold here.</li>
+        <li>{{ sale.validMonths ? `Use it within ${sale.validMonths} months` : 'It never runs out' }}, on any day or stay sold here.</li>
         <li>It's not cash: it can't be swapped for money or moved to someone else's card.</li>
         <li v-if="sale.refundDays">Changed your mind? A card not used at all can be refunded within {{ sale.refundDays }} days. Ask on WhatsApp.</li>
         <li>Keep the code safe: whoever has it can spend it.</li>

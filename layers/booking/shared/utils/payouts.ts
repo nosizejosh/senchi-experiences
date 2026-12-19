@@ -115,6 +115,8 @@ export interface Statement {
   to: string
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null }[]
   totals: { owedPesewas: number, paidPesewas: number, stillOwedPesewas: number }
+  /** The payouts these stops are on, with withholding tax (#549, D216): due, withheld, sent */
+  payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, sentPesewas: number, status: string }[]
 }
 
 const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation' } as Record<string, string>
@@ -127,7 +129,9 @@ export function statementCsv(st: Statement): string {
     ...st.rows.map(r => csvRow([r.onDate, r.bookingCode, r.label, KIND[r.kind] ?? r.kind, r.units, plainCedis(r.unitNetPesewas), r.keepsPercent, plainCedis(r.amountPesewas), r.payout, r.status, r.paidOn ?? '', r.paidOn ? HOW[r.method ?? ''] ?? '' : '', r.reference ?? ''])),
     csvRow(['total owed', '', '', '', '', '', '', plainCedis(st.totals.owedPesewas)]),
     csvRow(['total paid', '', '', '', '', '', '', plainCedis(st.totals.paidPesewas)]),
-    csvRow(['still owed', '', '', '', '', '', '', plainCedis(st.totals.stillOwedPesewas)])
+    csvRow(['still owed', '', '', '', '', '', '', plainCedis(st.totals.stillOwedPesewas)]),
+    // Withholding tax on each payout these stops are on (D216): due, the rate, withheld for GRA, sent
+    ...(st.payouts ?? []).filter(p => p.withheldPesewas).map(p => csvRow([`payout ${p.code}`, 'withholding tax', `${p.whtRateBp / 100}%`, `due ${plainCedis(p.duePesewas)}`, '', '', '', plainCedis(-p.withheldPesewas), '', p.status, '', '', `sent ${plainCedis(p.sentPesewas)}`]))
   ]
   return lines.join('\r\n') + '\r\n'
 }
@@ -159,6 +163,13 @@ export function statementLines(st: Statement): string[] {
     total('Owed for the month', st.totals.owedPesewas),
     total('Paid', st.totals.paidPesewas),
     total('Still owed', st.totals.stillOwedPesewas),
+    ...((st.payouts ?? []).some(p => p.withheldPesewas)
+      ? ['', 'Withholding tax, held back for GRA (a credit against your income tax):', ...(st.payouts ?? []).filter(p => p.withheldPesewas).flatMap(p => [
+          total(`${p.code}: due`, p.duePesewas),
+          total(`  withholding tax ${(p.whtRateBp / 100).toFixed(2).replace(/\.?0+$/, '')}%`, -p.withheldPesewas),
+          total(`  ${p.status === 'paid' ? 'sent' : 'to send'}`, p.sentPesewas)
+        ])]
+      : []),
     '',
     'Each stop is dated by its trip day, a late cancellation too. It counts once it is on a payout:',
     'the list is built every Monday, so the month\'s last days may join after it ends.',

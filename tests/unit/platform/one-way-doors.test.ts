@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { heldRecipients, mayDeliver, messagePolicy, normaliseAddress, outboxLine, recipientTag, safeSubject, sendStatus } from '../../../server/utils/outbox'
 import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
+import { DOORS } from '../../../scripts/pr-guard.mjs'
 import * as schema from '../../../server/database/schema'
 
 const root = join(__dirname, '../../..')
@@ -222,5 +223,16 @@ describe('gift cards are money (#62, D170)', () => {
     const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\/(gift-cards|affiliates|codes|offer-codes)\//.test(f) && /\.(post|put|patch|delete)\.ts$/.test(f))
     expect(changes.length).toBeGreaterThanOrEqual(5)
     for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+  })
+
+  it('a change to the taxes needs two-step sign-in, and the tax files are money (#549, D215, D216)', () => {
+    const dir = join(root, 'layers/catalogue/server/api/admin/taxes')
+    const changes = serverFiles().map(f => relative(root, f)).filter(f => f.startsWith(relative(root, dir)) && /\.(post|put|patch|delete)\.ts$/.test(f))
+    expect(changes.length).toBeGreaterThanOrEqual(1)
+    for (const f of changes) expect(readFileSync(join(root, f), 'utf8'), f).toMatch(/await requireMoneyAdmin\(event\)/)
+    const money = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
+    for (const f of ['layers/catalogue/shared/utils/tax.ts', 'layers/catalogue/server/utils/taxSettings.ts', 'layers/catalogue/server/api/admin/taxes/index.put.ts', 'layers/booking/server/utils/bookingTaxes.ts']) {
+      expect(money.paths.some(r => r.test(f)), f).toBe(true)
+    }
   })
 })

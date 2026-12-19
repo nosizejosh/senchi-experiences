@@ -8,7 +8,7 @@ import { formatCedis } from '../../../../../../catalogue/shared/utils/money'
 import { PAYOUT_STATUS } from '../../../../../shared/utils/payouts'
 import { ghanaDate } from '../../../../../shared/utils/receipt'
 
-interface Payout { id: string, code: string, host: string, status: string, amountPesewas: number, method: string | null, reference: string | null, paidAt: string | null, createdAt: string, stops: number }
+interface Payout { id: string, code: string, host: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, paidAt: string | null, createdAt: string, stops: number }
 interface Money { owedPesewas: number, payouts: Payout[], statements: { hostId: string, host: string, month: string }[] }
 
 const route = useRoute()
@@ -54,7 +54,7 @@ const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' :
               No payouts paid yet.
             </p>
             <div v-for="p in paid" :key="p.id" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-              <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas) }}<br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · by {{ how(p) }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="hosts > 1"> · {{ p.host }}</template></span></span>
+              <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ percentOf(p.whtRateBp) }} −{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }} · by {{ how(p) }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="hosts > 1"> · {{ p.host }}</template></span></span>
               <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
             </div>
           </section>
