@@ -73,3 +73,25 @@ export function paidCount(payers: Array<{ state: PayState }>, deposit: boolean) 
   const paying = payers.filter(p => p.state !== 'covered' && p.state !== 'dropped')
   return { paid: paying.filter(p => p.state === 'paid' || (deposit && p.state === 'deposit_paid')).length, of: paying.length }
 }
+
+/** The most a team budget can be: GH₵1,000,000 */
+export const BUDGET_MAX_PESEWAS = 100_000_000
+
+/**
+ * A team budget an organiser sets (#103, D219): the company's name as it
+ * goes on its receipt (2 to 60 characters, no links or phone numbers), and
+ * an allowance per person or a budget for the whole team, in whole
+ * pesewas, from GH₵1.
+ */
+export function checkBudget(input: { company: string, perPersonPesewas?: number | null, totalPesewas?: number | null }): { budget: { company: string, perPersonPesewas: number | null, totalPesewas: number | null } } | { error: string } {
+  const company = input.company.replace(/\s+/g, ' ').trim()
+  if (company.length < 2 || company.length > 60) return { error: 'Give the company\'s name, as it should be on its receipt (2 to 60 characters).' }
+  // Shown to everyone in the plan and on receipts: no links, no phone number however it's spaced (as a note, D176), no markup
+  if (/https?:|www\.|\.(com|org|net|gh)\b|[<>]|(?:\d[\s\-.()]*){7}/i.test(company)) return { error: 'Just the company\'s name, please: no links or numbers.' }
+  const per = input.perPersonPesewas ?? null
+  const total = input.totalPesewas ?? null
+  if ((per == null) === (total == null)) return { error: 'Give an allowance per person, or a budget for the whole team.' }
+  const amount = (per ?? total)!
+  if (!Number.isInteger(amount) || amount < 100 || amount > BUDGET_MAX_PESEWAS) return { error: 'The amount has to be from 1 cedi to 1,000,000 cedis.' }
+  return { budget: { company, perPersonPesewas: per, totalPesewas: total } }
+}

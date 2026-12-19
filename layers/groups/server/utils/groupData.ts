@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
+import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
@@ -10,6 +10,7 @@ import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
+import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
@@ -311,7 +312,9 @@ export interface GroupView {
   me: { id: string, firstName: string, organiser: boolean } | null
   joinCode: boolean
   /** Who is coming (#100, D176): first names, the stops each skips, their part of the price; a note only for those who may change the person */
-  roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, canEdit: boolean }>
+  roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, overPesewas: number | null, canEdit: boolean }>
+  /** The team's budget (#103, D219), for members; null when none */
+  budget: (GroupBudget & { allowancePesewas: number }) | null
   /** Places in the group nobody has named yet, and what they come to */
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
@@ -434,6 +437,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
+  // A team budget (#103, D219): members see the company and the allowance
+  const budget = g.budget && me ? { ...g.budget, allowancePesewas: allowanceOf(g.budget, plan.guests) } : null
   return {
     code: g.code,
     version: g.version,
@@ -481,8 +486,11 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
       // A note is for the organisers: they, the person and whoever put them on read it; other members and readers don't
       note: me && mayEdit(r, me) ? r.note : null,
       partPesewas: parts ? parts.parts[r.id] ?? null : null,
+      // Over the team's allowance (#103, D219): what this person would pay themselves; 0 within it, null with no budget or prices
+      overPesewas: parts && budget ? Math.max(0, (parts.parts[r.id] ?? 0) - budget.allowancePesewas) : null,
       canEdit: !!me && mayEdit(r, me)
     })),
+    budget,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
@@ -521,6 +529,7 @@ function lockedView(g: GroupRow): GroupView {
     me: null,
     joinCode: joinCodeOn(),
     roster: [],
+    budget: null,
     unnamed: { places: 0, pesewas: null },
     plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
     skippable: [],

@@ -56,6 +56,9 @@ export interface GroupSurprise {
   clues: Record<string, string>
 }
 
+/** A company's budget for a team trip (#103, D219): per person, or for the whole team (divided by the group) */
+export interface GroupBudget { company: string, perPersonPesewas: number | null, totalPesewas: number | null }
+
 export const groupPlan = pgTable('group_plan', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   /** The link's code: 12 letters and digits without look-alikes, unguessable */
@@ -82,6 +85,8 @@ export const groupPlan = pgTable('group_plan', {
   surprisePhoneKey: text('surprise_phone_key'),
   /** Split payment (#102, D217): members see each other's amounts only when an organiser shows them; who has paid is always shown */
   showAmounts: boolean('show_amounts').notNull().default(false),
+  /** A team budget (#103, D219): the company pays up to an allowance per person; null when none */
+  budget: jsonb('budget').$type<GroupBudget>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [

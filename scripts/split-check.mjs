@@ -33,6 +33,9 @@
  * - the tracker (#102): members see who has paid, amounts only when an
  *   organiser shows them; reminders by text to each payer after the split,
  *   once; an organiser's Remind, once every six hours per payer;
+ * - a team budget (#103): organisers only, one amount; the company pays up
+ *   to the allowance for each person and each person the rest; one
+ *   payment and receipt for the company; nobody over it, nothing to split;
  * - no payer's name or number in a stored notice or the server log.
  *
  * Usage: SERVER_LOG=server.log node scripts/split-check.mjs http://localhost:3000
@@ -464,9 +467,52 @@ try {
     await db.query('UPDATE "user" SET two_factor_enabled = false WHERE id = $1', [sysAdmin])
   }
 
+  console.log('== a team budget: the company pays up to an allowance, each person the rest (#103, D219, D220)')
+  {
+    const E = await group(['Serwa', 'Nana', 'Kakra'], 0)
+    r = await split(E.code, E.tokens[1], { do: 'budget', company: 'Axmed Ghana', perPersonPesewas: 30_000 })
+    check(r.status === 403, `a member can't set the team's budget (${r.status})`)
+    r = await split(E.code, E.tokens[0], { do: 'budget', company: 'Axmed Ghana', perPersonPesewas: 30_000, totalPesewas: 90_000 })
+    check(r.status === 400, `one amount, per person or for the team (${r.status})`)
+    r = await split(E.code, E.tokens[0], { do: 'budget', company: 'Axmed Ghana', totalPesewas: 90_000 })
+    v = await view(E.code, E.tokens[1])
+    check(r.status === 200 && v.budget?.company === 'Axmed Ghana' && v.budget.allowancePesewas === 30_000 && v.roster.every(x => x.overPesewas === PRICE - 30_000), `GH₵900 for a team of 3 is GH₵300 a person; each is shown GH₵111 over it (${v.budget?.allowancePesewas}, ${v.roster.map(x => x.overPesewas)})`)
+    r = await book(E, E.tokens[0])
+    const codeE = r.json?.code
+    codes.add(codeE)
+    r = await split(E.code, E.tokens[0], { do: 'preview', method: 'allowance', members: [] })
+    const over = PRICE - 30_000
+    check(r.status === 200 && r.json.shares.map(x => x.sharePesewas).join() === `${3 * PRICE - 2 * over},${over},${over}` && r.json.teamBudget?.company === 'Axmed Ghana' && r.json.pays === 'full', `the company pays GH₵300 for each of 3 and Nana's and Kakra's GH₵111 over it is theirs (${r.json?.shares?.map(x => x.sharePesewas)})`)
+    r = await split(E.code, E.tokens[0], { do: 'start', method: 'allowance', members: [], expect: r.json.shares.map(x => x.sharePesewas) })
+    const rowE = (await db.query('SELECT split, team_budget FROM booking WHERE code = $1', [codeE])).rows[0]
+    v = await view(E.code, E.tokens[0])
+    check(r.status === 200 && rowE.split === 'custom' && rowE.team_budget?.allowancePesewas === 30_000 && rowE.team_budget?.allowancesPesewas === 90_000 && v.booking.split === 'allowance' && v.booking.teamBudget?.company === 'Axmed Ghana', `split by the team budget, kept as custom shares with the budget and the allowances beside them (${rowE.split}, ${rowE.team_budget?.allowancesPesewas})`)
+    r = await split(E.code, E.tokens[1], { do: 'drop', payer: 2 })
+    check(r.status === 409 && /yours to pay/.test(r.json?.statusMessage ?? ''), `a team member can't drop their extra onto the company (${r.status})`)
+    for (const t of E.tokens.slice(1)) {
+      const co = (await payShare(E.code, t)).json
+      check(co?.amountPesewas === over, `a team member's checkout is for their GH₵111 over the allowance (${co?.amountPesewas})`)
+      await paid(co.reference, co.amountPesewas)
+    }
+    const co = (await call('POST', `/api/bookings/${codeE}/pay`, { token: decodeURIComponent(v.booking.link.split('token=')[1]) })).json
+    check(co?.amountPesewas === 3 * PRICE - 2 * over, `the company pays its share in one payment (${co?.amountPesewas})`)
+    await paid(co.reference, co.amountPesewas)
+    await sleep(2000)
+    const n = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeE])).rows[0].n
+    check((await bookingRow(codeE)).status === 'paid' && n === 3, `paid; one receipt for the company and one for each person who paid over it (${n})`)
+    // Everyone within the allowance: nothing to split
+    const F = await group(['Akua', 'Yaw'], 0)
+    await split(F.code, F.tokens[0], { do: 'budget', company: 'Axmed Ghana', perPersonPesewas: 50_000 })
+    codes.add((await book(F, F.tokens[0])).json?.code)
+    r = await split(F.code, F.tokens[0], { do: 'preview', method: 'allowance', members: [] })
+    check(r.status === 400 && /Everyone is within Axmed Ghana's allowance/.test(r.json?.statusMessage ?? ''), `everyone within the allowance: the company pays it all (${r.json?.statusMessage})`)
+    r = await split(F.code, F.tokens[0], { do: 'budget', clear: true })
+    check(r.status === 200 && (await view(F.code, F.tokens[1])).budget === null, 'an organiser takes the budget off')
+  }
+
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama)\b/.test(log), 'the server log has no payer\'s number or name')
+    check(![...PHONES, '233240000098'].some(n => log.includes(n)) && !/\b(Kwame|Efua|Kojo|Esi|Ama|Serwa|Nana|Kakra|Akua|Yaw)\b/.test(log), 'the server log has no payer\'s number or name')
   }
 }
 finally {

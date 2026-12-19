@@ -18,6 +18,8 @@
 import { partsByChoices, shareOut } from '../../../groups/shared/utils/groupRoster'
 
 export type SplitMethod = 'equal' | 'choices' | 'custom'
+/** How an organiser asks for a split: the methods, or a team budget (#103, D219), stored as `custom` with the booking's `team_budget` */
+export type SplitAsk = SplitMethod | 'allowance'
 export const SPLIT_METHODS: SplitMethod[] = ['equal', 'choices', 'custom']
 
 /** The smallest share: Paystack takes charges from GH₵1 */
@@ -147,6 +149,54 @@ export function choicesShares(
   for (const p of people) byPayer[p.payer]! += parts[p.id] ?? 0
   byPayer[0]! += unnamedPesewas
   return tooSmall(scaleTo(byPayer, total), min)
+}
+
+/**
+ * A team budget (#103, D219): the company (payer 0, the organiser who booked)
+ * pays up to `allowance` for each person; each person pays what their part
+ * (by what they join, D176, scaled to the total) comes to above it, through
+ * whoever pays for them (`people[].payer`, as by choices). Places nobody
+ * named and anyone whose payer is the company stay with the company; so does
+ * an extra smaller than the smallest share (no charge under it, D191). The
+ * company's share is the rest, so the shares add up to the total. A payer
+ * left with nothing to pay has share 0: the caller leaves them out.
+ * `allowancesPesewas` is the part of the company's share that is the
+ * allowances themselves (each person's part up to the allowance, and the
+ * places nobody named up to it each); the rest of its share goes beyond them,
+ * so its receipt can say so (D220).
+ */
+export function allowanceShares(
+  total: number,
+  lines: Array<{ product: string, amountPesewas: number | null }>,
+  people: Array<{ id: string, skips: string[], payer: number }>,
+  guests: number,
+  stays: Set<string>,
+  payers: number,
+  allowance: number,
+  stops: Array<{ product: string, guests?: number, planned?: number | null }> = [],
+  min = SPLIT_MIN_PESEWAS
+): { shares: number[], partOf: Record<string, number>, allowancesPesewas: number } | { error: string } {
+  if (lines.some(l => l.amountPesewas == null)) return { error: 'Every stop needs its price before the team can pay by its budget.' }
+  if (!Number.isInteger(allowance) || allowance < 0) return { error: 'The allowance has to be in cedis, like 500.' }
+  const { parts, unnamedPesewas } = partsByChoices(lines, people, guests, stays, stops)
+  const scaled = scaleTo([...people.map(p => parts[p.id] ?? 0), unnamedPesewas], total)
+  const partOf = Object.fromEntries(people.map((p, i) => [p.id, scaled[i]!]))
+  const byPayer = Array.from({ length: payers }, () => 0)
+  people.forEach((p, i) => {
+    if (p.payer > 0) byPayer[p.payer]! += Math.max(0, scaled[i]! - allowance)
+  })
+  for (let j = 1; j < payers; j++) if (byPayer[j]! < min) byPayer[j] = 0
+  byPayer[0] = total - byPayer.slice(1).reduce((n, x) => n + x, 0)
+  if (byPayer[0]! < min) return { error: `The company's share would be under ${(min / 100).toFixed(min % 100 ? 2 : 0)} ${min === 100 ? 'cedi' : 'cedis'}: raise the allowance, or split it another way.` }
+  const unnamed = Math.max(0, guests - people.length)
+  const allowancesPesewas = people.reduce((n, _, i) => n + Math.min(scaled[i]!, allowance), 0) + Math.min(scaled[people.length]!, unnamed * allowance)
+  return { shares: byPayer, partOf, allowancesPesewas }
+}
+
+/** The allowance per person a team budget gives: the amount per person, or the whole team's budget over the group, rounded down */
+export function allowanceOf(budget: { perPersonPesewas?: number | null, totalPesewas?: number | null }, guests: number): number {
+  if (budget.perPersonPesewas != null) return budget.perPersonPesewas
+  return Math.floor((budget.totalPesewas ?? 0) / Math.max(1, guests))
 }
 
 /** Amounts the organiser typed: whole pesewas, at least GH₵1 each, adding up to the total exactly */

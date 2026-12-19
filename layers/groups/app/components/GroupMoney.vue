@@ -47,7 +47,9 @@ const canChoose = computed(() => organiser.value && waiting.value && !b.value.sp
 
 /* Choosing how to pay */
 const choosing = ref(false)
-const method = ref<'equal' | 'choices' | 'custom'>('equal')
+const method = ref<'equal' | 'choices' | 'custom' | 'allowance'>(props.view.budget ? 'allowance' : 'equal')
+// A budget set or taken off while the card is open: offer it first, or stop asking for it
+watch(() => !!props.view.budget, (has) => { method.value = has ? 'allowance' : method.value === 'allowance' ? 'equal' : method.value })
 const candidates = computed(() => props.view.roster.filter(r => r.memberId && r.memberId !== b.value.bookedBy))
 const bookerName = computed(() => b.value.bookedBy === props.view.me?.id ? 'You' : (props.view.members.find(m => m.id === b.value.bookedBy)?.firstName ?? 'The organiser'))
 const picked = ref<string[]>([])
@@ -56,10 +58,11 @@ const amounts = ref<Record<string, string>>({})
 const toPesewas = (s: string | undefined) => Math.round(Number(String(s ?? '').replace(/[^\d.]/g, '')) * 100)
 const request = () => ({
   method: method.value,
-  members: picked.value,
+  // A team budget's payers are everyone over the allowance, worked out on the server (#103)
+  members: method.value === 'allowance' ? [] : picked.value,
   ...(method.value === 'custom' ? { amounts: ['booker', ...picked.value].map(id => toPesewas(amounts.value[id])) } : {})
 })
-const preview = ref<{ deadline: string, shares: Array<{ number: number, firstName: string | null, sharePesewas: number }> } | null>(null)
+const preview = ref<{ deadline: string, teamBudget: { company: string, allowancePesewas: number, people: number } | null, shares: Array<{ number: number, firstName: string | null, sharePesewas: number }> } | null>(null)
 async function run<T>(fn: () => Promise<T>): Promise<T | null> {
   busy.value = true
   error.value = null
@@ -125,9 +128,10 @@ async function pay() {
     <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
 
     <template v-if="b.split">
+      <p v-if="b.teamBudget" class="mt-1 text-sm">{{ b.teamBudget.company }} pays up to {{ formatCedis(b.teamBudget.allowancePesewas) }} a person; anyone over it pays the rest.</p>
       <ul class="mt-3 space-y-1.5">
         <li v-for="p in b.payers" :key="p.number" class="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span class="flex-1 font-semibold">{{ p.firstName }}<template v-if="p.me"> (you)</template></span>
+          <span class="flex-1 font-semibold">{{ p.firstName }}<template v-if="p.me"> (you)</template><template v-if="b.teamBudget && p.number === 1"> for {{ b.teamBudget.company }}</template></span>
           <span v-if="p.status === 'covered'" class="text-ds-ink-muted">covered by the organiser</span>
           <span v-else-if="p.status === 'dropped'" class="text-ds-ink-muted">dropped out</span>
           <template v-if="p.sharePesewas != null && (p.status === 'due' || p.paidPesewas)">
@@ -157,7 +161,7 @@ async function pay() {
       <template v-if="mine && collecting && mine.status === 'due'">
         <button v-if="mine.nowPesewas" type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="pay">{{ deposit ? 'Pay my deposit' : 'Pay my share' }} · {{ formatCedis(mine.nowPesewas) }}</button>
         <p v-if="mine.nowPesewas" class="mt-1.5 text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. Paying, you agree to the <NuxtLink to="/terms" class="underline">booking terms</NuxtLink> the organiser agreed to when booking.</p>
-        <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
+        <button v-if="mine.nowPesewas && !mine.paidPesewas && mine.number > 1 && !b.teamBudget" type="button" class="mt-2 text-sm font-semibold underline" :disabled="busy" @click="confirmOut = mine.number">I can't pay</button>
         <div v-if="confirmOut === mine.number && !organiser" class="mt-2 rounded-ds-m border border-[var(--ds-line-strong)] p-3">
           <p class="text-sm">Your share goes to the others in the group, and they're shown it here.</p>
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="change('drop', mine.number); confirmOut = null">Take me out</button><button type="button" class="g-chip" @click="confirmOut = null">Stay in</button></div>
@@ -177,11 +181,13 @@ async function pay() {
       <div v-if="choosing" class="mt-3 space-y-3">
         <fieldset>
           <legend class="text-sm font-bold">How to split</legend>
+          <label v-if="view.budget" class="g-check"><input v-model="method" type="radio" value="allowance"> {{ view.budget.company }} pays up to {{ formatCedis(view.budget.allowancePesewas) }} each; anyone over pays the rest</label>
           <label class="g-check"><input v-model="method" type="radio" value="equal"> Equal shares</label>
           <label class="g-check"><input v-model="method" type="radio" value="choices"> By what each person joins</label>
           <label class="g-check"><input v-model="method" type="radio" value="custom"> Amounts I choose</label>
         </fieldset>
-        <fieldset>
+        <p v-if="method === 'allowance'" class="text-sm">{{ bookerName === 'You' ? 'You pay' : `${bookerName} pays` }} for {{ view.budget?.company }} in one payment, with one receipt for the company. Each person over the allowance pays the rest with their own receipt.</p>
+        <fieldset v-if="method !== 'allowance'">
           <legend class="text-sm font-bold">Who pays a share ({{ bookerName === 'You' ? 'you do too' : `${bookerName}, who booked, does too` }})</legend>
           <label v-for="r in candidates" :key="r.id" class="g-check"><input v-model="picked" type="checkbox" :value="r.memberId"> {{ r.firstName }}</label>
         </fieldset>
@@ -190,9 +196,9 @@ async function pay() {
           <label class="flex items-center gap-2 text-sm"><span class="w-24">{{ bookerName }}</span><input v-model="amounts.booker" class="g-input min-w-0 flex-1" inputmode="decimal" placeholder="GH₵"></label>
           <label v-for="id in picked" :key="id" class="flex items-center gap-2 text-sm"><span class="w-24">{{ nameOfMember(id) }}</span><input v-model="amounts[id]" class="g-input min-w-0 flex-1" inputmode="decimal" placeholder="GH₵"></label>
         </div>
-        <button type="button" class="g-chip" :disabled="busy || !picked.length" @click="look">See the shares</button>
+        <button type="button" class="g-chip" :disabled="busy || (method !== 'allowance' && !picked.length)" @click="look">See the shares</button>
         <div v-if="preview" class="rounded-ds-m border border-[var(--ds-line-strong)] p-3 text-sm">
-          <p v-for="s in preview.shares" :key="s.number" class="flex justify-between"><span>{{ s.firstName ?? bookerName }}</span><b>{{ formatCedis(s.sharePesewas) }}</b></p>
+          <p v-for="s in preview.shares" :key="s.number" class="flex justify-between"><span>{{ s.firstName ?? (preview.teamBudget ? `${preview.teamBudget.company} (${bookerName === 'You' ? 'you pay' : bookerName})` : bookerName) }}</span><b>{{ formatCedis(s.sharePesewas) }}</b></p>
           <p class="mt-2">Everyone pays by {{ when(preview.deadline) }}; the places are held until then.</p>
           <button type="button" class="g-btn mt-3 w-full" :disabled="busy" @click="confirm">Split it like this</button>
         </div>
