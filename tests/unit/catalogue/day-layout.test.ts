@@ -249,3 +249,31 @@ describe('day by day (#201)', () => {
     expect(moved.map(s => s.product)).toEqual(['lodge', 'lunch', 'cruise'])
   })
 })
+
+describe('a transfer at its held departure (#566)', () => {
+  it('a pick-up held for 08:15 shows at 08:15, not the day\'s 09:00', () => {
+    const d = layoutDay([
+      { product: 'pu', label: 'Pick-up in East Legon', kind: 'transfer', durationMinutes: null, at: '08:15', day: 0 },
+      { product: 'bo', label: 'Island cruise', kind: 'experience', durationMinutes: 120, at: '09:15', day: 0 }
+    ])
+    const pu = d.find(i => i.type === 'stop' && i.product === 'pu')
+    expect(pu).toMatchObject({ start: '08:15' })
+    expect(d.find(i => i.type === 'stop' && i.product === 'bo')).toMatchObject({ start: '09:15', clash: null })
+  })
+  it('a transfer from Accra held for 06:30 picks up then, and the arrival follows it', () => {
+    const d = layoutDay([
+      { product: 'tr', label: 'Transfer from Accra', kind: 'transfer', durationMinutes: null, at: '06:30', day: 0 },
+      { product: 'bo', label: 'Island cruise', kind: 'experience', durationMinutes: 120, day: 0 }
+    ])
+    expect(d[0]).toMatchObject({ type: 'stop', product: 'tr', start: '06:30' })
+    expect(d[1]).toMatchObject({ type: 'travel', start: '06:30', minutes: 90 })
+    // Arrive 08:00, then 15 minutes, on the half hour
+    expect(d.find(i => i.type === 'stop' && i.product === 'bo')).toMatchObject({ start: '08:30' })
+  })
+  it('with no departure held, the layout\'s times stay (07:00 from Accra, the stop before otherwise)', () => {
+    const d = layoutDay([{ product: 'tr', label: 'Transfer from Accra', kind: 'transfer', durationMinutes: null, day: 0 }])
+    expect(d[0]).toMatchObject({ start: '07:00' })
+    const e = layoutDay([{ product: 'pu', label: 'Pick-up in East Legon', kind: 'transfer', durationMinutes: null, day: 0 }])
+    expect(e[0]).toMatchObject({ start: '09:00' })
+  })
+})

@@ -10,3 +10,19 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**For guests** <!-- for: everyone -->
+- The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
+
+**For guests and AI assistants** <!-- for: everyone -->
+- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
+
+**Guests and data**
+- System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
+
+**Weather moves** <!-- for: tester, host, partner -->
+- A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
+- Guests are told the answer to a move by text and email, whoever answers.
+
+**Retest**
+- [Senchi test plan: weather](test-plans/weather.md): D (new)

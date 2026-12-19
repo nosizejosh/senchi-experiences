@@ -370,7 +370,7 @@ export function openApiSpec(origin: string) {
             400: json(ref('Error'), 'No Idempotency-Key header, no agent name, no way to reach the person, or the day isn\'t understood'),
             403: json(ref('Error'), 'Booking isn\'t open yet'),
             404: notFound,
-            409: json(ref('Error'), 'Part of the day can\'t be booked (closed, full, just filled up), or the key was used with a different request'),
+            409: json(ref('Error'), 'Part of the day can\'t be booked (closed, full, just filled up), the key was used with a different request, or this person already has 3 bookings waiting to be paid for a stop (data.heldCap names them: pay one or let it go first)'),
             429: tooMany
           }
         }

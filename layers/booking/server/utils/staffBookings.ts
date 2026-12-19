@@ -160,7 +160,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
   const [lines, payments, refunds, history, notes] = await Promise.all([
-    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, answeredAt: bookingLine.answeredAt })
+    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, supplierId: bookingLine.supplierOrganizationId, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, b.id)).orderBy(asc(payment.createdAt)),
@@ -196,7 +196,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     agentName: b.agentName,
     cancelledAt: b.cancelledAt,
     quotedAt: b.quotedAt,
-    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null })),
+    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null, ownStop: supplierOf.get(l.product)?.supplierId === b.organizationId })),
     payments: payments.map(p => ({
       reference: p.reference,
       purpose: p.purpose,
