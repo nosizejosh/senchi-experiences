@@ -163,7 +163,7 @@ onMounted(() => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
 })
-const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))) || (v.value.weatherChanges ?? []).some(c => ['asked', 'held', 'applied'].includes(c.status)))
 const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
@@ -347,7 +347,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
       <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
-      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
+      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :changes="v.weatherChanges" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
       <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
       <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
