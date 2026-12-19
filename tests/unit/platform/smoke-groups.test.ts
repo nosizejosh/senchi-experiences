@@ -20,12 +20,17 @@ const label = (s: Step) => s.name ?? s.uses ?? '?'
 function groupsOf(step: Step, all: string[]): string[] {
   const cond = step.if ?? ''
   if (!cond.includes('matrix.group')) return all
+  if (cond.split('matrix.group').length > 2) throw new Error(`name the groups once, in one contains(fromJSON(…)): "${cond}"`)
   const one = cond.match(/matrix\.group == '([^']+)'/)
   if (one) return [one[1]!]
   const many = cond.match(/contains\(fromJSON\('(\[[^\]]*\])'\), matrix\.group\)/)
   if (many) return JSON.parse(many[1]!) as string[]
   throw new Error(`can't read the groups in "${cond}"`)
 }
+
+// The steps every group runs (set-up and the server log); any other step names its groups, or it runs four times
+const everywhere = ['actions/checkout', 'actions/setup-node', 'Install dependencies', 'Create Supabase roles', 'Apply migrations', 'Load the catalogue seeds',
+  'actions/download-artifact', 'Unpack the build', 'Start production server', 'No unhandled server errors', 'No guest contact details', 'Server log']
 
 // What a step leaves for later steps, and how a later step reads it
 const handoffs = [
@@ -35,6 +40,11 @@ const handoffs = [
 ]
 
 describe('smoke groups (#572)', () => {
+  it('a step runs in every group only if it is set-up or the server log', () => {
+    const bad = job.steps.filter(s => groupsOf(s, groups).length === groups.length && !everywhere.some(e => label(s) === e || label(s).startsWith(`${e} `) || label(s).startsWith(`${e}@`)))
+    expect(bad.map(label)).toEqual([])
+  })
+
   it('names only groups the matrix has, and every group has steps of its own', () => {
     const bad: string[] = []
     const own = new Map(groups.map(g => [g, 0]))
@@ -61,12 +71,22 @@ describe('smoke groups (#572)', () => {
     expect(bad).toEqual([])
   })
 
-  it('every group makes the admin an owner of Senchi, and checks its own server log', () => {
-    // The membership was set by the security step in one job, and back-office checks in other groups relied on it
-    for (const name of ['The admin owns Senchi Retreat', 'No unhandled server errors', 'No guest contact details in the server log']) {
+  it('every group but admin makes the admin an owner of Senchi first; admin keeps it in the security step', () => {
+    // In one job the security step set it, and back-office checks after it relied on it. Admin's smoke lines
+    // before that step prove the sys-admin bypass (D24), so admin keeps the old order
+    const own = job.steps.find(x => x.name?.startsWith('The admin owns Senchi Retreat'))!
+    expect(groupsOf(own, groups).sort()).toEqual(groups.filter(g => g !== 'admin').sort())
+    const security = job.steps.find(x => x.name?.startsWith('Security checks'))!
+    expect(groupsOf(security, groups)).toEqual(['admin'])
+    expect(security.run).toMatch(/insert into member .* where o\.slug = 'senchi'/)
+  })
+
+  it('every group checks its own server log, even after a failed check', () => {
+    for (const name of ['No unhandled server errors', 'No guest contact details in the server log']) {
       const s = job.steps.find(x => x.name?.startsWith(name))
       expect(s, name).toBeTruthy()
       expect(groupsOf(s!, groups)).toEqual(groups)
+      expect(s!.if, name).toMatch(/!cancelled\(\)/)
     }
   })
 

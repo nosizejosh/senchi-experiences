@@ -17,7 +17,7 @@ name: Smoke test
 
 # One build job, then four groups in parallel (#572, D233), each with its own
 # database and server from that build: about 40 minutes as one job became about
-# 15 to wait for, and a failure in one group no longer hides the others.
+# 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
 # admin's cookie jar) run in the same group as the steps that read it.
 on:
@@ -57,13 +57,14 @@ jobs:
         run: npm run build
 
       - name: Pack the build
-        run: tar -czf smoke-build.tgz .output
+        # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
+        run: echo "$GITHUB_SHA" > .output/ci-build-sha && tar -czf smoke-build.tgz .output
 
       - uses: actions/upload-artifact@v7
         with:
           name: smoke-build
           path: smoke-build.tgz
-          retention-days: 1
+          retention-days: 3  # "Re-run failed jobs" on one group reuses it; after three days, re-run all jobs
           if-no-files-found: error
 
   # Each group gets its own Postgres and its own server from that build, so groups
@@ -79,10 +80,10 @@ jobs:
         # admin: smoke lines, security, back office, partners and the restart
         # money: bookings, payments, quotes, receipts, payouts, gift cards, taxes, splits
         # guest: public API and agents, axe, and every real-browser check
-        # lighthouse: the phone-profile gate alone, the longest step (about 11 minutes)
+        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
         group: [admin, money, guest, lighthouse]
     runs-on: ubuntu-latest
-    timeout-minutes: 25  # the longest group should take about 12 minutes (#572)
+    timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
     services:
       postgres:
         image: postgres:17
@@ -158,9 +159,12 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
-      - name: Load the catalogue seeds twice (the second run must create nothing)
+      - name: Load the catalogue seeds
+        run: node scripts/seed-catalogue.mjs
+
+      - name: Load the catalogue seeds again (the second run must create nothing)
+        if: matrix.group == 'admin'
         run: |
-          node scripts/seed-catalogue.mjs
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out"
           echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products; stock photos on 0, more photos on 0"  # stock photos fill once, never over set ones (#193); more photos only once (#228)
           if [ -f seeds/stock-photos.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/stock-photos.json").stockUntil')" ]; then
@@ -177,7 +181,9 @@ jobs:
           name: smoke-build
 
       - name: Unpack the build
-        run: tar -xzf smoke-build.tgz && rm smoke-build.tgz
+        run: |
+          tar -xzf smoke-build.tgz && rm smoke-build.tgz
+          [ "$(cat .output/ci-build-sha)" = "$GITHUB_SHA" ] || { echo "::error::the build is from $(cat .output/ci-build-sha), not $GITHUB_SHA"; exit 1; }
 
       - name: Start production server
         run: |
@@ -188,10 +194,17 @@ jobs:
           done
 
       - name: The admin owns Senchi Retreat, as on staging
-        # Back-office pages and host routes need membership, sys-admins included. In one job the
-        # security step did this first and every later check relied on it (#572): each group does it here
+        # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
+        # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
+        # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
+        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
         run: |
-          PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
+          q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
+          # The bootstrap creates the admin as the server starts and health can answer first: wait for it
+          for i in $(seq 1 30); do [ "$(q "select count(*) from \"user\" where email = '$NUXT_SUPER_ADMIN_EMAILS'")" = 1 ] && break; sleep 1; done
+          q "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
+          n=$(q "select count(*) from member m join organization o on o.id = m.organization_id join \"user\" u on u.id = m.user_id where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS'")
+          [ "$n" = 1 ] || { echo "::error::the admin isn't an owner of Senchi ($n)"; exit 1; }
 
       - name: Smoke checks
         if: matrix.group == 'admin'
@@ -1142,7 +1155,8 @@ jobs:
           curl -s -D /tmp/h -o /tmp/body -H 'accept-encoding: br' $H/api/health; nogrep -qi '^content-encoding' /tmp/h
 
       - name: Accessibility gate, axe on every guest page (#115)
-        if: matrix.group == 'guest'
+        # Runs even when an earlier check in the group failed: a gate's result is never hidden by another check (#567, #571)
+        if: ${{ !cancelled() && matrix.group == 'guest' }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1177,7 +1191,7 @@ jobs:
           node scripts/backoffice-check.mjs http://localhost:3000
 
       - name: Lighthouse gate on a phone profile (#115, D52)
-        if: matrix.group == 'lighthouse'
+        if: ${{ !cancelled() && matrix.group == 'lighthouse' }}  # like axe: never hidden by another check's failure
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1229,12 +1243,14 @@ jobs:
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
       - name: No unhandled server errors
+        if: ${{ !cancelled() }}
         run: |
           if grep -n "\[unhandled\]" server.log; then
             echo "Unhandled errors in server log"; exit 1
           fi
 
       - name: No guest contact details in the server log (D87, #328)
+        if: ${{ !cancelled() }}
         run: |
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
