@@ -3,7 +3,7 @@ import Redis from 'ioredis'
 import pg from 'pg'
 import { Resend } from 'resend'
 import { logAuditEvent } from './auditLogger'
-import { heldRecipients, messagePolicy, outboxLine } from './outbox'
+import { heldRecipients, messagePolicy, outboxLine, subjectRef } from './outbox'
 import { runtimeConfig, isNodeServer } from './runtimeConfig'
 
 /**
@@ -211,8 +211,9 @@ export const resendInstance = {
           warnedHeld = true
           console.warn('[outbox] Email is configured but NUXT_MESSAGES_LIVE is off: only the super-admins and NUXT_MESSAGES_ALLOWLIST get mail. Set it to true where real guests are served.')
         }
-        // Never the subject: features write it, and it can name a guest ("Your gift card for Esi", #612)
-        console.log(outboxLine('email', held))
+        // Never the subject, only the booking codes in it: features write it, and it can name a guest ("Your gift card for Esi", #612)
+        const ref = subjectRef(msg?.subject)
+        console.log(outboxLine('email', held) + (ref ? ` ref=${ref}` : ''))
         return { data: { id: 'outbox' }, error: null } as unknown as Awaited<ReturnType<Resend['emails']['send']>>
       }
       if (!runtimeConfig.resendApiKey) {
