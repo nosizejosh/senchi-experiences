@@ -477,6 +477,13 @@
       "when": 1797700260936,
       "tag": "0067_credit_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797703011283,
+      "tag": "0068_invoice_sent",
+      "breakpoints": true
     }
   ]
 }

@@ -927,7 +927,10 @@ export const invoice = pgTable('invoice', {
   voidedBy: uuid('voided_by').references(() => user.id, { onDelete: 'set null' }),
   voidReason: text('void_reason'),
   /** The invoice that took its place, when it was replaced */
-  replacedBy: text('replaced_by')
+  replacedBy: text('replaced_by'),
+  /** Emailed to the company's billing email from the app (#584, D255): when last, and how many times */
+  lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
+  sentCount: integer('sent_count').notNull().default(0)
 }, t => [
   unique('invoice_year_seq_unique').on(t.year, t.seq),
   foreignKey({
