@@ -21,6 +21,9 @@ How to write it:
 **Guests and data**
 - System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
 
+**Reports** <!-- for: host -->
+- Reports and its CSV for Money OS now show what affiliates are owed and paid each month, and Kept takes affiliates' shares off as it does partners' (#609). The two new CSV columns are last; the Kept figure falls by affiliates' shares.
+
 **Weather moves** <!-- for: tester, host, partner -->
 - A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
 - Guests are told the answer to a move by text and email, whoever answers.
