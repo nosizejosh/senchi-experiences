@@ -157,7 +157,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 A team trip linked to the company (#614, D253). Three phones as in the groups plan's section L: **Phone A** (Ama, the organiser), **Phone B** (Kwame), **Phone C** (Esi), on an anniversary plan for 3 whose one stop costs GH₵411 a person (the trip GH₵1,233), with a team budget of GH₵300 a person typed as "Typed Name Co". The back office is Senchi Retreat's owner on a laptop; the test company has its team allowance of GH₵250 (A6). Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
 
-### E1. Link the team's booking · 4 min · backoffice
+### E1. Link the team's booking · 4 min · sysadmin
 **Steps:**
 1. On Phone A book the plan (groups plan G1), but don't split it yet.
 2. In the back office open the booking. On the **Company** card, **Name one** → the test company → **Save**.
@@ -198,7 +198,7 @@ A team trip linked to the company (#614, D253). Three phones as in the groups pl
 
 **Expected:** **Trips** lists the booking with "team share", its total **GH₵1,233.00** and **They paid GH₵1,011.00**, not the team's GH₵222.00.
 
-### E7. A plan with no budget takes the company's allowance · 4 min · backoffice
+### E7. A plan with no budget takes the company's allowance · 4 min · sysadmin
 **Steps:**
 1. Make a new plan for 2 (Phone A and Phone B) with no team budget and book it.
 2. In the back office, name the test company on its booking.
@@ -206,3 +206,19 @@ A team trip linked to the company (#614, D253). Three phones as in the groups pl
 4. In the back office, set the Company card to **None**.
 
 **Expected:** after 2: "Team budget set: Test Company Ltd's allowance per person is now the trip's team budget. The organisers can change it." After 3: "Team budget: Test Company Ltd pays up to GH₵250 a person." After 4: the line keeps GH₵250 a person, without the line about the host linking the trip.
+
+### E8. A covered share makes the invoice out of date · 6 min · sysadmin
+**Steps:**
+1. Repeat E1 to E4 on a new plan, up to issuing the company's invoice (GH₵1,011.00), with nothing paid.
+2. On Phone A, cover Esi's share (groups plan K).
+3. Look at the invoice on the Company card and download it.
+4. **Issue it again**.
+
+**Expected:** after 3: under the invoice, "Out of date: the company's share is now GH₵1,122.00. Issue it again.", **Unpaid**; the PDF says "Out of date: the company's share is now GHS 1,122.00. Ask for the new invoice." and never "Paid in full". After 4: a new invoice for GH₵1,122.00; the old one is **Void**, replaced by it.
+
+### E9. A booking split per person gets no company invoice · 4 min · sysadmin
+**Steps:**
+1. Book a new plan for 2, link it to the test company (E1), and on Phone A split it with **Equal shares**.
+2. On the Company card, **Issue the invoice**.
+
+**Expected:** "The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice."
