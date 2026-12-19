@@ -58,6 +58,7 @@ How to write it:
 
 **Memories** <!-- for: tester, host -->
 - **Memories, the group's album:** from the trip's first day, members of a shared plan open **Memories** from the group page: everyone on the trip adds photos and clips from their phone or its camera, sees the best of the day and everything newest first, hearts, saves, marks **Not in our story** and removes their own (organisers any). Only the people on the trip see it, never Senchi, the host or partners; it is deleted 13 months after the trip, and **Save all** downloads the lot until then. With no signal, the phone keeps what was added and sends it later (#133, D208 to D211, D240, D243).
+- **The photographer's set:** a partner whose product **delivers photos to the group's album** (Catalogue) adds its photos and clips from **Trips → Photos for the group**, from the trip's first day; guests see them under **From your photographer**, can **Save the set** and **Show them in the main album**, but only the photographer can take them back (#587). The privacy notice says so (privacy-2026-12-19-548a758d).
 - **The guest of honour of a surprise** can see the album: an organiser taps **Invite (name)** in the album and sends them a link that opens it once, on their phone, for 7 days (#588, D258). The privacy notice says so (privacy-2026-12-19-08ec87f8).
 - **Privacy notice:** Memories is now open, for the people who joined by the trip's last day; each phone's key is also kept as a cookie only the album reads; hidden details are removed from photos and clips when they arrive; hearts and marks are kept; leaving the plan closes the album (privacy-2026-12-19-76a9c8fc).
 
@@ -74,3 +75,4 @@ How to write it:
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
 - [Senchi test plan: memories](test-plans/memories.md): H (new), G
 - [Senchi test plan: groups](test-plans/groups.md): E (E4 changed)
+- [Senchi test plan: memories](test-plans/memories.md): E (new: E4, E5; E1 to E3 rewritten)

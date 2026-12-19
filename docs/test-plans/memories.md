@@ -1,6 +1,6 @@
 # Senchi test plan: memories
 
-Tests for a group trip's private album of photos and clips (#133, D208 to D211, D240 to D243): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. The album is built as concept B, the wall (D240); sections A to D, G and H are checked against the build. **Section E waits for the photographer's set (#587) and section F for the story (Phase 2): neither is run until it exists.** Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
+Tests for a group trip's private album of photos and clips (#133, D208 to D211, D240 to D243): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. The album is built as concept B, the wall (D240); sections A to E, G and H are checked against the build. **Section F waits for the story (Phase 2): it is not run until it exists.** Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
 
 ## 0. Test data
 
@@ -210,26 +210,43 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 
 **Expected:** the first phone gets one note, "One year ago today", with the trip's name and how many memories are waiting; opening it opens the album. The second phone gets nothing. Running the job again sends no second note. Off the allowlist, outside live mode, nothing is sent and the log has no address.
 
-## E. The photographer's shelf (#133, D208): not run until the photographer's set exists (#587)
+## E. The photographer's shelf (#133, D208, #587)
+
+Set up first: as Josh, on a partner's product (Catalogue, the product's page), switch on **Delivers photos to the group's album**; the group's plan is booked and paid with that product as a stop, and the trip was yesterday. A partner **owner** and a partner **member** login for that partner.
 
 ### E1. A set arrives on its own shelf · 5 min · backoffice
 **Steps:**
-1. As the partner who is the trip's photographer, add a set of photos to the stop from the partner portal.
+1. As the partner's owner, open **Trips**, find the stop and tap **Photos for the group (0)**, then **Add photos and clips** and choose three photos.
 2. As member 1, open the album.
 
-**Expected:** the album shows **From your photographer** with the number of photos, separate from the group's own. Opening it shows the set, credited to the photographer, with **Save the set**. The group's own photos are not in it.
+**Expected:** the partner's page shows the booking code, "Open until (13 months after the trip)" and the three photos, with no group photos, names or numbers. The album shows **From your photographer** with "3 by (the partner's name)", separate from the group's own; the group's count and **Save all** don't include them. Opening one says "From your photographer, (name). Only they can take it back." **Save the set** downloads a zip named `photographer-…` with the three.
 
 ### E2. Show the set in the main album, or not · 2 min · guest
 **Steps:**
-1. Switch on **Show them in the main album**, look, then switch it off.
+1. Tick **Show them in the main album**, look, then open the album on the person's other phone; then untick it.
 
-**Expected:** with it on the photographer's photos join the main album under their stops; off, they are back on their own shelf. The setting is the same on the person's other phone.
+**Expected:** ticked, the photographer's photos join the wall (newest first, at their stops), and the shelf says "They're in the main album below, with everyone's."; the other phone shows them on the wall too. Unticked, they are back on their own shelf. Member 2's album is unchanged throughout.
 
 ### E3. Members can't remove the photographer's photos · 3 min · guest
 **Steps:**
 1. As the organiser, open a photographer's photo.
+2. As the partner's owner, tap **Take back** on one photo, then **Take it back**.
 
-**Expected:** no **Remove** (only the photographer can take their own back); **Save** works. The photographer removes one in the portal and it is gone from the album within 15 seconds on screen.
+**Expected:** no **Remove** (only the photographer can take their own back); **Save** and the heart work. The photographer's photo is gone from the album within 15 seconds on screen, and from the partner's page.
+
+### E4. Who on the partner's side can do what · 4 min · backoffice
+**Steps:**
+1. As the partner's member, open **Photos for the group** on the same trip.
+2. As Josh (sys-admin, not one of the partner's people), open `/api/partner/(partner)/photo-sets`.
+
+**Expected:** the member sees the photos and "Only your owners and admins can add or take back photos.", with no **Add** or **Take back**. Josh gets 403.
+
+### E5. Before the trip, and a stop that doesn't deliver photos · 3 min · backoffice
+**Steps:**
+1. Josh moves the trip to next week; the partner's owner opens the trip's photos.
+2. Look at a stop of a product without **Delivers photos to the group's album**, and at a booking not planned as a group.
+
+**Expected:** "The album opens on (the trip's first day)", with no **Add photos and clips**. Neither of the other two shows **Photos for the group** on Trips.
 
 ## F. The story and its public link (Phase 2, #133, D211): not run until the story exists
 
