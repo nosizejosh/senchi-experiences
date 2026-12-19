@@ -18,6 +18,8 @@ export interface OpenGap {
   label: string
   reason: string
   notifiedAt: Date | null
+  /** How the first word went: `email`, or `none` (no address or email set up, so never reminded either) */
+  notifiedVia: string | null
   remindedAt: Date | null
 }
 
@@ -40,24 +42,25 @@ export function planGaps(missing: BundleGap[], open: OpenGap[]): { raise: Bundle
   return { raise, clear: open.filter(o => !now.has(key(o.themeSlug, o.productSlug))).map(o => o.id) }
 }
 
-/** What to say this run: the gaps never told, and the told ones still open past the days, never reminded */
+/** What to say this run: the gaps never told, and the ones emailed and still open past the days, never reminded (a gap marked `none` was never emailed, so it gets no reminder) */
 export function dueGaps(open: OpenGap[], nowAt: Date): { first: OpenGap[], again: OpenGap[] } {
   const wait = THEME_BUNDLE_AGAIN_DAYS * 86_400_000
   return {
     first: open.filter(o => !o.notifiedAt),
-    again: open.filter(o => o.notifiedAt && !o.remindedAt && nowAt.getTime() - o.notifiedAt.getTime() >= wait)
+    again: open.filter(o => o.notifiedAt && o.notifiedVia === 'email' && !o.remindedAt && nowAt.getTime() - o.notifiedAt.getTime() >= wait)
   }
 }
 
-/** One email for what is new and what is still missing, with a link to System → Themes */
-export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: string, platformSlug = '82brands') {
+/** One email for what is new and what is still missing, with a link to System → Themes; occasions by their names where given (`names`, by slug) */
+export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: string, platformSlug = '82brands', names: Record<string, string> = {}) {
   const n = first.length + again.length
-  const line = (g: OpenGap) => `- ${g.themeSlug}: ${g.label} (${g.productSlug}), ${g.reason}`
+  const name = (g: OpenGap) => names[g.themeSlug] ?? g.themeSlug
+  const line = (g: OpenGap) => `- ${name(g)}: ${g.label} (${g.productSlug}), ${g.reason}`
   const link = `${base}/admin/${platformSlug}/system/themes`
   const one = (first[0] ?? again[0])!
   return {
     subject: n === 1
-      ? `Senchi: ${one.themeSlug} is bookable but ${one.label} is not on sale`
+      ? `Senchi: ${name(one)} is bookable but ${one.label} is not on sale`
       : `Senchi: ${n} bundle items of bookable occasions are not on sale`,
     text: [
       ...(first.length ? [`${first.length === 1 ? 'This item' : 'These items'} in a bookable occasion's default bundle ${first.length === 1 ? 'is' : 'are'} not on sale in Catalogue, so guests see ${first.length === 1 ? 'that stop' : 'those stops'} without a price:`, ...first.map(line), ''] : []),
