@@ -823,14 +823,18 @@ jobs:
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend"]}}' $H/api/host/senchi/products/$pid; [ "$code" = 400 ]; grep -q 'Only a night' /tmp/body
           if [ -f seeds/test-stays.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/test-stays.json").stockUntil')" ]; then
             check -b /tmp/cj $H/api/host/senchi/products; sid=$(jq -r '.products[] | select(.slug == "test-riverside-room") | .id' /tmp/body)
-            check -b /tmp/cj $H/api/host/senchi/products/$sid; [ "$code" = 200 ]; jq -e '(.occasions | length) > 5 and (.togetherKeys | map(.key) | index("senchi-retreat")) != null' /tmp/body
+            check -b /tmp/cj $H/api/host/senchi/products/$sid; [ "$code" = 200 ]; jq -e '(.occasions | length) > 5 and .togetherKeys == []' /tmp/body  # Senchi's flats are another supplier's: their key isn't offered
             jq -c '{stayFit: .product.stayFit}' /tmp/body > /tmp/fit-was.json
             check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 403 ]
             check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["beach-party"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]; grep -q 'No occasion called beach-party' /tmp/body
             check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"comfortableFor":3}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]
-            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Riverside-Rooms","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
-            check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"riverside-rooms","comfortableFor":1}' /tmp/body
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Senchi-Retreat","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+            check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"senchi-retreat","comfortableFor":1}' /tmp/body
+            sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
+            check "$H/api/stays/suggest?date=$sat&nights=1&guests=10&occasion=team-day-out"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("senchi-f1") and test("senchi-f2"))) | length) > 0 and (.options | map(select(.key | test("senchi-f.*riverside|riverside.*senchi-f"))) | length) == 0' /tmp/body  # one key, two suppliers: never put together
             check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/fit-was.json $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+          else
+            echo "skip: who a stay suits needs the test stays until #625 makes its own"
           fi
           # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
@@ -849,6 +853,9 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'member' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
           check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 403 ]
+          echo "== a host member reads a product but can't change who a stay suits (#208, D263)"
+          check -b /tmp/cjp $H/api/host/senchi/products/$pid; [ "$code" = 200 ]; jq -e '.canEdit == false' /tmp/body
+          check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$pid; [ "$code" = 403 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'owner' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
           echo "== the manual and What's new for a host owner: the catalogue, not System's pages or platform notes (#332, #333)"
