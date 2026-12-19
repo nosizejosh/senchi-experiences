@@ -515,7 +515,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:**
 1. On Phone A look at the same card.
 
-**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Everyone who pays gets a text (and an email where there is one) when the bill is split and 3 hours before the deadline. You can remind someone yourself every 6 hours."
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours."
 
 ### K3. Showing the amounts · 3 min · sysadmin
 **Steps:**
@@ -531,7 +531,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 2. Look at the texts on Phone B, Phone C and Phone A.
 3. On Phone A look at the card.
 
-**Expected:** after 2: Phone B: "<site>: Kwame, Ama split the trip on <trip day> (SNCH-…). Your share is GHS …, to pay by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <the group page's link>". Phone C the same with Esi's name and share. Phone A gets none (Ama split it). Tapping the link opens the group page. After 3: "Reminded <time>" under Kwame and Esi. No second text comes in the next 10 minutes.
+**Expected:** after 2: Phone B: "<site>: Kwame, the bill for the trip on <trip day> (SNCH-…) is split. Your share is GHS …, to pay by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <the group page's link>". Phone C the same with Esi's name and share. Phone A gets none (Ama split it). Tapping the link opens the group page. After 3: "Reminded <time>" under Kwame and Esi. No second text comes in the next 10 minutes.
 
 ### K5. Remind everyone who hasn't paid · 3 min · sysadmin
 **Steps:**
@@ -554,11 +554,11 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 
 **Expected:** after 2: Kwame "Paid", Ama and Esi "Not paid yet", "1 of 3 have paid". After 3: Kwame's row "Paid" with no **Remind** button; **Remind everyone who hasn't paid** is gone (only Esi still owes); **Remind Esi** stays.
 
-### K8. The last call · 75 min · sysadmin
+### K8. The last call · 85 min · sysadmin
 **Steps:**
 1. In System → Groups and split payment set the hours to pay to 4 and save (J4).
 2. Book and split a new plan equally between Ama, Kwame and Esi; pay nobody's share.
-3. Wait 1 hour and 5 minutes.
+3. Wait 1 hour and 15 minutes.
 4. Put the hours to pay back to 24 and save.
 
 **Expected:** after 2: the start texts as in K4, "every share by <4 hours from now>". After 3: Phone B: "<site>: Kwame, 3 hours left: your share, GHS …, for the trip on <trip day> (SNCH-…) is due by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <link>"; Phone C the same for Esi; Ama the same by text and email at the booking's contact, with her own name. Nothing more until the deadline.
@@ -582,5 +582,5 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
 2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
 
-**Expected:** after 2: no "Reminded …" under the friend (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+**Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
 
