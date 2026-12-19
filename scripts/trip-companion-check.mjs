@@ -6,7 +6,8 @@
  * A booking with a pick-up and a boat trip, paid, then moved to today:
  * - before the day, the live route says `{ live: false }`; on the day it
  *   gives both stops at their times, the transfer partner's business number,
- *   and no taps yet; a wrong token is 404;
+ *   and no taps yet; a wrong token is 404; the trip card shows the pick-up
+ *   at its held departure too (#566);
  * - signed out, a partner's status and contact routes are 401; a member of
  *   the partner reads Today but can't tap (403);
  * - the owner taps On my way with 40 minutes (refused without minutes, with
@@ -164,6 +165,11 @@ try {
   check(pStop?.transfer === true && pStop.time === PICKUP_TIME && pStop.phone === BUSINESS && pStop.who === `Live Transfers ${suffix}`, `the pick-up at ${PICKUP_TIME} with the partner's business number (got ${JSON.stringify(pStop)})`)
   check(bStop?.transfer === false && bStop.time === BOAT_TIME && bStop.place === 'Akosombo port' && bStop.lat === 6.2927 && bStop.phone === null, `the boat at ${BOAT_TIME} with its meeting place, and no number (got ${JSON.stringify(bStop)})`)
   check(Array.isArray(r.json?.events) && r.json.events.length === 0 && r.json.share?.on === false && r.json.canShare === true, 'no taps yet, not shared, can share')
+  // The trip card shows the pick-up at the departure its line holds, not the layout's time (#566)
+  r = await anon('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`, undefined, `10.93.0.${++ip}`)
+  const card = r.status === 200 ? await anon('GET', `/api/trips/${r.json.path.slice(3)}`, undefined, `10.93.0.${++ip}`) : r
+  const cardPickup = card.json?.stops?.find(s => s.product === PICKUP)
+  check(card.status === 200 && cardPickup?.time === PICKUP_TIME, `the trip card's pick-up at ${PICKUP_TIME}, its held departure (#566) (got ${card.status} ${JSON.stringify(cardPickup)})`)
   check(!r.text.includes(PHONE_E164) && !r.text.includes('0240000013'), 'the guest\'s own number is not in the live answer')
 
   console.log('== who may tap')
