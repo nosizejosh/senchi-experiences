@@ -24,6 +24,7 @@ Nothing in the body sets an amount. `submitBooking()` (`layers/booking/server/ut
    - Missing slots (past the 120 days the nightly job makes, or before it ran) are made from the same rules.
    - Every candidate slot is locked with `SELECT … FOR UPDATE` in id order, then free space is read: `capacity − booked − sum(active holds with expires_at > now())`. `allocate()` places each need, taking the earliest departure with room when none was picked; if any stop doesn't fit the whole transaction rolls back and the answer is 409 `{ data: { full: [slugs] } }`.
    - Holds expire 15 minutes after the transaction's own `now()` (`HOLD_MINUTES`); the booking's `hold_expires_at` is the same time.
+   - Before the slots are locked, a guest's or agent's booking is refused (409, `data.heldCap`) if its contact (phone or email) already has `LIVE_HOLDS_PER_CONTACT` (3) bookings waiting to be paid with live holds on one of its products (#496, D230), under a transaction lock per contact. A signed-in sys-admin booking through the site isn't capped.
 5. Writes an audit row `booking.submitted` with the code, status and total (never the contact).
 
 Answers 201 (new) or 200 (retry) with the booking view and `token`.

@@ -13,3 +13,9 @@ How to write it:
 
 **For guests** <!-- for: everyone -->
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
+
+**For guests and AI assistants** <!-- for: everyone -->
+- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or its hold runs out (#496).
+
+**Guests and data**
+- System → Guests and data finds the shared trip plans a phone number joined, puts them in the guest's copy, and forgets their part after the trip (#515). Plan: reports and guest data, C3 and C6 changed, D new (sys-admin only).
