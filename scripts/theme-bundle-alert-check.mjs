@@ -56,16 +56,19 @@ try {
   const { rows: open } = await db.query(`SELECT * FROM theme_bundle_alert WHERE cleared_at IS NULL ORDER BY theme_slug, product_slug`)
   console.log(`   ${open.length} open gap(s) in the seed`)
   const keys = open.map(o => `${o.theme_slug}/${o.product_slug}`)
+  check(open.length > 0, 'the seed has bundle gaps to tell (else nothing below proves the email path)')
   check(new Set(keys).size === keys.length, 'each gap is stored once')
   check(open.every(o => o.notified_at && ['email', 'none'].includes(o.notified_via)), `each is told (${open.map(o => o.notified_via).join(',') || 'none to tell'})`)
   if (open.length && !process.env.NUXT_RESEND_API_KEY) check(open.every(o => o.notified_via === 'none' && /NUXT_RESEND_API_KEY|address/.test(o.notify_error ?? '')), `without email set up they are marked not sent, saying why (${open[0]?.notify_error})`)
   check(open.every(o => o.reminded_at === null), 'none is reminded before three days')
   // One whole run after they were told (at most 75 s): nothing is told twice
   const told = open.map(o => String(o.notified_at))
+  // A run that STARTED after the last gap was told: the run that told them doesn't count
+  const toldBy = (await db.query(`SELECT max(notified_at) AS t FROM theme_bundle_alert WHERE cleared_at IS NULL`)).rows[0].t
   let next = 0
   for (let i = 0; i < 25 && !next; i++) {
     await sleep(3000)
-    next = Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'themes.bundle-alerts' AND state = 'completed' AND started_on > now() - interval '70 seconds'`)).rows[0].count)
+    next = Number((await db.query(`SELECT count(*) FROM pgboss.job WHERE name = 'themes.bundle-alerts' AND state = 'completed' AND started_on > $1`, [toldBy ?? new Date()])).rows[0].count)
   }
   check(next > 0, 'the job ran again')
   const { rows: again } = await db.query(`SELECT * FROM theme_bundle_alert WHERE cleared_at IS NULL ORDER BY theme_slug, product_slug`)
