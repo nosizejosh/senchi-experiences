@@ -10,3 +10,9 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**Paying together** <!-- for: everyone -->
+- On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person who pays gets a text when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
+
+**Retest**
+- [Senchi test plan: groups](test-plans/groups.md): K (new)
