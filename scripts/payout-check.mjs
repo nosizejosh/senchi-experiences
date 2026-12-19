@@ -18,7 +18,11 @@
  *   (a wrong code changes nothing, a new code can be asked for) and the
  *   payout is paid; the owner can't send; a refusal leaves it owed; no answer
  *   leaves it sending, never sent again blind, until a check finds it paid;
- *   a reversal makes a paid payout owed again; with payouts off, pay now is 409.
+ *   a reversal makes a paid payout owed again; with payouts off, pay now is 409;
+ * - affiliates (#533, D228): last month's earnings join the list once they
+ *   reach the smallest monthly payout (less carries), this month's wait; the
+ *   statement names no guest; paid by hand or by pay now, the earnings follow
+ *   their payout, and a reversal makes them owed again.
  *
  * Usage: node scripts/payout-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -61,6 +65,7 @@ const eventKeys = []
 const productIds = []
 const userIds = []
 let partnerId = null
+let affiliateId = null
 let partnershipId = null
 let twoFactorUser = null
 let ip = 0
@@ -339,6 +344,88 @@ try {
     row = (await db.query(`SELECT status, failure FROM payout WHERE id = $1`, [p3.id])).rows[0]
     check(row.status === 'failed' && /nothing went out/.test(row.failure ?? ''), `after 10 minutes Paystack still has none: owed again (${row.status}: ${row.failure})`)
   }
+
+  console.log('== affiliates on the list: last month\'s earnings, once they reach the smallest payout (#533, D228)')
+  const prevEnd = day(Date.parse(`${today.slice(0, 7)}-01T00:00:00Z`) - 86_400_000)
+  const prevMonth = prevEnd.slice(0, 7)
+  const AFF = `Payout check affiliate ${suffix}`
+  affiliateId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, $2) RETURNING id`, [`payout-aff-${suffix}`, AFF])).rows[0].id
+  const earn = async (amount, on) => {
+    const b = await book([STOP])
+    await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, $4, $4, 'owed')`, [affiliateId, b.code, on, amount])
+    return b
+  }
+  const affPayouts = async () => (await db.query(`SELECT * FROM payout WHERE affiliate_id = $1 ORDER BY created_at`, [affiliateId])).rows
+  const earningsOf = async () => (await db.query(`SELECT booking_code, status, payout_id, reference, paid_at, withheld_pesewas FROM affiliate_earning WHERE affiliate_id = $1 ORDER BY on_date`, [affiliateId])).rows
+  const ea = await earn(3000, `${prevMonth}-10`)
+  r = await build(staff.owner.call)
+  check(r.status === 200 && (await affPayouts()).length === 0 && r.json.affiliatesCarried >= 1, `30.00 from last month is under the smallest payout (50.00): nothing on the list, it carries (${r.json?.affiliatesCarried} carried)`)
+  const eb = await earn(4000, prevEnd)
+  const ec = await earn(2500, today)
+  r = await build(staff.owner.call)
+  let [ap] = await affPayouts()
+  let earned = await earningsOf()
+  check(ap?.amount_pesewas === 7000 && ap.partner_organization_id === null && ap.organization_id === host && earned.filter(e => e.payout_id === ap.id).map(e => e.booking_code).sort().join() === [ea.code, eb.code].sort().join(), `with 40.00 more (the month's last day) last month's 70.00 joins one payout, the 30.00 carried included (${ap?.amount_pesewas})`)
+  check(earned.find(e => e.booking_code === ec.code)?.payout_id === null, 'this month\'s 25.00 waits for the month to end')
+  r = await list()
+  const al = (r.json?.payouts ?? []).find(p => p.affiliateId === affiliateId)
+  check(al?.payeeKind === 'affiliate' && al.partner === AFF && al.partnerId === null && al.stops === 2 && al.canTransfer === false && al.oldestOn === `${prevMonth}-10`, `on the list as the affiliate: 2 bookings, oldest ${al?.oldestOn}, no recipient yet (${JSON.stringify(al)})`)
+  r = await staff.member.call('GET', `/api/host/senchi/payouts/${ap.id}`)
+  check(r.status === 200 && r.json.items.length === 2 && r.json.items.every(i => i.kind === 'affiliate' && i.units === 1) && r.json.items.map(i => i.amountPesewas).join() === '3000,4000', `its bookings: one share each (${JSON.stringify(r.json?.items?.map(i => [i.bookingCode, i.amountPesewas]))})`)
+  r = await build(staff.owner.call)
+  check((await affPayouts()).length === 1 && (await affPayouts())[0].amount_pesewas === 7000, 'building again adds nothing')
+  r = await admin('GET', '/api/admin/affiliates')
+  let afr = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
+  check(afr?.owedPesewas === 2500 && afr.onPayoutPesewas === 7000 && afr.paidPesewas === 0, `System → Affiliates: 25.00 not on a payout, 70.00 on the list (${afr?.owedPesewas}, ${afr?.onPayoutPesewas})`)
+  r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-hand', confirm: true, expectPesewas: 2500 })
+  check(r.status === 409 && (await earningsOf()).every(e => e.status === 'owed'), `Mark paid by hand takes only what's off the list: 25.00 is under the smallest payout (409, got ${r.status})`)
+
+  console.log('== an affiliate\'s statement names no guest')
+  r = await staff.member.call('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&month=${prevMonth}&format=csv`)
+  const aRows = r.text.split('\r\n')
+  check(r.status === 200 && aRows.find(l => l.includes(eb.code)) === `${prevEnd},${eb.code},Affiliate share,Affiliate share,1,40.00,100,40.00,${ap.code},owed,,,` && !aRows.some(l => l.includes(ec.code)), `CSV: last month's bookings, each a share, on its payout (${aRows.find(l => l.includes(eb.code))})`)
+  check(!r.text.includes(GUEST) && !r.text.includes('0000007'), 'no guest name or phone')
+  r = await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&month=${prevMonth}&format=pdf`)
+  check(r.status === 200 && r.text.startsWith('%PDF-1.4') && r.text.includes(`Affiliate: ${AFF}`) && !r.text.includes(GUEST), `a PDF for the affiliate (${r.status})`)
+  r = await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&partner=${partnerId}&month=${prevMonth}&format=csv`)
+  const r2 = await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${randomUUID()}&month=${prevMonth}&format=csv`)
+  check(r.status === 400 && r2.status === 404, `a partner and an affiliate at once is 400; an affiliate with nothing here 404 (got ${r.status}, ${r2.status})`)
+
+  console.log('== paid by hand: its earnings follow')
+  r = await staff.owner.call('POST', `/api/host/senchi/payouts/${ap.id}/paid`, { reference: 'MM-AFF-0001', expectPesewas: 7000 })
+  earned = await earningsOf()
+  const onIt = earned.filter(e => e.payout_id === ap.id)
+  check(r.status === 200 && onIt.length === 2 && onIt.every(e => e.status === 'paid' && e.reference === 'MM-AFF-0001' && e.paid_at && e.withheld_pesewas === 0), `paid: both earnings paid with its reference, the withholding on the payout (${JSON.stringify(onIt.map(e => e.status))})`)
+  r = await admin('GET', '/api/admin/affiliates')
+  afr = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
+  check(afr?.paidPesewas === 7000 && afr.onPayoutPesewas === 0 && afr.owedPesewas === 2500, `System → Affiliates: 70.00 paid, 25.00 still to come (${afr?.paidPesewas})`)
+  r = await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${affiliateId}&month=${prevMonth}&format=csv`)
+  check(r.text.split('\r\n').find(l => l.includes(eb.code))?.endsWith(`,paid,${today},mobile money,MM-AFF-0001`), 'the statement shows it paid, with the reference')
+
+  if (transfersOn) {
+    console.log('== an affiliate paid now by Paystack; a reversal makes its earnings owed again')
+    await earn(6000, `${prevMonth}-20`)
+    await build(staff.owner.call)
+    ap = (await affPayouts()).find(p => p.status === 'owed')
+    r = await admin('POST', `/api/host/senchi/payouts/${ap.id}/send`, { expectPesewas: 6000 })
+    check(r.status === 409 && /Paystack recipient/.test(r.text), `no recipient yet: nothing sent (409, got ${r.status})`)
+    await db.query(`UPDATE affiliate SET payout_recipient_ref = 'RCP_payoutcheckaff' WHERE id = $1`, [affiliateId])
+    paystack.state.transferMode = 'otp'
+    r = await admin('POST', `/api/host/senchi/payouts/${ap.id}/send`, { expectPesewas: 6000 })
+    let arow = (await db.query(`SELECT status, reference FROM payout WHERE id = $1`, [ap.id])).rows[0]
+    check(r.status === 200 && arow.status === 'awaiting_otp' && paystack.state.transfers.get(arow.reference)?.recipient === 'RCP_payoutcheckaff' && paystack.state.transfers.get(arow.reference).amount === 6000, `sent to the affiliate's recipient, held for the code (${arow.status})`)
+    r = await admin('POST', `/api/host/senchi/payouts/${ap.id}/otp`, { otp: '123456' })
+    let mine = (await earningsOf()).filter(e => e.payout_id === ap.id)
+    check(r.status === 200 && mine.length === 1 && mine[0].status === 'paid' && mine[0].reference === arow.reference, `approved: the payout and its earning paid (${mine[0]?.status})`)
+    paystack.state.transfers.get(arow.reference).status = 'reversed'
+    const rv = paystack.state.nextId++
+    await notify(H, sk, 'transfer.reversed', { id: rv, reference: arow.reference, amount: 6000, currency: 'GHS', status: 'reversed' })
+    eventKeys.push(`transfer.reversed:${rv}`)
+    await handled(db, `transfer.reversed:${rv}`, 80)
+    arow = (await db.query(`SELECT status FROM payout WHERE id = $1`, [ap.id])).rows[0]
+    mine = (await earningsOf()).filter(e => e.payout_id === ap.id)
+    check(arow.status === 'failed' && mine[0]?.status === 'owed' && mine[0].paid_at === null && mine[0].reference === null, `reversed: the payout owed again, its earning too (${arow.status}, ${mine[0]?.status})`)
+  }
 }
 catch (err) {
   console.error(err)
@@ -346,6 +433,12 @@ catch (err) {
 }
 finally {
   const ids = [...codes]
+  if (affiliateId) {
+    await db.query(`DELETE FROM money_attention WHERE kind = 'payout_problem' AND reference IN (SELECT code FROM payout WHERE affiliate_id = $1)`, [affiliateId])
+    await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [affiliateId])
+    await db.query(`DELETE FROM payout WHERE affiliate_id = $1`, [affiliateId])
+    await db.query(`DELETE FROM affiliate WHERE id = $1`, [affiliateId])
+  }
   if (partnerId) {
     await db.query(`DELETE FROM money_attention WHERE kind = 'payout_problem' AND (reference IN (SELECT code FROM payout WHERE partner_organization_id = $1) OR reference LIKE 'snch_po_%')`, [partnerId])
     await db.query(`DELETE FROM payout_item WHERE payout_id IN (SELECT id FROM payout WHERE partner_organization_id = $1)`, [partnerId])

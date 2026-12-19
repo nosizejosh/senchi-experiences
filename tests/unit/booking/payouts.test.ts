@@ -90,6 +90,33 @@ describe('the statement', () => {
   })
 })
 
+describe('an affiliate\'s statement (#533, D228)', () => {
+  const st: Statement = {
+    host: 'Senchi Retreat',
+    partner: 'Ama the creator',
+    payee: 'affiliate',
+    from: '2027-03-01',
+    to: '2027-03-31',
+    rows: [
+      { onDate: '2027-03-06', bookingCode: 'SNCH-AB12CD', label: 'Affiliate share', kind: 'affiliate', units: 1, unitNetPesewas: 4000, keepsPercent: 100, amountPesewas: 4000, payout: 'PO-20270405-02', status: 'paid', paidOn: '2027-04-06', method: 'paystack', reference: 'snch_po_x' },
+      { onDate: '2027-03-29', bookingCode: 'SNCH-EF34GH', label: 'Affiliate share', kind: 'affiliate', units: 1, unitNetPesewas: 2500, keepsPercent: 100, amountPesewas: 2500, payout: '', status: 'owed', paidOn: null, method: null, reference: null }
+    ],
+    totals: { owedPesewas: 6500, paidPesewas: 4000, stillOwedPesewas: 2500 }
+  }
+  it('names the affiliate, one share a booking, and how affiliates are paid; no partner wording', () => {
+    const lines = statementLines(st)
+    expect(lines[0]).toBe('Affiliate: Ama the creator')
+    expect(lines.join('\n')).toContain('Earnings join a payout after their month ends')
+    expect(lines.join('\n')).not.toMatch(/Late cancellation|Partner:/)
+    expect(statementLines({ ...st, rows: [] }).join('\n')).toContain('No earnings this month.')
+    expect(statementCsv(st).split('\r\n')[1]).toBe('2027-03-06,SNCH-AB12CD,Affiliate share,Affiliate share,1,40.00,100,40.00,PO-20270405-02,paid,2027-04-06,Paystack transfer,snch_po_x')
+    expect(statementCsv(st).split('\r\n')[2]).toBe('2027-03-29,SNCH-EF34GH,Affiliate share,Affiliate share,1,25.00,100,25.00,,owed,,,')
+  })
+  it('a partner\'s statement is unchanged', () => {
+    expect(statementLines({ ...st, payee: undefined, partner: 'Dodi World' })[0]).toBe('Partner: Dodi World')
+  })
+})
+
 describe('the PDF', () => {
   it('is a valid PDF whose cross-reference points at each object', () => {
     const pdf = textPdf({ title: 'Payout statement, 2027-03', lines: Array.from({ length: 130 }, (_, i) => `Line ${i} (brackets) and \\ backslash`), footer: 'Dodi World' })

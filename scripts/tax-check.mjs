@@ -58,6 +58,7 @@ const eventKeys = []
 const userIds = []
 let productId = null
 let affiliateId = null
+let personAffId = null
 let partnerId = null
 let partnershipId = null
 let twoFactorUser = null
@@ -297,6 +298,28 @@ try {
   r = await admin('GET', '/api/admin/withheld?from=2027-01&to=2025-01')
   check(r.status === 400, `a range backwards is refused (got ${r.status})`)
 
+  console.log('== an affiliate who is a person, paid on the payout list: the individuals\' rate, counted once (#533, D228)')
+  const prevEnd2 = new Date(Date.parse(`${today.slice(0, 7)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  personAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, $2) RETURNING id`, [`tax-person-${suffix}`, `Tax check person ${suffix}`])).rows[0].id
+  const pb1 = (await book()).json
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 150000, 150000, 'owed')`, [personAffId, pb1.code, prevEnd2])
+  await admin('POST', '/api/host/senchi/payouts/build')
+  const pp = (await db.query(`SELECT * FROM payout WHERE affiliate_id = $1`, [personAffId])).rows[0]
+  check(pp?.amount_pesewas === 150000 && pp.wht_rate_bp === 750 && pp.withheld_pesewas === 11250, `last month's 1,500.00 on the list; over GH₵1,000 a person is withheld at the individuals' 7.5%: 112.50 (${JSON.stringify(pp && { due: pp.amount_pesewas, rate: pp.wht_rate_bp, withheld: pp.withheld_pesewas })})`)
+  r = await admin('POST', `/api/host/senchi/payouts/${pp.id}/paid`, { reference: 'momo-person', expectPesewas: 138750 })
+  const pe = (await db.query(`SELECT status, withheld_pesewas FROM affiliate_earning WHERE affiliate_id = $1`, [personAffId])).rows
+  check(r.status === 200 && pe.every(e => e.status === 'paid' && e.withheld_pesewas === 0), `Mark paid for 1,387.50; its earning paid, the withholding kept on the payout (${r.status})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  const person = r.json?.months?.[0]?.payees?.find(p => p.payeeId === personAffId)
+  check(person?.payeeKind === 'affiliate' && person.payments === 1 && person.duePesewas === 150000 && person.withheldPesewas === 11250, `withheld for GRA: the person once, one payment, 112.50 on 1,500.00 (${JSON.stringify(person)})`)
+  // The year counts the payout, not its earnings again: at a GH₵2,500 threshold, 1,500.00 paid + 500.00 owed stays under it
+  await save((x) => { x.withholding.thresholdPesewas = 250000 })
+  const pb2 = (await book()).json
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 50000, 50000, 'owed')`, [personAffId, pb2.code, today])
+  r = await admin('GET', '/api/admin/affiliates')
+  const pa = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === personAffId)
+  check(pa?.owedPesewas === 50000 && pa.whtRateBp === 0 && pa.paidPesewas === 150000, `its year is 1,500.00, not 3,000.00: 500.00 more is under GH₵2,500, nothing withheld (${pa?.whtRateBp}, paid ${pa?.paidPesewas})`)
+
   console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
   r = await anon('GET', '/api/gift/buy')
   check(r.status === 200 && r.json?.saleTax === null, `cards taxed when spent: no rates for the page (${JSON.stringify(r.json?.saleTax)})`)
@@ -325,6 +348,11 @@ finally {
     await db.query(`DELETE FROM booking_line WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking_payer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (personAffId) {
+    await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [personAffId])
+    await db.query(`DELETE FROM payout WHERE affiliate_id = $1`, [personAffId])
+    await db.query(`DELETE FROM affiliate WHERE id = $1`, [personAffId])
   }
   if (affiliateId) {
     await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [affiliateId])
