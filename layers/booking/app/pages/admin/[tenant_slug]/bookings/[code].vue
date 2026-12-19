@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * One booking for staff (#45, D104): the guest's contact and WhatsApp, the
- * stops with their partner's answer, the quote builder for a request,
+ * stops with their partner's answer and any weather move to record (#536),
+ * the quote builder for a request,
  * money and payments, cancelling, and the history. Owners and admins act;
  * members read. docs/manual/17-bookings.md
  */
@@ -9,7 +10,7 @@ import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/ut
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
@@ -105,6 +106,7 @@ async function resend() {
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
   'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
@@ -151,6 +153,25 @@ async function answer(l: Line, choice: 'accept' | 'decline') {
   }
   catch (e) {
     toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+}
+
+// A weather move the guest asked for (#536, D229): staff record the partner's yes or no (or their own, on a stop they run), before the day
+const todayIso = new Date().toISOString().slice(0, 10)
+const moveWaiting = (l: Line) => !!l.move && !l.move.answer && l.date > todayIso
+const movingLine = ref<string | null>(null)
+async function answerMove(l: Line, choice: 'yes' | 'no') {
+  movingLine.value = `${l.product}-${l.day}`
+  try {
+    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/move`, { method: 'POST', body: { answer: choice, day: l.day } })
+    toast.add({ title: choice === 'yes' ? `${l.label}: moved to ${l.move?.to}` : `${l.label}: stays at ${l.startTime}`, description: 'The guest is told by text and email.', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    movingLine.value = null
   }
 }
 
@@ -225,6 +246,18 @@ async function copyLink() {
                   <UBadge color="neutral" variant="subtle">{{ LINE_STATUS[l.status] ?? l.status }}</UBadge>
                   <span class="w-24 text-right tabular-nums">{{ staffCedis(l.amountPesewas) }}</span>
                 </div>
+                <div v-if="moveWaiting(l)" class="w-full space-y-2">
+                  <p class="text-sm text-warning">
+                    Because of the weather the guest asks to move this to {{ l.move!.to }}.
+                    {{ l.supplier ? `Call ${l.supplier} if they haven't answered on their Home, then record what they said.` : 'Record your answer.' }}
+                    Nothing moves until a yes.
+                  </p>
+                  <div v-if="b.canEdit" class="flex flex-wrap gap-2">
+                    <UButton size="sm" icon="i-lucide-check" :label="`Yes, move it to ${l.move!.to}`" variant="soft" :loading="movingLine === `${l.product}-${l.day}`" :disabled="!!movingLine" @click="answerMove(l, 'yes')" />
+                    <UButton size="sm" icon="i-lucide-x" :label="`No, keep ${l.startTime}`" color="neutral" variant="soft" :disabled="!!movingLine" @click="answerMove(l, 'no')" />
+                  </div>
+                </div>
+                <p v-else-if="l.move?.answer" class="w-full text-sm text-muted">Weather move to {{ l.move.to }}: {{ l.move.answer === 'yes' ? 'moved' : 'not moved' }}</p>
                 <div v-if="answering && l.asked && l.status === 'requested'" class="flex w-full gap-2">
                   <UButton size="sm" icon="i-lucide-check" label="Partner said yes" variant="soft" @click="answer(l, 'accept')" />
                   <UButton size="sm" icon="i-lucide-x" label="Partner said no" color="error" variant="soft" @click="declining = l" />
