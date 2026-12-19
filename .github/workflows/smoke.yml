@@ -441,9 +441,13 @@ jobs:
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
           check $H/api/v1/experiences; [ "$code" = 200 ]; nogrep -q 'dodi-island-cruise' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
           jq -e '.experiences | all(has("place"))' /tmp/body
+          H_LIST=/tmp/v1-experiences.json; cp /tmp/body $H_LIST
           STAY=$(jq -r '([.experiences[] | select(.kind == "stay_night")] + .experiences)[0].slug // empty' /tmp/body); [ -n "$STAY" ]  # a published stay, else any published product
           check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
-          jq -e 'has("place") and (.place == null or ((.place.lat | type) == "number" and (.place.lng | type) == "number" and ((.place | keys) == ["lat", "lng"])))' /tmp/body  # where it happens, for assistants (#540, D262)
+          # Where it happens, for assistants (#540, D262): a product the list says has a place must have it on its own page too
+          PLACED=$(jq -r '[.experiences[] | select(.place != null)][0].slug // empty' $H_LIST); [ -n "$PLACED" ]
+          check $H/api/v1/experiences/$PLACED; [ "$code" = 200 ]
+          jq -e '(.place.lat | type) == "number" and (.place.lng | type) == "number" and ((.place | keys) == ["lat", "lng"])' /tmp/body
           check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
           check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
@@ -940,6 +944,12 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
+
+      - name: Airport pick-ups, one line per arrival with its flight (#540, D262)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/pickup-check.mjs http://localhost:3000
 
       - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
         if: matrix.group == 'money'
