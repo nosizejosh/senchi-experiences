@@ -4,8 +4,8 @@
  * saved values as the platform setting `rules.<group>` (`server/utils/
  * ruleSettings.ts`) and System shows them beside the rule they change
  * (`AdminRuleSettings.vue`). Pure, shared by the server and the pages;
- * unit-tested in tests/unit/platform/rule-settings.test.ts. Every rule has a
- * row in docs/code/55-business-rules.md.
+ * unit-tested in tests/unit/platform/rule-settings.test.ts. Every rule gets a
+ * row in docs/code/55-business-rules.md (#650).
  */
 
 export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas'

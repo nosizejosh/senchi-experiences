@@ -1,5 +1,5 @@
 {
-  "id": "ca162d29-c413-48d6-8fbe-6d166e3e8da7",
+  "id": "a32de5cd-f440-47b5-8241-f2552077bcdf",
   "prevId": "a427140f-9b2b-4542-ae37-0a8235d414ee",
   "version": "7",
   "dialect": "postgresql",
@@ -7485,6 +7485,12 @@
         "weather_change_id": {
           "name": "weather_change_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_held_at": {
+          "name": "refund_held_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

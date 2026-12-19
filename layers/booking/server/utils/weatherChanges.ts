@@ -12,7 +12,7 @@
  * and admins with two-step sign-in (D104). Messages go through the outbox.
  */
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingLine, bookingPayer, hold, member, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeEvent, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -37,7 +37,7 @@ import {
 import { attentionRecipients, raiseAttention } from './attention'
 import { bookingToken } from './bookingLink'
 import { refreshBookingTaxes } from './bookingTaxes'
-import { prepareRefund, refundPayment, sendRefund, type PreparedRefund } from './refundPayment'
+import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { BookingError } from './submitBooking'
 import { departuresWithRoom, ensureSlots, forecastHours } from './weatherPlans'
 import { CHECKOUT_REUSE_MINUTES } from './startCheckout'
@@ -570,11 +570,16 @@ export async function changePaymentRefund(db: Db | Tx, pay: { id: string, weathe
 /**
  * What happens to a payment for a change that must go back (D268, System →
  * Weather, as the change was asked): `refund`, given back in full by itself
- * (D71's late payment); or `raise`, left for the host's owners and admins to
+ * (D71's late payment); or `raise`, held for the host's owners and admins to
  * refund from the booking's page (`refundChangePayment()`), with Josh told.
+ * `raise` covers only what the setting names: a payment after the deadline,
+ * or a second one for a change already paid. One paid in time whose places
+ * went meanwhile is always refunded by itself: the guest did nothing late.
  */
-export async function changeLatePayment(db: Db | Tx, changeId: string): Promise<WeatherRules['latePayment']> {
-  const [c] = await db.select({ rules: weatherChange.rules }).from(weatherChange).where(eq(weatherChange.id, changeId)).limit(1)
+export async function changeLatePayment(db: Db | Tx, pay: { weatherChangeId: string, paidAt: Date | null }): Promise<WeatherRules['latePayment']> {
+  const [c] = await db.select({ rules: weatherChange.rules, status: weatherChange.status, holdUntil: weatherChange.holdUntil }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
+  const late = !c?.holdUntil || (pay.paidAt ?? new Date()).getTime() > c.holdUntil.getTime()
+  if (c?.status !== 'applied' && !late) return 'refund'
   return rulesAsMade(WEATHER_RULES, c?.rules).latePayment
 }
 
@@ -591,13 +596,26 @@ export async function refundChangePayment(code: string, changeId: string, paymen
   if (!b) throw new BookingError(404, 'Booking not found')
   const [pay] = await db.select().from(payment).where(and(eq(payment.id, paymentId), eq(payment.bookingId, b.id), eq(payment.weatherChangeId, changeId))).limit(1)
   if (!pay || pay.status !== 'success') throw new BookingError(404, 'That payment isn\'t one for this change.')
-  if (!await changePaymentRefund(db, pay)) throw new BookingError(409, 'This payment paid for the change, so it stays.')
-  const refs = await db.select({ id: paymentRefund.id }).from(paymentRefund).where(and(eq(paymentRefund.paymentId, pay.id), sql`${paymentRefund.status} <> 'failed'`)).limit(1)
-  if (refs.length) throw new BookingError(409, 'This payment has already been refunded.')
-  // refundPayment() checks what's left of the payment again under its row lock, so two taps refund once
-  const r = await refundPayment(pay.id, { reason: 'late_payment', userId: by.userId })
-  await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: r.amountPesewas }) })
-  return { sent: true, reference: pay.reference, amountPesewas: r.amountPesewas }
+  // Claimed under the payment's row lock: only a held payment, once; the hold comes off as its refund row goes in, so it is never the booking's money in between
+  const prepared = await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from payment where id = ${pay.id}::uuid for update`)
+    const [held] = await tx.update(payment).set({ refundHeldAt: null }).where(and(eq(payment.id, pay.id), sql`${payment.refundHeldAt} is not null`)).returning({ id: payment.id })
+    if (!held) throw new BookingError(409, 'This payment isn\'t waiting to be refunded.')
+    return prepareRefund(tx, pay.id, { reason: 'late_payment', userId: by.userId })
+  })
+  await logAuditEvent({ userId: by.userId, category: 'payment', action: 'payment.weather_change_late_refund', targetType: 'booking', targetId: code, details: JSON.stringify({ change: changeId, reference: pay.reference, amountPesewas: prepared.amount }) })
+  try {
+    await sendRefund(prepared, { reason: 'late_payment', userId: by.userId })
+  }
+  catch (err) {
+    // Paystack refused: its refund row is failed, so the payment is held again for another try
+    await db.update(payment).set({ refundHeldAt: new Date() }).where(eq(payment.id, pay.id))
+    await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${prepared.refundId}`, bookingCode: code, reference: pay.reference, amountPesewas: prepared.amount, detail: `A payment for a weather change that bought nothing was to be refunded, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}` })
+    throw new BookingError(502, 'Paystack refused the refund. It\'s still waiting here to try again.')
+  }
+  // Josh's notice of it is done with
+  await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: by.userId }).where(and(eq(moneyAttention.dedupeKey, `change_late:${pay.id}`), eq(moneyAttention.status, 'open')))
+  return { sent: true, reference: pay.reference, amountPesewas: prepared.amount }
 }
 
 /* ------------------------------------------------------------------ ending */
@@ -862,8 +880,7 @@ export async function tellRefundsToSend(): Promise<string[]> {
   // A payment that bought nothing, left for the host to refund (System → Weather, D268): told once per payment
   const late = (await db.execute(sql`
     select p.id, p.amount_pesewas, c.id as change_id, c.organization_id, b.code, h.slug from payment p join weather_change c on c.id = p.weather_change_id join booking b on b.id = c.booking_id join organization h on h.id = c.organization_id
-    where p.status = 'success' and c.rules->>'latePayment' = 'raise' and (c.status <> 'applied' or c.applied_payment_id is distinct from p.id)
-      and not exists (select 1 from payment_refund r where r.payment_id = p.id and r.status <> 'failed') and not (c.told ? ('late:' || p.id::text))
+    where p.status = 'success' and p.refund_held_at is not null and not (c.told ? ('late:' || p.id::text))
     order by p.paid_at limit 50`)).rows as Array<{ id: string, amount_pesewas: number, change_id: string, organization_id: string, code: string, slug: string }>
   for (const r of late) {
     const key = `late:${r.id}`
@@ -933,14 +950,10 @@ export async function staffChanges(bookingId: string) {
   const rows = await getAdminDB().select().from(weatherChange).where(eq(weatherChange.bookingId, bookingId)).orderBy(desc(weatherChange.askedAt))
   const labels = new Map((await getAdminDB().select({ id: bookingLine.id, label: bookingLine.label }).from(bookingLine).where(eq(bookingLine.bookingId, bookingId))).map(l => [l.id, l.label]))
   // Payments for a change that bought nothing and wait for a person to refund them (System → Weather, D268)
-  const [pays, refs] = await Promise.all([
-    getAdminDB().select({ id: payment.id, reference: payment.reference, amountPesewas: payment.amountPesewas, status: payment.status, weatherChangeId: payment.weatherChangeId }).from(payment).where(eq(payment.bookingId, bookingId)),
-    getAdminDB().select({ paymentId: paymentRefund.paymentId, status: paymentRefund.status }).from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
+  const [pays] = await Promise.all([
+    getAdminDB().select({ id: payment.id, reference: payment.reference, amountPesewas: payment.amountPesewas, status: payment.status, weatherChangeId: payment.weatherChangeId, refundHeldAt: payment.refundHeldAt }).from(payment).where(eq(payment.bookingId, bookingId))
   ])
-  const toRefund = (c: ChangeRow) => rulesAsMade(WEATHER_RULES, c.rules).latePayment !== 'raise'
-    ? []
-    : pays.filter(p => p.weatherChangeId === c.id && p.status === 'success' && (c.status !== 'applied' || c.appliedPaymentId !== p.id) && !refs.some(r => r.paymentId === p.id && r.status !== 'failed'))
-        .map(p => ({ id: p.id, reference: p.reference, amountPesewas: p.amountPesewas }))
+  const toRefund = (c: ChangeRow) => pays.filter(p => p.weatherChangeId === c.id && p.status === 'success' && p.refundHeldAt).map(p => ({ id: p.id, reference: p.reference, amountPesewas: p.amountPesewas }))
   return rows.map(c => ({
     paymentsToRefund: toRefund(c),
     id: c.id, kind: c.kind, status: c.status, endedReason: c.endedReason,

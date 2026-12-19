@@ -13,6 +13,8 @@ export interface PaymentRow {
   payerId: string
   amountPesewas: number
   status: 'initialized' | 'success' | 'failed' | 'abandoned' | 'mismatch' | string
+  /** Owed back in full and left for a person to refund (D268): counts as nothing until it is refunded */
+  refundHeldAt?: Date | string | null
 }
 
 export interface RefundRow {
@@ -40,12 +42,16 @@ export function parseReference(ref: string): { code: string, payer: number, atte
   return { code: m[1]!, payer, attempt: Number(m[3]) }
 }
 
-/** What a payment still has after its refunds: processed ones are gone, pending ones are spoken for */
+/**
+ * What a payment still has after its refunds: processed ones are gone,
+ * pending ones are spoken for. A payment held for a person to refund (D268)
+ * has nothing: it isn't the booking's, and only its own refund may take it.
+ */
 export function paymentNet(p: PaymentRow, refunds: RefundRow[]) {
   const mine = refunds.filter(r => r.paymentId === p.id)
   const refunded = mine.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0)
   const pending = mine.filter(r => r.status === 'pending').reduce((n, r) => n + r.amountPesewas, 0)
-  const paid = p.status === 'success' ? p.amountPesewas : 0
+  const paid = p.status === 'success' && !p.refundHeldAt ? p.amountPesewas : 0
   return { paid, refunded, pending, net: paid - refunded, refundable: Math.max(0, paid - refunded - pending) }
 }
 
@@ -77,7 +83,7 @@ export function nextCharge(
   payments: PaymentRow[]
 ): { amountPesewas: number, purpose: 'deposit' | 'balance' | 'full' | 'share' } | null {
   if (b.totalPesewas == null || b.depositPesewas == null) return null
-  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
+  const paidBy = (pred: (p: PaymentRow) => boolean) => payments.filter(p => p.status === 'success' && !p.refundHeldAt && pred(p)).reduce((n, p) => n + p.amountPesewas, 0)
   if (payer.sharePesewas != null) {
     const left = payer.sharePesewas - paidBy(p => p.payerId === payer.id)
     return left > 0 ? { amountPesewas: left, purpose: 'share' } : null

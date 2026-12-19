@@ -422,6 +422,8 @@ export const payment = pgTable('payment', {
   giftCardId: uuid('gift_card_id'),
   /** The weather change this pays the difference for (#590, D261): applied only once the server has verified it; a balance payment otherwise */
   weatherChangeId: uuid('weather_change_id'),
+  /** Owed back in full but left for a person to refund (System → Weather, D268): it counts as nothing on the booking until the host's owners or admins refund it */
+  refundHeldAt: timestamp('refund_held_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
