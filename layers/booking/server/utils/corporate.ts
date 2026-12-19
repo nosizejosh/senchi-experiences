@@ -467,7 +467,7 @@ export async function sendInvoice(orgId: string, number: string, origin: string,
     await tx.execute(sql`update invoice set last_sent_at = now(), sent_count = sent_count + 1 where id = ${i.id}::uuid`)
     return { id: i.id, to: i.billing_email, count: Number(i.sent_count) + 1, last, code: i.code, content: i.content }
   })
-  let result: 'sent' | 'held' | 'failed' = 'failed'
+  let result: 'sent' | 'held' | 'failed'
   try {
     const doc = await invoiceDocument({ orgId, number }, origin)
     const c = claim.content
