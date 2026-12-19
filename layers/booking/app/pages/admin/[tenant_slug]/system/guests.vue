@@ -9,8 +9,10 @@
 interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
 interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 /** A shared trip plan they joined (#515, D231): never its link code */
-interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, live: boolean }
-interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], alsoUsed: string[], fields: string[] }
+interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, albumItems: number, live: boolean }
+/** A surprise for them (#604, D261): found by their number's keyed hash */
+interface Surprise { theme: string, date: string, firstName: string, albumItems: number, live: boolean }
+interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
 const q = ref('')
@@ -40,7 +42,10 @@ async function search(also?: string) {
 }
 const live = computed(() => (found.value?.bookings ?? []).filter(b => b.live))
 const livePlans = computed(() => (found.value?.plans ?? []).filter(p => p.live))
-const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length)
+const liveSurprises = computed(() => (found.value?.surprises ?? []).filter(p => p.live))
+/** Photos and clips they added to their trips' albums: forgetting destroys them (#589, D259) */
+const albumItems = computed(() => [...(found.value?.plans ?? []), ...(found.value?.surprises ?? [])].reduce((n, p) => n + p.albumItems, 0))
+const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length)
 
 // Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
 interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
@@ -117,8 +122,8 @@ const typed = ref('')
 async function forget() {
   busy.value = 'forget'
   try {
-    const r = await $fetch<{ bookings: string[], signups: number, plans: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length } } })
-    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans no longer carry this.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
+    const r = await $fetch<{ bookings: string[], signups: number, plans: number, surprises: number, albumItems: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length, surprises: found.value!.surprises.length, albumItems: albumItems.value } } })
+    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans${r.surprises ? ` (and ${r.surprises} ${r.surprises === 1 ? 'surprise' : 'surprises'} for them)` : ''} no longer carry this${r.albumItems ? `, and the ${r.albumItems === 1 ? 'photo or clip' : `${r.albumItems} photos and clips`} they added to albums ${r.albumItems === 1 ? 'is' : 'are'} destroyed` : ''}.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
     leftover.value = r.alsoUsed
     confirming.value = false
     found.value = null
@@ -198,19 +203,31 @@ async function forget() {
         <ul v-if="found.plans.length" class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="p in found.plans" :key="p.theme + p.joinedAt" class="p-3">
             <span class="font-medium text-highlighted">{{ p.theme }}</span> · {{ p.date }} · as {{ p.firstName }}, {{ p.role === 'organiser' ? 'an organiser' : 'a member' }}<span v-if="p.live" class="font-medium text-warning"> · still to come</span>
-            <span class="block text-xs text-muted">Joined {{ p.joinedAt.slice(0, 10) }} · {{ p.comments }} {{ p.comments === 1 ? 'comment' : 'comments' }}</span>
+            <span class="block text-xs text-muted">Joined {{ p.joinedAt.slice(0, 10) }} · {{ p.comments }} {{ p.comments === 1 ? 'comment' : 'comments' }} · {{ p.albumItems }} {{ p.albumItems === 1 ? 'photo or clip' : 'photos and clips' }} in the album</span>
           </li>
         </ul>
         <p v-else class="text-xs text-muted">Found by phone number only: members give no email.</p>
+      </section>
+      <section v-if="found.surprises.length" class="space-y-2">
+        <h2 class="text-sm font-semibold text-highlighted">
+          Surprises for them ({{ found.surprises.length }})
+        </h2>
+        <ul class="divide-y divide-default rounded-lg border border-default text-sm">
+          <li v-for="p in found.surprises" :key="p.theme + p.date" class="p-3">
+            <span class="font-medium text-highlighted">{{ p.theme }}</span> · {{ p.date }} · for {{ p.firstName }}, the guest of honour<span v-if="p.live" class="font-medium text-warning"> · still to come</span>
+            <span class="block text-xs text-muted">The organisers gave their number, kept only as a keyed hash · {{ p.albumItems }} {{ p.albumItems === 1 ? 'photo or clip' : 'photos and clips' }} in the album</span>
+          </li>
+        </ul>
       </section>
       <p v-if="found.alsoUsed.length" class="text-sm text-muted">
         Their bookings and sign-ups also carry {{ found.alsoUsed.join(', ') }}. Forgetting clears those on what this search found; search each too, for bookings or sign-ups that carry only that.
       </p>
       <div class="flex flex-wrap gap-2">
         <UButton label="Download their copy" icon="i-lucide-download" color="neutral" variant="outline" :loading="busy === 'export'" @click="exportCopy" />
-        <UButton label="Forget this guest" icon="i-lucide-eraser" color="error" variant="soft" :disabled="live.length > 0 || livePlans.length > 0" @click="typed = ''; confirming = true" />
+        <UButton label="Forget this guest" icon="i-lucide-eraser" color="error" variant="soft" :disabled="live.length > 0 || livePlans.length > 0 || liveSurprises.length > 0" @click="typed = ''; confirming = true" />
         <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come or has a refund on its way ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled and refunded.</span>
-        <span v-else-if="livePlans.length" class="self-center text-xs text-muted">A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan.</span>
+        <span v-else-if="livePlans.length" class="self-center text-xs text-muted">A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once.</span>
+        <span v-else-if="liveSurprises.length" class="self-center text-xs text-muted">A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off.</span>
       </div>
     </template>
 
@@ -263,7 +280,7 @@ async function forget() {
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>
         <p class="mb-2 text-sm">
-          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest" and their comments are emptied</template>. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
+          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest" and their comments are emptied</template><template v-if="found?.surprises.length">; {{ found.surprises.length === 1 ? 'the surprise' : 'the surprises' }} for them {{ found.surprises.length === 1 ? 'is' : 'are' }} cleared from {{ found.surprises.length === 1 ? 'its plan' : 'their plans' }} (their first name, the organisers' words and their number's hash), as when organisers turn it off</template><template v-if="albumItems">. The {{ albumItems }} {{ albumItems === 1 ? 'photo or clip' : 'photos and clips' }} they added to their trips' albums {{ albumItems === 1 ? 'is' : 'are' }} destroyed for good, for everyone in the group</template>. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
         </p>
         <UFormField label="Type FORGET to go ahead" name="typed">
           <UInput v-model="typed" autocomplete="off" class="w-40" />

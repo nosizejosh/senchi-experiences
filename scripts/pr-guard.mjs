@@ -223,13 +223,13 @@ export const DOORS = [
   },
   {
     door: "Sharing guests' photos publicly",
-    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/],
+    paths: [/^server\/utils\/(auth|permissions|requirePermission|isSystemAdmin|orgHelpers|db-rls|tenantSignup)\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },
