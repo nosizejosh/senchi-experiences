@@ -24,7 +24,7 @@ On the day of a trip, the trip hub leads with **Now**: what is happening, how lo
 
 ## How the day is worked out
 
-The stops come from the same layout as the trip card (`layoutDay()` then `tripStops()`), each tied back to its line by product and day of the trip. A stop's time is the departure its line holds (the partner's own slot) when it has one, and the layout's planned time when it doesn't. The layout alone would put a transfer at a fixed pick-up time whatever was booked (#566), and on the day the guest must see the real one. The day is live from the first stop's date to the day after the last (Accra is GMT, so dates are UTC dates).
+The stops come from the same layout as the trip card (`layoutDay()` then `tripStops()`), each tied back to its line by product and day of the trip. A stop's time is the departure its line holds (the partner's own slot) when it has one, and the layout's planned time when it doesn't. The layout puts a transfer at its held departure too since #566 (it used a fixed pick-up time before), so the trip card and the Now card agree. The day is live from the first stop's date to the day after the last (Accra is GMT, so dates are UTC dates).
 
 The current stop is the first that is not Picked up or Back. The Now card's words come from the latest standing tap on it: a partner's, or the guest's own check-in. They say what the partner said and when ("about 40 minutes, as Senchi Transfers told me at 06:20"), never where anyone is. A pick-up with no Here or Picked up 15 minutes after its time turns to "I haven't heard from your driver" with Call and Ask a person.
 
