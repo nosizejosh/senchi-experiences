@@ -210,7 +210,7 @@ async function forget() {
         <UButton label="Download their copy" icon="i-lucide-download" color="neutral" variant="outline" :loading="busy === 'export'" @click="exportCopy" />
         <UButton label="Forget this guest" icon="i-lucide-eraser" color="error" variant="soft" :disabled="live.length > 0 || livePlans.length > 0" @click="typed = ''; confirming = true" />
         <span v-if="live.length" class="self-center text-xs text-muted">A booking is still to come or has a refund on its way ({{ live.map(b => b.code).join(', ') }}): forget them after the trip, or once it is cancelled and refunded.</span>
-        <span v-else-if="livePlans.length" class="self-center text-xs text-muted">A shared trip plan they are in is still to come: they can tap Leave this plan, or forget them after the trip.</span>
+        <span v-else-if="livePlans.length" class="self-center text-xs text-muted">A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan.</span>
       </div>
     </template>
 

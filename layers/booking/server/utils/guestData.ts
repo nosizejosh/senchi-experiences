@@ -95,7 +95,7 @@ async function matches(key: Key) {
   // Shared trip plans they joined (#515, D231): members give a phone only. Never the plan's link code
   const plans = 'phone' in key
     ? (await db.execute(sql`
-        select m.id, gp.theme_slug as theme, gp.plan->>'date' as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt",
+        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt",
           (select count(*)::int from group_comment c where c.member_id = m.id and c.deleted_at is null) as comments
         from group_member m join group_plan gp on gp.id = m.group_id
         where m.phone = ${key.phone} and gp.forgotten_at is null
@@ -202,7 +202,7 @@ export async function exportGuest(q: string, by: string) {
       comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
     }))
   }
-  await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length }) })
+  await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : m.plans.length ? 'shared plans only' : 'nothing found'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length }) })
   return out
 }
 
@@ -221,7 +221,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   const livePlans = m.plans.filter(p => p.live)
-  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: they can tap Leave this plan, or forget them after the trip.', { livePlans: livePlans.length })
+  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan, which removes their name and number at once.', { livePlans: livePlans.length })
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]

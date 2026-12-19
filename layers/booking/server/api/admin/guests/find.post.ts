@@ -6,8 +6,8 @@ const body = z.object({ q: z.string().trim().min(5).max(254) })
 
 /**
  * POST /api/admin/guests/find — what we hold for one phone number or email
- * (#47, D125): bookings as organiser or payer, and interest sign-ups with
- * their consent. Sys-admins only. A POST, so the phone or email never sits
+ * (#47, D125): bookings as organiser or payer, interest sign-ups with
+ * their consent, and shared trip plans joined with a phone (#515, D231). Sys-admins only. A POST, so the phone or email never sits
  * in an address, a browser history or an access log; never logged here.
  */
 export default defineEventHandler(async (event) => {
