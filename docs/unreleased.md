@@ -63,6 +63,14 @@ How to write it:
 **For guests and AI assistants** <!-- for: everyone -->
 - Each experience in the public API and the assistant tools now says where it is (latitude and longitude, sometimes the town's), so assistants can sort by distance (#540).
 
+**Landing at Kotoka** <!-- for: everyone -->
+- Starting from Kotoka airport, your plan begins with the airport pick-up in place of the drive from Accra: give each flight number and when it lands, how many people, children's seats and big bags, and each arrival gets its own car or cars and price. **Someone else lands at another time** adds another arrival. A stop a late flight pushes into the night says so, and booking needs every flight. Your booking page shows the flights (#540).
+- **Privacy notice:** for an airport pick-up, the people, children's seats and big bags on each flight are sent to price it; the flight number and landing time only when you book; drivers get them to meet the flight; flight numbers are removed with your name after 24 months (privacy-2026-12-19-3a815105).
+- **Where are you starting from?** lists the places under their regions, and starts you at Kotoka if you're coming home for Homecoming. Once Diaspora homecoming opens, its plans start at the airport when you haven't chosen a place.
+
+**Airport pick-ups** <!-- for: tester, host, partner -->
+- A car transfer can be an airport pick-up (Catalogue: **Picks up from the airport**, **Big bags a car**, **Children's seats**, **Minutes after landing**). Each arrival is its own line on the booking with its flight, which staff see on the booking and the driver on Home, Trips and Today. A quote prices a pick-up as one row and shares it between its arrivals. "Test driver: Airport Cars" has a test pick-up to try.
+
 **Retest**
 - [Senchi test plan: weather](test-plans/weather.md): D (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
@@ -72,3 +80,4 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
 - [Senchi test plan: AI agents](test-plans/ai-agents.md): A
+- [Senchi test plan: near you](test-plans/near-you.md): C, D (new), E (new)
