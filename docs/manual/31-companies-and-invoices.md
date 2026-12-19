@@ -6,7 +6,7 @@ audience: [host]
 
 # 31 Companies: rate cards and invoices
 
-Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), and D253 for team trips (#614).
+Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), D253 for team trips (#614) and D254 for credit (#583).
 
 Companies that book team days get two things: **a rate card**, the prices agreed with them for up to a year, and **invoices** in their name, with their TIN and purchase-order number. Everyone in the host can see them; owners and admins change them.
 
@@ -38,7 +38,7 @@ A rate card holds a price for each product the company agreed, per the product's
 On a booking, the **Company** card says who it's for.
 
 1. **Name one** and choose the company. While the booking is a request or quote, the quote starts each stop at the company's card price for the group; a price you change needs a reason, as always.
-2. Send the quote as usual. The company pays through the booking's link: the deposit, then the balance (no credit terms yet).
+2. Send the quote as usual. The company pays through the booking's link: the deposit, then the balance, unless it has credit terms (see **Credit** below).
 3. **Issue the invoice**, with their purchase-order number if they gave one. It gets the next number, like INV-2027-0001. Tap the number to download the PDF and send it to the company yourself.
 
 The company can't change while an invoice is in force: void it first.
@@ -67,3 +67,16 @@ A team trip is a shared plan whose organiser set a **team budget**: the company 
 6. If an organiser covers or drops someone's share later, the company's share changes: **Issue it again** so the invoice matches.
 
 Team bookings made before 19 December 2026 with a typed company name stay as they are.
+
+
+## Credit
+
+Some companies pay only against an invoice, after the trip, by bank transfer. **Credit** lets them. 82Brands carries the risk (partners are paid before the company pays), so only a **sys-admin with two-step sign-in** grants it and records the money.
+
+- **Set terms** (sys-admins, the company's **Credit** card): the **net days** after the trip's last day (1 to 60) and a **credit limit**, the most the company may owe at once. The card then shows what it owes now and the credit left. **No credit** takes the terms off; bookings already on credit keep theirs. Agree the terms with Finance first.
+- **Confirm on credit** (owners and admins, with two-step sign-in): on a quote (or a booking waiting for payment) named for the company, with nothing paid, not split, once its **invoice is issued**. The Company card shows the terms and the credit left; tap **Confirm on credit**, tick that the company has agreed, and confirm. The places are taken, the booking is **Booked**, and the whole amount is due by the trip's last day plus the net days. If something stops it, the card says why: no invoice yet, more than the credit left, the company has a booking overdue, someone paid already.
+- **The invoice** then says "On credit: due in full by <day>", and its pay link asks for everything left.
+- **Record a bank transfer** (sys-admins, only once you've seen it in 82Brands' account): on the booking's Company card, the amount, the day it reached the account and the bank's reference, and tick that you've seen it. It can't be more than is left. When transfers and card payments together make the total, the booking is paid.
+- **Reverse** a transfer recorded by mistake, with a reason: it's kept, crossed out, and no longer counts; a booking it had paid goes back to Booked.
+- **Overdue:** the due day is the booking's balance day, so **Today** lists it, and the late alerts tell you when it passes. The company's page and the Company card say **Overdue**, and the company gets no more credit until it's paid.
+- **Cancelling** a booking on credit ends its invoice as for any booking. A cancellation charge the terms allow is invoiced by hand for now, and a bank transfer is paid back by Finance outside the app.

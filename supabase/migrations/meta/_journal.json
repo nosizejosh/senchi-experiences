@@ -470,6 +470,13 @@
       "when": 1797699091416,
       "tag": "0066_team_trip_company",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797700260936,
+      "tag": "0067_credit_terms",
+      "breakpoints": true
     }
   ]
 }
