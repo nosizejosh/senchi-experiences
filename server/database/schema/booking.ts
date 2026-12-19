@@ -260,6 +260,8 @@ export const bookingLine = pgTable('booking_line', {
   unitNetPesewas: integer('unit_net_pesewas'),
   /** What the partner keeps when the guest cancels, copied at submit (D9 scale or the product's Schedule A row, #46) */
   partnerTerms: jsonb('partner_terms').$type<CancellationTier[]>(),
+  /** Swapped out for an indoor stop because of the weather (#590, D261): the line is cancelled, and its partner keeps what its terms keep, from this day (D84) */
+  swappedAt: timestamp('swapped_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_line_id_org_unique').on(t.id, t.organizationId),
@@ -303,6 +305,8 @@ export const hold = pgTable('hold', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   /** active | converted (became a booking) | released | expired */
   status: text('status').notNull().default('active'),
+  /** Places held for a weather change (#590, D261) on a booking that already has its own: kept until the guest pays the difference */
+  weatherChangeId: uuid('weather_change_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -397,6 +401,8 @@ export const payment = pgTable('payment', {
   /** paystack | gift_card (#62, D170): a gift card pays with no Paystack reference; its refunds go back onto the card */
   method: text('method').notNull().default('paystack'),
   giftCardId: uuid('gift_card_id'),
+  /** The weather change this pays the difference for (#590, D261): applied only once the server has verified it; a balance payment otherwise */
+  weatherChangeId: uuid('weather_change_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -940,4 +946,112 @@ export const invoice = pgTable('invoice', {
   check('invoice_number_check', sql`${t.number} ~ '^INV-[0-9]{4}-[0-9]{4,}$' and ${t.seq} >= 1`),
   check('invoice_total_check', sql`${t.totalPesewas} > 0`),
   check('invoice_void_reason_check', sql`${t.status} = 'issued' or char_length(coalesce(${t.voidReason}, '')) between 3 and 300`)
+])
+
+/** One supplier whose places a weather change touches (#590, D261): the stop's partner, the stay's, or the swap's */
+export interface WeatherChangeSupplier {
+  organizationId: string
+  /** stop: the stop on the next day; stay: one more night; swap: the indoor stop instead */
+  role: 'stop' | 'stay' | 'swap'
+  name: string
+  answer: 'yes' | 'no' | null
+  answeredAt: string | null
+  /** partner: on their Home; staff: recorded on the booking for a partner with no login, or the host's own */
+  by: 'partner' | 'staff' | null
+}
+
+/** Something the guest is told about a weather change, once per channel (`told`, keyed by `key`) */
+export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, supplier?: string, answer?: 'yes' | 'no' }
+
+/**
+ * A weather change the guest asked for (#590, D261): an outdoor stop moved to
+ * the next day (with one more night at the stay on a trip's last day) or
+ * swapped for an indoor stop of the same host. Priced by the server when
+ * asked; every supplier whose places change says yes before anything is
+ * held; on the last yes the new places are held, and the change applies at
+ * once when nothing is owed, or once the server has verified the payment of
+ * the difference before `hold_until`. Money owed back is sent by the host's
+ * owners and admins with two-step sign-in (D104). One open change per stop.
+ */
+export const weatherChange = pgTable('weather_change', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The booking's host (D24) */
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  bookingId: uuid('booking_id').notNull(),
+  /** The weather-hit stop */
+  lineId: uuid('line_id').notNull(),
+  /** next_day | swap */
+  kind: text('kind').notNull(),
+  /** asked | declined (a supplier said no) | held (every yes in; the difference to pay) | applied | ended */
+  status: text('status').notNull().default('asked'),
+  /** unpaid (not paid by hold_until) | full (the places went before the last yes) | booking_ended | day_started */
+  endedReason: text('ended_reason'),
+  fromDate: date('from_date').notNull(),
+  fromTime: text('from_time').notNull(),
+  toDate: date('to_date').notNull(),
+  toTime: text('to_time').notNull(),
+  /** The stop's day of the trip after the change */
+  toDay: smallint('to_day').notNull(),
+  /** On a trip's last day: the stay gets one more night, and the trip ends a day later */
+  extraNight: boolean('extra_night').notNull().default(false),
+  stayLineId: uuid('stay_line_id'),
+  swapProductId: uuid('swap_product_id'),
+  swapProductSlug: text('swap_product_slug'),
+  swapLabel: text('swap_label'),
+  /** Places the stop takes */
+  quantity: integer('quantity').notNull(),
+  /** Priced by the server when asked (D35, D39): what's added, and for a swap what the dropped stop's terms return */
+  addedPesewas: integer('added_pesewas').notNull(),
+  refundPesewas: integer('refund_pesewas').notNull().default(0),
+  differencePesewas: integer('difference_pesewas').notNull(),
+  totalBeforePesewas: integer('total_before_pesewas').notNull(),
+  totalAfterPesewas: integer('total_after_pesewas').notNull(),
+  /** On the last yes: what the guest pays to keep it, or what goes back to them (at most one is above 0) */
+  payPesewas: integer('pay_pesewas').notNull().default(0),
+  backPesewas: integer('back_pesewas').notNull().default(0),
+  /** The new lines' prices, partners' rates and terms, as the quote engine gave them when asked */
+  priced: jsonb('priced').$type<Record<string, unknown>>().notNull(),
+  suppliers: jsonb('suppliers').$type<WeatherChangeSupplier[]>().notNull(),
+  askedAt: timestamp('asked_at', { withTimezone: true }).defaultNow().notNull(),
+  /** When the suppliers (or staff for them) were told of the ask; once */
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  /** The last answer */
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  /** Held for the guest until then: the earlier of 24 hours after the last yes and 2 hours before the new stop starts */
+  holdUntil: timestamp('hold_until', { withTimezone: true }),
+  appliedAt: timestamp('applied_at', { withTimezone: true }),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  /** The payment that paid the difference and applied it; any other successful payment for this change is refunded */
+  appliedPaymentId: uuid('applied_payment_id'),
+  /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
+  refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
+  refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
+  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending) */
+  events: jsonb('events').$type<WeatherChangeEvent[]>().notNull().default(sql`'[]'::jsonb`),
+  told: jsonb('told').$type<Record<string, Record<string, string>>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'weather_change_booking_same_org_fk',
+    columns: [t.bookingId, t.organizationId],
+    foreignColumns: [booking.id, booking.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'weather_change_line_same_org_fk',
+    columns: [t.lineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('restrict'),
+  index('weather_change_booking_idx').on(t.bookingId),
+  // One change ask per stop at a time (D261)
+  uniqueIndex('weather_change_open_line_idx').on(t.lineId).where(sql`${t.status} in ('asked', 'held')`),
+  index('weather_change_held_idx').on(t.holdUntil).where(sql`${t.status} = 'held'`),
+  check('weather_change_kind_check', sql`${t.kind} in ('next_day', 'swap')`),
+  check('weather_change_status_check', sql`${t.status} in ('asked', 'declined', 'held', 'applied', 'ended')`),
+  check('weather_change_ended_check', sql`${t.endedReason} is null or ${t.endedReason} in ('unpaid', 'full', 'booking_ended', 'day_started')`),
+  check('weather_change_time_check', sql`${t.fromTime} ~ '^[0-2][0-9]:[0-5][0-9]$' and ${t.toTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`),
+  check('weather_change_swap_check', sql`(${t.kind} = 'swap') = (${t.swapProductId} is not null) and (${t.extraNight} = (${t.stayLineId} is not null)) and not (${t.kind} = 'swap' and ${t.extraNight})`),
+  check('weather_change_money_check', sql`${t.addedPesewas} >= 0 and ${t.refundPesewas} >= 0 and ${t.payPesewas} >= 0 and ${t.backPesewas} >= 0 and not (${t.payPesewas} > 0 and ${t.backPesewas} > 0) and ${t.quantity} > 0`)
 ])

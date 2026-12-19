@@ -153,6 +153,10 @@ Answering **No** refunds the guest, so it needs two-step sign-in, as cancelling 
 
 When the forecast for an outdoor stop crosses the partner's lines, the guest may ask to move it to another departure the same day ([08 The weather](08-guest-site.md#the-weather)). The stop then says "Because of the weather the guest asks to move this to 10:00". A partner with a login answers on their Home. For a partner without one, or a stop you run yourself, you're emailed once: call the partner, then tap **Yes, move it to 10:00** or **No, keep 14:00**. Yes moves the places at once (if that departure has filled up, you'll be told); nothing changes until a yes. Either way the guest is told by text and email. It must be answered before the day; on the day the stop still shows the ask, without the buttons: change the stop with the guest.
 
+### Weather changes
+
+The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons.
+
 ## Cancelling
 
 **Cancel the booking** asks why:

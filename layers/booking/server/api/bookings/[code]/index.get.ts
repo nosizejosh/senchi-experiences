@@ -3,6 +3,7 @@ import { booking } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isBookingCode } from '../../../../shared/utils/holds'
+import { changeOffers } from '../../../utils/weatherChanges'
 import { bookingView } from '../../../utils/bookingView'
 import { checkBookingToken } from '../../../utils/bookingLink'
 import { queueVerify } from '../../../utils/paymentJobs'
@@ -33,5 +34,20 @@ export default defineEventHandler(async (event) => {
     const open = view?.payments.findLast(p => p.status === 'initialized')
     if (open) await queueVerify(open.reference)
   }
-  return view
+  if (!view) return view
+  // Weather changes (#590, D261): the priced choices for each stop that can still change, worked out here so the page
+  // draws them with the rest of the card (fetched after it drew, they pushed the day down: Lighthouse's layout shift, D52)
+  const weatherOffers: Record<string, { why: string | null, nextDay: unknown, nextDayWhy: string | null, swaps: unknown[] }> = {}
+  for (const l of view.lines) {
+    // Not tied to D181's askable: after a same-day move was declined, or on a stop the host runs, the next day or a swap may still help
+    if (!l.weather?.over || l.weatherKept || l.date <= new Date().toISOString().slice(0, 10) || (l.move && l.move.answer !== 'no') || view.weatherChanges.some(c => c.product === l.product && c.day === l.day && ['asked', 'held', 'applied'].includes(c.status))) continue
+    try {
+      const o = await changeOffers(b.id, { product: l.product, day: l.day })
+      weatherOffers[`${l.product}-${l.day}`] = { why: o.why, nextDay: o.nextDay, nextDayWhy: o.nextDayWhy, swaps: o.swaps }
+    }
+    catch {
+      // A stop that can't be priced just offers nothing more; the forecast and same-day moves still show
+    }
+  }
+  return { ...view, weatherOffers }
 })

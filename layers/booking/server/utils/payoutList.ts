@@ -57,8 +57,8 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
   const r = await getAdminDB().execute(sql`
     select l.id as line_id, l.organization_id, l.supplier_organization_id as partner_id, b.code, l.label, l.on_date::text as on_date,
       coalesce(l.units, 0) as units, l.unit_net_pesewas, l.partner_terms,
-      case when b.status = 'cancelled' then 'late_cancel' else 'delivered' end as kind,
-      to_char(b.cancelled_at at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on,
+      case when b.status = 'cancelled' or l.swapped_at is not null then 'late_cancel' else 'delivered' end as kind,
+      to_char(coalesce(l.swapped_at, b.cancelled_at) at time zone 'UTC', 'YYYY-MM-DD') as cancelled_on,
       case when coalesce(pa.rate_basis, 'net_rate') = 'commission'
         then p.guest_price_pesewas - round(p.guest_price_pesewas * coalesce(p.commission_percent, pa.commission_percent, 0) / 100.0)
         else p.net_rate_pesewas end as today_net,
@@ -76,6 +76,9 @@ async function candidates(orgId: string | null, upTo: string): Promise<Candidate
         or (b.status = 'cancelled' and b.cancel_reason = 'guest'
           and l.status = 'cancelled' and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null
           and exists (select 1 from payment pm where pm.booking_id = b.id and pm.status = 'success'))
+        -- Swapped out for an indoor stop because of the weather (#590, D261): its partner keeps what its terms keep, as a late cancellation
+        or (b.status in ('confirmed', 'balance_due', 'paid', 'completed') and l.status = 'cancelled' and l.swapped_at is not null
+          and l.decline_reason is null and (not l.asked or l.answered_at is not null) and l.amount_pesewas is not null)
       )
     order by l.on_date, b.code`)
   return (r.rows as Record<string, unknown>[]).map((x) => {

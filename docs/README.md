@@ -88,5 +88,6 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [50 Trip companion: the day itself, partner taps, check-in, share my trip](code/50-trip-companion.md)
 - [51 Taxes and withholding tax: the settings, splitting a price, where taxes go, withholding on payouts](code/51-taxes.md)
 - [52 Companies, rate cards and invoices: the tables, the floor, the quote's start, the invoice series](code/52-companies-and-invoices.md)
+- [53 Weather changes: the next day or an indoor swap, priced, held, paid or refunded](code/53-weather-changes.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.
