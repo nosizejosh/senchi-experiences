@@ -222,6 +222,10 @@ export const DOORS = [
     paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/]
   },
   {
+    door: "Guests' words to an AI provider",
+    paths: [/^layers\/concierge\/(server|shared)\//]
+  },
+  {
     door: "Sharing guests' photos publicly",
     paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
