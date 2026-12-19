@@ -247,7 +247,7 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   const livePlans = m.plans.filter(p => p.live)
-  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can take back their comments and tap Leave this plan, which removes their name and number at once.', { livePlans: livePlans.length })
+  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once.', { livePlans: livePlans.length })
   const albumItems = m.plans.reduce((n, p) => n + p.albumItems, 0)
   if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || (expect.albumItems !== undefined && albumItems !== expect.albumItems)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
