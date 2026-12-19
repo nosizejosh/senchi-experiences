@@ -223,7 +223,7 @@ export const DOORS = [
   },
   {
     door: "Sharing guests' photos publicly",
-    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget)\.ts$/, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },

@@ -271,3 +271,14 @@ describe('forgetting a guest destroys what they added (#589, D259)', () => {
     expect(mayDestroy({ memberId: 'x', shelf: 'group' }, { forgotten: 'admin-1' })).toBe(true)
   })
 })
+
+describe('the photographer\'s set (#587, D208)', () => {
+  it('only the photographer takes back its own; nobody in the group removes it', () => {
+    const theirs = { memberId: 'p', shelf: 'partner', supplierOrganizationId: 'org-a' }
+    expect(mayDestroy(theirs, { partner: 'org-a', user: 'u' })).toBe(true)
+    expect(mayDestroy(theirs, { partner: 'org-b', user: 'u' })).toBe(false)
+    expect(mayDestroy({ memberId: 'm', shelf: 'group', supplierOrganizationId: null }, { partner: 'org-a', user: 'u' })).toBe(false)
+    expect(mayDestroy(theirs, { member: 'm', role: 'organiser' })).toBe(false)
+    expect(mayDestroy(theirs, { job: 'retention' })).toBe(true)
+  })
+})

@@ -1123,7 +1123,7 @@ jobs:
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
-      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242)
+      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)
         if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
@@ -1131,6 +1131,9 @@ jobs:
           KEEP_ALBUM=1 SERVER_LOG=server.log NODE_ENV=test node scripts/memories-check.mjs http://localhost:3000
           echo "== the album in a real browser: adding on the phone, no signal, removing"
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/memories-flow-check.mjs http://localhost:3000
+          echo "== the photographer's set: a partner adds and takes back, the group's shelf (#587)"
+          sleep 11  # one sign-in for the sys-admin and two for the partner's people; let the rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/memories-partner-check.mjs http://localhost:3000
 
       - name: A paid booking's own page, kept for the gates (#488)
         if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
