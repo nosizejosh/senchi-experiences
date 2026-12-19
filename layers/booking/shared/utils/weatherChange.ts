@@ -120,12 +120,15 @@ export function changeMoney(o: { totalBeforePesewas: number, addedPesewas: numbe
 
 /**
  * How long the new places are held for the guest to pay (D261): the earlier
- * of 24 hours after the last yes and 2 hours before the new stop starts.
+ * of 24 hours after the last yes and 2 hours before the new stop starts, and
+ * never later than 2 hours before the stop as it stands (D261: "never on the
+ * stop's day", so a guest can't wait to see the weather and pay after it).
  * Null when that's already past (the change can't be held).
  */
-export function changeDeadline(lastYes: Date, toDate: string, toTime: string): Date | null {
+export function changeDeadline(lastYes: Date, toDate: string, toTime: string, fromDate: string = toDate, fromTime: string = toTime): Date | null {
   const start = Date.parse(`${toDate}T${toTime || '00:00'}:00Z`)
-  const until = Math.min(lastYes.getTime() + 24 * HOUR, start - 2 * HOUR)
+  const was = Date.parse(`${fromDate}T${fromTime || '00:00'}:00Z`)
+  const until = Math.min(lastYes.getTime() + 24 * HOUR, start - 2 * HOUR, was - 2 * HOUR)
   return until > lastYes.getTime() ? new Date(until) : null
 }
 

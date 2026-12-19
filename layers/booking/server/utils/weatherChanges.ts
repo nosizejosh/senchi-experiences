@@ -28,7 +28,7 @@ import { splitRefund } from '../../shared/utils/cancel'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { weatherCrosses, weatherHoursDuring, weatherWorst } from '../../shared/utils/weather'
 import {
-  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, droppedRefund, names, nextDayOf, pickSwaps, SWAP_KINDS,
+  answersState, cantChange, CHANGE_OPEN, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, droppedRefund, names, nextDayOf, pickSwaps, SWAP_KINDS, whenWords,
   type ChangeKind, type ChangeSummary
 } from '../../shared/utils/weatherChange'
 import { attentionRecipients, raiseAttention } from './attention'
@@ -205,8 +205,8 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const on = await db.select({ slug: bookingLine.productSlug }).from(bookingLine).where(eq(bookingLine.bookingId, b.id))
   const candidates = await db.select({ id: product.id, slug: product.slug, name: product.name, supplierId: product.supplierOrganizationId }).from(product)
     .where(and(eq(product.organizationId, b.organizationId), eq(product.status, 'published'), eq(product.outdoors, false), inArray(product.kind, [...SWAP_KINDS])))
-    .orderBy(asc(product.createdAt)).limit(24)
-  const refund = droppedRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: b.discountPesewas ?? 0 })
+    .orderBy(asc(product.createdAt)).limit(60)
+  const refund = droppedRefund({ amountPesewas: l.amountPesewas, terms: l.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 })
   const seen = new Set(on.map(o => o.slug))
   const found: Array<{ slug: string, name: string, pricePesewas: number | null, room: boolean, supplierId: string, priced: Priced | null }> = []
   for (const c of candidates) {
@@ -295,11 +295,11 @@ export async function askChange(bookingId: string, stop: { product: string, day:
  * change's. One no ends it; the last yes holds the places and, with nothing
  * to pay, applies the change.
  */
-export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
+export async function answerChange(changeId: string, who: { partnerId: string } | { hostId: string, supplierId: string, bookingId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
   const db = getAdminDB()
   const [found] = await db.select({ bookingId: weatherChange.bookingId, organizationId: weatherChange.organizationId, suppliers: weatherChange.suppliers }).from(weatherChange).where(eq(weatherChange.id, changeId)).limit(1)
   const supplierId = 'partnerId' in who ? who.partnerId : who.supplierId
-  if (!found || ('hostId' in who && found.organizationId !== who.hostId) || !found.suppliers.some(s => s.organizationId === supplierId)) throw new BookingError(404, 'Not one of your changes.')
+  if (!found || ('hostId' in who && (found.organizationId !== who.hostId || found.bookingId !== who.bookingId)) || !found.suppliers.some(s => s.organizationId === supplierId)) throw new BookingError(404, 'Not one of your changes.')
   const result = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking where id = ${found.bookingId}::uuid for update`)
     const [c] = await tx.select().from(weatherChange).where(eq(weatherChange.id, changeId)).for('update')
@@ -360,10 +360,10 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
   }
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
   const refund = c.kind === 'swap'
-    ? droppedRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: b.discountPesewas ?? 0 })
+    ? droppedRefund({ amountPesewas: l!.amountPesewas, terms: l!.refundTiers ?? null, policy: b.policy?.refundTiers ?? null, tripDate: b.onDate, today: today(now), totalPesewas: b.totalPesewas, discountPesewas: 0 })
     : c.refundPesewas
   const money = changeMoney({ totalBeforePesewas: b.totalPesewas ?? 0, addedPesewas: c.addedPesewas, refundPesewas: refund, netPaidPesewas: await netPaid(tx, b.id) })
-  const until = changeDeadline(now, c.toDate, c.toTime)
+  const until = changeDeadline(now, c.toDate, c.toTime, c.fromDate, c.fromTime)
   if (!until) return end('day_started')
   const needs = changeNeeds(c, b)
   // The stay's night takes as many places as the stay holds a night
@@ -404,7 +404,7 @@ async function holdChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promi
  * each partner's line keeps its rate (a moved stop), or takes today's (a new
  * night or stop). False, with nothing changed, when a place has gone.
  */
-async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Promise<boolean> {
+async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date, opts: { paymentId?: string } = {}): Promise<boolean> {
   const holds = (await tx.execute(sql`select id, slot_id, quantity, status, booking_line_id, (status = 'active' and expires_at > now()) as live from hold where weather_change_id = ${c.id}::uuid and status in ('active', 'expired', 'released')`)).rows as Array<{ id: string, slot_id: string, quantity: number, status: string, booking_line_id: string, live: boolean }>
   if (!holds.length) return false
   const [l] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.lineId)).limit(1)
@@ -425,6 +425,10 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Prom
     await tx.update(hold).set({ status: 'released' }).where(eq(hold.id, h.id))
   }
   const pr = c.priced as { stop?: Priced, stay?: Priced, swap?: Priced }
+  const rateToday = async (slug: string | null | undefined, date: string, stored: Priced, nights?: number) => {
+    const fresh = slug ? await priceStop(b.themeSlug, slug, date, b.guests, nights) : null
+    return fresh ? { unitNetPesewas: fresh.unitNetPesewas, partnerTerms: fresh.partnerTerms } : { unitNetPesewas: stored.unitNetPesewas, partnerTerms: stored.partnerTerms }
+  }
   const clearWeather = { weather: null, weatherTold: null, weatherKeptAt: null, moveTo: null, moveAskedAt: null, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null, moveAnswerTold: null }
   let nights = b.nights
   if (c.kind === 'next_day') {
@@ -433,11 +437,12 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Prom
     if (c.extraNight && pr.stay && c.stayLineId) {
       const [stay] = await tx.select().from(bookingLine).where(eq(bookingLine.id, c.stayLineId)).limit(1)
       const nightDate = addDaysIso(b.onDate, b.nights ?? 0)
+      const rate = await rateToday(stay!.productSlug, nightDate, pr.stay, 1)
       const [night] = await tx.insert(bookingLine).values({
         organizationId: b.organizationId, bookingId: b.id, productId: pr.stay.productId, supplierOrganizationId: stay!.supplierOrganizationId, productSlug: stay!.productSlug,
         label: `${stay!.label} · one more night`, priceBasis: stay!.priceBasis, bookingMode: stay!.bookingMode, sortOrder: stay!.sortOrder, day: b.nights ?? 0, onDate: nightDate, startTime: '',
         units: pr.stay.units, unitLabel: pr.stay.unitLabel, unitPricePesewas: pr.stay.unitPricePesewas, amountPesewas: pr.stay.amountPesewas, status: 'accepted',
-        refundTiers: pr.stay.ownTerms, unitNetPesewas: pr.stay.unitNetPesewas, partnerTerms: pr.stay.partnerTerms
+        refundTiers: pr.stay.ownTerms, ...rate
       }).returning({ id: bookingLine.id })
       await tx.execute(sql`update hold set booking_line_id = ${night!.id}::uuid where weather_change_id = ${c.id}::uuid and booking_line_id = ${c.stayLineId}::uuid`)
       nights = (b.nights ?? 0) + 1
@@ -446,24 +451,26 @@ async function applyChange(tx: Tx, b: BookingRow, c: ChangeRow, now: Date): Prom
   else {
     await tx.update(bookingLine).set({ status: 'cancelled', swappedAt: now }).where(eq(bookingLine.id, c.lineId))
     const sw = pr.swap!
+    const rate = await rateToday(c.swapProductSlug, c.toDate, sw)
     const [line] = await tx.insert(bookingLine).values({
       organizationId: b.organizationId, bookingId: b.id, productId: sw.productId, supplierOrganizationId: sw.supplierId, productSlug: c.swapProductSlug!, label: c.swapLabel!, priceBasis: sw.priceBasis,
       bookingMode: sw.bookingMode, sortOrder: l!.sortOrder, day: c.toDay, onDate: c.toDate, startTime: c.toTime,
       units: sw.units, unitLabel: sw.unitLabel, unitPricePesewas: sw.unitPricePesewas, amountPesewas: sw.amountPesewas,
       // The swap's partner already said yes
-      status: 'accepted', asked: true, answeredAt: now, refundTiers: sw.ownTerms, unitNetPesewas: sw.unitNetPesewas, partnerTerms: sw.partnerTerms
+      status: 'accepted', asked: true, answeredAt: now, refundTiers: sw.ownTerms, ...rate
     }).returning({ id: bookingLine.id })
     await tx.execute(sql`update hold set booking_line_id = ${line!.id}::uuid where weather_change_id = ${c.id}::uuid`)
   }
   // The money: the new total, its deposit and balance from the booking's own policy, and whether it's paid
+  // From the booking as it is now, under its lock: another stop's change may have applied since this one was held
   const paid = await netPaid(tx, b.id)
-  const total = c.totalAfterPesewas
+  const total = Math.max(100, (b.totalPesewas ?? 0) + c.differencePesewas)
+  const owedBack = c.differencePesewas < 0 ? Math.min(-c.differencePesewas, Math.max(0, paid - total)) : 0
   const split = splitPayment(total, { date: b.onDate, depositPercent: b.policy?.depositPercent ?? 100, balanceDaysBefore: b.policy?.balanceDaysBefore ?? null, today: today(now) })
-  const owedBack = c.backPesewas
   const status = paid - owedBack >= total ? 'paid' : b.status === 'paid' ? 'confirmed' : b.status
   await tx.update(booking).set({ totalPesewas: total, depositPesewas: split.depositPesewas, balancePesewas: split.balancePesewas, balanceDueDate: split.balanceDueDate, nights, status }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
-  await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
+  await tx.update(weatherChange).set({ status: 'applied', appliedAt: now, endedReason: null, totalAfterPesewas: total, backPesewas: owedBack, appliedPaymentId: opts.paymentId ?? null, events: addEvent(event('applied')) }).where(eq(weatherChange.id, c.id))
   return true
 }
 
@@ -520,10 +527,11 @@ export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: stri
   const [c] = await tx.select().from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId!)).for('update')
   if (!c) return { note: 'weather change not found; refunding', code: b.code }
   const now = new Date()
+  // Paid at Paystack by the deadline: still held, or ended unpaid by the minute job before the notice came in
   const paidInTime = !!c.holdUntil && (pay.paidAt ?? now).getTime() <= c.holdUntil.getTime()
-  const open = c.status === 'held' || (c.status === 'ended' && c.endedReason === 'unpaid' && paidInTime)
+  const open = paidInTime && (c.status === 'held' || (c.status === 'ended' && c.endedReason === 'unpaid'))
   if (!open || !['confirmed', 'balance_due', 'paid'].includes(b.status)) return { note: `weather change ${c.status}; refunding`, code: b.code }
-  const applied = await applyChange(tx, b, c, now)
+  const applied = await applyChange(tx, b, c, now, { paymentId: pay.id })
   if (!applied) {
     await tx.update(weatherChange).set({ status: 'ended', endedReason: 'full', endedAt: now, events: addEvent(event('ended')) }).where(eq(weatherChange.id, c.id))
     return { note: 'weather change places gone; refunding', code: b.code }
@@ -534,11 +542,9 @@ export async function settleChangePayment(tx: Tx, b: BookingRow, pay: { id: stri
 /** Whether a payment for a change must go back: the change didn't apply with it, or another payment already paid it */
 export async function changePaymentRefund(db: Db | Tx, pay: { id: string, weatherChangeId: string | null }): Promise<boolean> {
   if (!pay.weatherChangeId) return false
-  const [c] = await db.select({ status: weatherChange.status }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
-  if (c?.status !== 'applied') return true
-  // The first payment that paid it applied it; any other is a second payment
-  const [first] = await db.select({ id: payment.id }).from(payment).where(and(eq(payment.weatherChangeId, pay.weatherChangeId), eq(payment.status, 'success'))).orderBy(asc(payment.paidAt), asc(payment.id)).limit(1)
-  return first?.id !== pay.id
+  const [c] = await db.select({ status: weatherChange.status, appliedPaymentId: weatherChange.appliedPaymentId }).from(weatherChange).where(eq(weatherChange.id, pay.weatherChangeId)).limit(1)
+  // Only the payment that applied it is kept; any other (a second checkout paid too) goes back
+  return c?.status !== 'applied' || c.appliedPaymentId !== pay.id
 }
 
 /* ------------------------------------------------------------------ ending */
@@ -603,6 +609,8 @@ export async function sendChangeRefund(code: string, changeId: string, hostId: s
     if (!c) throw new BookingError(404, 'Change not found')
     if (c.status !== 'applied' || c.backPesewas <= 0) throw new BookingError(409, 'This change owes nothing back.')
     if (c.refundSentAt) throw new BookingError(409, 'This refund has already been sent.')
+    const [bs] = await tx.select({ status: booking.status }).from(booking).where(eq(booking.id, b0.id)).limit(1)
+    if (!['confirmed', 'balance_due', 'paid', 'completed'].includes(bs!.status)) throw new BookingError(409, 'The booking has ended, so its cancellation decided what goes back.')
     const [pays, refs] = await Promise.all([tx.select().from(payment).where(eq(payment.bookingId, b0.id)), tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b0.id))])
     const shares = splitRefund(c.backPesewas, pays.filter(p => p.status === 'success').map(p => ({ id: p.id, reference: p.reference, paidAt: p.paidAt, refundable: paymentNet(p, refs).refundable, payerId: p.payerId })))
     if (shares.reduce((n, s) => n + s.amountPesewas, 0) < c.backPesewas) throw new BookingError(409, 'There isn\'t that much left to refund on this booking\'s payments.')
@@ -749,17 +757,36 @@ export async function tellChangeEvents(): Promise<string[]> {
         }
       }).catch((err: Error) => ({ summary: `change message failed: ${String(err.message).slice(0, 60)}` }))
       out.push(`${b!.code} ${e.key}: ${summary}`)
-      // The suppliers hear the outcome too: applied, or ended (D261)
-      if (e.kind === 'applied' || e.kind === 'ended') {
+      // The suppliers hear the outcome too (D261): applied, or ended; on a swap, the partner whose stop goes as well
+      if ((e.kind === 'applied' || e.kind === 'ended') && !c.told[`suppliers:${e.kind}`]) {
+        await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'sending')) where id = ${c.id}::uuid`)
         const word = e.kind === 'applied' ? `Confirmed: ${changeWords(change)}.` : `Not going ahead: ${changeWords(change)}. Everything stays as it was.`
-        for (const sup of c.suppliers) {
-          const msg2 = { subject: `${e.kind === 'applied' ? 'Confirmed' : 'Not going ahead'}: weather change (${b!.code})`, text: [word, '', `Booking ${b!.code}.`, s.appName || 'Senchi Experiences'].join('\n') }
-          await emailOwners(sup.organizationId, msg2, `change-${e.kind}-${c.id}-${sup.role}`, sup.organizationId === c.organizationId)
+        const to: Array<{ organizationId: string, name: string, key: string, text: string }> = c.suppliers.map(sup => ({ organizationId: sup.organizationId, name: sup.name, key: sup.role, text: word }))
+        if (e.kind === 'applied' && c.kind === 'swap') {
+          const [gone] = (await db.execute(sql`select l.supplier_organization_id as id, o.name from booking_line l left join organization o on o.id = l.supplier_organization_id where l.id = ${c.lineId}::uuid`)).rows as Array<{ id: string | null, name: string | null }>
+          to.push({ organizationId: gone?.id ?? c.organizationId, name: gone?.name ?? '', key: 'dropped', text: `Cancelled: ${l?.label ?? 'the stop'} on ${whenWords(c.fromDate, c.fromTime)} was swapped for an indoor stop because of the weather, so the guests won't come. What your terms keep for it is on your payout list.` })
         }
+        const results: string[] = []
+        for (const t of to) results.push(`${t.key} ${await tellSupplier(t.organizationId, c.organizationId, t.name, { subject: `${e.kind === 'applied' ? (t.key === 'dropped' ? 'Cancelled' : 'Confirmed') : 'Not going ahead'}: weather change (${b!.code})`, text: [t.text, '', `Booking ${b!.code}.`, s.appName || 'Senchi Experiences'].join('\n') }, `change-${e.kind}-${c.id}-${t.key}`)}`)
+        await db.execute(sql`update weather_change set told = told || jsonb_build_object(${`suppliers:${e.kind}`}::text, jsonb_build_object('email', 'done')) where id = ${c.id}::uuid`)
+        await logAuditEvent({ category: 'booking', action: 'partner.change_told', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ change: c.id, outcome: e.kind, told: results }) })
       }
     }
   }
   return out
+}
+
+/**
+ * Tells one supplier of a change by email (D261): a partner with a login, its
+ * owners and admins; the host itself, its owners and admins (else the
+ * attention addresses); a partner with no login, the host's owners and admins,
+ * asked to pass it on (as D229 does for asks). The status, never the address.
+ */
+async function tellSupplier(orgId: string, hostId: string, name: string, msg: { subject: string, text: string }, key: string): Promise<string> {
+  if (orgId === hostId) return emailOwners(hostId, msg, key, true)
+  const [o] = (await getAdminDB().execute(sql`select (o.is_partner and exists (select 1 from member m where m.organization_id = o.id and m.role in ('owner', 'admin'))) as has_login from organization o where o.id = ${orgId}::uuid`)).rows as Array<{ has_login: boolean }>
+  if (o?.has_login) return emailOwners(orgId, msg, key, false)
+  return `staff ${await emailOwners(hostId, { subject: `Tell ${name}: ${msg.subject}`, text: `${name} can't see this here yet: please tell them.\n\n${msg.text}` }, `${key}-staff`, true)}`
 }
 
 /** When owed money back waits to be sent, the host's owners and admins are told once by email (D104: nothing waits silently) */

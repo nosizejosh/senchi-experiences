@@ -62,7 +62,7 @@ async function choose(l: Line, body: { keep: true } | { to: string }) {
 
 /* "Keep <day> dry" (#590, D261): the priced choices come with the booking, so they draw with the card (no layout shift) */
 const picked = ref<Record<string, string>>({})
-const canChange = (l: Line) => !!l.weather?.askable && warning(l) && !l.move && !(changeOf(l) && ['asked', 'held', 'applied'].includes(changeOf(l)!.status))
+const canChange = (l: Line) => warning(l) && (!l.move || l.move.answer === 'no') && !(changeOf(l) && ['asked', 'held', 'applied'].includes(changeOf(l)!.status))
 const offerOf = (l: Line): Offers | null => props.offers?.[key(l)] ?? null
 const hasChoices = (o: Offers | null) => !!o && !o.why && (!!o.nextDay || o.swaps.length > 0)
 /* Who must say yes for the picked choice, by name */
@@ -174,33 +174,33 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
           </li>
         </ul>
 
-        <!-- Keep the day dry (#590, D261): the next day and indoor swaps, priced by the server -->
-        <div v-if="canChange(l) && hasChoices(offerOf(l))" class="wx-more mt-3">
-          <h3 class="text-[0.9375rem] font-extrabold">Keep {{ weekday(l.date) }} dry</h3>
-          <p class="mt-0.5 text-[0.8125rem]">I've priced each one. Nothing moves or is charged until they say yes.</p>
-          <fieldset class="mt-2 space-y-2">
-            <legend class="sr-only">Ways to keep {{ weekday(l.date) }} dry</legend>
-            <label v-if="offerOf(l)!.nextDay" class="wx-choice">
-              <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="next_day">
-              <span class="flex-1">
-                <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
-                <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}</template></span>
-                <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b><template v-if="offerOf(l)!.nextDay!.differencePesewas > 0"> · you pay it once they say yes</template></span>
-              </span>
-            </label>
-            <label v-for="s in offerOf(l)!.swaps" :key="s.product" class="wx-choice">
-              <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" :value="`swap:${s.product}`">
-              <span class="flex-1">
-                <b class="block">Swap for {{ s.label }}</b>
-                <span class="block text-[0.8125rem]">Indoors · {{ whenWords(l.date, s.toTime) }}</span>
-                <span class="block text-[0.8125rem]"><b>{{ differenceWords(s.differencePesewas) }}</b><template v-if="s.refundPesewas > 0"> · {{ ghCedis(s.refundPesewas) }} of {{ l.label }} back by its terms</template><template v-if="s.differencePesewas > 0"> · you pay it once they say yes</template></span>
-              </span>
-            </label>
-          </fieldset>
-          <button type="button" class="wx-main mt-3 w-full" :disabled="busy || !picked[key(l)]" @click="ask(l)">{{ picked[key(l)] ? `Ask ${names(askWho(l))}` : 'Pick one to ask' }}</button>
-          <p v-if="askWho(l).length > 1" class="mt-1 text-center text-[0.8125rem]">Both have to say yes, before anything is held or charged.</p>
-        </div>
       </template>
+      <!-- Keep the day dry (#590, D261): the next day and indoor swaps, priced by the server -->
+      <div v-if="canChange(l) && hasChoices(offerOf(l))" class="wx-more mt-3">
+        <h3 class="text-[0.9375rem] font-extrabold">Keep {{ weekday(l.date) }} dry</h3>
+        <p class="mt-0.5 text-[0.8125rem]">I've priced each one. Nothing moves or is charged until they say yes.</p>
+        <fieldset class="mt-2 space-y-2">
+          <legend class="sr-only">Ways to keep {{ weekday(l.date) }} dry</legend>
+          <label v-if="offerOf(l)!.nextDay" class="wx-choice">
+            <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" value="next_day">
+            <span class="flex-1">
+              <b class="block">{{ l.label }} on {{ weekday(offerOf(l)!.nextDay!.toDate) }} at {{ offerOf(l)!.nextDay!.toTime }}</b>
+              <span class="block text-[0.8125rem]">{{ capital(words(offerOf(l)!.nextDay!)) }}<template v-if="offerOf(l)!.nextDay!.extraNight"> · {{ offerOf(l)!.nextDay!.stayLabel }} one more night, {{ weekday(l.date) }}</template></span>
+              <span class="block text-[0.8125rem]"><b>{{ differenceWords(offerOf(l)!.nextDay!.differencePesewas) }}</b><template v-if="offerOf(l)!.nextDay!.differencePesewas > 0"> · you pay it once they say yes</template></span>
+            </span>
+          </label>
+          <label v-for="s in offerOf(l)!.swaps" :key="s.product" class="wx-choice">
+            <input v-model="picked[key(l)]" type="radio" :name="`wx-${key(l)}`" :value="`swap:${s.product}`">
+            <span class="flex-1">
+              <b class="block">Swap for {{ s.label }}</b>
+              <span class="block text-[0.8125rem]">Indoors · {{ whenWords(l.date, s.toTime) }}</span>
+              <span class="block text-[0.8125rem]"><b>{{ differenceWords(s.differencePesewas) }}</b><template v-if="s.refundPesewas > 0"> · {{ ghCedis(s.refundPesewas) }} of {{ l.label }} back by its terms</template><template v-if="s.differencePesewas > 0"> · you pay it once they say yes</template></span>
+            </span>
+          </label>
+        </fieldset>
+        <button type="button" class="wx-main mt-3 w-full" :disabled="busy || !picked[key(l)]" @click="ask(l)">{{ picked[key(l)] ? `Ask ${names(askWho(l))}` : 'Pick one to ask' }}</button>
+        <p v-if="askWho(l).length > 1" class="mt-1 text-center text-[0.8125rem]">Both have to say yes, before anything is held or charged.</p>
+      </div>
       <p v-if="problem" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
     </section>
     <!-- A stop swapped for an indoor one (#590, D261): it left the plan, so the change shows here -->

@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const [b] = await getAdminDB().select({ id: booking.id }).from(booking).where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id))).limit(1)
   if (!b) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
   try {
-    return await answerChange(id, { hostId: access.org.id, supplierId: parsed.data.supplier }, parsed.data.answer, { userId: access.user.id })
+    return await answerChange(id, { hostId: access.org.id, supplierId: parsed.data.supplier, bookingId: b.id }, parsed.data.answer, { userId: access.user.id })
   }
   catch (e) {
     if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message })

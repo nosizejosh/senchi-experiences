@@ -91,6 +91,11 @@ describe('changeDeadline', () => {
   it('2 hours before the new stop when that comes first', () => {
     expect(changeDeadline(new Date('2027-03-14T18:00:00Z'), '2027-03-15', '14:00')?.toISOString()).toBe('2027-03-15T12:00:00.000Z')
   })
+  it('never past 2 hours before the stop as it stands (a next-day move): no waiting to see the weather', () => {
+    // Last yes at 20:00 the evening before the cruise: 24 hours would run past Sunday 14:00, so it ends at Sunday 12:00
+    expect(changeDeadline(new Date('2027-03-13T20:00:00Z'), '2027-03-15', '14:00', '2027-03-14', '14:00')?.toISOString()).toBe('2027-03-14T12:00:00.000Z')
+    expect(changeDeadline(new Date('2027-03-14T12:30:00Z'), '2027-03-15', '14:00', '2027-03-14', '14:00')).toBeNull()
+  })
   it('none when the 2 hours before have already passed', () => {
     expect(changeDeadline(new Date('2027-03-15T12:30:00Z'), '2027-03-15', '14:00')).toBeNull()
     expect(changeDeadline(new Date('2027-03-15T12:00:00Z'), '2027-03-15', '14:00')).toBeNull()
