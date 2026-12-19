@@ -12,7 +12,7 @@ How to write it:
 ## Unreleased
 
 **For guests** <!-- for: everyone -->
-- **Leave this plan** now takes your comments off the plan too, with your name and number (#603, D260). The privacy notice says so (privacy-2026-12-19-7503558e).
+- **Leave this plan** now takes your comments off the plan too, with your name and number (#603, D260). The privacy notice says so (privacy-2026-12-19-3c78438a).
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
 
 **For guests and AI assistants** <!-- for: everyone -->
