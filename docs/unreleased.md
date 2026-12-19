@@ -49,6 +49,7 @@ How to write it:
 - On a split bill, everyone in the group sees who has paid; amounts are the organisers' (and your own) unless an organiser shows them to everyone. Each person paying gets a text (Ghana numbers, until WhatsApp) when the bill is split and 3 hours before the deadline, and organisers can remind someone, or everyone who hasn't paid, once every 6 hours (#102).
 - Team budgets: a company paying for a team trip sets an allowance per person (or a budget for the team); everyone sees how far their choices go over it, the company pays up to it in one payment with one receipt, and each person pays anything over it themselves (#103).
 - A day the host prices (a team day-out, a large group) can be split once the quote comes, with everyone paying by the quote's last day at the latest (#534).
+- On a split bill, the organiser's booking page asks for their own share, the amount Paystack then asks for, and says **You've paid your part** once it's in; it showed a wrong amount (often GH₵0) and no Pay button. A gift card on a split bill pays what's due now, as Paystack would (#600).
 
 **Quotes** <!-- for: host -->
 - A quote a group has split between its members can't be priced again, have its stops changed or move to another day: cancel it and ask the group to book again (#534).
@@ -59,6 +60,7 @@ How to write it:
 
 **Back office** <!-- for: host, partner -->
 - Buttons and menus that showed only an icon now have names a screen reader reads out, tables that scroll sideways can be scrolled from the keyboard, links in text are underlined, and the blue role badges and coloured notices are easier to read (#471).
+- The back office's ember is a shade deeper, so its pale-tinted badges and notices are easy to read on grey panels too (#595).
 
 **Stays** <!-- for: tester, host -->
 - A stay's page has **Who it suits**: the occasions, feel, price band, booked-together key and Best for that the planner reads to suggest it (#208).
@@ -71,4 +73,5 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: groups](test-plans/groups.md): G13 (new), G14 (new); Phone A is a sys-admin until booking opens
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new)
