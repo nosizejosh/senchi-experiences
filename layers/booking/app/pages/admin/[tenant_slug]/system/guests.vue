@@ -9,7 +9,7 @@
 interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
 interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 /** A shared trip plan they joined (#515, D231): never its link code */
-interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, live: boolean }
+interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, albumItems: number, live: boolean }
 interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], alsoUsed: string[], fields: string[] }
 
 const toast = useToast()
@@ -40,6 +40,8 @@ async function search(also?: string) {
 }
 const live = computed(() => (found.value?.bookings ?? []).filter(b => b.live))
 const livePlans = computed(() => (found.value?.plans ?? []).filter(p => p.live))
+/** Photos and clips they added to their trips' albums: forgetting destroys them (#589, D259) */
+const albumItems = computed(() => (found.value?.plans ?? []).reduce((n, p) => n + p.albumItems, 0))
 const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length)
 
 // Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
@@ -117,8 +119,8 @@ const typed = ref('')
 async function forget() {
   busy.value = 'forget'
   try {
-    const r = await $fetch<{ bookings: string[], signups: number, plans: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length } } })
-    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans no longer carry this.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
+    const r = await $fetch<{ bookings: string[], signups: number, plans: number, albumItems: number, alsoUsed: string[] }>('/api/admin/guests/forget', { method: 'POST', body: { q: asked.value, expect: { bookings: found.value!.bookings.length, signups: found.value!.signups.length, plans: found.value!.plans.length, albumItems: albumItems.value } } })
+    toast.add({ title: 'Forgotten', description: `${r.bookings.length} bookings, ${r.signups} sign-ups and ${r.plans} shared plans no longer carry this${r.albumItems ? `, and the ${r.albumItems} photos and clips they added to albums are destroyed` : ''}.${r.alsoUsed.length ? ` They also used ${r.alsoUsed.join(', ')}: search that too.` : ''}` })
     leftover.value = r.alsoUsed
     confirming.value = false
     found.value = null
@@ -198,7 +200,7 @@ async function forget() {
         <ul v-if="found.plans.length" class="divide-y divide-default rounded-lg border border-default text-sm">
           <li v-for="p in found.plans" :key="p.theme + p.joinedAt" class="p-3">
             <span class="font-medium text-highlighted">{{ p.theme }}</span> · {{ p.date }} · as {{ p.firstName }}, {{ p.role === 'organiser' ? 'an organiser' : 'a member' }}<span v-if="p.live" class="font-medium text-warning"> · still to come</span>
-            <span class="block text-xs text-muted">Joined {{ p.joinedAt.slice(0, 10) }} · {{ p.comments }} {{ p.comments === 1 ? 'comment' : 'comments' }}</span>
+            <span class="block text-xs text-muted">Joined {{ p.joinedAt.slice(0, 10) }} · {{ p.comments }} {{ p.comments === 1 ? 'comment' : 'comments' }} · {{ p.albumItems }} {{ p.albumItems === 1 ? 'photo or clip' : 'photos and clips' }} in the album</span>
           </li>
         </ul>
         <p v-else class="text-xs text-muted">Found by phone number only: members give no email.</p>
@@ -263,7 +265,7 @@ async function forget() {
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>
         <p class="mb-2 text-sm">
-          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest" and their comments are emptied</template>. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
+          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest" and their comments are emptied</template><template v-if="albumItems">. The {{ albumItems }} {{ albumItems === 1 ? 'photo or clip' : 'photos and clips' }} they added to their trips' albums {{ albumItems === 1 ? 'is' : 'are' }} destroyed for good, for everyone in the group</template>. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
         </p>
         <UFormField label="Type FORGET to go ahead" name="typed">
           <UInput v-model="typed" autocomplete="off" class="w-40" />
