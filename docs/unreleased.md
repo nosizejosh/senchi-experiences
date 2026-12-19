@@ -55,6 +55,7 @@ How to write it:
 - On a partner's page, **Licences and checks**: record their GTA licence, boat registration, life jackets, insurance, vehicle roadworthy or food hygiene certificate with the day it runs out and its document from Files; archive one recorded by mistake (#136, D166).
 - A product's **Checks this needs** (Publishing panel): it can't be published, and comes off sale once one runs out (#136, D167). A water or tour product must need insurance and a licence.
 - **Home** lists partner checks that ran out or run out within 30 days, with the products that need them and the booked stops after that day; the Partners tab marks them (#136, D167).
+- **Emails before a check runs out:** each partner check is emailed to you twice, 30 days before it runs out and on the day, naming the partner, the check, the products that need it and the booked stops after that day (never the document or your note); once a renewal is recorded the old one stops (#518, D189).
 - A partner's page no longer shows "Something went wrong" (#512).
 
 **Guest site** <!-- for: everyone -->

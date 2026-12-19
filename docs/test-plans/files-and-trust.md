@@ -240,3 +240,42 @@ Signed out, after C4.
 1. Josh: set a required check's Runs out on to yesterday in the database (or wait for one to pass).
 
 **Expected:** by the next morning (the job runs at 00:20) the product is Unpublished and the audit log has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".
+
+## F. Reminders by email (#518, D189)
+
+Each partner check is emailed twice: 30 days before it runs out and on the day, to the organisation's attention addresses, or its owners. On the test site only super-admins and the allowlist get real mail (D88), so Josh runs these with his own address on the allowlist or as the owner. Reminders go out within a minute or two of being due.
+
+### F1. 30 days before · 4 min · sysadmin
+**Steps:** On a partner's page record a **Life jackets** check (Record a check) that runs out 10 days from today. Wait two minutes and look at the inbox.
+
+**Expected:** One email "Senchi: \<partner>: Life jackets for everyone on board (checked in person) runs out in 10 days (on \<that day>)". It names the products that need that check (or "No product needs it yet") and how many booked stops fall after that day. It does not show the document, its file name or your note.
+
+### F2. Not again · 4 min · sysadmin
+**Steps:** Wait ten minutes more.
+
+**Expected:** No second email for the same check.
+
+### F3. On the day · 4 min · sysadmin
+**Steps:** Record an **Insurance** check (with a document from Files) that runs out today. Wait two minutes.
+
+**Expected:** One email "Senchi: \<partner>: Public liability insurance runs out today". Nothing more for it later today.
+
+### F4. Several together · 5 min · sysadmin
+**Steps:** After F1 and F3, record two checks of other kinds, a **Food hygiene** check running out in 5 days and a **Boat registration** check running out today, one straight after the other.
+
+**Expected:** If both are picked up in the same minute they arrive as one email "Senchi: 2 partner checks run out today or soon at \<host>" with a line for each. If the minute turns between them you get two single emails instead; both are correct, and neither is sent twice.
+
+### F5. A renewal stops the reminders · 4 min · sysadmin
+**Steps:** Record a **Food hygiene** check that runs out 60 days from today (so it is not yet due). Record a renewal of it that runs out a year from today, then move the old one's last day to 20 days from today by editing it only if your build allows; otherwise skip this test.
+
+**Expected:** Nothing is emailed for the old last day, because a later check of the same kind replaces it; the renewal is emailed 30 days before its own last day.
+
+### F6. An archived check is not emailed · 3 min · sysadmin
+**Steps:** Record a check running out in 10 days and archive it at once.
+
+**Expected:** No email for it.
+
+### F7. Who gets it · 5 min · sysadmin
+**Steps:** With `NUXT_ATTENTION_EMAILS` empty, repeat F1 in a host whose owner is not on the allowlist.
+
+**Expected:** The mail is held by the outbox (Railway log `[outbox] email held, not sent`), not sent, and Home's card still lists the check. A held reminder counts as told and is not sent again if messages go live later (D88).
