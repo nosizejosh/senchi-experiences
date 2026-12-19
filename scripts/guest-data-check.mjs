@@ -302,9 +302,11 @@ try {
   check(!r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code and no other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
-  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && !r.text.includes(gpCode) && !r.text.includes('Kwesi'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
   check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
+  const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
+  check(untouched?.first_name === 'Abena' && untouched.phone === GPHONE, 'the refusal changed nothing')
   await db.query(`UPDATE group_plan SET on_date = current_date - 3, ends_on = current_date - 3 WHERE id = $1`, [gp])
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0 } })
   check(r.status === 409 && /changed/.test(r.text), `a search that didn't show the plan: refused (${r.status})`)
@@ -320,7 +322,7 @@ try {
   check(gm.find(x => x.id === other)?.phone === '+233240000032', 'the other member keeps their number')
   r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
   check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
-  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1%' AND created_at > now() - interval '10 minutes'`)).rows
+  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
   check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared, no contact, name or link (${ga[0]?.target_id})`)
 }
 catch (err) {
