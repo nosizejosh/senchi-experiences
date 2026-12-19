@@ -251,6 +251,26 @@ try {
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
 
+  console.log(`== host B's owner and Senchi Retreat's companies, rate cards and invoices (#63)`)
+  made.accountId = randomUUID()
+  made.cardId = randomUUID()
+  made.invoiceNumber = `INV-1999-${String(Math.floor(Math.random() * 9000) + 1000)}`
+  await q(`INSERT INTO corporate_account (id, organization_id, name) VALUES ($1, $2, $3)`, [made.accountId, senchi.id, `XT company ${suffix}`])
+  await q(`INSERT INTO rate_card (id, organization_id, account_id, valid_from, valid_to) VALUES ($1, $2, $3, '2031-01-01', '2031-06-30')`, [made.cardId, senchi.id, made.accountId])
+  await q(`INSERT INTO invoice (id, organization_id, booking_id, account_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, $3, $4, 1999, $5, $6, '{}', 1234)`, [randomUUID(), senchi.id, made.bookingId, made.accountId, Number(made.invoiceNumber.slice(-4)), made.invoiceNumber])
+  r = await b.call('GET', '/api/host/senchi/companies'); check(r.status === 403, `Senchi's companies under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/host/senchi/companies', { name: `XT added ${suffix}` }); check(r.status === 403, `add a company to Senchi under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/companies`); check(r.status === 200 && !r.text.includes(`XT company ${suffix}`), `host B's companies hold none of Senchi's (got ${r.status})`)
+  r = await b.call('GET', `${base}/companies/${made.accountId}`); check(r.status === 404, `GET Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `${base}/companies/${made.accountId}`, { name: 'Taken over' }); check(r.status === 404, `change Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/companies/${made.accountId}/cards`, { validFrom: '2031-07-01', validTo: '2031-12-31', prices: [{ productId: bProduct, unitPricePesewas: 1000 }] }); check(r.status === 404, `add a card to Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `${base}/companies/${made.accountId}/cards/${made.cardId}`, { validFrom: '2031-01-01', validTo: '2031-06-30', prices: [{ productId: bProduct, unitPricePesewas: 1000 }] }); check(r.status === 404, `change Senchi's card under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/company`, { accountId: null }); check(r.status === 404, `change Senchi's booking's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/invoices`, {}); check(r.status === 404, `invoice Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
+
   r = await b.call('GET', '/api/host/senchi/reports/monthly?from=2027-01&to=2027-02'); check(r.status === 403, `Senchi's monthly totals under Senchi's address → 403 (got ${r.status})`)
   const thisMonth = new Date().toISOString().slice(0, 7)
   r = await b.call('GET', `${base}/reports/monthly?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && r.json?.rows?.length === 1 && r.json.rows[0].bookings === 0, `host B's monthly totals this month: nothing of Senchi's (got ${r.status})`)
@@ -382,7 +402,12 @@ try {
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
   if (made.marginBookingId) { await q(`DELETE FROM payment WHERE booking_id = $1`, [made.marginBookingId]); await q(`DELETE FROM booking WHERE id = $1`, [made.marginBookingId]) }
+  if (made.accountId) {
+    await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
+    await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
+  }
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
+  if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])
   if (made.exceptionId) await q(`DELETE FROM schedule_exception WHERE id = $1`, [made.exceptionId])
   if (made.invitationId) await q(`DELETE FROM invitation WHERE id = $1`, [made.invitationId])
