@@ -547,8 +547,12 @@ try {
     const co = (await call('POST', `/api/bookings/${codeE}/pay`, { token: decodeURIComponent(v.booking.link.split('token=')[1]) })).json
     check(co?.amountPesewas === 3 * PRICE - 2 * over, `the company pays its share in one payment (${co?.amountPesewas})`)
     await paid(co.reference, co.amountPesewas)
-    await sleep(2000)
-    const n = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeE])).rows[0].n
+    // Receipts are a queued job: wait up to 20 s for the third, not a fixed 2 s (#631's CI run counted 2 with the queue busier)
+    let n = 0
+    for (let i = 0; i < 40 && n < 3; i++) {
+      await sleep(500)
+      n = (await db.query("SELECT count(distinct r.subject_id)::int AS n FROM receipt r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1 AND r.kind = 'payment'", [codeE])).rows[0].n
+    }
     check((await bookingRow(codeE)).status === 'paid' && n === 3, `paid; one receipt for the company and one for each person who paid over it (${n})`)
     // Everyone within the allowance: nothing to split
     const F = await group(['Akua', 'Yaw'], 0)
