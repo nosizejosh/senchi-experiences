@@ -199,6 +199,11 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
     g.ids.push(r.id)
     g.total += Number(r.amount_pesewas)
   }
+  // The smallest payout is per affiliate (D171), across hosts: what they're owed everywhere, on an open payout or not
+  const owedAll = new Map<string, number>()
+  for (const g of groups.values()) owedAll.set(g.aff, (owedAll.get(g.aff) ?? 0) + g.total)
+  const open = (await tx.execute(sql`select affiliate_id, sum(amount_pesewas)::int as n from payout where affiliate_id is not null and status = 'owed' group by 1`)).rows as Array<{ affiliate_id: string, n: number }>
+  for (const o of open) owedAll.set(o.affiliate_id, (owedAll.get(o.affiliate_id) ?? 0) + Number(o.n))
   const payouts: string[] = []
   let earnings = 0
   let carried = 0
@@ -207,7 +212,7 @@ async function addAffiliateEarnings(tx: Tx, o: { orgId: string | null, today: st
       .where(and(eq(payout.organizationId, g.org), eq(payout.affiliateId, g.aff), eq(payout.status, 'owed'))).for('update').limit(1)
     if (!open) {
       // Less than the smallest monthly payout carries to next month (D171)
-      if (g.total < min || g.total === 0) {
+      if ((owedAll.get(g.aff) ?? 0) < min || g.total === 0) {
         carried++
         continue
       }
@@ -269,7 +274,8 @@ async function withholdOn(tx: Tx, payoutId: string, w: TaxSettings['withholding'
   const payee = await payeeOf(tx, row)
   const year = await payeeYear(tx, payee, payoutId)
   const r = withholdingOn(row.amount, payee.partnerId ? { partnerId: payee.partnerId } : { individual: true }, year, w)
-  await tx.update(payout).set({ whtKind: r.kind === 'individual' ? 'services' : r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas }).where(eq(payout.id, payoutId))
+  // A person is filed as an individual (D216's individuals' rate), not as services
+  await tx.update(payout).set({ whtKind: r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas }).where(eq(payout.id, payoutId))
 }
 
 /**
@@ -333,7 +339,7 @@ export async function payoutItems(orgId: string, payoutId: string) {
   if (p.affiliateId) {
     const earned = await getAdminDB().select({ bookingCode: affiliateEarning.bookingCode, onDate: affiliateEarning.onDate, amountPesewas: affiliateEarning.amountPesewas })
       .from(affiliateEarning).where(eq(affiliateEarning.payoutId, payoutId)).orderBy(affiliateEarning.onDate, affiliateEarning.bookingCode)
-    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: 'Affiliate share', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
+    return earned.map(e => ({ kind: 'affiliate', bookingCode: e.bookingCode, label: 'Booking by their link', onDate: e.onDate, units: 1, unitNetPesewas: e.amountPesewas, keepsPercent: 100, amountPesewas: e.amountPesewas, rateFromToday: false }))
   }
   return await getAdminDB().select({
     kind: payoutItem.kind,
@@ -369,13 +375,17 @@ export async function oneOf(orgId: string, id: string) {
  */
 export async function markPaid(orgId: string, id: string, o: { reference: string, expectPesewas: number, by: string }) {
   const p = await oneOf(orgId, id)
-  const [done] = await getAdminDB().update(payout).set({ status: 'paid', method: 'manual', reference: o.reference, paidAt: new Date(), paidBy: o.by, failure: null })
-    .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${payout.amountPesewas} - ${payout.withheldPesewas} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
-    .returning({ code: payout.code })
+  // An affiliate's earnings are paid in the same transaction as their payout (D228)
+  const done = await getAdminDB().transaction(async (tx) => {
+    const [row] = await tx.update(payout).set({ status: 'paid', method: 'manual', reference: o.reference, paidAt: new Date(), paidBy: o.by, failure: null })
+      .where(and(eq(payout.id, id), inArray(payout.status, ['owed', 'failed']), sql`${payout.amountPesewas} - ${payout.withheldPesewas} = ${o.expectPesewas}`, sql`${payout.amountPesewas} > 0`))
+      .returning({ code: payout.code })
+    if (row && p.affiliateId) await syncAffiliateEarnings(tx, id)
+    return row
+  })
   if (!done) {
     throw new PayoutError(409, p.status === 'paid' ? 'This payout is already paid.' : p.amountPesewas - p.withheldPesewas !== o.expectPesewas ? 'The amount changed since you opened the list. Look again before marking it paid.' : `A payout that is ${p.status.replace('_', ' ')} can't be marked paid by hand.`)
   }
-  if (p.affiliateId) await syncAffiliateEarnings(getAdminDB(), id)
   await logAuditEvent({ userId: o.by, category: 'payment', action: 'payout.marked_paid', targetType: 'payout', targetId: p.code, details: JSON.stringify({ amountPesewas: p.amountPesewas, withheldPesewas: p.withheldPesewas, sentPesewas: p.amountPesewas - p.withheldPesewas, reference: o.reference }) })
   return { code: p.code, status: 'paid' as const }
 }
@@ -450,6 +460,8 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
   const [p] = await db.select().from(payout).where(and(eq(payout.id, id), orgId ? eq(payout.organizationId, orgId) : sql`true`)).limit(1)
   if (!p) throw new PayoutError(404, 'Payout not found')
   if (p.method !== 'paystack' || !p.reference) throw new PayoutError(409, 'This payout was not sent by Paystack.')
+  // Its earnings follow it whatever happens below, even if an earlier sync was missed (D228)
+  if (p.affiliateId) await syncAffiliateEarnings(db, p.id)
   const t = await usePayoutService().verify('GH', p.reference)
   let next: { status: string, failure: string | null, paidAt?: Date } | null = null
   const payable = p.amountPesewas - p.withheldPesewas
@@ -464,8 +476,8 @@ export async function checkPayout(orgId: string | null, id: string, by: string |
     const from = next.status === 'failed' ? ['sending', 'awaiting_otp', 'paid'] : ['sending', 'awaiting_otp']
     const [moved] = await db.update(payout).set({ status: next.status, failure: next.failure, transferCode: t.transferCode ?? p.transferCode, ...(next.paidAt ? { paidAt: next.paidAt } : {}) })
       .where(and(eq(payout.id, p.id), inArray(payout.status, from))).returning({ status: payout.status })
+    if (moved && p.affiliateId) await syncAffiliateEarnings(db, p.id)
     if (moved) {
-      if (p.affiliateId) await syncAffiliateEarnings(db, p.id)
       if (next.status === 'failed' || (next.status === 'sending' && next.failure)) {
         await raiseAttention({ kind: 'payout_problem', key: `payout_problem:${p.code}:${t.status}:${p.reference}`, reference: p.code, amountPesewas: p.amountPesewas, detail: next.failure ?? 'A payout transfer needs a look.' })
       }
@@ -484,13 +496,13 @@ export async function settleTransfer(reference: string | null, transferCode: str
   if (!p) {
     // One of our payout references that no payout carries now: a transfer from an earlier attempt. Paid twice? Josh looks
     if (reference?.startsWith('snch_po_')) {
-      await raiseAttention({ kind: 'payout_problem', key: `payout_unknown:${reference}`, reference, detail: `Paystack sent a notice for payout transfer ${reference}, which no payout carries now (an earlier attempt). Check in Paystack whether the partner was paid twice.` })
+      await raiseAttention({ kind: 'payout_problem', key: `payout_unknown:${reference}`, reference, detail: `Paystack sent a notice for payout transfer ${reference}, which no payout carries now (an earlier attempt). Check in Paystack whether the payee was paid twice.` })
       return 'payout reference matches no payout; raised'
     }
     return 'not ours'
   }
   if (p.method !== 'paystack' || p.reference !== reference) {
-    await raiseAttention({ kind: 'payout_problem', key: `payout_hand:${reference ?? transferCode}`, reference: p.code, amountPesewas: p.amountPesewas, detail: `Paystack sent a notice for a transfer on ${p.code}, which is now marked paid by hand or sent again. Check in Paystack whether the partner was paid twice.` })
+    await raiseAttention({ kind: 'payout_problem', key: `payout_hand:${reference ?? transferCode}`, reference: p.code, amountPesewas: p.amountPesewas, detail: `Paystack sent a notice for a transfer on ${p.code}, which is now marked paid by hand or sent again. Check in Paystack whether the payee was paid twice.` })
     return `payout ${p.code}: notice for an earlier transfer; raised`
   }
   const r = await checkPayout(null, p.id)
@@ -590,7 +602,7 @@ export async function affiliateStatement(orgId: string, affiliateId: string, ran
     return {
       onDate: String(r.on_date),
       bookingCode: String(r.booking_code),
-      label: 'Affiliate share',
+      label: 'Booking by their link',
       kind: 'affiliate',
       units: 1,
       unitNetPesewas: Number(r.amount_pesewas),

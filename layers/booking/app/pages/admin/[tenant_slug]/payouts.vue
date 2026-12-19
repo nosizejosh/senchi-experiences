@@ -27,7 +27,8 @@ const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
 const today = new Date().toISOString().slice(0, 10)
 const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.oldestOn}T00:00:00Z`)) / 86_400_000) : 0
-const late = computed(() => open.value.filter(p => waited(p) > 7).length)
+// Affiliates are paid monthly for the month before (D228): the 7 days are for partners only
+const late = computed(() => open.value.filter(p => p.payeeKind === 'partner' && waited(p) > 7).length)
 const busy = ref('')
 
 async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
@@ -233,7 +234,7 @@ async function register() {
             </div>
             <div class="mt-3 flex flex-wrap gap-2">
               <UButton :label="shown === p.id ? (p.payeeKind === 'affiliate' ? 'Hide the bookings' : 'Hide the stops') : (p.payeeKind === 'affiliate' ? 'See the bookings' : 'See the stops')" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
-              <UButton v-if="data.canMarkPaid && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
+              <UButton v-if="data.canMarkPaid && (p.payeeKind === 'partner' || data.canTransfer) && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
               <UButton v-if="canSend(p)" label="Pay now" size="sm" icon="i-lucide-send" :disabled="busy === p.id" @click="sending = p" />
               <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
               <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">{{ p.payeeKind === 'affiliate' ? 'Add their Paystack recipient in System → Gift cards and codes → Affiliates to pay now.' : 'Register their mobile money below to pay now.' }}</span>

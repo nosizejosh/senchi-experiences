@@ -264,9 +264,10 @@ export async function listAffiliates() {
   const sums = (await db.execute(sql`
     select affiliate_id, count(*)::int as bookings,
       coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null and on_date >= date_trunc('month', now() at time zone 'UTC')::date), 0)::int as this_month,
       coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is not null), 0)::int as on_list,
       coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
-    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, on_list: number, paid: number }>
+    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, this_month: number, on_list: number, paid: number }>
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
   const wht = (await getTaxSettings()).settings.withholding
   // The year so far for each, on both paths (#568, D225), as Mark paid will count it
@@ -275,12 +276,13 @@ export async function listAffiliates() {
   return rows.map(a => {
     const s = sums.find(x => x.affiliate_id === a.id)
     // What to send when it's paid: what's owed less withholding tax (#549, D216), worked out the way Mark paid will
-    const w = withholdingOn(s?.owed ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
+    // Only this month's off-list earnings can be marked paid by hand (D228)
+    const w = withholdingOn(s?.this_month ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
-      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
-      whtRateBp: w.rateBp, toSendPesewas: (s?.owed ?? 0) - w.withheldPesewas
+      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, byHandPesewas: s?.this_month ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
+      whtRateBp: w.rateBp, toSendPesewas: (s?.this_month ?? 0) - w.withheldPesewas
     }
   })
 }
@@ -330,8 +332,9 @@ export async function affiliateEarnings(id: string) {
 /**
  * Marks an affiliate's owed earnings paid by hand, once their total reaches
  * the smallest payout (the setting; less carries to next month, D171). Since
- * #533 (D228) affiliates are paid on the payout list: this is only for
- * earnings not on a payout yet (this month's, say), paid outside it.
+ * #533 (D228) affiliates are paid on the payout list: this is only for this
+ * month's earnings, paid early outside it; earnings of ended months belong
+ * to the list and are refused here, so the two never pay the same earning.
  */
 export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string, expectPesewas: number }) {
   const { settings } = await getCodeSettings()
@@ -340,10 +343,14 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     // The payout list's lock too (D225): a partner's payouts and its affiliate payments count one year, so they never count it at once
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     await tx.execute(sql`select id from affiliate where id = ${id}::uuid for update`)
-    // Only what isn't on a payout: those are paid on the payout list (#533, D228)
-    const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed'), isNull(affiliateEarning.payoutId)))
+    // Only this month's earnings not on a payout (#533, D228): ended months are the payout list's, so the two never compete
+    const monthStart = `${ghanaToday().slice(0, 7)}-01`
+    const offList = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed'), isNull(affiliateEarning.payoutId)))
+    if (offList.some(e => e.onDate < monthStart)) throw new BookingError(409, 'Earnings from months that have ended are paid on the payout list: build it on Payouts and pay them there.')
+    const owed = offList
+    const onList = ((await tx.execute(sql`select code from payout where affiliate_id = ${id}::uuid and status in ('owed', 'failed', 'sending', 'awaiting_otp') order by code`)).rows as Array<{ code: string }>).map(r => r.code)
     const total = owed.reduce((n, e) => n + e.amountPesewas, 0)
-    if (!owed.length) throw new BookingError(409, 'Nothing is owed off the payout list.')
+    if (!owed.length) throw new BookingError(409, `Nothing is owed off the payout list.${onList.length ? ` This affiliate's earnings are on ${onList.join(', ')} on Payouts: if you already sent the money, mark that payout paid there with your reference.` : ''}`)
     if (total < settings.affiliate.minPayoutPesewas) throw new BookingError(409, 'Less than the smallest payout: it carries to next month.')
     // Withholding tax (#549, D216): a person at the individuals' rate, a partner organisation at theirs, once the year passes the threshold
     const [a] = await tx.select({ partnerId: affiliate.partnerOrganizationId }).from(affiliate).where(eq(affiliate.id, id)).limit(1)
@@ -351,7 +358,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     const year = await payeeYear(tx, { partnerId: a?.partnerId ?? null, affiliateId: id })
     const w = withholdingOn(total, a?.partnerId ? { partnerId: a.partnerId } : { individual: true }, year, (await getTaxSettings()).settings.withholding)
     // What was sent must be what's left to send now (D216): settings or earnings may have changed since the page was opened
-    if (total - w.withheldPesewas !== opts.expectPesewas) throw new BookingError(409, 'The amount changed since you opened the list. Look again before marking it paid.')
+    if (total - w.withheldPesewas !== opts.expectPesewas) throw new BookingError(409, `The amount changed since you opened the list. Look again before marking it paid.${onList.length ? ` Earnings moved to ${onList.join(', ')} on Payouts: if you already sent the money, mark that payout paid there with your reference.` : ''}`)
     // The total withheld is the rate on the total (as the list showed), shared in proportion; the largest earning takes the remainder
     const shares = owed.map(e => Math.floor(w.withheldPesewas * e.amountPesewas / total))
     const largest = owed.reduce((m, e, i) => e.amountPesewas > owed[m]!.amountPesewas ? i : m, 0)

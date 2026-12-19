@@ -42,6 +42,7 @@ import { groupMember, groupPlan } from './group'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import { corporateAccount } from './corporate'
+// codes.ts imports `payout` back (affiliate_earning.payout_id): both references are lazy (`() => x.id`), so the cycle is safe
 import { affiliate } from './codes'
 import type { RefundTier } from './catalogue'
 
