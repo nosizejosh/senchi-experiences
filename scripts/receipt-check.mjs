@@ -145,12 +145,12 @@ try {
   check(rows.length === 1 && rows[0].status === 'held', `one receipt row, held (${rows.map(x => x.status).join(', ')})`)
   if (process.env.SERVER_LOG) {
     await sleep(500)
-    const n = readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`paid for ${b1b.code}`)).length
+    const n = readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`ref=${b1b.code}`)).length
     check(n === 1, `the outbox saw it once (${n})`)
   }
   if (process.env.SERVER_LOG) {
     console.log('== a job finding the receipt being sent by another stays out; one left sending by a crash is sent again')
-    const outboxed = () => readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`paid for ${b1.code}`)).length
+    const outboxed = () => readFileSync(process.env.SERVER_LOG, 'utf8').split('\n').filter(l => l.includes('[outbox] email held') && l.includes(`ref=${b1.code}`)).length
     const boss = new PgBoss({ connectionString: url, schema: 'pgboss', max: 1, supervise: false, schedule: false, migrate: false })
     await boss.start()
     const before = outboxed()
