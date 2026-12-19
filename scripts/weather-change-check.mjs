@@ -19,7 +19,12 @@
  * - not paid by the deadline: ended by the minute job, places back, and a
  *   payment that lands afterwards refunded in full;
  * - the guest and the suppliers are told through the outbox; no guest contact
- *   in the audit log.
+ *   in the audit log;
+ * - System → Weather (#651, D268): saving is for a sys-admin with two-step
+ *   sign-in, a reason, values in bounds and the version read; a change keeps
+ *   the time to pay it was asked under; new asks follow the new hours; a swap
+ *   can give back in full; swaps and next-day moves can be turned off; a
+ *   late payment can be left for the host, who refunds it from the booking.
  *
  * Usage: NODE_ENV=test node scripts/weather-change-check.mjs http://localhost:3000
  * Needs the environment of move-check.mjs plus NUXT_WEATHER_API_BASE (a port
@@ -60,6 +65,7 @@ const productIds = []
 const adminEmail = adminEmails.split(',')[0].trim()
 let ip = 0
 let twoStepWas = null
+let rulesWere = null
 
 // The stand-in forecast: on each trip day a storm from 13:00 (rain 4.2 mm, wind 36 km/h); the day after, dry
 const stormy = new Set()
@@ -355,7 +361,9 @@ try {
   const late2 = (await payStart(`/api/bookings/${e2.bk.code}/weather-change/pay`, { token: e2.bk.token, change: e2.ch.id })).json
   await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [e2.ch.id])
   const s3 = await settle(late2.reference, 60000, new Date().toISOString())
-  check(/refund/.test(s3?.note) && (await change(e2.bk.code)).status === 'held' && (await view(e2.bk)).nights === 1, `paid at Paystack after the deadline, before the minute job ended it: not applied, refunded (${s3?.note})`)
+  // The server's own minute job may end it unpaid meanwhile (its deadline is past): either way it isn't applied
+  const c3 = await change(e2.bk.code)
+  check(/refund/.test(s3?.note) && (c3.status === 'held' || (c3.status === 'ended' && c3.ended_reason === 'unpaid')) && (await view(e2.bk)).nights === 1, `paid at Paystack after the deadline: not applied, refunded (${s3?.note}; ${c3.status})`)
   const e3 = await heldChange(11)
   const inTime = (await payStart(`/api/bookings/${e3.bk.code}/weather-change/pay`, { token: e3.bk.token, change: e3.ch.id })).json
   const paidAt = new Date(Date.now() - 60_000).toISOString()
@@ -400,6 +408,100 @@ try {
   v = await view(g)
   check(r.status === 200 && (v.weatherOffers?.[`${WX}-1`]?.swaps?.length ?? 0) > 0, `after the no, the choices come with the booking (${r.status} ${JSON.stringify(v.weatherOffers)?.slice(0, 120)})`)
 
+  console.log('== H: System → Weather: the calls as settings (#651, D268)')
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  r = await admin('GET', '/api/admin/rules/weather')
+  rulesWere = r.json?.settings ?? null
+  const R0 = r.json
+  check(r.status === 200 && R0.defaults.payHours === 24 && R0.defaults.beforeStopHours === 2 && R0.defaults.maxSwaps === 3 && R0.defaults.nextDayMoves === 1 && R0.defaults.latePayment === 'refund' && R0.defaults.swapRefund === 'terms' && R0.defaults.shares === 'off', `the defaults are as built (${r.status} ${JSON.stringify(R0?.defaults)})`)
+  const anon = person(H)
+  check((await anon('GET', '/api/admin/rules/weather')).status === 401 && (await anon('PUT', '/api/admin/rules/weather', { settings: R0.settings, reason: 'x', basedOn: null })).status === 401, 'signed out: 401')
+  check((await admin('GET', '/api/admin/rules/nope')).status === 404, 'an unknown group: 404')
+  const put = (settings, reason = 'Weather check', basedOn = R0.updatedAt) => admin('PUT', '/api/admin/rules/weather', { settings, reason, basedOn })
+  await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
+  r = await put({ ...R0.settings, payHours: 6 })
+  check(r.status === 403 && /Two-step/.test(r.text), `without two-step sign-in → 403 (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  r = await put({ ...R0.settings, payHours: 73 })
+  check(r.status === 422 && /1 hour to 72 hours/.test(r.text), `73 hours → 422 (${r.status})`)
+  r = await put({ ...R0.settings, shares: 'on' })
+  check(r.status === 422 && /#642/.test(r.text), `shares on waits for #642 → 422 (${r.status})`)
+  r = await put({ ...R0.settings, payHours: 6 }, '')
+  check(r.status === 400, `no reason → 400 (${r.status})`)
+  r = await put({ ...R0.settings, payHours: 6 }, 'Weather check', '2020-01-01T00:00:00.000Z')
+  check(r.status === 409, `an old version → 409 (${r.status})`)
+
+  // Asked under the defaults, answered after the save: it keeps 24 hours to pay
+  const h1 = (await book({ theme: 'anniversary-or-birthday', date: inDays(13), guests: 2, nights: 1, stops: [STAY, { product: WX, day: 1 }], times: { [WX]: '14:00' } })).json
+  await payInFull(h1)
+  await stormOn(h1.code, WX)
+  r = await ask(h1, 1, { kind: 'next_day' })
+  check(r.status === 200, `asked under the defaults (${r.status} ${r.text.slice(0, 80)})`)
+  r = await put({ ...R0.settings, payHours: 6, beforeStopHours: 3, latePayment: 'raise', swapRefund: 'full' })
+  const R1 = r.json
+  check(r.status === 200 && R1.changes.length === 4 && (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.weather' AND created_at > now() - interval '1 minute'`)).rows[0].n >= 1, `saved with a reason, audited (${r.status} ${JSON.stringify(R1?.changes)})`)
+  r = await admin('GET', '/api/admin/rules/weather')
+  check(r.json?.history?.[0]?.reason === 'Weather check' && r.json.settings.payHours === 6, 'the history keeps who and why')
+  let ch1 = await change(h1.code)
+  await record(h1, ch1, dodi, 'yes')
+  const yes1 = Date.now()
+  await record(h1, ch1, host.id, 'yes')
+  ch1 = await change(h1.code)
+  check(ch1.status === 'held' && Math.abs(new Date(ch1.hold_until).getTime() - (yes1 + 24 * 3_600_000)) < 60_000, `asked before the save: still 24 hours to pay (${ch1.hold_until})`)
+
+  // Asked after: 6 hours to pay, and a late payment left for the host
+  const h2 = (await book({ theme: 'anniversary-or-birthday', date: inDays(12), guests: 2, nights: 1, stops: [STAY, { product: WX, day: 1 }], times: { [WX]: '14:00' } })).json
+  await payInFull(h2)
+  await stormOn(h2.code, WX)
+  r = await ask(h2, 1, { kind: 'next_day' })
+  let ch2 = await change(h2.code)
+  check(r.status === 200 && ch2.rules?.payHours === 6 && ch2.rules.latePayment === 'raise', `asked after the save: it keeps the new rules (${r.status} ${r.text.slice(0, 80)} ${JSON.stringify(ch2?.rules)})`)
+  await record(h2, ch2, dodi, 'yes')
+  const yes2 = Date.now()
+  await record(h2, ch2, host.id, 'yes')
+  ch2 = await change(h2.code)
+  check(ch2.status === 'held' && Math.abs(new Date(ch2.hold_until).getTime() - (yes2 + 6 * 3_600_000)) < 60_000, `6 hours to pay (${ch2.hold_until})`)
+  const lateH = (await payStart(`/api/bookings/${h2.code}/weather-change/pay`, { token: h2.token, change: ch2.id })).json
+  await db.query(`UPDATE weather_change SET hold_until = now() - interval '1 minute' WHERE id = $1`, [ch2.id])
+  const sH = await settle(lateH.reference, 60000, new Date().toISOString())
+  const payH = (await db.query(`SELECT id FROM payment WHERE reference = $1`, [lateH.reference])).rows[0]
+  const refH = (await db.query(`SELECT count(*)::int AS n FROM payment_refund WHERE payment_id = $1`, [payH.id])).rows[0].n
+  const attH = (await db.query(`SELECT kind FROM money_attention WHERE dedupe_key = $1`, [`change_late:${payH.id}`])).rows
+  check(!/refund/.test(sH?.note ?? '') && refH === 0 && attH[0]?.kind === 'refund_not_started', `paid after its deadline: not refunded by itself, raised (${sH?.note}; ${refH}; ${JSON.stringify(attH)})`)
+  r = await admin('GET', `/api/host/senchi/bookings/${h2.code}`)
+  const toRefund = r.json?.staffWeatherChanges?.find(c => c.id === ch2.id)?.paymentsToRefund ?? []
+  check(toRefund.length === 1 && toRefund[0].id === payH.id && toRefund[0].amountPesewas === 60000, `the booking's page shows it to refund (${JSON.stringify(toRefund)})`)
+  await minuteJob()
+  const toldH = (await change(h2.code)).told
+  check(!!toldH[`late:${payH.id}`]?.email, `the host's owners and admins told once (${JSON.stringify(toldH[`late:${payH.id}`])})`)
+  const refundH = `/api/host/senchi/bookings/${h2.code}/weather-changes/${ch2.id}/refund`
+  r = await admin('POST', refundH, { confirm: true, paymentId: randomUUID() })
+  check(r.status === 404, `another payment → 404 (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
+  r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
+  check(r.status === 403, `without two-step sign-in → 403 (${r.status})`)
+  await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
+  r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
+  const backH = (await db.query(`SELECT amount_pesewas, reason FROM payment_refund WHERE payment_id = $1`, [payH.id])).rows
+  check(r.status === 200 && backH.length === 1 && backH[0].amount_pesewas === 60000 && backH[0].reason === 'late_payment', `refunded in full by staff (${r.status} ${JSON.stringify(backH)})`)
+  r = await admin('POST', refundH, { confirm: true, paymentId: payH.id })
+  check(r.status === 409, `refunding again → 409 (${r.status})`)
+
+  // A swap gives back in full: GH₵526 back for the cruise, even inside 7 days
+  const h3 = (await book({ theme: 'anniversary-or-birthday', date: inDays(1), guests: 2, stops: [WX], times: { [WX]: '14:00' } })).json
+  await payInFull(h3)
+  await stormOn(h3.code, WX)
+  r = await offers(h3, 0)
+  const swH = r.json?.swaps?.find(x => x.product === SWAP)
+  check(swH?.refundPesewas === 52600 && swH.differencePesewas === -32600, `a swap gives back in full: GH₵526 back, GH₵326 less (${JSON.stringify(swH)})`)
+
+  // Swaps and the next day off
+  r = await admin('GET', '/api/admin/rules/weather')
+  r = await put({ ...r.json.settings, maxSwaps: 0, nextDayMoves: 0 }, 'Weather check off', r.json.updatedAt)
+  check(r.status === 200, `swaps and next-day moves off (${r.status} ${r.text.slice(0, 80)})`)
+  r = await offers(h3, 0)
+  check(r.status === 200 && !r.json.why && r.json.swaps.length === 0 && r.json.nextDay === null && /isn't offered/.test(r.json.nextDayWhy ?? ''), `nothing offered (${JSON.stringify(r.json)?.slice(0, 160)})`)
+
   console.log('== messages: the guest and the suppliers told through the outbox, once; no guest contact in the audit log')
   await minuteJob()
   const told = (await db.query(`SELECT c.told, c.events, b.code FROM weather_change c JOIN booking b ON b.id = c.booking_id WHERE b.code = ANY($1)`, [[...codes]])).rows
@@ -415,6 +517,11 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  // System → Weather back as it was
+  if (rulesWere) {
+    const now = await admin('GET', '/api/admin/rules/weather').catch(() => null)
+    if (now?.json) await admin('PUT', '/api/admin/rules/weather', { settings: rulesWere, reason: 'Weather check: put back', basedOn: now.json.updatedAt }).catch(() => {})
+  }
   if (twoStepWas !== null) await db.query(`UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1`, [adminEmail, twoStepWas])
   const ids = [...codes]
   if (ids.length) {
