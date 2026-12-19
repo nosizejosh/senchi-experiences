@@ -192,19 +192,28 @@ try {
   }
   r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
   check(r.status === 409 && /Wait 10 minutes/.test(r.text), `not twice in 10 minutes (got ${r.status})`)
+  // Two taps at once: one goes, the other is refused, and it counts once
+  await db.query(`UPDATE invoice SET last_sent_at = now() - interval '11 minutes' WHERE number = $1`, [first])
+  const both = await Promise.all([admin('POST', `${B}/invoices/${first}/send`, { confirm: true }), admin('POST', `${B}/invoices/${first}/send`, { confirm: true })])
+  const counted = (await db.query(`SELECT sent_count FROM invoice WHERE number = $1`, [first])).rows[0].sent_count
+  check(both.map(x => x.status).sort().join() === '200,409' && counted === 2, `two taps at once send once (got ${both.map(x => x.status)}, count ${counted})`)
   s = await admin('GET', `${B}/bookings/${t.code}`)
   const sentRow = s.json?.invoices?.find(i => i.number === first)
-  check(!!sentRow?.lastSentAt && sentRow.sentCount === 1 && s.json.company?.billingEmail === `hr-${suffix}@acme.example`, `the card shows it was emailed once and where it goes (${sentRow?.sentCount})`)
+  check(!!sentRow?.lastSentAt && sentRow.sentCount === 2 && sentRow.lastSendResult === 'held' && s.json.company?.billingEmail === `hr-${suffix}@acme.example`, `the card shows it was held in the outbox, twice, and where it goes (${sentRow?.sentCount}, ${sentRow?.lastSendResult})`)
   const sentAudit = (await db.query(`SELECT details FROM audit_log WHERE action = 'invoice.sent' AND target_id = $1`, [t.code])).rows
-  check(sentAudit.length === 1 && sentAudit[0].details.includes('"result":"held"') && !sentAudit[0].details.includes('@'), 'audited as held, with no address')
+  check(sentAudit.length === 2 && sentAudit.every(a => a.details.includes('"result":"held"') && !a.details.includes('@')), 'audited as held, with no address')
+  check((await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'invoice.sent' AND target_id = $1 AND status = 'held'`, [t.code])).rows[0].n === 2, 'its audit status is held, not sent')
   r = await member('GET', `${B}/bookings/${t.code}`)
   check(r.status === 200 && r.json?.company?.billingEmail === null, 'a member sees no billing email on the booking')
-  // An allowed address goes to the email provider; with none set up in CI it fails, says so, and gives the claim back
+  // An allowed address goes to the email provider; with none set up in CI it says which setting, and gives the claim back
   await db.query(`UPDATE corporate_account SET billing_email = $1 WHERE id = $2`, [adminEmails.split(',')[0].trim(), acme])
   await db.query(`UPDATE invoice SET last_sent_at = now() - interval '11 minutes' WHERE number = $1`, [first])
   r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
-  const after = (await db.query(`SELECT sent_count FROM invoice WHERE number = $1`, [first])).rows[0]
-  check(r.status === 502 && /didn't go/.test(r.text) && after.sent_count === 1, `a send the provider refuses: 502, and it can be tried again at once (got ${r.status}, ${after.sent_count})`)
+  let after = (await db.query(`SELECT sent_count FROM invoice WHERE number = $1`, [first])).rows[0]
+  check(r.status === 409 && /NUXT_RESEND_API_KEY/.test(r.text) && after.sent_count === 2, `email not set up: it names the setting, and nothing is counted (got ${r.status}, ${after.sent_count})`)
+  r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  after = (await db.query(`SELECT sent_count FROM invoice WHERE number = $1`, [first])).rows[0]
+  check(r.status === 409 && /NUXT_RESEND_API_KEY/.test(r.text) && !/Wait 10 minutes/.test(r.text) && after.sent_count === 2, `and it can be tried again at once (got ${r.status} ${r.json?.statusMessage})`)
   await db.query(`UPDATE corporate_account SET billing_email = $1 WHERE id = $2`, [`hr-${suffix}@acme.example`, acme])
   r = await admin('GET', `${B}/invoices/${first}`)
   let text = pdfText(r)
@@ -225,6 +234,11 @@ try {
   console.log('== the booking changes: a new invoice voids the old one')
   r = await admin('POST', `${B}/bookings/${t.code}/quote`, { lines: atCard.map((l, i) => i === 0 ? { ...l, amountPesewas: l.amountPesewas + 20000, reason: 'Bigger coach' } : l), validUntil: inDays(7) })
   check(r.status === 200, `quoted again with a bigger coach (got ${r.status})`)
+  // The invoice in force no longer says the total: it can't be emailed until it's issued again (#584, D255)
+  await db.query(`UPDATE invoice SET last_sent_at = null WHERE number = $1`, [first])
+  r = await admin('POST', `${B}/invoices/${first}/send`, { confirm: true })
+  s = await admin('GET', `${B}/bookings/${t.code}`)
+  check(r.status === 409 && /Issue it again first/.test(r.text) && s.json.invoices.find(i => i.number === first)?.emailable === false, `an invoice that no longer says the total isn't emailed, and the card offers no Email it (got ${r.status})`)
   r = await admin('POST', `${B}/bookings/${t.code}/invoices`, { po: 'PO 2027/114' })
   const second = r.json?.number
   check(r.status === 200 && r.json.replaced === first && Number(second.split('-')[2]) === Number(first.split('-')[2]) + 1 && r.json.totalPesewas === total + 20000, `${second} replaces ${first}, the next number (got ${r.status} ${second})`)
