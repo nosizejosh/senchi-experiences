@@ -36,6 +36,7 @@ const everywhere = ['actions/checkout', 'actions/setup-node', 'Install dependenc
 const handoffs = [
   { what: 'the shared plan link (.group-page)', writes: /KEEP_GROUP=1/, reads: /cat \.group-page/ },
   { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /cat \.live-page/ },
+  { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
 ]
 

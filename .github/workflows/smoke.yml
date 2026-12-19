@@ -1116,6 +1116,13 @@ jobs:
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
+      - name: A paid booking's own page, kept for the gates (#488)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        run: |
+          echo "== a paid booking's own page, kept for axe and Lighthouse"
+          sleep 11  # one sign-in; let the rate-limit window pass (#126)
+          KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
+
       - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
         if: matrix.group == 'money'
         run: |
@@ -1162,7 +1169,9 @@ jobs:
         run: |
           # The group page needs a group's link (#99): the group check left one
           # The live day and the family page need their links (#132): the trip companion check left them
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null)"
+          # A paid booking's own page (#488): the booking page check left it. A plain assignment, so a missing file fails the step
+          BOOKING=$(cat .booking-page)
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING"
           node scripts/axe-check.mjs http://localhost:3000
 
       - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
@@ -1207,7 +1216,9 @@ jobs:
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
           for p in $LIVE; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE"
+          BOOKING=$(cat .booking-page)  # a paid booking's own page (#488), left by the booking page check; missing fails the step
+          curl -s -o /dev/null "http://localhost:3000$BOOKING"
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING"
           npx lhci autorun --config=./lighthouserc.cjs
 
       - name: Lighthouse numbers per page
