@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Memories (#133, D208 to D211, D240 to D242), against a running server and
+ * Memories (#133, D208 to D211, D240 to D243), against a running server and
  * its database:
  *
  * - who sees the album: no key 401 everywhere; a stranger, another group's
  *   member and a code that doesn't exist get the same 404; before the trip's
- *   first day a key is refused with the day it opens (409); a member who
- *   leaves the plan loses the album;
+ *   first day a key is refused with the day it opens (409); someone who
+ *   joined after the trip gets no key; a member who leaves the plan loses
+ *   the album and its anniversary note; each phone has its own key (D243);
+ * - hidden details stripped on the server: a photo's Exif, a clip's location;
  * - the album key: issued with the group's token, set as an HttpOnly,
  *   SameSite=Strict cookie on the album's two paths only; a new key replaces
  *   the old; a change needs the key in the header, never the cookie alone;
@@ -129,7 +131,8 @@ async function makeGroup(daysAgo, people, name) {
   const members = {}
   for (const [i, p] of people.entries()) {
     const t = token()
-    const m = (await db.query('INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, now() + $6 * interval \'1 second\') RETURNING id', [g.id, p.name, p.phone, p.role ?? 'member', sha(t), i])).rows[0]
+    // Joined before the trip, as the people on it did (D243: someone joining afterwards gets no key)
+    const m = (await db.query('INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, created_at) VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, LEAST(now(), $7::date - 7) + $6 * interval \'1 second\') RETURNING id', [g.id, p.name, p.phone, p.role ?? 'member', sha(t), i, date])).rows[0]
     members[p.name] = { token: t, id: m.id }
   }
   return { code, id: g.id, date, stops: plan.stops, members }
@@ -176,6 +179,13 @@ try {
   const esiKey = await keyFor(A, 'Esi')
   const yawKey = await keyFor(B, 'Yaw')
   check(!!kojoKey && !!esiKey && !!yawKey, 'the others get keys')
+  const kojoPhone2 = await keyFor(A, 'Kojo')
+  check(!!kojoPhone2 && (await call('GET', `/api/memories/${A.code}`, { key: kojoKey })).status === 200 && (await call('GET', `/api/memories/${A.code}`, { key: kojoPhone2 })).status === 200, 'a second phone gets its own key, and the first phone\'s still opens the album (D243)')
+  const late = token()
+  await db.query("INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, created_at) VALUES (gen_random_uuid(), $1, 'Late', '+233240000092', 'member', $2, now())", [A.id, sha(late)])
+  r = await call('POST', `/api/memories/${A.code}/key`, { token: late })
+  check(r.status === 404, `someone who joined from the link after the trip's last day gets no key, as a stranger (${r.status})`)
+  await db.query("DELETE FROM group_member WHERE group_id = $1 AND first_name = 'Late'", [A.id])
 
   r = await call('GET', `/api/memories/${A.code}`, { key: amaKey })
   check(r.status === 200 && r.json?.items?.length === 0 && r.json?.people === 3 && r.json?.title === 'Kojo\'s 30th' && r.json?.me?.organiser === true, `a member reads the empty album: 3 people, organiser (${r.status})`)
@@ -217,6 +227,25 @@ try {
   check(r.status === 413 && r.json?.statusMessage === 'That clip is over 40 MB', `a clip over 40 MB is refused (${r.status} ${r.json?.statusMessage})`)
   r = await add(A.code, kojoKey, jpeg(2), { small: jpeg(2), takenAt: '2019-01-01T10:00:00Z' })
   const oldPhoto = r.json?.id
+  // Sent straight to the server, not redrawn by a phone: the server strips hidden details itself (D243)
+  const exif = Buffer.concat([jpeg(3).subarray(0, 2), Buffer.from([0xFF, 0xE1, 0, 20]), Buffer.from('Exif\0\0GPS 5.62N\0\0'), jpeg(3).subarray(2)])
+  const withExif = (await add(A.code, kojoKey, exif, {})).json?.id
+  const exifKey = (await db.query('SELECT object_key FROM memory_item WHERE id = $1', [withExif])).rows[0]?.object_key
+  const storedPhoto = exifKey ? readFileSync(join(UPLOADS, exifKey)) : Buffer.from('Exif')
+  check(!storedPhoto.includes('Exif') && !storedPhoto.includes('GPS 5.62N') && storedPhoto.subarray(-100).equals(jpeg(3).subarray(-100)), 'a photo\'s Exif and location are stripped on the server, the picture kept')
+  const where = clip(12)
+  const udta = Buffer.from([0, 0, 0, 28, ...Buffer.from('udta'), 0, 0, 0, 20, 0xA9, ...Buffer.from('xyz'), ...Buffer.from('+05.6-000.2/')])
+  const mov = Buffer.concat([where.subarray(0, 4), Buffer.from('ftyp'), where.subarray(8)])
+  // Put the user data inside moov: grow moov's size by the box
+  const moovAt = mov.indexOf('moov') - 4
+  const moovSize = mov.readUInt32BE(moovAt)
+  const withWhere = Buffer.concat([mov.subarray(0, moovAt + moovSize), udta, mov.subarray(moovAt + moovSize)])
+  withWhere.writeUInt32BE(moovSize + udta.length, moovAt)
+  const whereId = (await add(A.code, kojoKey, withWhere, { type: 'video/mp4' })).json?.id
+  const whereKey = (await db.query('SELECT object_key FROM memory_item WHERE id = $1', [whereId])).rows[0]?.object_key
+  const storedClip = whereKey ? readFileSync(join(UPLOADS, whereKey)) : Buffer.from('+05.6')
+  check(!storedClip.includes('+05.6') && !storedClip.includes('udta') && storedClip.length === withWhere.length, 'a clip\'s location is stripped on the server, its size unchanged')
+  for (const id of [withExif, whereId].filter(Boolean)) await act(A.code, kojoKey, { do: 'remove', item: id })
   let v = await view(A.code, kojoKey)
   const ama1 = v?.items?.find(i => i.id === first)
   const clipView = v?.items?.find(i => i.id === clipId)
@@ -305,11 +334,13 @@ try {
 
   console.log('== leaving the plan ends the album for that person')
   const kojoGm = A.members.Kojo.id
+  // Kojo asked for the anniversary note before leaving: none may come (D240)
+  const kojoNote = await call('POST', `/api/memories/${A.code}/remind`, { key: kojoKey, body: { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/ci-memories-left', keys: { p256dh: createECDH('prime256v1').generateKeys().toString('base64url'), auth: randomBytes(16).toString('base64url') } } }, headers: { origin: H } })
+  check(kojoNote.status === 200, `a member asks for the note (${kojoNote.status})`)
   await db.query('UPDATE group_member SET left_at = now() WHERE id = $1', [kojoGm])
   r = await call('GET', `/api/memories/${A.code}`, { key: kojoKey })
   check(r.status === 404, `a member who left the plan: 404 (${r.status})`)
   check((await view(A.code, amaKey)).items.some(i => i.byName === 'a friend'), 'what they added stays, credited to "a friend"')
-  await db.query('UPDATE group_member SET left_at = null WHERE id = $1', [kojoGm])
 
   console.log('== Remind me on this phone (D5)')
   const phoneKey = () => createECDH('prime256v1').generateKeys().toString('base64url')
@@ -322,9 +353,13 @@ try {
   const r2 = await call('POST', `/api/memories/${A.code}/remind`, { key: esiKey, body: { subscription: sub(2) }, headers: { origin: H } })
   check(r.status === 200 && r2.status === 200, `two phones ask for the note (${r.status} ${r2.status})`)
   const reminders = (await db.query('SELECT allowlisted FROM memory_reminder WHERE group_id = $1 ORDER BY allowlisted DESC', [A.id])).rows.map(x => x.allowlisted)
-  check(JSON.stringify(reminders) === '[true,false]', `the allowlisted number is kept as a yes, the other as a no, no number (${reminders})`)
+  check(JSON.stringify(reminders) === '[true,false,false]', `the allowlisted number is kept as a yes, the others as a no, no number (${reminders})`)
   await db.query("UPDATE group_plan SET ends_on = (current_date - interval '1 year')::date, on_date = (current_date - interval '1 year')::date WHERE id = $1", [A.id])
   let done = await runJob('memories.anniversary') && (await db.query('SELECT count(*)::int AS n FROM memory_reminder WHERE group_id = $1 AND sent_at IS NOT NULL', [A.id])).rows[0].n === 2
+  const leftNote = (await db.query("SELECT sent_at FROM memory_reminder WHERE endpoint LIKE '%ci-memories-left'")).rows[0]
+  check(leftNote && leftNote.sent_at === null, 'no note for the member who left the plan')
+  await db.query('UPDATE group_member SET left_at = null WHERE id = $1', [kojoGm])
+  await db.query("DELETE FROM memory_reminder WHERE endpoint LIKE '%ci-memories-left'")
   const out = (await db.query('SELECT allowlisted, outcome FROM memory_reminder WHERE group_id = $1', [A.id])).rows
   check(done && out.find(o => !o.allowlisted)?.outcome === 'held' && (!out.find(o => o.allowlisted) || out.find(o => o.allowlisted).outcome !== 'held'), `on the anniversary: held for the phone off the allowlist, tried for the one on it (${JSON.stringify(out)})`)
   const sentAt = (await db.query('SELECT max(sent_at) AS t FROM memory_reminder WHERE group_id = $1', [A.id])).rows[0].t
@@ -375,7 +410,7 @@ try {
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!['0240000099', '233240000098', '233240000097'].some(p => log.includes(p)) && ![amaKey, kojoKey, esiKey].some(k => log.includes(k)) && !log.includes('fcm/send/ci-memories'), 'the server log has no phone, album key or push address')
+    check(!['240000099', '240000098', '240000097', '240000092'].some(p => log.includes(p)) && ![amaKey, kojoKey, esiKey].some(k => log.includes(k)) && !log.includes('fcm/send/ci-memories'), 'the server log has no phone, album key or push address')
   }
 }
 finally {

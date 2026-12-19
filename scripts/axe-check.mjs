@@ -54,6 +54,8 @@ for (const width of [390, 1280]) {
     const page = await ctx.newPage()
     await page.goto(base + path, { waitUntil: 'networkidle' })
     await page.waitForTimeout(500)
+    // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
+    if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     for (const v of violations) {
       // The target and axe's own summary (it names the colours and the ratio), so a CI failure can be fixed from the log

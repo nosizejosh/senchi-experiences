@@ -1,5 +1,5 @@
 /**
- * Memories (#133, D208 to D211, D240 to D242): the rules the album's page and
+ * Memories (#133, D208 to D211, D240 to D243): the rules the album's page and
  * server share, the zip of Save everything, and the jobs' dates and words.
  */
 import { execFileSync } from 'node:child_process'
@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { albumState, anniversaryOf, anniversaryText, clipLength, mayDestroy, creditName, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, wall, MEMORY_WORDS, type WallItem } from '../../../layers/memories/shared/utils/memories'
+import { albumState, anniversaryOf, anniversaryText, clipLength, mayDestroy, scrubMemory, creditName, isoMediaSeconds, kindOf, sniffMemoryType, stopAt, takenTime, wall, MEMORY_WORDS, type WallItem } from '../../../layers/memories/shared/utils/memories'
 import { crc32, memoryParts, zipStream } from '../../../layers/memories/server/utils/zip'
 import { pushAllowed } from '../../../server/utils/push'
 
@@ -206,5 +206,47 @@ describe('who may remove (D210)', () => {
     expect(mayDestroy(item, { sysAdmin: 'u1' })).toBe(true)
     expect(mayDestroy(item, { job: 'retention' })).toBe(true)
     expect(mayDestroy({ memberId: 'p', shelf: 'partner' }, { member: 'kojo', role: 'organiser' })).toBe(false)
+  })
+})
+
+describe('hidden details out on the server (D243)', () => {
+  const has = (b: Uint8Array, s: string) => Buffer.from(b).includes(Buffer.from(s))
+  it('a JPEG loses Exif, XMP, IPTC and comments, and keeps JFIF, its tables and the image', () => {
+    const seg = (m: number, body: string) => [0xFF, m, 0, body.length + 2, ...ascii(body)]
+    const image = [0xFF, 0xDA, 0, 4, 1, 2, 9, 9, 9, 0xFF, 0xD9]
+    const jpg = new Uint8Array([0xFF, 0xD8, ...seg(0xE0, 'JFIF\0'), ...seg(0xE1, 'Exif\0\0GPS 5.6N'), ...seg(0xE1, 'http://ns.adobe.com/xap/'), ...seg(0xED, 'Photoshop 3.0'), ...seg(0xFE, 'made at the lake'), ...seg(0xDB, 'tables'), ...image])
+    const out = scrubMemory('image/jpeg', jpg)
+    expect(has(out, 'Exif') || has(out, 'GPS') || has(out, 'adobe') || has(out, 'Photoshop') || has(out, 'lake')).toBe(false)
+    expect(has(out, 'JFIF') && has(out, 'tables')).toBe(true)
+    expect([...out.slice(-image.length)]).toEqual(image)
+    expect(sniffMemoryType(out)).toBe('image/jpeg')
+  })
+  it('a PNG loses its text, time and Exif chunks', () => {
+    const chunk = (t: string, body: string) => [...u32(body.length), ...ascii(t), ...ascii(body), 0, 0, 0, 0]
+    const png = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...chunk('IHDR', 'abcdefghijklm'), ...chunk('tEXt', 'Location 5.6N'), ...chunk('eXIf', 'MM'), ...chunk('IDAT', 'pixels'), ...chunk('IEND', '')])
+    const out = scrubMemory('image/png', png)
+    expect(has(out, 'Location') || has(out, 'eXIf')).toBe(false)
+    expect(has(out, 'IHDR') && has(out, 'pixels') && has(out, 'IEND')).toBe(true)
+  })
+  it('a WebP loses its EXIF and XMP chunks, their flags and the RIFF size follows', () => {
+    const le = (n: number) => [n & 255, n >> 8 & 255, n >> 16 & 255, n >> 24 & 255]
+    const chunk = (t: string, body: number[]) => [...ascii(t), ...le(body.length), ...body, ...(body.length % 2 ? [0] : [])]
+    const body = [...ascii('WEBP'), ...chunk('VP8X', [0x0C, 0, 0, 0, 1, 0, 0, 1, 0, 0]), ...chunk('VP8 ', [1, 2, 3, 4]), ...chunk('EXIF', ascii('GPS 5.6N')), ...chunk('XMP ', ascii('<x/>'))]
+    const webp = new Uint8Array([...ascii('RIFF'), ...le(body.length), ...body])
+    const out = scrubMemory('image/webp', webp)
+    expect(has(out, 'GPS') || has(out, 'XMP ')).toBe(false)
+    expect(new DataView(out.buffer).getUint32(4, true)).toBe(out.length - 8)
+    expect(out[20]! & 0x0C).toBe(0)
+    expect(sniffMemoryType(out)).toBe('image/webp')
+  })
+  it('an MP4 or MOV: user data and metadata become free space of the same size; the length still reads', () => {
+    const where = box('udta', box('\xA9xyz', ascii('+05.6-000.2/')))
+    const meta = box('meta', ascii('com.apple.quicktime.location.ISO6709'))
+    const mov = new Uint8Array([...box('ftyp', ascii('qt  ')), ...box('moov', [...mvhd0(600, 9000), ...meta, ...box('trak', where), ...where]), ...box('mdat', [1, 2, 3])])
+    const out = scrubMemory('video/quicktime', mov)
+    expect(out.length).toBe(mov.length)
+    expect(has(out, 'udta') || has(out, 'meta') || has(out, '+05.6') || has(out, 'location')).toBe(false)
+    expect(isoMediaSeconds(out)).toBe(15)
+    expect([...out.slice(-11)]).toEqual([...mov.slice(-11)])
   })
 })

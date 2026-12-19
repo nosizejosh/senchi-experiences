@@ -287,7 +287,7 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     const readers = files.filter(f => /\bmemoryItem\b|memory_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/') && f !== 'server/database/schema/memories.ts')
     // A guest's copy counts what they added and names the trip (B6), never an item's content
     expect(readers).toEqual(['layers/booking/server/utils/guestData.ts'])
-    expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`'])
+    expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`,'])
     const admin = files.filter(f => f.file.startsWith('layers/memories/server/api/admin/'))
     expect(admin.length).toBe(2)
     for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
@@ -301,6 +301,6 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
 
   it('the album\'s files are a door', () => {
     const photos = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Sharing guests\' photos publicly')!
-    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
+    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
   })
 })

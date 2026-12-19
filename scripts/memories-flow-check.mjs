@@ -88,7 +88,8 @@ try {
   const stops = (await db.query("SELECT slug, name FROM product WHERE kind <> 'stay_night' ORDER BY slug LIMIT 2")).rows
   const plan = { theme: 'lake-day-out', name: 'Flow trip', date, guests: 2, stops: stops.map((s, i) => ({ product: s.slug, label: s.name, at: i ? '13:30' : '10:00' })) }
   groupId = (await db.query('INSERT INTO group_plan (id, code, theme_slug, plan, on_date, ends_on) VALUES (gen_random_uuid(), $1, $2, $3, $4, $4) RETURNING id', [code, 'lake-day-out', plan, date])).rows[0].id
-  await db.query("INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash) VALUES (gen_random_uuid(), $1, 'Ama', '+233240000094', 'organiser', $2), (gen_random_uuid(), $1, 'Kojo', '+233240000093', 'member', $3)", [groupId, sha(amaToken), sha(kojoToken)])
+  // Joined a week before the trip, as the people on it did (D243)
+  await db.query("INSERT INTO group_member (id, group_id, first_name, phone, role, token_hash, created_at) VALUES (gen_random_uuid(), $1, 'Ama', '+233240000094', 'organiser', $2, $4::date - 7), (gen_random_uuid(), $1, 'Kojo', '+233240000093', 'member', $3, $4::date - 6)", [groupId, sha(amaToken), sha(kojoToken), date])
 
   const phone = async (token) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
@@ -124,7 +125,14 @@ try {
   const stored = (await db.query('SELECT object_key, width, height, size, stop FROM memory_item WHERE group_id = $1', [groupId])).rows[0]
   const bytes = stored ? readFileSync(join(UPLOADS, stored.object_key)) : Buffer.alloc(0)
   const hasExif = bytes.includes(Buffer.from('Exif\0\0'))
-  check(!!stored && !hasExif && Math.max(stored.width, stored.height) === 2048 && bytes[0] === 0xFF && bytes[1] === 0xD8, `made smaller on the phone (${stored?.width}×${stored?.height}) and its hidden details, the location with them, gone (Exif ${hasExif})`)
+  // The stored photo's own size, from its frame header (SOF), not what the page reported
+  let sof = null
+  for (let i = 2; i + 9 < bytes.length && bytes[i] === 0xFF;) {
+    const m = bytes[i + 1]
+    if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) { sof = { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) }; break }
+    i += 2 + bytes.readUInt16BE(i + 2)
+  }
+  check(!!stored && !hasExif && sof && Math.max(sof.width, sof.height) === 2048 && sof.width === stored.width, `made smaller on the phone (the stored JPEG is ${sof?.width}×${sof?.height}) and its hidden details, the location with them, gone (Exif ${hasExif})`)
   check(stored?.stop === stops[1]?.slug, `placed at the stop it was taken at, from its own time (${stored?.stop})`)
   check(await page.evaluate(() => window.__media) === 0, 'the page never asked for the camera')
   await page.getByRole('button', { name: 'Done' }).click()
