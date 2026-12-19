@@ -200,7 +200,8 @@ const levelCards = [
             :items="getRoleDropdownItems(original)"
             :ui="{ content: 'w-40' }"
           >
-            <UBadge
+            <!-- A button, not a badge: the menu's trigger takes aria-expanded, which a span may not carry (#471) -->
+            <UButton
               :label="original.role === 'sys-admin' ? t('userMgmt.roles.sysAdmin') : t('userMgmt.roles.user')"
               :color="original.role === 'sys-admin' ? 'primary' : 'neutral'"
               variant="soft"
@@ -219,7 +220,7 @@ const levelCards = [
       <p class="text-sm text-muted mb-4">{{ t('accessControl.orgPermissionsDesc') }}</p>
 
       <UCard :ui="{ body: 'p-0' }">
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" :aria-label="t('accessControl.orgPermissions')">
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b border-default">

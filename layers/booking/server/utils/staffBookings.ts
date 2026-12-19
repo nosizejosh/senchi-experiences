@@ -1,12 +1,15 @@
 import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { staffChanges } from './weatherChanges'
 import { bookingView } from './bookingView'
 import { aiWayOf } from '../../../catalogue/shared/utils/aiTraffic'
 import { bookingToken } from './bookingLink'
+import { cardPricesFor, invoicesOf } from './corporate'
+import { creditOffer, creditView } from './credit'
 
 /**
  * The back office's bookings (#45, D104), for one host. The host comes from
@@ -23,7 +26,8 @@ const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_4
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success'), 0)
-  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)`
+  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  + coalesce((select sum(t.amount_pesewas) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
 const themeNameSql = sql<string>`coalesce((select t.name from theme t where t.slug = "booking"."theme_slug"), "booking"."theme_slug")`
@@ -135,7 +139,8 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     eq(booking.organizationId, organizationId),
     inArray(booking.status, [...ACTIVE_STATUSES]),
     // A request waits however old its day; anything else has a day still to come
-    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`)
+    // A booking on credit stays until it's paid: its due day comes after the trip (#583, D254)
+    or(eq(booking.status, 'requested'), sql`${booking.onDate} >= ${yesterday}`, sql`${booking.onCreditAt} is not null`)
   )).orderBy(asc(booking.onDate))
   const ids = rows.map(r => r.id)
   const lines = ids.length
@@ -160,7 +165,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
   const [lines, payments, refunds, history, notes] = await Promise.all([
-    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, answeredAt: bookingLine.answeredAt })
+    db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, supplierId: bookingLine.supplierOrganizationId, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, b.id)).orderBy(asc(payment.createdAt)),
@@ -174,6 +179,12 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       .where(eq(bookingNote.bookingId, b.id)).orderBy(desc(bookingNote.createdAt)).limit(200)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
+  // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
+  const [found] = b.corporateAccountId ? await db.select({ id: corporateAccount.id, name: corporateAccount.name, tin: corporateAccount.tin, billingEmail: corporateAccount.billingEmail }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1) : []
+  // Where an emailed invoice goes (#584, D255): a person's address, for owners and admins only
+  const company = found ? { ...found, billingEmail: opts.canEdit ? found.billingEmail : null } : undefined
+  const cardPrices = company && ['requested', 'quoted'].includes(b.status) ? await cardPricesFor(b) : {}
+  const invoices = await invoicesOf(b.id)
   const link = opts.canEdit ? `${opts.origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate))}` : null
   // A request has no price yet: nothing to send until it's quoted. A quote inside the
   // balance window, or under a 100% deposit, is paid in full (D57), so the words follow the money
@@ -188,6 +199,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   // Staff see every tax (#549, D215), whatever guests are shown
   const breakdown = b.taxBreakdown as TaxBreakdown | null
   return {
+    /** Weather changes (#590, D261): who must answer, who has, the money, and a refund to send */
+    staffWeatherChanges: await staffChanges(b.id),
     ...view,
     staffTaxes: breakdown && breakdown.taxes.length ? { netPesewas: breakdown.netPesewas, taxes: breakdown.taxes.map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: t.amountPesewas })) } : null,
     themeName: named?.name ?? b.themeSlug,
@@ -196,7 +209,7 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     agentName: b.agentName,
     cancelledAt: b.cancelledAt,
     quotedAt: b.quotedAt,
-    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null })),
+    lines: view.lines.map(l => ({ ...l, supplier: supplierOf.get(l.product)?.supplier ?? null, answeredAt: supplierOf.get(l.product)?.answeredAt ?? null, ownStop: supplierOf.get(l.product)?.supplierId === b.organizationId })),
     payments: payments.map(p => ({
       reference: p.reference,
       purpose: p.purpose,
@@ -213,6 +226,12 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
       ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))
     ].sort((x, y) => x.at.getTime() - y.at.getTime()),
+    company: company ?? null,
+    cardPrices,
+    invoices,
+    /** On credit (#583, D254): the due day, what's left, overdue and the bank transfers; or, for a company with terms, what credit would do */
+    credit: await creditView(b),
+    creditOffer: opts.canEdit && company ? await creditOffer(b) : null,
     canEdit: opts.canEdit,
     guestLink: link,
     whatsapp: message ? guestWhatsApp(b.contactPhone, message) : null

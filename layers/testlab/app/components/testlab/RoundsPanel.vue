@@ -161,7 +161,7 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
           <h3 class="font-semibold">Coverage: {{ p.planName }}</h3>
           <p class="text-sm text-muted">Tests accepted on each phone and network, out of those it needs. Red: needed and nobody assigned.</p>
         </template>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead><tr class="text-left text-muted"><th class="py-1 pr-2">Section</th><th v-for="c in detail.cells" :key="c.key" class="px-1 font-normal">{{ c.label }}</th></tr></thead>
             <tbody>
@@ -179,7 +179,7 @@ const dueLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('e
       <UCard>
         <template #header><h3 class="font-semibold">Assignments</h3></template>
         <p v-if="!detail.assignments.length" class="text-sm text-muted">Nobody yet.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-muted"><tr><th class="py-1 pr-3">Tester</th><th class="pr-3">Plan and section</th><th class="pr-3">Phone and network</th><th class="pr-3">Tests</th><th class="pr-3">Sent</th><th class="pr-3">Accepted</th><th /></tr></thead>
             <tbody>

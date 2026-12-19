@@ -6,8 +6,10 @@
  * build's time (`.output/nitro.json`) with the newest source file and stops
  * with "the build is older than <file>: run npm run build".
  *
- * Only localhost is checked (CI builds fresh, and a dev server has no
- * `.output`, so there is nothing to compare). FRESH_BUILD_SKIP=1 turns it off.
+ * Only localhost is checked (a dev server has no `.output`, so there is
+ * nothing to compare). FRESH_BUILD_SKIP=1 turns it off; the smoke test's
+ * groups set it, because their build comes from the run's build job and is
+ * checked by its commit instead (D233).
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'

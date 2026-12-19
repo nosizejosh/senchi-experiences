@@ -1,0 +1,98 @@
+<script setup lang="ts">
+/**
+ * Weather changes on staff's booking page (#590, D261): each change the guest
+ * asked (the next day, one more night, or a swap), who must say yes and who
+ * has, the money, and the deadline. Owners and admins record a supplier's yes
+ * or no for a partner with no login, a stop or stay the host runs, or a
+ * partner who answered by phone (D229); and send what a change owes back,
+ * with two-step sign-in (D104).
+ */
+import { staffCedis, fetchProblem } from '../../shared/utils/staff'
+
+interface Supplier { organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }
+interface Change { id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Supplier[] }
+
+const props = defineProps<{ slug: string, code: string, canEdit: boolean, changes: Change[] }>()
+const emit = defineEmits<{ changed: [] }>()
+const toast = useToast()
+
+const busy = ref('')
+const confirming = ref<Change | null>(null)
+const role = (r: Supplier['role']) => r === 'stay' ? 'one more night' : r === 'swap' ? 'the swap' : 'the stop on the next day'
+const money = (c: Change) => c.differencePesewas > 0 ? `${staffCedis(c.differencePesewas)} more` : c.differencePesewas < 0 ? `${staffCedis(-c.differencePesewas)} less` : 'Same price'
+const STATUS: Record<string, string> = { asked: 'Waiting for answers', held: 'Held: the guest pays', applied: 'Done', declined: 'A supplier said no', ended: 'Ended' }
+const ENDED: Record<string, string> = { unpaid: 'not paid in time', full: 'the places went', day_started: 'the day came first', booking_ended: 'the booking ended' }
+const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }) : ''
+
+async function record(c: Change, s: Supplier, answer: 'yes' | 'no') {
+  busy.value = `${c.id}-${s.organizationId}`
+  try {
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/answer`, { method: 'POST', body: { answer, supplier: s.organizationId } })
+    toast.add({ title: `${s.name}: ${answer}`, description: 'The guest is told by text and email.', color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+  }
+}
+async function sendRefund(c: Change) {
+  busy.value = `refund-${c.id}`
+  try {
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/weather-changes/${c.id}/refund`, { method: 'POST', body: { confirm: true } })
+    toast.add({ title: `${staffCedis(c.backPesewas)} sent back`, description: 'The guest is told it\'s on its way.', color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not sent', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    confirming.value = null
+  }
+}
+</script>
+
+<template>
+  <UCard v-if="changes.length" :ui="{ body: 'p-0 sm:p-0' }">
+    <template #header>
+      <h2 class="font-semibold text-highlighted">Weather changes</h2>
+    </template>
+    <ul class="divide-y divide-default">
+      <li v-for="c in changes" :key="c.id" class="space-y-2 px-4 py-3">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-medium text-highlighted">{{ c.words }}</p>
+            <p class="text-sm text-muted">Asked {{ when(c.askedAt) }} · {{ money(c) }}</p>
+          </div>
+          <UBadge :color="c.status === 'held' || c.status === 'asked' ? 'warning' : 'neutral'" variant="subtle">{{ STATUS[c.status] ?? c.status }}{{ c.endedReason ? ` (${ENDED[c.endedReason] ?? c.endedReason})` : '' }}</UBadge>
+        </div>
+        <ul class="space-y-1">
+          <li v-for="s in c.suppliers" :key="s.organizationId + s.role" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>{{ s.name }} · {{ role(s.role) }}: <b>{{ s.answer ? `${s.answer}${s.by === 'staff' ? ' (recorded)' : ''}` : 'waiting' }}</b></span>
+            <span v-if="canEdit && c.status === 'asked' && !s.answer" class="flex gap-2">
+              <UButton size="xs" icon="i-lucide-check" label="Yes" variant="soft" :loading="busy === `${c.id}-${s.organizationId}`" :disabled="!!busy" @click="record(c, s, 'yes')" />
+              <UButton size="xs" icon="i-lucide-x" label="No" color="neutral" variant="soft" :disabled="!!busy" @click="record(c, s, 'no')" />
+            </span>
+          </li>
+        </ul>
+        <p v-if="c.status === 'asked' && canEdit" class="text-xs text-muted">Partners with a login answer on their Home. For one without, or your own stop or stay, call and record the answer. Nothing is held or charged until every yes.</p>
+        <p v-if="c.status === 'held'" class="text-sm text-warning">The guest pays {{ staffCedis(c.payPesewas) }} by {{ when(c.holdUntil) }}, or it ends and the places go back.</p>
+        <div v-if="c.status === 'applied' && c.backPesewas > 0" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>{{ c.refundSentAt ? `${staffCedis(c.backPesewas)} sent back ${when(c.refundSentAt)}` : `${staffCedis(c.backPesewas)} to send back to the guest, by the terms` }}</span>
+          <UButton v-if="canEdit && !c.refundSentAt" size="sm" icon="i-lucide-undo-2" :label="`Send ${staffCedis(c.backPesewas)}`" :disabled="!!busy" @click="confirming = c" />
+        </div>
+      </li>
+    </ul>
+    <UModal :open="!!confirming" title="Send the refund?" :description="confirming ? `${staffCedis(confirming.backPesewas)} goes back to how the guest paid. It can't be undone. Needs two-step sign-in.` : ''" @update:open="v => { if (!v) confirming = null }">
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" label="Not now" @click="confirming = null" />
+          <UButton v-if="confirming" color="error" :label="`Send ${staffCedis(confirming.backPesewas)}`" :loading="busy === `refund-${confirming.id}`" @click="sendRefund(confirming)" />
+        </div>
+      </template>
+    </UModal>
+  </UCard>
+</template>

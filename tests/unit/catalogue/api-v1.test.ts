@@ -42,6 +42,13 @@ describe('v1 mappers', () => {
     expect('minNights' in e).toBe(false)
   })
 
+  it('an experience gives its place as lat and lng, or null when it has none (#540)', () => {
+    expect(v1Experience({ ...product, lat: 6.2959, lng: 0.051 } as never, origin).place).toEqual({ lat: 6.2959, lng: 0.051 })
+    expect(v1Experience(product as never, origin).place).toBeNull()
+    expect(v1Experience({ ...product, lat: 6.2959, lng: null } as never, origin).place).toBeNull()
+    expect('lat' in v1Experience({ ...product, lat: 6.2959, lng: 0.051 } as never, origin)).toBe(false)
+  })
+
   it('a stay says its fewest nights and keeps the canonical address', () => {
     const e = v1Experience({ ...product, kind: 'stay_night', priceBasis: 'night', minNights: 2 } as never, origin)
     expect(e.minNights).toBe(2)

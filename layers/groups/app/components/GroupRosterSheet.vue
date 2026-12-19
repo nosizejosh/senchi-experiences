@@ -6,7 +6,8 @@
  * puts themselves on ("I'm coming") or adds someone without the link by
  * first name. The person, whoever put them on, or an organiser changes their
  * choices or takes them off; the group size and the prices follow on the
- * server. Loaded only when tapped.
+ * server. Loaded only when tapped. A team budget (#103, D219): organisers
+ * set the company and its allowance; each person sees what they'd pay over it.
  */
 import { groupError, useGroupApi, type GroupView } from '../composables/useGroup'
 
@@ -59,6 +60,35 @@ async function add() {
   if (await run({ do: 'add', firstName: newName.value })) newName.value = ''
 }
 const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 1))
+
+/* A team budget (#103, D219): organisers set it; everyone sees who is over it */
+const budgetOpen = ref(false)
+const company = ref('')
+const per = ref<'person' | 'team'>('person')
+const amount = ref('')
+function editBudget() {
+  const b = props.view.budget
+  company.value = b?.company ?? ''
+  per.value = b?.totalPesewas != null ? 'team' : 'person'
+  amount.value = b ? String(((b.perPersonPesewas ?? b.totalPesewas)!) / 100) : ''
+  budgetOpen.value = true
+}
+async function saveBudget(clear = false) {
+  const pesewas = Math.round(Number(amount.value.replace(/[^\d.]/g, '')) * 100)
+  busy.value = true
+  error.value = null
+  try {
+    await api.split(clear ? { do: 'budget', clear: true } : { do: 'budget', company: company.value, ...(per.value === 'person' ? { perPersonPesewas: pesewas } : { totalPesewas: pesewas }) })
+    budgetOpen.value = false
+    emit('changed')
+  }
+  catch (e) {
+    error.value = groupError(e)
+  }
+  finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -69,6 +99,30 @@ const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 
 
       <button v-if="me && !view.myPlace" type="button" class="g-btn mt-4 w-full" :disabled="busy" @click="run({ do: 'coming' })">I'm coming</button>
 
+      <div v-if="view.budget || me?.organiser" class="g-budget mt-4">
+        <p v-if="view.budget" class="text-sm"><b>Team budget:</b> {{ view.budget.company }} pays up to {{ formatCedis(view.budget.allowancePesewas) }} a person<template v-if="view.budget.totalPesewas != null"> ({{ formatCedis(view.budget.totalPesewas) }} for the team of {{ view.guests }})</template>. Choose within it, or pay anything over it yourself.</p>
+        <p v-if="view.budget?.linked" class="mt-1 text-xs text-ds-ink-muted">The host linked this trip to {{ view.budget.company }}'s account, so its name is on the receipt and the invoice.</p>
+        <button v-if="me?.organiser && !budgetOpen" type="button" class="mt-1 text-sm font-semibold underline" @click="editBudget">{{ view.budget ? 'Change the team budget' : 'A company is paying? Set a team budget' }}</button>
+        <form v-if="budgetOpen" class="mt-2 space-y-2" @submit.prevent="saveBudget()">
+          <template v-if="!view.budget?.linked">
+            <label for="g-budget-co" class="block text-sm font-bold">The company, as on its receipt</label>
+            <input id="g-budget-co" v-model="company" class="g-input w-full" maxlength="60" autocomplete="organization">
+          </template>
+          <fieldset>
+            <legend class="text-sm font-bold">The budget</legend>
+            <label class="g-check"><input v-model="per" type="radio" value="person"> An allowance for each person</label>
+            <label class="g-check"><input v-model="per" type="radio" value="team"> A budget for the whole team</label>
+          </fieldset>
+          <label for="g-budget-amount" class="block text-sm font-bold">{{ per === 'person' ? 'Each person, in cedis' : 'The whole team, in cedis' }}</label>
+          <input id="g-budget-amount" v-model="amount" class="g-input w-full" inputmode="decimal" placeholder="GH₵">
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="g-chip" :disabled="busy || !company.trim() || !amount.trim()">Save the budget</button>
+            <button v-if="view.budget" type="button" class="g-chip" :disabled="busy" @click="saveBudget(true)">No budget</button>
+            <button type="button" class="g-chip" @click="budgetOpen = false">Cancel</button>
+          </div>
+        </form>
+      </div>
+
       <ul class="mt-4 space-y-2">
         <li v-for="r in view.roster" :key="r.id" class="g-person">
           <div class="flex min-h-[48px] items-center gap-3">
@@ -78,7 +132,7 @@ const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 
               <span v-if="r.skips.length" class="block text-[0.8125rem] text-ds-ink-muted">Skips {{ r.skips.map(labelOf).join(', ') }}</span>
               <span v-if="r.note" class="block text-[0.8125rem] italic text-ds-ink-muted">{{ r.note }}</span>
             </span>
-            <span v-if="r.partPesewas != null" class="text-right text-sm font-bold">about {{ formatCedis(r.partPesewas) }}</span>
+            <span v-if="r.partPesewas != null" class="text-right text-sm font-bold">about {{ formatCedis(r.partPesewas) }}<span v-if="r.overPesewas" class="block text-[0.8125rem] font-semibold text-ds-ink-muted">{{ formatCedis(r.overPesewas) }} over the allowance</span></span>
           </div>
           <button v-if="r.canEdit" type="button" class="mt-1 text-sm font-semibold underline" :aria-expanded="open === r.id" @click="toggle(r.id)">{{ open === r.id ? 'Done with choices' : 'Choices' }}</button>
           <div v-if="open === r.id" class="mt-2 space-y-2">
@@ -131,6 +185,7 @@ const smaller = computed(() => Math.max(1, named.value - 1, props.view.guests - 
 .g-sheet { width: 100%; max-width: 26rem; max-height: 92vh; margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: var(--ds-ink); overflow-y: auto; }
 @media (min-width: 640px) { .g-sheet { margin: auto; border-radius: 24px; } }
 .g-sheet::backdrop { background: rgb(34 34 34 / 0.4); }
+.g-budget { padding: 0.75rem; border-radius: 14px; background: var(--ds-surface-tint); }
 .g-person { padding: 0.5rem 0.75rem; border: 1px solid var(--ds-line); border-radius: 14px; }
 .g-face { display: inline-grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ds-surface-tint); font-size: 0.75rem; font-weight: 800; }
 .g-check { display: flex; align-items: center; gap: 0.625rem; min-height: 44px; font-size: 0.9375rem; }

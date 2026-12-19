@@ -13,8 +13,10 @@ Decision D125 (#47, #348). The manual is `docs/manual/19-reports-and-guest-data.
 | refunds | `payment_refund.processed_at` (set once by `settleRefund`, migration 0038; older rows `updated_at`), status `processed` |
 | partners owed | `payout_item.on_date` (#46, `code/38-payouts.md`) |
 | partners paid | `payout.paid_at`, status `paid`, its items |
+| affiliates owed (#609, D264) | `affiliate_earning.on_date` on the host's bookings, on a payout or not (earnings join a payout only above the smallest monthly payout, so counting only those on a payout would leave a month's cost out of kept for good) |
+| affiliates paid | `affiliate_earning.paid_at`, status `paid` (an earning follows its payout's date; one marked paid by hand carries its own) |
 
-Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (`PAYSTACK_FEE_GH`, 1.95% of takings, per row) and `kept` (takings − refunds − fees − partners owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
+Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/totals.ts`, unit-tested) adds the Paystack fee estimate (`PAYSTACK_FEE_GH`, 1.95% of takings, per row) and `kept` (takings − refunds − fees − taxes − partners owed − affiliates owed). It puts each month's `all` row first, zeros included, and `totalsCsv()` gives the CSV. The route is `GET /api/host/:slug/reports/monthly` (members; `monthSpan()` allows at most 24 months). The page is `layers/booking/app/pages/admin/[tenant_slug]/reports.vue`.
 
 ## Guest data
 
@@ -23,6 +25,7 @@ Grouped by `booking.theme_slug`. `totalsRows()` (`layers/booking/shared/utils/to
 - `guestKey(q)`: a phone number through `normalisePhone()` (`layers/themes/shared/utils/contact.ts`) (+233…), or an email in lower case.
 - `matches()`: bookings whose contact or whose `booking_payer` carries it (`organiser` tells which; `payerIds` are their payer rows), and `interest_signup` rows, leaving out rows already forgotten; 409 past 200. On a payer-only booking the contact fields and terms are blanked before anything leaves. `live`: an open status and a last day (trip day plus nights, or a later stop) today or later, or a refund pending. `alsoUsed`: the other phones and emails on their own bookings and sign-ups. Each booking carries `termsVersion` and each sign-up `consentWording` and `consentVersion` (#439, D133; `layers/booking/shared/utils/wording.ts`); forgetting keeps them, as they hold no personal details.
 - `findGuest()`, `exportGuest()` (audited `guest.exported`) and `forgetGuest()` (audited `guest.forgotten` with `FORGOTTEN_FIELDS`). Forgetting is refused while a booking is `live`, and when the counts differ from what the page showed.
+- Shared trip plans (#515, D231): `matches()` also reads `group_member` rows with the phone (never by email; never the plan's code or other members), each `live` while the plan's `ends_on` is today or later. The copy adds `sharedPlans` (their name, role, own `group_traveller` row and undeleted comments). Forgetting is refused while a plan is live; after it, `anonymise()` sets the member to "Guest" with no phone or `token_hash`, empties and marks their comments, and names their own list row "Guest" with no note (skips stay), in the same transaction. Retention's audit keeps `RETENTION_FIELDS`, without the group fields: plans forget themselves at 60 days (D160).
 
 Forgetting updates and never deletes:
 

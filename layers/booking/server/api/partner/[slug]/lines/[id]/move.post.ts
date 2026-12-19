@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Answer yes or no.' })
   try {
-    return await answerMove(lineId, access.org.id, parsed.data.answer, { userId: access.user.id })
+    return await answerMove(lineId, { partnerId: access.org.id }, parsed.data.answer, { userId: access.user.id })
   }
   catch (e) {
     if (e instanceof BookingError) throw createError({ statusCode: e.statusCode, statusMessage: e.message })

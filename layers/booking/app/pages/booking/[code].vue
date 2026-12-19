@@ -14,6 +14,7 @@
  * server marks anything paid. No contact details are shown or kept here.
  * docs/code/34-bookings.md, "Trip hub".
  */
+import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
 import { BOOKING_TERMS_VERSION } from '../../../../themes/shared/utils/wording'
 
@@ -21,6 +22,9 @@ definePageMeta({ layout: 'guest', auth: false })
 
 interface View {
   code: string
+  /** Weather changes and, for each stop that can still change, its priced choices (#590, D261) */
+  weatherChanges?: GuestChange[]
+  weatherOffers?: Record<string, GuestOffers>
   status: string
   theme: string
   /** Booked from a surprise plan (#134, D180) */
@@ -36,6 +40,8 @@ interface View {
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
   lines: Array<{
     product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    /** An airport pick-up's flight and who's on it (#540, D262) */
+    arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
     weather?: { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, options: Array<{ time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }> } | null
     weatherKept?: boolean
@@ -46,19 +52,25 @@ interface View {
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean, taxedAtSale?: boolean, refundedPesewas?: number }>
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
+  /** A split booking (#101): what the booker owes now, as checkout charges it (#600); null when not split */
+  splitDuePesewas?: number | null
+  /** A split quote's deadline (#534): sooner than the quote's last day */
+  splitDueBy?: string | null
   quoteNote?: string | null
   /** False for a booking an assistant made until the person agrees here (#358, D85) */
   termsAccepted?: boolean
   /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
   promoCode?: string | null
   discountPesewas?: number
+  /** A company's invoice in force (#63, D224) */
+  invoice?: string | null
 }
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
@@ -134,20 +146,26 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
-// Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
+// Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
+const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 /** The priced stops on the bill (#549): one line each, as the total adds them up */
 const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
-const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? Math.max(0, (v.value.depositPesewas ?? v.value.totalPesewas ?? 0) - (v.value.netPesewas ?? 0)) : left.value)
+// What the server's checkout will charge (#600): on a split booking, the booker's own share due now
+const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
 const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
 const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
-const lineStatus = (product: string) => v.value.lines.find(l => l.product === product)?.status ?? null
+/** The line a stop came from: an airport pick-up's arrival by its place among its product's arrival lines (#540) */
+const lineOf = (s: { product: string, day: number, arrival?: number }) => s.arrival != null
+  ? v.value.lines.filter(l => l.product === s.product && l.arrival)[s.arrival]
+  : v.value.lines.find(l => l.product === s.product && l.day === s.day && !l.arrival) ?? v.value.lines.find(l => l.product === s.product && !l.arrival)
+const lineStatus = (s: { product: string, day: number, arrival?: number }) => lineOf(s)?.status ?? null
 
 /* The day: the trip card's stops once booked, else the booking's own lines */
 /* Weather (#135, D181): a stop's forecast in a few words, and whether any stop needs the guest's eye */
-const weatherOf = (product: string, day: number) => v.value.lines.find(l => l.product === product && l.day === day)?.weather ?? null
+const weatherOf = (s: { product: string, day: number, arrival?: number }) => lineOf(s)?.weather ?? null
 const forecastWords = (w: { rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean }) => w.over
   ? [w.rainMm ? `Rain ${w.rainMm} mm` : null, w.windKmh ? `wind ${w.windKmh} km/h` : null].filter(Boolean).join(', ')
   : `${w.rainMm ? `Showers ${w.rainMm} mm` : 'Dry'}${w.tempC != null ? ` · ${w.tempC}°` : ''}`
@@ -157,9 +175,13 @@ onMounted(() => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   clockNote.value = tripClockNote(zone, [v.value.date, ...v.value.lines.map(l => l.date)], d => day(d, true))
 })
-const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))))
-const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map(l => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false })))
+const weatherNeeded = computed(() => v.value.lines.some(l => (l.weather?.over && !l.weatherKept) || (l.move && (!l.move.answer || l.move.answer === 'yes'))) || (v.value.weatherChanges ?? []).some(c => ['asked', 'held', 'applied'].includes(c.status)))
+const stops = computed<TripStop[]>(() => trip.value?.stops ?? v.value.lines.map((l, i) => ({ product: l.product, time: l.startTime?.slice(0, 5) ?? '', label: l.label, date: l.date, day: l.day, place: null, transfer: false,
+  // An airport pick-up's arrival: its place among its product's arrival lines (#540)
+  ...(l.arrival ? { arrival: v.value.lines.slice(0, i).filter(x => x.product === l.product && x.arrival).length } : {}) })))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
+/** Each airport pick-up's flight (#540, D262): the driver tracks it */
+const arrivals = computed(() => v.value.lines.filter(l => l.arrival).sort((a, b) => `${a.date}${a.arrival!.at}`.localeCompare(`${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, words: arrivalWords(l.arrival!) })))
 const meet = computed(() => trip.value ? meetPoint(trip.value.stops) : null)
 const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your trip')
 
@@ -174,9 +196,11 @@ const next = computed(() => nextUp({
   checking: checking.value,
   holdLeft: countdown.value,
   payNow: cedis(payAmount.value),
-  left: left.value && v.value.netPesewas ? cedis(left.value) : null,
-  total: cedis(v.value.totalPesewas),
-  dueWords: v.value.status === 'quoted' ? (v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
+  // A split booking (#600): what's left is the booker's own, as Pay asks; the group's total isn't theirs to pay
+  left: v.value.splitDuePesewas != null ? (payAmount.value ? cedis(payAmount.value) : null) : left.value && v.value.netPesewas ? cedis(left.value) : null,
+  total: v.value.splitDuePesewas != null ? null : cedis(v.value.totalPesewas),
+  splitPaid: v.value.splitDuePesewas === 0,
+  dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0
 }))
@@ -341,7 +365,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <p v-if="v.surprise" class="surprise-note mt-3">A surprise: keep this page, its messages and its calendar entry to yourself. The partners know not to contact the person it's for, and it has no link to share with them.</p>
 
       <!-- The forecast crossed a partner's line on an outdoor stop (#135, D181) -->
-      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
+      <LazyWeatherNotice v-if="weatherNeeded" :lines="v.lines" :changes="v.weatherChanges" :offers="v.weatherOffers" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
 
       <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
       <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" />
@@ -387,13 +411,18 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           <template v-for="d in dayDates" :key="d">
             <p v-if="dayDates.length > 1" class="mb-2 mt-1 text-sm font-bold text-theme-muted">{{ day(d, true) }}</p>
             <ul class="space-y-3">
-              <li v-for="s in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}`" class="flex items-start gap-3 text-sm">
+              <li v-for="(s, i) in stops.filter(x => x.date === d)" :key="`${s.date}-${s.product}-${i}`" class="flex items-start gap-3 text-sm">
                 <b class="w-11 shrink-0 tabular-nums">{{ s.time }}</b>
-                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s.product, s.day)" class="wx-pill" :class="{ 'is-wet': weatherOf(s.product, s.day)!.over }">{{ forecastWords(weatherOf(s.product, s.day)!) }}</span></span>
-                <span v-if="lineStatus(s.product)" class="pill" :class="`is-${lineStatus(s.product)}`">{{ LINE[lineStatus(s.product)!] ?? lineStatus(s.product) }}</span>
+                <span class="min-w-0 flex-1">{{ s.label }}<span v-if="s.place" class="block text-[0.8125rem] text-theme-muted">{{ s.place }}</span><span v-if="weatherOf(s)" class="wx-pill" :class="{ 'is-wet': weatherOf(s)!.over }">{{ forecastWords(weatherOf(s)!) }}</span></span>
+                <span v-if="lineStatus(s)" class="pill" :class="`is-${lineStatus(s)}`">{{ LINE[lineStatus(s)!] ?? lineStatus(s) }}</span>
               </li>
             </ul>
           </template>
+          <div v-if="arrivals.length" class="mt-4 text-sm">
+            <p class="font-bold">{{ arrivals.length === 1 ? 'Your airport pick-up' : 'Your airport pick-ups' }}</p>
+            <p v-for="(a, i) in arrivals" :key="i" class="mt-0.5">{{ dayDates.length > 1 ? `${day(a.date, true)}: ` : '' }}{{ a.words }}</p>
+            <p class="mt-0.5 text-[0.8125rem] text-theme-muted">Your driver tracks the flight. If it changes, use Help to tell your host.</p>
+          </div>
           <p v-if="meet" class="mt-4 text-sm"><b>{{ meet.pickup ? `Pick-up at ${meet.time}` : `Meet ${meet.time}` }}</b><template v-if="meet.place"> at {{ meet.place }}</template></p>
           <div v-if="trip" class="mt-3 flex flex-wrap gap-2">
             <a v-if="meet?.place" :href="mapsLink(meet.place)" target="_blank" rel="noopener" class="chip">Directions</a>
@@ -411,7 +440,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <div class="card space-y-1 text-sm">
           <!-- The bill (#549, D215): each stop and its price, any money off, the total, and the taxes inside it -->
           <template v-if="v.totalPesewas != null && billLines.length > 1">
-            <p v-for="l in billLines" :key="l.product" class="row"><span>{{ l.label }}<template v-if="l.unitLabel"> · {{ l.unitLabel }}</template></span><span>{{ cedis(l.amountPesewas) }}</span></p>
+            <p v-for="(l, i) in billLines" :key="`${l.product}-${i}`" class="row"><span>{{ l.label }}<template v-if="l.unitLabel"> · {{ l.unitLabel }}</template></span><span>{{ cedis(l.amountPesewas) }}</span></p>
           </template>
           <template v-if="v.totalPesewas != null && v.discountPesewas">
             <p v-if="billLines.length <= 1" class="row"><span>{{ v.nights ? 'Your trip' : 'Your day' }}</span><span>{{ cedis(v.totalPesewas + v.discountPesewas) }}</span></p>
@@ -432,6 +461,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
+          <p v-if="cardTaxed && v.taxes" class="mt-2 text-[0.8125rem] text-theme-muted">{{ cedis(cardTaxed) }} of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again.</p>
+          <!-- A company's invoice (#63, D224): the PDF, with this page's own token -->
+          <p v-if="v.invoice" class="mt-3 border-t border-theme-border pt-3 text-[0.8125rem]"><a :href="`/api/bookings/${v.code}/invoice?token=${encodeURIComponent(token)}`" class="underline" download>Invoice {{ v.invoice }} (PDF)</a></p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
         </div>
       </section>

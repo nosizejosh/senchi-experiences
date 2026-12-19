@@ -85,11 +85,18 @@ describe('every email passes the outbox (D88)', () => {
   it('holds an email to a guest: Resend is never called, the caller sees it as sent', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const { resendInstance } = await import('../../../server/utils/drivers')
-    const r = await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Your booking', text: 'x' })
+    const r = await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Your gift card for Esi: GH₵300.00', text: 'x' })
     expect(sent).not.toHaveBeenCalled()
     expect(r.error).toBeNull()
     expect(log.mock.calls.flat().join(' ')).toMatch(/\[outbox\] email held/)
     expect(log.mock.calls.flat().join(' ')).not.toContain('guest@gmail.com')
+    // A subject can name a guest (a gift card's recipient): never logged (#612)
+    expect(log.mock.calls.flat().join(' ')).not.toContain('Esi')
+    log.mockClear()
+    // A receipt's subject keeps its booking code, so the log says which booking's message was held
+    await resendInstance.emails.send({ from: 'a@b.c', to: 'guest@gmail.com', subject: 'Receipt: GH₵300.00 paid for SNCH-7KQ2MD (Kwame Mensah)', text: 'x' })
+    expect(log.mock.calls.flat().join(' ')).toMatch(/\[outbox\] email held.* ref=SNCH-7KQ2MD$/)
+    expect(log.mock.calls.flat().join(' ')).not.toContain('Kwame')
     log.mockRestore()
   })
 
@@ -249,5 +256,99 @@ describe('gift cards are money (#62, D170)', () => {
     for (const f of ['layers/catalogue/shared/utils/tax.ts', 'layers/catalogue/server/utils/taxSettings.ts', 'layers/catalogue/server/api/admin/taxes/index.put.ts', 'layers/booking/server/utils/bookingTaxes.ts']) {
       expect(money.paths.some(r => r.test(f)), f).toBe(true)
     }
+  })
+})
+
+describe('guests\' photos (#133, D208, D210, D211)', () => {
+  const files = serverFiles()
+  const albumRoutes = files.filter(f => f.file.startsWith('layers/memories/server/api/memories/'))
+
+  it('only destroyMemory() deletes an album item, and it deletes both stored copies before the row', () => {
+    const deletes = files.filter(f => /\.delete\(\s*memoryItem\s*\)|delete\s+from\s+"?memory_item"?/i.test(f.text)).map(f => f.file)
+    expect(deletes).toEqual(['layers/memories/server/utils/destroyMemory.ts'])
+    const d = readFileSync(join(root, 'layers/memories/server/utils/destroyMemory.ts'), 'utf8')
+    expect(d.indexOf('storage.delete(item.objectKey)')).toBeGreaterThan(0)
+    expect(d.indexOf('storage.delete(item.smallKey)')).toBeLessThan(d.indexOf('.delete(memoryItem)'))
+    expect(d).toMatch(/if \(!mayDestroy\(item, by\)\) throw/)
+    // No foreign key takes an item's row away without its stored copies
+    const fks = getTableConfig(schema.memoryItem).foreignKeys.map(fk => fk.onDelete)
+    expect(fks.filter(x => x === 'cascade')).toEqual([])
+  })
+
+  it('no route reads an album without the album key: every album route but the key\'s own starts with requireAlbum()', () => {
+    expect(albumRoutes.length).toBeGreaterThanOrEqual(7)
+    for (const f of albumRoutes.filter(r => !r.file.endsWith('/key.post.ts'))) {
+      const body = f.text.slice(f.text.indexOf('defineEventHandler'))
+      expect(body, f.file).toMatch(/^defineEventHandler\(async \(event\) => \{\n(?: {2}if \(!allowRequest[^\n]*\n[^\n]*\n {2}\}\n)? {2}const a = await requireAlbum\(event(?:, \{ write: true \})?\)/)
+      // A change needs the key in the header, never the cookie alone
+      if (/\.(post|delete)\.ts$/.test(f.file)) expect(body, f.file).toContain('requireAlbum(event, { write: true })')
+    }
+    // ...and requireAlbum() itself reads the cookie only when it isn't a change (D241)
+    expect(readFileSync(join(root, 'layers/memories/server/utils/memoryData.ts'), 'utf8')).toMatch(/const key = keyOf\(event, \{ cookie: !opts\.write \}\)\n {2}if \(!key\) throw albumNoKey\(\)/)
+    // The key's own route needs the group's token (or an album key) before it issues anything
+    const key = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/key.post.ts'), 'utf8')
+    expect(key).toMatch(/const gm = await memberOf\(event, g\.id\)\n {2}if \(!gm\) throw albumNoKey\(\)/)
+  })
+
+  it('no route outside the album and the sys-admin\'s abuse and job routes touches album items; nothing reads them for marketing', () => {
+    const readers = files.filter(f => /\bmemoryItem\b|memory_item/.test(f.text)).map(f => f.file).filter(f => !f.startsWith('layers/memories/') && f !== 'server/database/schema/memories.ts')
+    // A guest's copy counts what they added and names the trip (B6), never an item's content
+    expect(readers).toEqual(['layers/booking/server/utils/guestData.ts'])
+    expect(readFileSync(join(root, readers[0]!), 'utf8').match(/memory_item[^\n]*/g)).toEqual(['memory_item i where i.member_id = ${memoryMember.id})`,'])
+    const admin = files.filter(f => f.file.startsWith('layers/memories/server/api/admin/'))
+    expect(admin.length).toBe(2)
+    for (const f of admin) expect(f.text, f.file).toMatch(/await requireFileAdmin\(event, \{ twoStep: true \}\)/)
+  })
+
+  it('the guest of honour\'s invite (D258): only an organiser makes one; only a tap spends it, once, with the key in the same transaction', () => {
+    const make = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/invite.post.ts'), 'utf8')
+    expect(make).toMatch(/if \(a\.me\.role !== 'organiser'\) throw createError\(\{ statusCode: 403/)
+    expect(make).toMatch(/tokenHash: hashInviteToken\(token\)/)
+    const inv = readFileSync(join(root, 'layers/memories/server/utils/memoryInvite.ts'), 'utf8')
+    const peek = inv.slice(inv.indexOf('export async function peekInvite'), inv.indexOf('export async function redeemInvite'))
+    const redeem = inv.slice(inv.indexOf('export async function redeemInvite'))
+    // Reading the invite (its page, a chat app's preview) changes nothing
+    expect(peek).not.toMatch(/\.(update|insert|delete)\(/)
+    // Spent only if unused and in date, and the key is issued in that same transaction, after the claim
+    expect(redeem).toMatch(/await db\.transaction\(async \(tx\) => \{\n {4}const \[inv\] = await tx\.update\(memoryInvite\)\.set\(\{ usedAt: new Date\(\) \}\)\n\s+\.where\(and\(eq\(memoryInvite\.tokenHash, hashInviteToken\(token\)\), isNull\(memoryInvite\.usedAt\), gt\(memoryInvite\.expiresAt, new Date\(\)\)\)\)/)
+    expect(redeem.indexOf('tx.update(memoryInvite)')).toBeLessThan(redeem.indexOf('addPhoneKey('))
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/album-invites/'))
+    expect(routes.map(f => f.file).sort()).toEqual(['layers/memories/server/api/album-invites/[token].get.ts', 'layers/memories/server/api/album-invites/[token].post.ts'])
+    for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('.get.ts') ? /defineEventHandler\(event => peekInvite\(event\)\)/ : /defineEventHandler\(event => redeemInvite\(event\)\)/)
+  })
+
+  it('forgetting a guest destroys their album items only through destroyMemory(), before anything else is forgotten (D259)', () => {
+    const f = readFileSync(join(root, 'layers/memories/server/utils/memoryForget.ts'), 'utf8')
+    expect(f).toMatch(/for \(const it of items\) await destroyMemory\(it, \{ forgotten: by\.userId \}, storage!\)/)
+    expect(f.indexOf('destroyMemory(it')).toBeLessThan(f.indexOf('.delete(memoryMember)'))
+    const g = readFileSync(join(root, 'layers/booking/server/utils/guestData.ts'), 'utf8')
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeGreaterThan(g.indexOf('What matches changed since you looked'))
+    expect(g.indexOf('await forgetAlbumPeople(')).toBeLessThan(g.indexOf('await anonymise(m,'))
+  })
+
+  it('the photographer\'s routes (#587): the partner\'s own people first, only its own items, taken back only through destroyMemory()', () => {
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/'))
+    expect(routes.length).toBe(5)
+    for (const f of routes) {
+      const body = f.text.slice(f.text.indexOf('defineEventHandler'))
+      expect(body, f.file).toMatch(/^defineEventHandler\(async \(event\) => \{\n {2}const (access|\{ access(, set)?, groupId \}) = await require(Photographer|PhotoSet)\(event(, \{ write: true \})?\)/)
+      if (/\.(post|delete)\.ts$/.test(f.file)) expect(body, f.file).toContain('{ write: true }')
+    }
+    const p = readFileSync(join(root, 'layers/memories/server/utils/memoryPartner.ts'), 'utf8')
+    expect(p).toMatch(/if \(!access\.role\) throw createError\(\{ statusCode: 403/)
+    expect(p).toMatch(/eq\(memoryItem\.supplierOrganizationId, partnerId\)\)\)\.limit\(1\)/)
+    const del = routes.find(f => f.file.endsWith('[id].delete.ts'))!
+    expect(del.text).toMatch(/await destroyMemory\(item, \{ partner: access\.org\.id, user: access\.user\.id \}/)
+  })
+
+  it('the anniversary note goes through sendPush, which asks the outbox', () => {
+    const r = readFileSync(join(root, 'layers/memories/server/utils/memoryRetention.ts'), 'utf8')
+    expect(r).toMatch(/await sendPush\(\{ endpoint: r\.endpoint, p256dh: r\.p256dh, auth: r\.auth \}, msg, \{ email: null, phone: null, allowlisted: r\.allowlisted \}\)/)
+    expect(r.indexOf('set({ sentAt: now })')).toBeLessThan(r.indexOf('await sendPush('))
+  })
+
+  it('the album\'s files are a door', () => {
+    const photos = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Sharing guests\' photos publicly')!
+    for (const f of ['layers/memories/server/utils/destroyMemory.ts', 'layers/memories/server/utils/memoryRetention.ts', 'layers/memories/server/api/admin/memories/remove.post.ts', 'layers/memories/server/api/admin/memories/run.post.ts']) expect(photos.paths.some(r => r.test(f)), f).toBe(true)
   })
 })

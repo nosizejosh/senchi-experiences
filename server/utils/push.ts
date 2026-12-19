@@ -60,10 +60,15 @@ export function pushEndpointAllowed (endpoint: string) {
   return u.protocol === 'https:' && !u.port && !u.username && !u.password && endpoint.length <= 1000 && PUSH_HOSTS.some(h => h.test(u.hostname))
 }
 
-/** May this booking's phones get a push now? Live, or its contact is on the allowlist (D88) */
-export function pushAllowed (contact: { email: string | null, phone: string | null }, env: Record<string, string | undefined> = process.env) {
+/**
+ * May these phones get a push now? Live, or the contact is on the allowlist
+ * (D88). An album's anniversary note (D242) has no contact left by then: it
+ * passes `allowlisted`, whether the member's number was on the allowlist
+ * when they turned the note on.
+ */
+export function pushAllowed (contact: { email: string | null, phone: string | null, allowlisted?: boolean }, env: Record<string, string | undefined> = process.env) {
   const policy = messagePolicy(env)
-  return policy.live || [contact.email, contact.phone].some(a => !!a && mayDeliver(a, policy))
+  return policy.live || contact.allowlisted === true || [contact.email, contact.phone].some(a => !!a && mayDeliver(a, policy))
 }
 
 /** Logs a held push: the booking code and kind only */
@@ -77,7 +82,7 @@ export function pushHeldLine (label: string, count: number) {
  * contact is on the allowlist. Errors come back through `safeSubject()` and
  * never carry the endpoint.
  */
-export async function sendPush (sub: PushSubscriptionKeys, msg: PushMessage, contact: { email: string | null, phone: string | null }, env: Record<string, string | undefined> = process.env): Promise<PushResult> {
+export async function sendPush (sub: PushSubscriptionKeys, msg: PushMessage, contact: { email: string | null, phone: string | null, allowlisted?: boolean }, env: Record<string, string | undefined> = process.env): Promise<PushResult> {
   if (!pushAllowed(contact, env)) return { status: 'held', error: 'Held by the outbox: NUXT_MESSAGES_LIVE is off' }
   const s = pushSettings(env)
   if (s.missing.length) return { status: 'failed', error: `Not set: ${s.missing.join(', ')}` }

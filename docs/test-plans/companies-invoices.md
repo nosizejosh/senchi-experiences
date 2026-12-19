@@ -1,0 +1,346 @@
+# Senchi test plan: companies and invoices
+
+Companies that book team days, the prices agreed with them for a year, and invoices in their name (#63, D223, D224). Run on staging (develop) as Senchi Retreat's owner, on a laptop, with taxes off in System → Taxes unless a test says otherwise. The amounts below were worked out by running the code with this test data (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts`).
+
+## 0. Test data
+
+| What | Value |
+| --- | --- |
+| Host | **Senchi Retreat**, signed in as its owner; a second account that is a **member** of it |
+| Company | **Test Company Ltd**, address "12 Ring Road, Accra", TIN **C0012345678**, billing email your own test address |
+| Products | The seeds' team-day stops, all drafts priced by quote: **Group transfer from Accra** (a group), **Resort day pass with lunch** (a person) and **Island cruise on the Volta** (a person, net rate GH₵350). On a booking they read Group transfer from Accra, Resort day pass with lunch and Volta cruise for the group |
+| Rate card | From today for a year: transfer **GH₵2,500**, day pass **GH₵300**, cruise **GH₵367** |
+| Booking | A **Team day-out** for **20** people, 40 days from today, booked from the site with your test email |
+
+### 0. Book the team day-out · 5 min · guest
+**Steps:** On the site, plan a **Team day-out** for 20 people 40 days from today and send the request with your test email. Note its code.
+
+## A. Companies
+
+### A1. Add a company · 3 min · backoffice
+**Steps:** **Companies** → **Add a company**: the name, address, TIN "c001 234 5678" (lower case, with spaces) and billing email from the test data. **Add**.
+
+**Expected:** The company's page opens. Details shows the name, the address on two lines if you typed two, TIN **C0012345678** (capitals, no spaces) and the billing email. Rate cards says there is none yet; Invoices says none yet.
+
+### A2. The same name twice · 1 min · backoffice
+**Steps:** **Companies** → **Add a company** named "TEST COMPANY LTD".
+
+**Expected:** Not added: "TEST COMPANY LTD is already a company here."
+
+### A3. A bad TIN · 1 min · backoffice
+**Steps:** **Add a company** named "Bad TIN Co" with TIN "C00/1".
+
+**Expected:** Not added; the message asks for a TIN of 6 to 20 capital letters, digits and dashes.
+
+### A4. A member reads, without the billing email · 3 min · backoffice
+**Steps:** Sign in as the member. Open **Companies** and the test company.
+
+**Expected:** The list and the company show, with no **Add a company**, **Change** or **Add a card** buttons. Details has no billing email line.
+
+### A5. Inactive · 2 min · backoffice
+**Steps:** As the owner, add a company "Old Client Ltd", then **Change** → untick **Active** → **Save**.
+
+**Expected:** It shows **Inactive** on its page and in the list. Section C's company list doesn't offer it.
+
+### A6. A team allowance per person · 2 min · backoffice
+**Steps:** On the test company, **Change** → **Team allowance per person, GH₵** 250 → **Save**. Then **Change** again, type 0.50 and **Save**.
+
+**Expected:** After the first save, Details shows **Team allowance per person GH₵250.00**. The second isn't saved: "An allowance from 1 cedi to 1,000,000 cedis, or nothing". Clear the box and save to have none ("—").
+
+## B. Rate cards
+
+### B1. The lowest price beside each product · 3 min · backoffice
+**Steps:** On the test company, **Add a card**. Add the three products from **Add a product**.
+
+**Expected:** Each is offered with its guest price, or "no guest price yet · draft" for the seeds' drafts. The dates start today and end a year on, less a day. Under the cruise's price it says **lowest GH₵357.00**; the transfer and day pass say **no lowest until it has a rate**. Type **356** for the cruise and the field says **At least GH₵357.00**; **Save the card** stays off until it's 357 or more (356.99 too).
+
+### B2. More than a year · 2 min · backoffice
+**Steps:** Set the last day to a year and a day after the first.
+
+**Expected:** The field says "A year at most: to …" with the last allowed day, and **Save the card** stays off.
+
+### B3. Save it · 2 min · backoffice
+**Steps:** Prices from the test data (2500, 300, 367), the dates back to a year, the note "Agreed with HR". **Save the card**.
+
+**Expected:** "Rate card saved". The card shows today to a year on, **In force**, the note, and each product with **Their price** (GH₵2,500.00, GH₵300.00, GH₵367.00), the guest price, and **Lowest** (GH₵357.00 for the cruise). **Companies** shows "Rate card to" its last day.
+
+### B4. One card at a time · 2 min · backoffice
+**Steps:** **Add a card** starting on the first card's last day, ending six months later, with any one price.
+
+**Expected:** Not saved: "It overlaps the card from … to …; one card at a time".
+
+### B5. Taxes raise the lowest · 4 min · sysadmin
+**Steps:** In System → Taxes switch on VAT, NHIL, GETFund and the tourism levy with TIN C0012345678 (a reason "test round"). Wait 15 seconds, then reload the test company. Switch them off again afterwards.
+
+**Expected:** With taxes on, the cruise's **Lowest** is higher than GH₵357.00, since prices include taxes, and shows in red: the card's GH₵367 is now below it. Off again, it's GH₵357.00 and not red.
+
+## C. A booking for a company
+
+### C1. Name the company · 3 min · backoffice
+**Steps:** Open the team day-out from section 0. On the **Company** card, **Name one** → the test company → **Save**.
+
+**Expected:** The card names the company with its TIN and "their rate card starts the quote". "Old Client Ltd" (A5) was not offered. The history says **Company named**.
+
+### C2. The quote starts at the card's prices · 3 min · backoffice
+**Steps:** Look at the quote builder.
+
+**Expected:** The transfer starts at **GH₵2,500.00** (1 group), the day pass at **GH₵6,000.00** (20 × 300) and the cruise at **GH₵7,340.00** (20 × 367). The total is **GH₵15,840.00**, deposit **GH₵7,920.00**.
+
+### C3. Off the card needs a reason · 2 min · backoffice
+**Steps:** Change the day pass to 6,500 and save the quote without a reason. Then put it back to 6,000 and save.
+
+**Expected:** The first save asks why the day pass's price changed. Back at 6,000 it saves with no reason: **Quote saved**, GH₵15,840.00.
+
+### C4. No company on an ended booking · 2 min · backoffice
+**Steps:** Open any cancelled booking.
+
+**Expected:** Its Company card offers no **Name one**.
+
+## D. Invoices
+
+### D1. None before a price · 2 min · backoffice
+**Steps:** Book another team day-out (as in section 0), name the test company on it, and look at its Company card before quoting.
+
+**Expected:** No **Issue the invoice** while it is a request.
+
+### D2. Issue it · 2 min · backoffice
+**Steps:** On the quoted booking from C3, type "PO 2027/114" in **Their purchase-order number** → **Issue the invoice**.
+
+**Expected:** "Invoice INV-<year>-<number> issued". The Company card lists it, **Unpaid**, GH₵15,840.00, "Issued <today's date> · purchase order PO 2027/114". The history says **Invoice issued**.
+
+### D3. The PDF · 3 min · backoffice
+**Steps:** Tap the invoice's number.
+
+**Expected:** A PDF downloads: Invoice and its number; **From** the seller (82Brands); **To** Test Company Ltd, TIN C0012345678, with its address; Purchase order PO 2027/114; the booking's code, Team day-out, its date and 20 guests; the three stops with GH₵2,500.00, GH₵6,000.00 and GH₵7,340.00; Total **15,840.00** and "Includes no taxes or levies"; Deposit 7,920.00 and Balance due by its date 7,920.00; "Left to pay: GHS 15,840.00"; and the booking's pay link. Nowhere the guest's name or the billing email.
+
+### D4. The same again · 1 min · backoffice
+**Steps:** **Issue it again** with the same PO.
+
+**Expected:** Not issued: "Invoice … already says this."
+
+### D5. The company is locked · 1 min · backoffice
+**Steps:** On the Company card, look for **Change** and **None**.
+
+**Expected:** They're gone; the card says "Void INV-… to change the company."
+
+### D6. From the guest's page · 3 min · guest
+**Steps:** Open the booking's guest link (**Copy their link** on the Guest card) on a phone. Go to **Pay**.
+
+**Expected:** Under the payments, **Invoice INV-… (PDF)**. It downloads the same invoice. With a wrong token in the address, the booking page doesn't open.
+
+### D7. The booking changes · 4 min · backoffice
+**Steps:** On the booking, set the transfer to 2,700 with the reason "Bigger coach" and save the quote. **Issue it again** with the same PO.
+
+**Expected:** A new invoice with the next number, GH₵16,040.00; the message says the old one is void. The old one shows **Void** with "Replaced: the booking changed." and, downloaded, starts "VOID … Replaced by" the new number.
+
+### D8. Part paid · 5 min · guest
+**Steps:** From the guest link, pay the deposit with Paystack's test card. Then reload the staff booking.
+
+**Expected:** The invoice in force shows **Part paid** and **GH₵8,020.00 left to pay**; its PDF says "Received so far: GHS 8,020.00. Left to pay: GHS 8,020.00."
+
+### D9. Void it · 2 min · backoffice
+**Steps:** **Void it**, with the reason "Company asked for a new PO".
+
+**Expected:** It shows **Void**; the Company card offers **Change** and **None** again, and **Issue the invoice**. The guest's Pay tab no longer offers an invoice.
+
+### D10. A member's copy · 2 min · backoffice
+**Steps:** As the member, open the booking and download an invoice.
+
+**Expected:** The member sees the invoices and downloads them, with no **Issue**, **Void** or company buttons, and the PDF has no pay link.
+
+### D11. A cancelled booking · 5 min · backoffice
+**Steps:** On the second team day-out from D1, quote it (any prices), **Issue the invoice**, then **Cancel the booking** (nothing paid, so nothing goes back). Download its invoice.
+
+**Expected:** The invoice shows **Booking ended**, with no amount left to pay. The PDF says "This booking has ended: nothing more is due on it." and has no pay link.
+
+## E. Team trips
+
+A team trip linked to the company (#614, D253). Three phones as in the groups plan's section L: **Phone A** (Ama, the organiser), **Phone B** (Kwame), **Phone C** (Esi), on an anniversary plan for 3 whose one stop costs GH₵411 a person (the trip GH₵1,233), with a team budget of GH₵300 a person typed as "Typed Name Co". The back office is Senchi Retreat's owner on a laptop; the test company has its team allowance of GH₵250 (A6). Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
+
+### E1. Link the team's booking · 4 min · sysadmin
+**Steps:**
+1. On Phone A book the plan (groups plan G1), but don't split it yet.
+2. In the back office open the booking. On the **Company** card, **Name one** → the test company → **Save**.
+3. On Phone B open **Who's coming**.
+
+**Expected:** after 2: the card names the company. No "Team budget set" message: the plan had a budget. After 3: "Team budget: Test Company Ltd pays up to GH₵300 a person." and "The host linked this trip to Test Company Ltd's account, so its name is on the receipt and the invoice."
+
+### E2. The organisers keep the allowance, not the name · 2 min · guest
+**Steps:** On Phone A tap **Change the team budget**, change the amount to 300 again and **Save the budget**.
+
+**Expected:** The form has no box for the company's name. The line still names Test Company Ltd and GH₵300 a person.
+
+### E3. No split under an invoice for the whole trip · 4 min · backoffice
+**Steps:**
+1. On the booking's Company card, **Issue the invoice**.
+2. On Phone A tap **Split it**, keep the budget choice and **See the shares**.
+3. In the back office, **Void it** with the reason "The team splits it".
+
+**Expected:** after 2: "The host has invoiced Test Company Ltd for the whole trip (INV-…). Ask them to void that invoice, then split it; they can then invoice the company's share." and no shares. After 3: the invoice is **Void**.
+
+### E4. The split and the company's invoice · 5 min · sysadmin
+**Steps:**
+1. On Phone A tap **Split it**, keep "Test Company Ltd pays up to GH₵300 each; …", **See the shares** and **Split it like this**.
+2. In the back office, **Issue the invoice** and download it.
+
+**Expected:** after 1: Test Company Ltd GH₵1,011, Kwame GH₵111, Esi GH₵111. After 2: the Company card's invoice says "The company's share of the team trip", **Unpaid**, GH₵1,011.00. The PDF names Test Company Ltd and says "Test Company Ltd's share of the team's trip. … those are not on this invoice.", with two lines: "Team allowances, GHS 300.00 each" (3 people) **900.00** and "Beyond the allowances" **111.00**, Total **1,011.00**, and "Due in full by <the split's deadline>."
+
+### E5. Only the company's payments pay it · 8 min · sysadmin
+**Steps:**
+1. On Phone B and Phone C pay each GH₵111 share (test card or test mobile money).
+2. Look at the invoice on the Company card.
+3. Open the invoice's pay link (owner's download) or tap **Pay my share** on Phone A, and pay GH₵1,011.00.
+
+**Expected:** after 2: still **Unpaid**, GH₵1,011.00 left. After 3: **Paid**; the PDF says "Paid in full. Thank you." The company's receipt (Phone A's email) says "Paid by: Test Company Ltd, for the team."
+
+### E6. The company's trips · 2 min · backoffice
+**Steps:** Open the test company's page.
+
+**Expected:** **Trips** lists the booking with "team share", its total **GH₵1,233.00** and **They paid GH₵1,011.00**, not the team's GH₵222.00.
+
+### E7. A plan with no budget takes the company's allowance · 4 min · sysadmin
+**Steps:**
+1. Make a new plan for 2 (Phone A and Phone B) with no team budget and book it.
+2. In the back office, name the test company on its booking.
+3. On Phone B open **Who's coming**.
+4. In the back office, set the Company card to **None**.
+
+**Expected:** after 2: "Team budget set: Test Company Ltd's allowance per person is now the trip's team budget. The organisers can change it." After 3: "Team budget: Test Company Ltd pays up to GH₵250 a person." After 4: the line keeps GH₵250 a person, without the line about the host linking the trip.
+
+### E8. A covered share makes the invoice out of date · 6 min · sysadmin
+**Steps:**
+1. Repeat E1 to E4 on a new plan, up to issuing the company's invoice (GH₵1,011.00), with nothing paid.
+2. On Phone A, cover Esi's share (groups plan K).
+3. Look at the invoice on the Company card and download it.
+4. **Issue it again**.
+
+**Expected:** after 3: under the invoice, "Out of date: the company's share is now GH₵1,122.00. Issue it again.", **Unpaid**; the PDF says "Out of date: the company's share is now GHS 1,122.00. Ask for the new invoice." and never "Paid in full". After 4: a new invoice for GH₵1,122.00; the old one is **Void**, replaced by it.
+
+### E9. A booking split per person gets no company invoice · 4 min · sysadmin
+**Steps:**
+1. Book a new plan for 2, link it to the test company (E1), and on Phone A split it with **Equal shares**.
+2. On the Company card, **Issue the invoice**.
+
+**Expected:** "The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice."
+
+## F. Credit
+
+Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-admin with two-step sign-in on) for the sys-admin tests, and as Senchi Retreat's owner, with two-step sign-in, for confirming on credit. The booking is the team day-out from section 0, quoted at the card's prices (GH₵15,840.00, C2). Expected results were worked out by running the code (`scripts/credit-check.mjs`, `tests/unit/booking/credit.test.ts` and the production build, 19 Dec 2026).
+
+### F1. Only 82Brands grants credit · 2 min · backoffice
+**Steps:** As Senchi Retreat's owner (not a sys-admin), open the test company.
+
+**Expected:** A **Credit** card says "No credit: the company pays the deposit and balance through the booking's link. Only 82Brands grants credit." There's no **Set terms** button.
+
+### F2. Set the terms · 3 min · sysadmin
+**Steps:** As Josh, open the test company → **Credit** → **Set terms**: net days 61, limit 20000 → **Save**. Then net days 30 → **Save**.
+
+**Expected:** The first isn't saved: "Net days from 1 to 60 after the trip". The second shows **Terms** "30 days after the trip, up to GH₵20,000.00", **Owed now** GH₵0.00, **Credit left** GH₵20,000.00.
+
+### F3. Not before the invoice · 2 min · backoffice
+**Steps:** As the owner, open the quoted team day-out (section 0, quoted as in C2) with no invoice in force (void it if D2 issued one).
+
+**Expected:** The Company card says "Credit: 30 days after the trip; GH₵20,000.00 left." and "Issue the invoice first: the company pays against it." No **Confirm on credit**.
+
+### F4. Confirm on credit · 4 min · backoffice
+**Steps:** **Issue the invoice**, then **Confirm on credit**. Read the window, tick "Test Company Ltd has agreed to pay this by …" and tap **Confirm on credit**. Download the invoice.
+
+**Expected:** The window says the company owes **GH₵15,840.00** by the trip's day plus 30 days, against the invoice's number. After confirming: **Confirmed on credit**, the booking is **Booked, balance to come**, and the Company card says "On credit · GH₵15,840.00 left, due by <that day>". The PDF says "On credit: due in full by <that day>." and no deposit. The history has **On credit** with the amount.
+
+### F5. Over the credit left · 4 min · backoffice
+**Steps:** Book and quote a second team day-out for the company at the same prices (section 0, then C2) and issue its invoice.
+
+**Expected:** "It is more than the company's credit left (GH₵4,160.00 of GH₵20,000.00)." The company's **Credit** card: owed GH₵15,840.00, credit left GH₵4,160.00. Its **Trips** shows the first booking "on credit, due <day>".
+
+### F6. Bank transfers · 6 min · sysadmin
+**Steps:** As Josh, on the first booking's Company card: record GH₵15,841, today, "GCB FT1", ticked; then GH₵5,000, today, "GCB FT1", ticked; then download the invoice; then the rest, GH₵10,840, "GCB FT2".
+
+**Expected:** The first: "That is more than is left to pay (GH₵15,840.00)." The second: **Transfer recorded**, "GH₵10,840.00 is left to pay."; the transfer is listed; the invoice shows **Part paid**, "Received so far: GHS 5,000.00". The third: "The booking is paid in full." and the booking is **Paid**. As the owner, there's no form to record a transfer.
+
+### F7. Reverse a transfer · 3 min · sysadmin
+**Steps:** As Josh, **Reverse** the GH₵5,000 transfer with the reason "Recorded on the wrong booking".
+
+**Expected:** It is crossed out with "Reversed: Recorded on the wrong booking"; the card says GH₵5,000.00 left; the booking is back to **Booked, balance to come**. Paying the GH₵5,000 by the invoice's link makes it **Paid** again.
+
+### F8. Overdue · 3 min · sysadmin
+**Steps:** In staging's Supabase table editor, on a booking on credit with money left, set `on_date` to two days ago and `credit_due_on` and `balance_due_date` to yesterday, as if the trip had happened. Open Today, the booking and the company.
+
+**Expected:** Today lists it under balances, late ("was due <day>"). The Company card and the company's **Credit** card say **Overdue**. Another booking for the company can't go on credit: "This company has a booking on credit that is overdue. No more credit until it is paid."
+
+### F9. What a booking on credit can't do · 3 min · backoffice
+**Steps:** On a booking on credit (F4), tap **Change the date** and pick another day; then on the Company card try **Change** or **None**; then quote a second booking, issue its invoice, change a stop's price and send the quote again, and tap **Confirm on credit**.
+
+**Expected:** The move: "This booking is on credit with its company, so its day can't change here. Cancel it and book the new day, or ask 82Brands." The company: "This booking is on credit with its company, so the company can't change." The second booking: "The invoice in force says GH₵15,840.00, not the booking's GH₵…: issue it again first."
+
+## G. Emailing an invoice
+
+Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
+
+### G1. Email it to an address that isn't allowed · 3 min · backoffice
+**Steps:** On the team day-out with an invoice in force (D2), under the invoice tap **Email it**, read the window, and tap **Send**.
+
+**Expected:** The window says "INV-… for GH₵…, to hr@…, Test Company Ltd's billing email." (the address from section 0). After **Send**: **Held in the outbox**, "Messages aren't live here, so only the team's addresses get mail. It is in the history." The invoice says "Held in the outbox <today>", and the history has **Invoice emailed** with "result: held" and no address.
+
+### G2. Not twice in 10 minutes · 1 min · backoffice
+**Steps:** Tap **Email it** → **Send** again at once.
+
+**Expected:** **Not sent**: "It was emailed (or held in the outbox) a minute ago. Wait 10 minutes between sends." (or "2 minutes ago", and so on).
+
+### G3. To your own address · 4 min · backoffice
+**Steps:** On the company's page, change the billing email to your own test address that is on staging's allowlist. Wait 10 minutes after G1, then **Email it** → **Send**, and open the email.
+
+**Expected:** **Invoice emailed**, "Sent to <your address> with the PDF." The email's subject is "Invoice INV-… for SNCH-… from <seller>". It says "Hello Test Company Ltd,", the booking, the total and "Left to pay: GH₵…", has the pay link, and carries the invoice as a PDF named "Invoice INV-….pdf", the same as the download. The guest's name appears nowhere.
+
+### G4. No billing email · 2 min · backoffice
+**Steps:** Clear the company's billing email, then **Email it** on its invoice.
+
+**Expected:** The window says the company has no billing email and links to its page; **Send** can't be tapped.
+
+### G5. A member · 1 min · backoffice
+**Steps:** As the member, open the booking.
+
+**Expected:** No **Email it** under the invoice.
+
+### G6. An invoice that no longer says the total · 3 min · backoffice
+**Steps:** On a quoted booking with an invoice in force, change a stop's price and send the quote again (with a reason). Look under the invoice.
+
+**Expected:** No **Email it** under it. **Issue it again**, and the new invoice can be emailed.
+
+## H. A company's booking link
+
+A company's own people booking at its prices through its link (#585, D256). The back office is Senchi Retreat's owner on a laptop; the booking side is a phone that has never opened the link. The test company has the rate card from section B (the cruise at GH₵367 a person). Use a day in the card's dates. Expected results were worked out by running the code (`scripts/company-link-check.mjs`, `tests/unit/booking/company-link.test.ts` and the production build, 19 Dec 2026).
+
+### H1. Make the link · 2 min · backoffice
+**Steps:** On the test company's page, **Booking link** → **Make a booking link**. Reload the page.
+
+**Expected:** "Copy it now and send it to the company: it isn't shown again." with the link (…/c/ and 32 letters, digits, - and _) and **Copy the link**; "Live until <the card's last day>". After the reload, only "Live until …", **Make a new link** and **End the link**: the link itself isn't shown again.
+
+### H2. Open it on a phone · 2 min · guest
+**Steps:** Open the link on the phone.
+
+**Expected:** "Your company's booking link", **Booking for Test Company Ltd**, "At its agreed prices", what it does ("… You pay as usual."), "This link works until <day>.", **Start planning**, and "Not booking for Test Company Ltd? Stop using this link".
+
+### H3. The company's prices in the planner · 5 min · guest
+**Steps:** Tap **Start planning**, plan a day for 2 with the Volta cruise and another stop not on the card, on a day in the card's dates.
+
+**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add still shows usual prices (#641). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
+
+### H4. Book it · 5 min · sysadmin
+**Steps:** Book the day from H3 (booking is open to sys-admins before launch), then open it in the back office and the company's page.
+
+**Expected:** The booking's Company card names Test Company Ltd; its total is the planner's. The company's **Trips** lists it.
+
+### H5. A new link, and ending it · 4 min · backoffice
+**Steps:** On the company's page, **Make a new link**. On the phone, plan again (the phone still keeps the first link). Then **End the link**, open the new link on another phone.
+
+**Expected:** On the phone with the first link, the day is priced at the usual prices and the "Booking for" line is gone: the phone forgot the ended link. After **End the link**: "Link ended", and the new link's page says "This link has ended".
+
+### H6. Stop using it · 2 min · guest
+**Steps:** On a phone with a live link, open it and tap "Not booking for Test Company Ltd? Stop using this link", then plan a day.
+
+**Expected:** The planner shows the usual prices and no "Booking for" line.
+
+### H7. The link ends while booking · 4 min · sysadmin
+**Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
+
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.

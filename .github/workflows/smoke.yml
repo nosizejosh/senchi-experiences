@@ -14,6 +14,12 @@ name: Smoke test
 # Draft and ready runs sit in different groups (#434): a draft push's run
 # always skips, and in the same group it cancelled the ready run started
 # a second earlier, so the smoke test silently never ran.
+
+# One build job, then four groups in parallel (#572, D233), each with its own
+# database and server from that build: about 40 minutes as one job became about
+# 15 to wait for (build included), and a failure in one group no longer hides the others.
+# Steps that leave something for a later step (.group-page, .live-page, the
+# admin's cookie jar) run in the same group as the steps that read it.
 on:
   pull_request:
     branches: [master, develop]
@@ -26,12 +32,58 @@ concurrency:
   group: smoke-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft && 'draft' || 'ready' }}
   cancel-in-progress: true
 
+
 jobs:
-  smoke:
+  # One production build for every group, packed so its files arrive as they were made
+  build:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 50  # about 40 minutes by Dec 2026 (#571); split into parallel jobs before the repository goes private (#572)
+    timeout-minutes: 15
+    # The build reads no other setting: nuxt.config reads no environment, and the rest is read when the server starts
+    env:
+      NUXT_NITRO_PRESET: node-server
+    steps:
+      - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack the build
+        # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
+        run: echo "$GITHUB_SHA" > .output/ci-build-sha && tar -czf smoke-build.tgz .output
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: smoke-build
+          path: smoke-build.tgz
+          retention-days: 3  # "Re-run failed jobs" on one group reuses it; after three days, re-run all jobs
+          if-no-files-found: error
+
+  # Each group gets its own Postgres and its own server from that build, so groups
+  # can't disturb each other and a failure in one still lets the others report (#572).
+  # A step runs in every group unless its `if` names groups; tests/unit/platform/
+  # smoke-groups.test.ts fails a group name that isn't in this list.
+  smoke:
+    needs: build
+    name: smoke (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # admin: smoke lines, security, back office, partners and the restart
+        # money: bookings, payments, quotes, receipts, payouts, gift cards, taxes, splits
+        # guest: public API and agents, axe, and every real-browser check
+        # lighthouse: the phone-profile gate (about 11 minutes), after the two checks that leave pages for it
+        group: [admin, money, guest, lighthouse]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25  # the longest group took 13 minutes on the first green run (#572)
     services:
       postgres:
         image: postgres:17
@@ -81,7 +133,17 @@ jobs:
       # Weather-aware plans (#135, D181): a stand-in MET Norway that scripts/partner-portal-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_WEATHER_API_BASE: http://localhost:4012
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
+      # The AI concierge (#61, D250): on, so guest pages are measured as guests will get them; its model is a
+      # stand-in that scripts/concierge-check.mjs runs on this port, honoured only on localhost outside production.
+      # Elsewhere nothing listens there, so the planner falls back to its own reply, as when a provider fails
+      NUXT_CONCIERGE_ENABLED: 'true'
+      NUXT_CONCIERGE_API_KEY: ci-concierge-dummy
+      NUXT_CONCIERGE_API_BASE: http://localhost:4013
       PORT: '3000'
+      # The build comes from this run's build job, made from the same commit before this
+      # checkout, so its date is older than every checked-out file and the stale-build
+      # guard (#442) would stop every check. It guards local runs; here it can't apply
+      FRESH_BUILD_SKIP: '1'
 
     steps:
       - uses: actions/checkout@v7
@@ -103,9 +165,12 @@ jobs:
       - name: Apply migrations
         run: npm run db:migrate
 
-      - name: Load the catalogue seeds twice (the second run must create nothing)
+      - name: Load the catalogue seeds
+        run: node scripts/seed-catalogue.mjs
+
+      - name: Load the catalogue seeds again (the second run must create nothing)
+        if: matrix.group == 'admin'
         run: |
-          node scripts/seed-catalogue.mjs
           out="$(node scripts/seed-catalogue.mjs)"; echo "$out"
           echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products; stock photos on 0, more photos on 0"  # stock photos fill once, never over set ones (#193); more photos only once (#228)
           if [ -f seeds/stock-photos.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/stock-photos.json").stockUntil')" ]; then
@@ -114,10 +179,31 @@ jobs:
           fi
 
       - name: Cross-tenant checks on tenant tables (#22, #74)
+        if: matrix.group == 'admin'
         run: NODE_ENV=test node scripts/rls-cross-tenant.mjs
 
-      - name: Build
-        run: npm run build
+      - name: Production's nightly backup is encrypted and restores with its grants (#579, D245)
+        # Against this group's database before the server starts: a throwaway key, an empty database refused,
+        # then decrypted straight into pg_restore, as docs/code/42-production.md's restore does
+        if: matrix.group == 'admin'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          PATH="/usr/lib/postgresql/17/bin:$PATH" scripts/backup-check.sh
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
+          PGPASSWORD: postgres
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: smoke-build
+
+      - name: Unpack the build
+        run: |
+          tar -xzf smoke-build.tgz && rm smoke-build.tgz
+          [ "$(cat .output/ci-build-sha)" = "$GITHUB_SHA" ] || { echo "::error::the build is from $(cat .output/ci-build-sha), not $GITHUB_SHA"; exit 1; }
 
       - name: Start production server
         run: |
@@ -127,7 +213,21 @@ jobs:
             sleep 2
           done
 
+      - name: The admin owns Senchi Retreat, as on staging
+        # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
+        # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
+        # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
+        if: contains(fromJSON('["money", "guest", "lighthouse"]'), matrix.group)
+        run: |
+          q() { PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -tAc "$1"; }
+          # The bootstrap creates the admin as the server starts and health can answer first: wait for it
+          for i in $(seq 1 30); do [ "$(q "select count(*) from \"user\" where email = '$NUXT_SUPER_ADMIN_EMAILS'")" = 1 ] && break; sleep 1; done
+          q "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
+          n=$(q "select count(*) from member m join organization o on o.id = m.organization_id join \"user\" u on u.id = m.user_id where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS'")
+          [ "$n" = 1 ] || { echo "::error::the admin isn't an owner of Senchi ($n)"; exit 1; }
+
       - name: Smoke checks
+        if: matrix.group == 'admin'
         run: |
           set -e
           H=http://localhost:3000
@@ -360,8 +460,14 @@ jobs:
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
           check $H/api/v1/experiences; [ "$code" = 200 ]; nogrep -q 'dodi-island-cruise' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|supplierOrganizationId\|"draft"' /tmp/body
+          jq -e '.experiences | all(has("place"))' /tmp/body
+          H_LIST=/tmp/v1-experiences.json; cp /tmp/body $H_LIST
           STAY=$(jq -r '([.experiences[] | select(.kind == "stay_night")] + .experiences)[0].slug // empty' /tmp/body); [ -n "$STAY" ]  # a published stay, else any published product
           check $H/api/v1/experiences/$STAY; [ "$code" = 200 ]; jq -e '.currency == "GHS" and .schedule != null and (.kind != "stay_night" or .minNights >= 1)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"\|licenceFileId\|whatsappContact' /tmp/body
+          # Where it happens, for assistants (#540, D262): a product the list says has a place must have it on its own page too
+          PLACED=$(jq -r '[.experiences[] | select(.place != null)][0].slug // empty' $H_LIST); [ -n "$PLACED" ]
+          check $H/api/v1/experiences/$PLACED; [ "$code" = 200 ]
+          jq -e '(.place.lat | type) == "number" and (.place.lng | type) == "number" and ((.place | keys) == ["lat", "lng"])' /tmp/body
           check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
           check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
@@ -559,6 +665,7 @@ jobs:
           check $H/api/health; [ "$code" = 200 ]
 
       - name: Security checks (D27)
+        if: matrix.group == 'admin'
         run: |
           set -e
           H=http://localhost:3000
@@ -738,6 +845,23 @@ jobs:
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"photos":[{"src":"https://example.com/a.jpg","alt":""}]}' $H/api/host/senchi/products/$pid; [ "$code" = 400 ]
           check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"photos":[{"src":"https://example.com/a.jpg","alt":"A boat on the lake"}]}' $H/api/host/senchi/products/$pid; [ "$code" = 200 ]
           check -b /tmp/cj $H/api/host/senchi/products/$pid; grep -q 'A boat on the lake' /tmp/body
+          echo "== who a stay suits: stays only, members only, occasions that exist, saved and read back (#208, D263)"
+          check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend"]}}' $H/api/host/senchi/products/$pid; [ "$code" = 400 ]; grep -q 'Only a night' /tmp/body
+          if [ -f seeds/test-stays.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/test-stays.json").stockUntil')" ]; then
+            check -b /tmp/cj $H/api/host/senchi/products; sid=$(jq -r '.products[] | select(.slug == "test-riverside-room") | .id' /tmp/body)
+            check -b /tmp/cj $H/api/host/senchi/products/$sid; [ "$code" = 200 ]; jq -e '(.occasions | length) > 5 and .togetherKeys == []' /tmp/body  # Senchi's flats are another supplier's: their key isn't offered
+            jq -c '{stayFit: .product.stayFit}' /tmp/body > /tmp/fit-was.json
+            check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 403 ]
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["beach-party"]}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]; grep -q 'No occasion called beach-party' /tmp/body
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"comfortableFor":3}}' $H/api/host/senchi/products/$sid; [ "$code" = 400 ]
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["romantic-weekend","business-trip"],"feel":["work","quiet"],"band":"light","together":"Senchi-Retreat","comfortableFor":1}}' $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+            check -b /tmp/cj $H/api/host/senchi/products/$sid; jq -e '.product.stayFit == {"suits":["business-trip","romantic-weekend"],"feel":["quiet","work"],"band":"light","together":"senchi-retreat","comfortableFor":1}' /tmp/body
+            sat=$(node -e "const d=new Date(Date.now()+2*864e5);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);console.log(d.toISOString().slice(0,10))")
+            check "$H/api/stays/suggest?date=$sat&nights=1&guests=10&occasion=team-day-out"; [ "$code" = 200 ]; jq -e '(.options | map(select(.key | test("senchi-f1") and test("senchi-f2"))) | length) > 0 and (.options | map(select(.key | test("senchi-f.*riverside|riverside.*senchi-f"))) | length) == 0' /tmp/body  # one key, two suppliers: never put together
+            check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d @/tmp/fit-was.json $H/api/host/senchi/products/$sid; [ "$code" = 200 ]
+          else
+            echo "skip: who a stay suits needs the test stays until #625 makes its own"
+          fi
           # Back-office pages need membership (sys-admins included); make the admin a member of Senchi Retreat as on staging
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "insert into member (id, organization_id, user_id, role, created_at) select gen_random_uuid(), o.id, u.id, 'owner', now() from organization o, \"user\" u where o.slug = 'senchi' and u.email = '$NUXT_SUPER_ADMIN_EMAILS' and not exists (select 1 from member m where m.organization_id = o.id and m.user_id = u.id)"
           check -b /tmp/cj $H/admin/senchi/catalogue; [ "$code" = 200 ] || { curl -s -o /dev/null -w 'redirects to %{redirect_url}\n' -b /tmp/cj $H/admin/senchi/catalogue; exit 1; }
@@ -755,6 +879,9 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'member' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi/files; [ "$code" = 404 ]
           check -b /tmp/cjp "$H/api/org/files?slug=senchi"; [ "$code" = 403 ]
+          echo "== a host member reads a product but can't change who a stay suits (#208, D263)"
+          check -b /tmp/cjp $H/api/host/senchi/products/$pid; [ "$code" = 200 ]; jq -e '.canEdit == false' /tmp/body
+          check -b /tmp/cjp -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"stayFit":{"suits":["business-trip"]}}' $H/api/host/senchi/products/$pid; [ "$code" = 403 ]
           PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -qc "update member set role = 'owner' where user_id = (select id from \"user\" where email = 'plain@example.com')"
           check -b /tmp/cjp $H/admin/senchi; [ "$code" = 200 ]  # the same owner still gets the back office
           echo "== the manual and What's new for a host owner: the catalogue, not System's pages or platform notes (#332, #333)"
@@ -835,42 +962,56 @@ jobs:
           sleep 1; grep -q '\[csp\] script-src-elem blocked=https://evil.example page=/booking/SNCH-9' server.log; nogrep -q 'SECRET' server.log
 
       - name: Cross-tenant checks through the API (#74, #265)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/api-cross-tenant.mjs http://localhost:3000
 
       - name: Two-step sign-in, and money routes need it (#48, D61, #269)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/two-factor-check.mjs http://localhost:3000
 
       - name: Test Lab access, testers and plans (#279, D64)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/test-lab-check.mjs http://localhost:3000
 
       - name: Bookings, holds and idempotency (#35, #42)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/booking-check.mjs http://localhost:3000
 
+      - name: Airport pick-ups, one line per arrival with its flight (#540, D262)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/pickup-check.mjs http://localhost:3000
+
       - name: Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payment-check.mjs http://localhost:3000
 
       - name: On-request stops, partner answers, timeouts and refunds (#38)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/partner-check.mjs http://localhost:3000
 
       - name: Partner logins, tap to confirm, the partner's notice, trips and money (#64)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== partner logins: answer your own stops"
           NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
 
       - name: The trip on the day, partner taps, check-in, share my trip (#132)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== the trip on the day: Now, taps, check-in, the family link"
@@ -878,145 +1019,224 @@ jobs:
           KEEP_LIVE=1 NODE_ENV=test node scripts/trip-companion-check.mjs http://localhost:3000
 
       - name: Quote path, 50% deposit, groups above 10, quote expiry (#39)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/quote-check.mjs http://localhost:3000
 
       - name: Moving a booking to another day, its places and price (#377)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/move-check.mjs http://localhost:3000
 
+      - name: Weather changes to the next day or an indoor swap, held, paid and refunded (#590)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/weather-change-check.mjs http://localhost:3000
+
       - name: Back office Today, bookings list and one booking (#45)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/back-office-check.mjs http://localhost:3000
 
       - name: Today items that turn red are told once (#397, D129)
+        if: matrix.group == 'admin'
         run: |
           NODE_ENV=test node scripts/late-alert-check.mjs
           if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
 
+      - name: A bookable theme that loses a bundle product is told once, and once more (#485, D265)
+        if: matrix.group == 'admin'
+        run: |
+          NODE_ENV=test node scripts/theme-bundle-alert-check.mjs
+
       - name: A partner's check running out is told twice, each once (#518, D189)
+        if: matrix.group == 'admin'
         run: |
           NODE_ENV=test node scripts/check-reminder-check.mjs
           if grep -q 'Reminder Note Zq' server.log; then echo 'a check reminder logged the staff note'; exit 1; fi
 
       - name: Daily check with Paystack (#312)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/reconcile-check.mjs http://localhost:3000
 
       - name: Money that needs attention is raised once and listed (#313)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/attention-check.mjs http://localhost:3000
 
       - name: Cancelling and own terms (#323)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/cancel-check.mjs http://localhost:3000
 
       - name: Agent booking path through the public API (#119)
+        if: matrix.group == 'guest'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/agent-check.mjs http://localhost:3000
 
       - name: llms-full.txt answers each product's questions as its page does (#391)
+        if: matrix.group == 'guest'
         # Before the MCP check (#542): its test product is published, then deleted, and the 10-minute
         # public records cache can keep it, so after it the llms check could list a product whose page is gone
         run: node scripts/llms-check.mjs http://localhost:3000
 
       - name: The MCP server, its tools and v1's rules (#120)
+        if: matrix.group == 'guest'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/mcp-check.mjs http://localhost:3000
 
       - name: Session check under a rate limit (#126)
+        if: matrix.group == 'admin'
         run: node scripts/session-limit-check.mjs http://localhost:3000
 
       - name: Offer codes and where guests came from (#275)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/promo-check.mjs http://localhost:3000
 
       - name: Receipts by email and SMS after each payment and refund (#41, #44)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/receipt-check.mjs http://localhost:3000
 
       - name: Sending a booking's quote or booking again, through the outbox (#378)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/message-check.mjs http://localhost:3000
 
       - name: The payout list, paying partners and their statements (#46)
+        if: matrix.group == 'money'
         run: |
           echo "== the payout list, paying partners and their statements"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
       - name: Gift cards, referral codes, affiliates and offer codes in the dashboard (#62)
+        if: matrix.group == 'money'
         run: |
           echo "== gift cards, referral codes, affiliates and offer codes"
           sleep 11  # let the sign-in rate-limit window pass (#126)
-          NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
+          SERVER_LOG=server.log NODE_ENV=test node scripts/gift-card-check.mjs http://localhost:3000
 
       - name: Taxes as settings, itemised on every bill, withholding on payouts (#549)
+        if: matrix.group == 'money'
         run: |
           echo "== taxes: settings, quotes, bookings, what guests see, Kept, withholding"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/tax-check.mjs http://localhost:3000
 
+      - name: Companies, annual rate cards and invoices (#63)
+        if: matrix.group == 'money'
+        run: |
+          echo "== companies, rate cards and invoices"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/corporate-check.mjs http://localhost:3000
+
+      - name: Credit terms and bank transfers (#583)
+        if: matrix.group == 'money'
+        run: |
+          echo "== credit terms and bank transfers"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/credit-check.mjs http://localhost:3000
+
+      - name: Company booking links (#585)
+        if: matrix.group == 'money'
+        run: |
+          echo "== company booking links"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
+        if: matrix.group == 'admin'
         run: |
           echo "== a guest's data and the monthly totals"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/guest-data-check.mjs http://localhost:3000
 
       - name: Deleting a person asks for their typed email and two-step sign-in, and is audited (#510)
+        if: matrix.group == 'admin'
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/user-remove-check.mjs http://localhost:3000
 
       - name: The Guests list groups, counts and searches on real rows (#458)
+        if: matrix.group == 'admin'
         run: |
           echo "== the Guests list"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/guests-check.mjs http://localhost:3000
 
       - name: Guests forgotten after 24 months unless they come back (#433)
+        if: matrix.group == 'admin'
         run: |
           echo "== the monthly retention job"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/retention-check.mjs http://localhost:3000
 
       - name: A bookable theme flagged when a bundle product goes off sale (#428)
+        if: matrix.group == 'admin'
         run: |
           echo "== a bookable theme's bundle item off sale"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/theme-bundle-check.mjs http://localhost:3000
 
       - name: Shared trip plans, codes, votes and organisers (#99, D160, D161)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           echo "== a plan shared with a group"
           # Keeps its group for the axe and Lighthouse steps (.group-page)
           KEEP_GROUP=1 SERVER_LOG=server.log NODE_ENV=test node scripts/group-check.mjs http://localhost:3000
 
+      - name: Memories, a group trip's private album (#133, D208 to D211, D240 to D242, #587)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        run: |
+          echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
+          # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key), and its guest of honour's invite page (D258)
+          KEEP_ALBUM=1 SERVER_LOG=server.log NODE_ENV=test node scripts/memories-check.mjs http://localhost:3000
+          echo "== the album in a real browser: adding on the phone, no signal, removing"
+          CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/memories-flow-check.mjs http://localhost:3000
+          echo "== the photographer's set: a partner adds and takes back, the group's shelf (#587)"
+          sleep 11  # one sign-in for the sys-admin and two for the partner's people; let the rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/memories-partner-check.mjs http://localhost:3000
+
+      - name: A paid booking's own page, kept for the gates (#488)
+        if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
+        run: |
+          echo "== a paid booking's own page, kept for axe and Lighthouse"
+          sleep 11  # one sign-in; let the rate-limit window pass (#126)
+          KEEP_BOOKING=1 NODE_ENV=test node scripts/booking-page-check.mjs http://localhost:3000
+
       - name: Split payment, each payer's own share, the deadline and refunds (#101, D177, D178)
+        if: matrix.group == 'money'
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
+        if: matrix.group == 'admin'
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
 
       - name: Partner checks, publishing, what guests read and taking off sale (#136)
+        if: matrix.group == 'admin'
         run: |
           echo "== the trust layer: partner checks and what guests read"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/trust-check.mjs http://localhost:3000
 
       - name: Destroying an archived file is blocked until safe (#494, D190)
+        if: matrix.group == 'admin'
         run: |
           echo "== destroying a file for good: each block, then the deed"
           sleep 11  # let the sign-in rate-limit window pass (#126)
@@ -1024,6 +1244,7 @@ jobs:
           if grep -q 'Destroy Me' server.log; then echo 'destroying a file logged its name'; exit 1; fi
 
       - name: Pages and assets sent compressed (#115)
+        if: matrix.group == 'guest'
         run: |
           set -e
           # A check that text is NOT there. Never write `! grep`: bash's set -e ignores a failed command negated with !, so such a check can't fail (#253)
@@ -1037,35 +1258,72 @@ jobs:
           curl -s -D /tmp/h -o /tmp/body -H 'accept-encoding: br' $H/api/health; nogrep -qi '^content-encoding' /tmp/h
 
       - name: Accessibility gate, axe on every guest page (#115)
+        # Runs even when an earlier check in the group failed: a gate's result is never hidden by another check (#567, #571)
+        if: ${{ !cancelled() && matrix.group == 'guest' }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           # The group page needs a group's link (#99): the group check left one
           # The live day and the family page need their links (#132): the trip companion check left them
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null)"
+          # A paid booking's own page (#488), left by the booking page check. Without it the gate still runs on
+          # every other page, then fails: the booking page must never drop out unseen
+          BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
+          # An album's page shows photos only with its cookie (#133, D241): the memories check left one and its key
+          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null)"
+          export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
+          [ -n "$BOOKING" ]
+
+      - name: Accessibility gate, the back office signed in (#471)
+        # Every host and System page as the sys-admin, at 390 and 1280 px, then partner mode as a partner's owner (#592),
+        # on the partner the trip-companion step kept; like the guest gate, never hidden by another check
+        if: ${{ !cancelled() && matrix.group == 'guest' }}
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # one sign-in per width; let the rate-limit window pass (#126)
+          AXE_BACKOFFICE=1 node scripts/axe-check.mjs http://localhost:3000
 
       - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
+        if: matrix.group == 'guest'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: node scripts/ui-sweep-selftest.mjs
 
       - name: A plan survives no signal and a reload, and is priced again when back (#31, #255)
+        if: matrix.group == 'guest'
         run: node scripts/offline-check.mjs http://localhost:3000
 
       - name: Guest flows in a real browser (#257)
+        if: matrix.group == 'guest'
         run: node scripts/flow-check.mjs http://localhost:3000
 
       - name: Content security policy in a real browser (#51, D109)
+        if: matrix.group == 'guest'
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           node scripts/csp-check.mjs http://localhost:3000
       - name: Back office in a real browser (#372, D111)
+        if: matrix.group == 'guest'
         run: |
           sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
           node scripts/backoffice-check.mjs http://localhost:3000
 
+      - name: The AI concierge in the planner, in a real browser (#61, D248)
+        if: matrix.group == 'guest'
+        # Last in the guest group: both checks publish a test product, and the public records cache can keep it
+        # 10 minutes after it's deleted, so a later check that walks every product page would find it gone (#61).
+        # The browser check first: the API check takes the month past its cap, and the site keeps "off" for 30 seconds
+        run: NODE_ENV=test node scripts/concierge-flow-check.mjs http://localhost:3000
+
+      - name: The AI concierge, its tools, limits, cap and System page (#61, D248 to D252)
+        if: matrix.group == 'guest'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/concierge-check.mjs http://localhost:3000
+
       - name: Lighthouse gate on a phone profile (#115, D52)
+        if: ${{ !cancelled() && matrix.group == 'lighthouse' }}  # like axe: never hidden by another check's failure
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1081,15 +1339,22 @@ jobs:
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
           for p in $LIVE; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE"
+          ALBUM=$(cat .memories-page 2>/dev/null)  # a group's album with photos (#133), left by the memories check, opened with its key
+          for p in $ALBUM; do curl -s -o /dev/null -H "cookie: senchi_album=$(cat .memories-key)" "http://localhost:3000$p"; done
+          export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
+          # A paid booking's own page (#488), left by the booking page check; like axe, missing fails the step after the gate
+          BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't measured"
+          [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING $ALBUM"
           npx lhci autorun --config=./lighthouserc.cjs
+          [ -n "$BOOKING" ]
 
       - name: Lighthouse numbers per page
-        if: always()
+        if: always() && matrix.group == 'lighthouse'
         run: node scripts/lhci-summary.mjs .lighthouseci/reports
 
       - name: Lighthouse reports
-        if: always()
+        if: always() && matrix.group == 'lighthouse'
         uses: actions/upload-artifact@v7
         with:
           name: lighthouse-reports
@@ -1097,6 +1362,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Still signed in after a restart, bootstrap idempotent
+        if: matrix.group == 'admin'
         run: |
           set -e
           H=http://localhost:3000
@@ -1116,17 +1382,19 @@ jobs:
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
       - name: No unhandled server errors
+        if: ${{ !cancelled() }}
         run: |
           if grep -n "\[unhandled\]" server.log; then
             echo "Unhandled errors in server log"; exit 1
           fi
 
       - name: No guest contact details in the server log (D87, #328)
+        if: ${{ !cancelled() }}
         run: |
           # The guests the booking, payment, interest and booking-page checks above used, and the partner
           # business number the partner login check texts (#64: the outbox logs a tag, never the number). A match fails;
           # never print guest phones or emails, even in errors (CLAUDE.md, Critical rules)
-          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com' server.log; then
+          if grep -nE '24 ?000 ?000[0-9]|24 ?000 ?00(09|99|11|12|13)|forget-me-[a-f0-9]+@example\.test|249999999|smoke@example\.com|payer@example\.com|agent-check@example\.test|mcp-check@example\.test|receipt-check@example\.test|ci\+[a-z0-9-]+@example\.com|24 ?111 ?2233|20 ?555 ?6677|20 ?777 ?8899|20 ?123 ?4567|20 ?555 ?0101|portal-(owner|member)-[a-f0-9]{6}@example\.com|live-(owner|member)-[a-f0-9]{6}@example\.com|20 ?555 ?0132|gift-(buyer|owner)-[a-f0-9]{6}@example\.com|24 ?555 ?020[1-4]|SNX-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}|(kofi|yaw)-[a-f0-9]{6}@example\.com|24 ?555 ?0193|concierge-[a-f0-9]{6}@example\.test' server.log; then
             echo "Guest contact details in the server log"; exit 1
           fi
           echo "No guest contact details in the server log."

@@ -149,7 +149,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 **Steps:**
 1. On Phone B tap **Who's in**, **Leave this plan**, then **Leave**.
 
-**Expected:** Phone B is back to "Join to vote and comment"; "Who's in" drops by one on both phones; Phone B's old comments now say "Guest".
+**Expected:** before **Leave**, the sheet says "I'll take your name, your number and your comments off this plan." Phone B is back to "Join to vote and comment"; "Who's in" drops by one on both phones; Phone B's comments are gone from both phones, and Phone A's stay (D260).
 
 ### E5. Booking from the group · 5 min · guest
 **Steps:**
@@ -336,6 +336,20 @@ Booking a shared plan and splitting the payment (#101, D177, D178, D179). Run on
 
 **Expected:** after 2: a new Paystack page opens (its reference ends -P3-2 in the back office, not -P3-1); once paid Esi's row says **Paid**, and the first, unpaid attempt charges nothing.
 
+### G13. The organiser's booking page asks for their own share · 3 min · sysadmin
+**Steps:**
+1. On a plan split three ways in equal shares (G4) where Kwame has paid (G5) and nobody else has a Paystack page open, on Phone A open the booking's own page (**Open the booking** on the group's card).
+2. Tap **Pay** and look at the amount on Paystack's page, then close it without paying.
+
+**Expected:** after 1: Next up says "Pay GH₵… to keep your places" with Ama's own share (a third of the total, any odd pesewas on hers), and the button says **Pay GH₵…**, the same amount; not GH₵0, not the deposit and not the total less what Kwame paid. After 2: Paystack asks for the same amount. With three shares of GH₵411 that is GH₵411 (worked out with `scripts/split-check.mjs` on the production build, 19 Dec 2026).
+
+### G14. The organiser has paid their share, the others haven't · 3 min · sysadmin
+**Steps:**
+1. On a new plan split three ways in equal shares (G4), before Kwame or Esi pays, on Phone A open the booking's own page and pay Ama's share with a test card.
+2. Back on the booking page, wait for the payment to show.
+
+**Expected:** Next up says **You've paid your part** and "The others have … to pay theirs. If they don't, the places go and you get yours back.", with no Pay button and no "Pay GH₵0". The pass still says **Your places are held** and "Left to pay" the others' shares (worked out with `scripts/split-check.mjs`, 19 Dec 2026).
+
 ## H. A surprise: the organisers' side
 
 A plan made a surprise for its guest of honour (#134, D180). Use the plan from A with Phone A as its organiser and Phone B as a member. **Phone C** is the guest of honour: a third phone or browser, with a number that is not in the plan.
@@ -499,3 +513,219 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 1. Set the occasion back to *All at once* and publish. Book and split a new plan on it.
 
 **Expected:** the new booking asks for each whole share by the deadline (section G), with no deposit.
+
+## K. Who has paid and reminders
+
+The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's name (`NUXT_APP_NAME`); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
+
+### K1. What a member sees · 3 min · guest
+**Steps:**
+1. On Phone A book a plan for 3 and split it equally between Ama, Kwame and Esi (G1, G3, G4).
+2. On Phone B look at the booking card.
+
+**Expected:** "0 of 3 have paid · every share by <the deadline>". Three rows: **Ama** "Not paid yet", **Kwame (you)** with his share and "GH₵… to pay", **Esi** "Not paid yet". No amount for Ama or Esi, no total paid in cedis, no **Remind** buttons and no **Show everyone's amounts** box.
+
+### K2. What an organiser sees · 2 min · sysadmin
+**Steps:**
+1. On Phone A look at the same card.
+
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours."
+
+### K3. Showing the amounts · 3 min · sysadmin
+**Steps:**
+1. On Phone A tick **Show everyone's amounts to the group**.
+2. Wait 15 seconds and look at Phone B.
+3. On Phone A untick it, and look at Phone B again after 15 seconds.
+
+**Expected:** after 2: Phone B shows every share and "GH₵0 of GH₵… paid". After 3: back to K1 (only Kwame's own amount).
+
+### K4. The first text · 6 min · guest
+**Steps:**
+1. Wait up to 5 minutes after the split in K1.
+2. Look at the texts on Phone B, Phone C and Phone A.
+3. On Phone A look at the card.
+
+**Expected:** after 2: Phone B: "<site>: Kwame, the bill for the trip on <trip day> (SNCH-…) is split. Your share is GHS …, to pay by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <the group page's link>". Phone C the same with Esi's name and share. Phone A gets none (Ama split it). Tapping the link opens the group page. After 3: "Reminded <time>" under Kwame and Esi. No second text comes in the next 10 minutes.
+
+### K5. Remind everyone who hasn't paid · 3 min · sysadmin
+**Steps:**
+1. On Phone A tap **Remind everyone who hasn't paid**.
+
+**Expected:** "Reminder sent to 2 people." Within a minute Phone B gets "<site>: Kwame, Ama asks you to pay your share, GHS …, for the trip on <trip day> (SNCH-…) by <time day date>. Pay: <link>", and Phone C the same for Esi. "Reminded <time>" moves to now.
+
+### K6. Not again within 6 hours · 2 min · sysadmin
+**Steps:**
+1. On Phone A tap **Remind Esi**.
+2. Tap **Remind everyone who hasn't paid**.
+
+**Expected:** after 1: "Esi had a reminder from the organisers in the last 6 hours. You can remind them again after <time>." (6 hours after K5) and no text. After 2: "Nobody was reminded. 2 had one in the last 6 hours."
+
+### K7. Paying shows on everyone's card · 4 min · guest
+**Steps:**
+1. On Phone B tap **Pay my share** and pay with a test card.
+2. Back on the group page, wait 15 seconds and look at Phone C.
+3. Look at Phone A.
+
+**Expected:** after 2: Kwame "Paid", Ama and Esi "Not paid yet", "1 of 3 have paid". After 3: Kwame's row "Paid" with no **Remind** button; **Remind everyone who hasn't paid** is gone (only Esi still owes); **Remind Esi** stays.
+
+### K8. The last call · 85 min · sysadmin
+**Steps:**
+1. In System → Groups and split payment set the hours to pay to 4 and save (J4).
+2. Book and split a new plan equally between Ama, Kwame and Esi; pay nobody's share.
+3. Wait 1 hour and 15 minutes.
+4. Put the hours to pay back to 24 and save.
+
+**Expected:** after 2: the start texts as in K4, "every share by <4 hours from now>". After 3: Phone B: "<site>: Kwame, 3 hours left: your share, GHS …, for the trip on <trip day> (SNCH-…) is due by <time day date>. If a share is missing then, the places go and everyone who paid is refunded. Pay: <link>"; Phone C the same for Esi; Ama the same by text and email at the booking's contact, with her own name. Nothing more until the deadline.
+
+### K9. The rest of a deposit split · 10 min · sysadmin
+**Steps:**
+1. With an occasion set to pay a split by deposit (J6), book a plan for 3 whose balance date (on the card after splitting) is 7 days away or less but after the split's deadline, split it equally and have all three pay their deposit (J7, J8).
+2. Wait up to 5 minutes.
+
+**Expected:** each payer gets "<site>: <name>, the rest of your share for the trip on <trip day> (SNCH-…), GHS …, is due by <balance date>. Pay: <link>", once; Ama's goes to the booking's contact. If the balance date is tomorrow or today, that one text is the only balance text.
+
+### K10. Who has paid, all paid · 2 min · guest
+**Steps:**
+1. Pay Esi's and Ama's shares in K1's booking.
+2. Look at Phone C.
+
+**Expected:** **Paid in full**, every row "Paid", "3 of 3 have paid". No more reminders come.
+
+### K11. A number from abroad · 5 min · sysadmin
+**Steps:**
+1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
+2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
+
+**Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+
+
+## L. A team budget
+
+A company paying for a team trip (#103, D219, D220). Three phones as in section K: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame), **Phone C** (Esi), on a plan for 3 whose stops are all priced, each person's part about GH₵411 (one stop at GH₵411 a person, or any plan: below, "the part" is what **Who's coming** shows for that person). The company is "Test Company Ltd" and the allowance GH₵300. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/team-budget.test.ts` and the production build, 19 Dec 2026).
+
+### L1. Setting a team budget · 3 min · guest
+**Steps:**
+1. On Phone A open **Who's coming** and tap **A company is paying? Set a team budget**.
+2. Type "Test Company Ltd", keep **An allowance for each person**, type 300 and tap **Save the budget**.
+3. On Phone B open **Who's coming**.
+
+**Expected:** after 2: "Team budget: Test Company Ltd pays up to GH₵300 a person. Choose within it, or pay anything over it yourself." and **Change the team budget**. After 3: the same line, no link to change it, and no **A company is paying?** link.
+
+### L2. What a budget can't be · 2 min · guest
+**Steps:**
+1. On Phone A tap **Change the team budget**, type "www.testcompany.com" as the company and tap **Save the budget**.
+2. Put back "Test Company Ltd", type 0.50 as the amount and save.
+
+**Expected:** after 1: "Just the company's name, please: no links or numbers." After 2: "The amount has to be from 1 cedi to 1,000,000 cedis." The budget stays GH₵300.
+
+### L3. Who is over the allowance · 2 min · guest
+**Steps:**
+1. On Phone B look at **Who's coming**.
+
+**Expected:** under each person's "about GH₵…", "GH₵… over the allowance": the part less GH₵300 (GH₵111 for a part of GH₵411). Someone whose part is GH₵300 or less shows no such line.
+
+### L4. A budget for the whole team · 2 min · guest
+**Steps:**
+1. On Phone A change the budget to **A budget for the whole team**, 900, and save.
+
+**Expected:** "Team budget: Test Company Ltd pays up to GH₵300 a person (GH₵900 for the team of 3)." The lines over the allowance are as in L3.
+
+### L5. Splitting by the budget · 5 min · sysadmin
+**Steps:**
+1. On Phone A book the plan (G1) and tap **Split it**.
+2. Leave the first choice, "Test Company Ltd pays up to GH₵300 each; anyone over pays the rest", and tap **See the shares**.
+3. Tap **Split it like this**.
+
+**Expected:** after 1: that choice is first and picked; on Phone B there is no **I can't pay** under Kwame's share after the split; there is no **Who pays a share** list; "You pay for Test Company Ltd in one payment, with one receipt for the company. Each person over the allowance pays the rest with their own receipt." After 2: "Test Company Ltd (you pay)" with the total less the others' shares, Kwame and Esi each with their part less GH₵300; the three add up to the total. After 3: the card says "Test Company Ltd pays up to GH₵300 a person; anyone over it pays the rest.", Ama's row "Ama (you) for Test Company Ltd", and Phone B's **Pay my share · GH₵…** is Kwame's part less GH₵300. No "Deposit" anywhere, even on an occasion set to *Deposit first* (J6).
+
+### L6. Paying, and the company's receipt · 8 min · sysadmin
+**Steps:**
+1. On Phone B and Phone C pay each share with a test card or test mobile money.
+2. On Phone A tap **Pay my share** and pay.
+3. Open the booking contact's email (Phone A's), and Phone B's texts.
+
+**Expected:** after 2: **Paid in full**. After 3: the company's receipt, subject "Receipt: GH₵… paid for SNCH-… by Test Company Ltd", with "Paid by: Test Company Ltd, for the team.", "Allowances, up to GH₵300.00 a person for 3 people: GH₵900.00" and "Beyond the allowances (the organiser's own choices, …): GH₵…" (Ama's own part over GH₵300: the company's payment less GH₵900). One receipt for the company. Phone B (a Ghana number on the allowlist): "<site>: GHS … paid for SNCH-…, your part beyond Test Company Ltd's allowance, ref SNCH-…-P2-1. …".
+
+### L7. Choosing within it · 6 min · sysadmin
+**Steps:**
+1. On a new plan for 3 with the GH₵300 allowance, have Esi open **Choices** and skip stops until her part is GH₵300 or less (her line over the allowance goes).
+2. Book it and split it by the budget; look at the shares.
+
+**Expected:** two shares only: Test Company Ltd and Kwame. Esi has no share and no **Pay my share**; her row isn't in the list of payers.
+
+### L8. Nobody over the allowance · 3 min · sysadmin
+**Steps:**
+1. On a new plan, set the allowance to 1000, book it and choose the budget in **Split it**, then **See the shares**.
+
+**Expected:** "Everyone is within Test Company Ltd's allowance, so the company pays it all: tap I'll pay it all." and no shares.
+
+### L9. Taking the budget off · 2 min · guest
+**Steps:**
+1. On Phone A tap **Change the team budget**, then **No budget**.
+2. Look at **Who's coming** on Phone B.
+
+**Expected:** after 1: only **A company is paying? Set a team budget** for Phone A. After 2: no team budget line and no "over the allowance" lines. A booking already split by the budget keeps it.
+
+### L10. A trip the host linked to a company · 3 min · guest
+**Steps:**
+1. Ask the host to link the team's booking to Test Company Ltd's record (companies and invoices plan, E1), then open **Who's coming** on Phone A and tap **Change the team budget**.
+
+**Expected:** "The host linked this trip to Test Company Ltd's account, so its name is on the receipt and the invoice." The form asks only for the budget and its amount, with no box for the company's name. The rest is tested in the companies and invoices plan, section E.
+
+## M. Splitting a day the host prices
+
+A group's booking that waits for the host's price, split once it's quoted (#534, D221, D222). Three phones as in section K; Phone A is Josh's sys-admin browser, which also sends the quote from the back office (Bookings). The plan is a **team day-out** for 3 (team day-outs always book by quote), at least a week ahead. Expected results were worked out by running the code (`scripts/split-check.mjs` and the production build, 19 Dec 2026).
+
+### M1. Waiting for the price · 4 min · sysadmin
+**Steps:**
+1. On Phone A make a team day-out plan for 3, share it, have Kwame and Esi join and tap **I'm coming**, then book it (G1).
+2. Look at the card on Phone A and on Phone B.
+
+**Expected:** **Asked for a price**. Phone A: "The host is pricing the day. Once the quote comes, you can pay it all or split it here." Phone B: "… the organisers can split it here." No **Split it** yet.
+
+### M2. The quote comes in · 4 min · sysadmin
+**Steps:**
+1. In the back office open the booking and send a quote: a price for each stop and a last day 5 days from today.
+2. Back on the group page on Phone A, wait 15 seconds.
+
+**Expected:** **Priced · waiting for payment**, "The host's price is in. Pay it all, or split it so each person pays their own share. The quote is open until the end of <the last day>; a split gives everyone until its own deadline, never after that.", with **I'll pay it all** and **Split it**.
+
+### M3. Splitting the quote · 4 min · sysadmin
+**Steps:**
+1. Tap **Split it**, keep **Equal shares** with Kwame and Esi ticked, tap **See the shares**, then **Split it like this**.
+
+**Expected:** three equal shares of the quote's total (odd pesewas to the first); "Everyone pays by <24 hours from now>." with no line about places held. After splitting: "every share by <24 hours from now>" and "The booking is confirmed when the last share is in; if one is missing at the deadline, the quote ends and everyone who paid is refunded." The texts of section K4 go out (if the numbers are on the allowlist), saying "the quote ends" instead of "the places go".
+
+### M4. The host can't change a split quote · 3 min · sysadmin
+**Steps:**
+1. In the back office, on the booking, change a stop's price and send the quote again.
+2. Tap **Change the date** and pick another day.
+
+**Expected:** after 1: "The group has split this quote between them, so its price is set. Cancel it to price it again." and nothing changes. After 2: "The group is paying this quote in shares, so its day can't change until it's paid. Cancel it to start again."
+
+### M5. Paying the shares · 8 min · guest
+**Steps:**
+1. On Phone B and Phone C pay each share (test card, test mobile money).
+2. On Phone A pay the last share.
+
+**Expected:** after 1: on Phone B the card still says **Priced · waiting for payment**, "2 of 3 have paid" (on Phone A, "GH₵… of GH₵… paid"). After 2: within a minute **Paid in full**; the back office shows the booking paid.
+
+### M6. A quote whose last day is today · 4 min · sysadmin
+**Steps:**
+1. Before 22:00, book another team day-out plan for 3 (M1) and send a quote whose last day is today.
+2. Tap **Split it**, choose equal shares and **See the shares**.
+
+**Expected:** "Everyone pays by <tomorrow's day and date>, 00:00": midnight tonight, when the quote ends, not 24 hours from now. (After 23:00 it says "Too little time is left on the quote or before the trip to split it: pay it in one go.")
+
+### M7. The deadline passes on a split quote · 6 min · sysadmin
+**Steps:**
+1. Split M6's quote, and pay only Kwame's share.
+2. Wait until after midnight (or run it in the evening and look the next morning).
+
+**Expected:** the card says **The time to pay ran out**, "Not every share was in by the deadline, so the quote ended. Everyone who paid gets it back in full."; Kwame gets a refund receipt; System → Payments lists the refund ("… so the booking ended and this share was refunded in full."). **Pay my share** is gone, and the booking page's Pay says the quote has ended.
+
+### M8. The booking page of a split quote · 2 min · sysadmin
+**Steps:**
+1. On a quote split as in M3, open the booking page from **Open the booking** (Phone A).
+
+**Expected:** "Pay … by <the split's deadline day>", not the quote's last day. Paystack asks Ama for her own share.

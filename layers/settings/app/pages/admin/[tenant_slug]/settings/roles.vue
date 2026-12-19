@@ -106,7 +106,7 @@ function noActions(resource: ResourcePermission, role: string): boolean {
         </div>
       </template>
 
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-default">

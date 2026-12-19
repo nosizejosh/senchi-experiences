@@ -99,10 +99,10 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
         <template #header>
           <div class="flex items-center justify-between">
             <h3 class="font-semibold">Organisations</h3>
-            <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" @click="() => refresh()" />
+            <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
           </div>
         </template>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-muted">
               <tr>
@@ -151,7 +151,7 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
                       { label: o.isPartner ? 'Remove partner' : 'Make partner', onSelect: () => toggle(o, 'isPartner') }
                     ]]"
                   >
-                    <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" :loading="busy === o.id" />
+                    <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" :loading="busy === o.id" :aria-label="`Actions for ${o.name}`" />
                   </UDropdownMenu>
                 </td>
               </tr>

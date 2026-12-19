@@ -1,7 +1,7 @@
 import { getTaxSettings } from '../../../../utils/taxSettings'
 import { taxesFor } from '../../../../../shared/utils/tax'
-import { and, asc, eq } from 'drizzle-orm'
-import { organization, partnerProfile, partnership, product, scheduleException, scheduleRule } from '~~/server/database/schema'
+import { and, asc, eq, ne } from 'drizzle-orm'
+import { organization, partnerProfile, partnership, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
@@ -23,6 +23,18 @@ export default defineEventHandler(async (event) => {
   const rules = await db.select().from(scheduleRule).where(eq(scheduleRule.productId, p.id)).orderBy(asc(scheduleRule.validFrom))
   const exceptions = await db.select().from(scheduleException).where(eq(scheduleException.productId, p.id)).orderBy(asc(scheduleException.onDate))
 
+  // Who a stay suits (#208, D263): every occasion to pick from, and the together keys the same supplier's other stays use (a key joins one supplier's units only)
+  const stay = p.kind === 'stay_night'
+  const occasions = stay
+    ? await db.select({ slug: theme.slug, name: theme.name, status: theme.status }).from(theme).orderBy(asc(theme.sortOrder), asc(theme.name))
+    : []
+  const others = stay
+    ? await db.select({ name: product.name, fit: product.stayFit }).from(product)
+      .where(and(eq(product.organizationId, org.id), eq(product.supplierOrganizationId, p.supplierOrganizationId), eq(product.kind, 'stay_night'), ne(product.id, p.id))).orderBy(asc(product.name))
+    : []
+  const together = new Map<string, string[]>()
+  for (const o of others) if (o.fit?.together) together.set(o.fit.together, [...(together.get(o.fit.together) ?? []), o.name])
+
   const rateBasis = deal?.rateBasis ?? 'net_rate'
   const kindTaxes = taxesFor(p.kind, (await getTaxSettings()).settings)
   // The partner's checks this host keeps (#136): each kind's latest expiry and status, for the picker
@@ -42,6 +54,9 @@ export default defineEventHandler(async (event) => {
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today) })),
     rules,
     exceptions,
+    /** Stays (#208): the occasions it may suit, hidden ones included, and the together keys the same supplier's other stays use, with those stays */
+    occasions,
+    togetherKeys: [...together].map(([key, stays]) => ({ key, stays })),
     /** Unpublishing it leaves these bookable occasions with an unpriced stop (#428, D135) */
     bookableThemes: await bookableThemesWith(p.slug, p.id)
   }

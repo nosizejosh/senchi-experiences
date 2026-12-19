@@ -9,7 +9,7 @@ import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
-import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, LIVE_HOLDS_PER_CONTACT, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
@@ -19,6 +19,7 @@ import { BOOKING_TERMS_VERSION, TERMS_CHANGED } from '../../../themes/shared/uti
 import { getCodeSettings } from './codeSettings'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
+import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -95,11 +96,22 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
-  const affiliateId = promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
+  const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
       lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
     })
+  }
+  // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
+  // On the guest site it must have its arrivals; an assistant's is one car count for the group (the v1 spec has no flights)
+  if (who.via !== 'agent') {
+    const bare = plan.stops.find(s => plan.products.get(s.product)?.airportPickup && !plan.arrivals.has(s.product))
+    if (bare) throw new BookingError(400, `Add the flight number and when it lands for ${bare.label}.`, { arrival: bare.product })
+  }
+  for (const [slug, list] of plan.arrivals) {
+    const gap = list.map(arrivalMissing).find(Boolean)
+    if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport pick-up'}.`, { arrival: slug })
   }
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
@@ -152,6 +164,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
+          // Booked through the company's own link (#585, D256): named for the company when its stops are the link's host's
+          corporateAccountId: plan.company && plan.company.organizationId === hostId ? plan.company.accountId : null,
           code: bookingCode(randomBytes(6)),
           idempotencyKey,
           requestHash: hash,
@@ -198,6 +212,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         const lines = await tx.insert(bookingLine).values(quote.lines.map((l, i) => {
           const p = plan.products.get(l.product)
           const stop = plan.stops.find(s => s.product === l.product)
+          const a = l.arrival != null ? plan.arrivals.get(l.product)?.[l.arrival] : undefined
           return {
             organizationId: hostId,
             bookingId: b.id,
@@ -210,7 +225,9 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
-            startTime: '',
+            // A pick-up starts when its flight lands (#540)
+            startTime: a?.at ?? '',
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
@@ -226,6 +243,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
         if (needs.length) {
+          // One contact can't keep more than LIVE_HOLDS_PER_CONTACT bookings waiting to be paid on one product (#496, D230);
+          // guests and agents only: a signed-in sys-admin booking for people on the phone isn't the loop this stops
+          const over = who.via === 'admin' ? [] : await contactsOverHoldCap(tx, needs, { phone, email: body.contact.email?.toLowerCase() ?? null })
+          if (over.length) {
+            const labels = over.map(p => quote.lines.find(l => l.product === p)?.label ?? p)
+            throw new BookingError(409, `You already have ${LIVE_HOLDS_PER_CONTACT} bookings waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
+          }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked)
           if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
@@ -243,7 +267,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           }
           // The departure each line got
           for (const h of fit.holds) {
-            if (h.startTime) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
+            // A pick-up keeps its landing time (#540)
+            if (h.startTime && quote.lines[h.line]?.arrival == null) await tx.update(bookingLine).set({ startTime: h.startTime }).where(eq(bookingLine.id, lineId.get(h.line)!))
           }
           // Past the partner's daily instant allotment, the line is asked instead (D8, D80). Counted under the slot locks above
           for (const need of needs) {
@@ -302,6 +327,28 @@ async function soldInstant(tx: Tx, productId: string, onDate: string, exceptBook
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/**
+ * The products in `needs` on which this contact (its phone or its email)
+ * already has LIVE_HOLDS_PER_CONTACT bookings holding places, waiting to be
+ * paid (#496, D230). Takes a transaction lock per contact first, so two
+ * submits for the same person on different slots can't both slip under the
+ * cap; the locks go in sorted order so two submits never deadlock.
+ */
+async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, contact: { phone: string | null, email: string | null }): Promise<string[]> {
+  const keys = [contact.phone, contact.email].filter((k): k is string => !!k).sort()
+  if (!keys.length) return []
+  for (const k of keys) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hold-cap:${k}`}, 0))`)
+  const products = [...new Set(needs.map(n => n.product))]
+  const rows = (await tx.execute(sql`
+    select l.product_slug as product, count(distinct b.id)::int as n
+    from hold h join booking b on b.id = h.booking_id join booking_line l on l.id = h.booking_line_id
+    where h.status = 'active' and h.expires_at > now() and b.status = 'awaiting_payment'
+      and l.product_slug in (${sql.join(products.map(p => sql`${p}`), sql`, `)})
+      and (${contact.phone ? sql`b.contact_phone = ${contact.phone}` : sql`false`} or ${contact.email ? sql`b.contact_email = ${contact.email}` : sql`false`})
+    group by l.product_slug`)).rows as Array<{ product: string, n: number }>
+  return overHoldCap(needs, Object.fromEntries(rows.map(r => [r.product, r.n])))
+}
 
 /**
  * Makes sure each slot the needs touch exists (slots are made 120 days ahead

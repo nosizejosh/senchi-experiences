@@ -58,6 +58,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
               color="neutral"
               variant="ghost"
               square
+              aria-label="Notifications"
               @click="isNotificationsSlideoverOpen = true"
             >
               <UChip color="error" inset>
@@ -67,7 +68,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
           </UTooltip>
 
           <UDropdownMenu v-if="!partnerOnly" :items="items">
-            <UButton icon="i-lucide-plus" size="md" class="rounded-full" />
+            <UButton icon="i-lucide-plus" size="md" class="rounded-full" aria-label="New" />
           </UDropdownMenu>
           <HelpButton />
         </template>

@@ -16,6 +16,7 @@ import { bigint, boolean, check, date, index, integer, jsonb, pgTable, smallint,
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
+import { payout } from './booking'
 
 /** Every change to a dashboard setting (D170, D171): who, when, why, before and after */
 export const settingChange = pgTable('setting_change', {
@@ -108,6 +109,8 @@ export const affiliate = pgTable('affiliate', {
   shareValue: integer('share_value'),
   /** Paystack's recipient code for their mobile money, never the number (D124) */
   payoutRecipientRef: text('payout_recipient_ref'),
+  /** A person's Ghana Card PIN (or a TIN) for the withholding tax return (#606, D257); a partner organisation's is on the organisation. Never logged */
+  taxId: text('tax_id'),
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -135,9 +138,12 @@ export const affiliateEarning = pgTable('affiliate_earning', {
   paidAt: timestamp('paid_at', { withTimezone: true }),
   reference: text('reference'),
   paidBy: uuid('paid_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The payout it is on (#533, D228): paid when that payout is; null if not on one yet, or marked paid by hand before #533 */
+  payoutId: uuid('payout_id').references(() => payout.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('affiliate_earning_booking_unique').on(t.bookingId),
+  index('affiliate_earning_payout_idx').on(t.payoutId),
   check('affiliate_earning_status_check', sql`${t.status} in ('owed', 'paid')`),
   check('affiliate_earning_money_check', sql`${t.amountPesewas} >= 0`),
   index('affiliate_earning_affiliate_idx').on(t.affiliateId, t.status)

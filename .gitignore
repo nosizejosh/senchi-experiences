@@ -30,4 +30,7 @@ docs/nuxtui_dashboard_code
 .lighthouseci/
 .group-page
 .live-page
+.booking-page
+.memories-page
+.memories-key
 /uploads/

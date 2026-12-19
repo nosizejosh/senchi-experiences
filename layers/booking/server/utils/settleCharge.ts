@@ -16,6 +16,8 @@ import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
 import { settleRefundRow } from './refundSettle'
 import { settleBuyerRefund, settleGiftPurchase } from './giftCards'
+import { changePaymentRefund, settleChangePayment } from './weatherChanges'
+import { transfersPesewas } from './transfers'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -118,6 +120,8 @@ export async function settleCharge(reference: string, verified: VerifyTransactio
       paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date()
     }).where(eq(payment.id, pay.id))
 
+    // The difference for a weather change (#590, D261): it applies only here, after Paystack's own record agreed
+    if (pay.weatherChangeId) return await settleChangePayment(tx, b, { id: pay.id, weatherChangeId: pay.weatherChangeId, paidAt: verified.paidAt ? new Date(verified.paidAt) : new Date() })
     return await advanceAfterPayment(tx, b)
   })
 
@@ -154,7 +158,17 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
   const payments = await db.select().from(payment).where(eq(payment.bookingId, pay.bookingId))
   const refunds = await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, pay.bookingId))
   if (refunds.some(r => r.paymentId === pay.id && r.status !== 'failed')) return null
+  // A weather change's difference that didn't apply (paid after its deadline, its places gone, or paid twice) goes back in full (#590, D261)
+  if (pay.weatherChangeId) {
+    if (!await changePaymentRefund(db, pay)) return null
+    await refundPayment(pay.id, { reason: 'late_payment' })
+    await logAuditEvent({ category: 'booking', action: 'booking.payment_refunded', targetType: 'booking', targetId: b!.code, status: 'pending', details: JSON.stringify({ reference: pay.reference, reason: 'late_payment', weatherChange: true }) })
+    await raiseAttention({ kind: 'payment_refunded', key: `refund:${pay.id}`, bookingCode: b!.code, reference: pay.reference, amountPesewas: pay.amountPesewas, detail: 'It paid for a weather change that had ended (its time ran out or its places went) or was already paid, so it was refunded in full (late_payment).' })
+    return { reason: 'late_payment' }
+  }
   const money = bookingMoney(payments, refunds)
+  // A booking on credit: bank transfers recorded by a sys-admin count as received (#583, D254), so a card payment on top goes back
+  money.netPesewas += b!.onCreditAt ? await transfersPesewas(db, b!.id) : 0
   const ended = ['expired', 'cancelled', 'refunded'].includes(b!.status)
   // Paid before a cancellation: the cancellation already decided what goes back (D84), so a retry here refunds nothing more
   if (ended && b!.cancelledAt && pay.paidAt && pay.paidAt.getTime() <= b!.cancelledAt.getTime()) return null
@@ -180,7 +194,7 @@ export async function refundIfOwed(paymentId: string): Promise<{ reason: RefundR
  * own holds. All or nothing: if any slot can't take it, nothing changes
  * except that the holds are let go, and the answer is false.
  */
-async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
+export async function takePlaces(tx: Tx, bookingId: string): Promise<boolean> {
   const holds = (await tx.execute(sql`
     select id, slot_id, quantity, status, (status = 'active' and expires_at > now()) as live
     from hold where booking_id = ${bookingId}::uuid and status in ('active', 'expired')
@@ -233,13 +247,17 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   // A split booking takes its places only when the last share makes the total, and never after it ended (#101, D178).
   // Each payer counts up to their share: someone paying twice never stands in for someone who hasn't paid
   const splitPayers = b.split ? await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)) : []
-  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas
+  // A booking on credit counts the bank transfers a sys-admin recorded too (#583, D254)
+  const transfers = b.onCreditAt ? await transfersPesewas(tx, b.id) : 0
+  const toward = b.split ? paidTowardShares(splitPayers, payments) : money.paidPesewas + transfers
   // What a split booking needs before it confirms (#548, D192): every share, or with a deposit split every deposit part
   const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
-  const splitEnded = !!b.split && (b.status === 'expired' || (b.status === 'awaiting_payment' && !!past))
-  const splitWaiting = !!b.split && (splitEnded || (b.status === 'awaiting_payment' ? !splitReady : toward < (b.totalPesewas ?? 0)))
+  // A split quote (#534, D221) is collected the same way, before its own deadline
+  const collecting = b.status === 'awaiting_payment' || b.status === 'quoted'
+  const splitEnded = !!b.split && (b.status === 'expired' || (collecting && !!past))
+  const splitWaiting = !!b.split && (splitEnded || (collecting ? !splitReady : toward < (b.totalPesewas ?? 0)))
   const takingPlaces = !splitWaiting && (b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired')
   // Part of a deposit (a gift card that didn't cover it): keep the holds, wait for the rest (#62). Net of refunds, so a
   // late payment after the card's part went back onto the card doesn't revive an expired booking short of its deposit

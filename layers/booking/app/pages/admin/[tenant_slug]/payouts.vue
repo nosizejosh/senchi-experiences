@@ -9,9 +9,9 @@
 import { staffCedis, fetchProblem } from '../../../../shared/utils/staff'
 import { PAYOUT_STATUS } from '../../../../shared/utils/payouts'
 
-interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string, partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
+interface Payout { id: string, code: string, weekOf: string, status: string, amountPesewas: number, whtRateBp: number, withheldPesewas: number, method: string | null, reference: string | null, failure: string | null, paidAt: string | null, partnerId: string | null, affiliateId: string | null, payeeKind: 'partner' | 'affiliate', partner: string, canTransfer: boolean, stops: number, oldestOn: string | null }
 interface Item { kind: string, bookingCode: string, label: string, onDate: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, rateFromToday: boolean }
-interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean }
+interface List { payouts: Payout[], noRate: { bookingCode: string, label: string, onDate: string }[], partners: { id: string, name: string, canTransfer: boolean }[], affiliates?: { id: string, name: string, canTransfer: boolean }[], transfersOn: boolean, canMarkPaid: boolean, canTransfer: boolean }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -27,7 +27,8 @@ const badge = (s: string) => PAYOUT_STATUS[s] ?? { label: s, color: 'neutral' as
 // The aim is to pay within 7 days of the service (PRD): how long the oldest stop on a payout has waited
 const today = new Date().toISOString().slice(0, 10)
 const waited = (p: Payout) => p.oldestOn ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${p.oldestOn}T00:00:00Z`)) / 86_400_000) : 0
-const late = computed(() => open.value.filter(p => waited(p) > 7).length)
+// Affiliates are paid monthly for the month before (D228): the 7 days are for partners only
+const late = computed(() => open.value.filter(p => p.payeeKind === 'partner' && waited(p) > 7).length)
 const busy = ref('')
 
 async function act(id: string, label: string, run: () => Promise<{ status?: string, failure?: string | null } | unknown>) {
@@ -116,13 +117,21 @@ const lastMonth = () => {
   d.setUTCMonth(d.getUTCMonth() - 1)
   return d.toISOString().slice(0, 7)
 }
+// A statement for a partner or an affiliate (#533, D228): the choice is `partner:<id>` or `affiliate:<id>`
 const stPartner = ref<string | undefined>(undefined)
 const stMonth = ref(lastMonth())
-watch(() => data.value?.partners, (ps) => {
-  if (!stPartner.value && ps?.length) stPartner.value = ps[0]!.id
-}, { immediate: true })
-const statementUrl = (format: 'csv' | 'pdf') => `/api/host/${slug.value}/payouts/statement?partner=${stPartner.value}&month=${stMonth.value}&format=${format}`
 const partnerItems = computed(() => (data.value?.partners ?? []).map(p => ({ label: p.name, value: p.id })))
+const payeeItems = computed(() => [
+  ...(data.value?.partners ?? []).map(p => ({ label: p.name, value: `partner:${p.id}` })),
+  ...(data.value?.affiliates ?? []).map(a => ({ label: `${a.name} (affiliate)`, value: `affiliate:${a.id}` }))
+])
+watch(payeeItems, (ps) => {
+  if (!stPartner.value && ps.length) stPartner.value = ps[0]!.value
+}, { immediate: true })
+const statementUrl = (format: 'csv' | 'pdf') => {
+  const [kind, id] = (stPartner.value ?? ':').split(':')
+  return `/api/host/${slug.value}/payouts/statement?${kind === 'affiliate' ? 'affiliate' : 'partner'}=${id}&month=${stMonth.value}&format=${format}`
+}
 
 // Register a partner's mobile money for pay now
 const reg = reactive({ open: false, partnerId: undefined as string | undefined, name: '', phone: '', network: 'MTN' as 'MTN' | 'Telecel' | 'AT' })
@@ -154,7 +163,7 @@ async function register() {
             {{ staffCedis(owedTotal) }}
           </p>
           <p class="text-sm text-muted">
-            owed to {{ open.length }} {{ open.length === 1 ? 'partner payout' : 'partner payouts' }}. The aim is to pay partners within 7 days of the service; the list builds itself every Monday morning.
+            owed on {{ open.length }} {{ open.length === 1 ? 'payout' : 'payouts' }}. The aim is to pay partners within 7 days of the service; affiliates are paid once a month for the month before. The list builds itself every Monday morning.
           </p>
           <p v-if="late" class="text-sm font-medium text-error">
             {{ late }} {{ late === 1 ? 'payout has' : 'payouts have' }} a stop waiting more than 7 days.
@@ -196,11 +205,11 @@ async function register() {
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="min-w-0">
                 <p class="font-medium text-highlighted">
-                  {{ p.partner }}
+                  {{ p.partner }}<UBadge v-if="p.payeeKind === 'affiliate'" color="neutral" variant="subtle" size="sm" class="ml-1">Affiliate</UBadge>
                 </p>
                 <p class="text-xs text-muted">
-                  {{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'stop' : 'stops' }}<template v-if="p.oldestOn">
-                    · <span :class="waited(p) > 7 ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
+                  {{ p.code }} · {{ p.stops }} {{ p.payeeKind === 'affiliate' ? (p.stops === 1 ? 'booking' : 'bookings') : (p.stops === 1 ? 'stop' : 'stops') }}<template v-if="p.oldestOn">
+                    · <span :class="waited(p) > 7 && p.payeeKind === 'partner' ? 'font-medium text-error' : ''">oldest from {{ p.oldestOn }}, {{ waited(p) }} {{ waited(p) === 1 ? 'day' : 'days' }} ago</span>
                   </template>
                 </p>
               </div>
@@ -224,16 +233,16 @@ async function register() {
               <UButton label="Send a new code" color="neutral" variant="ghost" :disabled="busy === p.id" @click="resend(p)" />
             </div>
             <div class="mt-3 flex flex-wrap gap-2">
-              <UButton :label="shown === p.id ? 'Hide the stops' : 'See the stops'" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
-              <UButton v-if="data.canMarkPaid && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
+              <UButton :label="shown === p.id ? (p.payeeKind === 'affiliate' ? 'Hide the bookings' : 'Hide the stops') : (p.payeeKind === 'affiliate' ? 'See the bookings' : 'See the stops')" size="sm" color="neutral" variant="ghost" :icon="shown === p.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggle(p)" />
+              <UButton v-if="data.canMarkPaid && (p.payeeKind === 'partner' || data.canTransfer) && ['owed', 'failed'].includes(p.status) && p.amountPesewas > 0" label="Mark paid" size="sm" color="neutral" variant="outline" icon="i-lucide-check" :disabled="busy === p.id" @click="startMark(p)" />
               <UButton v-if="canSend(p)" label="Pay now" size="sm" icon="i-lucide-send" :disabled="busy === p.id" @click="sending = p" />
               <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
-              <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">Register their mobile money below to pay now.</span>
+              <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">{{ p.payeeKind === 'affiliate' ? 'Add their Paystack recipient in System → Gift cards and codes → Affiliates to pay now.' : 'Register their mobile money below to pay now.' }}</span>
             </div>
-            <div v-if="shown === p.id" class="mt-3 overflow-x-auto">
+            <div v-if="shown === p.id" class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
               <table class="w-full text-sm">
                 <thead class="text-left text-xs text-muted">
-                  <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">Stop</th><th class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>
+                  <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">{{ p.payeeKind === 'affiliate' ? 'What' : 'Stop' }}</th><th class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>
                 </thead>
                 <tbody>
                   <tr v-for="i in items" :key="i.bookingCode + i.label" class="border-t border-default">
@@ -257,11 +266,11 @@ async function register() {
               </h2>
             </template>
             <p class="mb-3 text-sm text-muted">
-              Each stop on a payout that month, what it owed and when it was paid. Booking codes only, no guest details: ready to send the partner.
+              Each stop on a payout that month (for an affiliate, each booking that earned them a share), what it owed and when it was paid. Booking codes only, no guest details: ready to send.
             </p>
-            <div v-if="partnerItems.length" class="flex flex-wrap items-end gap-2">
-              <UFormField label="Partner" name="st-partner">
-                <USelect v-model="stPartner" :items="partnerItems" class="w-56" />
+            <div v-if="payeeItems.length" class="flex flex-wrap items-end gap-2">
+              <UFormField label="Partner or affiliate" name="st-partner">
+                <USelect v-model="stPartner" :items="payeeItems" class="w-56" />
               </UFormField>
               <UFormField label="Month" name="st-month">
                 <UInput v-model="stMonth" type="month" class="w-40" />

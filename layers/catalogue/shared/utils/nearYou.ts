@@ -12,17 +12,40 @@
 /** Where the guest starts: a named place (its slug) or their phone's area (no slug) */
 export interface NearFrom { slug: string | null, name: string, lat: number, lng: number }
 
-export interface StartPlace { slug: string, name: string, lat: number, lng: number, airport?: boolean }
+/** Ghana's regions the starting places are listed under, in the sheet's order (#540, D262) */
+export const REGIONS = ['Greater Accra', 'Eastern', 'Ashanti', 'Volta'] as const
+export type Region = typeof REGIONS[number]
 
-/** The places a guest can start from by name; also the /near/<slug> pages */
+export interface StartPlace { slug: string, name: string, lat: number, lng: number, region: Region, airport?: boolean }
+
+/**
+ * The places a guest can start from by name; also the /near/<slug> pages.
+ * Each names its region (#540, D262). A place is added, with its /near page,
+ * when a host or partner there joins, by pull request.
+ */
 export const START_PLACES: StartPlace[] = [
-  { slug: 'accra', name: 'Accra', lat: 5.6037, lng: -0.187 },
-  { slug: 'tema', name: 'Tema', lat: 5.6698, lng: -0.0166 },
-  { slug: 'kotoka-airport', name: 'Kotoka airport', lat: 5.6052, lng: -0.1668, airport: true },
-  { slug: 'kumasi', name: 'Kumasi', lat: 6.6885, lng: -1.6244 },
-  { slug: 'koforidua', name: 'Koforidua', lat: 6.094, lng: -0.2591 },
-  { slug: 'ho', name: 'Ho', lat: 6.6008, lng: 0.4713 }
+  { slug: 'accra', name: 'Accra', lat: 5.6037, lng: -0.187, region: 'Greater Accra' },
+  { slug: 'tema', name: 'Tema', lat: 5.6698, lng: -0.0166, region: 'Greater Accra' },
+  { slug: 'kotoka-airport', name: 'Kotoka airport', lat: 5.6052, lng: -0.1668, region: 'Greater Accra', airport: true },
+  { slug: 'kumasi', name: 'Kumasi', lat: 6.6885, lng: -1.6244, region: 'Ashanti' },
+  { slug: 'koforidua', name: 'Koforidua', lat: 6.094, lng: -0.2591, region: 'Eastern' },
+  { slug: 'ho', name: 'Ho', lat: 6.6008, lng: 0.4713, region: 'Volta' }
 ]
+
+/** The starting places under their regions, in REGIONS' order; a region with none is left out */
+export const placesByRegion = (places: StartPlace[] = START_PLACES): Array<{ region: Region, places: StartPlace[] }> =>
+  REGIONS.map(region => ({ region, places: places.filter(p => p.region === region) })).filter(g => g.places.length)
+
+/** The airport, where a pick-up starts and Homecoming begins (#540, D262) */
+export const AIRPORT_SLUG = 'kotoka-airport'
+/** The occasion that starts at the airport when the guest hasn't chosen a place */
+export const HOMECOMING_THEME = 'diaspora-homecoming'
+/** Where the guest's starting place is kept on the phone (#131) */
+export const NEAR_FROM_KEY = 'senchi:near-from'
+
+/** Is this plan starting from the airport: the guest chose it, or Homecoming with no place chosen (#540, D262) */
+export const startsAtAirport = (chosenSlug: string | null | undefined, chosen: boolean, theme: string) =>
+  chosen ? chosenSlug === AIRPORT_SLUG : theme === HOMECOMING_THEME
 
 /** What the /near pages list: things to go to, not add-ons or transfers (they come with a booking) */
 export const NEAR_KINDS = ['experience', 'meal', 'day_pass', 'stay_night']

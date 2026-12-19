@@ -129,7 +129,7 @@ describe('PawaPay payouts', () => {
     const result = await svc.disburse({ ...base, network: 'Telecel', amountPesewas: 12_345 })
     const [url, opts] = vi.mocked($fetch).mock.calls[0]
     expect(url).toBe('https://api.sandbox.pawapay.io/payouts')
-    const body = opts?.body as Record<string, any>
+    const body = opts?.body as Record<string, unknown>
     expect(body.amount).toBe('123.45')
     expect(body.correspondent).toBe('VODAFONE_GHA')
     expect(body.recipient.address.value).toBe('233241234567')
@@ -166,7 +166,7 @@ describe('transfer OTP approval (D25)', () => {
     vi.mocked($fetch).mockResolvedValueOnce({ status: true, message: 'Transfer has been queued', data: { status: 'pending' } })
     const r = await svc().finalizeOtp('GH', 'TRF_abc123', '928783')
     expect(r).toEqual({ success: true, status: 'pending' })
-    const [url, opts] = vi.mocked($fetch).mock.calls[0] as any
+    const [url, opts] = vi.mocked($fetch).mock.calls[0] as [string, { body?: unknown, method?: string, headers?: Record<string, string> }]
     expect(url).toBe('https://api.paystack.co/transfer/finalize_transfer')
     expect(opts.body).toEqual({ transfer_code: 'TRF_abc123', otp: '928783' })
   })
@@ -182,7 +182,7 @@ describe('transfer OTP approval (D25)', () => {
     vi.mocked($fetch).mockResolvedValueOnce({ status: true, message: 'OTP has been resent' })
     const r = await svc().resendOtp('GH', 'TRF_abc123')
     expect(r.success).toBe(true)
-    expect((vi.mocked($fetch).mock.calls[0] as any)[1].body).toEqual({ transfer_code: 'TRF_abc123', reason: 'resend_otp' })
+    expect((vi.mocked($fetch).mock.calls[0] as [string, { body?: unknown }])[1].body).toEqual({ transfer_code: 'TRF_abc123', reason: 'resend_otp' })
   })
 
   it('refuses while payouts are switched off', async () => {

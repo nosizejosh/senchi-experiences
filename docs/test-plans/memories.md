@@ -1,6 +1,6 @@
 # Senchi test plan: memories
 
-Tests for a group trip's private album of photos and clips (#133, D208 to D211): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. **Drafted before the album is built:** the sections and numbers are fixed now, and each expected result is checked against the running build before testers get it (CLAUDE.md rule 12). Sections F and G are for Phase 2 and are not run until the story exists. Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
+Tests for a group trip's private album of photos and clips (#133, D208 to D211, D240 to D243): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. The album is built as concept B, the wall (D240); sections A to E, G and H are checked against the build. **Section F waits for the story (Phase 2): it is not run until it exists.** Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
 
 ## 0. Test data
 
@@ -11,7 +11,8 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 3. On the phones, for adding: three ordinary photos (one taken with the location on), one **PNG** screenshot, a **clip of about 15 seconds** under 40 MB, a **clip longer than 30 seconds**, a **clip over 40 MB**, and a file that is **not a picture** renamed to end in `.jpg`.
 4. A test **host** account (owner) of the host that the trip is booked with, and a partner account for a partner on one of its stops.
 5. A **sys-admin** sign-in for the checks marked sysadmin.
-6. Staging must have its file store set up (`docs/code/10-file-management.md`). If **Add** says storage isn't set up, stop and report 0.6.
+6. Staging must have its file store set up (`docs/code/10-file-management.md`). If **Add photos** says storage isn't set up, stop and report 0.6.
+7. Each person opens the album once from the group page on their own phone (that gives the phone its key). The album opens on the trip's first day: a trip still to come says when it opens.
 
 **Expected:** each is ready before section A.
 
@@ -21,13 +22,13 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 **Steps:**
 1. As the organiser, open the group page and find **Memories**. Open it.
 
-**Expected:** a plain link on the group page opens the album. The empty album says who can see it ("Only the (number) of you can see this. Not Senchi, not our partners."), shows the **Add photos** button and the date it is kept until (13 months after the trip's last day).
+**Expected:** a plain **Memories** link on the group page (beside Who's coming and Who's in) opens the album. The empty album says "Nothing here yet", who can see it ("Only the (number) of you can see this. Not Senchi, not our partners."), shows **Add photos** and **Save all** at the bottom, and "I keep this album until (date), then it is deleted for good.", 13 months after the trip's last day.
 
 ### A2. Choose photos from the phone · 3 min · guest
 **Steps:**
 1. On the iPhone, press **Add photos**, then **Choose from my phone**, and pick the three photos.
 
-**Expected:** the phone's own picker opens (the site asks for nothing). Each photo appears in the album under the right stop or day, credited to the person who added it, and a progress line counts them while they go. Reloading keeps them.
+**Expected:** the phone's own picker opens (the site asks for nothing). While they go, "Adding 1 of 3" counts them, then "Added 3". Each photo appears on the wall under **Everything, newest first** with the adder's initial on it; opened, it shows who added it and the time and stop it was taken at (like "14:32 · Island cruise"). **Mine** counts them. Reloading keeps them.
 
 ### A3. Take a photo or clip: no permission prompt from the site · 3 min · guest
 **Steps:**
@@ -66,19 +67,20 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 1. Turn the phone's data and Wi-Fi off. Add two photos.
 2. Look at the album. Turn the signal on and wait a minute.
 
-**Expected:** with no signal the album says the two are waiting and will be sent when the signal returns. When the signal returns they appear, once each, with no duplicates, also after a reload.
+**Expected:** with no signal the sheet says "2 waiting for a signal", and the album "2 photos are waiting on this phone. I'll send them when the signal returns." When the signal returns (with the album open, or the next time it is opened) they appear, once each, with no duplicates, also after a reload.
 
 ### A9. Waiting items are dropped after 3 days · 5 min · sysadmin
 **Steps:**
 1. With the phone offline, add a photo. Move the phone's date forward 4 days (a developer's step, or ask Josh), then go online.
 
-**Expected:** the photo is not sent, and the album says it was dropped.
+**Expected:** the photo is not sent, and the album says "1 item waited over 3 days without a signal, so I dropped it. Add it again."
+
 
 ### A10. The limits on items · 5 min · sysadmin
 **Steps:**
-1. With the test data's script (Josh runs it), add items as one member until the count passes 60, and as the group until it passes 300.
+1. Josh fills the album to 59 items for one member and then to 299 for the group (with SQL on staging; the smoke test's `scripts/memories-check.mjs` does the same), then that member adds two photos and another member one.
 
-**Expected:** the 61st item from one member and the 301st from the group are refused with a plain message; everything before it stays.
+**Expected:** the 61st item from one member is refused with "You've added 60, the most one person can add to an album. Remove one to add another." and the 301st for the group with "The album has 300, the most it can hold. Someone could remove one to make room."; everything before it stays.
 
 ## B. Who can see the album (#133, D208)
 
@@ -93,7 +95,7 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 **Steps:**
 1. As member 1, copy a photo's address (open it in a new tab). Open it in a private window.
 
-**Expected:** no photo: a short error ("Unauthorized", status 401). The same address with another group's key (member of the second group) answers "not found" (404).
+**Expected:** no photo: a short error ("Unauthorized", status 401). On the phone of a member of the second group it is 401 too (a phone's key opens only its own album's addresses). Sent by hand with the second group's key in `x-memory-key` (Josh's step), it answers "Not found" (404), the same as a made-up address.
 
 ### B3. Another group's album is not reachable · 2 min · guest
 **Steps:**
@@ -117,7 +119,21 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 **Steps:**
 1. Look through System, including Guests and data, for any list or page of albums or photos.
 
-**Expected:** none. A guest's copy of their data (System → Guests and data) names the album and how many items they added, with no photo.
+**Expected:** none. A guest's copy of their data (System → Guests and data) names the album, how many items they added and the day it is deleted, with no photo.
+
+### B7. Someone who joins after the trip sees nothing · 4 min · guest
+**Steps:**
+1. On a phone that was never in the group, open the group's link and join with a first name and number (the trip was a few days ago).
+2. Open **Memories** from the group page (or its address).
+
+**Expected:** the album says only "This album is for the people on the trip. Open it from the group's page.": no photo, name or count, nothing to add (D243).
+
+### B8. Two phones of the same person · 5 min · guest
+**Steps:**
+1. Member 1 opens the album on their phone. On a second phone (or the app on the Home Screen), member 1 opens the group's link, joins again with the same number, and opens **Memories**.
+2. Go back to the first phone and reload the album.
+
+**Expected:** both phones show the album; the second phone's **Mine** counts member 1's own photos. The first phone still opens it after the second did (D243).
 
 ## C. Removing and hiding (#133, D210)
 
@@ -157,7 +173,7 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 **Steps:**
 1. Member 1 has a photo open full screen. The organiser removes it.
 
-**Expected:** member 1's viewer says it was removed and goes back to the album; no broken picture stays on the screen.
+**Expected:** within 15 seconds member 1's viewer says "This photo was removed" with **Back to the album**; no broken picture stays on the screen.
 
 ## D. After the trip: credits, saving and the end (#133, D210, D211)
 
@@ -176,44 +192,67 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 
 ### D3. Save everything · 4 min · guest
 **Steps:**
-1. Press **Save everything**.
+1. Press **Save all**.
 
-**Expected:** every photo and clip the member can see downloads (photos at their stored size), none that were removed, in one file, and the album itself is unchanged.
+**Expected:** every photo and clip the member can see downloads (photos at their stored size), none that were removed, in one zip file named for the trip's day, and the album itself is unchanged. (An album over 2 GB offers its parts: part 1, part 2.)
 
 ### D4. At 13 months, everything is destroyed · 5 min · sysadmin
 **Steps:**
 1. Josh moves the test trip's last day to 13 months and 2 days ago and runs the nightly album job.
 2. Open the album as member 1.
 
-**Expected:** the album is gone ("This album has ended"), no photo, clip or key opens, and the store holds no object for it. The booking and its payments are untouched. One day earlier (13 months exactly) nothing is deleted.
+**Expected:** the album is gone ("This album has ended"), no photo, clip or key opens, and the store holds no object for it. The booking and its payments are untouched. One day earlier (13 months exactly) nothing is deleted. (Josh runs the job with `POST /api/admin/memories/run`, `{ "job": "retention", "confirm": true }`, as a sys-admin with two-step sign-in.)
 
 ### D5. The anniversary reminder · 5 min · guest
 **Steps:**
-1. On an allowlisted phone, tap **Remind me on this phone** in the album and allow notifications. Josh runs the reminder job as if it were the trip's first anniversary.
+1. On a phone whose number is allowlisted, tap **Remind me on this phone in a year** at the bottom of the album, then **Remind me on this phone**, and allow notifications. Josh moves the trip's last day to a year ago and runs the reminder job (`POST /api/admin/memories/run`, `{ "job": "anniversary", "confirm": true }`).
 2. Repeat for a phone that did **not** tap it.
 
 **Expected:** the first phone gets one note, "One year ago today", with the trip's name and how many memories are waiting; opening it opens the album. The second phone gets nothing. Running the job again sends no second note. Off the allowlist, outside live mode, nothing is sent and the log has no address.
 
-## E. The photographer's shelf (#133, D208)
+## E. The photographer's shelf (#133, D208, #587)
+
+Set up first: as Josh, on a partner's product (Catalogue, the product's page), switch on **Delivers photos to the group's album**; the group's plan is booked and paid with that product as a stop, and the trip was yesterday. A partner **owner** and a partner **member** login for that partner.
 
 ### E1. A set arrives on its own shelf · 5 min · backoffice
 **Steps:**
-1. As the partner who is the trip's photographer, add a set of photos to the stop from the partner portal.
+1. As the partner's owner, open **Trips**, find the stop and tap **Photos for the group (0)**, then **Add photos and clips** and choose three photos.
 2. As member 1, open the album.
 
-**Expected:** the album shows **From your photographer** with the number of photos, separate from the group's own. Opening it shows the set, credited to the photographer, with **Save the set**. The group's own photos are not in it.
+**Expected:** the partner's page shows the booking code, "Open until (13 months after the trip)" and the three photos, with no group photos, names or numbers. The album shows **From your photographer** with "3 by (the partner's name)", separate from the group's own; the group's count and **Save all** don't include them. Opening one says "From your photographer, (name). Only they can take it back." **Save the set** downloads a zip named `photographer-…` with the three.
 
 ### E2. Show the set in the main album, or not · 2 min · guest
 **Steps:**
-1. Switch on **Show them in the main album**, look, then switch it off.
+1. Tick **Show them in the main album**, look, then open the album on the person's other phone; then untick it.
 
-**Expected:** with it on the photographer's photos join the main album under their stops; off, they are back on their own shelf. The setting is the same on the person's other phone.
+**Expected:** ticked, the photographer's photos join the wall (newest first, at their stops), and the shelf says "They're in the main album below, with everyone's."; the other phone shows them on the wall too. Unticked, they are back on their own shelf. Member 2's album is unchanged throughout.
 
 ### E3. Members can't remove the photographer's photos · 3 min · guest
 **Steps:**
 1. As the organiser, open a photographer's photo.
+2. As the partner's owner, tap **Take back** on one photo, then **Take it back**.
 
-**Expected:** no **Remove** (only the photographer can take their own back); **Save** works. The photographer removes one in the portal and it is gone from the album within 15 seconds on screen.
+**Expected:** no **Remove** (only the photographer can take their own back); **Save** and the heart work. The photographer's photo is gone from the album within 15 seconds on screen, and from the partner's page.
+
+### E4. Who on the partner's side can do what · 4 min · backoffice
+**Steps:**
+1. As the partner's member, open **Photos for the group** on the same trip.
+2. As Josh (sys-admin, not one of the partner's people), open `/api/partner/(partner)/photo-sets`.
+
+**Expected:** the member sees the photos and "Only your owners and admins can add or take back photos.", with no **Add** or **Take back**. Josh gets 403.
+
+### E5. Before the trip, and a stop that doesn't deliver photos · 3 min · backoffice
+**Steps:**
+1. Josh moves the shared plan's own dates (`group_plan.on_date` and `ends_on`) to next week; the partner's owner opens the trip's photos.
+2. Look at a stop of a product without **Delivers photos to the group's album**, and at a booking not planned as a group.
+
+**Expected:** "The album opens on (the trip's first day)", with no **Add photos and clips**. Neither of the other two shows **Photos for the group** on Trips.
+
+### E6. A cancelled photographer's stop · 4 min · backoffice
+**Steps:**
+1. With photos in the set, Josh cancels the booking (or the stop). The partner's owner opens **Photos for the group** for it.
+
+**Expected:** the trip still shows, with "Cancelled: you can take yours back"; there is no **Add photos and clips**, and **Take back** still works.
 
 ## F. The story and its public link (Phase 2, #133, D211): not run until the story exists
 
@@ -267,10 +306,58 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211):
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says who can see an album (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
 1. In System → Guests and data, look at a new "Tell me when" sign-up made after this release.
 
-**Expected:** it shows the new privacy version (`privacy-2026-12-17-…`, or later), not the one before Memories.
+**Expected:** it shows the new privacy version (`privacy-2026-12-19-76a9c8fc`, or later), not the one before Memories opened.
+
+## H. The guest of honour of a surprise (#588, D258)
+
+### H1. An organiser invites the guest of honour · 5 min · guest
+**Steps:**
+1. Make the group's plan a surprise (**Make it a surprise**, for "Kojo", with your own spare phone's number as his) while the trip is a few days ago, so the album is open. As the organiser, open **Memories**.
+2. As member 1 (not an organiser), open **Memories**.
+
+**Expected:** the organiser sees "Kojo isn't in the group's plan, so they can't see this yet." with **Invite Kojo**. Tapping it opens **Invite Kojo to the album**; **Make the link** shows a link ending `/m/` and 22 letters, "Works until (a week from today), once.", with **Share** and **Copy**. Member 1 sees no invite line.
+
+### H2. Kojo opens the album from the link · 5 min · guest
+**Steps:**
+1. Send the link to Kojo's phone by WhatsApp (let the chat show its preview), then open it there.
+2. Tap **Open the album**. Add a photo, heart member 1's photo, and try to remove member 1's photo.
+3. On the organiser's phone, reload the album.
+
+**Expected:** the page says "Kojo, your trip's album is waiting" with the trip's name and **Open the album**; the preview didn't use the link up. The tap opens the album with no **Back** link, "Only the (N + 1) of you can see this", and Kojo's photo credited "Kojo". Kojo can heart but has no **Remove** on member 1's photo, only on his own. The organiser's line now says "Kojo has opened the album." with **Invite them on another phone**.
+
+### H3. The link works once · 3 min · guest
+**Steps:**
+1. Open the same link again on Kojo's phone, then on another phone or a private window, and tap **Open the album** if it is offered.
+
+**Expected:** on the other phone, "This invite has been used or has ended". On Kojo's phone, "You opened this album on this phone" with **Open the album**, which opens it.
+
+### H4. A new link ends the unused one · 3 min · guest
+**Steps:**
+1. As the organiser, make a link and don't open it. Make another. Open the first, then the second, on a spare phone.
+
+**Expected:** the first says "This invite has been used or has ended"; the second opens the album as Kojo (the same Kojo: his photos are "Mine" there too).
+
+### H5. Who can't invite · 3 min · guest
+**Steps:**
+1. As member 1, and as Kojo, look for an invite line. Josh tries `POST /api/memories/<code>/invite` with member 1's key, Kojo's key, and the organiser's key on a plan that isn't a surprise.
+
+**Expected:** no invite line for either; the calls answer 403, 403 and 409.
+
+### H6. Turning the surprise off, and a link after 7 days · 5 min · sysadmin
+**Steps:**
+1. Make a link and leave it unused. Josh moves its end a minute into the past (`memory_invite.expires_at`); open it.
+2. Make another link, then turn the surprise off from the group page. Open the link. Open the album on Kojo's phone.
+
+**Expected:** both links say "This invite has been used or has ended". Kojo still opens the album; his photos are now credited "a friend". If the organisers make it a surprise again for someone else, the album's invite line names the new person as not yet in, and Kojo's photos are not credited to them.
+
+### H7. Holding the album's address gets no one into the plan · 3 min · guest
+**Steps:**
+1. On a surprise plan whose trip started today or earlier, copy the album's address from Kojo's phone (`/g/<code>/memories`) and open `/g/<code>` on a phone that has never joined. Tap **Join** and give a new first name and number.
+
+**Expected:** the group page shows nothing of the plan ("A plan shared with you"). Joining is refused: "The day has started, so this surprise takes no one new. If you are on the trip, ask an organiser to add you by name." A member already in can still join again on another phone with their own number.

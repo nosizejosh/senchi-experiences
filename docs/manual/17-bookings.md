@@ -70,7 +70,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 
 ## One booking
 
-- **Stops:** each stop, who supplies it, its price and its state.
+- **Stops:** each stop, who supplies it, its price and its state. An airport pick-up has a line for each arrival, with its flight, landing time, people, children's seats and big bags (#540).
 - **Guest:** name, phone (tap to call) and email. Owners and admins also get:
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
@@ -80,7 +80,7 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 ## Quotes
 
 A quote request (status **Wants a quote**) shows **Build the quote**.
-1. Enter each stop's price in cedis. A stop you've already priced starts at your last price; one with a catalogue price starts at that price for the group; group-priced stops start empty. Use 0 for a stop that's included.
+1. Enter each stop's price in cedis. An airport pick-up with several arrivals is one row ("(2 arrivals)"): its price is shared between them by their cars. A stop you've already priced starts at your last price; one with a catalogue price starts at that price for the group; group-priced stops start empty. Use 0 for a stop that's included.
 2. If you change a price from where it started, say why in the box that appears under it ("the boat operator raised the group rate"). It's kept in the booking's history with the old and new price.
 3. Set **Pay by**. It's a week from today unless the trip comes sooner, and never later than the trip.
 4. Add a **Note for the guest** if you like, for example "Bus leaves at 07:00".
@@ -99,6 +99,8 @@ Before you save, you can change which stops the quote has:
 3. Save as usual. The stops change only when the quote is saved, together with the prices, and each change is in the history (**Stop added**, **Stop taken off**).
 
 Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
+
+A quote a group has split between its members (#534, D222) can't be priced again, have stops added or taken off, or move to another day: each share was worked out from it, and some may be paid. To change it, cancel it (each payer gets their part back by the booking's terms) and ask the group to book again.
 
 ## Changing the date
 
@@ -146,6 +148,14 @@ A stop the partner must confirm shows **Partner said yes** and **Partner said no
 - **No** cancels the whole booking and refunds the guest in full. A box shows the refund and asks you to confirm. Ring the guest first: they may rather swap the stop, and only a new plan can do that.
 
 Answering **No** refunds the guest, so it needs two-step sign-in, as cancelling does (Settings → Security).
+
+### Weather moves
+
+When the forecast for an outdoor stop crosses the partner's lines, the guest may ask to move it to another departure the same day ([08 The weather](08-guest-site.md#the-weather)). The stop then says "Because of the weather the guest asks to move this to 10:00". A partner with a login answers on their Home. For a partner without one, or a stop you run yourself, you're emailed once: call the partner, then tap **Yes, move it to 10:00** or **No, keep 14:00**. Yes moves the places at once (if that departure has filled up, you'll be told); nothing changes until a yes. Either way the guest is told by text and email. It must be answered before the day; on the day the stop still shows the ask, without the buttons: change the stop with the guest.
+
+### Weather changes
+
+The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons.
 
 ## Cancelling
 

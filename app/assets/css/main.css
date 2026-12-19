@@ -53,6 +53,8 @@ html[data-theme]:not([data-theme='default']) :where(h1, h2, h3, h4),
   /* Error and success likewise: solid buttons (white text) and subtle badges and alerts pass AA (#499) */
   --ui-error: var(--ds-danger);
   --ui-success: var(--ds-success);
+  /* Info badges and alerts (role names, kinds) on their 10% tint: Nuxt UI's blue 500 is 3.1:1; the design system's focus blue passes AA (#471) */
+  --ui-info: var(--ds-focus);
 }
 html[data-mode='backoffice']:not(.dark),
 html[data-mode='partner']:not(.dark) {

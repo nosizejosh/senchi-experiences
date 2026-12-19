@@ -11,10 +11,12 @@ import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, 
 import { fetchProblem } from '../../shared/utils/staff'
 import type { TodayStop } from './PartnerToday.vue'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 /** A move a guest asked for because of the weather (#135, D181) */
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
-interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
+/** A weather change a guest asked for (#590, D261): the next day, one more night, or a swap; the roles this partner answers for */
+interface Change { id: string, code: string, words: string, roles: Array<'stop' | 'stay' | 'swap'>, others: string, surprise?: boolean }
+interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], changes?: Change[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
 
 const props = defineProps<{ slug: string }>()
 const toast = useToast()
@@ -60,6 +62,21 @@ async function answerMove(m: Move, answer: 'yes' | 'no') {
     await refresh()
   }
 }
+async function answerChange(c: Change, answer: 'yes' | 'no') {
+  busy.value = c.id
+  try {
+    await $fetch(`/api/partner/${props.slug}/weather-changes/${c.id}`, { method: 'POST', body: { answer } })
+    toast.add({ title: answer === 'yes' ? 'Yes sent' : 'Kept as it was', color: 'success' })
+  }
+  catch (e) {
+    toast.add({ title: 'Not answered', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = ''
+    await refresh()
+  }
+}
+const asked = (c: Change) => c.roles.map(r => r === 'stay' ? 'one more night at your stay' : r === 'swap' ? 'your stop instead' : 'your stop on the next day').join(' and ')
 async function yes(s: Stop) {
   busy.value = s.lineId
   try {
@@ -151,6 +168,7 @@ async function no() {
             {{ s.label }}
           </h3>
           <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b> · {{ unitsText(s.units, s.unitLabel) }}</span>
+          <span v-if="s.arrival" class="font-semibold">{{ arrivalWords(s.arrival) }}</span>
         </div>
         <div class="flex items-baseline justify-between rounded-lg bg-muted px-3 py-2">
           <span class="text-sm">You're paid</span>
@@ -198,6 +216,27 @@ async function no() {
         </div>
       </article>
 
+      <!-- Weather changes (#590, D261): the next day, one more night, or a swap -->
+      <article v-for="c in data.changes ?? []" :key="`change-${c.id}`" class="rounded-xl border border-warning bg-elevated p-4 flex flex-col gap-3" :aria-label="`Weather change, ${c.code}`">
+        <p class="flex items-center gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm font-bold text-warning">
+          <UIcon name="i-lucide-cloud-rain" class="size-4 shrink-0" />
+          Weather: the guest asks for {{ asked(c) }}
+        </p>
+        <p v-if="c.surprise" class="flex items-center gap-2 rounded-lg bg-error px-3 py-2 text-sm font-bold text-inverted">
+          <UIcon name="i-lucide-gift" class="size-4 shrink-0" />
+          {{ SURPRISE_PARTNER_NOTE }}
+        </p>
+        <div class="flex flex-col">
+          <h3 class="text-xl font-extrabold text-highlighted leading-tight">{{ c.words }}</h3>
+          <span>{{ c.code }}</span>
+        </div>
+        <p class="text-sm text-muted">Nothing changes unless you say yes{{ c.others ? `, and ${c.others} say yes too` : '' }}. Then the places are held for the guest, and it's confirmed once they pay any difference.</p>
+        <div v-if="data.canAnswer" class="flex flex-col gap-2">
+          <UButton block size="xl" label="Yes, we can" :loading="busy === c.id" :disabled="!!busy && busy !== c.id" @click="answerChange(c, 'yes')" />
+          <UButton block size="lg" color="neutral" variant="outline" label="No, keep it as it is" :disabled="!!busy" @click="answerChange(c, 'no')" />
+        </div>
+      </article>
+
       <!-- On the day (#132, D205): status taps the guest sees -->
       <PartnerToday v-if="data.today?.length" :slug="slug" :stops="data.today" :can-answer="data.canAnswer" class="mt-2" @changed="refresh()" />
 
@@ -209,7 +248,7 @@ async function no() {
           Nothing booked in the next 7 days.
         </p>
         <div v-for="s in data.comingUp" :key="s.lineId" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
+          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.arrival"><br>{{ arrivalWords(s.arrival) }}</template><template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
           <UBadge color="success" variant="subtle" class="shrink-0 self-start" :label="s.state === 'said_yes' ? 'You said yes' : 'Booked'" />
         </div>
         <ULink :to="`/admin/${slug}/partner/trips`" class="font-bold text-primary py-3 border-t border-default">

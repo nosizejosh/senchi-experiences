@@ -1,11 +1,15 @@
-import { asc, eq, sql } from 'drizzle-orm'
-import { booking, bookingLine, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
+import { issuedInvoiceNumber } from './corporate'
+import { changesForBooking } from './weatherChanges'
+import { splitDueNow } from './splitPayment'
+import { transfersPesewas } from './transfers'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -24,6 +28,15 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // A booking on credit: the bank transfers recorded on it count as paid (#583, D254)
+  if (b.onCreditAt) {
+    const t = await transfersPesewas(db, id)
+    money.paidPesewas += t
+    money.netPesewas += t
+  }
+  // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
+  const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
+  const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])
   // A stop the host took off a request or quote stays on record, cancelled, while the booking goes on (#376, D144): not shown
   const ended = ['cancelled', 'refunded', 'expired'].includes(b.status)
   const shown = lines.filter(l => ended || l.status !== 'cancelled')
@@ -63,6 +76,8 @@ export async function bookingView(id: string) {
     balanceDueDate: b.balanceDueDate,
     /** Pay before this, or the held places are let go */
     holdExpiresAt: b.status === 'awaiting_payment' ? b.holdExpiresAt : null,
+    /** A quote the group split (#534, D221): the shares are due by the split's deadline, before the quote's last day */
+    splitDueBy: b.status === 'quoted' && b.split ? b.holdExpiresAt : null,
     policy: b.policy ? { name: b.policy.name, depositPercent: b.policy.depositPercent, balanceDaysBefore: b.policy.balanceDaysBefore, refundTiers: b.policy.refundTiers, summary: b.policy.wording?.summary ?? null, cancellation: b.policy.wording?.cancellation ?? null } : null,
     lines: shown.map(l => ({
       product: l.productSlug,
@@ -89,10 +104,22 @@ export async function bookingView(id: string) {
       /** The guest kept the time after a warning */
       weatherKept: l.weatherKeptAt != null,
       /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
-      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
+      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null,
+      /** An airport pick-up's flight, landing time, people, children's seats and big bags (#540, D262): the guest's and staff's; never in /api/v1 */
+      arrival: l.arrival ?? null
     })),
+    /**
+     * Weather changes (#590, D261): the latest for each stop, with the stop it began on (a swapped stop is no longer
+     * among the lines). What it does, where the answers stand, what to pay by when, and what goes back. No rates or ids of partners
+     */
+    weatherChanges: [...(await changesForBooking(b.id)).entries()].map(([lineId, c]) => {
+      const l = lines.find(x => x.id === lineId)
+      return { ...c, product: l?.productSlug ?? '', day: l?.day ?? 0, label: l?.label ?? '' }
+    }),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
+    splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
     receipts: receipts.map(r => ({ kind: r.kind, for: r.kind === 'payment' ? payments.find(p => p.id === r.subjectId)?.reference ?? null : payments.find(p => p.id === refunds.find(x => x.id === r.subjectId)?.paymentId)?.reference ?? null, channel: r.channel, status: r.status, sentAt: r.sentAt })),
     /** Each charge attempt with its own reference; no payer contact */
@@ -104,12 +131,16 @@ export async function bookingView(id: string) {
       paidAt: p.paidAt,
       refundedPesewas: paymentNet(p, refunds).refunded,
       /** Paid from a gift card (#62, D170) */
-      giftCard: p.method === 'gift_card'
+      giftCard: p.method === 'gift_card',
+      /** By a gift card taxed when it was bought (#568, D215): this part's taxes were on the card's sale */
+      taxedAtSale: !!p.giftCardId && taxedCards.has(p.giftCardId)
     })),
     /** The guest's own referral code to share, once they've earned one (#62, D171): what a friend gets off, and what they get back */
     referral: await referralFor(b.id),
     /** The booking page offers "Pay with a gift card" while cards are sold or any card still holds money (#62, D170): a card stays spendable when sales stop */
     giftCards: (await getCodeSettings()).settings.giftCards.selling || ((await db.execute(sql`select exists (select 1 from gift_card where status = 'active' and balance_pesewas > 0) as any`)).rows[0] as { any: boolean }).any,
+    /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
+    invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     createdAt: b.createdAt
   }
 }

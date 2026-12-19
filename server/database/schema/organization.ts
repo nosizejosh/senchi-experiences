@@ -38,6 +38,8 @@ export const organization = pgTable('organization', {
   slug: text('slug').unique(),
   logo: text('logo'),
   metadata: text('metadata'),
+  /** Its TIN for 82Brands' withholding tax return when it is a payee (#606, D257); set by a sys-admin, never logged */
+  taxId: text('tax_id'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   // What this organisation is on the platform (D24). One business can be
   // both a host and a partner; exactly one organisation is the platform.

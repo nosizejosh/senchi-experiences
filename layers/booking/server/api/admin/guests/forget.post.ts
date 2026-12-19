@@ -5,14 +5,14 @@ import { forgetGuest, GuestDataError } from '../../../utils/guestData'
 const body = z.object({
   q: z.string().trim().min(5).max(254),
   /** What the search showed; 409 if it changed */
-  expect: z.object({ bookings: z.number().int().min(0), signups: z.number().int().min(0) })
+  expect: z.object({ bookings: z.number().int().min(0), signups: z.number().int().min(0), plans: z.number().int().min(0).optional(), surprises: z.number().int().min(0).optional(), albumItems: z.number().int().min(0).optional() })
 })
 
 /**
  * POST /api/admin/guests/forget — forgets a guest at their request (#47,
  * #348, D125): anonymises their bookings and sign-ups, never deletes them.
- * A sys-admin with two-step sign-in. Refused while a booking is still to
- * come. Can't be undone; audited with the codes and the fields cleared.
+ * And their part of shared trip plans (#515, D231). A sys-admin with
+ * two-step sign-in. Refused while a booking or a plan is still to come. Can't be undone; audited with the codes and the fields cleared.
  */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)

@@ -8,7 +8,7 @@ import { ghanaMobile, gsmText, sendSms } from '~~/server/utils/sms'
 import { normaliseAddress, safeSubject } from '~~/server/utils/outbox'
 import { createRefund, initializeCheckout, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { NO_END, buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
-import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { cedis, ghanaDate, ghs, receiptSettings } from '../../shared/utils/receipt'
 import { getCodeSettings } from './codeSettings'
 import { lockCard, moveBalance } from './giftCardLedger'
@@ -18,6 +18,7 @@ import { ghanaToday } from '../../shared/utils/cancel'
 import { attentionRecipients, raiseAttention } from './attention'
 import { BookingError } from './submitBooking'
 import { advanceAfterPayment, refundIfOwed } from './settleCharge'
+import { chargeNow } from './startCheckout'
 import { queueReceipt } from './receipts'
 import { refundPayment } from './refundPayment'
 
@@ -250,12 +251,17 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
     }
     else if (b!.status === 'quoted') {
       if (!b!.quoteValidUntil || b!.quoteValidUntil < new Date(dbNow).toISOString().slice(0, 10)) throw new BookingError(409, `This quote ran out on ${b!.quoteValidUntil}. Ask for a new one.`)
+      // A split quote's own deadline (#534, D221), as checkout
+      if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') throw new BookingError(409, 'There is nothing to pay on this booking.')
+    // A booking on credit is paid against its invoice, by its link or bank transfer (#583, D254)
+    if (b!.onCreditAt) throw new BookingError(409, 'This booking is on credit: it is paid against its invoice, not with a gift card.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, opts.payer))).limit(1)
     if (!payer) throw new BookingError(404, 'Payer not found')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id))
-    const charge = nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+    // As checkout charges (#600): on a split booking, this payer's share due now
+    const charge = await chargeNow(tx, b!, payer, payments)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
     const card = await lockCard(tx, { code: giftCode })

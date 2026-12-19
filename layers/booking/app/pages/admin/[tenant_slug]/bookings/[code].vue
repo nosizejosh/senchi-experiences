@@ -1,18 +1,22 @@
 <script setup lang="ts">
 /**
  * One booking for staff (#45, D104): the guest's contact and WhatsApp, the
- * stops with their partner's answer, the quote builder for a request,
+ * stops with their partner's answer and any weather move to record (#536),
+ * the quote builder for a request,
  * money and payments, cancelling, and the history. Owners and admins act;
  * members read. docs/manual/17-bookings.md
  */
 import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/utils/staff'
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
+import type { InvoicePaid } from '../../../../../shared/utils/corporate'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null, /** An airport pick-up's arrival (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
+  /** Weather changes (#590, D261) */
+  staffWeatherChanges?: Array<{ id: string, kind: string, status: string, endedReason: string | null, words: string, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSentAt: string | null, askedAt: string, suppliers: Array<{ organizationId: string, name: string, role: 'stop' | 'stay' | 'swap', answer: 'yes' | 'no' | null, by: 'partner' | 'staff' | null }> }>
   status: string
   /** Booked from a surprise plan (#134, D180) */
   surprise?: boolean
@@ -50,6 +54,14 @@ interface Staff {
   canEdit: boolean
   guestLink: string | null
   whatsapp: string | null
+  /** The company it's for, its rate card's unit prices by stop while it's quoted, and its invoices (#63, D223, D224) */
+  company: { id: string, name: string, tin: string | null } | null
+  cardPrices: Record<string, { unitPesewas: number, units: number | null, unitLabel: string }>
+  invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, paid: { state: InvoicePaid, leftPesewas: number } }>
+  /** On credit, and what credit would do (#583, D254) */
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, transfers: Array<{ id: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }> } | null
+  creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
+  canRecordTransfers?: boolean
 }
 
 const route = useRoute()
@@ -60,9 +72,15 @@ const { data: b, error, refresh } = await useFetch<Staff>(() => `/api/host/${slu
 // The tab title stays in browser history on shared office computers: the code only, no name
 useHead({ title: () => `Booking ${code.value}` })
 
+// A company's card prices start the quote (D223): in place of the catalogue's unit price
+const quoteLines = computed(() => (b.value?.lines ?? []).map((l) => {
+  const c = b.value?.cardPrices?.[l.product]
+  return c ? { ...l, unitPricePesewas: c.unitPesewas, units: l.units ?? c.units } : l
+}))
 const status = computed(() => STATUS_LABEL[b.value?.status ?? ''] ?? { label: b.value?.status ?? '', color: 'neutral' as const })
 // Nothing is owed on a booking that has ended
-const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas) : null)
+// A booking on credit counts the bank transfers recorded on it too (#583, D254)
+const left = computed(() => b.value?.totalPesewas != null && !['cancelled', 'refunded', 'expired'].includes(b.value.status) ? Math.max(0, b.value.totalPesewas - b.value.netPesewas - (b.value.credit?.transferredPesewas ?? 0)) : null)
 // What a no would send back: paid, less refunds already paid or on their way
 const refundable = computed(() => b.value ? Math.max(0, b.value.netPesewas - b.value.refundPendingPesewas) : 0)
 const dayPassed = computed(() => !!b.value && b.value.date < new Date().toISOString().slice(0, 10))
@@ -105,7 +123,10 @@ async function resend() {
 const LINE_STATUS: Record<string, string> = { held: 'Held', requested: 'Asked', to_price: 'To price', quoted: 'Quoted', accepted: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled' }
 const ACTION: Record<string, string> = {
   'booking.submitted': 'Booked', 'booking.quoted': 'Quote saved', 'booking.requoted': 'Quote changed', 'booking.price_adjusted': 'Price changed', 'booking.stop_added': 'Stop added', 'booking.stop_removed': 'Stop taken off', 'booking.date_changed': 'Date changed', 'booking.message_sent': 'Sent to the guest', 'booking.refund_override': 'Terms set aside', 'payment.checkout_started': 'Checkout opened',
+  'booking.move_asked': 'Guest asked to move a stop (weather)', 'booking.move_accepted': 'Weather move: yes', 'booking.move_declined': 'Weather move: no', 'booking.weather_kept': 'Guest kept the time (weather)', 'partner.move_told': 'Told about a weather move',
+  'booking.weather_change_asked': 'Guest asked for a weather change', 'booking.weather_change_accepted': 'Weather change: a yes', 'booking.weather_change_declined': 'Weather change: a no', 'booking.weather_change_ended': 'Weather change ended', 'partner.change_told': 'Told about a weather change', 'payment.weather_change_refund': 'Weather change refund sent',
   'booking.confirmed': 'Confirmed', 'booking.paid': 'Paid in full', 'booking.expired': 'Let go', 'booking.cancelled': 'Cancelled',
+  'booking.company_set': 'Company named', 'booking.company_removed': 'Company taken off', 'invoice.issued': 'Invoice issued', 'invoice.voided': 'Invoice voided', 'booking.on_credit': 'On credit', 'booking.transfer_recorded': 'Bank transfer recorded', 'booking.transfer_reversed': 'Bank transfer reversed', 'invoice.sent': 'Invoice emailed',
   'booking.terms_accepted': 'Terms agreed', 'booking.line_accepted': 'Partner said yes', 'booking.line_declined': 'Partner said no',
   'booking.line_timed_out': 'Partner didn\'t answer in time', 'booking.payment_refunded': 'Payment refunded', 'payment.refund_requested': 'Refund asked',
   'payment.refund_not_started': 'Refund didn\'t start', 'payment.mismatch': 'Payment didn\'t match',
@@ -116,7 +137,7 @@ const ACTION: Record<string, string> = {
 const actionWords = (action: string) => ACTION[action]
   ?? (action.startsWith('booking.') && STATUS_LABEL[action.slice(8)] ? `Now: ${STATUS_LABEL[action.slice(8)]!.label}` : action)
 // Detail keys in words; flags and internal fields left out
-const DETAIL_KEY: Record<string, string | null> = { kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
+const DETAIL_KEY: Record<string, string | null> = { invoice: 'invoice', company: 'company', kind: 'what', channel: 'by', result: 'result', totalFromPesewas: 'total was', totalToPesewas: 'total now', daysBefore: 'days before', termsApply: null, why: 'why', reason: 'why', product: 'stop', validUntil: 'pay by', paystackRefundId: null, via: 'made by' }
 const REFUND_WHY: Record<string, string> = { admin: 'by staff', late_payment: 'paid too late', partner_declined: 'partner said no', cancelled: 'booking cancelled', overpaid: 'paid twice' }
 const REFUND_STATUS: Record<string, string> = { pending: 'on its way', processed: 'paid back', failed: 'failed, see Money that needs attention' }
 const WHY: Record<string, string> = { guest: 'the guest asked', full_refund: 'full refund', timeout: 'no answer in time', partner_declined: 'partner said no' }
@@ -151,6 +172,26 @@ async function answer(l: Line, choice: 'accept' | 'decline') {
   }
   catch (e) {
     toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+}
+
+// A weather move the guest asked for (#536, D229): staff record the partner's yes or no (or their own, on a stop they run), before the day
+const todayIso = new Date().toISOString().slice(0, 10)
+const moveAsked = (l: Line) => !!l.move && !l.move.answer
+const moveWaiting = (l: Line) => moveAsked(l) && l.date > todayIso
+const movingLine = ref<string | null>(null)
+async function answerMove(l: Line, choice: 'yes' | 'no') {
+  movingLine.value = `${l.product}-${l.day}`
+  try {
+    await $fetch(`/api/host/${slug.value}/bookings/${code.value}/lines/${l.product}/move`, { method: 'POST', body: { answer: choice, day: l.day } })
+    toast.add({ title: choice === 'yes' ? `${l.label}: moved to ${l.move?.to}` : `${l.label}: stays at ${l.startTime}`, description: 'The guest is told by text and email.', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    movingLine.value = null
   }
 }
 
@@ -212,12 +253,13 @@ async function copyLink() {
               <h2 class="font-semibold text-highlighted">Stops</h2>
             </template>
             <ul class="divide-y divide-default">
-              <li v-for="l in b.lines" :key="l.product" class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+              <li v-for="(l, i) in b.lines" :key="`${l.product}-${i}`" class="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                 <div class="min-w-0">
                   <p class="font-medium text-highlighted">{{ l.label }}</p>
                   <p class="text-sm text-muted">
                     {{ l.date }}{{ l.startTime ? ` ${l.startTime}` : '' }}{{ l.unitLabel ? ` · ${l.unitLabel}` : (l.units ? ` · ${l.units}` : '') }}{{ l.supplier ? ` · ${l.supplier}` : '' }}
                   </p>
+                  <p v-if="l.arrival" class="text-sm">{{ arrivalWords(l.arrival) }}</p>
                   <p v-if="l.asked && l.status === 'requested' && l.partnerDueAt" class="text-sm text-warning">Partner answers by {{ when(l.partnerDueAt) }}</p>
                   <p v-if="l.declineReason" class="text-sm text-muted">Declined ({{ l.declineReason === 'timeout' ? 'no answer in time' : 'by the partner' }})</p>
                 </div>
@@ -225,6 +267,23 @@ async function copyLink() {
                   <UBadge color="neutral" variant="subtle">{{ LINE_STATUS[l.status] ?? l.status }}</UBadge>
                   <span class="w-24 text-right tabular-nums">{{ staffCedis(l.amountPesewas) }}</span>
                 </div>
+                <div v-if="moveAsked(l)" class="w-full space-y-2">
+                  <p class="text-sm text-warning">
+                    Because of the weather the guest asks to move this to {{ l.move!.to }}.
+                    <template v-if="!moveWaiting(l)">
+                      The day has started, so it can't be recorded here: change the stop with the guest.
+                    </template>
+                    <template v-else>
+                      {{ l.supplier && !l.ownStop ? `Call ${l.supplier}, then record their answer.` : 'Record your answer.' }}
+                      Nothing moves until a yes.
+                    </template>
+                  </p>
+                  <div v-if="b.canEdit && moveWaiting(l)" class="flex flex-wrap gap-2">
+                    <UButton size="sm" icon="i-lucide-check" :label="`Yes, move it to ${l.move!.to}`" variant="soft" :loading="movingLine === `${l.product}-${l.day}`" :disabled="!!movingLine" @click="answerMove(l, 'yes')" />
+                    <UButton size="sm" icon="i-lucide-x" :label="`No, keep ${l.startTime}`" color="neutral" variant="soft" :disabled="!!movingLine" @click="answerMove(l, 'no')" />
+                  </div>
+                </div>
+                <p v-else-if="l.move?.answer" class="w-full text-sm text-muted">Weather move to {{ l.move.to }}: {{ l.move.answer === 'yes' ? 'moved' : 'not moved' }}</p>
                 <div v-if="answering && l.asked && l.status === 'requested'" class="flex w-full gap-2">
                   <UButton size="sm" icon="i-lucide-check" label="Partner said yes" variant="soft" @click="answer(l, 'accept')" />
                   <UButton size="sm" icon="i-lucide-x" label="Partner said no" color="error" variant="soft" @click="declining = l" />
@@ -232,6 +291,9 @@ async function copyLink() {
               </li>
             </ul>
           </UCard>
+
+          <!-- Weather changes (#590, D261): answers to record, the money, a refund to send -->
+          <AdminWeatherChanges v-if="b.staffWeatherChanges?.length" :slug="slug" :code="b.code" :can-edit="b.canEdit" :changes="b.staffWeatherChanges" @changed="refresh()" />
 
           <UAlert
             v-if="quoting && dayPassed"
@@ -243,13 +305,13 @@ async function copyLink() {
           />
           <AdminBookingQuote
             v-else-if="quoting"
-            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}`"
+            :key="`${b.status}-${b.quoteValidUntil}-${b.lines.map(l => l.product).join()}-${b.company?.id ?? ''}`"
             :slug="slug"
             :code="b.code"
             :status="b.status"
             :date="b.date"
             :nights="b.nights"
-            :lines="b.lines"
+            :lines="quoteLines"
             :quote-valid-until="b.quoteValidUntil"
             :quote-note="b.quoteNote"
             :policy="b.policy"
@@ -315,6 +377,9 @@ async function copyLink() {
                 <dt class="pl-3 text-xs text-muted">before taxes</dt><dd class="text-right text-xs tabular-nums text-muted">{{ staffCedis(b.staffTaxes.netPesewas) }}</dd>
               </template>
               <dt class="text-muted">Paid</dt><dd class="text-right tabular-nums">{{ staffCedis(b.paidPesewas) }}</dd>
+              <template v-if="b.credit?.transferredPesewas">
+                <dt class="text-muted">By bank transfer</dt><dd class="text-right tabular-nums">{{ staffCedis(b.credit.transferredPesewas) }}</dd>
+              </template>
               <dt v-if="b.refundedPesewas" class="text-muted">Refunded</dt><dd v-if="b.refundedPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundedPesewas) }}</dd>
               <dt v-if="b.refundPendingPesewas" class="text-muted">Refund on its way</dt><dd v-if="b.refundPendingPesewas" class="text-right tabular-nums">{{ staffCedis(b.refundPendingPesewas) }}</dd>
               <dt class="font-medium">Left to pay</dt><dd class="text-right font-medium tabular-nums">{{ staffCedis(left) }}<span v-if="left && b.balanceDueDate" class="block text-xs font-normal text-muted">by {{ b.balanceDueDate }}</span></dd>
@@ -331,6 +396,8 @@ async function copyLink() {
             </ul>
             <p v-if="b.policy" class="mt-3 border-t border-default pt-3 text-xs text-muted">{{ b.policy.name }}{{ b.policy.summary ? `: ${b.policy.summary}` : '' }}</p>
           </UCard>
+
+          <AdminBookingCompany :slug="slug" :code="b.code" :status="b.status" :can-edit="b.canEdit" :company="b.company" :carded="Object.keys(b.cardPrices ?? {}).length > 0" :invoices="b.invoices ?? []" :credit="b.credit" :credit-offer="b.creditOffer" :can-record-transfers="b.canRecordTransfers" @changed="refresh" />
 
           <UButton v-if="movable" block color="neutral" variant="outline" icon="i-lucide-calendar-sync" label="Change the date" @click="moveOpen = true" />
           <UButton v-if="cancellable" block color="error" variant="outline" icon="i-lucide-ban" label="Cancel the booking" @click="cancelOpen = true" />

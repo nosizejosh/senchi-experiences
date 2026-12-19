@@ -58,6 +58,9 @@ let partnerId = null
 let productId = null
 let wxProductId = null
 let payoutId = null
+let affId = null
+let otherAffId = null
+let affPayoutId = null
 const groupPlans = []
 let ip = 0
 
@@ -265,6 +268,31 @@ try {
   r = await owner('GET', `${P}/statement?host=${randomUUID()}&month=${week.slice(0, 7)}&format=csv`)
   check(r.status === 404, `a host they don't supply → 404 (got ${r.status})`)
 
+  console.log('== a partner that is also an affiliate: its affiliate payouts on Your money, apart from its partner payouts (#610, D228)')
+  r = await owner('GET', `${P}/money`)
+  check(r.status === 200 && r.json.affiliate === null, 'a partner that is no affiliate has no affiliate side')
+  affId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Portal affiliate', $2) RETURNING id`, [`portal-aff-${suffix}`, partnerId])).rows[0].id
+  otherAffId = (await db.query(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'Someone else') RETURNING id`, [`portal-other-${suffix}`])).rows[0].id
+  const bid = (code) => `(SELECT id FROM booking WHERE code = '${code}')`
+  affPayoutId = randomUUID()
+  await db.query(`INSERT INTO payout (id, organization_id, affiliate_id, code, week_of, amount_pesewas, status, method, reference, paid_at) VALUES ($1, $2, $3, $4, $5, 8000, 'paid', 'manual', 'AFFMOMO9', now())`, [affPayoutId, host, affId, `PO-PAFF-${suffix}`, week])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status, payout_id, paid_at, reference) VALUES (gen_random_uuid(), $1, ${bid(b1.code)}, $2, $3, 8000, 8000, 'paid', $4, now(), 'AFFMOMO9')`, [affId, b1.code, week, affPayoutId])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, ${bid(b2.code)}, $2, $3, 1500, 1500)`, [affId, b2.code, week])
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas) VALUES (gen_random_uuid(), $1, ${bid(b3.code)}, $2, $3, 999, 999)`, [otherAffId, b3.code, week])
+  r = await owner('GET', `${P}/money`)
+  const ap = r.json?.affiliate?.payouts?.find(p => p.id === affPayoutId)
+  check(r.status === 200 && ap?.status === 'paid' && ap.reference === 'AFFMOMO9' && ap.stops === 1 && r.json.affiliate.waitingPesewas === 1500 && r.json.affiliate.owedPesewas === 0, `its affiliate payout, paid with its reference, and what is still waiting (${JSON.stringify(r.json?.affiliate)?.slice(0, 160)})`)
+  check(!r.json.payouts.some(p => p.id === affPayoutId) && r.json.owedPesewas === 0 && r.json.payouts.some(p => p.id === payoutId), 'its affiliate payout is not among its partner payouts, and does not add to what is owed as a partner')
+  check(r.json.affiliate.statements.some(x => x.hostId === host && x.affiliateId === affId && x.month === week.slice(0, 7)) && !JSON.stringify(r.json).includes(otherAffId), "the affiliate's statement month is listed; another affiliate's earnings are not")
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 200 && r.text.includes(b1.code) && r.text.includes(b2.code) && !r.text.includes(b3.code) && !r.text.includes(GUEST) && /Affiliate statement/.test(r.disposition ?? ''), `its affiliate statement as CSV, named as one: its own earnings only, no guest details (got ${r.status}, ${r.disposition})`)
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${affId}&month=${week.slice(0, 7)}&format=pdf`)
+  check(r.status === 200 && r.text.startsWith('%PDF'), `and as PDF (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&affiliate=${otherAffId}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 404 && !r.text.includes(b3.code), `another affiliate's statement → 404 (got ${r.status})`)
+  r = await owner('GET', `${P}/statement?host=${host}&month=${week.slice(0, 7)}&format=csv`)
+  check(r.status === 200 && !r.text.includes(b2.code), 'its partner statement is unchanged: no affiliate earnings in it')
+
   console.log('== weather: a warning, a move asked, the partner\'s yes and no (#135, D181; up to 75 s)')
   if (!process.env.NUXT_WEATHER_API_BASE?.startsWith('http://localhost:')) {
     failures.push('NUXT_WEATHER_API_BASE must be a stand-in on localhost (here and on the server)')
@@ -360,6 +388,74 @@ try {
       check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'no', `no leaves it at 10:00 (${r.status})`)
       r = await wx({ keep: true })
       check(r.status === 200 && (await view(bw.json)).lines[0].weatherKept === true, 'the guest keeps the time')
+
+      console.log('== weather: a partner with no login, answered by staff (#536, D229; up to 75 s)')
+      // No owner or admin who can sign in: the partner's own two step down to members while this runs
+      const demoted = (await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') RETURNING user_id, role`, [partnerId])).rows
+      try {
+        const bn = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: day, guests: 2, stops: [WX], times: { [WX]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.83.0.${++ip}`)
+        if (bn.json?.code) codes.add(bn.json.code)
+        check(bn.status === 201, `booked the cruise at 14:00 again (${bn.status})`)
+        await payNow(bn.json)
+        const boss2 = new PgBoss({ connectionString: url })
+        boss2.on('error', () => {})
+        await boss2.start()
+        await boss2.send('booking.weather', {})
+        await boss2.stop({ graceful: false })
+        let nl = null
+        for (let i = 0; i < 25 && !nl?.weather; i++) {
+          await sleep(3000)
+          nl = (await db.query(`SELECT l.id, l.weather FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bn.json.code])).rows[0]
+        }
+        check(nl?.weather?.over === true && nl.weather.askable === true, `with no partner login a move can still be asked (askable ${nl?.weather?.askable})`)
+        r = await admin('POST', `/api/bookings/${bn.json.code}/weather`, { token: bn.json.token, product: WX, day: 0, to: '16:00' }, `10.84.0.${++ip}`)
+        check(r.status === 200 && r.json?.asked === true, `the guest asks to move to 16:00 (${r.status} ${r.text.slice(0, 80)})`)
+        let staffTold = null
+        for (let i = 0; i < 25 && !staffTold; i++) {
+          staffTold = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bn.json.code])).rows[0]
+          if (!staffTold) await sleep(3000)
+        }
+        const sd = JSON.parse(staffTold?.details ?? '{}')
+        check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101|0240000012|024 000 0012/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
+        const HM = `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`
+        r = await anon('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 401, `signed out: staff's answer → 401 (${r.status})`)
+        r = await owner('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403 || r.status === 404, `the partner's own people can't use the host's route (${r.status})`)
+        // A member of the host reads the booking but can't record the answer
+        const hmEmail = `portal-host-member-${suffix}@example.com`
+        const hmPassword = `Hm-${suffix}-Passw0rd!`
+        r = await admin('POST', '/api/auth/admin/create-user', { email: hmEmail, password: hmPassword, name: 'Portal host member', role: 'user' })
+        const hmId = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [hmEmail])).rows[0]?.id
+        if (hmId) userIds.push(hmId)
+        await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'member', now())`, [randomUUID(), host, hmId])
+        const hostMember = person(H)
+        await hostMember('POST', '/api/auth/sign-in/email', { email: hmEmail, password: hmPassword }, '10.82.0.9')
+        r = await hostMember('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403, `a member of the host → 403 (${r.status})`)
+        r = await admin('POST', HM, { answer: 'maybe', day: 0 }); check(r.status === 400, `an answer that isn't yes or no → 400 (${r.status})`)
+        r = await admin('POST', `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`, { answer: 'yes', day: 1 }); check(r.status === 404, `a stop not on that day → 404 (${r.status})`)
+        r = await admin('POST', HM, { answer: 'yes', day: 0 })
+        const sl = Object.fromEntries((await db.query(`SELECT start_time, booked FROM slot WHERE product_id = $1 AND on_date = $2`, [wxProductId, day])).rows.map(x => [x.start_time, x.booked]))
+        const nv = await view(bn.json)
+        check(r.status === 200 && nv.lines[0].startTime?.startsWith('16:00') && nv.lines[0].move?.answer === 'yes' && sl['16:00'] === 2 && sl['14:00'] === 0, `staff's yes moves the stop and its 2 places from 14:00 to 16:00 (${r.status} ${r.text.slice(0, 60)}, slots ${JSON.stringify(sl)})`)
+        const how = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.move_accepted' AND target_id = $1`, [bn.json.code])).rows[0]
+        check(JSON.parse(how?.details ?? '{}').by === 'staff', `audited as staff's (${how?.details})`)
+        r = await admin('POST', HM, { answer: 'no', day: 0 }); check(r.status === 409, `answering again → 409 (${r.status})`)
+        let toldGuest = null
+        for (let i = 0; i < 25 && !toldGuest?.move_answer_told?.sms; i++) {
+          toldGuest = (await db.query(`SELECT move_answer_told FROM booking_line WHERE id = $1`, [nl.id])).rows[0]
+          if (!toldGuest?.move_answer_told?.sms) await sleep(3000)
+        }
+        const ga = (await db.query(`SELECT count(*)::int AS n, bool_or(details ~ '@|[+]233|0240000012') AS leak FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0]
+        // The guest gave a phone only, so the answer goes by SMS (held: not on the allowlist), once
+        check(toldGuest?.move_answer_told?.sms === 'held' && !toldGuest.move_answer_told.email && ga.n === 1 && !ga.leak, `the guest told the answer once, by SMS, held by the outbox (${JSON.stringify(toldGuest?.move_answer_told)}, ${ga.n} audit row)`)
+        // A channel that can't be sent (an SMS outside Ghana is not_configured) isn't tried again every minute; only a failed one is
+        await db.query(`UPDATE booking_line SET move_answer_told = '{"sms":"not_configured"}' WHERE id = $1`, [nl.id])
+        await sleep(65_000)
+        const again = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0].n
+        check(again === 1, `not_configured is not tried again by the next minute's run (${again} audit rows)`)
+      }
+      finally {
+        for (const d of demoted) await db.query(`UPDATE member SET role = $1 WHERE organization_id = $2 AND user_id = $3`, [d.role, partnerId, d.user_id])
+      }
     }
     finally {
       met.close()
@@ -371,6 +467,9 @@ try {
     r = await owner('GET', page)
     check(r.status === 200 && !r.text.includes(GUEST), `${page.replace(PSLUG, 'p')} renders (got ${r.status})`)
   }
+  // The affiliate side (#610) renders on Your money while the partner is an affiliate, with its payout's reference
+  r = await owner('GET', `/admin/${PSLUG}/partner/money`)
+  check(r.text.includes('Owed to you as an affiliate') && r.text.includes('AFFMOMO9'), 'Your money shows its affiliate side, with the affiliate payout')
   r = await owner('GET', `/admin/${PSLUG}`)
   check(/bookings? to answer|Nothing to answer/.test(r.text) && r.text.includes('data-mode="partner"'), 'Home is the partner Home, in partner mode')
 }
@@ -380,6 +479,9 @@ catch (err) {
 }
 finally {
   const ids = [...codes]
+  await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = ANY($1)`, [[affId, otherAffId].filter(Boolean)]).catch(e => console.error(e))
+  if (affPayoutId) await db.query(`DELETE FROM payout WHERE id = $1`, [affPayoutId]).catch(e => console.error(e))
+  await db.query(`DELETE FROM affiliate WHERE id = ANY($1)`, [[affId, otherAffId].filter(Boolean)]).catch(e => console.error(e))
   if (payoutId) {
     await db.query(`DELETE FROM payout_item WHERE payout_id = $1`, [payoutId])
     await db.query(`DELETE FROM payout WHERE id = $1`, [payoutId])

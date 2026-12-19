@@ -1,14 +1,18 @@
 import type { PgBoss } from 'pg-boss'
 import { PARTNER_TIMEOUT_QUEUE, sweepPartnerTimeouts } from '../utils/partnerAnswers'
 import { notifyPartnerAsks } from '../utils/partnerPortal'
-import { notifyPartnerMoves } from '../utils/weatherPlans'
+import { notifyPartnerMoves, tellMoveAnswers } from '../utils/weatherPlans'
+import { endChanges, notifyChangeAsks, tellChangeEvents, tellRefundsToSend } from '../utils/weatherChanges'
 
 /**
  * Partner timeouts (#38, D80): every minute, an asked line on a paid booking
  * whose partner hasn't answered by `partner_due_at` ends the booking and
  * refunds it in full. First, partners are told about new asks (#64, D168)
- * and about moves guests asked for because of the weather (#135, D181); a
- * failure there never holds up the timeouts.
+ * and about moves guests asked for because of the weather (#135, D181),
+ * and guests about the answers to their moves (#536, D229); weather changes
+ * (#590, D261) end when unpaid by their deadline, suppliers are told of new
+ * asks, guests of each step, and staff of money to send back. A failure there
+ * never holds up the timeouts.
  */
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('pgboss:ready' as never, async (boss: PgBoss) => {
@@ -26,6 +30,21 @@ export default defineNitroPlugin((nitroApp) => {
         }
         catch (err) {
           console.error('[bookings] Could not tell partners about moves (#135):', String((err as Error)?.message ?? err).slice(0, 160))
+        }
+        try {
+          for (const line of await tellMoveAnswers()) console.log(`[bookings] guest told a move's answer ${line}`)
+        }
+        catch (err) {
+          console.error('[bookings] Could not tell guests about move answers (#536):', String((err as Error)?.message ?? err).slice(0, 160))
+        }
+        // Weather changes (#590, D261): ending first, so a change past its deadline is never told as held
+        for (const [what, job] of [['end weather changes', endChanges], ['tell suppliers of weather changes', notifyChangeAsks], ['tell guests of weather changes', tellChangeEvents], ['tell staff of weather refunds to send', tellRefundsToSend]] as const) {
+          try {
+            for (const line of await job()) console.log(`[bookings] weather change ${line}`)
+          }
+          catch (err) {
+            console.error(`[bookings] Could not ${what} (#590):`, String((err as Error)?.message ?? err).slice(0, 160))
+          }
         }
         for (const line of await sweepPartnerTimeouts()) console.log(`[bookings] partner timeout ${line}`)
       })

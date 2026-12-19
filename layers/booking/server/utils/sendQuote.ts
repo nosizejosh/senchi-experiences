@@ -8,6 +8,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { splitPayment } from '../../../catalogue/shared/utils/quote'
 import { BookingError } from './submitBooking'
 import { stopLines, type NewStop } from './quoteStops'
+import { shareAmount } from '../../shared/utils/staff'
 
 export const quoteBody = z.object({
   /** A price for every stop on the booking, in pesewas; 0 for a stop that's included */
@@ -62,6 +63,8 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
     await tx.execute(sql`select id from booking where id = ${found.id}::uuid for update`)
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     if (b!.status !== 'requested' && b!.status !== 'quoted') throw new BookingError(409, `Only a request can be quoted; this booking is ${b!.status}.`)
+    // A group has split this quote into shares (#534, D222): a new price would leave the shares short or over
+    if (b!.split) throw new BookingError(409, 'The group has split this quote between them, so its price is set. Cancel it to price it again.')
     if (body.validUntil < today) throw new BookingError(400, 'The quote can\'t run out before today.')
     if (body.validUntil > b!.onDate) throw new BookingError(400, 'The quote must run out on or before the day of the trip.')
 
@@ -77,9 +80,13 @@ export async function sendQuote(code: string, body: QuoteBody, by: { userId: str
 
     const policy = b!.policy
     const split = splitPayment(total, { date: b!.onDate, depositPercent: policy?.depositPercent ?? 100, balanceDaysBefore: policy?.balanceDaysBefore ?? null, today })
-    for (const l of lines) {
-      const amount = priced.get(l.productSlug)!
-      await tx.update(bookingLine).set({ amountPesewas: amount, unitPricePesewas: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
+    // A stop with several lines (an airport pick-up's arrivals, #540) shares its amount between them, adding up exactly
+    for (const [product, amount] of priced) {
+      const mine = lines.filter(l => l.productSlug === product).sort((x, y) => x.sortOrder - y.sortOrder)
+      const parts = shareAmount(amount, mine.map(l => l.units))
+      for (const [i, l] of mine.entries()) {
+        await tx.update(bookingLine).set({ amountPesewas: parts[i]!, unitPricePesewas: null, status: 'quoted' }).where(eq(bookingLine.id, l.id))
+      }
     }
     await tx.update(booking).set({
       status: 'quoted',

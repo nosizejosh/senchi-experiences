@@ -4,20 +4,64 @@
  * go to WhatsApp. Pure and unit-tested. Nothing here names a person or says
  * an amount. docs/code/34-bookings.md, "Trip card".
  */
-import type { LayoutItem } from '../../../catalogue/shared/utils/dayLayout'
+import type { LayoutItem, LayoutStop, StopKind } from '../../../catalogue/shared/utils/dayLayout'
 
 /** Booked, so the group can plan around it: not held, a request, or let go */
 export const TRIP_STATUSES = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'])
 
-export interface TripStop { product: string, time: string, label: string, date: string, day: number, place: string | null, transfer: boolean }
+export interface TripStop { product: string, time: string, label: string, date: string, day: number, place: string | null, transfer: boolean, /** An airport pick-up's arrival, 0 first (#540) */ arrival?: number }
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The stops of the laid-out day, each with its date and meeting point */
 export function tripStops(items: LayoutItem[], firstDate: string, places: Record<string, string | null>): TripStop[] {
   return items.flatMap(i => i.type === 'stop'
-    ? [{ product: i.product, time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, place: places[i.product] ?? null, transfer: i.kind === 'transfer' }]
+    ? [{ product: i.product, time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, place: places[i.product] ?? null, transfer: i.kind === 'transfer', ...(i.arrival != null ? { arrival: i.arrival } : {}) }]
     : [])
+}
+
+/** A booking line as the day's layout needs it (#540: an airport pick-up's line carries its arrival) */
+export interface LineForLayout {
+  slug: string
+  label: string
+  day: number
+  startTime: string | null
+  kind: StopKind | null
+  durationMinutes: number | null
+  place?: { lat: number, lng: number } | null
+  waitMinutes?: number | null
+  arrival?: { at: string } | null
+}
+
+/**
+ * A booking's lines as the planner laid them out (#540, D262): each stop
+ * once, an airport pick-up's arrival lines together as its arrivals, so the
+ * booked day opens at the airport like the plan did. Lines in booking order.
+ */
+export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
+  const out: LayoutStop[] = []
+  const pickups = new Map<string, LayoutStop>()
+  for (const l of lines) {
+    if (l.arrival) {
+      const had = pickups.get(l.slug)
+      if (had) {
+        had.arrivals!.push({ at: l.arrival.at, day: l.day })
+        continue
+      }
+      const s: LayoutStop = { product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, day: l.day, place: l.place ?? null, waitMinutes: l.waitMinutes ?? null, arrivals: [{ at: l.arrival.at, day: l.day }] }
+      pickups.set(l.slug, s)
+      out.push(s)
+      continue
+    }
+    out.push({ product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, ...(l.startTime ? { at: l.startTime.slice(0, 5) } : {}), day: l.day, place: l.place ?? null })
+  }
+  return out
+}
+
+/** The line a laid-out stop came from: an arrival by its place among its product's arrival lines, anything else by product and day */
+export function lineForStop<T extends { slug: string, day: number, arrival?: unknown }>(lines: T[], s: { product: string, day: number, arrival?: number }): T | undefined {
+  if (s.arrival != null) return lines.filter(l => l.slug === s.product && l.arrival)[s.arrival]
+  return lines.find(l => l.slug === s.product && l.day === s.day && !l.arrival)
 }
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))

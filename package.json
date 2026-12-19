@@ -1,6 +1,6 @@
 {
   "name": "senchi-experiences",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -18,7 +18,7 @@
     "test:coverage": "vitest --coverage",
     "test:run": "vitest run",
     "postinstall": "nuxt prepare",
-    "lint": "eslint . --max-warnings 130"
+    "lint": "eslint . --max-warnings 77"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",

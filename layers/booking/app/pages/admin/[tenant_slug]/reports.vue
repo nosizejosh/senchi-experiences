@@ -5,7 +5,7 @@
  */
 import { staffCedis } from '../../../../shared/utils/staff'
 
-interface Row { month: string, theme: string, bookings: number, guests: number, takingsPesewas: number, refundsPesewas: number, feesPesewas: number, partnersOwedPesewas: number, keptPesewas: number, partnersPaidPesewas: number, taxesPesewas: number }
+interface Row { month: string, theme: string, bookings: number, guests: number, takingsPesewas: number, refundsPesewas: number, feesPesewas: number, partnersOwedPesewas: number, keptPesewas: number, partnersPaidPesewas: number, taxesPesewas: number, affiliatesOwedPesewas: number, affiliatesPaidPesewas: number }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -31,8 +31,10 @@ const COLS: Array<{ key: keyof Row, label: string, money: boolean }> = [
   { key: 'feesPesewas', label: 'Paystack fees (est.)', money: true },
   { key: 'taxesPesewas', label: 'Taxes in it', money: true },
   { key: 'partnersOwedPesewas', label: 'Partners owed (on payouts)', money: true },
+  { key: 'affiliatesOwedPesewas', label: 'Affiliates owed', money: true },
   { key: 'keptPesewas', label: 'Kept', money: true },
-  { key: 'partnersPaidPesewas', label: 'Partners paid', money: true }
+  { key: 'partnersPaidPesewas', label: 'Partners paid', money: true },
+  { key: 'affiliatesPaidPesewas', label: 'Affiliates paid', money: true }
 ]
 const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] as number) : String(r[c.key])
 </script>
@@ -65,7 +67,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
       </div>
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load the totals" :description="error.statusMessage || error.message" class="mb-4" />
       <USkeleton v-else-if="status === 'pending'" class="h-40 w-full" />
-      <div v-else class="overflow-x-auto rounded-lg border border-default">
+      <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Monthly totals">
         <table class="w-full text-sm">
           <thead class="bg-elevated/50 text-left text-xs text-muted">
             <tr>
@@ -96,7 +98,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
         </table>
       </div>
       <p class="mt-3 text-xs text-muted">
-        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Taxes in it: each payment's share of its booking's taxes, less refunds' share. Kept: takings less refunds, the fee estimate, partners owed and taxes. Partners paid: payouts paid that month.
+        Bookings: made that month and paid something. Takings: payments Paystack confirmed that month. Refunds: paid out that month. Partners owed: stops on a payout whose trip day fell that month; the last days of a month join on the Monday after, so copy a month after that Monday. Taxes in it: each payment's share of its booking's taxes, less refunds' share. Affiliates owed: what affiliates earned on trips that fell that month, on a payout yet or not. Kept: takings less refunds, the fee estimate, taxes, partners owed and affiliates owed. Partners paid: payouts paid that month. Affiliates paid: affiliates' earnings paid that month.
       </p>
     </template>
   </UDashboardPanel>

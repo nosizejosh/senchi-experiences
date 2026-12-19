@@ -12,7 +12,7 @@ import SortControl from './components/SortControl/index.vue'
 import useColumnControl from './composables/useColumnControl'
 import useSelectControl from './composables/useSelectControl'
 
-const { fetchData, columns, filters = [], hidePagination = false, canSelect = false, rowId } = defineProps<{
+const { fetchData, columns, filters = [], hidePagination = false, canSelect = false, rowId = undefined } = defineProps<{
   fetchData: FetchDataFn<T>
   columns: AdminTableColumn<T>[]
   filters?: AdminTableFilter[]
@@ -29,7 +29,7 @@ const page = ref<number>(Number(route.query.page) || 1)
 const limit = ref<number>(Number(route.query.limit) || 20)
 const loading = ref(false)
 const total = ref(0)
-const data = ref<any[]>([])
+const data = shallowRef<T[]>([])
 const rowSelection = defineModel<Record<string, boolean>>('rowSelection', { default: () => ({}) })
 
 const sortOptions = ref<SortOption[]>([])
@@ -208,6 +208,7 @@ defineExpose({
           variant="outline"
           :icon="loading ? 'i-lucide-loader-2' : (refreshSuccess ? 'i-lucide-check' : 'i-lucide-refresh-cw')"
           :loading="loading"
+          aria-label="Refresh"
           @click="handleRefresh"
         />
         <SortControl
@@ -229,6 +230,9 @@ defineExpose({
       :data="data"
       sticky
       class="flex-1"
+      tabindex="0"
+      role="region"
+      aria-label="Table"
     >
       <template #[`${selectColumnId}-header`]="{ table }">
         <UCheckbox

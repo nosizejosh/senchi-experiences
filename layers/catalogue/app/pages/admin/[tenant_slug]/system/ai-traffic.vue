@@ -62,7 +62,7 @@ const sentGrid = computed(() => bookingGrid(sent.value))
           <p class="text-sm text-muted">A guest's first page in a tab, when the link came from an assistant (its tag, or the page before). Guests' browsers report these, so they are a guide, not an audit: some assistants hide where a click came from.</p>
         </template>
         <p v-if="!visits.length" class="text-sm text-muted">None yet.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm tabular-nums">
             <thead>
               <tr class="text-left text-muted">
@@ -88,7 +88,7 @@ const sentGrid = computed(() => bookingGrid(sent.value))
           <p class="text-sm text-muted">Every call to /api/v1, and each tool an assistant uses through the MCP server (/mcp), by the assistant its user agent names (fetches a person asked for, and its search). "AI training crawlers" gather pages to train models; "Other or unnamed" is every other caller, scripts and Copilot (which fetches as Bing) included. An assistant checking a booking's status counts each time it asks.</p>
         </template>
         <p v-if="!calls.length" class="text-sm text-muted">None yet.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm tabular-nums">
             <thead>
               <tr class="text-left text-muted">
@@ -114,7 +114,7 @@ const sentGrid = computed(() => bookingGrid(sent.value))
           <p class="text-sm text-muted">{{ block.note }} Booked means paid at least the deposit and not cancelled or refunded.</p>
         </template>
         <p v-if="!block.g.bookings.length" class="text-sm text-muted">None yet.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm tabular-nums">
             <thead>
               <tr class="text-left text-muted">

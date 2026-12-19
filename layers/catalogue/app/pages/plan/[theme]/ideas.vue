@@ -9,6 +9,8 @@
  * Solo for now; friends on the same deck come with group trips (D31).
  * docs/code/27-planner.md
  */
+import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
+import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { DeckBundleStop, DeckCard, DeckOption, DeckState } from '../../../../shared/utils/deck'
 
 definePageMeta({ layout: 'guest', auth: false })
@@ -22,7 +24,7 @@ interface ThemePage {
   tokens: ThemeTokens
   content: { tagline?: string, nights?: number }
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS' }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.theme))
@@ -177,6 +179,8 @@ const byLine = (c: DeckCard) => [c.partnerName ?? 'Partner to confirm', duration
 
 /* The total for what's kept: only from the quote engine */
 const quote = ref<QuoteResponse | null>(null)
+// What the total includes (#568, D215), under it while a tax is on
+const included = computed(() => taxesIncluded(quote.value?.taxes))
 const pricing = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 const keptStay = computed(() => keptCards.value.some(c => c.kind === 'stay_night'))
@@ -190,9 +194,20 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
   timer = setTimeout(async () => {
     pricing.value = true
     try {
-      quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}) } })
+      // A company's booking link (#585, D256): the same prices the planner will show
+      const company = companyToken()
+      quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}), ...(company ? { company } : {}) } })
     }
-    catch {
+    catch (e) {
+      // The company's link has ended (#585, D256): forget it and price the day as anyone's
+      if (((e as { data?: { data?: { companyLink?: string } } }).data?.data?.companyLink) === 'ended') {
+        forgetCompanyLink()
+        try {
+          quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}) } })
+          return
+        }
+        catch { /* priced below as unknown */ }
+      }
       quote.value = null
     }
     finally {
@@ -367,6 +382,7 @@ useHead({ titleTemplate: null })
               <template v-else-if="quote">{{ formatCedis(quote.pricedTotalPesewas) || 'GH₵0' }} so far</template>
               <template v-else>{{ pricing ? 'Pricing…' : 'Turn these into my day' }}</template>
             </p>
+            <p v-if="quote && included" class="text-[0.8125rem] text-theme-muted">Includes {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</p>
           </template>
           <template v-else>
             <p class="font-bold">Keep an idea to start your day</p>

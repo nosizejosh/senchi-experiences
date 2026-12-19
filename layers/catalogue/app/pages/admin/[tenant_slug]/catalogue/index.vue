@@ -215,6 +215,7 @@ onMounted(() => {
           <UInput v-model="search" icon="i-lucide-search" placeholder="Search products or partners" class="w-full sm:w-72" />
           <USelect
             v-model="statusFilter"
+            aria-label="Show products"
             :items="[{ label: 'All', value: 'all' }, { label: 'Draft', value: 'draft' }, { label: 'Published', value: 'published' }, { label: 'Unpublished', value: 'unpublished' }]"
             class="w-40"
           />
