@@ -237,7 +237,7 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 **Steps:**
 1. After F4, open W1's booking page and check your phone and email.
 
-**Expected:** the card says **Held for you until <day, time>**, "<cruise> on <date> <time>, with one more night is yours once you pay GH₵<one night>.", **Pay GH₵<one night>**, and "Not paid by <day, time>? The plan stays at <time>, nothing is charged, and the places go back." The total and The day haven't changed. One text and email "Held for you until …: pay GH₵… to keep it".
+**Expected:** the card says **Held for you until <day, time>**, "<cruise> on <date> <time>, with one more night is yours once you pay GH₵<one night>.", **Pay GH₵<one night>**, and "Not paid by <day, time>? The plan stays on <its day> <time>, nothing is charged, and the places go back." The total and The day haven't changed. One text and email "Held for you until …: pay GH₵… to keep it".
 
 ### G2. Paying applies it · 5 min · guest
 **Steps:**

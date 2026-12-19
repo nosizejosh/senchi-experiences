@@ -11,17 +11,15 @@
  * places are held and the guest pays the difference by a time (or the change
  * applies at once, with any money owed back). Guest page: no Nuxt UI.
  */
-import { ghCedis, differenceWords, names, whenWords } from '../../shared/utils/weatherChange'
+import { ghCedis, differenceWords, names, whenWords, type GuestChange, type GuestOffers } from '../../shared/utils/weatherChange'
 
 interface Option { time: string, rainMm: number | null, windKmh: number | null, room: boolean, over: boolean }
 interface Weather { checkedAt: string, rainMm: number | null, windKmh: number | null, tempC: number | null, over: boolean, better: { time: string } | null, askable?: boolean, options: Option[] }
 interface Line { product: string, day: number, label: string, date: string, startTime: string | null, status: string, weather?: Weather | null, weatherKept?: boolean, move?: { to: string | null, answer: string | null } | null }
-interface Change { id: string, product: string, day: number, label: string, kind: 'next_day' | 'swap', status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, suppliers: Array<{ name: string, role: string, answer: string | null }> }
-interface NextDay { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, suppliers: string[] }
-interface Swap { product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, supplier: string }
-interface Offers { why: string | null, nextDay: NextDay | null, nextDayWhy: string | null, swaps: Swap[] }
+type Change = GuestChange
+type Offers = GuestOffers
 
-const props = defineProps<{ lines: Line[], code: string, token: string, changes?: Change[] }>()
+const props = defineProps<{ lines: Line[], code: string, token: string, changes?: Change[], offers?: Record<string, Offers> }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const key = (l: { product: string, day: number }) => `${l.product}-${l.day}`
@@ -62,24 +60,10 @@ async function choose(l: Line, body: { keep: true } | { to: string }) {
   }
 }
 
-/* "Keep <day> dry" (#590, D261): the priced choices, fetched when a stop can still change */
-const offers = ref<Record<string, Offers | 'loading' | 'failed'>>({})
+/* "Keep <day> dry" (#590, D261): the priced choices come with the booking, so they draw with the card (no layout shift) */
 const picked = ref<Record<string, string>>({})
 const canChange = (l: Line) => !!l.weather?.askable && warning(l) && !l.move && !(changeOf(l) && ['asked', 'held', 'applied'].includes(changeOf(l)!.status))
-async function loadOffers(l: Line) {
-  const k = key(l)
-  if (offers.value[k] && offers.value[k] !== 'failed') return
-  offers.value[k] = 'loading'
-  try {
-    offers.value[k] = await $fetch<Offers>(`/api/bookings/${props.code}/weather-change`, { query: { token: props.token, product: l.product, day: l.day } })
-  }
-  catch {
-    offers.value[k] = 'failed'
-  }
-}
-onMounted(() => { for (const l of shown.value) if (canChange(l)) loadOffers(l) })
-watch(shown, list => { for (const l of list) if (canChange(l)) loadOffers(l) })
-const offerOf = (l: Line): Offers | null => { const o = offers.value[key(l)]; return o && o !== 'loading' && o !== 'failed' ? o : null }
+const offerOf = (l: Line): Offers | null => props.offers?.[key(l)] ?? null
 const hasChoices = (o: Offers | null) => !!o && !o.why && (!!o.nextDay || o.swaps.length > 0)
 /* Who must say yes for the picked choice, by name */
 function askWho(l: Line): string[] {
@@ -101,8 +85,8 @@ async function ask(l: Line) {
   }
   catch (e) {
     problem.value = fail(e)
-    delete offers.value[key(l)]
-    loadOffers(l)
+    // The choices may have changed (a place went, the price moved): the page fetches them again
+    emit('changed')
   }
   finally {
     busy.value = false
@@ -145,7 +129,7 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
           <p class="wx-label">Held for you until {{ until(changeOf(l)!.holdUntil) }}</p>
           <p class="mt-1 text-[1.0625rem] font-extrabold leading-snug">{{ capital(what(changeOf(l)!)) }} is yours once you pay {{ ghCedis(changeOf(l)!.payPesewas) }}.</p>
           <button type="button" class="wx-main mt-3 w-full" :disabled="busy" @click="payChange(changeOf(l)!)">Pay {{ ghCedis(changeOf(l)!.payPesewas) }}</button>
-          <p class="mt-2 text-[0.8125rem]">Not paid by {{ until(changeOf(l)!.holdUntil) }}? The plan stays at {{ time(l) }}, nothing is charged, and the places go back.</p>
+          <p class="mt-2 text-[0.8125rem]">Not paid by {{ until(changeOf(l)!.holdUntil) }}? The plan stays on {{ whenWords(l.date, time(l)) }}, nothing is charged, and the places go back.</p>
         </template>
         <template v-else-if="changeOf(l)!.status === 'applied'">
           <p class="wx-label">Changed</p>
@@ -242,5 +226,5 @@ const waitingOn = (c: Change) => c.suppliers.filter(s => !s.answer).map(s => s.n
 .wx-choice { display: flex; gap: 0.625rem; align-items: flex-start; min-height: 48px; padding: 0.625rem 0.75rem; border: 1px solid var(--ds-line); border-radius: 14px; background: #fff; font-size: 0.875rem; cursor: pointer; }
 .wx-choice:has(input:checked) { border: 2px solid var(--theme-accent, var(--ds-primary)); }
 .wx-choice input { margin-top: 0.2rem; width: 1.125rem; height: 1.125rem; accent-color: var(--theme-accent, var(--ds-primary)); }
-button:focus-visible, .wx-choice:focus-within { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
+button:focus-visible, .wx-choice:has(input:focus-visible) { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 </style>

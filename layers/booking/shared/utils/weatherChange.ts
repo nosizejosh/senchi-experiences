@@ -299,3 +299,14 @@ export function changeGuestMessage(a: {
     sms: `${sms} ${a.link}`
   }
 }
+
+/** A weather change as the guest's booking page gets it: no partner ids or rates */
+export interface GuestChange { id: string, product: string, day: number, label: string, kind: ChangeKind, status: string, endedReason: string | null, toDate: string, toTime: string, extraNight: boolean, swapLabel: string | null, differencePesewas: number, payPesewas: number, backPesewas: number, holdUntil: string | null, refundSent: boolean, suppliers: Array<{ name: string, role: string, answer: string | null }> }
+/** The priced choices for one stop, as the booking page gets them */
+export interface GuestOffers {
+  why: string | null
+  nextDay: { toDate: string, toTime: string, extraNight: boolean, stayLabel: string | null, rainMm: number | null, windKmh: number | null, differencePesewas: number, suppliers: string[] } | null
+  nextDayWhy: string | null
+  swaps: Array<{ product: string, label: string, toTime: string, differencePesewas: number, refundPesewas: number, supplier: string }>
+}
+
