@@ -42,6 +42,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   const why = cantMove(b.status)
   if (why) throw new BookingError(409, why)
   // A quote whose group is paying it in shares (#534, D222): its day and price stay as split
+  // A booking on credit (#583, D254): its total, due day and invoice were agreed with the company
+  if (b.onCreditAt) throw new BookingError(409, 'This booking is on credit with its company, so its day can\'t change here. Cancel it and book the new day, or ask 82Brands.')
   if (b.split && b.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
   const today = new Date().toISOString().slice(0, 10)
   if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')

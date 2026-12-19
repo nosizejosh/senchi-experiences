@@ -16,10 +16,11 @@
  * See docs/code/49-memories.md.
  */
 
-import { boolean, check, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, index, integer, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { groupMember, groupPlan } from './group'
+import { organization } from './organization'
 
 /**
  * A person in an album (D210): one row per group member, issued the first
@@ -34,12 +35,49 @@ export const memoryMember = pgTable('memory_member', {
   /** The group member this is; the row stays after D160 forgets their name (then "a friend") */
   groupMemberId: uuid('group_member_id').references(() => groupMember.id, { onDelete: 'set null' }),
   role: text('role').notNull().default('member'),
+  /**
+   * The guest of honour of a surprise (D180, D258): not a group member, so no
+   * group_member row; let in by an organiser's one-time invite. At most one an
+   * album. Their credit is the surprise's first name while the plan keeps it.
+   */
+  honour: boolean('honour').notNull().default(false),
+  /**
+   * The photographer (#587, D208's second slice): the partner organisation
+   * whose set this is. Never has a key; its items are on the partner shelf.
+   */
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'restrict' }),
+  /** Show them in the main album (#587): this person sees the photographer's set on the wall too, on every phone */
+  showPartnerInMain: boolean('show_partner_in_main').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('memory_member_group_idx').on(t.groupId),
   unique('memory_member_group_member_unique').on(t.groupId, t.groupMemberId),
-  check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`)
+  uniqueIndex('memory_member_honour_unique').on(t.groupId).where(sql`${t.honour}`),
+  unique('memory_member_partner_unique').on(t.groupId, t.partnerOrganizationId),
+  check('memory_member_partner_check', sql`${t.partnerOrganizationId} is null or (${t.groupMemberId} is null and not ${t.honour} and ${t.role} = 'member')`),
+  check('memory_member_role_check', sql`${t.role} in ('organiser', 'member')`),
+  check('memory_member_honour_check', sql`not ${t.honour} or (${t.groupMemberId} is null and ${t.role} = 'member')`)
+])
+
+/**
+ * An organiser's invite to the album for a surprise's guest of honour (D258):
+ * a link that works once, on the phone that taps Open the album, for 7 days
+ * (never past the album's end). Kept hashed. A new invite ends the album's
+ * unused ones. Opening the link's page uses nothing; only the tap does, so a
+ * chat app's link preview can't spend it.
+ */
+export const memoryInvite = pgTable('memory_invite', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** The organiser's album member who made it */
+  madeBy: uuid('made_by').references(() => memoryMember.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('memory_invite_group_idx').on(t.groupId)
 ])
 
 /**
@@ -73,6 +111,8 @@ export const memoryItem = pgTable('memory_item', {
   kind: text('kind').notNull(),
   /** group: the people's own; partner: the photographer's set (D208, second slice) */
   shelf: text('shelf').notNull().default('group'),
+  /** The photographer's organisation, on the partner shelf only (#587): the only one who may take it back */
+  supplierOrganizationId: uuid('supplier_organization_id').references(() => organization.id, { onDelete: 'restrict' }),
   /** The stop it was taken at (a product slug in the plan), worked out from `taken_at`; null outside every stop */
   stop: text('stop'),
   /** When the phone says it was taken, kept only if it falls in the trip; else when it was added */
@@ -98,6 +138,7 @@ export const memoryItem = pgTable('memory_item', {
   unique('memory_item_member_client_unique').on(t.memberId, t.clientId),
   check('memory_item_kind_check', sql`${t.kind} in ('photo', 'clip')`),
   check('memory_item_shelf_check', sql`${t.shelf} in ('group', 'partner')`),
+  check('memory_item_supplier_check', sql`(${t.shelf} = 'partner') = (${t.supplierOrganizationId} is not null)`),
   check('memory_item_hidden_check', sql`${t.hiddenFromStory} or ${t.hiddenBy} is null`)
 ])
 

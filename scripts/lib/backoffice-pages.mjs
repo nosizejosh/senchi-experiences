@@ -17,10 +17,18 @@ export const BACKOFFICE_PAGES = [
 /** Pages for one record each, found in the database when the gate runs */
 export const RECORD_PAGES = ['/admin/[tenant_slug]/bookings/[code]', '/admin/[tenant_slug]/catalogue/products/[id]', '/admin/[tenant_slug]/catalogue/partners/[id]', '/admin/[tenant_slug]/companies/[id]']
 
-/** Pages the gate can't reach as the sys-admin, with why */
+/**
+ * Partner mode (#592): a partner-only organisation's pages, checked signed in as
+ * its owner, so they draw in partner colours (data-mode=partner). The gate makes
+ * the owner and removes them after.
+ */
+export const PARTNER_ORG = 'dodi-world'
+export const PARTNER_PAGES = [
+  `/admin/${PARTNER_ORG}`, `/admin/${PARTNER_ORG}/partner`, `/admin/${PARTNER_ORG}/partner/trips`, `/admin/${PARTNER_ORG}/partner/money`, `/admin/${PARTNER_ORG}/partner/photos`,
+  `/admin/${PARTNER_ORG}/files`, `/admin/${PARTNER_ORG}/help`, `/admin/${PARTNER_ORG}/settings`, `/admin/${PARTNER_ORG}/settings/members`
+]
+
+/** Pages the gate can't reach, with why */
 export const SKIPPED = {
-  '/admin': 'only for someone in no organisation; the sys-admin is in two',
-  '/admin/[tenant_slug]/partner': 'partner mode needs a partner owner\'s login (#592)',
-  '/admin/[tenant_slug]/partner/trips': 'partner mode (#592)',
-  '/admin/[tenant_slug]/partner/money': 'partner mode (#592)'
+  '/admin': 'only for someone in no organisation; the sys-admin is in two'
 }

@@ -7,6 +7,8 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
+import { splitDueNow } from './splitPayment'
+import { transfersPesewas } from './transfers'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -25,6 +27,12 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // A booking on credit: the bank transfers recorded on it count as paid (#583, D254)
+  if (b.onCreditAt) {
+    const t = await transfersPesewas(db, id)
+    money.paidPesewas += t
+    money.netPesewas += t
+  }
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
   const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])
@@ -101,6 +109,8 @@ export async function bookingView(id: string) {
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
+    splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
     receipts: receipts.map(r => ({ kind: r.kind, for: r.kind === 'payment' ? payments.find(p => p.id === r.subjectId)?.reference ?? null : payments.find(p => p.id === refunds.find(x => x.id === r.subjectId)?.paymentId)?.reference ?? null, channel: r.channel, status: r.status, sentAt: r.sentAt })),
     /** Each charge attempt with its own reference; no payer contact */

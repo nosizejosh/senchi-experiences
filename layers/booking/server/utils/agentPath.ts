@@ -21,7 +21,7 @@ import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './boo
  */
 
 /** Offer codes are for the guest site; the v1 spec doesn't carry them (#275) */
-const quoteBody = planRequest.omit({ code: true })
+const quoteBody = planRequest.omit({ code: true, company: true })
 
 /**
  * Flights are for the guest site too (#540, D262): an assistant's stop is
@@ -32,7 +32,8 @@ const noArrivals = <T extends { stops?: Array<string | { product: string, arriva
   body.stops ? { ...body, stops: body.stops.map(s => typeof s === 'string' ? s : (({ arrivals: _a, ...rest }) => rest)(s)) } : body
 
 // Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
-const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true }).extend({
+// A company's booking link (#585, D256) is for its people on the guest site, not for agents
+const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true, company: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })

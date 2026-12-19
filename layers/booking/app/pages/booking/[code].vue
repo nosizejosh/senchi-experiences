@@ -55,6 +55,8 @@ interface View {
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
+  /** A split booking (#101): what the booker owes now, as checkout charges it (#600); null when not split */
+  splitDuePesewas?: number | null
   /** A split quote's deadline (#534): sooner than the quote's last day */
   splitDueBy?: string | null
   quoteNote?: string | null
@@ -142,10 +144,10 @@ const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paid
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
 // Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
 const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
-// Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
 /** The priced stops on the bill (#549): one line each, as the total adds them up */
 const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
-const payAmount = computed(() => FIRST_PAYMENT.has(v.value.status) ? Math.max(0, (v.value.depositPesewas ?? v.value.totalPesewas ?? 0) - (v.value.netPesewas ?? 0)) : left.value)
+// What the server's checkout will charge (#600): on a split booking, the booker's own share due now
+const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
 const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
@@ -190,8 +192,10 @@ const next = computed(() => nextUp({
   checking: checking.value,
   holdLeft: countdown.value,
   payNow: cedis(payAmount.value),
-  left: left.value && v.value.netPesewas ? cedis(left.value) : null,
-  total: cedis(v.value.totalPesewas),
+  // A split booking (#600): what's left is the booker's own, as Pay asks; the group's total isn't theirs to pay
+  left: v.value.splitDuePesewas != null ? (payAmount.value ? cedis(payAmount.value) : null) : left.value && v.value.netPesewas ? cedis(left.value) : null,
+  total: v.value.splitDuePesewas != null ? null : cedis(v.value.totalPesewas),
+  splitPaid: v.value.splitDuePesewas === 0,
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0

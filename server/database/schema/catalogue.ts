@@ -266,6 +266,8 @@ export const product = pgTable('product', {
   lng: doublePrecision('lng'),
   /** Happens outdoors, so the weather can spoil it (#135, D181) */
   outdoors: boolean('outdoors').notNull().default(false),
+  /** The partner delivers photos to the group's album (#587, D208): a photographer. On a trip planned as a group they add a set from their portal */
+  deliversPhotos: boolean('delivers_photos').notNull().default(false),
   /** The partner's lines for a weather warning (#135, D181): rain in an hour (mm) and wind (km/h); null means not that one. Both null: no warnings */
   weatherRainMm: real('weather_rain_mm'),
   weatherWindKmh: integer('weather_wind_kmh'),

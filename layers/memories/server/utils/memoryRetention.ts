@@ -1,5 +1,5 @@
 import { and, eq, isNull, lte, sql } from 'drizzle-orm'
-import { groupMember, groupPlan, memoryItem, memoryMember, memoryReminder, theme } from '~~/server/database/schema'
+import { groupMember, groupPlan, memoryInvite, memoryItem, memoryMember, memoryReminder, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { pushHeldLine, pushSettings, sendPush } from '~~/server/utils/push'
@@ -54,6 +54,7 @@ export async function runMemoryRetention(today = new Date().toISOString().slice(
       // Keys and reminders go once nothing is left in the store; until then the album is closed anyway (requireAlbum)
       if (!left) {
         await db.delete(memoryReminder).where(eq(memoryReminder.groupId, g.id))
+        await db.delete(memoryInvite).where(eq(memoryInvite.groupId, g.id))
         await db.delete(memoryMember).where(eq(memoryMember.groupId, g.id))
       }
     }

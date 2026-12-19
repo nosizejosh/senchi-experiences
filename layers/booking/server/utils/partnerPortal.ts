@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
+import { affiliate, member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
 import type { LineArrival } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
@@ -143,7 +143,12 @@ export function partnerTrips(partnerId: string, when: 'upcoming' | 'past', now =
     : partnerStops(partnerId, { to: plusDays(d, -1), order: 'desc', limit: 100 })
 }
 
-/** Their payouts from every host, newest first, and the months each host has a statement for */
+/**
+ * Their payouts from every host, newest first, and the months each host has a
+ * statement for. When the partner is also an affiliate (#610, D228), its
+ * affiliate payouts come apart from its partner payouts, with their own
+ * owed total, earnings still waiting for a payout, and statements.
+ */
 export async function partnerMoney(partnerId: string) {
   const db = getAdminDB()
   const payouts = await db.select({
@@ -152,7 +157,7 @@ export async function partnerMoney(partnerId: string) {
     host: organization.name,
     status: payout.status,
     amountPesewas: payout.amountPesewas,
-    /** Withholding tax held back for GRA (#549, D216): they're sent amount − withheld */
+    /** Withholding tax held back for GRA (#549, D216): they're sent amount - withheld */
     whtRateBp: payout.whtRateBp,
     withheldPesewas: payout.withheldPesewas,
     method: payout.method,
@@ -168,13 +173,67 @@ export async function partnerMoney(partnerId: string) {
     where p.partner_organization_id = ${partnerId}::uuid
     order by month desc, host limit 60
   `)).rows as Array<{ host_id: string, host: string, month: string }>
+  const shape = <T extends { reference: string | null, status: string, paidAt: Date | null, createdAt: Date }>(p: T) =>
+    // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
+    ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })
+  const aff = await affiliateMoney(partnerId)
   return {
     // What they'll be sent: due less withholding tax (#549, D216)
     owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas, 0),
-    // The mobile-money reference is shown once paid, so the partner can match it to their statement; nothing else about how
-    payouts: payouts.map(p => ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })),
-    statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month }))
+    payouts: payouts.map(shape),
+    statements: months.map(m => ({ hostId: m.host_id, host: m.host, month: m.month })),
+    // Only when an affiliate is this organisation (#610); null for every other partner, so the page shows no such section
+    affiliate: aff
   }
+}
+
+/**
+ * The partner's own affiliate side (#610, D228): payouts to an affiliate that
+ * is this organisation, apart from its partner payouts, the earnings not yet
+ * on a payout, and the months with a statement per host (the host's
+ * affiliate statement, `affiliateStatement()`). Null when it isn't one.
+ */
+async function affiliateMoney(partnerId: string) {
+  const db = getAdminDB()
+  const ids = (await db.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, partnerId))).map(a => a.id)
+  if (!ids.length) return null
+  const payouts = await db.select({
+    id: payout.id,
+    code: payout.code,
+    host: organization.name,
+    status: payout.status,
+    amountPesewas: payout.amountPesewas,
+    whtRateBp: payout.whtRateBp,
+    withheldPesewas: payout.withheldPesewas,
+    method: payout.method,
+    reference: payout.reference,
+    paidAt: payout.paidAt,
+    createdAt: payout.createdAt,
+    stops: sql<number>`(select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id})`
+  }).from(payout).innerJoin(organization, eq(organization.id, payout.organizationId))
+    .where(inArray(payout.affiliateId, ids)).orderBy(desc(payout.createdAt)).limit(60)
+  const waiting = (await db.execute(sql`
+    select coalesce(sum(e.amount_pesewas), 0)::int as n
+    from affiliate_earning e where e.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid) and e.status = 'owed' and e.payout_id is null`)).rows as Array<{ n: number }>
+  const months = (await db.execute(sql`
+    select distinct b.organization_id as host_id, o.name as host, e.affiliate_id, to_char(e.on_date, 'YYYY-MM') as month
+    from affiliate_earning e join booking b on b.id = e.booking_id join organization o on o.id = b.organization_id
+    where e.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid)
+    order by month desc, host limit 60
+  `)).rows as Array<{ host_id: string, host: string, affiliate_id: string, month: string }>
+  return {
+    owedPesewas: payouts.filter(p => p.status !== 'paid').reduce((n, p) => n + p.amountPesewas - p.withheldPesewas, 0),
+    /** Earned on completed trips but not on a payout yet: they join once their month has ended and the total reaches the smallest monthly payout (D228) */
+    waitingPesewas: Number(waiting[0]?.n ?? 0),
+    payouts: payouts.map(p => ({ ...p, reference: p.status === 'paid' ? p.reference : null, paidAt: p.paidAt ? p.paidAt.toISOString() : null, createdAt: p.createdAt.toISOString() })),
+    statements: months.map(m => ({ hostId: m.host_id, host: m.host, affiliateId: m.affiliate_id, month: m.month }))
+  }
+}
+
+/** An affiliate id is this partner's own (404 otherwise), so a partner never reads another affiliate's statement */
+export async function ownAffiliate(partnerId: string, affiliateId: string) {
+  const [a] = await getAdminDB().select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.id, affiliateId), eq(affiliate.partnerOrganizationId, partnerId))).limit(1)
+  return Boolean(a)
 }
 
 /** The line the partner may answer: theirs, still asked, on a paid booking waiting for its partners (404 or 409 otherwise) */

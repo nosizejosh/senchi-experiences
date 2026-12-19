@@ -1,5 +1,5 @@
 {
-  "id": "9230bb49-a0e0-498c-823f-e581bff769c3",
+  "id": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -1321,31 +1321,6 @@
           "notNull": true,
           "default": "'on_request'"
         },
-        "airport_pickup": {
-          "name": "airport_pickup",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "bags_per_car": {
-          "name": "bags_per_car",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "child_seats": {
-          "name": "child_seats",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pickup_wait_minutes": {
-          "name": "pickup_wait_minutes",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "show_places": {
           "name": "show_places",
           "type": "boolean",
@@ -1593,10 +1568,6 @@
         "product_min_nights_check": {
           "name": "product_min_nights_check",
           "value": "\"product\".\"min_nights\" between 1 and 30"
-        },
-        "product_airport_pickup_check": {
-          "name": "product_airport_pickup_check",
-          "value": "(not \"product\".\"airport_pickup\" or (\"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car')) and (\"product\".\"bags_per_car\" is null or \"product\".\"bags_per_car\" between 1 and 20) and (\"product\".\"child_seats\" is null or \"product\".\"child_seats\" between 0 and 20) and (\"product\".\"pickup_wait_minutes\" is null or \"product\".\"pickup_wait_minutes\" between 0 and 180)"
         },
         "product_required_checks_check": {
           "name": "product_required_checks_check",
@@ -4748,6 +4719,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -4847,6 +4824,10 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -5882,12 +5863,6 @@
         },
         "partner_terms": {
           "name": "partner_terms",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "arrival": {
-          "name": "arrival",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

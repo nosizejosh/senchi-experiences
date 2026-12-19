@@ -10,6 +10,7 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
+import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 import type { Arrival } from '../../../../shared/utils/pickup'
@@ -57,7 +58,7 @@ interface Option {
   /** An airport pick-up (#540, D262): big bags a car and children's seats */
   pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -301,6 +302,9 @@ function planRequest(flights = false): Record<string, unknown> {
   // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
   body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests || s.arrivals?.length ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ ...a, day: hasStay.value ? a.day ?? 0 : 0 })) } : {}) } : s.product)
   if (hasStay.value) body.nights = nights.value
+  // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
+  const company = groupCode.value ? undefined : companyToken()
+  if (company) body.company = company
   return flights ? body : withoutFlights(body)
 }
 async function requote() {
@@ -321,6 +325,11 @@ async function requote() {
     if (dropping.length) {
       shape(stops.value.filter(s => !gone.includes(s.product)), `${dropping.map(s => s.label).join(' and ')} ${dropping.length > 1 ? 'are' : 'is'} no longer offered, so I took ${dropping.length > 1 ? 'them' : 'it'} out.`)
       return
+    }
+    // The company's link has ended (#585, D256): forget it and price the day as anyone's
+    if ((err.data?.data as { companyLink?: string } | undefined)?.companyLink === 'ended') {
+      forgetCompanyLink()
+      return requote()
     }
     // A price for the plan as it was is wrong for the plan as it is now (#255)
     quote.value = null
@@ -1232,6 +1241,7 @@ useHead({ titleTemplate: null })
         <span><b>Landing at Kotoka?</b> I'll put your pick-up first and time the day from your flight.</span>
         <button type="button" class="chip is-main" @click="addPickup()">Add the pick-up</button>
       </div>
+      <p v-if="quote?.company" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm" role="status">Booking for <b>{{ quote.company.name }}</b>: {{ quote.company.carded ? 'the total has its agreed prices for the stops it agreed, and' : 'none of these stops has an agreed price that day, but' }} the booking is in its name.</p>
       <p v-if="stops.length" class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
       <!-- The day against the sky -->

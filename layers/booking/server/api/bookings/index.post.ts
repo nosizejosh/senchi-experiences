@@ -57,7 +57,8 @@ export default defineEventHandler(async (event) => {
     const p = g.plan
     // A pick-up's flights never go on the shared plan (D231); the organiser gives them now, on their own booking (#540, D262)
     const arrivalsOf = new Map((body.stops ?? []).flatMap(s => typeof s !== 'string' && s.arrivals ? [[s.product, s.arrivals] as const] : []))
-    body = { ...body, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
+    // A group's plan is priced as the group sees it: never through a company's link (#585, D256)
+    body = { ...body, company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests || arrivalsOf.has(s.product)) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}), ...(arrivalsOf.has(s.product) ? { arrivals: arrivalsOf.get(s.product) } : {}) } : s.product) }
     group = { planId: g.id, memberId: me.id }
   }
 

@@ -92,7 +92,7 @@ async function leave() {
       <template v-if="me && start !== 'suggest'">
         <button v-if="!confirmLeave" type="button" class="mt-5 text-sm font-semibold underline" @click="confirmLeave = true">Leave this plan</button>
         <div v-else class="mt-5 rounded-ds-m border border-[var(--ds-line-strong)] p-3">
-          <p class="text-sm">I'll take your name and number off this plan. Your comments stay, signed "Guest".<template v-if="me.organiser && view.members.filter(m => m.organiser).length === 1"> You're the only organiser, so the person who joined first takes over.</template></p>
+          <p class="text-sm">I'll take your name, your number and your comments off this plan.<template v-if="me.organiser && view.members.filter(m => m.organiser).length === 1"> You're the only organiser, so the person who joined first takes over.</template></p>
           <div class="mt-2 flex gap-2"><button type="button" class="g-chip" :disabled="busy" @click="leave">Leave</button><button type="button" class="g-chip" @click="confirmLeave = false">Stay</button></div>
         </div>
       </template>

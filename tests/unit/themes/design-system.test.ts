@@ -128,3 +128,23 @@ describe('Nuxt UI\'s info colour follows the design system (#471)', () => {
     expect(contrastRatio('#2B7FFF', mix('#2B7FFF', color('surface', 'backoffice'), 0.1))).toBeLessThan(4.5)
   })
 })
+
+describe('Nuxt UI\'s primary in the back office and partner mode (#595, D246)', () => {
+  it('subtle and soft primary badges and alerts (the colour on its own 10% tint) pass AA on every surface; white on solid primary too', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      expect(contrastRatio('#ffffff', color('primary', mode)), `${mode}: white on solid primary`).toBeGreaterThanOrEqual(4.5)
+      for (const surface of ['surface', 'surface-raised', 'surface-muted']) {
+        const bg = mix(color('primary', mode), color(surface, mode), 0.1)
+        expect(contrastRatio(color('primary', mode), bg), `${mode}: primary on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+  it('the old back-office primary did not: why it changed', () => {
+    expect(contrastRatio('#B23F15', mix('#B23F15', color('surface-muted', 'backoffice'), 0.1))).toBeLessThan(4.5)
+  })
+  it('hover stays darker than the colour it hovers', () => {
+    for (const mode of ['backoffice', 'partner']) {
+      expect(contrastRatio('#ffffff', color('primary-hover', mode)), mode).toBeGreaterThan(contrastRatio('#ffffff', color('primary', mode)))
+    }
+  })
+})

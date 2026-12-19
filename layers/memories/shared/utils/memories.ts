@@ -29,6 +29,8 @@ export const SMALL_MAX_BYTES = 400 * 1024
 /** D209: items a member may add, and a group */
 export const MEMBER_MAX_ITEMS = 60
 export const GROUP_MAX_ITEMS = 300
+/** The photographer's set, on its own shelf (#587): not counted in the group's 300 */
+export const PARTNER_MAX_ITEMS = 200
 /** D209: what the phone keeps while there's no signal, then drops */
 export const QUEUE_MAX_DAYS = 3
 /** Open pages look for changes this often while on screen (as the group page) */
@@ -48,6 +50,7 @@ export const MEMORY_WORDS = {
   clipLong: `That clip is over ${CLIP_MAX_SECONDS} seconds`,
   member: `You've added ${MEMBER_MAX_ITEMS}, the most one person can add to an album. Remove one to add another.`,
   group: `The album has ${GROUP_MAX_ITEMS}, the most it can hold. Someone could remove one to make room.`,
+  partner: `Your set has ${PARTNER_MAX_ITEMS}, the most a photographer's set can hold. Take one back to add another.`,
   notYours: 'Only the person who added it, or an organiser, can remove it. You can choose Not in our story instead.',
   notYourMark: 'Only the person who marked it, or an organiser, can put it back in the story.',
   ended: 'This album has ended',
@@ -189,15 +192,26 @@ export function wall<T extends WallItem>(items: T[], filter: WallFilter, me: str
 /** A clip's length as the wall shows it: 0:24 */
 export const clipLength = (s: number | null | undefined) => s == null ? '' : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
 
-/** Who removes an item (D210): its adder, an organiser, a sys-admin for abuse (D208) or the 13-month job */
+/** How long the guest of honour's invite works (D258): 7 days, never past the last day the album is kept */
+export const INVITE_DAYS = 7
+export const inviteExpiry = (now: Date, keptUntil: string) => new Date(Math.min(now.getTime() + INVITE_DAYS * 86_400_000, Date.parse(`${keptUntil}T23:59:59Z`)))
+
+/**
+ * Who removes an item (D210): its adder, an organiser, a sys-admin for abuse
+ * (D208), the 13-month job, or a sys-admin forgetting the guest who added it
+ * (System → Guests and data, D259; `forgotten` is that sys-admin's id)
+ */
 export type DestroyBy =
   | { member: string, role: 'organiser' | 'member' }
   | { sysAdmin: string }
+  | { forgotten: string }
+  | { partner: string, user: string }
   | { job: 'retention' }
 
-export function mayDestroy(item: { memberId: string, shelf: string }, by: DestroyBy): boolean {
-  if ('job' in by || 'sysAdmin' in by) return true
-  // The photographer's set is the photographer's to take back (D208), never the group's
+export function mayDestroy(item: { memberId: string, shelf: string, supplierOrganizationId?: string | null }, by: DestroyBy): boolean {
+  if ('job' in by || 'sysAdmin' in by || 'forgotten' in by) return true
+  // The photographer's set is the photographer's to take back (D208), never the group's; and only their own
+  if ('partner' in by) return item.shelf === 'partner' && item.supplierOrganizationId === by.partner
   if (item.shelf !== 'group') return false
   return by.role === 'organiser' || item.memberId === by.member
 }
