@@ -1,0 +1,104 @@
+/**
+ * Business rules as settings (D267, #650). A group of rules is a list of
+ * fields with today's values as defaults and bounds; the server keeps the
+ * saved values as the platform setting `rules.<group>` (`server/utils/
+ * ruleSettings.ts`) and System shows them beside the rule they change
+ * (`AdminRuleSettings.vue`). Pure, shared by the server and the pages;
+ * unit-tested in tests/unit/platform/rule-settings.test.ts. Every rule has a
+ * row in docs/code/55-business-rules.md.
+ */
+
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas'
+
+interface FieldBase {
+  key: string
+  label: string
+  /** One line under the field: what it changes, in plain words */
+  help?: string
+  /** Shown only while another choice has this value */
+  showIf?: { key: string, equals: string }
+}
+export interface NumberField extends FieldBase { kind: 'number', min: number, max: number, unit: RuleUnit }
+export interface ChoiceField extends FieldBase {
+  kind: 'choice'
+  /** A choice that can't be picked yet (`disabled`) is shown with why, and refused by the server */
+  options: Array<{ value: string, label: string, disabled?: string }>
+}
+export type RuleField = NumberField | ChoiceField
+export type RuleValues = Record<string, number | string>
+
+export interface RuleGroup<T extends RuleValues = RuleValues> {
+  /** Stored as the platform setting `rules.<key>`; the address of its routes */
+  key: string
+  title: string
+  /** What these rules are for, and when a change applies */
+  intro: string
+  fields: RuleField[]
+  defaults: T
+  /** A check across fields; null when they fit together */
+  cross?: (s: T) => string | null
+}
+
+export const rulesKey = (g: { key: string }) => `rules.${g.key}`
+
+const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
+  hours: ['hour', 'hours'],
+  minutes: ['minute', 'minutes'],
+  days: ['day', 'days'],
+  months: ['month', 'months'],
+  percent: ['%', '%'],
+  count: ['', ''],
+  pesewas: ['', '']
+}
+
+/** A value as a person reads it: "24 hours", "15%", "GH₵1", "Refund by itself" */
+export function ruleValueWords(f: RuleField, v: unknown): string {
+  if (f.kind === 'choice') return f.options.find(o => o.value === v)?.label ?? String(v)
+  const n = Number(v)
+  if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
+  if (f.unit === 'percent') return `${n}%`
+  const [one, many] = UNIT_WORDS[f.unit]
+  return many ? `${n} ${n === 1 ? one : many}` : String(n)
+}
+
+/**
+ * The rules as sent or saved, checked: every field present (a save sends
+ * every one, refused whole) and inside its bounds, choices from the list and
+ * not one that can't be picked yet, then the group's own check. `fill` reads
+ * a stored value: a missing key takes its default.
+ */
+export function checkRules<T extends RuleValues>(g: RuleGroup<T>, input: unknown, fill = false): { settings: T } | { error: string } {
+  if (input == null || typeof input !== 'object' || Array.isArray(input)) return { error: 'Send every setting.' }
+  const raw = input as Record<string, unknown>
+  const out = { ...g.defaults } as RuleValues
+  for (const f of g.fields) {
+    if (raw[f.key] == null && !fill) return { error: `${f.label}: missing. Send every setting.` }
+    const v = raw[f.key] ?? g.defaults[f.key]
+    if (f.kind === 'number') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < f.min || v > f.max) return { error: `${f.label}: a whole number from ${ruleValueWords(f, f.min)} to ${ruleValueWords(f, f.max)}.` }
+    }
+    else {
+      const o = f.options.find(x => x.value === v)
+      if (!o) return { error: `${f.label}: choose one of ${f.options.filter(x => !x.disabled).map(x => x.label).join(', ')}.` }
+      if (o.disabled && v !== g.defaults[f.key]) return { error: `${f.label}: "${o.label}" can't be chosen yet (${o.disabled}).` }
+    }
+    out[f.key] = v as number | string
+  }
+  const cross = g.cross?.(out as T)
+  if (cross) return { error: cross }
+  return { settings: out as T }
+}
+
+/** The saved setting as the server uses it: anything that fails the check falls back to the defaults, whole */
+export function rulesFrom<T extends RuleValues>(g: RuleGroup<T>, raw: unknown): T {
+  const r = checkRules(g, raw ?? {}, true)
+  return 'settings' in r ? r.settings : { ...g.defaults }
+}
+
+/** What changed between two sets of rules, in the fields' order and words */
+export function rulesDiff<T extends RuleValues>(g: RuleGroup<T>, before: T, after: T): Array<{ field: string, label: string, before: string, after: string }> {
+  return g.fields.filter(f => before[f.key] !== after[f.key]).map(f => ({ field: f.key, label: f.label, before: ruleValueWords(f, before[f.key]), after: ruleValueWords(f, after[f.key]) }))
+}
+
+/** The rules a booking, quote or change was made under, read back from its snapshot: missing (made before the setting) means the defaults, which were the code's values then */
+export const rulesAsMade = <T extends RuleValues>(g: RuleGroup<T>, snapshot: unknown): T => rulesFrom(g, snapshot)
