@@ -192,6 +192,8 @@ try {
   await split(A.code, A.tokens[0], { do: 'amounts', show: false })
   v = await view(A.code, A.tokens[2])
   check(v.booking.payers.filter(p => p.sharePesewas !== null).length === 1, 'and hides them again')
+  // Kwame's number is a Ghana mobile, so his texts are held by the outbox (D88); Esi's isn't, and there's no text route outside Ghana yet
+  await db.query("UPDATE booking_payer SET phone = '+233240000098' WHERE number = 2 AND booking_id = (SELECT id FROM booking WHERE code = $1)", [codeA])
   {
     const rb = new PgBoss({ connectionString: url })
     rb.on('error', () => {})
@@ -215,10 +217,12 @@ try {
   check(r.status === 200 && r.json.sent === 1, `an organiser reminds Kwame (${r.status}, ${r.json?.sent})`)
   r = await split(A.code, A.tokens[0], { do: 'remind', payer: 2 })
   check(r.status === 409 && /6 hours/.test(r.json?.statusMessage ?? ''), `not again within 6 hours (${r.status})`)
+  r = await split(A.code, A.tokens[0], { do: 'remind', payer: 3 })
+  check(r.status === 409 && /Esi couldn't be reached/.test(r.json?.statusMessage ?? ''), `a number nothing can reach yet is said, not counted as sent (${r.json?.statusMessage})`)
   r = await split(A.code, A.tokens[0], { do: 'remind', payer: 'all' })
-  check(r.status === 200 && r.json.sent === 1 && r.json.skipped === 1, `everyone who hasn't paid: Esi now, Kwame skipped (${r.json?.sent}, ${r.json?.skipped})`)
+  check(r.status === 200 && r.json.sent === 0 && r.json.skipped === 1 && r.json.unreachable?.join() === 'Esi', `everyone who hasn't paid: Kwame skipped (6 hours), Esi tried again and said unreachable (${r.json?.sent}, ${r.json?.skipped}, ${r.json?.unreachable})`)
   v = await view(A.code, A.tokens[0])
-  check(v.booking.payers.find(p => p.number === 2)?.remindedAt && !v.booking.payers.find(p => p.number === 1)?.remindedAt, 'organisers see when each payer was last reminded')
+  check(v.booking.payers.find(p => p.number === 2)?.remindedAt && !v.booking.payers.find(p => p.number === 3)?.remindedAt && !v.booking.payers.find(p => p.number === 1)?.remindedAt, 'organisers see when each payer was last reminded, only when it went (or was held)')
   v = await view(A.code, A.tokens[1])
   check(v.booking.payers.every(p => p.remindedAt === null), 'members don\'t')
   check(!(await db.query("SELECT details FROM audit_log WHERE action = 'booking.payers_reminded' AND target_id = $1", [codeA])).rows.some(x => /447700900|Kwame|Esi/.test(x.details)), 'the audit row names no payer')

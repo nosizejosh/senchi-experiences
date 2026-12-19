@@ -58,8 +58,8 @@ interface Context {
   organiserName: string | null
 }
 
-/** Sends one round to one payer. Never throws: a refusal is kept on its ledger row and tried again on the next run */
-async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<string> {
+/** Sends one round to one payer: the log line, and whether a channel reached them (or the outbox held it, D88). Never throws: a refusal is kept on its ledger row and tried again on the next run */
+async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, reached: boolean }> {
   const s = receiptSettings()
   const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
   const msg = s.base
@@ -86,8 +86,8 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
       email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
       sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` }
     }
-  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}` }))
-  return `P${p.number} ${round}: ${r.summary}`
+  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}`, outcomes: {} as Record<string, string> }))
+  return { line: `P${p.number} ${round}: ${r.summary}`, reached: Object.values(r.outcomes).some(o => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending') }
 }
 
 async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
@@ -135,7 +135,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
       const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
       const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now)
       if (!round) continue
-      out.push(`${b.code} ${await sendOne(ctx, p, round, now_, due.phase === 'deposit', null)}`)
+      out.push(`${b.code} ${(await sendOne(ctx, p, round, now_, due.phase === 'deposit', null)).line}`)
     }
   }
   return out
@@ -161,9 +161,11 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   if (who !== 'all' && !targets.length) throw new BookingError(409, 'They have nothing to pay now.')
   const sent: number[] = []
   const later: string[] = []
+  const unreachable: string[] = []
   for (const p of targets) {
-    const rows = await db.select({ round: payerReminder.round, createdAt: payerReminder.createdAt }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
-    const last = rows.filter(r => r.round.startsWith('nudge:')).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
+    const rows = await db.select({ round: payerReminder.round, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
+    // Only a reminder that went (or the outbox held) counts towards the six hours
+    const last = rows.filter(r => r.round.startsWith('nudge:') && ['sent', 'held', 'sending'].includes(r.status)).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
     const ok = nudgeAllowed(last, now)
     if (!ok.ok) {
       if (who !== 'all') throw new BookingError(409, `${p.name ?? 'They'} had a reminder from the organisers in the last 6 hours. You can remind them again after ${ok.at.toISOString().slice(11, 16)}.`, { at: ok.at.toISOString() })
@@ -171,12 +173,15 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
       continue
     }
     const round = `nudge:${nextNudge(rows.map(r => r.round))}` as ReminderRound
-    const line = await sendOne(ctx, p, round, due.rows.find(r => r.id === p.id)!.nowPesewas, due.phase === 'deposit', by.firstName)
-    console.log(`[split-reminders] ${b.code} ${line}`)
-    sent.push(p.number)
+    const r = await sendOne(ctx, p, round, due.rows.find(r => r.id === p.id)!.nowPesewas, due.phase === 'deposit', by.firstName)
+    console.log(`[split-reminders] ${b.code} ${r.line}`)
+    if (r.reached) sent.push(p.number)
+    else unreachable.push(p.name ?? 'Guest')
   }
-  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, by: by.id.slice(0, 8) }) })
-  return { sent: sent.length, skipped: later.length }
+  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, unreachable: unreachable.length, by: by.id.slice(0, 8) }) })
+  // A number with no text route yet (outside Ghana until WhatsApp, #43) and no email: say so rather than "sent"
+  if (who !== 'all' && unreachable.length) throw new BookingError(409, `${unreachable[0]} couldn't be reached: there's no way to text their number yet. Tell them yourself.`)
+  return { sent: sent.length, skipped: later.length, unreachable }
 }
 
 /** When each payer was last reminded (any round, any channel that went or was held), for the organisers' view */

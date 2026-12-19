@@ -502,7 +502,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 
 ## K. Who has paid and reminders
 
-The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. On staging texts and emails reach only numbers and addresses on `NUXT_MESSAGES_ALLOWLIST`: to see the texts arrive, put Phone B's and Phone C's numbers on it (in +233… form); otherwise they are held, and the organiser still sees "Reminded …". Texts start with the site's name (`NUXT_APP_NAME`); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
+The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's name (`NUXT_APP_NAME`); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
 
 ### K1. What a member sees · 3 min · guest
 **Steps:**
@@ -576,3 +576,11 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 2. Look at Phone C.
 
 **Expected:** **Paid in full**, every row "Paid", "3 of 3 have paid". No more reminders come.
+
+### K11. A number from abroad · 5 min · sysadmin
+**Steps:**
+1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
+2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
+
+**Expected:** after 2: no "Reminded …" under the friend (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+

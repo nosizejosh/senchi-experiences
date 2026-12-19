@@ -93,13 +93,12 @@ const confirmOut = ref<number | null>(null)
 const STATE: Record<string, string> = { paid: 'Paid', deposit_paid: 'Deposit paid', part: 'Paid part', owes: 'Not paid yet', covered: 'Covered by the organiser', dropped: 'Dropped out' }
 const note = ref('')
 const owing = computed(() => b.value.payers.filter(p => p.status === 'due' && !p.me && (p.nowPesewas ?? 0) > 0))
-const time = (iso: string) => formatDate(new Date(iso), { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' })
 async function remind(payer: number | 'all', name?: string) {
   note.value = ''
-  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number }>)
+  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[] }>)
   if (!r) return
   note.value = payer === 'all'
-    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last 6 hours.` : '')
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last 6 hours.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '')
     : `Reminder sent to ${name}.`
   emit('changed')
 }
@@ -133,7 +132,7 @@ async function pay() {
           <span v-else-if="p.status === 'due'" :class="p.state === 'paid' || p.state === 'deposit_paid' ? 'tag paid' : 'tag'">{{ STATE[p.state] }}</span>
           <span v-if="organiser && collecting && !p.me && p.status === 'due' && (p.nowPesewas ?? 0) > 0" class="flex w-full flex-wrap items-center gap-2">
             <button type="button" class="g-chip" :disabled="busy" @click="remind(p.number, p.firstName)">Remind {{ p.firstName }}</button>
-            <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ time(p.remindedAt) }}</span>
+            <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ when(p.remindedAt) }}</span>
           </span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
