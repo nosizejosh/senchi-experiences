@@ -189,6 +189,10 @@ export function wall<T extends WallItem>(items: T[], filter: WallFilter, me: str
 /** A clip's length as the wall shows it: 0:24 */
 export const clipLength = (s: number | null | undefined) => s == null ? '' : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
 
+/** How long the guest of honour's invite works (D258): 7 days, never past the last day the album is kept */
+export const INVITE_DAYS = 7
+export const inviteExpiry = (now: Date, keptUntil: string) => new Date(Math.min(now.getTime() + INVITE_DAYS * 86_400_000, Date.parse(`${keptUntil}T23:59:59Z`)))
+
 /** Who removes an item (D210): its adder, an organiser, a sys-admin for abuse (D208) or the 13-month job */
 export type DestroyBy =
   | { member: string, role: 'organiser' | 'member' }
