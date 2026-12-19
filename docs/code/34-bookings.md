@@ -24,6 +24,7 @@ Nothing in the body sets an amount. `submitBooking()` (`layers/booking/server/ut
    - Missing slots (past the 120 days the nightly job makes, or before it ran) are made from the same rules.
    - Every candidate slot is locked with `SELECT … FOR UPDATE` in id order, then free space is read: `capacity − booked − sum(active holds with expires_at > now())`. `allocate()` places each need, taking the earliest departure with room when none was picked; if any stop doesn't fit the whole transaction rolls back and the answer is 409 `{ data: { full: [slugs] } }`.
    - Holds expire 15 minutes after the transaction's own `now()` (`HOLD_MINUTES`); the booking's `hold_expires_at` is the same time.
+   - Before the slots are locked, a guest's or agent's booking is refused (409, `data.heldCap`) if its contact (phone or email) already has `LIVE_HOLDS_PER_CONTACT` (3) bookings waiting to be paid with live holds on one of its products (#496, D230), under a transaction lock per contact. A signed-in sys-admin booking through the site isn't capped.
 5. Writes an audit row `booking.submitted` with the code, status and total (never the contact).
 
 Answers 201 (new) or 200 (retry) with the booking view and `token`.
@@ -174,7 +175,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 
 ## Moving a booking to another day (#377, D145)
 
-- **Routes** (host owners and admins or a sys-admin): `GET /api/host/:slug/bookings/:code/move?date=&keepPrice=` previews, `POST …/move` `{ date, reason, keepPrice?, partnersAgreed? }` moves. Both run `planMove()` (`layers/booking/server/utils/moveBooking.ts`); the money is `moveMoney()` in `layers/booking/shared/utils/move.ts` (pure, `tests/unit/booking/move.test.ts`).
+- **Routes** (host owners and admins or a sys-admin): `GET /api/host/:slug/bookings/:code/move?date=&keepPrice=` previews, `POST …/move` `{ date, reason, keepPrice?, partnersAgreed? }` moves. Both run `planMove()` (`layers/booking/server/utils/moveBooking.ts`); the money is `moveMoney()` in `layers/booking/shared/utils/move.ts` (pure, `tests/unit/booking/move.test.ts`). No new total may fall below what's been paid, whatever the status: a quote part-paid by a gift card (D170) included (#569). Through the server a quote keeps its price anyway (`staffPriced()`), so this guards the rule itself.
 - **Movable:** `requested`, `quoted`, `confirmed`, `balance_due`, `paid` (`cantMove()` words the rest); no line in a payout.
 - **Price:** kept when staff priced it (`staffPriced()`: a request, a quote, or `quoted_at` set) or `keepPrice`; else `planDay()` on the new date, less the booking's `discount_pesewas` (floor 100). Booked totals below net paid are refused.
 - **Places:** `movePlaces()` releases the booking's `converted` holds (slot `booked −`), makes the new days' slots from the stops' rules, locks old and new slots in id order, `allocate()`s the same quantity (same departure, else first with room) and inserts `converted` holds (slot `booked +`). Not fitting throws before anything is written.

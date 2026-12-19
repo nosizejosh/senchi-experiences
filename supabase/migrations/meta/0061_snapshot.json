@@ -1,6 +1,6 @@
 {
-  "id": "9d7b6db2-8408-46dd-9cda-c7ab4f763dc3",
-  "prevId": "c64ef652-5ec1-423f-8c43-0e273df7e656",
+  "id": "64758dde-33a8-4860-942b-af6976b793ca",
+  "prevId": "3efbbd9c-b139-4848-8dc1-b3fbf9710f5d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4673,6 +4673,411 @@
       },
       "isRLSEnabled": false
     },
+    "public.corporate_account": {
+      "name": "corporate_account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tin": {
+          "name": "tin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "billing_email": {
+          "name": "billing_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "corporate_account_org_idx": {
+          "name": "corporate_account_org_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "corporate_account_organization_id_organization_id_fk": {
+          "name": "corporate_account_organization_id_organization_id_fk",
+          "tableFrom": "corporate_account",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "corporate_account_created_by_user_id_fk": {
+          "name": "corporate_account_created_by_user_id_fk",
+          "tableFrom": "corporate_account",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "corporate_account_id_org_unique": {
+          "name": "corporate_account_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "corporate_account_name_check": {
+          "name": "corporate_account_name_check",
+          "value": "char_length(\"corporate_account\".\"name\") between 2 and 120"
+        },
+        "corporate_account_tin_check": {
+          "name": "corporate_account_tin_check",
+          "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_text_check": {
+          "name": "corporate_account_text_check",
+          "value": "coalesce(char_length(\"corporate_account\".\"address\"), 0) <= 300 and coalesce(char_length(\"corporate_account\".\"notes\"), 0) <= 1000 and coalesce(char_length(\"corporate_account\".\"billing_email\"), 0) <= 254"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_card": {
+      "name": "rate_card",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "rate_card_account_idx": {
+          "name": "rate_card_account_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "valid_from",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "rate_card_organization_id_organization_id_fk": {
+          "name": "rate_card_organization_id_organization_id_fk",
+          "tableFrom": "rate_card",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "rate_card_created_by_user_id_fk": {
+          "name": "rate_card_created_by_user_id_fk",
+          "tableFrom": "rate_card",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "rate_card_account_same_org_fk": {
+          "name": "rate_card_account_same_org_fk",
+          "tableFrom": "rate_card",
+          "tableTo": "corporate_account",
+          "columnsFrom": [
+            "account_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rate_card_id_org_unique": {
+          "name": "rate_card_id_org_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "organization_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "rate_card_dates_check": {
+          "name": "rate_card_dates_check",
+          "value": "\"rate_card\".\"valid_to\" >= \"rate_card\".\"valid_from\" and \"rate_card\".\"valid_to\" - \"rate_card\".\"valid_from\" <= 365"
+        },
+        "rate_card_note_check": {
+          "name": "rate_card_note_check",
+          "value": "coalesce(char_length(\"rate_card\".\"note\"), 0) <= 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.rate_card_price": {
+      "name": "rate_card_price",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_card_id": {
+          "name": "rate_card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price_pesewas": {
+          "name": "unit_price_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "rate_card_price_organization_id_organization_id_fk": {
+          "name": "rate_card_price_organization_id_organization_id_fk",
+          "tableFrom": "rate_card_price",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "rate_card_price_card_same_org_fk": {
+          "name": "rate_card_price_card_same_org_fk",
+          "tableFrom": "rate_card_price",
+          "tableTo": "rate_card",
+          "columnsFrom": [
+            "rate_card_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "rate_card_price_product_same_org_fk": {
+          "name": "rate_card_price_product_same_org_fk",
+          "tableFrom": "rate_card_price",
+          "tableTo": "product",
+          "columnsFrom": [
+            "product_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "rate_card_price_product_unique": {
+          "name": "rate_card_price_product_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "rate_card_id",
+            "product_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "rate_card_price_money_check": {
+          "name": "rate_card_price_money_check",
+          "value": "\"rate_card_price\".\"unit_price_pesewas\" > 0 and \"rate_card_price\".\"unit_price_pesewas\" <= 100000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.booking": {
       "name": "booking",
       "schema": "",
@@ -4950,9 +5355,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "team_budget": {
-          "name": "team_budget",
-          "type": "jsonb",
+        "corporate_account_id": {
+          "name": "corporate_account_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -5039,6 +5444,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "booking_corporate_account_idx": {
+          "name": "booking_corporate_account_idx",
+          "columns": [
+            {
+              "expression": "corporate_account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"booking\".\"corporate_account_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -5103,6 +5524,21 @@
           ],
           "columnsTo": [
             "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "booking_corporate_account_same_org_fk": {
+          "name": "booking_corporate_account_same_org_fk",
+          "tableFrom": "booking",
+          "tableTo": "corporate_account",
+          "columnsFrom": [
+            "corporate_account_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
@@ -5388,6 +5824,12 @@
         "move_answered_at": {
           "name": "move_answered_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move_answer_told": {
+          "name": "move_answer_told",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -6065,8 +6507,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.payer_reminder": {
-      "name": "payer_reminder",
+    "public.invoice": {
+      "name": "invoice",
       "schema": "",
       "columns": {
         "id": {
@@ -6087,20 +6529,26 @@
           "primaryKey": false,
           "notNull": true
         },
-        "payer_id": {
-          "name": "payer_id",
+        "account_id": {
+          "name": "account_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "round": {
-          "name": "round",
-          "type": "text",
+        "year": {
+          "name": "year",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": true
         },
-        "channel": {
-          "name": "channel",
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "number": {
+          "name": "number",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -6110,47 +6558,86 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'sending'"
+          "default": "'issued'"
         },
-        "provider_id": {
-          "name": "provider_id",
-          "type": "text",
+        "content": {
+          "name": "content",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "error": {
-          "name": "error",
-          "type": "text",
+        "total_pesewas": {
+          "name": "total_pesewas",
+          "type": "integer",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
+        "issued_at": {
+          "name": "issued_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
         },
-        "updated_at": {
-          "name": "updated_at",
+        "issued_by": {
+          "name": "issued_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaced_by": {
+          "name": "replaced_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "payer_reminder_booking_idx": {
-          "name": "payer_reminder_booking_idx",
+        "invoice_one_issued_idx": {
+          "name": "invoice_one_issued_idx",
           "columns": [
             {
               "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"invoice\".\"status\" = 'issued'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "invoice_account_idx": {
+          "name": "invoice_account_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "issued_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -6163,9 +6650,9 @@
         }
       },
       "foreignKeys": {
-        "payer_reminder_organization_id_organization_id_fk": {
-          "name": "payer_reminder_organization_id_organization_id_fk",
-          "tableFrom": "payer_reminder",
+        "invoice_organization_id_organization_id_fk": {
+          "name": "invoice_organization_id_organization_id_fk",
+          "tableFrom": "invoice",
           "tableTo": "organization",
           "columnsFrom": [
             "organization_id"
@@ -6176,22 +6663,35 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "payer_reminder_payer_id_booking_payer_id_fk": {
-          "name": "payer_reminder_payer_id_booking_payer_id_fk",
-          "tableFrom": "payer_reminder",
-          "tableTo": "booking_payer",
+        "invoice_issued_by_user_id_fk": {
+          "name": "invoice_issued_by_user_id_fk",
+          "tableFrom": "invoice",
+          "tableTo": "user",
           "columnsFrom": [
-            "payer_id"
+            "issued_by"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "payer_reminder_booking_same_org_fk": {
-          "name": "payer_reminder_booking_same_org_fk",
-          "tableFrom": "payer_reminder",
+        "invoice_voided_by_user_id_fk": {
+          "name": "invoice_voided_by_user_id_fk",
+          "tableFrom": "invoice",
+          "tableTo": "user",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "invoice_booking_same_org_fk": {
+          "name": "invoice_booking_same_org_fk",
+          "tableFrom": "invoice",
           "tableTo": "booking",
           "columnsFrom": [
             "booking_id",
@@ -6201,35 +6701,60 @@
             "id",
             "organization_id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "invoice_account_same_org_fk": {
+          "name": "invoice_account_same_org_fk",
+          "tableFrom": "invoice",
+          "tableTo": "corporate_account",
+          "columnsFrom": [
+            "account_id",
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id",
+            "organization_id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "payer_reminder_round_channel_unique": {
-          "name": "payer_reminder_round_channel_unique",
+        "invoice_number_unique": {
+          "name": "invoice_number_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "payer_id",
-            "round",
-            "channel"
+            "number"
+          ]
+        },
+        "invoice_year_seq_unique": {
+          "name": "invoice_year_seq_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "year",
+            "seq"
           ]
         }
       },
       "policies": {},
       "checkConstraints": {
-        "payer_reminder_round_check": {
-          "name": "payer_reminder_round_check",
-          "value": "\"payer_reminder\".\"round\" ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'"
+        "invoice_status_check": {
+          "name": "invoice_status_check",
+          "value": "\"invoice\".\"status\" in ('issued', 'void') and (\"invoice\".\"status\" = 'issued') = (\"invoice\".\"voided_at\" is null)"
         },
-        "payer_reminder_channel_check": {
-          "name": "payer_reminder_channel_check",
-          "value": "\"payer_reminder\".\"channel\" in ('email', 'sms')"
+        "invoice_number_check": {
+          "name": "invoice_number_check",
+          "value": "\"invoice\".\"number\" ~ '^INV-[0-9]{4}-[0-9]{4,}$' and \"invoice\".\"seq\" >= 1"
         },
-        "payer_reminder_status_check": {
-          "name": "payer_reminder_status_check",
-          "value": "\"payer_reminder\".\"status\" in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')"
+        "invoice_total_check": {
+          "name": "invoice_total_check",
+          "value": "\"invoice\".\"total_pesewas\" > 0"
+        },
+        "invoice_void_reason_check": {
+          "name": "invoice_void_reason_check",
+          "value": "\"invoice\".\"status\" = 'issued' or char_length(coalesce(\"invoice\".\"void_reason\", '')) between 3 and 300"
         }
       },
       "isRLSEnabled": false
@@ -8878,19 +9403,6 @@
         "surprise_phone_key": {
           "name": "surprise_phone_key",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "show_amounts": {
-          "name": "show_amounts",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "budget": {
-          "name": "budget",
-          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },

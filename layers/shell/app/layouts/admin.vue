@@ -78,6 +78,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     open.value = false
   }
 }, {
+  // Companies, their annual rate cards and invoices (#63, D223, D224)
+  label: 'Companies',
+  icon: 'i-lucide-briefcase-business',
+  to: `/admin/${tenantSlug.value}/companies`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
   // Monthly totals by occasion for Money OS (#47, D125)
   label: 'Reports',
   icon: 'i-lucide-chart-column',

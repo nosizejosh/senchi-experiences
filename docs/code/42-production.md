@@ -7,7 +7,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 | Part | Staging | Production |
 | --- | --- | --- |
 | Code | `develop`, after the checks pass | `master` (releases and hotfixes), after the checks pass |
-| Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production` (Pro plan, daily backups), secret `PRODUCTION_DATABASE_URL` |
+| Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production`, on the free plan in its own organisation until real bookings are regular, then Pro (D244); a nightly encrypted backup meanwhile (#579); secret `PRODUCTION_DATABASE_URL` |
 | Migrations | `migrate.yml` job **migrate (staging)** on every `develop` change | `migrate.yml` job **migrate (production)** on every `master` change |
 | Seeds | Catalogue seeds plus test data (stock photos, test lodges, test units) | Catalogue seeds only: `NUXT_SITE_ENV=production` skips all test data |
 | Paystack | Test keys only, for good | Test key until go-live, then the live key (#53) |
@@ -31,14 +31,15 @@ Proof: `tests/unit/payments/live-keys.test.ts` (the rule, every call refused bef
 | Item | US$ a month | About GH₵ a month |
 | --- | --- | --- |
 | Railway: one more always-on Node service (about 0.5 GB of memory at US$10 per GB a month, plus a little CPU), on the same Hobby plan as staging | 6 to 8 | 75 to 100 |
-| Supabase Pro for production, in its own organisation so staging stays free; the US$10 compute credit covers its Micro database; daily backups kept 7 days, no pausing | 25 | 320 |
-| **Production in all** | **31 to 33** | **about 400 to 420** |
+| Supabase for production: the free plan at first, in its own organisation (D244) | 0 | 0 |
+| **Production in all, at first** | **6 to 8** | **about 75 to 100** |
+| Later, Supabase Pro for that organisation (daily backups kept 7 days, no pausing; the US$10 compute credit covers its Micro database), when real paid bookings reach about 10 a month, the database passes 400 MB, or Finance asks (D244) | +25 | +320 |
 
 Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions in December 2026. Staging carries on at US$5 to 7 (D118), about GH₵65 to 90 at the same rate. Paystack's fees come out of each payment and aren't a running cost. The brand domain is #21's. The estimate is posted to Finance in the Department Inbox (15 December 2026, due 31 January 2027).
 
 ## Josh's steps (browser, once, on a laptop)
 
-**Before you start:** the release that contains #419 must be merged to `master` (its `migrate.yml` has the production job and its code has the block; `master` was still 0.2.0 when #419 was written). Finance has the estimate above in the Department Inbox; wait for its answer in Site's section before step 2, which starts the Supabase Pro bill. Do A to F about two weeks before go-live, so production can be tried on a test key first. G is go-live itself, with #53. Report back to the Site chat with "production done", or the step number that didn't match.
+**Before you start:** the release that contains #419 must be merged to `master` (its `migrate.yml` has the production job and its code has the block; `master` was still 0.2.0 when #419 was written). Nothing here starts a Supabase bill: production's database starts on the free plan (D244). Do A to F about two weeks before you expect the first real guest to book, so production can be tried on a test key first. G is that first real booking, with #53, and needs the nightly backup (#579) merged and running first. Report back to the Site chat with "production done", or the step number that didn't match.
 
 **A. Staging's name first**
 
@@ -46,9 +47,9 @@ Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions i
 
 **B. Production's database**
 
-2. Open https://supabase.com/dashboard. Open the organisation menu at the top left and choose **New organization**. Name it `82Brands production`, plan **Pro**. Pay with the 82Brands card.
+2. Open https://supabase.com/dashboard. Open the organisation menu at the top left and choose **New organization**. Name it `82Brands production`, plan **Free**. (The free plan allows two active projects in all: staging and this one. If Supabase refuses, pause or delete any other free project you no longer use.)
 3. In that organisation choose **New project**. Name `senchi-production`, region **West EU (London)**. Choose **Generate a password**, and save it in your password manager as "Supabase senchi-production". Create.
-4. In the organisation's **Billing**, check **Spend cap** is on.
+4. Nothing to set in **Billing** while the organisation is free. When it's time for Pro (D244), open this organisation's **Billing**, choose **Change plan**, pick **Pro**, pay with the 82Brands card, and check **Spend cap** is on. The project and its data stay as they are.
 5. When the project is ready, click **Connect** at the top. Choose **Session pooler**, and copy the connection string. Replace `[YOUR-PASSWORD]` in it with the saved password. Keep it in the password manager, next to the password.
 
 **C. Let GitHub migrate it**

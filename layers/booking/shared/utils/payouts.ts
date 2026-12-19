@@ -110,7 +110,10 @@ const grouped = (p: number) => (p / 100).toLocaleString('en-GH', { minimumFracti
 
 export interface Statement {
   host: string
+  /** The payee's name: a partner, or an affiliate (#533, D228) */
   partner: string
+  /** Whose statement it is; a partner's unless said */
+  payee?: 'partner' | 'affiliate'
   from: string
   to: string
   rows: { onDate: string, bookingCode: string, label: string, kind: string, units: number, unitNetPesewas: number, keepsPercent: number, amountPesewas: number, payout: string, status: string, paidOn: string | null, method: string | null, reference: string | null }[]
@@ -119,7 +122,7 @@ export interface Statement {
   payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, sentPesewas: number, status: string }[]
 }
 
-const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation' } as Record<string, string>
+const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share' } as Record<string, string>
 const HOW = { manual: 'mobile money', paystack: 'Paystack transfer' } as Record<string, string>
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
@@ -152,13 +155,13 @@ export function statementLines(st: Statement): string[] {
   const rule = '-'.repeat(head.length)
   const total = (label: string, p: number) => `${label.padEnd(head.length - 13)}${grouped(p).padStart(13)}`
   return [
-    `Partner: ${st.partner}`,
+    `${st.payee === 'affiliate' ? 'Affiliate' : 'Partner'}: ${st.partner}`,
     `From: ${st.host}`,
     `Period: ${st.from} to ${st.to}`,
     '',
     head,
     rule,
-    ...(rows.length ? rows : ['No stops on a payout this month.']),
+    ...(rows.length ? rows : [st.payee === 'affiliate' ? 'No earnings this month.' : 'No stops on a payout this month.']),
     rule,
     total('Owed for the month', st.totals.owedPesewas),
     total('Paid', st.totals.paidPesewas),
@@ -171,9 +174,13 @@ export function statementLines(st: Statement): string[] {
         ])]
       : []),
     '',
-    'Each stop is dated by its trip day, a late cancellation too. It counts once it is on a payout:',
-    'the list is built every Monday, so the month\'s last days may join after it ends.',
-    'Late cancellation: the share of the stop the partner keeps under the agreement.',
+    ...(st.payee === 'affiliate'
+      ? ['Each earning is your share of one booking that came by your link, dated by its trip day, once the',
+          'trip was completed. Earnings join a payout after their month ends, once they reach the smallest',
+          'monthly payout; less carries to the next month.']
+      : ['Each stop is dated by its trip day, a late cancellation too. It counts once it is on a payout:',
+          'the list is built every Monday, so the month\'s last days may join after it ends.',
+          'Late cancellation: the share of the stop the partner keeps under the agreement.']),
     'Amounts in Ghana cedis.'
   ]
 }

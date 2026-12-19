@@ -6,6 +6,7 @@
  * Paystack confirms the payment, then sent where the buyer asked. A guest
  * page: no Nuxt UI, no i18n, server-rendered (D52, D58).
  */
+import type { CardSaleRates } from '../../../../catalogue/shared/utils/tax'
 // Money as guest pages write it: GH₵1,500, pesewas only when there are some
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
@@ -17,7 +18,7 @@ useSeoMeta({
   description: 'Give a day or a stay at Senchi: a gift card they spend on any trip, sent by email or text.'
 })
 
-interface Sale { selling: boolean, presetsPesewas: number[], minPesewas: number, maxPesewas: number, validMonths: number, refundDays: number }
+interface Sale { selling: boolean, presetsPesewas: number[], minPesewas: number, maxPesewas: number, validMonths: number, refundDays: number, /** Cards taxed at the sale (#568, D215) */ saleTax?: CardSaleRates | null }
 const { data: sale } = await useFetch<Sale>('/api/gift/buy', { key: 'gift-sale' })
 
 const amount = ref<number | null>(sale.value?.presetsPesewas[1] ?? sale.value?.presetsPesewas[0] ?? null)
@@ -31,6 +32,8 @@ const problem = ref<string | null>(null)
 const otherOpen = ref(false)
 
 const chosen = computed(() => otherOpen.value ? Math.round(Number(other.value.replace(/[^0-9.]/g, '')) * 100) : amount.value)
+// The taxes in the chosen amount when cards are taxed at the sale (#568, D215): shown before paying
+const saleTaxes = computed(() => chosen.value ? cardSaleTaxes(chosen.value, sale.value?.saleTax) : null)
 function pick(p: number) {
   otherOpen.value = false
   amount.value = p
@@ -84,6 +87,7 @@ async function buy() {
         <label class="field">A message (optional)<textarea v-model="note" rows="3" maxlength="300" placeholder="Happy birthday!" /></label>
         <label class="field">Send it to (their email or Ghana mobile, or yours to hand over)<input v-model="sendTo" type="text" autocomplete="off" maxlength="200" placeholder="esi@example.com or 024 123 4567"></label>
         <p v-if="problem" class="text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
+        <TaxLines :taxes="saleTaxes" />
         <button type="submit" class="btn is-main w-full" :disabled="busy">{{ busy ? 'Opening Paystack…' : `Pay ${chosen && chosen > 0 ? cedis(chosen) : ''}` }}</button>
       </form>
       <ul class="terms mt-6 space-y-1.5 text-[0.8125rem] text-theme-muted">

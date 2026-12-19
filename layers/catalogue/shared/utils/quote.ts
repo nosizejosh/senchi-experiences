@@ -137,7 +137,8 @@ const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-function units(stop: QuoteStop, guests: number, nights: number): { units: number | null, unitLabel: string, note: string | null } {
+/** How many units a stop needs for a group: people, groups, cars or room nights by its price basis (exported for company rate cards, #63, D223) */
+export function units(stop: Pick<QuoteStop, 'priceBasis' | 'maxGuests' | 'minGuests'>, guests: number, nights: number): { units: number | null, unitLabel: string, note: string | null } {
   const seats = stop.maxGuests
   if (!stop.priceBasis) return { units: null, unitLabel: '', note: null }
   switch (stop.priceBasis) {
