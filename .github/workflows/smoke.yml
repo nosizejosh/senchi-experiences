@@ -1195,7 +1195,8 @@ jobs:
           [ -n "$BOOKING" ]
 
       - name: Accessibility gate, the back office signed in (#471)
-        # Every host and System page as the sys-admin, at 390 and 1280 px; like the guest gate, never hidden by another check
+        # Every host and System page as the sys-admin, at 390 and 1280 px, then partner mode as a partner's owner (#592),
+        # on the partner the trip-companion step kept; like the guest gate, never hidden by another check
         if: ${{ !cancelled() && matrix.group == 'guest' }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
