@@ -1,0 +1,1 @@
+ALTER TABLE "weather_change" ADD COLUMN "rules" jsonb;

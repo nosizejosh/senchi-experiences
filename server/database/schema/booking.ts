@@ -1040,6 +1040,8 @@ export const weatherChange = pgTable('weather_change', {
   /** The new lines' prices, partners' rates and terms, as the quote engine gave them when asked */
   priced: jsonb('priced').$type<Record<string, unknown>>().notNull(),
   suppliers: jsonb('suppliers').$type<WeatherChangeSupplier[]>().notNull(),
+  /** System → Weather's rules when it was asked (D267, D268): the deadline, the swap's refund and late payments follow them; null (asked before them) means the defaults */
+  rules: jsonb('rules').$type<Record<string, number | string>>(),
   askedAt: timestamp('asked_at', { withTimezone: true }).defaultNow().notNull(),
   /** When the suppliers (or staff for them) were told of the ask; once */
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
