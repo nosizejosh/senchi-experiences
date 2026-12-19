@@ -10,7 +10,7 @@ interface GuestBooking { code: string, host: string, theme: string, date: string
 interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 /** A shared trip plan they joined (#515, D231): never its link code */
 interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, albumItems: number, live: boolean }
-/** A surprise for them (#604, D261): found by their number's keyed hash */
+/** A surprise for them (#604, D266): found by their number's keyed hash */
 interface Surprise { theme: string, date: string, firstName: string, albumItems: number, live: boolean }
 interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], alsoUsed: string[], fields: string[] }
 

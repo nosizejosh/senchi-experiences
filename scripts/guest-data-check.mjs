@@ -355,7 +355,7 @@ try {
   check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && ga[0].details.includes('"albumItems":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared and how many album items, no contact, name or link (${ga[0]?.target_id})`)
   await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
 
-  console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D261)')
+  console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D266)')
   const HPHONE = '+233240000033'
   const hCode = `GH${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Y').slice(0, 12)
   const sCode = `GS${suffix}`.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(12, 'Z').slice(0, 12)
