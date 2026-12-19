@@ -9,8 +9,8 @@ const { hidePagination, selectedRowCount, rowCount, total } = defineProps({
   total: { type: Number, default: 0 }
 })
 const { t } = useI18n()
-const page = defineModel('page', { default: 1 })
-const limit = defineModel('limit', { default: 20 })
+const page = defineModel('page', { type: Number, default: 1 })
+const limit = defineModel('limit', { type: Number, default: 20 })
 const totalPage = computed(() => {
   return Math.ceil(total / limit.value)
 })

@@ -155,6 +155,11 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 
 **Expected:** Both download, listing the booking code, the stop, 3, GH₵200, the amount and the payout, and no guest details.
 
+### F4. A partner that is also an affiliate · 10 min · sysadmin
+**Steps:** In System → Gift cards and codes → Affiliates, make **Test Partner Kitchen** the partner organisation of an affiliate. Complete a booking made through that affiliate's link and build the Payouts list after its month ends (or mark an earning's payout paid). Open the partner's **Your money**.
+
+**Expected:** Below the partner's own figures, **Owed to you as an affiliate** and **Paid as an affiliate** show the affiliate payouts apart from the partner payouts (a paid one with its date, amount and reference); a line says what is earned but not on a payout yet. **Affiliate statements** lists each month and host with PDF and CSV, naming booking codes only and no guest. The partner's own **Owed to you now** and statements do not change. A partner that is no affiliate sees none of this.
+
 ## G. Access and layout
 
 ### G1. A partner can't open a host's pages · 2 min · sysadmin
