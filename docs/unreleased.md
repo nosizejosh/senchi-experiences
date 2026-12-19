@@ -10,3 +10,7 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**For guests** <!-- for: everyone -->
+
+- The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
