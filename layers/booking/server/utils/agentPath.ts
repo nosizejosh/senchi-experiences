@@ -21,10 +21,11 @@ import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './boo
  */
 
 /** Offer codes are for the guest site; the v1 spec doesn't carry them (#275) */
-const quoteBody = planRequest.omit({ code: true })
+const quoteBody = planRequest.omit({ code: true, company: true })
 
 // Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
-const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true }).extend({
+// A company's booking link (#585, D256) is for its people on the guest site, not for agents
+const bookBody = submitBody.omit({ idempotencyKey: true, acceptTerms: true, code: true, attribution: true, company: true }).extend({
   /** Which assistant is booking for the person (D85) */
   agent: z.object({ name: z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'&()+_-]+$/u) })
 })

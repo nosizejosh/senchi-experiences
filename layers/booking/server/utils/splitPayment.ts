@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingLine, bookingPayer, groupMember, groupPlan, groupTraveller, payment, paymentRefund } from '~~/server/database/schema'
+import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { paymentNet } from '../../shared/utils/payments'
@@ -81,6 +81,9 @@ export async function planSplit(tx: Tx, groupId: string, req: SplitRequest, b: t
   const started = await tx.$count(payment, eq(payment.bookingId, b.id))
   if (started) throw new BookingError(409, 'Someone has started paying, so this booking is paid in one go. Split payment is chosen before anyone pays.')
   if (b.totalPesewas == null) throw new BookingError(409, 'The booking has no total yet.')
+  // An invoice in force bills the whole trip to the company (D224): splitting now would bill the team's shares twice (#614, D253)
+  const [billed] = await tx.select({ number: invoice.number, company: corporateAccount.name }).from(invoice).innerJoin(corporateAccount, eq(corporateAccount.id, invoice.accountId)).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
+  if (billed) throw new BookingError(409, `The host has invoiced ${billed.company} for the whole trip (${billed.number}). Ask them to void that invoice, then split it; they can then invoice the company's share.`)
   // The numbers System → Groups and split payment sets (#548, D191)
   const settings = await getSplitSettings()
   const deadline = splitDeadline(now, b.onDate, settings, b.status === 'quoted' ? b.quoteValidUntil : null)
@@ -136,6 +139,8 @@ async function planAllowance(tx: Tx, groupId: string, b: typeof booking.$inferSe
   const [g] = await tx.select({ plan: groupPlan.plan, budget: groupPlan.budget }).from(groupPlan).where(eq(groupPlan.id, groupId)).limit(1)
   if (!g?.budget) throw new BookingError(409, 'Set the team\'s budget first.')
   const allowance = allowanceOf(g.budget, b.guests)
+  // A trip the host linked to a company record goes by the record's name (#614, D253)
+  const company = b.corporateAccountId ? (await tx.select({ name: corporateAccount.name }).from(corporateAccount).where(eq(corporateAccount.id, b.corporateAccountId)).limit(1))[0]?.name ?? g.budget.company : g.budget.company
   const memberIds = [...new Set(roster.map(r => r.memberId).filter((id): id is string => !!id && id !== organiser.groupMemberId))]
   const members = memberIds.length ? await tx.select().from(groupMember).where(and(eq(groupMember.groupId, groupId), inArray(groupMember.id, memberIds), sql`${groupMember.leftAt} is null`)) : []
   // Everyone on the list with a number may pay what they choose beyond the allowance
@@ -147,12 +152,12 @@ async function planAllowance(tx: Tx, groupId: string, b: typeof booking.$inferSe
   const r = allowanceShares(b.totalPesewas!, lines.map(l => ({ product: l.product ?? '', amountPesewas: l.amountPesewas })), people, b.guests, new Set(lines.filter(l => l.priceBasis === 'night').map(l => l.product ?? '')), candidates.length + 1, allowance, g.plan.stops ?? [], min)
   if ('error' in r) return { error: r.error } as const
   const paying = candidates.map((m, i) => ({ m, share: r.shares[i + 1]! })).filter(x => x.share > 0)
-  if (!paying.length) return { error: `Everyone is within ${g.budget.company}'s allowance, so the company pays it all: tap I'll pay it all.` } as const
+  if (!paying.length) return { error: `Everyone is within ${company}'s allowance, so the company pays it all: tap I'll pay it all.` } as const
   return {
     deadline,
     pays: 'full' as SplitPays,
     // What of the company's share is the allowances (D220), for its receipt
-    teamBudget: { company: g.budget.company, allowancePesewas: allowance, people: b.guests, allowancesPesewas: r.allowancesPesewas },
+    teamBudget: { company, allowancePesewas: allowance, people: b.guests, allowancesPesewas: r.allowancesPesewas },
     organiser,
     payers: [{ number: 1, firstName: null as string | null, sharePesewas: r.shares[0]! }, ...paying.map((x, i) => ({ number: i + 2, firstName: x.m.firstName, sharePesewas: x.share, member: x.m }))]
   }

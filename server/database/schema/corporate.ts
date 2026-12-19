@@ -12,7 +12,7 @@
  * All money is integer pesewas. See docs/code/52-companies-and-invoices.md.
  */
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, foreignKey, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
@@ -34,7 +34,12 @@ export const corporateAccount = pgTable('corporate_account', {
   billingEmail: text('billing_email'),
   /** For staff: the HR contact, their purchase-order rules, anything to remember */
   notes: text('notes'),
+  /** What it pays for each person on a team trip unless the trip says otherwise (#614, D253); null for none */
+  defaultAllowancePesewas: integer('default_allowance_pesewas'),
   active: boolean('active').notNull().default(true),
+  /** Credit terms (#583, D254): days after the trip's last day to pay, and the most it may owe at once; granted only by a sys-admin with two-step sign-in. Both null: no credit */
+  creditDays: smallint('credit_days'),
+  creditLimitPesewas: integer('credit_limit_pesewas'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
@@ -43,6 +48,8 @@ export const corporateAccount = pgTable('corporate_account', {
   index('corporate_account_org_idx').on(t.organizationId, t.name),
   check('corporate_account_name_check', sql`char_length(${t.name}) between 2 and 120`),
   check('corporate_account_tin_check', sql`${t.tin} is null or ${t.tin} ~ '^[A-Z0-9-]{6,20}$'`),
+  check('corporate_account_allowance_check', sql`${t.defaultAllowancePesewas} is null or ${t.defaultAllowancePesewas} between 100 and 100000000`),
+  check('corporate_account_credit_check', sql`(${t.creditDays} is null) = (${t.creditLimitPesewas} is null) and (${t.creditDays} is null or ${t.creditDays} between 1 and 60) and (${t.creditLimitPesewas} is null or ${t.creditLimitPesewas} between 100 and 100000000)`),
   check('corporate_account_text_check', sql`coalesce(char_length(${t.address}), 0) <= 300 and coalesce(char_length(${t.notes}), 0) <= 1000 and coalesce(char_length(${t.billingEmail}), 0) <= 254`)
 ])
 
@@ -94,4 +101,33 @@ export const rateCardPrice = pgTable('rate_card_price', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('restrict'),
   check('rate_card_price_money_check', sql`${t.unitPricePesewas} > 0 and ${t.unitPricePesewas} <= 100000000`)
+])
+
+/**
+ * A company's booking link (#585, D256): its people book at its rate card's
+ * prices, named for the company, without signing in. Only the token's
+ * SHA-256 is kept, so the link is shown once. One live link per company;
+ * it ends on `expires_on`, or sooner when ended.
+ */
+export const companyLink = pgTable('company_link', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  accountId: uuid('account_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** The last day it works */
+  expiresOn: date('expires_on').notNull(),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  endedBy: uuid('ended_by').references(() => user.id, { onDelete: 'set null' })
+}, t => [
+  foreignKey({
+    name: 'company_link_account_same_org_fk',
+    columns: [t.accountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  index('company_link_account_idx').on(t.accountId),
+  uniqueIndex('company_link_one_live_idx').on(t.accountId).where(sql`${t.endedAt} is null`)
 ])

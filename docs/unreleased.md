@@ -28,6 +28,10 @@ How to write it:
 - **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.
 - **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
 - **Invoices**: on a booking named for a company, issue its invoice with their purchase-order number and download it as PDF; the company can download it from the booking's link too. Issue it again when the booking changes (the old one becomes void) or void it with a reason. Each shows paid, part paid or unpaid.
+- **Company booking links** (#585): make a company a booking link on its page and send it to them; its people book through it at the company's rate card prices, and each booking is in the company's name.
+- **Email an invoice** (#584): on the booking's Company card, **Email it** sends the invoice in force to the company's billing email with the PDF attached and the pay link; held in the outbox until messages are live, and recorded in the history.
+- **Credit** (#583): 82Brands can give a company credit terms (net days after the trip, a credit limit). Owners and admins then confirm its booking on credit once the invoice is issued, and it pays by the due day by the invoice's link or bank transfer, which 82Brands records. Overdue bookings show on Today and stop further credit.
+- **Team trips linked to a company** (#614): name the company on a team trip's booking and the plan, split, receipt and invoice use its record's name; the invoice after the split bills the company's share only. A company can have a team allowance per person that a linked trip with no budget takes, and its page lists its trips with what it paid towards each.
 
 **Taxes in the rest of the totals** <!-- for: tester, host -->
 - While a tax is on, the planner's total and Keep or skip say what they include ("including GH₵86.77 in taxes and levies"), and a group's booking says what the total and each share include.
@@ -68,3 +72,5 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new), F (new), G (new), H (new)
+- [Senchi test plan: groups](test-plans/groups.md): L
