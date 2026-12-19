@@ -318,12 +318,12 @@ A company's own people booking at its prices through its link (#585, D256). The 
 ### H2. Open it on a phone · 2 min · guest
 **Steps:** Open the link on the phone.
 
-**Expected:** "Your company's booking link", **Booking for Test Company Ltd**, what it does, "This link works until <day>.", **Start planning**, and "Not booking for Test Company Ltd? Stop using this link".
+**Expected:** "Your company's booking link", **Booking for Test Company Ltd**, "At its agreed prices", what it does ("… You pay as usual."), "This link works until <day>.", **Start planning**, and "Not booking for Test Company Ltd? Stop using this link".
 
 ### H3. The company's prices in the planner · 5 min · guest
 **Steps:** Tap **Start planning**, plan a day for 2 with the Volta cruise and another stop not on the card, on a day in the card's dates.
 
-**Expected:** Under the day: "Booking for Test Company Ltd: stops it agreed prices for are at those prices, and the booking is in its name." The cruise is GH₵734 for 2 (the card's GH₵367 a person), the other stop at its usual price. An offer code doesn't come off.
+**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add still shows usual prices (#641). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
 
 ### H4. Book it · 5 min · sysadmin
 **Steps:** Book the day from H3 (booking is open to sys-admins before launch), then open it in the back office and the company's page.
@@ -339,3 +339,8 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Steps:** On a phone with a live link, open it and tap "Not booking for Test Company Ltd? Stop using this link", then plan a day.
 
 **Expected:** The planner shows the usual prices and no "Booking for" line.
+
+### H7. The link ends while booking · 4 min · sysadmin
+**Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
+
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.
