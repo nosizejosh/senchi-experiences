@@ -28,15 +28,18 @@ mkfifo "$work/copy"
 pg_restore --list < "$work/copy" > "$toc" &
 lister=$!
 # The app's own schemas only: Supabase's (auth, storage, …) come with any new project, and
-# pg-boss rebuilds its own when the server starts (a restored queue could send a message twice)
-pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges --schema=public --schema=drizzle --schema=rls \
+# pg-boss rebuilds its own when the server starts (a restored queue could send a message twice).
+# With their grants: the app's role reads through rls.* only because of them (0001_rls_foundation.sql)
+pg_dump "$DATABASE_URL" --format=custom --no-owner --lock-wait-timeout=2min --schema=public --schema=drizzle --schema=rls \
   | tee --output-error=warn-nopipe "$work/copy" \
   | age --encrypt --recipient "$AGE_RECIPIENT" --output "$out"
 wait "$lister" || { echo "::error::The dump couldn't be read back (pg_restore --list failed)"; exit 1; }
 
 data=$(grep -c ' TABLE DATA ' "$toc" || true)
 bytes=$(wc -c < "$out")
-grep -q ' TABLE DATA public booking ' "$toc" || { echo "::error::The dump has no booking data: not a backup of production"; exit 1; }
+grep -q ' TABLE DATA public booking ' "$toc" || { echo "::error::The dump has no booking table: not a backup of production"; exit 1; }
 [ "$data" -ge "$min_tables" ] || { echo "::error::The dump holds $data tables' data, fewer than $min_tables"; exit 1; }
 [ "$bytes" -gt 1024 ] || { echo "::error::The encrypted backup is only $bytes bytes"; exit 1; }
-echo "Backed up $data tables ($tables in public), $bytes bytes encrypted"
+# A count only, to check a restore against (docs/code/42-production.md)
+bookings=$(psql "$DATABASE_URL" -X -tAc "select count(*) from booking")
+echo "Backed up $data tables ($tables in public), $bookings bookings, $bytes bytes encrypted"

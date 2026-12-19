@@ -31,9 +31,15 @@ describe('nightly production backup (D245)', () => {
     expect(script).not.toMatch(/pg_dump[^\n|]*(\s-f\s|--file)/)
     expect(script).toMatch(/^set -euo pipefail$/m)
   })
-  it('fails on an empty dump and emails the attention addresses when anything fails', () => {
+  it('dumps and uploads only once production exists', () => {
+    for (const s of steps.filter(x => x.uses?.startsWith('actions/upload-artifact') || x.run?.includes('db-backup.sh'))) expect(s.if, s.name ?? s.uses).toBe("steps.ready.outputs.go == 'true'")
+  })
+  it('keeps the grants: the app\'s role reads through rls.* only with them (0001_rls_foundation.sql)', () => {
+    expect(script).not.toMatch(/--no-privileges|\s-x\s/)
+  })
+  it('fails on an empty dump and emails the attention addresses when anything fails or hangs', () => {
     expect(script).toContain("' TABLE DATA public booking '")
-    const mail = steps.find(s => s.if === 'failure()')
+    const mail = steps.find(s => s.if === 'failure() || cancelled()')
     expect(mail?.run).toContain('https://api.resend.com/emails')
   })
 })

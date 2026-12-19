@@ -91,9 +91,10 @@ jobs:
           if-no-files-found: error
 
       # Loud: GitHub's own failure email reaches only the person who last changed the schedule,
-      # so the attention addresses are emailed through Resend as well (the same 82Brands key as the server's)
+      # so the attention addresses are emailed through Resend as well (a sending-only 82Brands key).
+      # Cancelled too: a dump that hangs until the time limit is a missed backup
       - name: Email the attention addresses
-        if: failure()
+        if: failure() || cancelled()
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           TO: ${{ vars.BACKUP_ALERT_TO }}
@@ -107,8 +108,8 @@ jobs:
           to=$(jq -cn --arg t "$TO" '$t | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')
           jq -n --arg from "$FROM" --argjson to "$to" --arg run "$RUN" '{
             from: $from, to: $to,
-            subject: "Senchi: last night'"'"'s production backup failed",
-            text: "The nightly encrypted backup of production failed, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last green run (kept 14 days). docs/code/42-production.md has the set-up and the restore."
+            subject: "Senchi: last night'"'"'s production backup didn'"'"'t run",
+            text: "The nightly encrypted backup of production failed or was stopped, so there is no new copy. Open the run to see why: \($run)\n\nUntil it passes, production has no backup newer than the last green run (kept 14 days). docs/code/42-production.md has the set-up and the restore."
           }' > mail.json
           status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.resend.com/emails \
             -H "Authorization: Bearer $RESEND_API_KEY" -H 'Content-Type: application/json' --data @mail.json)
