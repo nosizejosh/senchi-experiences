@@ -126,6 +126,8 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
   const card = { validFrom: input.validFrom, validTo: input.validTo, note: input.note?.trim() || null, prices }
   const costs = await productCosts(orgId, prices.map(p => p.productId))
   if (costs.length !== new Set(prices.map(p => p.productId)).size) throw new CorporateError(422, 'Price only this host\'s own products.')
+  const off = costs.filter(c => c.status === 'unpublished')
+  if (off.length) throw new CorporateError(422, `${off.map(c => c.name).join(', ')} ${off.length === 1 ? 'is' : 'are'} unpublished: take ${off.length === 1 ? 'it' : 'them'} off the card.`, { unpublished: off.map(c => c.id) })
   const low = belowFloor(prices, new Map(costs.filter(c => c.floor).map(c => [c.id, { name: c.name, floor: c.floor! }])))
   const out = await db.transaction(async (tx) => {
     const [a] = (await tx.execute(sql`select id, name from corporate_account where id = ${accountId}::uuid and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, name: string }>
@@ -168,6 +170,7 @@ export async function cardPricesFor(b: { organizationId: string, corporateAccoun
   }))
 }
 
+/** Ended (D223, D224): cancelled, refunded or let go. A completed trip hasn't: it can still be invoiced */
 const ENDED = ['cancelled', 'refunded', 'expired']
 
 /**
@@ -209,7 +212,6 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
   const split = taxBreakdown(lines.map(l => ({ kind: l.kind, amountPesewas: l.amount_pesewas })), b.discountPesewas, terms)
   const byIndex = new Map(split.lines.map(l => [l.index, l]))
   const [named] = await tx.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const due = b.status === 'quoted' || b.status === 'awaiting_payment'
   return {
     seller: { name: receiptSettings().sellerName, tin: terms.vatNumber || null },
     buyer: { name: a!.name, address: a!.address, tin: a!.tin },
@@ -227,7 +229,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balancePesewas ? b.balanceDueDate : null,
-    payBy: due ? b.quoteValidUntil : null,
+    payBy: b.status === 'quoted' ? b.quoteValidUntil : null,
     terms: b.policy?.wording?.summary ?? null
   }
 }
@@ -264,7 +266,10 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
     const [{ seq }] = (await tx.execute(sql`select coalesce(max(seq), 0)::int + 1 as seq from invoice where year = ${year}`)).rows as Array<{ seq: number }>
     const number = invoiceNumber(year, seq!)
     if (open) {
-      await tx.update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: o.by, voidReason: 'Replaced: the booking changed.', replacedBy: number }).where(eq(invoice.id, open.id))
+      const [was] = await tx.update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: o.by, voidReason: 'Replaced: the booking changed.', replacedBy: number })
+        .where(and(eq(invoice.id, open.id), eq(invoice.status, 'issued'))).returning({ id: invoice.id })
+      // Voided by hand a moment ago: that void stands; issue again and this one is simply the new invoice
+      if (!was) throw new CorporateError(409, `${open.number} was just voided. Look again, then issue the invoice.`)
     }
     await tx.insert(invoice).values({ organizationId: orgId, bookingId: b!.id, accountId: b!.corporateAccountId!, year, seq: seq!, number, content, totalPesewas: content.totalPesewas, issuedBy: o.by })
     return { number, replaced: open?.number ?? null, totalPesewas: content.totalPesewas, company: content.buyer.name }
@@ -278,14 +283,18 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
 export async function voidInvoice(orgId: string, number: string, reason: string, by: string) {
   const why = reason.trim()
   if (why.length < 3 || why.length > 300) throw new CorporateError(400, 'Say why it is void (3 to 300 characters).')
-  const [done] = await getAdminDB().update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: by, voidReason: why })
-    .where(and(eq(invoice.number, number), eq(invoice.organizationId, orgId), eq(invoice.status, 'issued'))).returning({ bookingId: invoice.bookingId })
-  if (!done) {
-    const [was] = await getAdminDB().select({ status: invoice.status }).from(invoice).where(and(eq(invoice.number, number), eq(invoice.organizationId, orgId))).limit(1)
-    throw new CorporateError(was ? 409 : 404, was ? 'This invoice is already void.' : 'Invoice not found')
-  }
-  const [b] = await getAdminDB().select({ code: booking.code }).from(booking).where(eq(booking.id, done.bookingId)).limit(1)
-  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ invoice: number, reason: why }) })
+  const db = getAdminDB()
+  const code = await db.transaction(async (tx) => {
+    const [i] = await tx.select({ bookingId: invoice.bookingId, status: invoice.status }).from(invoice).where(and(eq(invoice.number, number), eq(invoice.organizationId, orgId))).limit(1)
+    if (!i) throw new CorporateError(404, 'Invoice not found')
+    // The booking's lock, as issuing takes it, so a void and a new invoice never cross
+    const [b] = (await tx.execute(sql`select code from booking where id = ${i.bookingId}::uuid for update`)).rows as Array<{ code: string }>
+    const [done] = await tx.update(invoice).set({ status: 'void', voidedAt: new Date(), voidedBy: by, voidReason: why })
+      .where(and(eq(invoice.number, number), eq(invoice.status, 'issued'))).returning({ id: invoice.id })
+    if (!done) throw new CorporateError(409, 'This invoice is already void.')
+    return b!.code
+  })
+  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: number, reason: why }) })
   return { number, status: 'void' as const }
 }
 
@@ -304,7 +313,8 @@ export async function invoicesOf(bookingId: string) {
   const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, po: sql<string | null>`${invoice.content}->>'po'` })
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const got = rows.some(r => r.status === 'issued') ? await received(bookingId) : 0
-  return rows.map(r => ({ ...r, paid: invoicePaid(r.status, r.totalPesewas, got) }))
+  const [b] = await getAdminDB().select({ status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  return rows.map(r => ({ ...r, paid: invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }))
 }
 
 /** The number of the booking's invoice in force, for the guest's page, or null */
@@ -319,13 +329,14 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const [i] = await db.select().from(invoice).where('number' in where ? and(eq(invoice.number, where.number), eq(invoice.organizationId, where.orgId)) : and(eq(invoice.bookingId, where.bookingId), eq(invoice.status, 'issued'))).orderBy(desc(invoice.issuedAt)).limit(1)
   if (!i) throw new CorporateError(404, 'Invoice not found')
   const got = await received(i.bookingId)
-  const paid = invoicePaid(i.status, i.totalPesewas, got)
-  const [b] = await db.select({ code: booking.code, onDate: booking.onDate }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
-  const link = origin && b ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
+  const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
+  const ended = !!b && ENDED.includes(b.status)
+  const paid = invoicePaid(i.status, i.totalPesewas, got, ended)
+  const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
   return {
     number: i.number,
     status: i.status,
-    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got) }, link),
+    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got) }, link, ended),
     footer: `${i.content.seller.name} - invoice ${i.number}`
   }
 }

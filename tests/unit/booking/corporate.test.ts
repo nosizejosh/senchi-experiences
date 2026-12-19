@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
+import { pieces, lastCardDay, accountProblems, belowFloor, cardOn, cardPrefill, cardProblems, daysInclusive, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, keptAt, tidyAccount, wrap, INVOICE_RE, PO_RE } from '../../../layers/booking/shared/utils/corporate'
 import { DEFAULT_TAX_SETTINGS, taxesFor, type TaxSettings } from '../../../layers/catalogue/shared/utils/tax'
 import { PDF_LINE } from '../../../layers/booking/shared/utils/payouts'
 
@@ -81,6 +81,9 @@ describe('a card price\'s floor (D223)', () => {
   it('names each price below it, with the lowest that loses nothing', () => {
     const floors = new Map([['a', { name: 'Cruise', floor: off }], ['b', { name: 'Lunch', floor: { partnerPesewas: 5000, taxes: [] } }]])
     expect(belowFloor([{ productId: 'a', unitPricePesewas: 10100 }, { productId: 'b', unitPricePesewas: 6000 }], floors)).toEqual([{ productId: 'a', name: 'Cruise', minPesewas: 10200 }])
+    // Pesewas under the whole cedi the page shows are refused too, though they'd lose nothing: page and server agree
+    expect(keptAt(10199, off)).toBeGreaterThanOrEqual(0)
+    expect(belowFloor([{ productId: 'a', unitPricePesewas: 10199 }], floors)).toHaveLength(1)
   })
 })
 
@@ -153,7 +156,30 @@ describe('invoices (D224)', () => {
     expect(text).toContain('This invoice is void.')
     expect(text).not.toContain('Pay by mobile money')
   })
-  it('wrap long terms at the width', () => {
+  it('wrap long terms at the width, and cut a word longer than the width into whole pieces', () => {
     expect(wrap('one two three four', 9)).toEqual(['one two', 'three', 'four'])
+    expect(wrap('ab abcdefghij', 4)).toEqual(['ab', 'abcd', 'efgh', 'ij'])
+  })
+  it('print production\'s whole pay link in pieces that join back to it, never shortened (fresh review)', () => {
+    const link = `https://senchi-experiences-production.up.railway.app/booking/SNCH-7KQ2MD?token=${'x'.repeat(50)}`
+    const lines = invoiceLines({ number: 'INV-2027-0001', issuedOn: '2027-02-13', status: 'issued', content }, { state: 'unpaid', receivedPesewas: 0, leftPesewas: 700000 }, link)
+    const at = lines.indexOf('Pay by mobile money or card at:')
+    expect(link.length).toBeGreaterThan(PDF_LINE)
+    expect(lines.slice(at + 1, at + 1 + pieces(link).length).join('')).toBe(link)
+    expect(lines.every(l => l.length <= PDF_LINE)).toBe(true)
+  })
+  it('wrap a long company name and address instead of cutting them', () => {
+    const long = { ...content, buyer: { name: 'The Very Long Registered Name of a Company Limited by Guarantee and Its Subsidiaries in Ghana', address: 'Plot 12, Block C, the Long Industrial Area Road behind the Old Market, Tema Community 1, Greater Accra', tin: 'C0098765432' } }
+    const text = invoiceLines({ number: 'INV-2027-0001', issuedOn: '2027-02-13', status: 'issued', content: long }, { state: 'unpaid', receivedPesewas: 0, leftPesewas: 700000 })
+    expect(text.every(l => l.length <= PDF_LINE)).toBe(true)
+    expect(text.join(' ').replace(/\s+/g, ' ')).toContain('Subsidiaries in Ghana, TIN C0098765432')
+    expect(text.join(' ').replace(/\s+/g, ' ')).toContain('Tema Community 1, Greater Accra')
+  })
+  it('print no pay link and nothing left to pay once the booking has ended, and the closing line about taxes only with taxes', () => {
+    const text = invoiceLines({ number: 'INV-2027-0001', issuedOn: '2027-02-13', status: 'issued', content }, invoicePaid('issued', 700000, 350000, true) as never, 'https://example.com/booking/X?token=y', true).join('\n')
+    expect(text).toContain('This booking has ended: nothing more is due on it.')
+    expect(text).not.toContain('Pay by mobile money')
+    expect(text).not.toContain('Prices include taxes and levies')
+    expect(invoicePaid('issued', 700000, 350000, true)).toEqual({ state: 'ended', leftPesewas: 0 })
   })
 })

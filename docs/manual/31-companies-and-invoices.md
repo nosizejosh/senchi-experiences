@@ -12,7 +12,7 @@ Companies that book team days get two things: **a rate card**, the prices agreed
 
 ## Companies
 
-**Companies** in the menu lists each company, its TIN, the rate card in force today, and how many bookings and invoices it has. **Add a company** asks for:
+**Companies** in the menu lists each company, its TIN, the rate card in force today, how many bookings it has, and how many of its invoices are in force (not void). **Add a company** asks for:
 
 - **Registered name**, as their invoices should name it.
 - **Address** and **TIN** (P0012345678 or C0012345678), for the invoice.
@@ -27,8 +27,9 @@ A rate card holds a price for each product the company agreed, per the product's
 
 - **Add a card**: the first and last day (a year at most: from 1 January, to 31 December), a note of what was agreed and with whom, then a price for each product.
 - **One card at a time:** a card can't overlap the company's other cards. Agree next year's prices as a new card starting the day after.
-- **Lowest:** beside each product is the least it can be sold for without losing money once the partner, Paystack's fee and today's taxes are paid. A price below it isn't saved, and the message says the lowest for each. A partner's product with no rate in the catalogue yet shows no lowest: enter its rate to get one.
+- **Lowest:** under each product's price is the least it can be sold for without losing money once the partner, Paystack's fee and today's taxes are paid. A price below it, even by pesewas, isn't saved, and the message says the lowest for each. A partner's product with no rate in the catalogue yet shows no lowest: enter its rate to get one.
 - Draft products can be on a card (a team day's stops are often priced only by quote); unpublished ones can't.
+- A product priced per car or per room night needs its seats a car or room set in the catalogue for the card to start its quote; without them you type that stop's price.
 - **Change** a card at any time. Quotes already sent keep their prices.
 
 ## A booking for a company
@@ -50,3 +51,5 @@ An invoice names 82Brands and its TIN, the company with its address, TIN and PO 
 - **Void it** with a reason: it's kept, marked VOID, and its number is never used again.
 - The guest's booking page offers the invoice in force as a PDF, so whoever pays can download it from the booking's link.
 - Owners' and admins' downloads carry the booking's pay link while money is left to pay; a member's copy doesn't.
+- If the booking is cancelled or refunded, its invoice shows **Booking ended**: it says nothing more is due and has no pay link. Void it if the company needs that on record.
+- The company's page lists its latest 100 invoices.

@@ -47,7 +47,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 ### B1. The lowest price beside each product · 3 min · backoffice
 **Steps:** On the test company, **Add a card**. Add the three products from **Add a product**.
 
-**Expected:** Each is offered with its guest price, or "no guest price yet · draft" for the seeds' drafts. The dates start today and end a year on, less a day. The cruise's price starts empty for a draft; type **356** and see the field say **At least GH₵357.00**; **Save the card** stays off until it's 357 or more. The transfer and day pass show no lowest (no rate in the catalogue yet).
+**Expected:** Each is offered with its guest price, or "no guest price yet · draft" for the seeds' drafts. The dates start today and end a year on, less a day. Under the cruise's price it says **lowest GH₵357.00**; the transfer and day pass say **no lowest until it has a rate**. Type **356** for the cruise and the field says **At least GH₵357.00**; **Save the card** stays off until it's 357 or more (356.99 too).
 
 ### B2. More than a year · 2 min · backoffice
 **Steps:** Set the last day to a year and a day after the first.
@@ -101,7 +101,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 ### D2. Issue it · 2 min · backoffice
 **Steps:** On the quoted booking from C3, type "PO 2027/114" in **Their purchase-order number** → **Issue the invoice**.
 
-**Expected:** "Invoice INV-<year>-<number> issued". The Company card lists it, **Unpaid**, GH₵15,840.00, "Issued today · purchase order PO 2027/114". The history says **Invoice issued**.
+**Expected:** "Invoice INV-<year>-<number> issued". The Company card lists it, **Unpaid**, GH₵15,840.00, "Issued <today's date> · purchase order PO 2027/114". The history says **Invoice issued**.
 
 ### D3. The PDF · 3 min · backoffice
 **Steps:** Tap the invoice's number.
@@ -142,3 +142,8 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Steps:** As the member, open the booking and download an invoice.
 
 **Expected:** The member sees the invoices and downloads them, with no **Issue**, **Void** or company buttons, and the PDF has no pay link.
+
+### D11. A cancelled booking · 5 min · backoffice
+**Steps:** On the second team day-out from D1, quote it (any prices), **Issue the invoice**, then **Cancel the booking** (nothing paid, so nothing goes back). Download its invoice.
+
+**Expected:** The invoice shows **Booking ended**, with no amount left to pay. The PDF says "This booking has ended: nothing more is due on it." and has no pay link.

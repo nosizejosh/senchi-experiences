@@ -29,11 +29,12 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 ## The server: `layers/booking/server/utils/corporate.ts`
 
 - `productCosts()` works out each product's partner share the way the payout list does (net rate, or the guest price less the product's or partnership's commission; 0 for the host's own) and its taxes under today's settings. A card can price drafts (a team day's stops are often priced only by quote) but not unpublished products. A partner's product with no rate yet has no floor (`floorPesewas: null`) until it has one.
-- `saveCard()` refuses (422) a product not the host's, a price below its floor (`data.below` names each with `minPesewas`) and anything `cardProblems()` finds.
+- `saveCard()` refuses (422) a product not the host's, an unpublished one, a price below its floor (the whole cedi `floorPrice()`, as the page shows it) (`data.below` names each with `minPesewas`) and anything `cardProblems()` finds.
 - `cardPricesFor(booking)` returns the card's unit prices by product slug on the trip's day. The staff booking (`staffBooking()`) returns them as `cardPrices` while the booking is a request or quote; the page passes them to the quote builder as the stops' unit prices, and `quote.post.ts` compares a price with `cardPrefill()`, so a price off the card needs a reason (D104).
-- `setBookingCompany()` refuses an ended booking, an inactive company and a booking with an invoice in force.
-- `issueInvoice()` refuses (409) while `NUXT_PUBLIC_SELLER_NAME` is unset (D101: the seller is configuration, never code), locks the booking, builds `contentFor()` (the lines and `taxBreakdown()` under the booking's own `tax_terms`, as `refreshBookingTaxes()` does), refuses the same content again (409), takes the next number under the lock, voids the one in force with `replaced_by`, and inserts the new one. `voidInvoice()` needs a reason.
-- `invoiceDocument()` builds the PDF's lines with what the booking has received (`bookingMoney()`), and the booking's pay link when given an origin.
+- `setBookingCompany()` refuses an ended booking (cancelled, refunded or expired; `completed` is not ended, so it can still be invoiced), an inactive company and a booking with an invoice in force.
+- `issueInvoice()` refuses (409) while `NUXT_PUBLIC_SELLER_NAME` is unset (D101: the seller is configuration, never code), locks the booking, builds `contentFor()` (the lines and `taxBreakdown()` under the booking's own `tax_terms`, as `refreshBookingTaxes()` does), refuses the same content again (409), takes the next number under the lock, voids the one in force with `replaced_by` (only while it is still issued: a void that landed first wins, 409), and inserts the new one. `voidInvoice()` needs a reason and takes the booking's lock too.
+- `invoiceDocument()` builds the PDF's lines with what the booking has received (`bookingMoney()`), and the booking's pay link when given an origin, cut into whole pieces (`pieces()`); names, addresses and reasons wrap (`wrap()`). Once the booking has ended, `invoicePaid()` answers `ended`: nothing left, no link.
+- Members can read a company's whole row through RLS, as they can a booking's contact; the app gives the billing email only to owners and admins.
 
 ## Routes
 

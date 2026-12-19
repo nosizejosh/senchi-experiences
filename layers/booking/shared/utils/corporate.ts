@@ -103,8 +103,10 @@ export function floorPrice(f: FloorInput): number {
 export function belowFloor(prices: CardInput['prices'], floors: Map<string, { name: string, floor: FloorInput }>): Array<{ productId: string, name: string, minPesewas: number }> {
   return prices.flatMap((p) => {
     const f = floors.get(p.productId)
-    if (!f || keptAt(p.unitPricePesewas, f.floor) >= 0) return []
-    return [{ productId: p.productId, name: f.name, minPesewas: floorPrice(f.floor) }]
+    if (!f) return []
+    // The floor is the whole cedi the page shows (D223), so the page and the server refuse the same prices
+    const min = floorPrice(f.floor)
+    return p.unitPricePesewas < min ? [{ productId: p.productId, name: f.name, minPesewas: min }] : []
   })
 }
 
@@ -139,16 +141,17 @@ export const INVOICE_RE = /^INV-\d{4}-\d{4,}$/
 /** A purchase-order number as companies write it: letters, digits, spaces and / - . _ # */
 export const PO_RE = /^[A-Za-z0-9 /._#-]{1,40}$/
 
-export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void'
+export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
 
-/** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored) */
-export function invoicePaid(status: string, totalPesewas: number, receivedPesewas: number): { state: InvoicePaid, leftPesewas: number } {
+/** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
+export function invoicePaid(status: string, totalPesewas: number, receivedPesewas: number, ended = false): { state: InvoicePaid, leftPesewas: number } {
   if (status === 'void') return { state: 'void', leftPesewas: 0 }
+  if (ended) return { state: 'ended', leftPesewas: 0 }
   const left = Math.max(0, totalPesewas - Math.max(0, receivedPesewas))
   return { state: left === 0 ? 'paid' : receivedPesewas > 0 ? 'part' : 'unpaid', leftPesewas: left }
 }
 
-export const PAID_WORDS: Record<InvoicePaid, string> = { paid: 'Paid', part: 'Part paid', unpaid: 'Unpaid', void: 'Void' }
+export const PAID_WORDS: Record<InvoicePaid, string> = { paid: 'Paid', part: 'Part paid', unpaid: 'Unpaid', void: 'Void', ended: 'Booking ended' }
 
 /** JSON with every object's keys sorted, so a copy read back from jsonb (which reorders keys) compares equal */
 export function canonicalJson(v: unknown): string {
@@ -183,24 +186,41 @@ interface PdfContent {
 const grouped = (p: number) => (p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}~` : s).padEnd(n)
 
-/** The invoice as fixed-width lines for the PDF (A4, Courier): who, what, each line with its taxes, the totals, when to pay, and where it stands */
-export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number }, link: string | null = null): string[] {
+/** A long unbroken string (a link) in pieces that fit the PDF's line; joined, they are the string again */
+export function pieces(s: string, width = PDF_LINE): string[] {
+  const out: string[] = []
+  for (let i = 0; i < s.length; i += width) out.push(s.slice(i, i + width))
+  return out
+}
+
+/**
+ * The invoice as fixed-width lines for the PDF (A4, Courier): who, what, each
+ * line with its taxes, the totals, when to pay, and where it stands. Long
+ * names, addresses and reasons wrap; the pay link is cut into whole pieces
+ * (never shortened), and goes once the booking has ended or is paid.
+ */
+export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number }, link: string | null = null, ended = false): string[] {
   const c = i.content
   const w = 78
   const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
   const head = `${'Date'.padEnd(11)}${'Item'.padEnd(40)}${'Units'.padStart(13)}${'Amount GHS'.padStart(14)}`
   const rule = '-'.repeat(w)
-  const out = [
-    ...(i.status === 'void' ? [`VOID: ${i.voidReason ?? ''}${i.replacedBy ? ` Replaced by ${i.replacedBy}.` : ''}`.slice(0, PDF_LINE), ''] : []),
+  const hang = (first: string, text: string) => wrap(text, PDF_LINE - first.length).map((l, n) => `${n ? ' '.repeat(first.length) : first}${l}`)
+  const state = paid.state === 'void'
+    ? 'This invoice is void.'
+    : ended || paid.state === 'ended' ? 'This booking has ended: nothing more is due on it.'
+      : paid.state === 'paid' ? 'Paid in full. Thank you.' : `Left to pay: GHS ${grouped(paid.leftPesewas)}.`
+  return [
+    ...(i.status === 'void' ? [...hang('VOID: ', `${i.voidReason ?? ''}${i.replacedBy ? ` Replaced by ${i.replacedBy}.` : ''}`), ''] : []),
     `Invoice ${i.number}`,
     `Issued ${i.issuedOn}`,
     '',
-    `From: ${c.seller.name}${c.seller.tin ? `, TIN ${c.seller.tin}` : ''}`,
-    `To:   ${c.buyer.name}${c.buyer.tin ? `, TIN ${c.buyer.tin}` : ''}`,
-    ...(c.buyer.address ? c.buyer.address.split(/\r?\n/).map(a => `      ${a}`.slice(0, PDF_LINE)) : []),
+    ...hang('From: ', `${c.seller.name}${c.seller.tin ? `, TIN ${c.seller.tin}` : ''}`),
+    ...hang('To:   ', `${c.buyer.name}${c.buyer.tin ? `, TIN ${c.buyer.tin}` : ''}`),
+    ...(c.buyer.address ? c.buyer.address.split(/\r?\n/).flatMap(a => hang('      ', a)) : []),
     ...(c.po ? [`Purchase order: ${c.po}`] : []),
     '',
-    `Booking ${c.booking.code}: ${c.booking.occasion}, ${c.booking.date}${c.booking.nights ? `, ${c.booking.nights} ${c.booking.nights === 1 ? 'night' : 'nights'}` : ''}, ${c.booking.guests} ${c.booking.guests === 1 ? 'guest' : 'guests'}`.slice(0, PDF_LINE),
+    ...hang('', `Booking ${c.booking.code}: ${c.booking.occasion}, ${c.booking.date}${c.booking.nights ? `, ${c.booking.nights} ${c.booking.nights === 1 ? 'night' : 'nights'}` : ''}, ${c.booking.guests} ${c.booking.guests === 1 ? 'guest' : 'guests'}`),
     '',
     head,
     rule,
@@ -217,23 +237,23 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
       : [`Due in full${c.payBy ? ` by ${c.payBy}` : ''}.`]),
     ...(c.payBy && c.depositPesewas != null && c.balancePesewas ? [`The deposit secures the day; pay it by ${c.payBy}.`] : []),
     '',
-    `Received so far: GHS ${grouped(paid.receivedPesewas)}. ${paid.state === 'void' ? 'This invoice is void.' : paid.state === 'paid' ? 'Paid in full. Thank you.' : `Left to pay: GHS ${grouped(paid.leftPesewas)}.`}`,
-    ...(link && paid.state !== 'paid' && paid.state !== 'void' ? ['', 'Pay by mobile money or card at:', link.slice(0, PDF_LINE)] : []),
+    `Received so far: GHS ${grouped(paid.receivedPesewas)}. ${state}`,
+    ...(link && !ended && paid.state !== 'paid' && paid.state !== 'void' ? ['', 'Pay by mobile money or card at:', ...pieces(link)] : []),
     ...(c.terms ? ['', ...wrap(c.terms, w)] : []),
-    '',
-    'Prices include taxes and levies; each is shown above. Amounts in Ghana cedis.'
+    ...(c.taxes.length ? ['', 'Prices include taxes and levies; each is shown above. Amounts in Ghana cedis.'] : ['', 'Amounts in Ghana cedis.'])
   ]
-  return out
 }
 
-/** Words wrapped to a width */
+/** Words wrapped to a width; a word longer than the width is cut into whole pieces, never shortened */
 export function wrap(s: string, width: number): string[] {
   const out: string[] = []
   let line = ''
   for (const word of s.split(/\s+/).filter(Boolean)) {
     if ((line ? `${line} ${word}` : word).length > width) {
       if (line) out.push(line)
-      line = word.slice(0, width)
+      const parts = pieces(word, width)
+      out.push(...parts.slice(0, -1))
+      line = parts.at(-1)!
     }
     else line = line ? `${line} ${word}` : word
   }

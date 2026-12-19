@@ -49,6 +49,7 @@ const codes = new Set()
 const eventKeys = []
 const userIds = []
 const accountIds = []
+let hiddenId = null
 const started = new Date()
 let ip = 0
 const year = new Date().toISOString().slice(0, 4)
@@ -122,6 +123,10 @@ try {
   check(r.status === 422 && /year at most/.test(r.text), `more than a year is refused (got ${r.status})`)
   r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, prices: [{ productId: ps[2].id, unitPricePesewas: ps[2].floorPesewas - 100 }] })
   check(r.status === 422 && r.json?.data?.below?.[0]?.minPesewas === ps[2].floorPesewas, `a price under what it costs us is refused, naming the lowest (${r.json?.data?.below?.[0]?.minPesewas})`)
+  const hidden = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, status) VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Corporate check unpublished', 'per_person', 'unpublished') RETURNING id`, [host, `test-corp-off-${suffix}`])).rows[0].id
+  hiddenId = hidden
+  r = await admin('POST', `${B}/companies/${acme}/cards`, { ...card, prices: [{ productId: hidden, unitPricePesewas: 10000 }] })
+  check(r.status === 422 && /unpublished/.test(r.text), `an unpublished product is refused on a card (got ${r.status})`)
   r = await member('POST', `${B}/companies/${acme}/cards`, card)
   check(r.status === 403, `a member can't add a card (got ${r.status})`)
   r = await admin('POST', `${B}/companies/${acme}/cards`, card)
@@ -169,6 +174,9 @@ try {
   let text = pdfText(r)
   check(r.status === 200 && text.startsWith('%PDF') && text.includes(`Invoice ${first}`) && text.includes(`To:   ${name}, TIN C0012345678`) && text.includes('Purchase order: PO 2027/114') && text.includes('Deposit') && text.includes(t.code), `the PDF names the company, TIN, PO, booking and deposit (got ${r.status})`)
   check(!text.includes(`hr-${suffix}`) && !text.includes('Corporate check guest'), 'it carries neither the billing email nor the guest\'s name')
+  const labels = s.json.lines.map(l => l.label)
+  check(labels.length === 3 && labels.every(l => text.includes(l.slice(0, 38))), `it lists each stop (${labels.join(', ')})`)
+  check(text.includes('Pay by mobile money or card at:') && text.includes('token='), 'the owner\'s copy carries the pay link')
   r = await member('GET', `${B}/invoices/${first}`)
   check(r.status === 200 && !pdfText(r).includes('token='), `a member downloads it without the pay link (got ${r.status})`)
   let v = await admin('GET', `/api/bookings/${t.code}?token=${encodeURIComponent(t.token)}`)
@@ -206,6 +214,13 @@ try {
   v = await admin('GET', `/api/bookings/${t.code}?token=${encodeURIComponent(t.token)}`)
   r = await anon('GET', `/api/bookings/${t.code}/invoice?token=${encodeURIComponent(t.token)}`)
   check(v.json?.invoice === null && r.status === 404, `the guest's page offers none and the link is 404 (got ${v.json?.invoice}, ${r.status})`)
+  console.log('== an ended booking: nothing more due, no pay link')
+  r = await admin('POST', `${B}/bookings/${t.code}/invoices`, { po: 'PO 2027/115' })
+  const third = r.json?.number
+  await db.query(`UPDATE booking SET status = 'cancelled', cancel_reason = 'guest', cancelled_at = now() WHERE code = $1`, [t.code])
+  r = await admin('GET', `${B}/invoices/${third}`)
+  s = await admin('GET', `${B}/bookings/${t.code}`)
+  check(pdfText(r).includes('This booking has ended') && !pdfText(r).includes('Pay by mobile money') && s.json.invoices.find(i => i.number === third)?.paid?.state === 'ended', `${third} on a cancelled booking: "has ended", no pay link, nothing left (${s.json.invoices.find(i => i.number === third)?.paid?.state})`)
   const history = (await db.query(`SELECT action FROM audit_log WHERE target_type = 'booking' AND target_id = $1 ORDER BY created_at`, [t.code])).rows.map(x => x.action)
   check(['booking.company_set', 'invoice.issued', 'invoice.voided'].every(a => history.includes(a)), `the history has the company and each invoice (${history.filter(a => /company|invoice/.test(a)).join(', ')})`)
 }
@@ -230,6 +245,7 @@ finally {
     await db.query(`DELETE FROM rate_card WHERE account_id = $1`, [a])
     await db.query(`DELETE FROM corporate_account WHERE id = $1`, [a])
   }
+  if (hiddenId) await db.query(`DELETE FROM product WHERE id = $1`, [hiddenId])
   if (eventKeys.length) await db.query(`DELETE FROM payment_event WHERE event_key = ANY($1)`, [eventKeys])
   for (const id of userIds) {
     await db.query(`DELETE FROM member WHERE user_id = $1`, [id])

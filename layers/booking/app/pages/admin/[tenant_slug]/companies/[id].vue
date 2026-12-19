@@ -222,7 +222,7 @@ async function saveCard() {
             </UFormField>
             <ul class="space-y-2">
               <li v-for="(r, n) in card.rows" :key="r.productId" class="flex flex-wrap items-end gap-2">
-                <UFormField :label="productOf(r.productId)?.name ?? 'Product'" :name="`price-${n}`" class="grow" :error="low(r) ? `At least ${staffCedis(floorOf(r.productId))}` : undefined" :help="`GH₵ ${BASIS[(productOf(r.productId) as { priceBasis?: string })?.priceBasis ?? ''] ?? ''}`">
+                <UFormField :label="productOf(r.productId)?.name ?? 'Product'" :name="`price-${n}`" class="grow" :error="low(r) ? `At least ${staffCedis(floorOf(r.productId))}` : undefined" :help="`GH₵ ${BASIS[(productOf(r.productId) as { priceBasis?: string })?.priceBasis ?? ''] ?? ''}${floorOf(r.productId) != null ? ` · lowest ${staffCedis(floorOf(r.productId))}` : ' · no lowest until it has a rate'}`">
                   <UInput v-model.number="r.cedis" type="number" min="0.01" step="0.01" inputmode="decimal" class="w-full" />
                 </UFormField>
                 <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Take ${productOf(r.productId)?.name ?? 'it'} off`" @click="card.rows.splice(n, 1)" />

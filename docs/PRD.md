@@ -14,7 +14,7 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 | 2 | Themes at launch | All ten themes exist as data. Seven are bookable: Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday, Graduation, Funeral weekend, Business trip. Three are interest-list pages: Honeymoon, Wellness reset, Diaspora homecoming. |
 | 3 | Launch partners | Dodi World (cruise), Afrikiko Riverfront (riverside food), one resort day pass (Royal Senchi or Volta Hotel), one partner lodge, one driver. |
 | 4 | Framework and base | Nuxt, starting from NuxtLayersStarter, with FloatIQ's payment service ported in as a payments layer. |
-| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No invoicing in Phase 0. |
+| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No credit terms in Phase 0; companies get an invoice from the booking (D223, D224, #63). |
 | 6 | Seller | 82Brands sells and holds the Paystack account until the accountant advises otherwise. The seller's name is a config value. |
 | 7 | Licence model | Until the Ghana Tourism Authority answers, the site sells as the booking agent of licensed operators: each item names its operator and shows their terms. |
 

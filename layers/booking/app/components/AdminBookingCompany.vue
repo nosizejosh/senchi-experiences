@@ -98,7 +98,7 @@ async function confirmVoid() {
     busy.value = false
   }
 }
-const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error'> = { paid: 'success', part: 'warning', unpaid: 'error', void: 'neutral' }
+const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error'> = { paid: 'success', part: 'warning', unpaid: 'error', void: 'neutral', ended: 'neutral' }
 </script>
 
 <template>
