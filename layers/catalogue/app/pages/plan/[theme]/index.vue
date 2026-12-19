@@ -10,6 +10,7 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
+import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 
 definePageMeta({ layout: 'guest', auth: false })
@@ -51,7 +52,7 @@ interface Option {
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -272,6 +273,8 @@ onMounted(async () => {
 
 /* Prices: only ever from the quote engine */
 const quote = ref<QuoteResponse | null>(null)
+// What the running total includes (#568, D215): one short line in the dock, while a tax is on
+const included = computed(() => taxesIncluded(quote.value?.taxes))
 const pricing = ref(false)
 const quoteError = ref<string | null>(null)
 /* No signal (#31, #255): the plan keeps saving on the phone; prices wait for the connection */
@@ -1407,7 +1410,7 @@ useHead({ titleTemplate: null })
               <template v-else>Pricing your day…</template>
             </p>
             <div class="meter" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100" :aria-label="`${priced} of ${quote?.lines.length ?? 0} stops priced`"><span :style="{ width: `${progress}%` }" /></div>
-            <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
+            <p v-if="quote" class="mt-1 text-[0.8125rem] text-theme-muted">{{ priced }} of {{ quote.lines.length }} stops priced<template v-if="included">, including {{ included.pesewas != null ? `${formatCedis(included.pesewas)} in taxes and levies` : 'taxes and levies' }}</template><template v-if="toConfirm">, {{ toConfirm }} to confirm with partners</template><template v-if="about(quote.totalPesewas ?? quote.pricedTotalPesewas)">. That's {{ about(quote.totalPesewas ?? quote.pricedTotalPesewas) }}; you pay in cedis</template></p>
           </div>
           <button v-if="canBook" type="button" class="shrink-0 rounded-ds-m bg-theme-accent px-5 py-3 text-base font-extrabold text-theme-accent-ink" @click="bookOpen = true">{{ quote?.totalPesewas != null ? 'Book' : 'Ask to book' }}</button>
           <NuxtLink v-else-if="!config.bookingOpen && !staff" :to="`/${t.slug}#signup-h`" class="shrink-0 rounded-ds-m bg-theme-accent px-3.5 py-2.5 text-center text-sm font-bold text-theme-accent-ink">Tell me when<br>booking opens</NuxtLink>

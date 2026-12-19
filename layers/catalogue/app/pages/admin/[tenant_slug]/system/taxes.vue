@@ -5,6 +5,7 @@
  * off, its rate, which kinds of item it covers, and what guests see; the TIN
  * for receipts; when a gift card is taxed; withholding tax on payouts. A
  * worked example shows what a change does to a price before it's saved.
+ * Withheld for GRA (#555): what was held back each month, by payee.
  * Saving needs two-step sign-in and a reason; changes apply from then on.
  * docs/manual/30-taxes.md
  */
@@ -154,6 +155,8 @@ async function save() {
       <UButton v-if="changes.length" label="Undo changes" color="neutral" variant="ghost" @click="draft = structuredClone(toRaw(current!.settings))" />
       <span class="text-xs text-muted">{{ changes.length ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} not saved` : 'Nothing changed' }}</span>
     </div>
+
+    <AdminWithheldMonthly />
 
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-highlighted">History</h2>

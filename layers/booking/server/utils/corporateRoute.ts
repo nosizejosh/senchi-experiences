@@ -1,0 +1,27 @@
+import { z } from '../../../shared/app/utils/zod'
+import { UUID } from '../../../catalogue/server/utils/hostCatalogue'
+import { CorporateError } from './corporate'
+
+/** A CorporateError as the route's answer (status, words, details); anything else is rethrown */
+export function corporateFail(err: unknown): never {
+  if (err instanceof CorporateError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })
+  throw err
+}
+
+/** A company's details as the routes take them; the rules are accountProblems() */
+export const companyBody = z.object({
+  name: z.string().max(200),
+  address: z.string().max(400).nullish(),
+  tin: z.string().max(40).nullish(),
+  billingEmail: z.string().max(300).nullish(),
+  notes: z.string().max(1200).nullish(),
+  active: z.boolean().optional()
+})
+
+/** A rate card as the routes take it; the rules are cardProblems() and belowFloor() */
+export const cardBody = z.object({
+  validFrom: z.string().max(10),
+  validTo: z.string().max(10),
+  note: z.string().max(600).nullish(),
+  prices: z.array(z.object({ productId: z.string().regex(UUID), unitPricePesewas: z.number().int() })).max(100)
+})

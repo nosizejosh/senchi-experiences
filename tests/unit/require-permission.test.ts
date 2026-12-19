@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // Mock createError globally before any imports
-vi.stubGlobal('createError', (options: any) => {
-  const error = new Error(options.message || options.statusMessage)
-  ;(error as any).statusCode = options.statusCode
-  ;(error as any).statusMessage = options.statusMessage
+vi.stubGlobal('createError', (options: { message?: string, statusCode?: number, statusMessage?: string }) => {
+  const error = new Error(options.message || options.statusMessage) as Error & { statusCode?: number, statusMessage?: string }
+  error.statusCode = options.statusCode
+  error.statusMessage = options.statusMessage
   return error
 })
+
+/** The functions read nothing from the event themselves here: the session comes from the mocked auth */
+const emptyEvent = {} as H3Event
 
 // Mock dependencies
 vi.mock('../../server/utils/auth', () => ({
@@ -58,7 +62,7 @@ describe('requirePermission Middleware', () => {
       const { requirePermission } = await import('../../server/utils/requirePermission')
 
       await expect(
-        requirePermission({} as any, { project: ['read'] })
+        requirePermission(emptyEvent, { project: ['read'] })
       ).rejects.toMatchObject({
         statusCode: 401,
         statusMessage: 'Unauthorized'
@@ -71,7 +75,7 @@ describe('requirePermission Middleware', () => {
       const { requirePermission } = await import('../../server/utils/requirePermission')
 
       await expect(
-        requirePermission({} as any, { project: ['read'] })
+        requirePermission(emptyEvent, { project: ['read'] })
       ).rejects.toMatchObject({
         statusCode: 401,
         statusMessage: 'Unauthorized'
@@ -89,7 +93,7 @@ describe('requirePermission Middleware', () => {
       const { requirePermission } = await import('../../server/utils/requirePermission')
 
       await expect(
-        requirePermission({} as any, { project: ['read'] })
+        requirePermission(emptyEvent, { project: ['read'] })
       ).rejects.toMatchObject({
         statusCode: 400,
         statusMessage: 'Bad Request'
@@ -108,7 +112,7 @@ describe('requirePermission Middleware', () => {
       const { requirePermission } = await import('../../server/utils/requirePermission')
 
       await expect(
-        requirePermission({} as any, { project: ['read'] })
+        requirePermission(emptyEvent, { project: ['read'] })
       ).rejects.toMatchObject({
         statusCode: 403,
         statusMessage: 'Forbidden'
@@ -122,7 +126,7 @@ describe('requirePermission Middleware', () => {
 
       const { checkPermission } = await import('../../server/utils/requirePermission')
 
-      const result = await checkPermission({} as any, { project: ['read'] })
+      const result = await checkPermission(emptyEvent, { project: ['read'] })
       
       expect(result.allowed).toBe(false)
       expect(result.reason).toContain('authenticated')
@@ -136,7 +140,7 @@ describe('requirePermission Middleware', () => {
 
       const { checkPermission } = await import('../../server/utils/requirePermission')
 
-      const result = await checkPermission({} as any, { project: ['read'] })
+      const result = await checkPermission(emptyEvent, { project: ['read'] })
       
       expect(result.allowed).toBe(false)
       expect(result.reason).toContain('organization')
@@ -155,7 +159,7 @@ describe('requirePermission Middleware', () => {
       const { requireRole } = await import('../../server/utils/requirePermission')
 
       await expect(
-        requireRole({} as any, 'admin')
+        requireRole(emptyEvent, 'admin')
       ).rejects.toMatchObject({
         statusCode: 403,
         statusMessage: 'Forbidden'
@@ -172,7 +176,7 @@ describe('requirePermission Middleware', () => {
 
       const { requireRole } = await import('../../server/utils/requirePermission')
 
-      const result = await requireRole({} as any, 'admin')
+      const result = await requireRole(emptyEvent, 'admin')
       
       expect(result).toHaveProperty('userId', 'user-123')
       expect(result).toHaveProperty('orgId', 'org-456')
@@ -186,7 +190,7 @@ describe('requirePermission Middleware', () => {
 
       const { getUserRole } = await import('../../server/utils/requirePermission')
 
-      const result = await getUserRole({} as any)
+      const result = await getUserRole(emptyEvent)
       
       expect(result).toBeNull()
     })
@@ -199,7 +203,7 @@ describe('requirePermission Middleware', () => {
 
       const { getUserRole } = await import('../../server/utils/requirePermission')
 
-      const result = await getUserRole({} as any)
+      const result = await getUserRole(emptyEvent)
       
       expect(result).toBeNull()
     })
@@ -213,7 +217,7 @@ describe('requirePermission Middleware', () => {
 
       const { getUserRole } = await import('../../server/utils/requirePermission')
 
-      const result = await getUserRole({} as any)
+      const result = await getUserRole(emptyEvent)
       
       expect(result).toEqual({
         role: 'admin',

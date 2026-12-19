@@ -1,10 +1,10 @@
 ---
-title: "Payouts: paying partners and their statements"
+title: "Payouts: paying partners and affiliates, and their statements"
 order: 18
 audience: [host]
 ---
 
-# 18 Payouts: paying partners and their statements
+# 18 Payouts: paying partners and affiliates, and their statements
 
 **Who:** everyone in a host organisation can read what partners are owed and download statements. Owners and admins can build the list and mark a payout paid, with two-step sign-in (Settings → Security). Only 82Brands' sys-admins, with two-step sign-in, can pay by Paystack transfer or register a partner's mobile money. Partners don't see this page; they see their own payouts and statements under **Your money** ([23 Partners](23-partners.md#your-money)).
 
@@ -19,7 +19,7 @@ A partner is owed for:
 - **A stop delivered:** a stop on a booked trip (paid, or deposit in) once its day has come. They get units × their rate: the net rate, or on a commission deal the guest price less our commission. The rate is the one on the day the guest booked, so a new rate card never changes what was sold.
 - **A late cancellation:** when a guest cancels a stop the partner had committed to (instant, or they said yes), the partner keeps their share for the notice given: nothing at 14 days or more, half at 7 to 13 days, all under 7 (the agreement's scale, or the product's own Schedule A row). Nothing is owed when you gave a full refund because the partner or the weather stopped the day, or when the partner said no.
 
-Your own stops (Senchi's own) never appear. A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
+Your own stops (Senchi's own) never appear. Affiliates are on the list too: see [Affiliates](#affiliates). A stop with **no rate** is listed in yellow at the top: set the product's net rate in the catalogue and it joins the next list.
 
 Each payout says how long its oldest stop has waited; the aim is to pay within 7 days of the service, and anything older turns red. Tap **See the stops** on a payout for each booking, stop, units, rate and amount. "Today's rate" means the stop was booked before rates were copied onto bookings, so today's product rate was used.
 
@@ -46,3 +46,13 @@ The payout turns **Paid** when Paystack's own record says the money went.
 ## Monthly statement
 
 Pick the partner and the month, then **PDF** or **CSV**. It lists each stop on a payout whose trip day was in that month (a late cancellation too): booking code, stop, units, rate, the share kept for a late cancellation, the amount, which payout it's on, and when and how it was paid. Stops join a payout when the list is built, so take a month's statement after the Monday that follows it. Then it gives the totals: owed, paid and still owed. It has no guest names or numbers, so you can send it to the partner as it is.
+
+## Affiliates
+
+An affiliate (a creator, an HR contact or a partner, D171) earns a share of each booking that came by their link, once its trip is done. They're paid on this list once a month (#533, D228):
+
+- The first build of a month adds each affiliate's earnings from trips in earlier months to their payout, marked **Affiliate**. **See the bookings** shows each booking and its share. This month's earnings wait until the month ends.
+- An affiliate's payout starts only once what they're owed (across all hosts) reaches the smallest monthly payout (GH₵50 to start, set in System → Gift cards and codes → Settings). Less waits for the next month.
+- 82Brands pays affiliates, so only a sys-admin can: **Mark paid** with the mobile-money reference, or **Pay now** once their Paystack recipient is set in System → Gift cards and codes → Affiliates. A host's owners and admins see these payouts but can't mark them paid. Withholding tax for a person is at the individuals' rate.
+- The 7-day aim is for partners: an affiliate's payout never turns red.
+- **Monthly statement:** pick the affiliate (marked "(affiliate)") and the month: each booking that earned them a share that month, the payout it's on, and when it was paid. No guest details, so you can send it as it is.

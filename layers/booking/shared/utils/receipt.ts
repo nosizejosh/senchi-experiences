@@ -43,6 +43,10 @@ export interface ReceiptInput {
   giftCardLast4?: string | null
   /** The taxes in the booking's total (#549, D215), as the receipt shows them */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** A refund's part of those taxes (#568): what it takes back; null when it takes none back (a card taxed at its sale) */
+  refundTaxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** A payment by a gift card taxed at its sale (#568, D225): say its taxes were charged when the card was bought */
+  cardTaxedAtSale?: boolean
   /** 82Brands' TIN or VAT number, while VAT is on */
   vatNumber?: string | null
 }
@@ -97,6 +101,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       const left = r.totalPesewas - net
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
       lines.push(...taxText(r))
+      if (r.cardTaxedAtSale) lines.push(`This payment of ${cedis(r.amountPesewas)} was by a gift card whose taxes were charged when the card was bought, so they aren't charged again.`)
     }
   }
   else {
@@ -111,6 +116,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push('It can take a few working days to show, depending on your bank or network.')
     }
     lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
+    lines.push(...refundTaxText(r))
   }
   lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, r.appName)
   const subject = r.kind === 'payment'
@@ -139,6 +145,16 @@ function taxText(r: ReceiptInput): string[] {
   const out = [`The total of ${cedis(r.totalPesewas)} includes:`]
   for (const t of r.taxes.lines) out.push(`  ${t.label} ${percentOf(t.rateBp)}: ${cedis(t.amountPesewas)}`)
   if (r.taxes.more) out.push(r.taxes.lines.length ? '  other taxes and levies' : '  taxes and levies')
+  return out
+}
+
+/** The taxes a refund takes back (#568): its share of each, by its part of the total */
+function refundTaxText(r: ReceiptInput): string[] {
+  const t = r.refundTaxes
+  if (!t || (!t.lines.length && !t.more)) return []
+  const out = [`The refund of ${cedis(r.amountPesewas)} takes back:`]
+  for (const l of t.lines) out.push(`  ${l.label} ${percentOf(l.rateBp)}: ${cedis(l.amountPesewas)}`)
+  if (t.more) out.push(t.lines.length ? '  its share of other taxes and levies' : '  its share of the taxes and levies')
   return out
 }
 
