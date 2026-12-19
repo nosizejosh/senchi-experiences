@@ -78,6 +78,6 @@ As the owner, the day after P1's trip.
 | `theme-editing.md` | Senchi test plan: theme editing | 58 |
 | `trip-companion.md` | Senchi test plan: trip companion | 23 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
-| `weather.md` | Senchi test plan: weather | 12 |
+| `weather.md` | Senchi test plan: weather | 35 |
 
 The 14 plans that were Claude Docs moved here word for word on 16 Dec 2026 (#484); each old doc says where it went. The planner and two-step sign-in plans had no CSV, so their titles, minutes and access are first estimates: correct them here.

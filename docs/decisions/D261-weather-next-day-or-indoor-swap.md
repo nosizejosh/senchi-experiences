@@ -15,3 +15,10 @@
 - **Not in this:** moving to a day other than the next; swaps across hosts; partners setting their own weather lines (waits for partners editing their products).
 - **Why:** #590: "Both change the price, so each needs money taken or refunded … and its own decision before building." Asking first and charging after everyone says yes keeps the guest from paying for something a partner may refuse, and the hold keeps the places while they pay. Refunds keep D104's two-step rule, so no money leaves without a person.
 - **Replaces:** D229's "Not in this: a move to another day … and a swap for an indoor stop".
+- **As built (19 December, same pull request):**
+  - **Bookings paid in shares** (D177) don't get these choices yet: who pays the difference is the organiser's call, so the guest is told to ask a person. Follow-up: a `later` issue.
+  - **The next day's money:** the stop's old price comes off and its price on the new day goes on (plus the night), so the difference is the new total less the old, as above.
+  - **The difference** is paid as a balance payment pointing at the change (`payment.weather_change_id`); money owed back is sent as a refund with the reason `admin`, by an owner or admin with two-step sign-in. Neither needed a new value in a database check.
+  - **One more night** is its own line on the stay, at the stay's rate that night, so the partner is paid that night's rate (the stay's own line keeps its rate).
+  - **A payment made at Paystack before the deadline** but verified after it still applies the change if its places are free; otherwise it's refunded in full.
+
