@@ -283,7 +283,7 @@ After the #54 pull request is on staging. Phone and laptop, signed out.
 ### H5. The privacy notice · 3 min · guest
 **Steps:** Tap Privacy.
 
-**Expected:** "This site is run by 82Brands, Accra, which books trips as the booking agent of licensed local partners (see the booking terms).", with a working link to the terms, and the sections Tell me when sign-ups, Telling us what you have in mind, Planning on your phone, Bookings, Your booking's link and the trip card, Your choices.
+**Expected:** "This site is run by 82Brands, Accra, which books trips as the booking agent of licensed local partners (see the booking terms).", with a working link to the terms, and the sections Tell me when sign-ups, Telling us what you have in mind, Planning on your phone, Bookings, Your booking's link and the trip card, Your choices. Under Bookings: "An AI assistant you use can make the booking for you with the details you give it: we keep the assistant's name with the booking, and you agree to the booking terms and pay on our page yourself."
 
 ### H6. Links between them · 1 min · guest
 **Steps:** From the terms, tap privacy notice; from the privacy notice, tap booking terms.
