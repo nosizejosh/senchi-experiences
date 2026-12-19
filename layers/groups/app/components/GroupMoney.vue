@@ -135,6 +135,7 @@ async function pay() {
           <span v-if="organiser && collecting && !p.me && p.status === 'due' && (p.nowPesewas ?? 0) > 0" class="flex w-full flex-wrap items-center gap-2">
             <button type="button" class="g-chip" :disabled="busy" @click="remind(p.number, p.firstName)">Remind {{ p.firstName }}</button>
             <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ when(p.remindedAt) }}</span>
+            <span v-else-if="p.unreachable" class="text-[0.8125rem] text-ds-ink-muted">Can't be texted yet: tell them yourself</span>
           </span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
@@ -146,7 +147,7 @@ async function pay() {
       <div v-if="organiser && collecting" class="mt-3 space-y-2">
         <button v-if="owing.length > 1" type="button" class="g-chip" :disabled="busy" @click="remind('all')">Remind everyone who hasn't paid</button>
         <label class="g-check"><input type="checkbox" :checked="b.showAmounts" :disabled="busy" @change="showAmounts(($event.target as HTMLInputElement).checked)"> Show everyone's amounts to the group</label>
-        <p class="text-[0.8125rem] text-ds-ink-muted">Everyone who pays gets a text (and an email where there is one) when the bill is split and 3 hours before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. You can remind someone yourself every 6 hours.</p>
+        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours.</p>
       </div>
       <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">

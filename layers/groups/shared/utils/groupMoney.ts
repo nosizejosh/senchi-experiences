@@ -31,6 +31,8 @@ export interface TrackedPayer {
   nowPesewas: number | null
   /** Organisers only: when they were last reminded (ISO), else null */
   remindedAt: string | null
+  /** Organisers only: no reminder could reach them (a number outside Ghana until WhatsApp, #102) */
+  unreachable: boolean
 }
 
 /** Where one payer stands, in words a member can see without amounts */
@@ -47,7 +49,7 @@ export function payState(p: Pick<FullPayer, 'status' | 'paidPesewas' | 'leftPese
  * organisers showed amounts to everyone. `reminded`: payer number → when
  * last reminded, given to organisers only.
  */
-export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: boolean, reminded?: Map<number, Date> | null }): TrackedPayer[] {
+export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: boolean, reminded?: Map<number, Date> | null, unreachable?: Set<number> | null }): TrackedPayer[] {
   return payers.map((p) => {
     const see = o.shown || p.me
     return {
@@ -60,7 +62,8 @@ export function trackPayers(payers: FullPayer[], o: { shown: boolean, deposit: b
       paidPesewas: see ? p.paidPesewas : null,
       leftPesewas: see ? p.leftPesewas : null,
       nowPesewas: see ? p.nowPesewas : null,
-      remindedAt: o.reminded?.get(p.number)?.toISOString() ?? null
+      remindedAt: o.reminded?.get(p.number)?.toISOString() ?? null,
+      unreachable: !!o.unreachable?.has(p.number)
     }
   })
 }
