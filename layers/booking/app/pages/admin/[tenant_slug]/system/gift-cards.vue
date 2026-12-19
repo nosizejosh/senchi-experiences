@@ -236,7 +236,7 @@ async function saveSettings() {
         <div class="rounded-lg border border-default p-3"><p class="text-xs text-muted">Running out in 30 days</p><p class="text-lg font-semibold">{{ cards.totals.endingSoon }}</p></div>
       </div>
       <p v-if="!cards?.cards.length" class="rounded-lg border border-default p-4 text-sm text-muted">No gift cards yet. Turn on selling in Settings.</p>
-      <div v-else class="overflow-x-auto rounded-lg border border-default">
+      <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Table, scrolls sideways">
         <table class="w-full text-sm">
           <thead class="text-left text-xs text-muted"><tr><th class="p-2">Card</th><th class="p-2">From</th><th class="p-2">Status</th><th class="p-2 text-right">Amount</th><th class="p-2 text-right">Left</th><th class="p-2">Use by</th><th class="p-2" /></tr></thead>
           <tbody class="divide-y divide-default">

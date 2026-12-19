@@ -53,7 +53,8 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     </template>
 
     <template #body>
-      <div class="flex flex-col gap-4 sm:gap-6 lg:gap-12 w-full lg:max-w-2xl mx-auto">
+      <!-- It scrolls on a phone when a page runs long, so it takes keyboard focus (#471: axe in CI) -->
+      <div class="flex flex-col gap-4 sm:gap-6 lg:gap-12 w-full lg:max-w-2xl mx-auto" tabindex="0" role="region" aria-label="Settings">
         <NuxtPage />
       </div>
     </template>

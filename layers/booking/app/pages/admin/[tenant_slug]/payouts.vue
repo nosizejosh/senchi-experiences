@@ -230,7 +230,7 @@ async function register() {
               <UButton v-if="p.method === 'paystack' && ['sending', 'awaiting_otp', 'failed'].includes(p.status) && data.canMarkPaid" label="Check with Paystack" size="sm" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :loading="busy === p.id" @click="check(p)" />
               <span v-if="data.canTransfer && data.transfersOn && !p.canTransfer && ['owed', 'failed'].includes(p.status)" class="self-center text-xs text-muted">Register their mobile money below to pay now.</span>
             </div>
-            <div v-if="shown === p.id" class="mt-3 overflow-x-auto">
+            <div v-if="shown === p.id" class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
               <table class="w-full text-sm">
                 <thead class="text-left text-xs text-muted">
                   <tr><th class="py-1 pr-3 font-normal">Day</th><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">Stop</th><th class="py-1 pr-3 text-right font-normal">Units × rate</th><th class="py-1 text-right font-normal">Owed</th></tr>

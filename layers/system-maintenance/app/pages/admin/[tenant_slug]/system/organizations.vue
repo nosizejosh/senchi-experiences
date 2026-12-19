@@ -102,7 +102,7 @@ async function toggle(o: OrgRow, kind: 'isHost' | 'isPartner') {
             <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
           </div>
         </template>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Table, scrolls sideways">
           <table class="w-full text-sm">
             <thead class="text-left text-muted">
               <tr>
