@@ -29,6 +29,15 @@ const { data: page, error } = props.slug
 
 useHead({ title: () => page.value?.title ? `${page.value.title} · Help` : 'Help' })
 
+// Opened from a search result or a link on another page, the router's own scroll runs before this page has
+// drawn, so the section was never reached (#667): go to it once the page is on screen, and when the hash changes
+function toSection() {
+  const id = decodeURIComponent(route.hash.slice(1))
+  if (id) nextTick(() => document.getElementById(id)?.scrollIntoView())
+}
+onMounted(toSection)
+watch(() => route.hash, toSection)
+
 const pages = computed(() => list.value?.pages ?? [])
 const nav = computed(() => pages.value.map(p => ({ label: p.title, to: `${props.base}/${p.slug}`, active: p.slug === props.slug })))
 const toc = computed(() => (page.value?.headings ?? []).filter(h => h.level === 2).map(h => ({ label: h.text, to: `#${h.id}` })))
