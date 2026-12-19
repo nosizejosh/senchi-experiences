@@ -33,7 +33,8 @@ export function outcomeOfCharge(
   const full = o.totalPesewas != null && o.paidPesewas >= o.totalPesewas
   // Split payment (#101, D178): the booking waits, places held, until what it needs is in (every share, or with a deposit split every deposit part, #548); one that ended keeps nothing
   if (o.split && current === 'expired') return { kind: 'refund', reason: 'late_payment' }
-  if (o.split && current === 'awaiting_payment' && !(o.splitReady ?? full)) return { kind: 'advance', status: 'awaiting_payment', steps: [] }
+  // A split quote (#534, D221) waits as a quote the same way
+  if (o.split && (current === 'awaiting_payment' || current === 'quoted') && !(o.splitReady ?? full)) return { kind: 'advance', status: current, steps: [] }
   switch (current) {
     case 'awaiting_payment':
     case 'quoted':

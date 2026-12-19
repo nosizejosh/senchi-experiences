@@ -100,6 +100,8 @@ Before you save, you can change which stops the quote has:
 
 Only published stops in your own catalogue can be added. The guest's link stays the same and shows the new stops. The group size stays as the guest asked: to change it, ask the guest to plan again.
 
+A quote a group has split between its members (#534, D222) can't be priced again, have stops added or taken off, or move to another day: each share was worked out from it, and some may be paid. To change it, cancel it (each payer gets their part back by the booking's terms) and ask the group to book again.
+
 ## Changing the date
 
 Owners and admins can move a request, a quote or a booked day (paid in part or in full) to another day:
@@ -146,6 +148,10 @@ A stop the partner must confirm shows **Partner said yes** and **Partner said no
 - **No** cancels the whole booking and refunds the guest in full. A box shows the refund and asks you to confirm. Ring the guest first: they may rather swap the stop, and only a new plan can do that.
 
 Answering **No** refunds the guest, so it needs two-step sign-in, as cancelling does (Settings → Security).
+
+### Weather moves
+
+When the forecast for an outdoor stop crosses the partner's lines, the guest may ask to move it to another departure the same day ([08 The weather](08-guest-site.md#the-weather)). The stop then says "Because of the weather the guest asks to move this to 10:00". A partner with a login answers on their Home. For a partner without one, or a stop you run yourself, you're emailed once: call the partner, then tap **Yes, move it to 10:00** or **No, keep 14:00**. Yes moves the places at once (if that departure has filled up, you'll be told); nothing changes until a yes. Either way the guest is told by text and email. It must be answered before the day; on the day the stop still shows the ask, without the buttons: change the stop with the guest.
 
 ## Cancelling
 

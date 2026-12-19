@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.stubGlobal('createError', (opts: any) => Object.assign(new Error(opts.message), opts))
+vi.stubGlobal('createError', (opts: { message?: string }) => Object.assign(new Error(opts.message), opts))
 
 const { paystackError } = await import('../../../layers/payments/server/utils/paystackError')
 
@@ -10,7 +10,8 @@ describe('paystackError (D23)', () => {
     try {
       paystackError(fetchErr)
       expect.unreachable()
-    } catch (e: any) {
+    } catch (err) {
+      const e = err as Error & { statusCode?: number }
       expect(e.statusCode).toBe(502)
       expect(e.message).toBe('Paystack: Duplicate Transaction Reference')
     }
@@ -20,7 +21,8 @@ describe('paystackError (D23)', () => {
     try {
       paystackError(new Error('fetch failed'))
       expect.unreachable()
-    } catch (e: any) {
+    } catch (err) {
+      const e = err as Error & { statusCode?: number }
       expect(e.statusCode).toBe(502)
       expect(e.message).toBe('Paystack: fetch failed')
     }

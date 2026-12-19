@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
 import { affiliate, affiliateEarning, booking, giftCard, organization, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { affiliateShare, marginOfBooking, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
+import { affiliateShare, marginOfBooking, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -12,6 +12,8 @@ import { lockCard, moveBalance } from './giftCardLedger'
 import { ghanaToday } from '../../shared/utils/cancel'
 import { sendCard } from './giftCards'
 import { BookingError } from './submitBooking'
+import { payeeYear } from './payeeYear'
+import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
@@ -197,11 +199,15 @@ async function recordAffiliateEarnings() {
     select b.id, b.code, b.affiliate_id, b.code_terms, b.tax_terms, b.discount_pesewas, (select max(l.on_date) from booking_line l where l.booking_id = b.id)::text as on_date,
       (select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.method = 'paystack')
         - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status = 'processed' and p.method = 'paystack') as paystack_in,
-      ${NET_IN}::int as net_in
+      ${NET_IN}::int as net_in,
+      -- Paid by gift cards taxed at their sale (#568, D215), less what went back onto them: those taxes were charged at the sale
+      (select coalesce(sum(p.amount_pesewas), 0) from payment p join gift_card g on g.id = p.gift_card_id where p.booking_id = b.id and p.status = 'success' and g.tax_breakdown is not null)
+        - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id join gift_card g on g.id = p.gift_card_id where r.booking_id = b.id and r.status = 'processed' and g.tax_breakdown is not null) as card_taxed,
+      b.total_pesewas
     from booking b
     where b.affiliate_id is not null and ${TRIP_DONE}
       and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
-    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { kind: string, shareKind?: ShareKind, shareValue?: number, affiliate?: { shareKind: ShareKind, shareValue: number } } | null, discount_pesewas: number, tax_terms: unknown, on_date: string, paystack_in: number, net_in: number }>
+    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { kind: string, shareKind?: ShareKind, shareValue?: number, affiliate?: { shareKind: ShareKind, shareValue: number } } | null, discount_pesewas: number, tax_terms: unknown, on_date: string, paystack_in: number, net_in: number, card_taxed: number, total_pesewas: number | null }>
   let made = 0
   for (const d of due) {
     // The affiliate's terms: the booking's own, or nested under a friend's code on the same booking
@@ -213,7 +219,8 @@ async function recordAffiliateEarnings() {
     // Shared out the way the booking's own taxes were: money off first, then each stop by its kind
     const live = lines.map(l => ({ kind: l.kind, amountPesewas: ['cancelled', 'declined'].includes(l.status) ? null : l.amount_pesewas }))
     const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
-    const taxed = lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0)
+    // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold
+    const taxed = taxesLessCardPart(lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0), Number(d.card_taxed), Number(d.total_pesewas ?? 0))
     const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in))
     const margin = parts.marginPesewas
     const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
@@ -256,21 +263,26 @@ export async function listAffiliates() {
   const rows = await db.select().from(affiliate).orderBy(affiliate.name)
   const sums = (await db.execute(sql`
     select affiliate_id, count(*)::int as bookings,
-      coalesce(sum(amount_pesewas) filter (where status = 'owed'), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null), 0)::int as owed,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is null and on_date >= date_trunc('month', now() at time zone 'UTC')::date), 0)::int as this_month,
+      coalesce(sum(amount_pesewas) filter (where status = 'owed' and payout_id is not null), 0)::int as on_list,
       coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
-    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, paid: number }>
+    from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, this_month: number, on_list: number, paid: number }>
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
   const wht = (await getTaxSettings()).settings.withholding
-  const years = (await db.execute(sql`select affiliate_id, coalesce(sum(amount_pesewas), 0)::int as y from affiliate_earning where status = 'paid' and paid_at >= date_trunc('year', now()) group by affiliate_id`)).rows as Array<{ affiliate_id: string, y: number }>
+  // The year so far for each, on both paths (#568, D225), as Mark paid will count it
+  const years = new Map<string, number>()
+  for (const a of rows) years.set(a.id, await payeeYear(db, { partnerId: a.partnerOrganizationId, affiliateId: a.id }))
   return rows.map(a => {
     const s = sums.find(x => x.affiliate_id === a.id)
     // What to send when it's paid: what's owed less withholding tax (#549, D216), worked out the way Mark paid will
-    const w = withholdingOn(s?.owed ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.find(y => y.affiliate_id === a.id)?.y ?? 0, wht)
+    // Only this month's off-list earnings can be marked paid by hand (D228)
+    const w = withholdingOn(s?.this_month ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
-      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, paidPesewas: s?.paid ?? 0,
-      whtRateBp: w.rateBp, toSendPesewas: (s?.owed ?? 0) - w.withheldPesewas
+      bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, byHandPesewas: s?.this_month ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
+      whtRateBp: w.rateBp, toSendPesewas: (s?.this_month ?? 0) - w.withheldPesewas
     }
   })
 }
@@ -318,35 +330,50 @@ export async function affiliateEarnings(id: string) {
 }
 
 /**
- * Marks an affiliate's owed earnings paid, once their total reaches the
- * smallest payout (the setting; less carries to next month, D171). The money
- * itself goes by Paystack transfer or by hand; `reference` records which.
+ * Marks an affiliate's owed earnings paid by hand, once their total reaches
+ * the smallest payout (the setting; less carries to next month, D171). Since
+ * #533 (D228) affiliates are paid on the payout list: this is only for this
+ * month's earnings, paid early outside it; earnings of ended months belong
+ * to the list and are refused here, so the two never pay the same earning.
  */
 export async function markAffiliatePaid(id: string, opts: { userId: string, reference: string, expectPesewas: number }) {
   const { settings } = await getCodeSettings()
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
+    // The payout list's lock too (D225): a partner's payouts and its affiliate payments count one year, so they never count it at once
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
     await tx.execute(sql`select id from affiliate where id = ${id}::uuid for update`)
-    const owed = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed')))
+    // Only this month's earnings not on a payout (#533, D228): ended months are the payout list's, so the two never compete
+    const monthStart = `${ghanaToday().slice(0, 7)}-01`
+    const offList = await tx.select().from(affiliateEarning).where(and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'owed'), isNull(affiliateEarning.payoutId)))
+    if (offList.some(e => e.onDate < monthStart)) throw new BookingError(409, 'Earnings from months that have ended are paid on the payout list: build it on Payouts and pay them there.')
+    const owed = offList
+    const onList = ((await tx.execute(sql`select code from payout where affiliate_id = ${id}::uuid and status in ('owed', 'failed', 'sending', 'awaiting_otp') order by code`)).rows as Array<{ code: string }>).map(r => r.code)
     const total = owed.reduce((n, e) => n + e.amountPesewas, 0)
-    if (!owed.length) throw new BookingError(409, 'Nothing is owed.')
+    if (!owed.length) throw new BookingError(409, `Nothing is owed off the payout list.${onList.length ? ` This affiliate's earnings are on ${onList.join(', ')} on Payouts: if you already sent the money, mark that payout paid there with your reference.` : ''}`)
     if (total < settings.affiliate.minPayoutPesewas) throw new BookingError(409, 'Less than the smallest payout: it carries to next month.')
     // Withholding tax (#549, D216): a person at the individuals' rate, a partner organisation at theirs, once the year passes the threshold
     const [a] = await tx.select({ partnerId: affiliate.partnerOrganizationId }).from(affiliate).where(eq(affiliate.id, id)).limit(1)
-    const [{ year }] = (await tx.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as year from affiliate_earning where affiliate_id = ${id}::uuid and status = 'paid' and paid_at >= date_trunc('year', now())`)).rows as [{ year: number }]
+    // The year so far on both paths (#568, D225): its paid earnings and, for a partner organisation, its paid payouts
+    const year = await payeeYear(tx, { partnerId: a?.partnerId ?? null, affiliateId: id })
     const w = withholdingOn(total, a?.partnerId ? { partnerId: a.partnerId } : { individual: true }, year, (await getTaxSettings()).settings.withholding)
     // What was sent must be what's left to send now (D216): settings or earnings may have changed since the page was opened
-    if (total - w.withheldPesewas !== opts.expectPesewas) throw new BookingError(409, 'The amount changed since you opened the list. Look again before marking it paid.')
+    if (total - w.withheldPesewas !== opts.expectPesewas) throw new BookingError(409, `The amount changed since you opened the list. Look again before marking it paid.${onList.length ? ` Earnings moved to ${onList.join(', ')} on Payouts: if you already sent the money, mark that payout paid there with your reference.` : ''}`)
     // The total withheld is the rate on the total (as the list showed), shared in proportion; the largest earning takes the remainder
     const shares = owed.map(e => Math.floor(w.withheldPesewas * e.amountPesewas / total))
     const largest = owed.reduce((m, e, i) => e.amountPesewas > owed[m]!.amountPesewas ? i : m, 0)
     shares[largest]! += w.withheldPesewas - shares.reduce((n, x) => n + x, 0)
     let withheld = 0
+    // One moment for the whole payment, so its earnings read as one payment (#555)
+    const paidAt = new Date()
     for (const [n, e] of owed.entries()) {
       const held = shares[n]!
       withheld += held
-      await tx.update(affiliateEarning).set({ status: 'paid', paidAt: new Date(), paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
+      await tx.update(affiliateEarning).set({ status: 'paid', paidAt, paidBy: opts.userId, reference: opts.reference, whtRateBp: w.rateBp, withheldPesewas: held }).where(eq(affiliateEarning.id, e.id))
     }
+    // This payment may take a partner past the threshold: its owed payouts follow at once, not at the next build (D225)
+    if (a?.partnerId) await rewithholdPartner(tx, a.partnerId)
+    else await rewithholdAffiliate(tx, id)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
   await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })

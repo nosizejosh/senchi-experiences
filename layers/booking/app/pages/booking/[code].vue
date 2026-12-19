@@ -46,19 +46,23 @@ interface View {
   paidPesewas: number
   refundedPesewas: number
   netPesewas: number
-  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean }>
+  payments: Array<{ reference: string, purpose: string, amountPesewas: number, status: string, paidAt?: string | null, giftCard?: boolean, taxedAtSale?: boolean, refundedPesewas?: number }>
   /** Gift cards can pay here (#62, D170) */
   giftCards?: boolean
   /** The guest's own code for friends, once earned (#62, D171) */
   referral?: { code: string, friendOffPesewas: number, friendMinPesewas: number, rewardPesewas: number } | null
   /** A quote's last day to pay, and the host's note (#39) */
   quoteValidUntil?: string | null
+  /** A split quote's deadline (#534): sooner than the quote's last day */
+  splitDueBy?: string | null
   quoteNote?: string | null
   /** False for a booking an assistant made until the person agrees here (#358, D85) */
   termsAccepted?: boolean
   /** An offer code and what it took off (D100); the lines add up to totalPesewas + discountPesewas */
   promoCode?: string | null
   discountPesewas?: number
+  /** A company's invoice in force (#63, D224) */
+  invoice?: string | null
 }
 interface Trip { title: string | null, occasion: string, invite: string | null, stops: TripStop[] }
 
@@ -134,6 +138,8 @@ const day = (iso: string, long = false) => formatDate(new Date(`${iso}T00:00:00Z
 const todayIso = () => new Date().toISOString().slice(0, 10)
 const words = computed(() => statusWords(v.value.status, { paidAny: v.value.paidPesewas > 0, balancePesewas: v.value.balancePesewas }))
 const left = computed(() => v.value.totalPesewas == null ? null : Math.max(v.value.totalPesewas - v.value.netPesewas, 0))
+// Paid by gift cards taxed when they were bought (#568, D215): those taxes aren't charged again
+const cardTaxed = computed(() => v.value.payments.filter(p => p.status === 'success' && p.taxedAtSale).reduce((n, p) => n + p.amountPesewas - (p.refundedPesewas ?? 0), 0))
 // Before the deposit is all in: what's left of it (a gift card may have paid part, #62), as the server's checkout asks
 /** The priced stops on the bill (#549): one line each, as the total adds them up */
 const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancelled' && l.amountPesewas != null))
@@ -176,7 +182,7 @@ const next = computed(() => nextUp({
   payNow: cedis(payAmount.value),
   left: left.value && v.value.netPesewas ? cedis(left.value) : null,
   total: cedis(v.value.totalPesewas),
-  dueWords: v.value.status === 'quoted' ? (v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
+  dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0
 }))
@@ -432,6 +438,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
               <span>{{ PURPOSE[p.purpose] ?? 'Payment' }}{{ p.giftCard ? ' by gift card' : '' }} · {{ p.reference }}</span><span>{{ cedis(p.amountPesewas) }}<template v-if="p.paidAt"> · {{ day(p.paidAt.slice(0, 10)) }}</template></span>
             </li>
           </ul>
+          <p v-if="cardTaxed && v.taxes" class="mt-2 text-[0.8125rem] text-theme-muted">{{ cedis(cardTaxed) }} of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again.</p>
+          <!-- A company's invoice (#63, D224): the PDF, with this page's own token -->
+          <p v-if="v.invoice" class="mt-3 border-t border-theme-border pt-3 text-[0.8125rem]"><a :href="`/api/bookings/${v.code}/invoice?token=${encodeURIComponent(token)}`" class="underline" download>Invoice {{ v.invoice }} (PDF)</a></p>
           <p class="mt-2 text-[0.8125rem] text-theme-muted">Receipts to download come later.</p>
         </div>
       </section>

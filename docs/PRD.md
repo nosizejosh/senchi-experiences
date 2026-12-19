@@ -14,7 +14,7 @@ Phase 0 goes live by **28 February 2027**: a mobile-web booking site that sells 
 | 2 | Themes at launch | All ten themes exist as data. Seven are bookable: Lake day-out, Romantic weekend, Team day-out, Anniversary or birthday, Graduation, Funeral weekend, Business trip. Three are interest-list pages: Honeymoon, Wellness reset, Diaspora homecoming. |
 | 3 | Launch partners | Dodi World (cruise), Afrikiko Riverfront (riverside food), one resort day pass (Royal Senchi or Volta Hotel), one partner lodge, one driver. |
 | 4 | Framework and base | Nuxt, starting from NuxtLayersStarter, with FloatIQ's payment service ported in as a payments layer. |
-| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No invoicing in Phase 0. |
+| 5 | Team day-out payment | The site builds a quote; the company pays a 50% deposit through Paystack and the balance 7 days before. No credit terms in Phase 0; companies get an invoice from the booking (D223, D224, #63). |
 | 6 | Seller | 82Brands sells and holds the Paystack account until the accountant advises otherwise. The seller's name is a config value. |
 | 7 | Licence model | Until the Ghana Tourism Authority answers, the site sells as the booking agent of licensed operators: each item names its operator and shows their terms. |
 
@@ -206,15 +206,15 @@ Everything below waits for a later phase so Phase 0 can ship by 28 February. The
 | Not in Phase 0 | Comes in |
 | --- | --- |
 | Group trips: shared plans, rosters, split payment by mobile money or card, payment tracker and reminders, team budgets (D31, epic #98) | Phase 1, March to June 2027; groundwork in Phase 0 |
-| AI chat concierge (web and WhatsApp) | Phase 1, March to June 2027 |
+| AI chat concierge, in English: web first, then WhatsApp once Meta has verified 82Brands (#61, D237 to D239) | Phase 1, March to June 2027 |
 | Gift vouchers, referral and affiliate codes | Phase 1 |
-| Corporate accounts, invoicing, annual rate cards | Phase 1 |
+| Corporate accounts, invoicing, annual rate cards | Phase 1: built in #63 (D223, D224). Still later: credit terms (#583), emailing invoices (#584), company staff booking for themselves (#585) |
 | Partners confirming by tapping WhatsApp buttons; price-list photo to catalogue | Phase 1 |
 | Senchi's own flats, channel manager (Airbnb, Booking.com), founding-guest codes | Phase 2, about three months before opening |
 | In-stay QR ordering, offline host app | Phase 2 |
 | Automatic partner payouts by Paystack split, partner self-service page | Phase 3, after opening |
 | Dynamic pricing, membership, other hosts on the platform | Phase 3 |
-| MCP server for AI agents (D34, #120); full AI concierge with voice and local languages (#61) | Phase 1 |
+| MCP server for AI agents (D34, #120) | Phase 1 |
 | Dollar prices, Twi and Ga, music per theme, native apps | Not planned yet |
 | Displaying reviews on the site | Once there are 10 reviews; collecting them starts in Phase 0 |
 
@@ -349,7 +349,7 @@ Goal: features Airbnb Experiences doesn't offer in our markets, built in order o
 | Differentiator | What the guest gets | Phase | Size | Issue |
 | --- | --- | --- | --- | --- |
 | Trust layer | Each ticket shows the partner's licences and safety checks, and when we last tested the experience | Phase 1 | S–M | #136 |
-| Voice in Ghanaian languages | Talk to the buddy in Twi, Ga, Ewe or Fante as well as English and French; every answer shown back to correct | Phase 1 | M | #130 |
+| Voice in Ghanaian languages | Talk to the buddy in Twi, Ga, Ewe or Fante as well as English and French; every answer shown back to correct | Later: shelved for Phase 1 (D236) | M | #130 |
 | Near you, anywhere | Discovery by travel time from where you are, and a plan-from-abroad mode for the diaspora and visitors | Phase 1 | M | #131 |
 | Surprise mode | Plan a birthday, proposal or anniversary the guest of honour can't see, with a teaser invite and a reveal on the day | Phase 1 | S–M | #134 |
 | Weather-aware plans | I suggest moving outdoor stops before rain or wind, one tap under the change terms | Phase 1 | S–M | #135 |
