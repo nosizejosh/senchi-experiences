@@ -1,5 +1,5 @@
 import { askHelpEnv } from '../../../utils/askHelpEnv'
-import { desc, gte } from 'drizzle-orm'
+import { desc, gte, sql } from 'drizzle-orm'
 import { helpQuestion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     sectionsSent: helpQuestion.sectionsSent,
     costMicroUsd: helpQuestion.costMicroUsd,
     askedAt: helpQuestion.askedAt
-  }).from(helpQuestion).where(gte(helpQuestion.askedAt, since)).orderBy(desc(helpQuestion.askedAt)).limit(200)
+  }).from(helpQuestion).where(gte(helpQuestion.askedAt, since)).orderBy(sql`${helpQuestion.outcome} = 'answered'`, desc(helpQuestion.askedAt)).limit(200)
   await logAuditEvent({ userId: admin.id, category: 'platform', action: 'help.questions_read', targetType: 'help_question', targetId: 'list', status: 'success', details: JSON.stringify({ count: rows.length }) })
   const spentPesewas = microUsdToPesewas(spend.costMicroUsd, rates)
   return {

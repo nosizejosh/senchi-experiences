@@ -11,6 +11,6 @@ import { askHelpStatusFor, providerName } from '../../utils/askHelpService'
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
   const readers = await manualReaders(event)
-  const on = (await askHelpStatusFor(readers)).on
+  const on = (await askHelpStatusFor(readers, (event.context.user as { id?: string } | undefined)?.id)).on
   return on ? { on, provider: providerName(askHelpEnv().provider) } : { on }
 })

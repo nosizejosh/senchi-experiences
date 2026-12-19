@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderManualPage, type Audience } from '../../../layers/manual/server/lib/manualDoc'
 import { askHelpSections } from '../../../layers/manual/server/lib/askHelpSections'
 import {
-  ASK_HELP_DEFAULTS, ASK_HELP_LIMITS, NOT_COVERED, askHelpCapState, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
+  ASK_HELP_DEFAULTS, ASK_HELP_LIMITS, NOT_COVERED, askHelpCapState, askHelpGate, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
   askHelpSystemPrompt, askHelpWithDefaults, readAskHelpAnswer
 } from '../../../layers/manual/shared/utils/askHelp'
 import { modelCall } from '../../../layers/concierge/server/utils/conciergeModels'
@@ -153,6 +153,14 @@ describe('the switch (D269)', () => {
     expect(askHelpEnv({ NUXT_HELP_ASK_ENABLED: 'true' })).toMatchObject({ enabled: true, keySet: false })
     expect(askHelpEnv({ NUXT_HELP_ASK_ENABLED: 'yes', NUXT_CONCIERGE_API_KEY: 'k' }).enabled).toBe(false)
     expect(askHelpEnv({ NUXT_HELP_ASK_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: 'k' })).toMatchObject({ enabled: true, keySet: true, provider: 'anthropic', model: 'claude-haiku-5-5' })
+  })
+  it('the gate the server runs: off without the switch or the key, whoever asks and however much is left', () => {
+    expect(askHelpGate({ enabled: false, keySet: true }, true, 'ok')).toEqual({ on: false, why: 'switch' })
+    expect(askHelpGate({ enabled: true, keySet: false }, true, 'ok')).toEqual({ on: false, why: 'key' })
+    expect(askHelpGate({ enabled: false, keySet: false }, true, 'ok').on).toBe(false)
+    expect(askHelpGate({ enabled: true, keySet: true }, false, 'ok')).toEqual({ on: false, why: 'role' })
+    expect(askHelpGate({ enabled: true, keySet: true }, true, 'over')).toEqual({ on: false, why: 'cap' })
+    expect(askHelpGate({ enabled: true, keySet: true }, true, 'near')).toEqual({ on: true, why: null })
   })
   it('a stand-in model only on localhost, never in production', async () => {
     const { askHelpEnv } = await import('../../../layers/manual/server/utils/askHelpEnv')

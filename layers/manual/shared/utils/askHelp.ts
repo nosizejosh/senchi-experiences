@@ -81,6 +81,19 @@ export function askHelpOffered(readers: Iterable<string>, s: AskHelpSettings): b
   return (set.has('tester') && s.testers) || (set.has('host') && s.hosts) || (set.has('partner') && s.partners)
 }
 
+/**
+ * Whether Ask Help is on for one reader, in order: the switch, the key, their
+ * role offered, room under the cap. Pure, so "off without the switch or the
+ * key" is unit-tested on the function the server runs.
+ */
+export function askHelpGate(env: { enabled: boolean, keySet: boolean }, offered: boolean, cap: 'ok' | 'near' | 'over'): { on: boolean, why: 'switch' | 'key' | 'role' | 'cap' | null } {
+  if (!env.enabled) return { on: false, why: 'switch' }
+  if (!env.keySet) return { on: false, why: 'key' }
+  if (!offered) return { on: false, why: 'role' }
+  if (cap === 'over') return { on: false, why: 'cap' }
+  return { on: true, why: null }
+}
+
 /** Limits that keep a question small and quick (not business rules: they bound what one call costs and waits) */
 export const ASK_HELP_LIMITS = {
   /** Characters in a question */

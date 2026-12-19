@@ -13,11 +13,13 @@ const body = z.object({ question: z.string().trim().min(3).max(ASK_HELP_LIMITS.q
  * caller may read go to the model.
  */
 export default defineEventHandler(async (event) => {
+  // Who is asking, first (D27): signed out is 401 before anything else is read
+  const readers = await manualReaders(event)
   setHeader(event, 'cache-control', 'no-store')
   // Spends 82Brands' money: only from this site's own pages (a browser on another site sends its own Origin)
   const origin = getRequestHeader(event, 'origin')
   if (origin !== getRequestURL(event).origin && origin !== String(useRuntimeConfig().public.baseURL || '').replace(/\/$/, '')) throw createError({ statusCode: 403, statusMessage: 'Ask from Help on this site' })
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: `Ask a question of 3 to ${ASK_HELP_LIMITS.questionChars} characters.` })
-  return askHelp(event, parsed.data.question)
+  return askHelp(event, readers, parsed.data.question)
 })

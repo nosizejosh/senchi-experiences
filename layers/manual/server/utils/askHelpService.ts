@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
-import { helpQuestion, helpSpend, platformSetting, settingChange, user as userTable, type HelpSource } from '~~/server/database/schema'
+import { helpQuestion, helpSpend, platformSetting, settingChange, tester, user as userTable, type HelpSource } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { resendInstance } from '~~/server/utils/drivers'
@@ -11,11 +11,11 @@ import { modelCall, ModelError } from '../../../concierge/server/utils/concierge
 import { askHelpEnv } from './askHelpEnv'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
 import {
-  ASK_HELP_FIXED, ASK_HELP_LIMITS, askHelpCapState, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
+  ASK_HELP_FIXED, ASK_HELP_LIMITS, askHelpCapState, askHelpGate, askHelpDiff, askHelpMessage, askHelpOffered, askHelpProblems,
   askHelpSystemPrompt, askHelpWithDefaults, readAskHelpAnswer, type AskHelpSettings
 } from '../../shared/utils/askHelp'
 import { askHelpSections } from '../lib/askHelpSections'
-import { loadManual, manualReaders } from './manualStore'
+import { loadManual } from './manualStore'
 import type { Audience } from '../lib/manualDoc'
 
 /**
@@ -35,7 +35,7 @@ export async function getAskHelpSettings(opts: { fresh?: boolean } = {}) {
   if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, ASK_HELP_KEY)).limit(1)
   const stored = askHelpWithDefaults(row?.value)
-  // A stored value that fails the check is ignored whole (D268's pattern): the defaults stand
+  // A stored value that fails the check is ignored whole: the defaults stand
   const value = { settings: askHelpProblems(stored).length ? askHelpWithDefaults(null) : stored, updatedAt: row ? row.updatedAt.toISOString() : null }
   cached = { at: Date.now(), value }
   return structuredClone(value)
@@ -80,15 +80,26 @@ export async function askHelpMonthSpend(month = conciergeMonth(new Date())) {
 
 export type AskHelpWhy = 'switch' | 'key' | 'role' | 'cap' | null
 
+/**
+ * The roles Ask Help is offered by: the manual's readers, except that a
+ * tester counts only while active (a paused or ended tester still reads the
+ * tester pages, D92, but doesn't spend 82Brands' money, D269)
+ */
+async function offerReaders(readers: Set<Audience>, userId: string | undefined): Promise<Set<Audience>> {
+  if (!readers.has('tester') || readers.has('sys-admin') || !userId) return readers
+  const [t] = await getAdminDB().select({ status: tester.status }).from(tester).where(eq(tester.userId, userId)).limit(1)
+  if (t?.status === 'active') return readers
+  const out = new Set(readers)
+  out.delete('tester')
+  return out
+}
+
 /** On for this reader: the switch, the key, their role offered (D269) and room under the cap */
-export async function askHelpStatusFor(readers: Set<Audience>): Promise<{ on: boolean, why: AskHelpWhy }> {
+export async function askHelpStatusFor(readers: Set<Audience>, userId: string | undefined): Promise<{ on: boolean, why: AskHelpWhy }> {
   const env = askHelpEnv()
-  if (!env.enabled) return { on: false, why: 'switch' }
-  if (!env.keySet) return { on: false, why: 'key' }
-  const [{ settings }, spend, { settings: rates }] = await Promise.all([getAskHelpSettings(), askHelpMonthSpend(), getConciergeSettings()])
-  if (!askHelpOffered(readers, settings)) return { on: false, why: 'role' }
-  if (askHelpCapState(microUsdToPesewas(spend.costMicroUsd, rates), settings) === 'over') return { on: false, why: 'cap' }
-  return { on: true, why: null }
+  if (!env.enabled || !env.keySet) return askHelpGate(env, false, 'ok')
+  const [{ settings }, spend, { settings: rates }, offer] = await Promise.all([getAskHelpSettings(), askHelpMonthSpend(), getConciergeSettings(), offerReaders(readers, userId)])
+  return askHelpGate(env, askHelpOffered(offer, settings), askHelpCapState(microUsdToPesewas(spend.costMicroUsd, rates), settings))
 }
 
 export interface AskHelpReply {
@@ -102,10 +113,9 @@ export interface AskHelpReply {
 }
 
 /** One question (D269): the switch, the role, the limits and the cap first; then the model with the sections; then the counters */
-export async function askHelp(event: H3Event, rawQuestion: string): Promise<AskHelpReply> {
-  const readers = await manualReaders(event)
+export async function askHelp(event: H3Event, readers: Set<Audience>, rawQuestion: string): Promise<AskHelpReply> {
   const user = event.context.user as { id: string } | undefined
-  const status = await askHelpStatusFor(readers)
+  const status = await askHelpStatusFor(readers, user?.id)
   if (!status.on) return status.why === 'cap' ? { ended: 'cap', message: ASK_HELP_FIXED.cap } : { ended: 'off' }
   const userId = user?.id
   if (!userId) throw createError({ statusCode: 401, statusMessage: 'Sign in' })
@@ -193,15 +203,16 @@ export async function askHelp(event: H3Event, rawQuestion: string): Promise<AskH
 async function alertIfNeeded(spend: typeof helpSpend.$inferSelect, settings: AskHelpSettings, rates: Awaited<ReturnType<typeof getConciergeSettings>>['settings']) {
   const state = askHelpCapState(microUsdToPesewas(spend.costMicroUsd, rates), settings)
   if (state === 'ok') return
-  const column = state === 'over' ? helpSpend.alertedCapAt : helpSpend.alertedNearAt
-  const [claimed] = await getAdminDB().update(helpSpend).set(state === 'over' ? { alertedCapAt: new Date() } : { alertedNearAt: new Date() })
-    .where(and(eq(helpSpend.month, spend.month), sql`${column} is null`)).returning({ month: helpSpend.month })
-  if (!claimed) return
   const to = attentionRecipients()
   const config = useRuntimeConfig()
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
+  // No one to tell, or no sender: leave the month unstamped, so the note goes once they are set
   if (!to.length || !from) return
+  const column = state === 'over' ? helpSpend.alertedCapAt : helpSpend.alertedNearAt
+  const [claimed] = await getAdminDB().update(helpSpend).set(state === 'over' ? { alertedCapAt: new Date() } : { alertedNearAt: new Date() })
+    .where(and(eq(helpSpend.month, spend.month), sql`${column} is null`)).returning({ month: helpSpend.month })
+  if (!claimed) return
   const spent = cedisText(microUsdToPesewas(spend.costMicroUsd, rates))
   const cap = cedisText(settings.capCedis * 100)
   const subject = state === 'over' ? `Senchi: Ask Help reached this month's cap (${cap})` : `Senchi: Ask Help has used ${settings.alertPercent}% of this month's cap`
