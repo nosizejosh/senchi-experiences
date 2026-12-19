@@ -1,7 +1,6 @@
 /** The guest's booking screens (#311): words, terms, contact, countdown, key */
 import { describe, expect, it } from 'vitest'
 import { contactProblem, FIRST_PAYMENT, guestPayAmount, holdLeft, keyFor, PAYABLE, statusWords, submissionSig } from '../../../layers/booking/shared/utils/guestBooking'
-import { splitDue } from '../../../layers/booking/shared/utils/split'
 import { termsLine } from '../../../layers/catalogue/shared/utils/cancellation'
 
 const D9 = [{ minDaysBefore: 14, refundPercent: 100 }, { minDaysBefore: 7, refundPercent: 50 }, { minDaysBefore: 0, refundPercent: 0 }]
@@ -70,16 +69,12 @@ describe('keyFor', () => {
 })
 
 describe('guestPayAmount: Pay asks for what checkout charges (#600)', () => {
-  it('a split booking: the booker\'s own share due, not the deposit or total less what the others paid', () => {
-    // Three equal shares of GH₵411, paid in full; Kwame (payer 2) has paid his
-    const payers = [1, 2, 3].map(n => ({ id: `p${n}`, number: n, status: 'due', sharePesewas: 41_100 }))
-    const payments = [{ payerId: 'p2', amountPesewas: 41_100, status: 'success' }]
-    const b = { status: 'awaiting_payment', depositPesewas: 41_100, totalPesewas: 123_300, netPesewas: 41_100 }
-    // What startCheckout charges payer 1 (splitDueNow → splitDue), and what the view sends as splitDuePesewas
-    const charged = splitDue(b, 'full', payers, payments).rows.find(r => r.number === 1)!.nowPesewas
-    expect(charged).toBe(41_100)
-    expect(guestPayAmount({ ...b, splitDuePesewas: charged })).toBe(charged)
-    // Her share settled (covered or paid): nothing for her to pay, so the page shows no Pay
+  // Three equal shares of GH₵411 paid in full; Kwame has paid his. The old sum gave GH₵0 (deposit less paid)
+  const b = { status: 'awaiting_payment', depositPesewas: 41_100, totalPesewas: 123_300, netPesewas: 41_100 }
+  it('a split booking: the booker\'s own share due, as the server sent it, never a sum of the booking\'s totals', () => {
+    expect(guestPayAmount({ ...b, splitDuePesewas: 41_100 })).toBe(41_100)
+    expect(guestPayAmount({ ...b, status: 'confirmed', splitDuePesewas: 27_400 })).toBe(27_400)
+    // Her part paid: nothing, so the page shows no Pay
     expect(guestPayAmount({ ...b, splitDuePesewas: 0 })).toBe(0)
   })
   it('not split: what is left of the deposit first, then of the total', () => {

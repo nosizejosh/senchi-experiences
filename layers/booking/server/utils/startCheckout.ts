@@ -7,6 +7,19 @@ import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../s
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
 
+/**
+ * What a payer is charged now, by Paystack or a gift card (#600): on a split
+ * booking, what's due now (#548, D192: their deposit part while the deposit is
+ * collected, else what's left of their share; never under the smallest
+ * share), the amount the booking page's Pay shows; otherwise `nextCharge()`.
+ * Null when there is nothing to pay.
+ */
+export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3]) {
+  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+  const now = await splitDueNow(tx, b, payer.number, payments)
+  return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
+}
+
 /** A checkout link stays good for reuse this long, so a second tap opens the same one */
 export const CHECKOUT_REUSE_MINUTES = 30
 
@@ -53,9 +66,7 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (payer.status !== 'due') throw new BookingError(409, 'This share is settled: there is nothing for you to pay.')
     if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
-    // A split payer owes what's due now (#548, D192): their deposit part while the deposit is collected, else what's left of their share; never under the smallest share (askNow)
-    const splitNow = b!.split ? await splitDueNow(tx, b!, payer.number, payments) : null
-    const charge = splitNow != null ? (splitNow > 0 ? { amountPesewas: splitNow, purpose: 'share' as const } : null) : nextCharge(b!, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments)
+    const charge = await chargeNow(tx, b!, payer, payments)
     if (!charge) throw new BookingError(409, 'There is nothing to pay on this booking.')
 
     const open = payments.find(p => p.payerId === payer.id && p.status === 'initialized' && p.authorizationUrl

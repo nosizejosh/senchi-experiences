@@ -115,8 +115,15 @@ export function nextUp(o: {
   dueWords?: string | null
   meet?: { time: string, place: string | null, pickup: boolean } | null
   paidAny?: boolean
+  /** A split booking whose booker owes nothing now while others still do (#600): no Pay, and no "Pay GH₵0" */
+  splitPaid?: boolean
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
+  if (o.splitPaid) {
+    // At a split's deadline the places (or the quote) go and everyone who paid gets it back (D178, D221)
+    if (o.status === 'awaiting_payment' && o.holdLeft) return { title: 'You\'ve paid your part', line: `The others have ${o.holdLeft} to pay theirs. If they don't, the places go and you get yours back.`, action: null }
+    if (o.status === 'quoted') return { title: 'You\'ve paid your part', line: `The others pay theirs${o.dueWords ? ` by ${o.dueWords}` : ''}. If they don't, the quote ends and you get yours back.`, action: null }
+  }
   const ended = statusWords(o.status, { paidAny: o.paidAny })
   switch (o.status) {
     case 'awaiting_payment':
@@ -136,6 +143,9 @@ export function nextUp(o: {
   }
   const days = Math.round((Date.parse(`${o.tripDate}T00:00:00Z`) - Date.parse(`${o.today}T00:00:00Z`)) / 86_400_000)
   if (o.status === 'completed' || days < 0) return { title: 'Hope you loved it', line: 'Thank you for coming. Plan the next one whenever you like.', action: 'plan-another' }
+  if (o.splitPaid && days > 0 && (o.status === 'confirmed' || o.status === 'balance_due')) {
+    return { title: 'You\'ve paid your part', line: `You're booked. The others pay the rest of theirs${o.dueWords ? ` by ${o.dueWords}` : ''}.`, action: null }
+  }
   if (o.left && (o.status === 'confirmed' || o.status === 'balance_due')) {
     return { title: `Pay the rest${o.dueWords ? ` by ${o.dueWords}` : ''}`, line: `${o.left} left${o.total ? ` of ${o.total}` : ''}.`, action: 'pay' }
   }

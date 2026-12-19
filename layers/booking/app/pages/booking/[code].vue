@@ -182,8 +182,10 @@ const next = computed(() => nextUp({
   checking: checking.value,
   holdLeft: countdown.value,
   payNow: cedis(payAmount.value),
-  left: left.value && v.value.netPesewas ? cedis(left.value) : null,
-  total: cedis(v.value.totalPesewas),
+  // A split booking (#600): what's left is the booker's own, as Pay asks; the group's total isn't theirs to pay
+  left: v.value.splitDuePesewas != null ? (payAmount.value ? cedis(payAmount.value) : null) : left.value && v.value.netPesewas ? cedis(left.value) : null,
+  total: v.value.splitDuePesewas != null ? null : cedis(v.value.totalPesewas),
+  splitPaid: v.value.splitDuePesewas === 0,
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
   paidAny: v.value.paidPesewas > 0
