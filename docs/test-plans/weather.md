@@ -111,7 +111,7 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
 1. As the host's owner or admin, open the booking from the link in D2.
 2. Under the stop, tap **Yes, move it to <new>**.
 
-**Expected:** before the tap the stop says "Because of the weather the guest asks to move this to <new>. Call <partner> if they haven't answered on their Home, then record what they said. Nothing moves until a yes." After it: "<product>: moved to <new>", "The guest is told by text and email."; the stop shows <new> and "Weather move to <new>: moved", and the history shows "Weather move: yes" by you.
+**Expected:** before the tap the stop says "Because of the weather the guest asks to move this to <new>. Call <partner>, then record their answer. Nothing moves until a yes." After it: "<product>: moved to <new>", "The guest is told by text and email."; the stop shows <new> and "Weather move to <new>: moved", and the history shows "Weather move: yes" by you.
 
 ### D4. The guest is told · 2 min · guest
 **Steps:**

@@ -249,7 +249,7 @@ async function copyLink() {
                 <div v-if="moveWaiting(l)" class="w-full space-y-2">
                   <p class="text-sm text-warning">
                     Because of the weather the guest asks to move this to {{ l.move!.to }}.
-                    {{ l.supplier ? `Call ${l.supplier} if they haven't answered on their Home, then record what they said.` : 'Record your answer.' }}
+                    {{ l.supplier ? `Call ${l.supplier}, then record their answer.` : 'Record your answer.' }}
                     Nothing moves until a yes.
                   </p>
                   <div v-if="b.canEdit" class="flex flex-wrap gap-2">
