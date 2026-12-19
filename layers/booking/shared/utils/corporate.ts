@@ -12,12 +12,16 @@ export interface Problem { field: string, message: string }
 export const TIN_RE = /^[A-Z0-9-]{6,20}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export interface AccountInput { name: string, address?: string | null, tin?: string | null, billingEmail?: string | null, notes?: string | null, active?: boolean }
+export interface AccountInput { name: string, address?: string | null, tin?: string | null, billingEmail?: string | null, notes?: string | null, active?: boolean, defaultAllowancePesewas?: number | null }
+
+/** A company's default allowance on a team trip (#614, D253): the same bounds as a team budget's, GH₵1 to GH₵1,000,000 */
+export const ALLOWANCE_MIN_PESEWAS = 100
+export const ALLOWANCE_MAX_PESEWAS = 100_000_000
 
 /** A company's details, tidied: trimmed, empty as null, the TIN in capitals */
 export function tidyAccount(a: AccountInput): Required<AccountInput> {
   const t = (s: string | null | undefined) => (s ?? '').trim() || null
-  return { name: (a.name ?? '').trim().replace(/\s+/g, ' '), address: t(a.address), tin: t(a.tin)?.toUpperCase().replace(/\s+/g, '') ?? null, billingEmail: t(a.billingEmail)?.toLowerCase() ?? null, notes: t(a.notes), active: a.active ?? true }
+  return { name: (a.name ?? '').trim().replace(/\s+/g, ' '), address: t(a.address), tin: t(a.tin)?.toUpperCase().replace(/\s+/g, '') ?? null, billingEmail: t(a.billingEmail)?.toLowerCase() ?? null, notes: t(a.notes), active: a.active ?? true, defaultAllowancePesewas: a.defaultAllowancePesewas ?? null }
 }
 
 /** What's wrong with a company's details, in words; empty when they can be saved */
@@ -28,6 +32,8 @@ export function accountProblems(a: Required<AccountInput>): Problem[] {
   if (a.tin && !TIN_RE.test(a.tin)) out.push({ field: 'tin', message: 'A TIN of 6 to 20 capital letters, digits and dashes (P0012345678, C0012345678)' })
   if (a.billingEmail && (a.billingEmail.length > 254 || !EMAIL_RE.test(a.billingEmail))) out.push({ field: 'billingEmail', message: 'An email address, or nothing' })
   if (a.notes && a.notes.length > 1000) out.push({ field: 'notes', message: 'Notes of at most 1,000 characters' })
+  const al = a.defaultAllowancePesewas
+  if (al != null && (!Number.isInteger(al) || al < ALLOWANCE_MIN_PESEWAS || al > ALLOWANCE_MAX_PESEWAS)) out.push({ field: 'defaultAllowancePesewas', message: 'An allowance from 1 cedi to 1,000,000 cedis, or nothing' })
   return out
 }
 
@@ -141,6 +147,39 @@ export const INVOICE_RE = /^INV-\d{4}-\d{4,}$/
 /** A purchase-order number as companies write it: letters, digits, spaces and / - . _ # */
 export const PO_RE = /^[A-Za-z0-9 /._#-]{1,40}$/
 
+/** A tax and its amount, as on an invoice */
+export interface InvoiceTax { label: string, rateBp: number, amountPesewas: number }
+
+/**
+ * The company's share of a team trip split by its budget, as invoice lines
+ * (#614, D253): the allowances in it and, apart, what is beyond them (as its
+ * receipt shows them, D220). Each tax in the share is the booking's own in
+ * proportion (share / total), and each line's part of it in proportion to
+ * the line; the last line takes the rounding, so the lines add up to the
+ * share and its taxes exactly.
+ */
+export function shareInvoice(o: { sharePesewas: number, totalPesewas: number, taxes: InvoiceTax[], allowancesPesewas: number | null, allowancePesewas: number, people: number, date: string }) {
+  const share = Math.max(0, o.sharePesewas)
+  const taxes = o.taxes.map(t => ({ ...t, amountPesewas: o.totalPesewas > 0 ? Math.round(t.amountPesewas * share / o.totalPesewas) : 0 }))
+  const inAllowances = Math.min(share, Math.max(0, o.allowancesPesewas ?? share))
+  const parts = [
+    { label: `Team allowances, GHS ${(o.allowancePesewas / 100).toFixed(2)} each`, units: o.people, unitLabel: `${o.people} ${o.people === 1 ? 'person' : 'people'}`, amountPesewas: inAllowances },
+    { label: 'Beyond the allowances', units: null, unitLabel: null, amountPesewas: share - inAllowances }
+  ].filter(l => l.amountPesewas > 0)
+  const lines = parts.map((l, n) => {
+    const last = n === parts.length - 1
+    const lineTaxes = taxes.map((t) => {
+      const before = parts.slice(0, n).reduce((x, p) => x + (share > 0 ? Math.round(t.amountPesewas * p.amountPesewas / share) : 0), 0)
+      return { ...t, amountPesewas: last ? t.amountPesewas - before : (share > 0 ? Math.round(t.amountPesewas * l.amountPesewas / share) : 0) }
+    })
+    return { ...l, date: o.date, netPesewas: l.amountPesewas - lineTaxes.reduce((x, t) => x + t.amountPesewas, 0), taxes: lineTaxes }
+  })
+  return { lines, totalPesewas: share, netPesewas: share - taxes.reduce((x, t) => x + t.amountPesewas, 0), taxes }
+}
+
+/** The words an invoice for a company's share carries (#614, D253): whose share it is, and that team members' own extras are not on it */
+export const shareNote = (company: string) => `${company}'s share of the team's trip. Beyond the allowances: the organiser's own choices, places not named yet and people without a share of their own. Team members pay their own choices beyond the allowance themselves; those are not on this invoice.`
+
 export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
 
 /** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
@@ -181,6 +220,8 @@ interface PdfContent {
   balanceDueDate: string | null
   payBy: string | null
   terms: string | null
+  /** An invoice for a company's share of a team trip (#614, D253): what it covers */
+  note?: string | null
 }
 
 const grouped = (p: number) => (p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -199,7 +240,7 @@ export function pieces(s: string, width = PDF_LINE): string[] {
  * names, addresses and reasons wrap; the pay link is cut into whole pieces
  * (never shortened), and goes once the booking has ended or is paid.
  */
-export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number }, link: string | null = null, ended = false): string[] {
+export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number, outOfDate?: number | null }, link: string | null = null, ended = false): string[] {
   const c = i.content
   const w = 78
   const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
@@ -208,6 +249,7 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
   const hang = (first: string, text: string) => wrap(text, PDF_LINE - first.length).map((l, n) => `${n ? ' '.repeat(first.length) : first}${l}`)
   const state = paid.state === 'void'
     ? 'This invoice is void.'
+    : paid.outOfDate != null ? `Out of date: the company's share is now GHS ${grouped(paid.outOfDate)}. Ask for the new invoice.`
     : ended || paid.state === 'ended' ? 'This booking has ended: nothing more is due on it.'
       : paid.state === 'paid' ? 'Paid in full. Thank you.' : `Left to pay: GHS ${grouped(paid.leftPesewas)}.`
   return [
@@ -221,6 +263,7 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
     ...(c.po ? [`Purchase order: ${c.po}`] : []),
     '',
     ...hang('', `Booking ${c.booking.code}: ${c.booking.occasion}, ${c.booking.date}${c.booking.nights ? `, ${c.booking.nights} ${c.booking.nights === 1 ? 'night' : 'nights'}` : ''}, ${c.booking.guests} ${c.booking.guests === 1 ? 'guest' : 'guests'}`),
+    ...(c.note ? ['', ...wrap(c.note, w)] : []),
     '',
     head,
     rule,

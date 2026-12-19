@@ -35,6 +35,7 @@ How to write it:
 - **Companies** in the menu: keep each company that books team days, with its name, address and TIN for invoices.
 - **Rate cards**: the prices agreed with a company for up to a year. A company's booking starts its quote at them, and a price below what a product costs us isn't saved.
 - **Invoices**: on a booking named for a company, issue its invoice with their purchase-order number and download it as PDF; the company can download it from the booking's link too. Issue it again when the booking changes (the old one becomes void) or void it with a reason. Each shows paid, part paid or unpaid.
+- **Team trips linked to a company** (#614): name the company on a team trip's booking and the plan, split, receipt and invoice use its record's name; the invoice after the split bills the company's share only. A company can have a team allowance per person that a linked trip with no budget takes, and its page lists its trips with what it paid towards each.
 
 **Taxes in the rest of the totals** <!-- for: tester, host -->
 - While a tax is on, the planner's total and Keep or skip say what they include ("including GH₵86.77 in taxes and levies"), and a group's booking says what the total and each share include.
@@ -83,3 +84,5 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): G13 (new), G14 (new); Phone A is a sys-admin until booking opens
 - [Senchi test plan: the planner](test-plans/planner.md): AL (new)
 - [Senchi test plan: guest booking](test-plans/guest-booking.md): H (H5 changed)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, E (new)
+- [Senchi test plan: groups](test-plans/groups.md): L

@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, corporateAccount, invoice, payment, paymentRefund, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
+import { booking, bookingPayer, corporateAccount, groupPlan, invoice, payment, paymentRefund, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
-import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
+import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
 import { bookingMoney } from '../../shared/utils/payments'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
@@ -75,7 +75,8 @@ export async function getAccount(orgId: string, id: string) {
   const invoices = await db.select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, bookingCode: booking.code })
     .from(invoice).innerJoin(booking, eq(booking.id, invoice.bookingId)).where(eq(invoice.accountId, id)).orderBy(desc(invoice.issuedAt)).limit(100)
   return {
-    account: { id: a.id, name: a.name, address: a.address, tin: a.tin, billingEmail: a.billingEmail, notes: a.notes, active: a.active },
+    account: { id: a.id, name: a.name, address: a.address, tin: a.tin, billingEmail: a.billingEmail, notes: a.notes, active: a.active, defaultAllowancePesewas: a.defaultAllowancePesewas },
+    trips: await tripsOf(orgId, id),
     cards: cards.map(c => ({
       id: c.id,
       validFrom: c.validFrom,
@@ -90,6 +91,29 @@ export async function getAccount(orgId: string, id: string) {
     products: products.map(({ floor: _f, ...p }) => p),
     invoices
   }
+}
+
+/**
+ * A company's trips, the latest 100 (#614, D253): each booking named for it,
+ * with what the company paid towards it, less refunds. On a team trip split
+ * by its budget that is the company's own share (payer 1's payments); on any
+ * other booking, everything the booking received.
+ */
+export async function tripsOf(orgId: string, accountId: string) {
+  const r = await getAdminDB().execute(sql`
+    select b.code, b.on_date::text as on_date, b.status, b.total_pesewas, b.guests,
+      (b.team_budget is not null and b.split is not null) as team,
+      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
+        from payment p where p.booking_id = b.id and p.status = 'success'
+          and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int as paid
+    from booking b where b.corporate_account_id = ${accountId}::uuid and b.organization_id = ${orgId}::uuid
+    order by b.on_date desc, b.created_at desc limit 100`)
+  return (r.rows as Array<{ code: string, on_date: string, status: string, total_pesewas: number | null, guests: number, team: boolean, paid: number }>).map(x => ({
+    code: x.code, onDate: x.on_date, status: x.status, guests: Number(x.guests), totalPesewas: x.total_pesewas == null ? null : Number(x.total_pesewas),
+    /** A team trip split by its budget: the company pays its share, not the whole */
+    team: !!x.team,
+    paidPesewas: Math.max(0, Number(x.paid))
+  }))
 }
 
 /** Adds or changes a company (owners and admins) */
@@ -109,7 +133,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
     ;[{ id }] = await db.insert(corporateAccount).values({ ...a, organizationId: orgId, createdBy: by }).returning({ id: corporateAccount.id }) as [{ id: string }]
   }
   // The company's name and TIN only: never the billing email (a person's)
-  await logAuditEvent({ userId: by, category: 'booking', action: isNew ? 'company.added' : 'company.saved', targetType: 'corporate_account', targetId: id!, details: JSON.stringify({ name: a.name, tin: a.tin, active: a.active }) })
+  await logAuditEvent({ userId: by, category: 'booking', action: isNew ? 'company.added' : 'company.saved', targetType: 'corporate_account', targetId: id!, details: JSON.stringify({ name: a.name, tin: a.tin, active: a.active, defaultAllowancePesewas: a.defaultAllowancePesewas }) })
   return { id: id! }
 }
 
@@ -181,24 +205,38 @@ const ENDED = ['cancelled', 'refunded', 'expired']
 export async function setBookingCompany(orgId: string, code: string, accountId: string | null, by: string) {
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
-    const [b] = (await tx.execute(sql`select id, status, corporate_account_id from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, status: string, corporate_account_id: string | null }>
+    const [b] = (await tx.execute(sql`select id, status, corporate_account_id, group_plan_id, team_budget from booking where code = ${code} and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, status: string, corporate_account_id: string | null, group_plan_id: string | null, team_budget: { company: string } | null }>
     if (!b) throw new CorporateError(404, 'Booking not found')
     if (ENDED.includes(b.status)) throw new CorporateError(409, `This booking is ${b.status}; its company can't change now.`)
     if ((b.corporate_account_id ?? null) === accountId) return null
     const [open] = await tx.select({ number: invoice.number }).from(invoice).where(and(eq(invoice.bookingId, b.id), eq(invoice.status, 'issued'))).limit(1)
     if (open) throw new CorporateError(409, `Invoice ${open.number} names the company now. Void it first, then change the company.`)
     let name: string | null = null
+    let allowance: number | null = null
     if (accountId) {
-      const [a] = await tx.select({ name: corporateAccount.name, active: corporateAccount.active }).from(corporateAccount).where(and(eq(corporateAccount.id, accountId), eq(corporateAccount.organizationId, orgId))).limit(1)
+      const [a] = await tx.select({ name: corporateAccount.name, active: corporateAccount.active, allowance: corporateAccount.defaultAllowancePesewas }).from(corporateAccount).where(and(eq(corporateAccount.id, accountId), eq(corporateAccount.organizationId, orgId))).limit(1)
       if (!a) throw new CorporateError(404, 'Company not found')
       if (!a.active) throw new CorporateError(409, `${a.name} is marked inactive. Make it active first.`)
       name = a.name
+      allowance = a.allowance
     }
-    await tx.update(booking).set({ corporateAccountId: accountId }).where(eq(booking.id, b.id))
-    return { name }
+    // A team trip (#614, D253): the plan's budget, if it has one, names the company the organisers typed
+    // Locked, so an organiser's budget saved at the same moment isn't overwritten by the company's default
+    const [plan] = b.group_plan_id ? await tx.select({ id: groupPlan.id, budget: groupPlan.budget }).from(groupPlan).where(eq(groupPlan.id, b.group_plan_id)).limit(1).for('update') : []
+    // A split's budget names the record while linked, and the plan's typed name again once the link is off
+    const teamBudget = b.team_budget ? { ...b.team_budget, company: name ?? plan?.budget?.company ?? b.team_budget.company } : undefined
+    await tx.update(booking).set({ corporateAccountId: accountId, ...(teamBudget ? { teamBudget: teamBudget as typeof booking.$inferInsert['teamBudget'] } : {}) }).where(eq(booking.id, b.id))
+    // A plan with no budget takes the company's default allowance; one with a budget keeps it (organisers change it per trip)
+    let budgetSet = false
+    if (plan && !plan.budget && name && allowance != null) {
+      await tx.update(groupPlan).set({ budget: { company: name.slice(0, 60), perPersonPesewas: allowance, totalPesewas: null }, version: sql`${groupPlan.version} + 1` }).where(eq(groupPlan.id, plan.id))
+      budgetSet = true
+    }
+    else if (plan) await tx.update(groupPlan).set({ version: sql`${groupPlan.version} + 1` }).where(eq(groupPlan.id, plan.id))
+    return { name, budgetSet, allowance }
   })
-  if (out) await logAuditEvent({ userId: by, category: 'booking', action: out.name ? 'booking.company_set' : 'booking.company_removed', targetType: 'booking', targetId: code, details: JSON.stringify(out.name ? { company: out.name } : {}) })
-  return { company: out?.name ?? undefined }
+  if (out) await logAuditEvent({ userId: by, category: 'booking', action: out.name ? 'booking.company_set' : 'booking.company_removed', targetType: 'booking', targetId: code, details: JSON.stringify(out.name ? { company: out.name, ...(out.budgetSet ? { teamAllowancePesewas: out.allowance } : {}) } : {}) })
+  return { company: out?.name ?? undefined, teamBudgetSet: out?.budgetSet ?? false }
 }
 
 /** What an invoice for this booking says now (D224): the company, every line with its taxes under the booking's own terms, the totals and when to pay */
@@ -212,6 +250,32 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
   const split = taxBreakdown(lines.map(l => ({ kind: l.kind, amountPesewas: l.amount_pesewas })), b.discountPesewas, terms)
   const byIndex = new Map(split.lines.map(l => [l.index, l]))
   const [named] = await tx.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
+  const taxes = split.taxes.map(x => ({ label: x.label, rateBp: x.rateBp, amountPesewas: x.amountPesewas }))
+  // A team trip split by its budget (#614, D253): the company's share only, never the team's own extras
+  const share = b.teamBudget && b.split ? (await tx.select({ sharePesewas: bookingPayer.sharePesewas }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, b.id), eq(bookingPayer.number, 1))).limit(1))[0]?.sharePesewas : null
+  if (share != null && b.teamBudget) {
+    const t = b.teamBudget
+    const part = shareInvoice({ sharePesewas: share, totalPesewas: split.totalPesewas, taxes, allowancesPesewas: t.allowancesPesewas ?? null, allowancePesewas: t.allowancePesewas, people: t.people, date: b.onDate })
+    return {
+      seller: { name: receiptSettings().sellerName, tin: terms.vatNumber || null },
+      buyer: { name: a!.name, address: a!.address, tin: a!.tin },
+      po,
+      booking: { code: b.code, occasion: named?.name ?? b.themeSlug, date: b.onDate, nights: b.nights, guests: b.guests },
+      lines: part.lines,
+      discountPesewas: 0,
+      totalPesewas: part.totalPesewas,
+      netPesewas: part.netPesewas,
+      taxes: part.taxes,
+      // A team budget is paid all at once (D220)
+      depositPesewas: null,
+      balancePesewas: null,
+      balanceDueDate: null,
+      payBy: ['quoted', 'awaiting_payment'].includes(b.status) && b.holdExpiresAt ? b.holdExpiresAt.toISOString().slice(0, 10) : null,
+      terms: b.policy?.wording?.summary ?? null,
+      note: shareNote(a!.name),
+      share: { payer: 1 }
+    }
+  }
   return {
     seller: { name: receiptSettings().sellerName, tin: terms.vatNumber || null },
     buyer: { name: a!.name, address: a!.address, tin: a!.tin },
@@ -225,7 +289,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
     discountPesewas: b.discountPesewas,
     totalPesewas: split.totalPesewas,
     netPesewas: split.netPesewas,
-    taxes: split.taxes.map(x => ({ label: x.label, rateBp: x.rateBp, amountPesewas: x.amountPesewas })),
+    taxes,
     depositPesewas: b.depositPesewas,
     balancePesewas: b.balancePesewas,
     balanceDueDate: b.balancePesewas ? b.balanceDueDate : null,
@@ -253,6 +317,8 @@ export async function issueInvoice(orgId: string, code: string, o: { po?: string
     const [b] = await tx.select().from(booking).where(eq(booking.id, found.id)).limit(1)
     if (!b!.corporateAccountId) throw new CorporateError(409, 'Name the company this booking is for first.')
     if (!INVOICEABLE.includes(b!.status) || !b!.totalPesewas) throw new CorporateError(409, b!.status === 'requested' ? 'Quote it first: an invoice needs a price.' : `This booking is ${b!.status}; it can't be invoiced.`)
+    // A group that split the bill pays its own shares: only a team budget's split leaves the company a share to invoice (#614, D253)
+    if (b!.split && !b!.teamBudget) throw new CorporateError(409, 'The group split this booking between them and each pays their own share, so there is no company invoice. Only a split by a team budget leaves the company a share to invoice.')
     // The seller's name comes from configuration (D101), never from code: no invoice without it
     if (!receiptSettings().sellerName) throw new CorporateError(409, 'The seller\'s name isn\'t set (NUXT_PUBLIC_SELLER_NAME), so no invoice can be issued.')
     const content = await contentFor(tx, b!, po)
@@ -298,23 +364,37 @@ export async function voidInvoice(orgId: string, number: string, reason: string,
   return { number, status: 'void' as const }
 }
 
-/** What a booking has received, less refunds paid back */
-async function received(bookingId: string) {
+/** What a booking has received, less refunds paid back; with `payer`, only that payer's payments (a company's share, #614, D253) */
+async function received(bookingId: string, payer: number | null = null) {
   const db = getAdminDB()
-  const [payments, refunds] = await Promise.all([
+  const [all, refunds, payers] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
+    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer)))
   ])
-  return bookingMoney(payments, refunds).netPesewas
+  const payments = payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))
+  return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
 export async function invoicesOf(bookingId: string) {
-  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, po: sql<string | null>`${invoice.content}->>'po'` })
+  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int` })
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
-  const got = rows.some(r => r.status === 'issued') ? await received(bookingId) : 0
+  const inForce = rows.find(r => r.status === 'issued')
+  const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
   const [b] = await getAdminDB().select({ status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
-  return rows.map(r => ({ ...r, paid: invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }))
+  const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
+  return rows.map(({ sharePayer, ...r }) => {
+    // The company's share changed since (an organiser covered or dropped one, D178): issue it again (#614, D253)
+    const outOfDate = r.status === 'issued' && sharePayer != null && nowShare != null && nowShare !== r.totalPesewas
+    return { ...r, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status)) }
+  })
+}
+
+/** A payer's share as it is now, for an invoice of a company's share (#614, D253) */
+async function shareNow(bookingId: string, payer: number): Promise<number | null> {
+  const [p] = await getAdminDB().select({ sharePesewas: bookingPayer.sharePesewas }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))).limit(1)
+  return p?.sharePesewas ?? null
 }
 
 /** The number of the booking's invoice in force, for the guest's page, or null */
@@ -328,15 +408,18 @@ export async function invoiceDocument(where: { orgId: string, number: string } |
   const db = getAdminDB()
   const [i] = await db.select().from(invoice).where('number' in where ? and(eq(invoice.number, where.number), eq(invoice.organizationId, where.orgId)) : and(eq(invoice.bookingId, where.bookingId), eq(invoice.status, 'issued'))).orderBy(desc(invoice.issuedAt)).limit(1)
   if (!i) throw new CorporateError(404, 'Invoice not found')
-  const got = await received(i.bookingId)
+  const got = await received(i.bookingId, i.content.share?.payer ?? null)
   const [b] = await db.select({ code: booking.code, onDate: booking.onDate, status: booking.status }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
   const ended = !!b && ENDED.includes(b.status)
-  const paid = invoicePaid(i.status, i.totalPesewas, got, ended)
+  // A company's share that changed since this was issued (#614, D253): never "paid in full" on the old amount
+  const nowShare = i.status === 'issued' && i.content.share ? await shareNow(i.bookingId, i.content.share.payer) : null
+  const stale = nowShare != null && nowShare !== i.totalPesewas
+  const paid = stale ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare - Math.max(0, got)) } : invoicePaid(i.status, i.totalPesewas, got, ended)
   const link = origin && b && !ended ? `${origin}/booking/${b.code}?token=${encodeURIComponent(bookingToken(i.bookingId, b.onDate))}` : null
   return {
     number: i.number,
     status: i.status,
-    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got) }, link, ended),
+    lines: invoiceLines({ number: i.number, issuedOn: i.issuedAt.toISOString().slice(0, 10), status: i.status, voidReason: i.voidReason, replacedBy: i.replacedBy, content: i.content }, { ...paid, receivedPesewas: Math.max(0, got), outOfDate: stale ? nowShare : null }, link, ended),
     footer: `${i.content.seller.name} - invoice ${i.number}`
   }
 }
