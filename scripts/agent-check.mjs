@@ -12,6 +12,8 @@
  * - GET /api/v1/bookings/:code needs the token;
  * - the person must agree to the terms on the pay route before Paystack
  *   opens; once paid the status says so;
+ * - one contact keeps at most 3 bookings waiting to be paid on a product
+ *   (#496, D230), by phone or email;
  * - methods, CORS preflight and the 10-a-minute booking limit.
  *
  * Usage: node scripts/agent-check.mjs http://localhost:3000
@@ -170,6 +172,35 @@ try {
   r = await call('POST', '/api/v1/bookings', trip({ theme: 'team-day-out', guests: 25, stops: undefined }), randomUUID(), '10.80.0.4')
   if (r.json?.code) codes.add(r.json.code)
   check(r.status === 201 && r.json.status === 'requested' && r.json.holdExpiresAt === null, `requested, nothing held (got ${r.status} ${r.json?.status})`)
+
+  console.log('== one contact keeps at most 3 bookings waiting to be paid on a product (#496, D230)')
+  // A person of its own, so earlier steps (and booking being open) never change the count
+  const capContact = { name: 'Cap check guest', phone: '024 000 0044', email: 'cap-check@example.test' }
+  const one = (o = {}) => trip({ guests: 1, contact: capContact, ...o })
+  const extra = []
+  for (let i = 0; i < 3; i++) {
+    r = await call('POST', '/api/v1/bookings', one(), randomUUID(), `10.85.0.${i + 1}`)
+    if (r.json?.code) codes.add(r.json.code)
+    extra.push(r.json)
+    check(r.status === 201 && r.json.status === 'awaiting_payment', `booking ${i + 1} waiting to be paid for the same person (${r.status})`)
+  }
+  r = await call('POST', '/api/v1/bookings', one(), randomUUID(), '10.85.0.4')
+  if (r.json?.code) codes.add(r.json.code)
+  const capped = x => x.status === 409 && x.json?.data?.heldCap?.includes(STOP)
+  check(capped(r) && /already have 3 bookings waiting to be paid for Agent check boat/.test(r.text), `a fourth for the same person → 409, says why, names the stop (${r.status} ${r.json?.statusMessage ?? r.text.slice(0, 80)})`)
+  r = await call('POST', '/api/v1/bookings', one({ contact: { name: 'Cap check guest', phone: '+233 24 000 0044', email: 'other@example.test' } }), randomUUID(), '10.85.0.5')
+  if (r.json?.code) codes.add(r.json.code)
+  check(capped(r), `the same phone written another way, another email → 409 heldCap (${r.status})`)
+  r = await call('POST', '/api/v1/bookings', one({ contact: { name: 'Cap check guest', phone: '024 000 0099', email: 'CAP-CHECK@example.test' } }), randomUUID(), '10.85.0.6')
+  if (r.json?.code) codes.add(r.json.code)
+  check(capped(r), `the same email in capitals, another phone → 409 heldCap (${r.status})`)
+  r = await call('POST', '/api/v1/bookings', one({ contact: { name: 'Someone else', phone: '024 000 0098' } }), randomUUID(), '10.85.0.7')
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 201, `someone else books the same departure (${r.status})`)
+  await db.query(`UPDATE hold SET expires_at = now() - interval '1 second' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [extra[0]?.code])
+  r = await call('POST', '/api/v1/bookings', one(), randomUUID(), '10.85.0.8')
+  if (r.json?.code) codes.add(r.json.code)
+  check(r.status === 201, `once one of the 3 lets go, the person can book again (${r.status})`)
 
   console.log('== methods, preflight and the booking limit')
   r = await call('GET', '/api/v1/bookings')

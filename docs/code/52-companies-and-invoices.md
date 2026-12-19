@@ -2,7 +2,7 @@
 
 Decisions D223 and D224 (#63). The manual page is [31 Companies and invoices](../manual/31-companies-and-invoices.md); the test plan is `docs/test-plans/companies-invoices.md`.
 
-## Tables (migration 0060)
+## Tables (migration 0061)
 
 | Table | What | Owner |
 | --- | --- | --- |
