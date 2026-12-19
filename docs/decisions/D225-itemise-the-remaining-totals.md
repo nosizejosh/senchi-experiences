@@ -1,0 +1,10 @@
+## 2026-12-19 — D225: The remaining totals say what taxes they include, and one withholding threshold per payee
+- **Decision (#568, following D215 and D216):**
+  - **The planner's running total** (the plan and the ideas deck) says in one short line what it includes while a tax is on: "including GH₵X in taxes and levies", or "taxes and levies" with no amount when a tax isn't itemised for guests. The full lines stay on the Book sheet and the booking page (there's no room in the dock).
+  - **A group's shares** (D176 to D179): the group page says what the total includes, and under each share what that share includes, its part of the taxes guests may see in proportion to the share.
+  - **Refund receipts** say what the refund takes back: each tax's part, in proportion to the refund's part of the total. A refund of a payment by a gift card taxed at its sale takes no taxes back (they were on the card), as the monthly totals already count it.
+  - **Gift cards taxed at the sale** (a setting, D215): /gift shows the taxes in the amount chosen before paying, split the same way the card is when issued. The page gets only the rates on the card's kind and which of them guests see, never the tax settings. A booking paid partly by such a card says that part's taxes were charged when the card was bought, and an affiliate's margin leaves that part's taxes out (they aren't owed again), as the monthly totals do.
+  - **One withholding threshold per payee:** the year's payments to a payee count both paths together, a partner organisation's paid payouts from every host and the paid earnings of any affiliate that is that organisation, on the payout list and on affiliate payments alike. An affiliate that is a person counts its own earnings.
+  - None of this changes what a guest pays.
+- **Why:** #549's fresh review left these out (D215's "Still to itemise"); D216 left one counter per path for a partner that is also an affiliate. GRA's threshold is per payee, so 82Brands counts everything it pays them.
+- **Replaces:** D216's "A partner that is also an affiliate has one counter per path for now".

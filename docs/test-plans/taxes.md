@@ -152,3 +152,42 @@ The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholdin
 **Steps:** In System → Taxes, under Gift cards, set **Taxed** to at the sale, as an **Experience**, and save. Buy a GH₵300 card at /gift and open its page.
 
 **Expected:** The card's page shows GH₵300 and under it **Includes VAT 15% GH₵37.19**, **Includes NHIL 2.5% GH₵6.20**, **Includes GETFund levy 2.5% GH₵6.20**, **Includes Tourism levy 1% GH₵2.48**. Put **Taxed** back to when it's spent.
+
+## F. Totals that say what they include
+
+The rest of the totals itemise their taxes too (#568, D225). Start with the four taxes on, every tax shown to guests, and gift cards taxed when spent. Amounts worked out by running the code (`tests/unit/catalogue/tax-itemise.test.ts`, `scripts/tax-check.mjs`). One withholding threshold for a partner that is also an affiliate is checked by `scripts/tax-check.mjs`, not by hand.
+
+### F1. The planner's total · 3 min · guest
+**Steps:** On a phone, plan **Anniversary or birthday** for 2 with only **Test lake cruise**.
+
+**Expected:** Under the total of **GH₵500**: "1 of 1 stops priced, including GH₵86.77 in taxes and levies".
+
+### F2. Keep or skip · 3 min · guest
+**Steps:** Open **/plan/anniversary-or-birthday/ideas** for 2 and keep **Test lake cruise** only.
+
+**Expected:** The dock shows **GH₵500** and under it "Includes GH₵86.77 in taxes and levies".
+
+### F3. A tax hidden from guests · 4 min · sysadmin
+**Steps:** In System → Taxes, untick **Show guests the tourism levy** and save. Wait 15 seconds and reload F1's plan. Tick it again afterwards.
+
+**Expected:** "including taxes and levies", with no amount.
+
+### F4. A group's shares · 10 min · guest
+**Steps:** Share F1's plan with a second phone, book it for 2 from the group page, and as the organiser choose to split it equally between the two of you.
+
+**Expected:** Under what's paid: "The total includes GH₵86.77 in taxes and levies." Under each GH₵250 share: "Your share includes GH₵43.39 in taxes and levies" (and the other person's, by their first name).
+
+### F5. A refund receipt · 8 min · backoffice
+**Steps:** Book F1's day with your test email and pay the 30% deposit (GH₵150). In the back office, **Cancel the booking** with a full refund. Wait for the refund receipt.
+
+**Expected:** The receipt says "The refund of GH₵150.00 takes back:" then VAT 15%: GH₵18.59, NHIL 2.5%: GH₵3.10, GETFund levy 2.5%: GH₵3.10, Tourism levy 1%: GH₵1.24.
+
+### F6. A gift card's taxes before paying · 3 min · guest
+**Steps:** As in E2, set gift cards to be taxed at the sale as an **Experience**. Open **/gift** and choose **Another amount**: 500.
+
+**Expected:** Above **Pay GH₵500**: Includes VAT 15% GH₵61.98, Includes NHIL 2.5% GH₵10.33, Includes GETFund levy 2.5% GH₵10.33, Includes Tourism levy 1% GH₵4.13. Choosing another amount changes them.
+
+### F7. A booking paid by such a card · 8 min · guest
+**Steps:** Buy F6's GH₵500 card. Book F1's day and pay the GH₵150 deposit with the card's code. Open the booking's **Pay** tab. Put **Taxed** back to when it's spent afterwards.
+
+**Expected:** Under the payments: "GH₵150 of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again."

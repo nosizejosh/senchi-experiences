@@ -18,3 +18,12 @@ How to write it:
 
 **Retest**
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): A, B, C, D (new)
+
+**Taxes in the rest of the totals** <!-- for: tester, host -->
+- While a tax is on, the planner's total and Keep or skip say what they include ("including GH₵86.77 in taxes and levies"), and a group's booking says what the total and each share include.
+- Refund receipts say what the refund takes back of each tax.
+- Gift cards taxed at the sale show their taxes on /gift before paying; a booking paid by such a card says that part's taxes were charged when the card was bought.
+- Withholding: a partner that is also an affiliate has one year's threshold for both, its payouts and its affiliate earnings.
+
+**Retest**
+- [Senchi test plan: taxes](test-plans/taxes.md): F (new)
