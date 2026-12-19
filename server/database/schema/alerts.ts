@@ -67,3 +67,36 @@ export const checkReminder = pgTable('check_reminder', {
   check('check_reminder_stage_check', sql`${t.stage} in ('warn', 'day')`),
   check('check_reminder_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
 ])
+
+/**
+ * A bookable theme that lost a bundle product, told to the attention
+ * addresses (#485, D265): once when it is first missing and once more if
+ * it still is a few days later. One row per theme and product while the gap
+ * lasts (`cleared_at` null); when the product is on sale again the row is
+ * cleared, and a later loss starts a new row. Platform-wide, like themes
+ * (D121): no organisation. Theme and product addresses only: no guest, no
+ * partner contact.
+ */
+export const themeBundleAlert = pgTable('theme_bundle_alert', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  themeSlug: text('theme_slug').notNull(),
+  productSlug: text('product_slug').notNull(),
+  /** The item's label in the bundle and why it can't be sold, as the email says them */
+  label: text('label').notNull(),
+  reason: text('reason').notNull(),
+  /** When this run first found it missing */
+  firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).defaultNow().notNull(),
+  /** The first email: email (handed to Resend, or held by the outbox, D88) | none (no address or no email set up; never reminded, D265) */
+  notifiedVia: text('notified_via'),
+  notifiedAt: timestamp('notified_at', { withTimezone: true }),
+  notifyError: text('notify_error'),
+  /** The one reminder, when it was still missing THEME_BUNDLE_AGAIN_DAYS after the first email */
+  remindedAt: timestamp('reminded_at', { withTimezone: true }),
+  /** Back on sale (or out of the bundle, or the theme no longer bookable) */
+  clearedAt: timestamp('cleared_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  uniqueIndex('theme_bundle_alert_open_unique').on(t.themeSlug, t.productSlug).where(sql`${t.clearedAt} is null`),
+  index('theme_bundle_alert_unsent_idx').on(t.firstSeenAt).where(sql`${t.notifiedAt} is null and ${t.clearedAt} is null`),
+  check('theme_bundle_alert_via_check', sql`${t.notifiedVia} is null or ${t.notifiedVia} in ('email', 'none')`)
+])

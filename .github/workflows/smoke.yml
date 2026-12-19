@@ -1024,6 +1024,11 @@ jobs:
           NODE_ENV=test node scripts/late-alert-check.mjs
           if grep -q 'Late Alert Guest Zq' server.log; then echo 'a late alert logged the guest'; exit 1; fi
 
+      - name: A bookable theme that loses a bundle product is told once, and once more (#485, D265)
+        if: matrix.group == 'admin'
+        run: |
+          NODE_ENV=test node scripts/theme-bundle-alert-check.mjs
+
       - name: A partner's check running out is told twice, each once (#518, D189)
         if: matrix.group == 'admin'
         run: |

@@ -30,6 +30,9 @@ How to write it:
 **Partners** <!-- for: partner -->
 - Your money: a partner that is also an affiliate now sees what it is owed and was paid as an affiliate, and its affiliate statements, apart from its partner payouts (#610).
 
+**Themes** <!-- for: sys-admin -->
+- When a bookable occasion first has a bundle item that isn't on sale, the attention addresses get one email, and one more if it is still missing three days later; the red badge in System → Themes stays (#485).
+
 **Weather moves** <!-- for: tester, host, partner -->
 - A guest can ask to move a weather-hit stop even when the partner has no login yet: you're emailed, call the partner, and record **Yes, move it** or **No, keep** on the booking's page (#536).
 - Guests are told the answer to a move by text and email, whoever answers.
