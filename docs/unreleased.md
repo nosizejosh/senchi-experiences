@@ -10,3 +10,7 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**For guests and AI assistants** <!-- for: everyone -->
+
+- One phone or email can have at most 3 bookings waiting to be paid for the same stop; a fourth waits until one is paid or lets go (#496).
