@@ -421,6 +421,13 @@
       "when": 1797633235780,
       "tag": "0059_taxes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797664420285,
+      "tag": "0060_companies_invoices",
+      "breakpoints": true
     }
   ]
 }
