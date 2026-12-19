@@ -1169,10 +1169,12 @@ jobs:
         run: |
           # The group page needs a group's link (#99): the group check left one
           # The live day and the family page need their links (#132): the trip companion check left them
-          # A paid booking's own page (#488): the booking page check left it. A plain assignment, so a missing file fails the step
-          BOOKING=$(cat .booking-page)
+          # A paid booking's own page (#488), left by the booking page check. Without it the gate still runs on
+          # every other page, then fails: the booking page must never drop out unseen
+          BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
           export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING"
           node scripts/axe-check.mjs http://localhost:3000
+          [ -n "$BOOKING" ]
 
       - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
         if: matrix.group == 'guest'
@@ -1216,10 +1218,12 @@ jobs:
           for p in $GROUP; do curl -s -o /dev/null http://localhost:3000$p; done
           LIVE=$(cat .live-page 2>/dev/null)  # the live day and the family page (#132), left by the trip companion check
           for p in $LIVE; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          BOOKING=$(cat .booking-page)  # a paid booking's own page (#488), left by the booking page check; missing fails the step
-          curl -s -o /dev/null "http://localhost:3000$BOOKING"
+          # A paid booking's own page (#488), left by the booking page check; like axe, missing fails the step after the gate
+          BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't measured"
+          [ -z "$BOOKING" ] || curl -s -o /dev/null "http://localhost:3000$BOOKING"
           export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} $GROUP $LIVE $BOOKING"
           npx lhci autorun --config=./lighthouserc.cjs
+          [ -n "$BOOKING" ]
 
       - name: Lighthouse numbers per page
         if: always() && matrix.group == 'lighthouse'
