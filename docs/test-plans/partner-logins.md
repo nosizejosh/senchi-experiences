@@ -156,9 +156,9 @@ Partners sign in, answer the stops they're asked to confirm, and see their trips
 **Expected:** Both download, listing the booking code, the stop, 3, GH₵200, the amount and the payout, and no guest details.
 
 ### F4. A partner that is also an affiliate · 10 min · sysadmin
-**Steps:** In System → Gift cards and codes → Affiliates, make **Test Partner Kitchen** the partner organisation of an affiliate. Complete a booking made through that affiliate's link and build the Payouts list after its month ends (or mark an earning's payout paid). Open the partner's **Your money**.
+**Steps:** In System → Gift cards and codes → Affiliates, make **Test Partner Kitchen** the partner organisation of an affiliate. Complete a booking made through that affiliate's link. Open the partner's **Your money**. Then, after the booking's month has ended and only if the affiliate's earnings that month are at least the smallest monthly payout (GH₵50, D171), build the Payouts list, pay the affiliate's payout with a reference, and open **Your money** again.
 
-**Expected:** Below the partner's own figures, **Owed to you as an affiliate** and **Paid as an affiliate** show the affiliate payouts apart from the partner payouts (a paid one with its date, amount and reference); a line says what is earned but not on a payout yet. **Affiliate statements** lists each month and host with PDF and CSV, naming booking codes only and no guest. The partner's own **Owed to you now** and statements do not change. A partner that is no affiliate sees none of this.
+**Expected:** Below the partner's own figures, **Owed to you as an affiliate** and **Paid as an affiliate** sit apart from the partner payouts. In the booking's month, the line for what is earned but not on a payout yet shows the booking's earning, and nothing is paid yet. After the payout is paid, **Paid as an affiliate** shows it with its date, amount and reference. An earning marked paid by hand in System (this month's, D228) shows only in the statement, not under **Paid as an affiliate** (#648). **Affiliate statements** lists each month and host with PDF and CSV, naming booking codes only and no guest. The partner's own **Owed to you now** and statements do not change. A partner that is no affiliate sees none of this.
 
 ## G. Access and layout
 
