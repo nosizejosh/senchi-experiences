@@ -1,6 +1,6 @@
 # 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
-The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build after the other smoke checks. A pull request fails when a page loses accessibility or search basics, or gets much slower.
+The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, Lighthouse in its own **lighthouse** group, each with its own server and database, alongside the other groups (D233). A pull request fails when a page loses accessibility or search basics, or gets much slower.
 
 ## What runs
 
@@ -74,4 +74,4 @@ Pitfalls found on the way: `hydrate-on-visible` drops a tap made before the comp
 
 ## Check scripts refuse a stale local build (#442, D138)
 
-Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked; CI builds fresh. `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.
+Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked. The smoke test's groups set `FRESH_BUILD_SKIP=1`: their build comes from the run's build job, so it always looks older than the checkout, and its commit is checked against the run's when it's unpacked (D233). `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.

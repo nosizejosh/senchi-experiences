@@ -154,7 +154,8 @@ try {
   console.log('== finding what we hold: sys-admins only')
   const theme = (await db.query(`SELECT id, slug FROM theme WHERE status <> 'hidden' ORDER BY slug LIMIT 1`)).rows[0]
   signupTheme = theme.id
-  r = await anon('POST', '/api/interest', { theme: theme.slug, name: 'Forget Me', phone: PHONE, consent: true, offers: true })
+  // Each sign-up from its own address: 5 a window per address, and other checks sign up from 127.0.0.1 too (#572)
+  r = await anon('POST', '/api/interest', { theme: theme.slug, name: 'Forget Me', phone: PHONE, consent: true, offers: true }, '10.84.0.1')
   check(r.status === 200 || r.status === 201, `an interest sign-up with the same phone (got ${r.status})`)
   check((await anon('POST', '/api/admin/guests/find', { q: PHONE })).status === 401, 'signed out: find is 401')
   check((await staff.member('POST', '/api/admin/guests/find', { q: PHONE })).status === 403, 'a host member: find is 403')
@@ -180,9 +181,9 @@ try {
   const shown = page.text.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
   check(page.status === 200 && said?.length > 20 && shown.includes(said), `the occasion page /${theme.slug} shows the sentence stored (${page.status})`)
   check(said?.length > 20 && offers === WORDING.OFFERS_CONSENT && su0.consentVersion === WORDING.PRIVACY_VERSION && !su0.consentWording.includes('240000011'), `the sign-up keeps the sentence ticked, the offers sentence and the privacy version (${JSON.stringify([su0.consentWording, su0.consentVersion])})`)
-  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: 'Words this page never showed.' })
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: 'Words this page never showed.' }, '10.84.0.2')
   check(r.status === 409 && /changed/.test(r.text), `a sign-up sent with other words than the page's: refused, reload (${r.status})`)
-  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: said })
+  r = await anon('POST', '/api/interest', { theme: theme.slug, phone: '+233240000019', consent: true, wording: said }, '10.84.0.3')
   const su19 = (await db.query(`SELECT consent_wording, consent_version FROM interest_signup WHERE phone = '+233240000019'`)).rows[0]
   check(r.status === 200 && su19?.consent_wording === said && su19?.consent_version === WORDING.PRIVACY_VERSION, `the page's own words: stored as sent, no offers line (${r.status}, ${JSON.stringify(su19)})`)
   // #493, D174: a sign-up kept on the phone, then the occasion's words change before it is sent
