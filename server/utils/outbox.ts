@@ -75,6 +75,7 @@ export function safeSubject (subject: string) {
   return subject.replace(/[\r\n\t]+/g, ' ').replace(/\S+@\S+/g, '[email]').replace(/\+?\d[\d -]{5,}\d/g, '[number]').replace(/"/g, "'").slice(0, 80)
 }
 
+/** `label`: a fixed name the code writes ("Trip reminder for SNCH-1"), never a message's own subject, which can name a guest (#612) */
 export function outboxLine (channel: 'email' | 'whatsapp' | 'sms' | 'push', recipients: string[], subject?: string) {
   const tags = recipients.map(r => recipientTag(r)).join(',')
   return `[outbox] ${channel} held, not sent (NUXT_MESSAGES_LIVE is off and ${recipients.length === 1 ? 'the recipient is' : 'recipients are'} not on NUXT_MESSAGES_ALLOWLIST): to=${tags}${subject ? ` subject="${safeSubject(subject)}"` : ''}`

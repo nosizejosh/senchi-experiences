@@ -421,6 +421,48 @@
       "when": 1797633235780,
       "tag": "0059_taxes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797664704044,
+      "tag": "0060_move_answer_told",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797693855290,
+      "tag": "0061_companies_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797693876005,
+      "tag": "0062_affiliate_payouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797693908933,
+      "tag": "0063_split_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797693959667,
+      "tag": "0064_team_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797694003624,
+      "tag": "0065_memories",
+      "breakpoints": true
     }
   ]
 }

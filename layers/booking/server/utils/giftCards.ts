@@ -250,6 +250,8 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
     }
     else if (b!.status === 'quoted') {
       if (!b!.quoteValidUntil || b!.quoteValidUntil < new Date(dbNow).toISOString().slice(0, 10)) throw new BookingError(409, `This quote ran out on ${b!.quoteValidUntil}. Ask for a new one.`)
+      // A split quote's own deadline (#534, D221), as checkout
+      if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') throw new BookingError(409, 'There is nothing to pay on this booking.')
     const [payer] = await tx.select().from(bookingPayer).where(and(eq(bookingPayer.bookingId, b!.id), eq(bookingPayer.number, opts.payer))).limit(1)

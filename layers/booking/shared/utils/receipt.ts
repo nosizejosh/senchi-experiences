@@ -33,10 +33,20 @@ export interface ReceiptInput {
   balanceDueDate?: string | null
   /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
   goingBack?: 'late_payment' | 'overpaid' | null
+  /**
+   * A team budget's booking (#103, D220): the company's receipt says what it
+   * paid for (up to the allowance for each person); a team member's says
+   * theirs is what they chose beyond it
+   */
+  team?: { company: string, people: number, allowancePesewas: number, payer: 'company' | 'person', allowancesInThisPesewas?: number } | null
   /** Paid from a gift card (#62, D170): its last four characters; a refund of it goes back onto the card */
   giftCardLast4?: string | null
   /** The taxes in the booking's total (#549, D215), as the receipt shows them */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** A refund's part of those taxes (#568): what it takes back; null when it takes none back (a card taxed at its sale) */
+  refundTaxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** A payment by a gift card taxed at its sale (#568, D225): say its taxes were charged when the card was bought */
+  cardTaxedAtSale?: boolean
   /** 82Brands' TIN or VAT number, while VAT is on */
   vatNumber?: string | null
 }
@@ -79,6 +89,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     const by = r.giftCardLast4 ? ` by gift card ending ${r.giftCardLast4}` : r.channel && CHANNELS[r.channel] ? ` by ${CHANNELS[r.channel]}` : ''
     lines.push(`Paid: ${cedis(r.amountPesewas)}${by} on ${ghanaDate(r.at)}`)
     lines.push(`Reference: ${r.reference}`)
+    if (r.team) lines.push(...teamText(r.team, r.amountPesewas))
     const net = r.paidPesewas - r.refundedPesewas
     if (r.goingBack) {
       lines.push('', r.goingBack === 'late_payment'
@@ -90,6 +101,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       const left = r.totalPesewas - net
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
       lines.push(...taxText(r))
+      if (r.cardTaxedAtSale) lines.push(`This payment of ${cedis(r.amountPesewas)} was by a gift card whose taxes were charged when the card was bought, so they aren't charged again.`)
     }
   }
   else {
@@ -104,12 +116,27 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push('It can take a few working days to show, depending on your bank or network.')
     }
     lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
+    lines.push(...refundTaxText(r))
   }
   lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, r.appName)
   const subject = r.kind === 'payment'
-    ? `Receipt: ${cedis(r.amountPesewas)} paid for ${r.code}`
+    ? `Receipt: ${cedis(r.amountPesewas)} paid for ${r.code}${r.team?.payer === 'company' ? ` by ${r.team.company}` : ''}`
     : `Refund: ${cedis(r.amountPesewas)} for ${r.code}`
   return { subject, text: lines.join('\n') }
+}
+
+/** Who paid what on a team budget's booking (#103, D220) */
+function teamText(t: NonNullable<ReceiptInput['team']>, amount: number): string[] {
+  if (t.payer === 'person') return [`Your part beyond ${t.company}'s allowance of ${cedis(t.allowancePesewas)} a person. ${t.company} paid the rest.`]
+  const within = Math.min(amount, Math.max(0, t.allowancesInThisPesewas ?? amount))
+  const beyond = amount - within
+  const people = `${t.people} ${t.people === 1 ? 'person' : 'people'}`
+  return [
+    `Paid by: ${t.company}, for the team.`,
+    ...(within ? [`  Allowances, up to ${cedis(t.allowancePesewas)} a person for ${people}: ${cedis(within)}`] : []),
+    ...(beyond ? [`  Beyond the allowances (the organiser's own choices, places not named yet, people without a share of their own, small amounts, or a share ${t.company} took on): ${cedis(beyond)}`] : []),
+    'Each person who chose more than the allowance and paid it themselves has their own receipt.'
+  ]
 }
 
 /** The taxes inside the booking's total (#549, D215), one line each */
@@ -118,6 +145,16 @@ function taxText(r: ReceiptInput): string[] {
   const out = [`The total of ${cedis(r.totalPesewas)} includes:`]
   for (const t of r.taxes.lines) out.push(`  ${t.label} ${percentOf(t.rateBp)}: ${cedis(t.amountPesewas)}`)
   if (r.taxes.more) out.push(r.taxes.lines.length ? '  other taxes and levies' : '  taxes and levies')
+  return out
+}
+
+/** The taxes a refund takes back (#568): its share of each, by its part of the total */
+function refundTaxText(r: ReceiptInput): string[] {
+  const t = r.refundTaxes
+  if (!t || (!t.lines.length && !t.more)) return []
+  const out = [`The refund of ${cedis(r.amountPesewas)} takes back:`]
+  for (const l of t.lines) out.push(`  ${l.label} ${percentOf(l.rateBp)}: ${cedis(l.amountPesewas)}`)
+  if (t.more) out.push(t.lines.length ? '  its share of other taxes and levies' : '  its share of the taxes and levies')
   return out
 }
 
@@ -138,7 +175,7 @@ export function receiptSms(r: ReceiptInput): string {
     body = `Refund of ${ghs(r.amountPesewas)} for ${r.code} is on its way to the account that paid ${r.reference}. It can take a few working days.`
   }
   else {
-    body = `${ghs(r.amountPesewas)} paid for ${r.code}, ref ${r.reference}.`
+    body = `${ghs(r.amountPesewas)} paid for ${r.code}${r.team ? (r.team.payer === 'company' ? ` by ${r.team.company.slice(0, 30)} for the team` : `, your part beyond ${r.team.company.slice(0, 30)}'s allowance`) : ''}, ref ${r.reference}.`
     if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
     else if (r.totalPesewas != null) {
       const left = r.totalPesewas - net

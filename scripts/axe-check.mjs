@@ -29,6 +29,12 @@ const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.me
 export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', ...themes]
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
+/**
+ * An album's key (#133, D241): its page shows photos only to a phone with the
+ * album's cookie, so the album the memories check kept is checked as a member
+ * sees it. ALBUM_KEY is that key; the cookie goes only on the album's own path.
+ */
+const albumKey = (process.env.ALBUM_KEY || '').trim()
 
 const backoffice = process.env.AXE_BACKOFFICE === '1'
 /** One booking, product (one from a partner, so its partner checks show) and partner page; all three or the gate fails */
@@ -65,6 +71,10 @@ const failures = []
 for (const width of [390, 1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
+  if (albumKey) {
+    const albums = extra.map(p => /^\/g\/([a-z0-9]{12})\/memories$/.exec(p)?.[1]).filter(Boolean)
+    await ctx.addCookies(albums.flatMap(code => [`/g/${code}/memories`, `/api/memories/${code}`].map(path => ({ name: 'senchi_album', value: albumKey, domain: new URL(base).hostname, path, httpOnly: true, sameSite: 'Strict' }))))
+  }
   let pages
   if (!backoffice) pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
   else {
@@ -89,6 +99,8 @@ for (const width of [390, 1280]) {
       await page.close()
       continue
     }
+    // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
+    if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
     for (const v of violations) {
       // The target and axe's own summary (it names the colours and the ratio), so a CI failure can be fixed from the log

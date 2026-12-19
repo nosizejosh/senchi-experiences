@@ -41,6 +41,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (!b) throw new BookingError(404, 'Booking not found')
   const why = cantMove(b.status)
   if (why) throw new BookingError(409, why)
+  // A quote whose group is paying it in shares (#534, D222): its day and price stay as split
+  if (b.split && b.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
   const today = new Date().toISOString().slice(0, 10)
   if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')
   if (input.date < today) throw new BookingError(400, 'The new day has passed.')
@@ -120,6 +122,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
     const [b] = await tx.select().from(booking).where(eq(booking.id, b0.id)).limit(1)
     // Anything that changed since the plan (a payment, a partner, another move) means planning again
     if (b!.status !== b0.status || b!.onDate !== b0.onDate || b!.totalPesewas !== b0.totalPesewas) throw new BookingError(409, 'The booking changed while you were moving it. Open it again and retry.')
+    // Split while staff were moving it (#534, D222): checked again under the lock
+    if (b!.split && b!.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
     // A payment or refund that landed since the preview changes what's paid: plan again rather than save stale money
     const [pays, refs] = await Promise.all([
       tx.select().from(payment).where(eq(payment.bookingId, b!.id)),

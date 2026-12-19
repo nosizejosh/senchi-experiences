@@ -1,0 +1,262 @@
+/**
+ * Companies, rate cards and invoices (#63, D223, D224). Pure: the server, the
+ * back office and the tests share these rules. Amounts are integer pesewas.
+ */
+import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
+import { percentOf, splitInclusive, type TaxKey } from '../../../catalogue/shared/utils/tax'
+import { PDF_LINE } from './payouts'
+
+export interface Problem { field: string, message: string }
+
+/** Ghana TINs are 11 characters (P0012345678, C0012345678, or a Ghana Card number GHA-123456789-0): capitals, digits and dashes */
+export const TIN_RE = /^[A-Z0-9-]{6,20}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export interface AccountInput { name: string, address?: string | null, tin?: string | null, billingEmail?: string | null, notes?: string | null, active?: boolean }
+
+/** A company's details, tidied: trimmed, empty as null, the TIN in capitals */
+export function tidyAccount(a: AccountInput): Required<AccountInput> {
+  const t = (s: string | null | undefined) => (s ?? '').trim() || null
+  return { name: (a.name ?? '').trim().replace(/\s+/g, ' '), address: t(a.address), tin: t(a.tin)?.toUpperCase().replace(/\s+/g, '') ?? null, billingEmail: t(a.billingEmail)?.toLowerCase() ?? null, notes: t(a.notes), active: a.active ?? true }
+}
+
+/** What's wrong with a company's details, in words; empty when they can be saved */
+export function accountProblems(a: Required<AccountInput>): Problem[] {
+  const out: Problem[] = []
+  if (a.name.length < 2 || a.name.length > 120) out.push({ field: 'name', message: 'The company\'s name, 2 to 120 characters' })
+  if (a.address && a.address.length > 300) out.push({ field: 'address', message: 'An address of at most 300 characters' })
+  if (a.tin && !TIN_RE.test(a.tin)) out.push({ field: 'tin', message: 'A TIN of 6 to 20 capital letters, digits and dashes (P0012345678, C0012345678)' })
+  if (a.billingEmail && (a.billingEmail.length > 254 || !EMAIL_RE.test(a.billingEmail))) out.push({ field: 'billingEmail', message: 'An email address, or nothing' })
+  if (a.notes && a.notes.length > 1000) out.push({ field: 'notes', message: 'Notes of at most 1,000 characters' })
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Rate cards (D223)
+// ---------------------------------------------------------------------------
+
+/** A card runs at most a year: from and to inclusive, 366 days only when the year has a 29 February */
+export const CARD_MAX_DAYS = 366
+
+/** The last day a card starting on `from` may run to: a year on, less a day (2027-01-01 → 2027-12-31; 2028-02-29 → 2029-02-28) */
+export function lastCardDay(from: string): string {
+  const [y, m, d] = from.split('-').map(Number) as [number, number, number]
+  const next = new Date(Date.UTC(y + 1, m - 1, d))
+  // 29 February has no twin next year: Date rolls it to 1 March, so step back to 28 February first
+  if (next.getUTCMonth() !== m - 1) next.setUTCDate(0)
+  next.setUTCDate(next.getUTCDate() - (d === 29 && m === 2 ? 0 : 1))
+  return next.toISOString().slice(0, 10)
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const isDay = (d: string) => DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+/** Days from a to b inclusive */
+export const daysInclusive = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1
+
+export interface CardInput { validFrom: string, validTo: string, note?: string | null, prices: Array<{ productId: string, unitPricePesewas: number }> }
+export interface CardSpan { id: string, validFrom: string, validTo: string }
+
+/** What's wrong with a card's dates, note and prices (not their floors: `belowFloor()`); `others` are the company's other cards */
+export function cardProblems(c: CardInput, others: CardSpan[], selfId: string | null = null): Problem[] {
+  const out: Problem[] = []
+  if (!isDay(c.validFrom)) out.push({ field: 'validFrom', message: 'A first day as YYYY-MM-DD' })
+  if (!isDay(c.validTo)) out.push({ field: 'validTo', message: 'A last day as YYYY-MM-DD' })
+  if (isDay(c.validFrom) && isDay(c.validTo)) {
+    if (c.validTo < c.validFrom) out.push({ field: 'validTo', message: 'The last day is on or after the first' })
+    else if (c.validTo > lastCardDay(c.validFrom)) out.push({ field: 'validTo', message: 'A card runs a year at most; agree the next year as a new card' })
+    const clash = others.find(o => o.id !== selfId && o.validFrom <= c.validTo && c.validFrom <= o.validTo)
+    if (clash) out.push({ field: 'validFrom', message: `It overlaps the card from ${clash.validFrom} to ${clash.validTo}; one card at a time` })
+  }
+  if (c.note && c.note.length > 500) out.push({ field: 'note', message: 'A note of at most 500 characters' })
+  if (!Array.isArray(c.prices) || c.prices.length < 1 || c.prices.length > 100) out.push({ field: 'prices', message: 'One to 100 prices' })
+  else {
+    if (new Set(c.prices.map(p => p.productId)).size !== c.prices.length) out.push({ field: 'prices', message: 'Each product once' })
+    if (c.prices.some(p => !Number.isInteger(p.unitPricePesewas) || p.unitPricePesewas <= 0 || p.unitPricePesewas > 100_000_000)) out.push({ field: 'prices', message: 'Each price above GH₵0, to the pesewa' })
+  }
+  return out
+}
+
+/** What a product costs us per unit at a price: the partner's share (fixed by the catalogue), Paystack's fee and the taxes in it */
+export interface FloorInput { partnerPesewas: number, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> }
+
+/** What we keep per unit at a card price: the price, less the taxes in it, Paystack's fee and the partner */
+export function keptAt(pricePesewas: number, f: FloorInput): number {
+  const split = splitInclusive(pricePesewas, f.taxes)
+  return pricePesewas - (pricePesewas - split.netPesewas) - Math.round(pricePesewas * PAYSTACK_FEE_GH) - f.partnerPesewas
+}
+
+/**
+ * The lowest card price that loses nothing (D223): we keep at least 0 once
+ * the taxes in it (today's settings), Paystack's fee and the partner's share
+ * are out. Rounded up to the whole cedi, like guest prices.
+ */
+export function floorPrice(f: FloorInput): number {
+  const rate = f.taxes.reduce((n, t) => n + t.rateBp, 0)
+  const keep = 10000 / (10000 + rate) - PAYSTACK_FEE_GH
+  let p = Math.max(100, Math.ceil(f.partnerPesewas / keep / 100) * 100)
+  while (keptAt(p, f) < 0) p += 100
+  while (p > 100 && keptAt(p - 100, f) >= 0) p -= 100
+  return p
+}
+
+/** The prices on a card below their floor, for the refusal: the product and the lowest price that loses nothing */
+export function belowFloor(prices: CardInput['prices'], floors: Map<string, { name: string, floor: FloorInput }>): Array<{ productId: string, name: string, minPesewas: number }> {
+  return prices.flatMap((p) => {
+    const f = floors.get(p.productId)
+    if (!f) return []
+    // The floor is the whole cedi the page shows (D223), so the page and the server refuse the same prices
+    const min = floorPrice(f.floor)
+    return p.unitPricePesewas < min ? [{ productId: p.productId, name: f.name, minPesewas: min }] : []
+  })
+}
+
+/** The card in force on a day, if any (cards never overlap) */
+export function cardOn<T extends CardSpan>(cards: T[], day: string): T | null {
+  return cards.find(c => c.validFrom <= day && day <= c.validTo) ?? null
+}
+
+/**
+ * The quote's starting price for a stop on a company's booking (D223): the
+ * last quote, else the card's price for the units (the line's, or the card
+ * stop's own for a draft with none laid out), else the catalogue's
+ * (`quotePrefill()` with the card's unit price in place of the catalogue's).
+ */
+export function cardPrefill(l: { amountPesewas: number | null, units: number | null, unitPricePesewas: number | null }, card: { unitPesewas: number, units: number | null } | null | undefined): number | null {
+  if (l.amountPesewas != null) return l.amountPesewas
+  if (card) {
+    const n = l.units ?? card.units
+    if (n != null) return card.unitPesewas * n
+  }
+  return l.unitPricePesewas != null && l.units != null ? l.unitPricePesewas * l.units : null
+}
+
+// ---------------------------------------------------------------------------
+// Invoices (D224)
+// ---------------------------------------------------------------------------
+
+/** INV-2027-0001: one series for every host, a year at a time */
+export const invoiceNumber = (year: number, seq: number) => `INV-${year}-${String(seq).padStart(4, '0')}`
+export const INVOICE_RE = /^INV-\d{4}-\d{4,}$/
+
+/** A purchase-order number as companies write it: letters, digits, spaces and / - . _ # */
+export const PO_RE = /^[A-Za-z0-9 /._#-]{1,40}$/
+
+export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
+
+/** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
+export function invoicePaid(status: string, totalPesewas: number, receivedPesewas: number, ended = false): { state: InvoicePaid, leftPesewas: number } {
+  if (status === 'void') return { state: 'void', leftPesewas: 0 }
+  if (ended) return { state: 'ended', leftPesewas: 0 }
+  const left = Math.max(0, totalPesewas - Math.max(0, receivedPesewas))
+  return { state: left === 0 ? 'paid' : receivedPesewas > 0 ? 'part' : 'unpaid', leftPesewas: left }
+}
+
+export const PAID_WORDS: Record<InvoicePaid, string> = { paid: 'Paid', part: 'Part paid', unpaid: 'Unpaid', void: 'Void', ended: 'Booking ended' }
+
+/** JSON with every object's keys sorted, so a copy read back from jsonb (which reorders keys) compares equal */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().filter(k => (v as Record<string, unknown>)[k] !== undefined).map(k => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v ?? null)
+}
+
+/** A content key changes only when what the invoice says changes: the total, money off, taxes, deposit, balance, dates, lines or the buyer */
+export function invoiceKey(c: Record<string, unknown>): string {
+  const { seller: _s, ...rest } = c
+  return canonicalJson(rest)
+}
+
+interface PdfContent {
+  seller: { name: string, tin: string | null }
+  buyer: { name: string, address: string | null, tin: string | null }
+  po: string | null
+  booking: { code: string, occasion: string, date: string, nights: number | null, guests: number }
+  lines: Array<{ label: string, date: string, units: number | null, unitLabel: string | null, amountPesewas: number, netPesewas: number }>
+  discountPesewas: number
+  totalPesewas: number
+  netPesewas: number
+  taxes: Array<{ label: string, rateBp: number, amountPesewas: number }>
+  depositPesewas: number | null
+  balancePesewas: number | null
+  balanceDueDate: string | null
+  payBy: string | null
+  terms: string | null
+}
+
+const grouped = (p: number) => (p / 100).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}~` : s).padEnd(n)
+
+/** A long unbroken string (a link) in pieces that fit the PDF's line; joined, they are the string again */
+export function pieces(s: string, width = PDF_LINE): string[] {
+  const out: string[] = []
+  for (let i = 0; i < s.length; i += width) out.push(s.slice(i, i + width))
+  return out
+}
+
+/**
+ * The invoice as fixed-width lines for the PDF (A4, Courier): who, what, each
+ * line with its taxes, the totals, when to pay, and where it stands. Long
+ * names, addresses and reasons wrap; the pay link is cut into whole pieces
+ * (never shortened), and goes once the booking has ended or is paid.
+ */
+export function invoiceLines(i: { number: string, issuedOn: string, status: string, voidReason?: string | null, replacedBy?: string | null, content: PdfContent }, paid: { state: InvoicePaid, receivedPesewas: number, leftPesewas: number }, link: string | null = null, ended = false): string[] {
+  const c = i.content
+  const w = 78
+  const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
+  const head = `${'Date'.padEnd(11)}${'Item'.padEnd(40)}${'Units'.padStart(13)}${'Amount GHS'.padStart(14)}`
+  const rule = '-'.repeat(w)
+  const hang = (first: string, text: string) => wrap(text, PDF_LINE - first.length).map((l, n) => `${n ? ' '.repeat(first.length) : first}${l}`)
+  const state = paid.state === 'void'
+    ? 'This invoice is void.'
+    : ended || paid.state === 'ended' ? 'This booking has ended: nothing more is due on it.'
+      : paid.state === 'paid' ? 'Paid in full. Thank you.' : `Left to pay: GHS ${grouped(paid.leftPesewas)}.`
+  return [
+    ...(i.status === 'void' ? [...hang('VOID: ', `${i.voidReason ?? ''}${i.replacedBy ? ` Replaced by ${i.replacedBy}.` : ''}`), ''] : []),
+    `Invoice ${i.number}`,
+    `Issued ${i.issuedOn}`,
+    '',
+    ...hang('From: ', `${c.seller.name}${c.seller.tin ? `, TIN ${c.seller.tin}` : ''}`),
+    ...hang('To:   ', `${c.buyer.name}${c.buyer.tin ? `, TIN ${c.buyer.tin}` : ''}`),
+    ...(c.buyer.address ? c.buyer.address.split(/\r?\n/).flatMap(a => hang('      ', a)) : []),
+    ...(c.po ? [`Purchase order: ${c.po}`] : []),
+    '',
+    ...hang('', `Booking ${c.booking.code}: ${c.booking.occasion}, ${c.booking.date}${c.booking.nights ? `, ${c.booking.nights} ${c.booking.nights === 1 ? 'night' : 'nights'}` : ''}, ${c.booking.guests} ${c.booking.guests === 1 ? 'guest' : 'guests'}`),
+    '',
+    head,
+    rule,
+    ...c.lines.map(l => `${l.date.padEnd(11)}${cut(l.label, 39)} ${cut(l.unitLabel ?? (l.units != null ? String(l.units) : ''), 12).trimEnd().padStart(12)} ${grouped(l.amountPesewas).padStart(14)}`),
+    rule,
+    ...(c.discountPesewas ? [money('Before money off', c.totalPesewas + c.discountPesewas), money('Money off', -c.discountPesewas)] : []),
+    money('Total', c.totalPesewas),
+    ...(c.taxes.length
+      ? [money('  of which, before taxes', c.netPesewas), ...c.taxes.map(t => money(`  ${t.label} ${percentOf(t.rateBp)}`, t.amountPesewas))]
+      : [`  Includes no taxes or levies.`]),
+    '',
+    ...(c.depositPesewas != null && c.balancePesewas
+      ? [money('Deposit', c.depositPesewas), money(`Balance${c.balanceDueDate ? `, due by ${c.balanceDueDate}` : ''}`, c.balancePesewas)]
+      : [`Due in full${c.payBy ? ` by ${c.payBy}` : ''}.`]),
+    ...(c.payBy && c.depositPesewas != null && c.balancePesewas ? [`The deposit secures the day; pay it by ${c.payBy}.`] : []),
+    '',
+    `Received so far: GHS ${grouped(paid.receivedPesewas)}. ${state}`,
+    ...(link && !ended && paid.state !== 'paid' && paid.state !== 'void' ? ['', 'Pay by mobile money or card at:', ...pieces(link)] : []),
+    ...(c.terms ? ['', ...wrap(c.terms, w)] : []),
+    ...(c.taxes.length ? ['', 'Prices include taxes and levies; each is shown above. Amounts in Ghana cedis.'] : ['', 'Amounts in Ghana cedis.'])
+  ]
+}
+
+/** Words wrapped to a width; a word longer than the width is cut into whole pieces, never shortened */
+export function wrap(s: string, width: number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (const word of s.split(/\s+/).filter(Boolean)) {
+    if ((line ? `${line} ${word}` : word).length > width) {
+      if (line) out.push(line)
+      const parts = pieces(word, width)
+      out.push(...parts.slice(0, -1))
+      line = parts.at(-1)!
+    }
+    else line = line ? `${line} ${word}` : word
+  }
+  if (line) out.push(line)
+  return out
+}
