@@ -195,6 +195,6 @@ export function moveAnswerMessage(a: { label: string, day: string, from: string,
   return {
     subject: yes ? `${a.label} moved to ${a.to}, ${a.day}` : `${a.label} stays at ${a.from}, ${a.day}`,
     text: [line, ...(yes ? ['Nothing else in your plan changes, and the price is the same.'] : []), '', `Your booking: ${a.link}`, '', a.appName].join('\n'),
-    sms: `${a.appName}: ${yes ? `${a.label} ${a.day} moved to ${a.to}.` : `${a.label} ${a.day} stays at ${a.from}; the partner can't move it.`} ${a.link}`
+    sms: `${a.appName}: ${yes ? `${a.label} ${a.day} moved to ${a.to}.` : `${a.label} ${a.day} stays at ${a.from}; it can't be moved.`} ${a.link}`
   }
 }

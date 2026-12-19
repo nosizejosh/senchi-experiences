@@ -10,7 +10,7 @@ import { STATUS_LABEL, staffCedis, fetchProblem } from '../../../../../shared/ut
 import { NOTE_MAX, noteProblem } from '../../../../../shared/utils/notes'
 import { SURPRISE_PARTNER_NOTE } from '../../../../../shared/utils/partnerPortal'
 
-interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null }
+interface Line { product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, unitPricePesewas: number | null, amountPesewas: number | null, status: string, asked: boolean, partnerDueAt: string | null, declineReason: string | null, supplier: string | null, answeredAt: string | null, ownStop?: boolean, move?: { to: string, askedAt: string, answer: 'yes' | 'no' | null } | null }
 interface Payment { reference: string, purpose: string, amountPesewas: number, status: string, channel: string | null, paidAt: string | null, createdAt: string, refundedPesewas: number, refunds: Array<{ amountPesewas: number, reason: string, status: string, createdAt: string }> }
 interface Staff {
   code: string
@@ -158,7 +158,8 @@ async function answer(l: Line, choice: 'accept' | 'decline') {
 
 // A weather move the guest asked for (#536, D229): staff record the partner's yes or no (or their own, on a stop they run), before the day
 const todayIso = new Date().toISOString().slice(0, 10)
-const moveWaiting = (l: Line) => !!l.move && !l.move.answer && l.date > todayIso
+const moveAsked = (l: Line) => !!l.move && !l.move.answer
+const moveWaiting = (l: Line) => moveAsked(l) && l.date > todayIso
 const movingLine = ref<string | null>(null)
 async function answerMove(l: Line, choice: 'yes' | 'no') {
   movingLine.value = `${l.product}-${l.day}`
@@ -246,13 +247,18 @@ async function copyLink() {
                   <UBadge color="neutral" variant="subtle">{{ LINE_STATUS[l.status] ?? l.status }}</UBadge>
                   <span class="w-24 text-right tabular-nums">{{ staffCedis(l.amountPesewas) }}</span>
                 </div>
-                <div v-if="moveWaiting(l)" class="w-full space-y-2">
+                <div v-if="moveAsked(l)" class="w-full space-y-2">
                   <p class="text-sm text-warning">
                     Because of the weather the guest asks to move this to {{ l.move!.to }}.
-                    {{ l.supplier ? `Call ${l.supplier}, then record their answer.` : 'Record your answer.' }}
-                    Nothing moves until a yes.
+                    <template v-if="!moveWaiting(l)">
+                      The day has started, so it can't be recorded here: change the stop with the guest.
+                    </template>
+                    <template v-else>
+                      {{ l.supplier && !l.ownStop ? `Call ${l.supplier}, then record their answer.` : 'Record your answer.' }}
+                      Nothing moves until a yes.
+                    </template>
                   </p>
-                  <div v-if="b.canEdit" class="flex flex-wrap gap-2">
+                  <div v-if="b.canEdit && moveWaiting(l)" class="flex flex-wrap gap-2">
                     <UButton size="sm" icon="i-lucide-check" :label="`Yes, move it to ${l.move!.to}`" variant="soft" :loading="movingLine === `${l.product}-${l.day}`" :disabled="!!movingLine" @click="answerMove(l, 'yes')" />
                     <UButton size="sm" icon="i-lucide-x" :label="`No, keep ${l.startTime}`" color="neutral" variant="soft" :disabled="!!movingLine" @click="answerMove(l, 'no')" />
                   </div>
