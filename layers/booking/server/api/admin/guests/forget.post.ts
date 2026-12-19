@@ -5,7 +5,7 @@ import { forgetGuest, GuestDataError } from '../../../utils/guestData'
 const body = z.object({
   q: z.string().trim().min(5).max(254),
   /** What the search showed; 409 if it changed */
-  expect: z.object({ bookings: z.number().int().min(0), signups: z.number().int().min(0), plans: z.number().int().min(0).optional() })
+  expect: z.object({ bookings: z.number().int().min(0), signups: z.number().int().min(0), plans: z.number().int().min(0).optional(), surprises: z.number().int().min(0).optional(), albumItems: z.number().int().min(0).optional() })
 })
 
 /**

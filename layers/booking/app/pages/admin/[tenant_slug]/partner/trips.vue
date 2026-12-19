@@ -29,6 +29,9 @@ const days = computed(() => {
 const hosts = computed(() => new Set((data.value?.stops ?? []).map(s => s.host)).size)
 const tone = (s: PartnerTripState) => s === 'to_answer' ? 'warning' as const : ['booked', 'said_yes'].includes(s) ? 'success' as const : 'error' as const
 const tabs = [{ label: 'Coming up', value: 'upcoming' }, { label: 'Past', value: 'past' }]
+// A photographer's stops link to their set for the group's album (#587)
+const { data: photoSets } = await useFetch<{ sets: { lineId: string, count: number }[] }>(() => `/api/partner/${slug.value}/photo-sets`, { lazy: true, server: false, default: () => ({ sets: [] }) })
+const photosFor = (lineId: string) => photoSets.value?.sets.find(x => x.lineId === lineId)
 </script>
 
 <template>
@@ -64,6 +67,7 @@ const tabs = [{ label: 'Coming up', value: 'upcoming' }, { label: 'Past', value:
             </span>
             <span v-if="s.surprise" class="text-sm font-bold text-error">Surprise: don't contact the person it's for</span>
             <ULink v-if="s.state === 'to_answer'" :to="`/admin/${slug}/partner`" class="text-sm font-bold text-primary">Answer it</ULink>
+            <ULink v-if="photosFor(s.lineId)" :to="`/admin/${slug}/partner/photos?line=${s.lineId}`" class="text-sm font-bold text-primary">Photos for the group ({{ photosFor(s.lineId)!.count }})</ULink>
           </div>
         </section>
         <p class="text-sm text-muted">

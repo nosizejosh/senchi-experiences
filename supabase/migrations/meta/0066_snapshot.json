@@ -1,5 +1,5 @@
 {
-  "id": "2e7a6bba-60e6-4bdb-a702-173f7a1ced22",
+  "id": "63787391-40dd-4cbe-a3a6-60170130e6cb",
   "prevId": "76ae7e0a-5675-4955-b181-83f8622d31fb",
   "version": "7",
   "dialect": "postgresql",
@@ -4719,6 +4719,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "default_allowance_pesewas": {
+          "name": "default_allowance_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -4818,6 +4824,10 @@
         "corporate_account_tin_check": {
           "name": "corporate_account_tin_check",
           "value": "\"corporate_account\".\"tin\" is null or \"corporate_account\".\"tin\" ~ '^[A-Z0-9-]{6,20}$'"
+        },
+        "corporate_account_allowance_check": {
+          "name": "corporate_account_allowance_check",
+          "value": "\"corporate_account\".\"default_allowance_pesewas\" is null or \"corporate_account\".\"default_allowance_pesewas\" between 100 and 100000000"
         },
         "corporate_account_text_check": {
           "name": "corporate_account_text_check",
@@ -9235,137 +9245,6 @@
         "late_alert_via_check": {
           "name": "late_alert_via_check",
           "value": "\"late_alert\".\"notified_via\" is null or \"late_alert\".\"notified_via\" in ('email', 'none')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.theme_bundle_alert": {
-      "name": "theme_bundle_alert",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "theme_slug": {
-          "name": "theme_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_slug": {
-          "name": "product_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "first_seen_at": {
-          "name": "first_seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "notified_via": {
-          "name": "notified_via",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notified_at": {
-          "name": "notified_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "notify_error": {
-          "name": "notify_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reminded_at": {
-          "name": "reminded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleared_at": {
-          "name": "cleared_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "theme_bundle_alert_open_unique": {
-          "name": "theme_bundle_alert_open_unique",
-          "columns": [
-            {
-              "expression": "theme_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "product_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"theme_bundle_alert\".\"cleared_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "theme_bundle_alert_unsent_idx": {
-          "name": "theme_bundle_alert_unsent_idx",
-          "columns": [
-            {
-              "expression": "first_seen_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"theme_bundle_alert\".\"notified_at\" is null and \"theme_bundle_alert\".\"cleared_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "theme_bundle_alert_via_check": {
-          "name": "theme_bundle_alert_via_check",
-          "value": "\"theme_bundle_alert\".\"notified_via\" is null or \"theme_bundle_alert\".\"notified_via\" in ('email', 'none')"
         }
       },
       "isRLSEnabled": false

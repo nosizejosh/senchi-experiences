@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
-import { partnership, product } from '~~/server/database/schema'
+import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
@@ -37,6 +37,8 @@ const body = z.object({
   lng: z.number().min(-180).max(180).nullable().optional(),
   /** Outdoors, and the partner's lines for a weather warning (#135, D181) */
   outdoors: z.boolean().optional(),
+  /** A photographer: the partner delivers photos to the group's album (#587) */
+  deliversPhotos: z.boolean().optional(),
   weatherRainMm: z.number().min(0.1).max(100).nullable().optional(),
   weatherWindKmh: z.number().int().min(1).max(200).nullable().optional(),
   minGuests: z.number().int().min(1).max(500).optional(),
@@ -55,6 +57,14 @@ const body = z.object({
   tested: z.boolean().optional(),
   /** The partner's own cancellation terms from Schedule A (D62): what the partner keeps by days before; null for the booking's terms */
   partnerCancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(90), partnerKeepsPercent: z.number().int().min(0).max(100) })).min(1).max(6).nullable().optional(),
+  /** Stays: who it suits (#208, D263); checked by cleanStayFit below */
+  stayFit: z.object({
+    suits: z.array(z.string().max(80)).max(40).optional(),
+    feel: z.array(z.string().max(20)).max(7).optional(),
+    band: z.string().max(10).nullable().optional(),
+    together: z.string().max(60).nullable().optional(),
+    comfortableFor: z.number().int().nullable().optional()
+  }).optional(),
   status: z.enum(['draft', 'published', 'unpublished']).optional()
 })
 
@@ -63,7 +73,7 @@ export default defineEventHandler(async (event) => {
   const id = routeId(event)
   const parsed = body.safeParse(await readBody(event))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: parsed.error.issues[0]?.message ?? 'Check the form' })
-  const { tested, photos, licenceOnFile: _ticked, ...input } = parsed.data
+  const { tested, photos, licenceOnFile: _ticked, stayFit, ...input } = parsed.data
   if (input.requiredChecks) input.requiredChecks = [...new Set(input.requiredChecks)]
   if (photos) {
     const checked = cleanPhotos(photos)
@@ -85,6 +95,14 @@ export default defineEventHandler(async (event) => {
     : []
 
   const next = { ...p, ...input }
+  // Who a stay suits (#208, D263): any occasion there is, or one it already names; only on a stay
+  if (stayFit) {
+    if (next.kind !== 'stay_night') throw createError({ statusCode: 400, statusMessage: 'Only a night\'s stay has who it suits' })
+    const themes = (await db.select({ slug: theme.slug }).from(theme)).map(t => t.slug)
+    const checked = cleanStayFit(stayFit, [...themes, ...(p.stayFit?.suits ?? [])], next.maxGuests)
+    if ('error' in checked) throw createError({ statusCode: 400, statusMessage: checked.error })
+    next.stayFit = checked.fit
+  }
   if (tested === true && !p.testedOn) Object.assign(next, { testedOn: new Date().toISOString().slice(0, 10), testedBy: user.id })
   if (tested === false) Object.assign(next, { testedOn: null, testedBy: null })
   if (next.maxGuests != null && next.maxGuests < next.minGuests) throw createError({ statusCode: 400, statusMessage: 'Maximum guests is below the minimum' })
@@ -108,10 +126,10 @@ export default defineEventHandler(async (event) => {
     name: next.name, description: next.description, kind: next.kind, priceBasis: next.priceBasis, bookingMode: next.bookingMode, showPlaces: next.showPlaces,
     netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent,
     guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos,
-    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
+    meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
     noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
     rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
-    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation
+    testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
   }).where(eq(product.id, p.id))
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written
@@ -123,7 +141,7 @@ export default defineEventHandler(async (event) => {
   const action = next.status !== p.status ? `product.${next.status === 'published' ? 'publish' : next.status === 'unpublished' ? 'unpublish' : 'draft'}` : 'product.update'
   await logAuditEvent({
     userId: user.id, category: 'catalogue', action, targetType: 'product', targetId: p.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas })
+    details: JSON.stringify({ host: org.slug, fields: Object.keys(parsed.data), guestPricePesewas: next.guestPricePesewas, ...(stayFit ? { stayFit: next.stayFit } : {}) })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()

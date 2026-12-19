@@ -1,6 +1,6 @@
 # 52 Companies, rate cards and invoices
 
-Decisions D223 and D224 (#63). The manual page is [31 Companies and invoices](../manual/31-companies-and-invoices.md); the test plan is `docs/test-plans/companies-invoices.md`.
+Decisions D223 and D224 (#63); team trips linked to a company D253 (#614). The manual page is [31 Companies and invoices](../manual/31-companies-and-invoices.md); the test plan is `docs/test-plans/companies-invoices.md`.
 
 ## Tables (migration 0061)
 
@@ -11,6 +11,7 @@ Decisions D223 and D224 (#63). The manual page is [31 Companies and invoices](..
 | `rate_card_price` | One product's unit price on a card; same-org foreign keys to the card and the product | the host |
 | `invoice` | An invoice: `INV-<year>-<seq>`, `status` issued or void, the `content` copied at issue (`InvoiceContent` in `booking.ts`), `replaced_by` | the host's booking (same-org foreign keys to the booking and the company) |
 | `booking.corporate_account_id` | The company a booking is for (same-org foreign key) | |
+| `corporate_account.default_allowance_pesewas` | A team trip's allowance per person when the host links a plan with no budget (migration 0066, D253) | |
 
 Only the server writes. `invoice_one_issued_idx` keeps one invoice in force per booking; `invoice_year_seq_unique` and the advisory lock `invoice.number` keep the series gapless. Cards never overlap: checked by `cardProblems()` under `select … for update` on the company row.
 
@@ -24,6 +25,7 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 | A card | `cardProblems()` (dates, a year at most, no overlap, each product once, prices above 0), `lastCardDay()`, `cardOn()` |
 | The floor | `keptAt(price, { partnerPesewas, taxes })` = price − taxes in it − Paystack's fee − the partner; `floorPrice()` the lowest whole cedi with `keptAt ≥ 0`; `belowFloor()` for the refusal |
 | The quote's start | `cardPrefill()`: the last quote, else card unit × units, else the catalogue's |
+| A company's share of a team trip (D253) | `shareInvoice()`: the allowances and what is beyond them as two lines, each tax in proportion to the share and each line's part in proportion to the line, the last taking the rounding; `shareNote()` |
 | Invoices | `invoiceNumber()`, `invoicePaid()` (paid, part, unpaid, void from what the booking received), `invoiceKey()` (what an invoice says, without the seller line), `invoiceLines()` (the PDF's fixed-width lines) |
 
 ## The server: `layers/booking/server/utils/corporate.ts`
@@ -31,6 +33,9 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 - `productCosts()` works out each product's partner share the way the payout list does (net rate, or the guest price less the product's or partnership's commission; 0 for the host's own) and its taxes under today's settings. A card can price drafts (a team day's stops are often priced only by quote) but not unpublished products. A partner's product with no rate yet has no floor (`floorPesewas: null`) until it has one.
 - `saveCard()` refuses (422) a product not the host's, an unpublished one, a price below its floor (the whole cedi `floorPrice()`, as the page shows it) (`data.below` names each with `minPesewas`) and anything `cardProblems()` finds.
 - `cardPricesFor(booking)` returns the card's unit prices by product slug on the trip's day. The staff booking (`staffBooking()`) returns them as `cardPrices` while the booking is a request or quote; the page passes them to the quote builder as the stops' unit prices, and `quote.post.ts` compares a price with `cardPrefill()`, so a price off the card needs a reason (D104).
+- `setBookingCompany()` on a team trip (D253): a booking split by its budget takes the record's name into `team_budget.company` (and the plan's typed name back when unlinked); a plan with no budget gets the company's `default_allowance_pesewas`; the plan's version is bumped either way so the group page shows it. The group page reads the record's name through `linkedCompany()` (`layers/groups/server/utils/groupData.ts`), and the budget route keeps the organisers' typed name while linked.
+- `contentFor()` bills the company's share on a booking with `team_budget` and `split`: payer 1's `share_pesewas` through `shareInvoice()`, `share: { payer: 1 }` and `note` in the content. `received(bookingId, payer)` then counts only that payer's payments (and their refunds) for paid, part paid and unpaid. When payer 1's share changes after issue (covering or dropping, D178), `invoicesOf()` and `invoiceDocument()` mark the invoice out of date (`outOfDate`, the PDF says so) and never paid on the old amount; issuing again replaces it. `planSplit()` refuses any split while an invoice is in force (409 naming it), and `issueInvoice()` refuses a booking split any other way than by a team budget (each person pays their own share). The receipt reads the record's name live (`teamOf()` in `receipts.ts`).
+- `tripsOf()` lists a company's latest 100 bookings with what it paid: payer 1's payments on a split team booking, all of a booking's otherwise, less processed refunds.
 - `setBookingCompany()` refuses an ended booking (cancelled, refunded or expired; `completed` is not ended, so it can still be invoiced), an inactive company and a booking with an invoice in force.
 - `issueInvoice()` refuses (409) while `NUXT_PUBLIC_SELLER_NAME` is unset (D101: the seller is configuration, never code), locks the booking, builds `contentFor()` (the lines and `taxBreakdown()` under the booking's own `tax_terms`, as `refreshBookingTaxes()` does), refuses the same content again (409), takes the next number under the lock, voids the one in force with `replaced_by` (only while it is still issued: a void that landed first wins, 409), and inserts the new one. `voidInvoice()` needs a reason and takes the booking's lock too.
 - `invoiceDocument()` builds the PDF's lines with what the booking has received (`bookingMoney()`), and the booking's pay link when given an origin, cut into whole pieces (`pieces()`); names, addresses and reasons wrap (`wrap()`). Once the booking has ended, `invoicePaid()` answers `ended`: nothing left, no link.
@@ -60,4 +65,29 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 ## Checks
 
-`scripts/corporate-check.mjs` (smoke step "Companies, rate cards and invoices"), `tests/unit/booking/corporate.test.ts`, the RLS rows in `scripts/rls-cross-tenant.mjs`, and the cross-tenant routes in `scripts/api-cross-tenant.mjs`.
+`scripts/corporate-check.mjs` (smoke step "Companies, rate cards and invoices"), the team-trip section of `scripts/split-check.mjs` (D253), `tests/unit/booking/corporate.test.ts`, the RLS rows in `scripts/rls-cross-tenant.mjs`, and the cross-tenant routes in `scripts/api-cross-tenant.mjs`.
+
+## Company booking links (D256, #585)
+
+- `company_link` (migration 0069): a company's link, `token_hash` (SHA-256 of the 32-character token; the token itself is never kept), `expires_on`, `ended_at`; one live link per company (`company_link_one_live_idx`). RLS read for the host's members.
+- `layers/booking/server/utils/companyLinks.ts`: `makeLink()` (ends the live one, last day = the card in force's, else a year), `endLink()`, `linkOf()` (the page's last day, never the token), `resolveLink()` (live, within its day, the company active), `linkPrices()` (the card's unit prices on a day by product id). Shared: `layers/booking/shared/utils/companyLink.ts` (`COMPANY_TOKEN`, what the phone keeps in localStorage, `companyToken()`).
+- **Pricing:** `planDay()` (`planQuote.ts`) takes `company` (the token) with every request: an ended or unknown one is 410 (`data.companyLink = 'ended'`, the planner forgets it); a live one prices each of its host's stops on the card at the card's unit price (`priceOf()`), takes no offer code or partner link, and answers `company`. The quote route says only the company's name. `submitBooking()` names the booking for the company when its host is the link's.
+- **Pages:** `/c/[token]` (guest, `noindex`) checks the link with `GET /api/company-links/:token` (name and last day only, 30 a minute per address) and keeps it on the phone; the planner (`plan/[theme]/index.vue`, `ideas.vue`) sends it, not for a group's shared plan. The company page's **Booking link** card makes and ends it.
+- **Routes:** `POST`/`DELETE /api/host/:slug/companies/:id/link` (owners, admins, sys-admins).
+- **Checks:** `scripts/company-link-check.mjs` (smoke step "Company booking links", money group), `tests/unit/booking/company-link.test.ts`, the link lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
+
+## Emailing an invoice (D255, #584)
+
+- `invoice.last_sent_at` and `sent_count` (migration 0068).
+- `sendInvoice()` (`layers/booking/server/utils/corporate.ts`) locks the invoice row, refuses a void invoice, an ended booking, a company with no billing email and a send in the last 10 minutes (`INVOICE_RESEND_MINUTES`), and claims the send (stamps `last_sent_at`, counts it) before sending, so two taps send once. It builds the owner's PDF (`invoiceDocument()` with the origin, so the pay link is in it) and the words (`invoiceEmail()`, shared), and sends through `resendInstance` (D88) with the PDF attached: `held` when the outbox holds it, `sent`, or `failed` (502, and the claim is given back). Audited `invoice.sent` with the number and the result, never the address.
+- Route: `POST /api/host/:slug/invoices/:number/send` (owners, admins, sys-admins; `confirm: true`). The staff booking gives the billing email to owners and admins only, for the window.
+- Checks: the emailing lines in `scripts/corporate-check.mjs` (held, not twice, a member 403, signed out 401, no address in the log or audit, a refused send given back) and `api-cross-tenant.mjs`.
+
+## Credit terms (D254, #583)
+
+- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
+- **Rules:** `layers/booking/shared/utils/credit.ts`: `creditProblems()`, `creditDueOn()` (the trip's last day plus the days), `creditLeft()`, `creditRefusal()` (why a booking can't go on credit), `transferRefusal()`. Tests: `tests/unit/booking/credit.test.ts`.
+- **Server:** `layers/booking/server/utils/credit.ts`. `confirmOnCredit()` locks the booking, then the company (`for update`, so two bookings can't use the same credit), checks `creditRefusal()` with `creditOwed()` (the company's other bookings on credit, less what they received), checks the total staff saw, takes the places with `takePlaces()` (from `settleCharge.ts`), accepts the lines, starts a partner's clock, and sets `confirmed` or `awaiting_partner` with `credit_due_on` as `balance_due_date` too, so Today and the late alerts follow it. `recordTransfer()` and `reverseTransfer()` work under the booking's lock and move it to `paid` and back. `mustBeHosts()` answers 404 for another host's booking, company or transfer before any role or two-step check.
+- **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).
+- **Routes:** `PUT /api/host/:slug/companies/:id/credit` (sys-admin, two-step), `POST /api/host/:slug/bookings/:code/credit` (owners and admins, two-step, `confirm: true`, `expectPesewas`), `POST /api/host/:slug/bookings/:code/transfers` (sys-admin, two-step, `seen: true`), `POST /api/host/:slug/transfers/:id/reverse` (sys-admin, two-step, a reason).
+- **Checks:** `scripts/credit-check.mjs` (smoke step "Credit terms and bank transfers", money group), the credit lines in `api-cross-tenant.mjs` and `rls-cross-tenant.mjs`.
