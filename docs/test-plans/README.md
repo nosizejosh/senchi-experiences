@@ -73,7 +73,7 @@ As the owner, the day after P1's trip.
 | `reports-guest-data.md` | Senchi test plan: reports and guest data | 26 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 18 |
 | `smoke.md` | Senchi test plan: smoke | 3 |
-| `taxes.md` | Senchi test plan: taxes | 33 |
+| `taxes.md` | Senchi test plan: taxes | 36 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
 | `theme-editing.md` | Senchi test plan: theme editing | 58 |
 | `trip-companion.md` | Senchi test plan: trip companion | 23 |

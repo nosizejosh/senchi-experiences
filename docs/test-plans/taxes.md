@@ -191,3 +191,23 @@ The rest of the totals itemise their taxes too (#568, D225). Start with the four
 **Steps:** Buy F6's GH₵500 card. Book F1's day and pay the GH₵150 deposit with the card's code. Open the booking's **Pay** tab. Put **Taxed** back to when it's spent afterwards.
 
 **Expected:** Under the payments: "GH₵150 of it was paid by a gift card whose taxes were charged when the card was bought, so they aren't charged again. The payment's email receipt says "This payment of GH₵150.00 was by a gift card whose taxes were charged when the card was bought, so they aren't charged again."
+
+## G. Withheld for GRA
+
+What 82Brands held back each month, by payee, for Finance to remit (#555). Run after D2 and D3, on the month the payout was marked paid. Amounts from `scripts/tax-check.mjs`.
+
+### G1. The month's list · 3 min · sysadmin
+**Steps:** System → Taxes → **Withheld for GRA**, with this month in From and To.
+
+**Expected:** This month, "remit by" the 15th of next month, and the test partner as a payee: 1 payment, due GH₵400.00, rate 7.5%, withheld GH₵30.00 (with any other payee paid this month above or below it, by name). The month's total is the sum of what's withheld.
+
+### G2. The CSV · 2 min · sysadmin
+**Steps:** **CSV**, and open it.
+
+**Expected:** A row for the test partner: month, remit by, its name, partner, 1, 400.00, 7.5%, 30.00; then the month's total row. No guest's name and no booking code anywhere.
+
+### G3. A month with nothing withheld · 1 min · sysadmin
+**Steps:** Set From and To to a month before any payout was paid.
+
+**Expected:** That month says "Nothing withheld."
+

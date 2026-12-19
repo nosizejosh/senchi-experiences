@@ -27,3 +27,7 @@ How to write it:
 
 **Retest**
 - [Senchi test plan: taxes](test-plans/taxes.md): F (new)
+
+**Withheld for GRA**
+- System → Taxes lists what was withheld each month by payee, payouts and affiliate payments together, with the day to remit it to GRA and a CSV for Finance (taxes test plan G, sys-admins).
+

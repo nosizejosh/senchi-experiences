@@ -20,6 +20,7 @@
  *   and Mark paid checks against what's left to pay; one threshold counts a
  *   partner's payouts and its affiliate earnings together (#568, D225);
  * - a gift card taxed at the sale: the buy page gets the rates, not the settings;
+ * - withheld for GRA (#555): by month and payee, sys-admins only, a CSV with no guest or booking;
  * - a host's pricing page: the margin after taxes, with the taxes listed.
  *
  * Expected amounts were worked out by running layers/catalogue/shared/utils/tax.ts.
@@ -278,6 +279,23 @@ try {
   check(aff?.whtRateBp === 750 && aff.toSendPesewas === 18500, `its owed 200.00 counts the partner's 400.00 of payouts too (900.00 + 200.00 passes GH₵1,000): 7.5% withheld, 185.00 to send (${aff?.whtRateBp}, ${aff?.toSendPesewas})`)
   r = await admin('POST', `/api/admin/affiliates/${affiliateId}/paid`, { reference: 'momo-aff-2', confirm: true, expectPesewas: 18500 })
   check(r.status === 200 && r.json?.withheld === 1500 && r.json.sent === 18500, `Mark paid withholds the same: 15.00 withheld, 185.00 sent (got ${r.status} ${JSON.stringify(r.json)})`)
+
+  console.log('== withheld for GRA, by month and payee (#555)')
+  const wm = today.slice(0, 7)
+  const [wy, wmo] = wm.split('-').map(Number)
+  const remit = wmo === 12 ? `${wy + 1}-01-15` : `${wy}-${String(wmo + 1).padStart(2, '0')}-15`
+  r = await anon('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  const o = await owner('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  check(r.status === 401 && o.status === 403, `signed out 401, a host owner 403 (got ${r.status}, ${o.status})`)
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}`)
+  const mine = r.json?.months?.[0]?.payees?.find(p => p.payee === `Tax check partner ${suffix}`)
+  check(r.status === 200 && r.json.months[0].remitBy === remit, `this month is remitted by the 15th of the next, ${remit} (${r.json?.months?.[0]?.remitBy})`)
+  check(mine?.payeeKind === 'partner' && mine.payments === 3 && mine.duePesewas === 110000 && mine.withheldPesewas === 4500 && JSON.stringify(mine.ratesBp) === '[750]', `the partner is one payee: its 400.00 payout and its two affiliate payments (500.00, 200.00), 1,100.00 due, 45.00 withheld at 7.5% (${JSON.stringify(mine)})`)
+  check(!r.json.months[0].payees.some(p => p.payee === `Tax check partner ${suffix}` && p.payeeKind === 'affiliate'), 'its affiliate earnings are not a second payee')
+  r = await admin('GET', `/api/admin/withheld?from=${wm}&to=${wm}&format=csv`)
+  check(r.status === 200 && r.text.includes(`Tax check partner ${suffix},partner,3,1100.00,7.5%,45.00`) && !r.text.includes('Kwame') && ![...codes].some(c => r.text.includes(c)), `the CSV has the payee and amounts, never the guest or a booking (${r.text.split('\n').find(l => l.includes(suffix))?.trim()})`)
+  r = await admin('GET', '/api/admin/withheld?from=2027-01&to=2025-01')
+  check(r.status === 400, `a range backwards is refused (got ${r.status})`)
 
   console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
   r = await anon('GET', '/api/gift/buy')
