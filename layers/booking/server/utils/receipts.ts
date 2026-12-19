@@ -136,6 +136,8 @@ async function receiptInput(
     totalPesewas: b.totalPesewas,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
+    // A team budget's booking (#103, D220): the company is the organiser's payer row
+    team: b.teamBudget && kind === 'payment' ? { company: b.teamBudget.company, people: b.teamBudget.people, allowancePesewas: b.teamBudget.allowancePesewas, payer: (await db.select({ isOrganiser: bookingPayer.isOrganiser }).from(bookingPayer).where(eq(bookingPayer.id, pay.payerId)).limit(1))[0]?.isOrganiser ? 'company' : 'person' } : null,
     giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null,
     ...(await receiptTaxes(b))
   }
