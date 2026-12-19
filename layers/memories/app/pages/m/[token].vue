@@ -22,12 +22,25 @@ useThemeSkin(computed(() => invite.value?.tokens ? { slug: invite.value.theme, t
 const busy = ref(false)
 const note = ref<string | null>(null)
 const spent = ref(false)
+// This phone opened the album with this invite before: the invite is used, but the album's key is here (D258)
+const openedHere = ref('')
+const rememberKey = `senchi:album-invite:${token}`
+onMounted(() => {
+  try {
+    openedHere.value = localStorage.getItem(rememberKey) ?? ''
+  }
+  catch { /* storage off */ }
+})
 async function open() {
   busy.value = true
   note.value = null
   try {
     const r = await $fetch<{ code: string, key: string, keptUntil: string }>(`/api/album-invites/${token}`, { method: 'POST' })
     keepAlbumKey(r.code, { key: r.key, keptUntil: r.keptUntil })
+    try {
+      localStorage.setItem(rememberKey, r.code)
+    }
+    catch { /* storage off: the album's cookie still opens it from this browser's history */ }
     await navigateTo(`/g/${r.code}/memories`)
   }
   catch (e) {
@@ -46,15 +59,19 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
   <div class="mx-auto max-w-xl px-4 pb-16 pt-8 font-sans">
     <template v-if="invite && !spent">
       <p class="note">Memories</p>
-      <h1 class="mt-1 font-heading text-[1.625rem] font-extrabold leading-tight tracking-[-0.02em]">{{ invite.forName }}, your trip's album is waiting</h1>
+      <h1 class="mt-1 font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ invite.forName }}, your trip's album is waiting</h1>
       <p class="mt-2">Your friends are keeping the photos and clips from <b>{{ invite.title }}</b> in one private album, and they've invited you in. Only the people on the trip can see it. Not Senchi, not our partners.</p>
       <button type="button" class="btn mt-6 w-full" :disabled="busy" @click="open">{{ busy ? 'Opening…' : 'Open the album' }}</button>
       <p class="note mt-2">This link works once, on the phone you tap it on. For another phone, ask whoever sent it for a new link.</p>
       <p class="note mt-2" role="status">{{ note }}</p>
     </template>
+    <div v-else-if="openedHere" class="empty">
+      <h1 class="font-extrabold">You opened this album on this phone</h1>
+      <NuxtLink :to="`/g/${openedHere}/memories`" class="btn mt-4 w-full">Open the album</NuxtLink>
+    </div>
     <div v-else class="empty">
       <h1 class="font-extrabold">This invite has been used or has ended</h1>
-      <p class="note mt-1">An invite to an album works once, for 7 days. If you opened it on this phone, open Memories from the same browser. Otherwise ask whoever sent it for a new link.</p>
+      <p class="note mt-1">An invite to an album works once, for 7 days. Ask whoever sent it for a new link.</p>
     </div>
   </div>
 </template>
