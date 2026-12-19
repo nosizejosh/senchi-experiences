@@ -151,5 +151,7 @@ describe('moves answered by staff, and the guest told (#536, D229)', () => {
     expect(no.subject).toBe('Island cruise stays at 14:00, Sat 20 Mar')
     expect(no.text).toContain('can\'t move to 10:00, so it stays at 14:00')
     expect(no.text).not.toContain('price')
+    // Neutral: a stop the host runs is answered by staff, not a partner
+    expect(no.sms).toBe('Senchi Experiences: Island cruise Sat 20 Mar stays at 14:00; it can\'t be moved. https://x/booking/SNCH-ABC123?token=t')
   })
 })

@@ -388,10 +388,20 @@ try {
           if (!staffTold) await sleep(3000)
         }
         const sd = JSON.parse(staffTold?.details ?? '{}')
-        check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
+        check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101|0240000012|024 000 0012/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
         const HM = `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`
         r = await anon('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 401, `signed out: staff's answer → 401 (${r.status})`)
         r = await owner('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403 || r.status === 404, `the partner's own people can't use the host's route (${r.status})`)
+        // A member of the host reads the booking but can't record the answer
+        const hmEmail = `portal-host-member-${suffix}@example.com`
+        const hmPassword = `Hm-${suffix}-Passw0rd!`
+        r = await admin('POST', '/api/auth/admin/create-user', { email: hmEmail, password: hmPassword, name: 'Portal host member', role: 'user' })
+        const hmId = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [hmEmail])).rows[0]?.id
+        if (hmId) userIds.push(hmId)
+        await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'member', now())`, [randomUUID(), host, hmId])
+        const hostMember = person(H)
+        await hostMember('POST', '/api/auth/sign-in/email', { email: hmEmail, password: hmPassword }, '10.82.0.9')
+        r = await hostMember('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403, `a member of the host → 403 (${r.status})`)
         r = await admin('POST', HM, { answer: 'maybe', day: 0 }); check(r.status === 400, `an answer that isn't yes or no → 400 (${r.status})`)
         r = await admin('POST', `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`, { answer: 'yes', day: 1 }); check(r.status === 404, `a stop not on that day → 404 (${r.status})`)
         r = await admin('POST', HM, { answer: 'yes', day: 0 })
@@ -409,6 +419,11 @@ try {
         const ga = (await db.query(`SELECT count(*)::int AS n, bool_or(details ~ '@|[+]233|0240000012') AS leak FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0]
         // The guest gave a phone only, so the answer goes by SMS (held: not on the allowlist), once
         check(toldGuest?.move_answer_told?.sms === 'held' && !toldGuest.move_answer_told.email && ga.n === 1 && !ga.leak, `the guest told the answer once, by SMS, held by the outbox (${JSON.stringify(toldGuest?.move_answer_told)}, ${ga.n} audit row)`)
+        // A channel that can't be sent (an SMS outside Ghana is not_configured) isn't tried again every minute; only a failed one is
+        await db.query(`UPDATE booking_line SET move_answer_told = '{"sms":"not_configured"}' WHERE id = $1`, [nl.id])
+        await sleep(65_000)
+        const again = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0].n
+        check(again === 1, `not_configured is not tried again by the next minute's run (${again} audit rows)`)
       }
       finally {
         for (const d of demoted) await db.query(`UPDATE member SET role = $1 WHERE organization_id = $2 AND user_id = $3`, [d.role, partnerId, d.user_id])
