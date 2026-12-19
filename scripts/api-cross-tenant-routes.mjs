@@ -23,6 +23,7 @@ export const COVERED = [
   'host/[slug]/partners/[id]/checks/[checkId].delete.ts',
   'host/[slug]/checks.get.ts',
   'host/[slug]/bookings/[code]/lines/[product]/answer.post.ts',
+  'host/[slug]/bookings/[code]/lines/[product]/move.post.ts',
   'host/[slug]/bookings/[code]/quote.post.ts',
   'host/[slug]/bookings/[code]/cancel.get.ts',
   'host/[slug]/bookings/[code]/cancel.post.ts',
