@@ -1,0 +1,187 @@
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { booking, bookingPayer, groupMember, groupPlan, payerReminder, payment } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { gsmText } from '~~/server/utils/sms'
+import { receiptSettings } from '../../shared/utils/receipt'
+import { splitDue } from '../../shared/utils/split'
+import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
+import { getSplitSettings } from './splitSettings'
+import { groupBooking, splitPaysOf } from './splitPayment'
+import { BookingError } from './submitBooking'
+
+/**
+ * Reminders to split payers who haven't paid (#102, D218): the automatic
+ * rounds every five minutes (`remindSplitPayers()`) and an organiser's Remind
+ * (`nudgePayers()`). Each goes once per payer, round and channel through the
+ * guest message dispatcher (`notifyGuest()`): SMS to the payer's phone, the
+ * email as the copy where there is one (the organiser's is the booking's
+ * contact), all through the outbox (D88). Logs and audit rows carry the
+ * booking code, round and outcome, never a name, number or the text.
+ */
+
+export const SPLIT_REMINDER_QUEUE = 'booking.split_reminders'
+
+type Db = ReturnType<typeof getAdminDB>
+type BookingRow = typeof booking.$inferSelect
+type PayerRow = typeof bookingPayer.$inferSelect
+
+/** The payer_reminder rows as the dispatcher's ledger: a channel is claimed once (a failed or unconfigured one, or one left sending 10 minutes, again) */
+export function reminderLedger(organizationId: string, bookingId: string, payerId: string, round: ReminderRound): Ledger {
+  const db = getAdminDB()
+  return {
+    async claim(channel) {
+      const [fresh] = await db.insert(payerReminder).values({ organizationId, bookingId, payerId, round, channel })
+        .onConflictDoNothing({ target: [payerReminder.payerId, payerReminder.round, payerReminder.channel] }).returning({ id: payerReminder.id })
+      if (fresh) return { claimed: true }
+      const again = (await db.execute(sql`
+        update payer_reminder set status = 'sending', error = null, updated_at = now()
+        where payer_id = ${payerId}::uuid and round = ${round} and channel = ${channel}
+          and (status in ('failed', 'not_configured') or (status = 'sending' and updated_at < now() - interval '10 minutes'))
+        returning id`)).rows[0]
+      if (again) return { claimed: true }
+      const [now] = await db.select({ status: payerReminder.status }).from(payerReminder)
+        .where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round), eq(payerReminder.channel, channel))).limit(1)
+      return { claimed: false, status: now?.status ?? 'sending' }
+    },
+    async mark(channel, status, extra = {}) {
+      await db.update(payerReminder).set({ status, ...extra })
+        .where(and(eq(payerReminder.payerId, payerId), eq(payerReminder.round, round), eq(payerReminder.channel, channel)))
+    }
+  }
+}
+
+interface Context {
+  b: BookingRow
+  groupCode: string
+  organiserName: string | null
+}
+
+/** Sends one round to one payer. Never throws: a refusal is kept on its ledger row and tried again on the next run */
+async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<string> {
+  const s = receiptSettings()
+  const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
+  const msg = s.base
+    ? splitReminderMessage({
+        round,
+        appName: s.appName || 'Senchi Experiences',
+        firstName: p.isOrganiser ? ctx.organiserName : p.name,
+        organiserName: from ?? ctx.organiserName,
+        code: ctx.b.code,
+        tripDate: ctx.b.onDate,
+        amountPesewas,
+        deposit,
+        deadline: ctx.b.holdExpiresAt,
+        balanceDueDate: ctx.b.balanceDueDate,
+        link: `${s.base}/g/${ctx.groupCode}`
+      })
+    : null
+  const r = await notifyGuest({
+    kind: 'split_reminder',
+    booking: { id: ctx.b.id, code: ctx.b.code, contactEmail: ctx.b.contactEmail, contactPhone: ctx.b.contactPhone },
+    payer: { isOrganiser: p.isOrganiser, email: p.email, phone: p.phone },
+    ledger: reminderLedger(ctx.b.organizationId, ctx.b.id, p.id, round),
+    content: {
+      email: () => s.missing.length || !msg ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `reminder-${p.id}-${round}` },
+      sms: () => smsMissing.length || !msg ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Reminder for ${ctx.b.code}` }
+    }
+  }).catch((err: Error) => ({ summary: `reminder failed: ${String(err.message).slice(0, 80)}` }))
+  return `P${p.number} ${round}: ${r.summary}`
+}
+
+async function contextOf(db: Db, b: BookingRow): Promise<Context | null> {
+  if (!b.groupPlanId) return null
+  const [g] = await db.select({ code: groupPlan.code }).from(groupPlan).where(eq(groupPlan.id, b.groupPlanId)).limit(1)
+  if (!g) return null
+  const [first] = await db.select({ firstName: groupMember.firstName }).from(bookingPayer)
+    .innerJoin(groupMember, eq(groupMember.id, bookingPayer.groupMemberId))
+    .where(and(eq(bookingPayer.bookingId, b.id), eq(bookingPayer.number, 1))).limit(1)
+  return { b, groupCode: g.code, organiserName: first?.firstName ?? null }
+}
+
+/** Each payer's row and what they are asked for now */
+async function dueNow(db: Db, b: BookingRow) {
+  const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
+  const payments = await db.select({ payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status }).from(payment).where(eq(payment.bookingId, b.id))
+  const due = splitDue(b, splitPaysOf(b), payers, payments, (await getSplitSettings()).minSharePesewas)
+  return { payers, due }
+}
+
+/**
+ * Every five minutes: the automatic rounds (`roundDue()`) for split bookings
+ * still collecting before their deadline, and splits paid by deposit whose
+ * balance date is within a week. One log line per message, no contacts.
+ */
+export async function remindSplitPayers(now = new Date()): Promise<string[]> {
+  const db = getAdminDB()
+  const day = now.toISOString().slice(0, 10)
+  const rows = await db.select().from(booking).where(sql`${booking.split} is not null and ${booking.groupPlanId} is not null and (
+    (${inArray(booking.status, COLLECTING)} and ${booking.holdExpiresAt} > ${now.toISOString()}::timestamptz)
+    or (${booking.status} in ('confirmed', 'balance_due') and ${booking.balanceDueDate} between ${day}::date and (${day}::date + 7)))`).limit(500)
+  const out: string[] = []
+  for (const b of rows) {
+    const ctx = await contextOf(db, b)
+    if (!ctx) continue
+    const { payers, due } = await dueNow(db, b)
+    const sent = await db.select({ payerId: payerReminder.payerId, round: payerReminder.round, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.bookingId, b.id))
+    for (const p of payers) {
+      const now_ = due.rows.find(r => r.id === p.id)?.nowPesewas ?? 0
+      const mine = sent.filter(s => s.payerId === p.id)
+      // A round whose channel the provider refused is tried again on the next runs for six hours (the ledger sends only what failed);
+      // one not configured counts as done, so a missing setting isn't tried every five minutes
+      const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && now.getTime() - s.createdAt.getTime() < 6 * 3_600_000)
+      const rounds = new Set(mine.filter(s => s.status !== 'failed').map(s => s.round))
+      const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
+      const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now)
+      if (!round) continue
+      out.push(`${b.code} ${await sendOne(ctx, p, round, now_, due.phase === 'deposit', null)}`)
+    }
+  }
+  return out
+}
+
+/**
+ * An organiser's Remind (#102, D218): payer `number`, or everyone with
+ * something due now (`'all'`), gets a reminder now, from the organiser by
+ * first name. Each payer at most once every six hours (409 with the time,
+ * or skipped for `'all'`). Only while the shares are being collected.
+ * Audited with the payers' numbers, never a name.
+ */
+export async function nudgePayers(groupId: string, who: number | 'all', by: { id: string, firstName: string }, now = new Date()) {
+  const db = getAdminDB()
+  const b = await groupBooking(db, groupId)
+  if (!b?.split) throw new BookingError(409, 'The booking isn\'t split.')
+  const collecting = COLLECTING.includes(b.status) ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
+  if (!collecting) throw new BookingError(409, 'Nothing is being collected now: the booking is paid, or its time to pay ran out.')
+  const ctx = await contextOf(db, b)
+  if (!ctx) throw new BookingError(409, 'The booking isn\'t a group\'s.')
+  const { payers, due } = await dueNow(db, b)
+  const targets = payers.filter(p => p.status === 'due' && (due.rows.find(r => r.id === p.id)?.nowPesewas ?? 0) > 0 && p.groupMemberId !== by.id && (who === 'all' || p.number === who))
+  if (who !== 'all' && !targets.length) throw new BookingError(409, 'They have nothing to pay now.')
+  const sent: number[] = []
+  const later: string[] = []
+  for (const p of targets) {
+    const rows = await db.select({ round: payerReminder.round, createdAt: payerReminder.createdAt }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
+    const last = rows.filter(r => r.round.startsWith('nudge:')).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
+    const ok = nudgeAllowed(last, now)
+    if (!ok.ok) {
+      if (who !== 'all') throw new BookingError(409, `${p.name ?? 'They'} had a reminder from the organisers in the last 6 hours. You can remind them again after ${ok.at.toISOString().slice(11, 16)}.`, { at: ok.at.toISOString() })
+      later.push(String(p.number))
+      continue
+    }
+    const round = `nudge:${nextNudge(rows.map(r => r.round))}` as ReminderRound
+    const line = await sendOne(ctx, p, round, due.rows.find(r => r.id === p.id)!.nowPesewas, due.phase === 'deposit', by.firstName)
+    console.log(`[split-reminders] ${b.code} ${line}`)
+    sent.push(p.number)
+  }
+  await logAuditEvent({ category: 'booking', action: 'booking.payers_reminded', targetType: 'booking', targetId: b.code, details: JSON.stringify({ payers: sent, skipped: later.length, by: by.id.slice(0, 8) }) })
+  return { sent: sent.length, skipped: later.length }
+}
+
+/** When each payer was last reminded (any round, any channel that went or was held), for the organisers' view */
+export async function lastReminded(bookingId: string): Promise<Map<string, Date>> {
+  const rows = await getAdminDB().select({ payerId: payerReminder.payerId, at: sql<Date>`max(${payerReminder.createdAt})` }).from(payerReminder)
+    .where(and(eq(payerReminder.bookingId, bookingId), inArray(payerReminder.status, ['sent', 'held', 'sending']))).groupBy(payerReminder.payerId)
+  return new Map(rows.map(r => [r.payerId, new Date(r.at)]))
+}
