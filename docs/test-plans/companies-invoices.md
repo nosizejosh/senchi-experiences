@@ -305,3 +305,42 @@ Sending the invoice in force to the company's billing email (#584, D255), as Sen
 **Steps:** On a quoted booking with an invoice in force, change a stop's price and send the quote again (with a reason). Look under the invoice.
 
 **Expected:** No **Email it** under it. **Issue it again**, and the new invoice can be emailed.
+
+## H. A company's booking link
+
+A company's own people booking at its prices through its link (#585, D256). The back office is Senchi Retreat's owner on a laptop; the booking side is a phone that has never opened the link. The test company has the rate card from section B (the cruise at GH₵367 a person). Use a day in the card's dates. Expected results were worked out by running the code (`scripts/company-link-check.mjs`, `tests/unit/booking/company-link.test.ts` and the production build, 19 Dec 2026).
+
+### H1. Make the link · 2 min · backoffice
+**Steps:** On the test company's page, **Booking link** → **Make a booking link**. Reload the page.
+
+**Expected:** "Copy it now and send it to the company: it isn't shown again." with the link (…/c/ and 32 letters, digits, - and _) and **Copy the link**; "Live until <the card's last day>". After the reload, only "Live until …", **Make a new link** and **End the link**: the link itself isn't shown again.
+
+### H2. Open it on a phone · 2 min · guest
+**Steps:** Open the link on the phone.
+
+**Expected:** "Your company's booking link", **Booking for Test Company Ltd**, "At its agreed prices", what it does ("… You pay as usual."), "This link works until <day>.", **Start planning**, and "Not booking for Test Company Ltd? Stop using this link".
+
+### H3. The company's prices in the planner · 5 min · guest
+**Steps:** Tap **Start planning**, plan a day for 2 with the Volta cruise and another stop not on the card, on a day in the card's dates.
+
+**Expected:** Under the day: "Booking for Test Company Ltd: the total has its agreed prices for the stops it agreed, and the booking is in its name." The total has the cruise at GH₵734 for 2 (the card's GH₵367 a person) and the other stop at its usual price. The list of stops to swap or add still shows usual prices (#641). An offer code doesn't come off. On a day after the card's last day: "… none of these stops has an agreed price that day, but the booking is in its name." 
+
+### H4. Book it · 5 min · sysadmin
+**Steps:** Book the day from H3 (booking is open to sys-admins before launch), then open it in the back office and the company's page.
+
+**Expected:** The booking's Company card names Test Company Ltd; its total is the planner's. The company's **Trips** lists it.
+
+### H5. A new link, and ending it · 4 min · backoffice
+**Steps:** On the company's page, **Make a new link**. On the phone, plan again (the phone still keeps the first link). Then **End the link**, open the new link on another phone.
+
+**Expected:** On the phone with the first link, the day is priced at the usual prices and the "Booking for" line is gone: the phone forgot the ended link. After **End the link**: "Link ended", and the new link's page says "This link has ended".
+
+### H6. Stop using it · 2 min · guest
+**Steps:** On a phone with a live link, open it and tap "Not booking for Test Company Ltd? Stop using this link", then plan a day.
+
+**Expected:** The planner shows the usual prices and no "Booking for" line.
+
+### H7. The link ends while booking · 4 min · sysadmin
+**Steps:** On the phone, plan a day through a live link and open **Book**. In the back office, **End the link**. On the phone, fill in the form and book.
+
+**Expected:** Not booked: "Your company's booking link has ended, so this is priced at the usual prices now: GH₵…. Check it and book again." with the new total; booking again books it at the usual prices, not in the company's name.

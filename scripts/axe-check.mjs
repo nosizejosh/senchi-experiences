@@ -30,7 +30,7 @@ import { BACKOFFICE_PAGES, PARTNER_ORG, PARTNER_PAGES } from './lib/backoffice-p
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
 const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
-export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', ...themes]
+export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', `/c/${'x'.repeat(32)}`, ...themes]
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 /**

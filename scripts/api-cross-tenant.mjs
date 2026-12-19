@@ -284,6 +284,9 @@ try {
   r = await b.call('GET', `${base}/invoices/${made.invoiceNumber}`); check(r.status === 404, `download Senchi's invoice under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/void`, { reason: 'Taken over' }); check(r.status === 404, `void Senchi's invoice under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/invoices/${made.invoiceNumber}/send`, { confirm: true }); check(r.status === 404, `email Senchi's invoice under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/companies/${made.accountId}/link`); check(r.status === 404, `make a booking link for Senchi's company under host B's address → 404 (got ${r.status})`)
+  r = await b.call('DELETE', `${base}/companies/${made.accountId}/link`); check(r.status === 404, `end Senchi's company's link under host B's address → 404 (got ${r.status})`)
+  check((await one(`SELECT count(*)::int AS n FROM company_link WHERE account_id = $1`, [made.accountId]))?.n === 0, `no link was made for Senchi's company`)
   check((await one(`SELECT status FROM invoice WHERE number = $1`, [made.invoiceNumber]))?.status === 'issued' && (await one(`SELECT name FROM corporate_account WHERE id = $1`, [made.accountId]))?.name === `XT company ${suffix}`, `Senchi's company and invoice unchanged`)
   // Credit terms (#583, D254): another host's company, booking or transfer is 404 before any role or two-step check
   made.transferId = randomUUID()
@@ -435,6 +438,7 @@ try {
     await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
   }
   if (made.transferId) await q(`DELETE FROM bank_transfer WHERE id = $1`, [made.transferId])
+  if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

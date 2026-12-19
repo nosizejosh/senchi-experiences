@@ -6,7 +6,7 @@ audience: [host]
 
 # 31 Companies: rate cards and invoices
 
-Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), D253 for team trips (#614), D254 for credit (#583) and D255 for emailing invoices (#584).
+Who this is for: a host's owners, admins and members. The rules are decisions D223 and D224 (#63), D253 for team trips (#614), D254 for credit (#583), D255 for emailing invoices (#584) and D256 for company booking links (#585).
 
 Companies that book team days get two things: **a rate card**, the prices agreed with them for up to a year, and **invoices** in their name, with their TIN and purchase-order number. Everyone in the host can see them; owners and admins change them.
 
@@ -81,3 +81,12 @@ Some companies pay only against an invoice, after the trip, by bank transfer. **
 - **Reverse** a transfer recorded by mistake, with a reason: it's kept, crossed out, and no longer counts; a booking it had paid goes back to Booked.
 - **Overdue:** the due day is the booking's balance day, so **Today** lists it, and the late alerts tell you when it passes. The company's page and the Company card say **Overdue**, and the company gets no more credit until it's paid.
 - **Cancelling** a booking on credit ends its invoice as for any booking. A cancellation charge the terms allow is invoiced by hand for now, and a bank transfer is paid back by Finance outside the app.
+
+## A company's booking link
+
+A company's own people (an HR booker, a team lead) can book for the company without you: they use the company's **booking link**. Nobody signs in.
+
+- **Make a booking link** (owners and admins, on the company's page, **Booking link** card). The link appears **once**: copy it and send it to the company, because it isn't kept and can't be shown again. It works until the last day of the rate card in force, or for a year if there's none. **Make a new link** ends the old one; **End the link** stops it at once. An inactive company's link stops working.
+- **What they see:** the link opens a page saying "Booking for <company>". From there they plan as anyone does, and the planner says "Booking for <company>". Stops on the company's rate card that day are at the card's prices; other stops are at the usual prices. Offer codes don't come off on top.
+- **The booking** is in the company's name, at those prices, and shows on the company's **Trips**. The person who booked is its contact and pays the deposit and balance as usual, unless you confirm it on credit (**Credit** above). A team day-out still comes to you as a request, and its quote starts at the card's prices.
+- Anyone with the link can book at the company's prices, so send it only to the company, and end it if it gets passed around.
