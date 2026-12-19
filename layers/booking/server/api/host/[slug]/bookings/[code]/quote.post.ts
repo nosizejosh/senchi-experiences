@@ -43,7 +43,13 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(booking.code, code), eq(booking.organizationId, access.org.id)))
   // A stop taken off has no price to compare with (#376, D144); added back, its first price needs no reason
   const card = before[0] && ['requested', 'quoted'].includes(before[0].status) ? await cardPricesFor(before[0]) : {}
-  const was = new Map(before.filter(l => l.lineStatus !== 'cancelled').map(l => [l.product, { label: l.label, pesewas: cardPrefill(l, card[l.product]) }]))
+  // A pick-up's arrivals (#540) are one stop here: their prices added up
+  const was = new Map<string, { label: string, pesewas: number | null }>()
+  for (const l of before.filter(l => l.lineStatus !== 'cancelled')) {
+    const own = cardPrefill(l, card[l.product])
+    const prev = was.get(l.product)
+    was.set(l.product, { label: l.label, pesewas: prev ? (prev.pesewas == null || own == null ? null : prev.pesewas + own) : own })
+  }
   // Only a quote that can still be sent asks for reasons; anything else gets sendQuote's own refusal
   const quotable = before.some(l => l.status === 'requested' || l.status === 'quoted')
   const changed = quotable ? parsed.data.lines.filter(l => { const w = was.get(l.product)?.pesewas; return w != null && w !== l.amountPesewas }) : []

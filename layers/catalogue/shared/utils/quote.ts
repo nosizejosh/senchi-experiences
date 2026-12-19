@@ -25,7 +25,13 @@
  * Days (#201): a trip with nights has days 0 (arrival) to `nights` (the day
  * you leave). Each stop is checked on its own day's date; a stay is checked
  * on every night it covers, and the worst night wins.
+ *
+ * Airport pick-ups (#540, D262): a car stop with `arrivals` gives one line
+ * per arrival, each on its own day, for the cars that arrival needs (seats
+ * and big bags, carsFor()). `arrival` on the line is its place in the list.
  */
+import { carWords, carsFor, type ArrivalCount } from './pickup'
+
 
 export type PriceBasis = 'per_person' | 'group' | 'car' | 'night'
 /** too_short: a stay booked for fewer nights than its minimum for that arrival day (#215) */
@@ -66,6 +72,10 @@ export interface QuoteStop {
   guests?: number
   /** The product's kind (stay_night, experience, …): which taxes apply (#549, D215) */
   kind?: string | null
+  /** An airport pick-up's arrivals (#540, D262): one line each, cars from its people and big bags */
+  arrivals?: ArrivalCount[]
+  /** Big bags a car for a pick-up; 4 when not set */
+  bagsPerCar?: number | null
 }
 
 export interface QuoteInput {
@@ -100,6 +110,8 @@ export interface QuoteLine {
   date: string
   /** A stay that's too short: the nights it needs from this arrival day (#215) */
   minNights: number | null
+  /** An airport pick-up's line: which arrival it is, 0 first (#540) */
+  arrival?: number
 }
 
 export interface Quote {
@@ -176,10 +188,37 @@ function availability(stop: QuoteStop, date: string, needed: number): { availabi
   return { availability: needed > capacity ? 'full' : 'open', startTimes }
 }
 
+/** An airport pick-up's line for one arrival (#540, D262): its own day, its own cars */
+function arrivalLine(stop: QuoteStop, a: ArrivalCount, i: number, input: QuoteInput, nights: number): QuoteLine {
+  const day = Math.min(Math.max(0, Math.floor(a.day ?? stop.day ?? 0)), nights)
+  const date = addDaysIso(input.date, day)
+  const seats = stop.maxGuests
+  const cars = seats ? carsFor(a, seats, stop.bagsPerCar) : null
+  const av = availability(stop, date, cars ?? 1)
+  const unitPrice = stop.guestPricePesewas
+  return {
+    kind: stop.kind ?? null,
+    product: stop.product,
+    label: stop.label,
+    units: cars,
+    unitLabel: cars == null ? 'cars' : plural(cars, 'car', 'cars'),
+    unitPricePesewas: unitPrice,
+    amountPesewas: unitPrice != null && cars != null ? unitPrice * cars : null,
+    availability: stop.bookingMode === 'on_request' && av.availability === 'open' ? 'on_request' : av.availability,
+    startTimes: av.startTimes,
+    note: unitPrice == null ? 'Price to confirm with the partner' : cars == null ? 'Number of cars to confirm for your group' : carWords(cars, a, seats!, stop.bagsPerCar),
+    day,
+    date,
+    minNights: null,
+    arrival: i
+  }
+}
+
 export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
   const guests = Math.max(1, Math.floor(input.guests))
   const nights = Math.max(1, Math.floor(input.nights ?? 1))
-  const lines: QuoteLine[] = stops.map((stop) => {
+  const lines: QuoteLine[] = stops.flatMap((stop): QuoteLine | QuoteLine[] => {
+    if (stop.arrivals?.length && stop.priceBasis === 'car') return stop.arrivals.map((a, i) => arrivalLine(stop, a, i, input, nights))
     const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), guests) : guests
     const u = units(stop, share, nights)
     const needed = stop.priceBasis === 'per_person' ? (u.units ?? share) : (u.units ?? 1)

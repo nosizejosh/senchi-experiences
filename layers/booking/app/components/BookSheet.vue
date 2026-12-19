@@ -142,7 +142,8 @@ const openBtn = ref<HTMLButtonElement | null>(null)
 const linkRef = import.meta.client ? cameFromRef(cameFromNow()) : null
 async function priceWith(code: string | null): Promise<SheetQuote | null> {
   try {
-    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...props.request, ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
+    // Pricing never needs the flights (#540): they go only with the booking
+    return await $fetch<SheetQuote>('/api/plan/quote', { method: 'POST', body: { ...withoutFlights(props.request), ...(code ? { code } : linkRef ? { ref: linkRef } : {}) } })
   }
   catch {
     return null

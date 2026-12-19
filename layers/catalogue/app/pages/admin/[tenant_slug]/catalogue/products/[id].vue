@@ -37,6 +37,7 @@ const f = reactive({
   netRate: null as number | null, publicPrice: null as number | null, markupPercent: 15, rateIsEstimate: true,
   included: '', excluded: '', meetingPoint: '', durationMinutes: null as number | null, place: '', outdoors: false, weatherRainMm: null as number | null, weatherWindKmh: null as number | null,
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
+  airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -51,6 +52,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
+    airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -167,6 +169,7 @@ async function save(extra: Record<string, unknown> = {}) {
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}),
         meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, bagsPerCar: f.airportPickup ? f.bagsPerCar || null : null, childSeats: f.airportPickup ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null } : { airportPickup: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...extra
@@ -393,6 +396,15 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Any arrival day"><UInputNumber v-model="f.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="Notice (hours)"><UInputNumber v-model="f.noticeHours" :min="0" class="w-full" /></UFormField>
                 <UFormField label="Instant per day" hint="0 = no limit; past it, on request"><UInputNumber v-model="f.dailyInstantAllotment" :min="0" class="w-full" /></UFormField>
+              </div>
+              <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
+              <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
+                <UCheckbox v-model="f.airportPickup" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
+                <div v-if="f.airportPickup" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
+                  <UFormField label="Big bags a car" hint="4 when empty"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
+                  <UFormField label="Children's seats" hint="How many you have; 0 = none, empty = not said"><UInputNumber v-model="f.childSeats" :min="0" :max="20" class="w-full" /></UFormField>
+                  <UFormField label="Minutes after landing" hint="Until the car leaves; 45 when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
+                </div>
               </div>
             </fieldset>
           </UCard>

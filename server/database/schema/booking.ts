@@ -66,6 +66,16 @@ export interface BookingPolicySnapshot {
   splitPays?: 'full' | 'deposit'
 }
 
+/** An airport pick-up's arrival on its line (#540, D262): flight like "KL 589", landing 'HH:MM' Ghana time */
+export interface LineArrival {
+  /** Removed when the guest is forgotten (#348) */
+  flight?: string
+  at: string
+  people: number
+  childSeats: number
+  bags: number
+}
+
 /** A stop's forecast as last checked (#135, D181) */
 export interface LineWeather {
   checkedAt: string
@@ -260,6 +270,12 @@ export const bookingLine = pgTable('booking_line', {
   unitNetPesewas: integer('unit_net_pesewas'),
   /** What the partner keeps when the guest cancels, copied at submit (D9 scale or the product's Schedule A row, #46) */
   partnerTerms: jsonb('partner_terms').$type<CancellationTier[]>(),
+  /**
+   * An airport pick-up's arrival (#540, D262): the flight, landing time (Ghana), people, children's
+   * seats and big bags. Guest data: shown to the guest, the host's staff and the pick-up's partner only,
+   * never in the public API, logs or audit details
+   */
+  arrival: jsonb('arrival').$type<LineArrival>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('booking_line_id_org_unique').on(t.id, t.organizationId),

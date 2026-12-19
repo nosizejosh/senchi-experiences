@@ -95,7 +95,9 @@ export async function bookingView(id: string) {
       /** The guest kept the time after a warning */
       weatherKept: l.weatherKeptAt != null,
       /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
-      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
+      move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null,
+      /** An airport pick-up's flight, landing time, people, children's seats and big bags (#540, D262): the guest's and staff's; never in /api/v1 */
+      arrival: l.arrival ?? null
     })),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
@@ -36,7 +36,7 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves 60 days after the trip (D160) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone and link key (shared trip plans, #515)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)']
 
@@ -172,7 +172,7 @@ export async function exportGuest(q: string, by: string) {
   const ids = m.bookings.map(b => b.id)
   const [lines, payers, payments, refunds, receipts] = ids.length
     ? await Promise.all([
-        db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
+        db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status, arrival: bookingLine.arrival }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
         db.select({ id: bookingPayer.id, bookingId: bookingPayer.bookingId, number: bookingPayer.number, organiser: bookingPayer.isOrganiser, name: bookingPayer.name, phone: bookingPayer.phone, email: bookingPayer.email }).from(bookingPayer).where(inArray(bookingPayer.bookingId, ids)),
         db.select({ id: payment.id, bookingId: payment.bookingId, payerId: payment.payerId, reference: payment.reference, purpose: payment.purpose, amountPesewas: payment.amountPesewas, status: payment.status, channel: payment.channel, paidAt: payment.paidAt }).from(payment).where(inArray(payment.bookingId, ids)),
         db.select({ bookingId: paymentRefund.bookingId, paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, reason: paymentRefund.reason, status: paymentRefund.status, at: paymentRefund.processedAt }).from(paymentRefund).where(inArray(paymentRefund.bookingId, ids)),
@@ -205,7 +205,8 @@ export async function exportGuest(q: string, by: string) {
         madeAt: b.createdAt,
         role: b.organiser ? 'organiser' : 'a payer on someone else\'s booking',
         ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsAcceptedAt ? (b.termsVersion ?? NOT_RECORDED) : null } : {}),
-        stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, ...l }) => l),
+        // An airport pick-up's flight, landing time and who was on it (#540): on their own bookings only
+        stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, ...l }) => b.organiser && arrival ? { ...l, arrival } : l),
         payers: payers.filter(p => p.bookingId === b.id && mine(p.id)).map(({ id: _i, bookingId: _b, ...p }) => p),
         payments: pays.map(({ id: _i, bookingId: _b, payerId: _p, ...p }) => p),
         refunds: refunds.filter(r => r.bookingId === b.id && payIds.has(r.paymentId)).map(({ bookingId: _b, paymentId: _p, ...r }) => r),
@@ -274,6 +275,8 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: now }).where(inArray(booking.id, own))
       // Staff notes may name them (#379, D147): the words go, the row and who wrote it stay
       await tx.update(bookingNote).set({ body: 'Cleared when the guest asked to be forgotten.' }).where(inArray(bookingNote.bookingId, own))
+      // An airport pick-up's flight number (#540): the landing time and counts stay with the line
+      await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
       await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
       // Phones that asked for reminders (#246, D149): ended, and the push address and keys cleared
       await tx.update(pushSubscription).set({ endpoint: sql`'forgotten:' || ${pushSubscription.id}::text`, p256dh: '', auth: '', endedAt: sql`coalesce(${pushSubscription.endedAt}, now())`, endedWhy: 'forgotten' }).where(inArray(pushSubscription.bookingId, own))
@@ -407,6 +410,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       const own = ids('booking')
       if (own.length) {
         await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: at }).where(inArray(booking.id, own))
+        await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
         await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
       }
       if (ids('payer').length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(bookingPayer.id, ids('payer')))

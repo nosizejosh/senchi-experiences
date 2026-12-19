@@ -31,6 +31,8 @@ interface ExperienceCard {
   kind: string | null
   /** Where it happens, for travel times (#131) */
   place?: { lat: number, lng: number } | null
+  /** An airport pick-up (#540, D262) */
+  pickup?: { bagsPerCar: number, childSeats: number | null, waitMinutes: number } | null
 }
 type Choice = 'escaping' | 'celebrating'
 
@@ -51,7 +53,9 @@ const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experienc
  */
 const from = useState<NearFrom | null>('near-from', () => null)
 const nearOpen = ref(false)
-const NEAR_KEY = 'senchi:near-from'
+const NEAR_KEY = NEAR_FROM_KEY
+/** An airport pick-up is on sale: the planner puts it first for a guest landing at Kotoka (#540, D262) */
+const hasPickup = computed(() => experiences.value.some(e => !!e.pickup))
 onMounted(() => {
   try {
     const saved = JSON.parse(localStorage.getItem(NEAR_KEY) ?? 'null')
@@ -70,7 +74,8 @@ function nearChosen(f: NearFrom | null) {
   catch { /* storage off: for this visit only */ }
 }
 const nearYou = computed(() => {
-  const list = experiences.value.filter(e => e.kind !== 'stay_night')
+  // An airport pick-up comes with a plan, not as a place to go (#540), like the /near pages
+  const list = experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer')
   return from.value ? byTravel(list, from.value) : list.map(e => ({ ...e, minutes: null as number | null }))
 })
 const stayCards = computed(() => experiences.value.filter(e => e.kind === 'stay_night'))
@@ -310,7 +315,7 @@ useHead({ titleTemplate: null, script: ldScript(organizationLd(site)) })
     <p v-if="from" class="mx-auto mt-3 max-w-5xl px-4 text-[0.8125rem] text-ds-ink-muted">
       Travel times are my estimate by road on an ordinary day<template v-if="leavesAccra(from.slug)">; Friday evenings out of Accra can take an hour more</template>.
       <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
-      <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? Use Ask a person at the top to arrange a pick-up.</template>
+      <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? {{ hasPickup ? 'When you plan, I\'ll put your airport pick-up first.' : 'Use Ask a person at the top to arrange a pick-up.' }}</template>
     </p>
     <LazyNearYouSheet v-if="nearOpen" @chose="nearChosen" @close="nearOpen = false" />
 

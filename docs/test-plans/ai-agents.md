@@ -46,6 +46,11 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 
 **Expected:** The tool answers "Not found" (404) and Claude says there is no such experience. It doesn't make one up.
 
+### A7. Where it is · 3 min · guest
+**Steps:** Ask: "Where exactly is the Hilltop chalet? Give me its coordinates, and which Senchi stays are nearest to it." Open the tool results.
+
+**Expected:** Get\_experience (and search\_experiences for the second part). The chalet's tool result has `place` with lat 6.2959 and lng 0.051, the point for Akosombo town, and Claude doesn't call it the exact spot. F1, F2, F3, the garden flat and the studio each have lat 6.2546, lng 0.0839 (Senchi). Products with no place set show `place: null`. No net rates or contacts appear (#540, D262).
+
 ## B. Pricing and booking
 
 ### B1. A quote · 4 min · guest

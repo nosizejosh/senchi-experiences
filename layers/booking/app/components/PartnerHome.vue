@@ -11,7 +11,7 @@ import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, 
 import { fetchProblem } from '../../shared/utils/staff'
 import type { TodayStop } from './PartnerToday.vue'
 
-interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean }
+interface Stop { lineId: string, code: string, host: string, label: string, onDate: string, startTime: string, units: number | null, unitLabel: string | null, unitNetPesewas: number | null, toPartnerPesewas: number | null, bookingMode: string, partnerDueAt: string | null, state: string, surprise?: boolean, /** An airport pick-up's flight (#540) */ arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null }
 /** A move a guest asked for because of the weather (#135, D181) */
 interface Move { lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, surprise?: boolean }
 interface Home { asks: Stop[], comingUp: Stop[], moves?: Move[], today?: TodayStop[], owedPesewas: number, canAnswer: boolean, partner: string }
@@ -151,6 +151,7 @@ async function no() {
             {{ s.label }}
           </h3>
           <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b> · {{ unitsText(s.units, s.unitLabel) }}</span>
+          <span v-if="s.arrival" class="font-semibold">{{ arrivalWords(s.arrival) }}</span>
         </div>
         <div class="flex items-baseline justify-between rounded-lg bg-muted px-3 py-2">
           <span class="text-sm">You're paid</span>
@@ -209,7 +210,7 @@ async function no() {
           Nothing booked in the next 7 days.
         </p>
         <div v-for="s in data.comingUp" :key="s.lineId" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
+          <span><b>{{ shortDay(s.onDate) }}{{ s.startTime ? `, ${s.startTime}` : '' }}</b><br>{{ s.label }} · {{ unitsText(s.units, s.unitLabel) }}<template v-if="s.arrival"><br>{{ arrivalWords(s.arrival) }}</template><template v-if="s.surprise"><br><b class="text-error">Surprise: don't contact the person it's for</b></template></span>
           <UBadge color="success" variant="subtle" class="shrink-0 self-start" :label="s.state === 'said_yes' ? 'You said yes' : 'Booked'" />
         </div>
         <ULink :to="`/admin/${slug}/partner/trips`" class="font-bold text-primary py-3 border-t border-default">
