@@ -46,8 +46,9 @@ export type MoveMoney =
 /**
  * The money on the new day. The total is today's when the price is kept,
  * else the engine's for the new day less the same offer code amount (never
- * under a cedi, as at submit). A booked total can't drop below what the guest
- * has paid: that would be a refund, which cancelling does with its terms. The
+ * under a cedi, as at submit). No total can drop below what the guest has
+ * paid, a quote part-paid by a gift card included (#569): that would be a
+ * refund, which cancelling does with its terms. The
  * deposit and balance date come from the booking's own policy for the new
  * day (D57: inside the balance window the whole total is due). Money already
  * paid stays; a booking paid in full that now costs more is confirmed again
@@ -60,7 +61,7 @@ export function moveMoney(i: MoveMoneyInput): MoveMoney {
     if (i.newEnginePesewas == null) return { ok: false, reason: 'A stop has no price on the new day. Keep the price, or ask the guest to plan again.' }
     total = i.discountPesewas > 0 ? Math.max(100, i.newEnginePesewas - i.discountPesewas) : i.newEnginePesewas
   }
-  if (booked && total != null && total < i.netPaidPesewas) {
+  if (total != null && total < i.netPaidPesewas) {
     return { ok: false, reason: `The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow.` }
   }
   const split = total == null ? { depositPesewas: null, balancePesewas: null, balanceDueDate: null } : splitPayment(total, { date: i.newDate, depositPercent: i.policy?.depositPercent ?? 100, balanceDaysBefore: i.policy?.balanceDaysBefore ?? null, today: i.today })
