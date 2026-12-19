@@ -8,9 +8,9 @@
 
 /** Who runs the model, as the privacy line and the System page name them (D239) */
 export const CONCIERGE_PROVIDERS = {
-  anthropic: { name: 'Anthropic', country: 'the United States', defaultModel: 'claude-haiku-5-5', keeps: 'deletes what it is sent within 30 days and does not train on it' },
+  anthropic: { name: 'Anthropic', country: 'the United States', defaultModel: 'claude-haiku-5-5', keeps: 'deletes what it is sent within 30 days and does not use it to train its models; anything flagged for breaking its usage policy can be kept up to 2 years' },
   openai: { name: 'OpenAI', country: 'the United States', defaultModel: 'gpt-6-luna', keeps: 'keeps what it is sent for up to 30 days to check for abuse' },
-  gemini: { name: 'Google', country: 'the United States', defaultModel: 'gemini-3.5-flash-lite', keeps: 'keeps abuse logs for 55 days' }
+  gemini: { name: 'Google', country: 'the United States', defaultModel: 'gemini-3.5-flash-lite', keeps: 'keeps records of what it is sent for up to 55 days to check for abuse' }
 } as const
 export type ConciergeProvider = keyof typeof CONCIERGE_PROVIDERS
 export const isConciergeProvider = (p: unknown): p is ConciergeProvider => typeof p === 'string' && Object.prototype.hasOwnProperty.call(CONCIERGE_PROVIDERS, p)
@@ -68,7 +68,12 @@ export function scrubContact(input: string): ScrubResult {
     removed.add('email')
     return '[email removed]'
   })
-  text = text.replace(/\bSN(?:CH|X)[\s-]?[0-9A-Za-z]{3,6}(?:[\s-][0-9A-Za-z]{4}){0,2}\b/gi, () => {
+  // Gift cards typed any way normaliseGiftCode() takes them (SNX-ABCD-EFGH-JKLM, SNX ABCDEFGHJKLM, SNXABCDEFGHJKLM), then booking codes
+  text = text.replace(/\bSNX[\s-]?(?:[0-9A-Za-z]{4}[\s-]?){2}[0-9A-Za-z]{4}\b/gi, () => {
+    removed.add('code')
+    return '[code removed]'
+  })
+  text = text.replace(/\bSNCH[\s-]?[0-9A-Za-z]{3,6}\b/gi, () => {
     removed.add('code')
     return '[code removed]'
   })

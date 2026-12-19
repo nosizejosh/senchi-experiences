@@ -3,7 +3,8 @@ import { conciergeConversation } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { CONCIERGE_LABELS, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, capState, conciergeMonth, microUsdToPesewas } from '../../../../shared/utils/concierge'
-import { conciergeEnv, conciergeOn, conciergeSettingsHistory, getConciergeSettings, monthSpend } from '../../../utils/conciergeService'
+import { conciergeOn, conciergeSettingsHistory, getConciergeSettings, monthSpend } from '../../../utils/conciergeService'
+import { conciergeEnv } from '../../../utils/conciergeEnv'
 
 /**
  * GET /api/admin/concierge — sys-admins only (#61, D251): the switch and

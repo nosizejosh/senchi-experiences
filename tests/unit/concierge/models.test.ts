@@ -5,7 +5,7 @@
  * loop gives up (no reply) rather than run past its calls.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ModelError, modelCall, runTurn, type ModelAnswer, type ModelCall } from '../../../layers/concierge/server/utils/conciergeModels'
+import { ModelError, TurnError, modelCall, runTurn, type ModelAnswer, type ModelCall } from '../../../layers/concierge/server/utils/conciergeModels'
 
 const tools = [{ name: 'price_plan', description: 'Prices', parameters: { type: 'object', properties: { stops: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { product: { type: 'string' } }, additionalProperties: false }] } } } } }]
 const conversation = [
@@ -88,6 +88,18 @@ describe('a turn (D237)', () => {
     expect(seen[1]).toContain('GH₵822')
     expect(r.calls).toBe(2)
     expect(r.usage).toEqual({ inputTokens: 200, cachedTokens: 100, outputTokens: 20 })
+  })
+  it('a call that fails part way says what the calls before it used, so they still count against the cap', async () => {
+    let n = 0
+    const call: ModelCall = async () => {
+      if (++n === 3) throw new ModelError(529, 'overloaded_error')
+      return answer({ toolCalls: [{ id: `a${n}`, name: 'list_occasions', args: {} }] })
+    }
+    const err = await runTurn({ call, model: 'm', system: 's', tools, history: [{ role: 'user', text: 'hi' }], maxCalls: 6, maxOutputTokens: 100, exec: async () => '[]' }).catch(e => e)
+    expect(err).toBeInstanceOf(TurnError)
+    expect(err.calls).toBe(2)
+    expect(err.usage).toEqual({ inputTokens: 200, cachedTokens: 100, outputTokens: 20 })
+    expect(err.message).toBe('model 529: overloaded_error')
   })
   it('gives up with no reply after its calls, so the planner answers instead', async () => {
     const call: ModelCall = async () => answer({ toolCalls: [{ id: 'a', name: 'list_occasions', args: {} }] })

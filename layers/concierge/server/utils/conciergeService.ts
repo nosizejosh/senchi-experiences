@@ -8,11 +8,12 @@ import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import {
-  CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, CONCIERGE_TOOLS, capState, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
-  conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, isConciergeProvider, microUsdToPesewas, planContextLine, scrubContact,
-  type ConciergeProvider, type ConciergeSettings
+  CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, capState, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
+  conciergeSystemPrompt, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
+  type ConciergeSettings
 } from '../../shared/utils/concierge'
-import { modelCall, runTurn, type ModelMessage } from './conciergeModels'
+import { modelCall, runTurn, TurnError, type ModelMessage } from './conciergeModels'
+import { conciergeEnv } from './conciergeEnv'
 import { runConciergeTool, type ConciergeEffects, type ConciergePlan } from './conciergeTools'
 
 /**
@@ -23,24 +24,6 @@ import { runConciergeTool, type ConciergeEffects, type ConciergePlan } from './c
  */
 
 export const CONCIERGE_KEY = 'concierge'
-
-/** The switch and the model, read when asked so a Railway variable change needs no rebuild (D250) */
-export function conciergeEnv(env: Record<string, string | undefined> = process.env) {
-  const asked = String(env.NUXT_CONCIERGE_PROVIDER || 'anthropic').trim()
-  const provider: ConciergeProvider = isConciergeProvider(asked) ? asked : 'anthropic'
-  const key = String(env.NUXT_CONCIERGE_API_KEY || '').trim()
-  const base = String(env.NUXT_CONCIERGE_API_BASE || '').trim().replace(/\/$/, '')
-  // A stand-in model (the smoke test's) only on localhost and never in production, as for weather and Paystack
-  const local = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base) && env.NUXT_SITE_ENV !== 'production'
-  return {
-    enabled: env.NUXT_CONCIERGE_ENABLED === 'true',
-    keySet: key.length > 0,
-    key,
-    provider,
-    model: String(env.NUXT_CONCIERGE_MODEL || '').trim() || CONCIERGE_PROVIDERS[provider].defaultModel,
-    baseUrl: local ? base : undefined
-  }
-}
 
 /* The settings (D251), kept 15 seconds in each process and dropped on a save here */
 let cached: { at: number, value: { settings: ConciergeSettings, updatedAt: string | null } } | null = null
@@ -141,22 +124,31 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   const [t] = await db.select({ slug: themeTable.slug, name: themeTable.name, status: themeTable.status }).from(themeTable).where(eq(themeTable.slug, input.theme)).limit(1)
   if (!t || t.status !== 'bookable') throw createError({ statusCode: 404, statusMessage: 'Occasion not found' })
 
-  // The conversation: an existing one by its token, or a new one within the day's limits
+  // The conversation: an existing one by its token, or a new one within the day's limits. The message is
+  // counted before the model is asked, in the same statement as the check, so messages sent at once can't pass a limit together
   let convo: typeof conciergeConversation.$inferSelect | undefined
   let token: string | undefined
   if (input.conversation) {
-    const [row] = await db.select().from(conciergeConversation).where(eq(conciergeConversation.id, input.conversation.id)).limit(1)
+    const [row] = await db.select({ id: conciergeConversation.id, tokenHash: conciergeConversation.tokenHash }).from(conciergeConversation).where(eq(conciergeConversation.id, input.conversation.id)).limit(1)
     if (!row || !sameHash(row.tokenHash, sha(input.conversation.token))) throw createError({ statusCode: 404, statusMessage: 'Conversation not found' })
-    if (row.turns >= CONCIERGE_LIMITS.turnsPerConversation) return { ended: 'limit', reply: CONCIERGE_FIXED.limit, conversation: { id: row.id }, turnsLeft: 0 }
-    convo = row
+    ;[convo] = await db.update(conciergeConversation).set({ turns: sql`${conciergeConversation.turns} + 1`, lastAt: new Date() })
+      .where(and(eq(conciergeConversation.id, row.id), lt(conciergeConversation.turns, CONCIERGE_LIMITS.turnsPerConversation))).returning()
+    if (!convo) return { ended: 'limit', reply: CONCIERGE_FIXED.limit, conversation: { id: row.id }, turnsLeft: 0 }
   }
   else {
     const deviceHash = sha(`concierge-device:${input.device}`)
     const dayStart = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`)
-    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(conciergeConversation).where(and(eq(conciergeConversation.deviceHash, deviceHash), gte(conciergeConversation.startedAt, dayStart)))
-    if ((n ?? 0) >= CONCIERGE_LIMITS.conversationsPerDevice || !allowRequest(`concierge-new:${ip}`, CONCIERGE_LIMITS.conversationsPerAddress, 86_400_000)) return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
+    if (!allowRequest(`concierge-new:${ip}`, CONCIERGE_LIMITS.conversationsPerAddress, 86_400_000)) return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
     token = randomBytes(24).toString('base64url')
-    ;[convo] = await db.insert(conciergeConversation).values({ tokenHash: sha(token), deviceHash, theme: t.slug, model: `${env.provider}:${env.model}` }).returning()
+    const tokenHash = sha(token)
+    convo = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`concierge-device:${deviceHash}`}))`)
+      const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(conciergeConversation).where(and(eq(conciergeConversation.deviceHash, deviceHash), gte(conciergeConversation.startedAt, dayStart)))
+      if ((n ?? 0) >= CONCIERGE_LIMITS.conversationsPerDevice) return undefined
+      const [row] = await tx.insert(conciergeConversation).values({ tokenHash, deviceHash, theme: t.slug, turns: 1, model: `${env.provider}:${env.model}` }).returning()
+      return row
+    })
+    if (!convo) return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
   }
   const c = convo!
 
@@ -203,6 +195,11 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     calls = r.calls
   }
   catch (e) {
+    // A provider error or the 20 seconds running out: the calls already made still count against the cap (D251)
+    if (e instanceof TurnError) {
+      usage = e.usage
+      calls = e.calls
+    }
     console.error(`[concierge] turn failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
   }
 
@@ -215,7 +212,6 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     ...(reply ? [{ from: 'concierge' as const, text: reply, at: now }] : [])
   ]
   await db.update(conciergeConversation).set({
-    turns: sql`least(${conciergeConversation.turns} + 1, 40)`,
     messages: sql`${conciergeConversation.messages} || ${JSON.stringify(added)}::jsonb`,
     outcome,
     inputTokens: sql`${conciergeConversation.inputTokens} + ${usage.inputTokens}`,
@@ -241,7 +237,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
 
-  const turnsLeft = Math.max(CONCIERGE_LIMITS.turnsPerConversation - c.turns - 1, 0)
+  const turnsLeft = Math.max(CONCIERGE_LIMITS.turnsPerConversation - c.turns, 0)
   const conversation = { id: c.id, ...(token ? { token } : {}) }
   if (!reply) return { ended: 'error', conversation, turnsLeft }
   return {

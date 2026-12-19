@@ -180,6 +180,17 @@ export function modelCall(o: ProviderOptions): ModelCall {
   throw new Error('Unknown provider')
 }
 
+/** A turn that failed part way, with what its earlier calls used */
+export class TurnError extends Error {
+  usage: ModelAnswer['usage']
+  calls: number
+  constructor(cause: unknown, usage: ModelAnswer['usage'], calls: number) {
+    super(String((cause as Error)?.message ?? cause).split('\n')[0])
+    this.usage = usage
+    this.calls = calls
+  }
+}
+
 export interface TurnStep { tool: string, args: Record<string, unknown>, result: string }
 export interface TurnResult {
   /** The model's answer; null when it ran out of calls without one */
@@ -214,7 +225,14 @@ export async function runTurn(opts: {
   let calls = 0
   while (calls < opts.maxCalls) {
     calls++
-    const a = await opts.call({ model: opts.model, system: opts.system, messages, tools: opts.tools, maxOutputTokens: opts.maxOutputTokens, signal: opts.signal })
+    let a: ModelAnswer
+    try {
+      a = await opts.call({ model: opts.model, system: opts.system, messages, tools: opts.tools, maxOutputTokens: opts.maxOutputTokens, signal: opts.signal })
+    }
+    catch (e) {
+      // The calls before this one were billed: the caller counts them even though the turn failed (D251)
+      throw new TurnError(e, { ...usage }, calls - 1)
+    }
     usage.inputTokens += a.usage.inputTokens
     usage.cachedTokens += a.usage.cachedTokens
     usage.outputTokens += a.usage.outputTokens

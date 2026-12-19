@@ -27,6 +27,9 @@ describe('contact details never reach the model (D239)', () => {
     expect(r.text).toBe('email [email removed] about [code removed] and my card [code removed]')
     expect(r.removed.sort()).toEqual(['code', 'email'])
   })
+  it.each(['SNX-4F7K-9QPA-ZZ12', 'SNX 4F7K 9QPA ZZ12', 'SNX 4F7K9QPAZZ12', 'snx4f7k9qpazz12', 'SNCH-7KQ2MD', 'snch 7kq2md'])('a code typed as %s', (code) => {
+    expect(scrubContact(`my code is ${code}, thanks`)).toEqual({ text: 'my code is [code removed], thanks', removed: ['code'] })
+  })
   it('leaves dates, times, prices and group sizes alone', () => {
     const typed = 'Saturday 13/03/2027 at 10:30, 2027-03-13, for 12 people, under GH₵1,644 or 2,000 cedis, 6 of us'
     expect(scrubContact(typed)).toEqual({ text: typed, removed: [] })
@@ -89,8 +92,6 @@ describe('the cost of a turn and the cap (D239, D251)', () => {
   it('counts fresh, cached and written tokens at their own rates, rounded up', () => {
     // D239's conversation turn: 8,000 tokens in of which 6,000 cached, 300 out, at Haiku 5.5's prices
     expect(costMicroUsd({ inputTokens: 8000, cachedTokens: 6000, outputTokens: 300 }, CONCIERGE_DEFAULTS)).toBe(410)
-    // 12 such calls is one conversation: US$0.00492, about D239's US$0.0056 with its extra fresh tokens
-    expect(12 * 410).toBe(4920)
     expect(costMicroUsd({ inputTokens: 10, cachedTokens: 50, outputTokens: 0 }, CONCIERGE_DEFAULTS)).toBe(1)
   })
   it('in pesewas at the setting rate, rounded up', () => {
@@ -129,5 +130,29 @@ describe('the settings (D251)', () => {
 describe('the limits (D237)', () => {
   it('20 messages a conversation, 5 conversations a browser a day, 20 seconds a turn, 30 days kept', () => {
     expect(CONCIERGE_LIMITS).toMatchObject({ turnsPerConversation: 20, conversationsPerDevice: 5, timeoutSeconds: 20, keepDays: 30, messageChars: 500 })
+  })
+})
+
+describe('the switch (D250): off unless both are set; the stand-in only on localhost outside production', async () => {
+  const { conciergeEnv } = await import('../../../layers/concierge/server/utils/conciergeEnv')
+  it('off with neither, with the switch alone, or with the key alone', () => {
+    expect(conciergeEnv({})).toMatchObject({ enabled: false, keySet: false })
+    expect(conciergeEnv({ NUXT_CONCIERGE_ENABLED: 'true' })).toMatchObject({ enabled: true, keySet: false })
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_KEY: 'k' })).toMatchObject({ enabled: false, keySet: true })
+    expect(conciergeEnv({ NUXT_CONCIERGE_ENABLED: 'TRUE', NUXT_CONCIERGE_API_KEY: 'k' }).enabled).toBe(false)
+    expect(conciergeEnv({ NUXT_CONCIERGE_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: '  ' }).keySet).toBe(false)
+  })
+  it('Anthropic and Claude Haiku 5.5 unless told otherwise; an unknown provider is Anthropic', () => {
+    expect(conciergeEnv({})).toMatchObject({ provider: 'anthropic', model: 'claude-haiku-5-5' })
+    expect(conciergeEnv({ NUXT_CONCIERGE_PROVIDER: 'gemini' })).toMatchObject({ provider: 'gemini', model: 'gemini-3.5-flash-lite' })
+    expect(conciergeEnv({ NUXT_CONCIERGE_PROVIDER: 'openai', NUXT_CONCIERGE_MODEL: 'gpt-x' })).toMatchObject({ provider: 'openai', model: 'gpt-x' })
+    expect(conciergeEnv({ NUXT_CONCIERGE_PROVIDER: 'evil' }).provider).toBe('anthropic')
+  })
+  it('a stand-in base only on localhost, and never in production', () => {
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://localhost:4013' }).baseUrl).toBe('http://localhost:4013')
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://127.0.0.1:4013/' }).baseUrl).toBe('http://127.0.0.1:4013')
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_SITE_ENV: 'production' }).baseUrl).toBeUndefined()
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'https://evil.example.com' }).baseUrl).toBeUndefined()
+    expect(conciergeEnv({ NUXT_CONCIERGE_API_BASE: 'http://localhost.evil.com:80' }).baseUrl).toBeUndefined()
   })
 })
