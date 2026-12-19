@@ -9,6 +9,7 @@
  * Solo for now; friends on the same deck come with group trips (D31).
  * docs/code/27-planner.md
  */
+import { companyToken } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { DeckBundleStop, DeckCard, DeckOption, DeckState } from '../../../../shared/utils/deck'
 
@@ -193,7 +194,9 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
   timer = setTimeout(async () => {
     pricing.value = true
     try {
-      quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}) } })
+      // A company's booking link (#585, D256): the same prices the planner will show
+      const company = companyToken()
+      quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}), ...(company ? { company } : {}) } })
     }
     catch {
       quote.value = null

@@ -152,6 +152,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         }
         const [b] = await tx.insert(booking).values({
           organizationId: hostId,
+          // Booked through the company's own link (#585, D256): named for the company when its stops are the link's host's
+          corporateAccountId: plan.company && plan.company.organizationId === hostId ? plan.company.accountId : null,
           code: bookingCode(randomBytes(6)),
           idempotencyKey,
           requestHash: hash,

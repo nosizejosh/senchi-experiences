@@ -13,7 +13,7 @@ interface Card { id: string, validFrom: string, validTo: string, note: string | 
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
 interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
 interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
-interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null }
 interface Credit { days: number, limitPesewas: number, owedPesewas: number, leftPesewas: number, overdue: boolean }
 
 const route = useRoute()
@@ -83,6 +83,48 @@ async function saveCredit(off = false) {
   }
   finally {
     saving.value = false
+  }
+}
+
+// The company's booking link (#585, D256): shown once when made; only its last day after that
+const madeLink = ref<{ url: string, expiresOn: string } | null>(null)
+const linkBusy = ref(false)
+async function makeLink() {
+  linkBusy.value = true
+  try {
+    madeLink.value = await $fetch<{ url: string, expiresOn: string }>(`/api/host/${slug.value}/companies/${id.value}/link`, { method: 'POST' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'No link made', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    linkBusy.value = false
+  }
+}
+async function endLink() {
+  linkBusy.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}/link`, { method: 'DELETE' })
+    madeLink.value = null
+    toast.add({ title: 'Link ended', description: 'It stops working at once. Phones that kept it price the usual way.', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not ended', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    linkBusy.value = false
+  }
+}
+async function copyLink() {
+  if (!madeLink.value) return
+  try {
+    await navigator.clipboard.writeText(madeLink.value.url)
+    toast.add({ title: 'Link copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: 'Copy it from the box', color: 'warning' })
   }
 }
 
@@ -270,6 +312,27 @@ async function saveCard() {
             <div><dt class="text-muted">Team allowance per person</dt><dd>{{ data.account.defaultAllowancePesewas != null ? staffCedis(data.account.defaultAllowancePesewas) : '—' }}</dd></div>
             <div v-if="data.account.notes"><dt class="text-muted">Notes</dt><dd class="whitespace-pre-line">{{ data.account.notes }}</dd></div>
           </dl>
+        </UCard>
+
+        <UCard v-if="data.canEdit">
+          <template #header>
+            <h2 class="font-semibold text-highlighted">Booking link</h2>
+          </template>
+          <div class="space-y-3 text-sm">
+            <p class="text-muted">The company's people book through it without signing in: stops on the rate card show its prices, and each booking is in the company's name.</p>
+            <div v-if="madeLink" class="space-y-2">
+              <p class="font-medium">Copy it now and send it to the company: it isn't shown again.</p>
+              <UInput :model-value="madeLink.url" readonly class="w-full" aria-label="The booking link" />
+              <UButton size="sm" icon="i-lucide-copy" label="Copy the link" @click="copyLink" />
+            </div>
+            <p v-if="data.link">Live until <b>{{ data.link.expiresOn }}</b> (made {{ data.link.createdAt.slice(0, 10) }}).</p>
+            <p v-else-if="!madeLink">No live link.</p>
+            <div class="flex flex-wrap gap-2">
+              <UButton size="sm" :label="data.link ? 'Make a new link' : 'Make a booking link'" icon="i-lucide-link" :loading="linkBusy" :disabled="!data.account.active" @click="makeLink" />
+              <UButton v-if="data.link" size="sm" color="error" variant="outline" label="End the link" :loading="linkBusy" @click="endLink" />
+            </div>
+            <p v-if="data.link" class="text-xs text-muted">A new link ends this one.</p>
+          </div>
         </UCard>
 
         <UCard v-if="data.canEdit">

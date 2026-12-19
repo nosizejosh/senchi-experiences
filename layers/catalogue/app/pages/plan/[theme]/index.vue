@@ -10,6 +10,7 @@
  * the only source of prices; a shaped day sends its own stops. The plan is
  * saved on the phone (usePlanStore). docs/code/27-planner.md
  */
+import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { SavedPlan } from '../../../composables/usePlanStore'
 
@@ -52,7 +53,7 @@ interface Option {
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** Booking through a company's link (#585, D256) */ company?: { name: string } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -287,6 +288,9 @@ function planRequest(): Record<string, unknown> {
   // Stops on later days of a trip say which day (#201); units put together say whose beds they are (#207)
   body.stops = stops.value.map(s => (hasStay.value && s.day) || s.guests ? { product: s.product, ...(hasStay.value && s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product)
   if (hasStay.value) body.nights = nights.value
+  // Booking through a company's link (#585, D256): the server prices its stops at the company's card; not for a group's shared plan
+  const company = groupCode.value ? undefined : companyToken()
+  if (company) body.company = company
   return body
 }
 async function requote() {
@@ -307,6 +311,11 @@ async function requote() {
     if (dropping.length) {
       shape(stops.value.filter(s => !gone.includes(s.product)), `${dropping.map(s => s.label).join(' and ')} ${dropping.length > 1 ? 'are' : 'is'} no longer offered, so I took ${dropping.length > 1 ? 'them' : 'it'} out.`)
       return
+    }
+    // The company's link has ended (#585, D256): forget it and price the day as anyone's
+    if ((err.data?.data as { companyLink?: string } | undefined)?.companyLink === 'ended') {
+      forgetCompanyLink()
+      return requote()
     }
     // A price for the plan as it was is wrong for the plan as it is now (#255)
     quote.value = null
@@ -1082,6 +1091,7 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
+      <p v-if="quote?.company" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm" role="status">Booking for <b>{{ quote.company.name }}</b>: stops it agreed prices for are at those prices, and the booking is in its name.</p>
       <p v-if="stops.length" class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
       <!-- The day against the sky -->
