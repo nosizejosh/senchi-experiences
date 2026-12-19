@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answersState, cantChange, cedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
+import { answersState, cantChange, ghCedis, changeAskNotice, changeDeadline, changeGuestMessage, changeMoney, changeWords, differenceWords, droppedRefund, nextDayOf, pickSwaps, type ChangeSummary } from '../../../layers/booking/shared/utils/weatherChange'
 
 // #590, D261: the weather change's rules
 const ok = { status: 'paid', holdLive: false, split: false, onDate: '2027-03-14', today: '2027-03-12', outdoors: true, over: true, openChange: false, moveWaiting: false }
@@ -122,9 +122,9 @@ const swap: ChangeSummary = { kind: 'swap', label: 'Island cruise', fromDate: '2
 
 describe('words', () => {
   it('money and the change in a line', () => {
-    expect(cedis(70_400)).toBe('GH₵704')
-    expect(cedis(70_450)).toBe('GH₵704.50')
-    expect(cedis(-1_250_000)).toBe('GH₵12,500')
+    expect(ghCedis(70_400)).toBe('GH₵704')
+    expect(ghCedis(70_450)).toBe('GH₵704.50')
+    expect(ghCedis(-1_250_000)).toBe('GH₵12,500')
     expect(differenceWords(70_400)).toBe('GH₵704 more')
     expect(differenceWords(-11_000)).toBe('GH₵110 less')
     expect(differenceWords(0)).toBe('The same price')
@@ -164,6 +164,8 @@ describe('changeGuestMessage', () => {
     expect(m({ kind: 'applied', change: swap, payPesewas: 0, backPesewas: 55_000 }).text).toContain('GH₵550 goes back to you by the terms')
     expect(m({ kind: 'ended', endedReason: 'unpaid' }).text).toContain('The time to pay ran out')
     expect(m({ kind: 'ended', endedReason: 'full' }).text).toContain('The places went before everyone answered')
+    expect(m({ kind: 'ended', endedReason: 'day_started' }).text).toContain('The day came before everyone could answer, so Island cruise stays on Sun 14 Mar 14:00')
+    expect(m({ kind: 'ended', endedReason: 'booking_ended' }).text).toContain('Your booking has ended')
     expect(m({ kind: 'refund_sent', backPesewas: 55_000 }).subject).toBe('GH₵550 on its way back to you')
     for (const k of ['asked', 'answer', 'declined', 'held', 'applied', 'ended', 'refund_sent'] as const) expect(m({ kind: k, supplier: 'Dodi World', answer: 'yes' }).sms).toMatch(/https:\/\/x\/booking\/C$/)
   })

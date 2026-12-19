@@ -347,6 +347,19 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
+  // A weather change on Senchi's booking (#590, D261): host B (a host and a partner now) never answers it or sends its refund
+  made.changeId = randomUUID()
+  await q(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers)
+           VALUES ($1, $2, $3, $4, 'next_day', '2031-01-06', '10:00', '2031-01-07', '10:00', 1, 2, 0, 0, 1000, 1000, 0, '{}', $5::jsonb)`,
+  [made.changeId, senchi.id, made.bookingId, made.lineId, JSON.stringify([{ organizationId: sPartner, role: 'stop', name: 'XT partner', answer: null, answeredAt: null, by: null }])])
+  r = await b.call('POST', `${pBase}/weather-changes/${made.changeId}`, { answer: 'yes' }); check(r.status === 403, `answer a weather change on Senchi's booking under its partner's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `/api/partner/${bSlug}/weather-changes/${made.changeId}`, { answer: 'yes' }); check(r.status === 404, `answer it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/weather-changes/${made.changeId}/answer`, { answer: 'yes', supplier: sPartner }); check(r.status === 403, `record an answer to it under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/${bSlug}/bookings/${made.bookingCode}/weather-changes/${made.changeId}/answer`, { answer: 'yes', supplier: sPartner }); check(r.status === 404, `record an answer to it under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/senchi/bookings/${made.bookingCode}/weather-changes/${made.changeId}/refund`, { confirm: true }); check(r.status === 403, `send its refund under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('POST', `/api/host/${bSlug}/bookings/${made.bookingCode}/weather-changes/${made.changeId}/refund`, { confirm: true }); check(r.status === 404, `send its refund under host B's address → 404 (got ${r.status})`)
+  const wc = await one(`SELECT status, suppliers->0->>'answer' AS answer, refund_sent_at FROM weather_change WHERE id = $1`, [made.changeId])
+  check(wc.status === 'asked' && wc.answer === null && wc.refund_sent_at === null, `the weather change is untouched: still asked, unanswered, nothing sent (got ${wc.status}, ${wc.answer})`)
   for (const path of [`/api/partner/${bSlug}/home`, `/api/partner/${bSlug}/trips?when=upcoming`, `/api/partner/${bSlug}/money`]) {
     r = await b.call('GET', path); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes('PO-XT-'), `GET ${path.replace(bSlug, 'host-b')} holds none of Senchi's partner's stops or payouts (got ${r.status})`)
   }
@@ -425,6 +438,7 @@ try {
     await q(`DELETE FROM invoice WHERE account_id = $1`, [made.accountId])
     await q(`DELETE FROM rate_card WHERE account_id = $1`, [made.accountId])
   }
+  if (made.bookingId) await q(`DELETE FROM weather_change WHERE booking_id = $1`, [made.bookingId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

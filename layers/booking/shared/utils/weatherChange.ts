@@ -6,6 +6,7 @@
  * on GMT, so a date is the UTC date.
  */
 import { refundPercent, LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
+import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 
 export type ChangeKind = 'next_day' | 'swap'
 export type ChangeStatus = 'asked' | 'declined' | 'held' | 'applied' | 'ended'
@@ -69,9 +70,6 @@ export function nextDayOf(o: { day: number, nights: number | null, hasStay: bool
   if (o.hasStay && last > 0) return { kind: 'extend', toDay: o.day + 1 }
   return null
 }
-
-/** A date `n` days on */
-export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Whole days from `today` to `date` */
 export const daysUntil = (date: string, today: string) => Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
@@ -152,15 +150,15 @@ export function answersState(suppliers: Answer[]): 'declined' | 'all_yes' | 'wai
 }
 
 /** "GH₵704" or "GH₵704.50" */
-export function cedis(pesewas: number): string {
+export function ghCedis(pesewas: number): string {
   const c = Math.abs(pesewas) / 100
   return `GH₵${Number.isInteger(c) ? c.toLocaleString('en-GB') : c.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 /** The money of a choice in a few words, as the card shows it */
 export function differenceWords(differencePesewas: number): string {
-  if (differencePesewas > 0) return `${cedis(differencePesewas)} more`
-  if (differencePesewas < 0) return `${cedis(differencePesewas)} less`
+  if (differencePesewas > 0) return `${ghCedis(differencePesewas)} more`
+  if (differencePesewas < 0) return `${ghCedis(differencePesewas)} less`
   return 'The same price'
 }
 
@@ -203,7 +201,7 @@ export function changeWords(c: ChangeSummary): string {
 export function changeAskNotice(a: { role: 'stop' | 'stay' | 'swap', change: ChangeSummary, code: string, link: string, appName: string, surprise?: boolean, staffFor?: string | null }): { subject: string, text: string, sms: string } {
   const c = a.change
   const what = a.role === 'stay'
-    ? `one more night for the booking, the night of ${whenWords(addDays(c.toDate, -1), '')}`
+    ? `one more night for the booking, the night of ${whenWords(addDaysIso(c.toDate, -1), '')}`
     : a.role === 'swap'
       ? `${c.swapLabel} on ${whenWords(c.toDate, c.toTime)}, instead of ${c.label}`
       : `${c.label} on ${whenWords(c.toDate, c.toTime)} instead of ${whenWords(c.fromDate, c.fromTime)}`
@@ -268,28 +266,32 @@ export function changeGuestMessage(a: {
       sms = `${a.appName}: ${a.supplier ?? 'A partner'} can't do it; ${kept}. Nothing charged.`
       break
     case 'held':
-      subject = `Held for you until ${until}: pay ${cedis(a.payPesewas)} to keep it`
-      line = `Everyone said yes to ${what}. It's held for you until ${until}: pay ${cedis(a.payPesewas)} on your booking page to keep it. Not paid by then? ${kept}, nothing is charged, and the places go back.`
-      sms = `${a.appName}: yes to ${what}. Pay ${cedis(a.payPesewas)} by ${until} to keep it.`
+      subject = `Held for you until ${until}: pay ${ghCedis(a.payPesewas)} to keep it`
+      line = `Everyone said yes to ${what}. It's held for you until ${until}: pay ${ghCedis(a.payPesewas)} on your booking page to keep it. Not paid by then? ${kept}, nothing is charged, and the places go back.`
+      sms = `${a.appName}: yes to ${what}. Pay ${ghCedis(a.payPesewas)} by ${until} to keep it.`
       break
     case 'applied':
       subject = `Changed: ${what}`
       line = a.backPesewas > 0
-        ? `Done: ${what}. ${cedis(a.backPesewas)} goes back to you by the terms; I'll tell you when it's on its way.`
+        ? `Done: ${what}. ${ghCedis(a.backPesewas)} goes back to you by the terms; I'll tell you when it's on its way.`
         : `Done: ${what}. Your booking page shows the new plan.`
-      sms = `${a.appName}: done, ${what}.${a.backPesewas > 0 ? ` ${cedis(a.backPesewas)} back to you.` : ''}`
+      sms = `${a.appName}: done, ${what}.${a.backPesewas > 0 ? ` ${ghCedis(a.backPesewas)} back to you.` : ''}`
       break
     case 'ended':
       subject = kept
       line = a.endedReason === 'unpaid'
         ? `The time to pay ran out, so ${kept}. Nothing was charged and the places went back.`
-        : `The places went before everyone answered, so ${kept}. Nothing was charged.`
+        : a.endedReason === 'day_started'
+          ? `The day came before everyone could answer, so ${kept}. Nothing was charged.`
+          : a.endedReason === 'booking_ended'
+            ? `Your booking has ended, so this change won't happen. Nothing was charged for it.`
+            : `The places went before everyone answered, so ${kept}. Nothing was charged.`
       sms = `${a.appName}: ${kept}; nothing charged.`
       break
     default:
-      subject = `${cedis(a.backPesewas)} on its way back to you`
-      line = `${cedis(a.backPesewas)} is on its way back to how you paid, for ${what}. It usually takes 1 to 3 days.`
-      sms = `${a.appName}: ${cedis(a.backPesewas)} on its way back to you.`
+      subject = `${ghCedis(a.backPesewas)} on its way back to you`
+      line = `${ghCedis(a.backPesewas)} is on its way back to how you paid, for ${what}. It usually takes 1 to 3 days.`
+      sms = `${a.appName}: ${ghCedis(a.backPesewas)} on its way back to you.`
   }
   return {
     subject,

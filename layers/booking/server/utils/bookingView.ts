@@ -7,6 +7,7 @@ import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { getCodeSettings } from './codeSettings'
 import { issuedInvoiceNumber } from './corporate'
+import { changesForBooking } from './weatherChanges'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -97,6 +98,14 @@ export async function bookingView(id: string) {
       /** A move asked for because of the weather: the departure, and yes | no once the partner answers */
       move: l.moveAskedAt ? { to: l.moveTo, askedAt: l.moveAskedAt, answer: l.moveAnswer } : null
     })),
+    /**
+     * Weather changes (#590, D261): the latest for each stop, with the stop it began on (a swapped stop is no longer
+     * among the lines). What it does, where the answers stand, what to pay by when, and what goes back. No rates or ids of partners
+     */
+    weatherChanges: [...(await changesForBooking(b.id)).entries()].map(([lineId, c]) => {
+      const l = lines.find(x => x.id === lineId)
+      return { ...c, product: l?.productSlug ?? '', day: l?.day ?? 0, label: l?.label ?? '' }
+    }),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */

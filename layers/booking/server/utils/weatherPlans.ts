@@ -71,7 +71,7 @@ interface DueRow {
 const today = (now: Date) => now.toISOString().slice(0, 10)
 
 /** A product's slots for one day, made from its schedule where the nightly sync hasn't yet (as submit does) */
-async function ensureSlots(productId: string, onDate: string) {
+export async function ensureSlots(productId: string, onDate: string) {
   const db = getAdminDB()
   const [p] = await db.select({ organizationId: product.organizationId }).from(product).where(eq(product.id, productId)).limit(1)
   if (!p) return
@@ -240,6 +240,9 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   const [p] = await db.select({ outdoors: product.outdoors, minutes: product.durationMinutes, noticeHours: product.noticeHours }).from(product).where(eq(product.id, l.productId!)).limit(1)
   if (!p?.outdoors || !l.weather?.over) throw new BookingError(409, 'Moves are for outdoor stops whose forecast crosses the partner\'s line.')
   if (l.moveAskedAt) throw new BookingError(409, 'A move has already been asked for this stop. Ask us if you\'d like to change anything else.')
+  // One change ask per stop at a time (#590, D261)
+  const [open] = (await db.execute(sql`select 1 from weather_change where line_id = ${l.id}::uuid and status in ('asked', 'held') limit 1`)).rows
+  if (open) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
   if (l.onDate <= today(now)) throw new BookingError(409, 'The day has started: ask us to change anything now.')
   if (!l.supplierOrganizationId) throw new BookingError(409, 'This one can\'t be moved here. Ask us and we\'ll arrange it.')
   if (choice.to === (l.startTime ?? '').slice(0, 5)) throw new BookingError(400, 'That is already its time.')
