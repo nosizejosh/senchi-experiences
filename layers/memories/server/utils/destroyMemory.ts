@@ -14,8 +14,8 @@ import { mayDestroy, type DestroyBy } from '../../shared/utils/memories'
  * (Phase 2) it takes the item out of every story and link here too.
  *
  * Who may: the member who added it, an organiser of the album, a sys-admin
- * removing it for abuse (D208, through System, never seeing it), or the
- * nightly job at 13 months. The audit row has ids and who did it, never the
+ * removing it for abuse (D208, through System, never seeing it), a sys-admin
+ * forgetting the guest who added it (D259), or the nightly job at 13 months. The audit row has ids and who did it, never the
  * photo, its name or a person's name.
  */
 export class MemoryRefused extends Error {
@@ -34,13 +34,13 @@ export async function destroyMemory(
   if (item.smallKey) await storage.delete(item.smallKey)
   await getAdminDB().delete(memoryItem).where(eq(memoryItem.id, item.id))
   await logAuditEvent({
-    userId: 'sysAdmin' in by ? by.sysAdmin : undefined,
+    userId: 'sysAdmin' in by ? by.sysAdmin : 'forgotten' in by ? by.forgotten : undefined,
     category: 'memories',
-    action: 'job' in by ? 'memory_expired' : 'sysAdmin' in by ? 'memory_removed_for_abuse' : 'memory_removed',
+    action: 'job' in by ? 'memory_expired' : 'sysAdmin' in by ? 'memory_removed_for_abuse' : 'forgotten' in by ? 'memory_removed_guest_forgotten' : 'memory_removed',
     targetType: 'memory_item',
     targetId: item.id,
     status: 'success',
-    details: JSON.stringify({ group: item.groupId, by: 'member' in by ? { member: by.member, role: by.role } : 'job' in by ? 'retention' : 'sys-admin', kind: item.kind, size: item.size })
+    details: JSON.stringify({ group: item.groupId, by: 'member' in by ? { member: by.member, role: by.role } : 'job' in by ? 'retention' : 'forgotten' in by ? 'guest forgotten' : 'sys-admin', kind: item.kind, size: item.size })
   })
   return { ok: true }
 }
