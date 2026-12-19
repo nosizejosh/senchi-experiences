@@ -250,12 +250,12 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 ### F5. Over the credit left · 4 min · backoffice
 **Steps:** Book and quote a second team day-out for the company at the same prices (section 0, then C2) and issue its invoice.
 
-**Expected:** "It is more than the company's credit left (GH₵4160.00 of GH₵20000.00)." The company's **Credit** card: owed GH₵15,840.00, credit left GH₵4,160.00. Its **Trips** shows the first booking "on credit, due <day>".
+**Expected:** "It is more than the company's credit left (GH₵4,160.00 of GH₵20,000.00)." The company's **Credit** card: owed GH₵15,840.00, credit left GH₵4,160.00. Its **Trips** shows the first booking "on credit, due <day>".
 
 ### F6. Bank transfers · 6 min · sysadmin
 **Steps:** As Josh, on the first booking's Company card: record GH₵15,841, today, "GCB FT1", ticked; then GH₵5,000, today, "GCB FT1", ticked; then download the invoice; then the rest, GH₵10,840, "GCB FT2".
 
-**Expected:** The first: "That is more than is left to pay (GH₵15840.00)." The second: **Transfer recorded**, "GH₵10,840.00 is left to pay."; the transfer is listed; the invoice shows **Part paid**, "Received so far: GHS 5,000.00". The third: "The booking is paid in full." and the booking is **Paid**. As the owner, there's no form to record a transfer.
+**Expected:** The first: "That is more than is left to pay (GH₵15,840.00)." The second: **Transfer recorded**, "GH₵10,840.00 is left to pay."; the transfer is listed; the invoice shows **Part paid**, "Received so far: GHS 5,000.00". The third: "The booking is paid in full." and the booking is **Paid**. As the owner, there's no form to record a transfer.
 
 ### F7. Reverse a transfer · 3 min · sysadmin
 **Steps:** As Josh, **Reverse** the GH₵5,000 transfer with the reason "Recorded on the wrong booking".
@@ -263,6 +263,11 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 **Expected:** It is crossed out with "Reversed: Recorded on the wrong booking"; the card says GH₵5,000.00 left; the booking is back to **Booked, balance to come**. Paying the GH₵5,000 by the invoice's link makes it **Paid** again.
 
 ### F8. Overdue · 3 min · sysadmin
-**Steps:** In staging's Supabase table editor, set a booking on credit's `credit_due_on` and `balance_due_date` to yesterday, with money left on it. Open Today, the booking and the company.
+**Steps:** In staging's Supabase table editor, on a booking on credit with money left, set `on_date` to two days ago and `credit_due_on` and `balance_due_date` to yesterday, as if the trip had happened. Open Today, the booking and the company.
 
 **Expected:** Today lists it under balances, late ("was due <day>"). The Company card and the company's **Credit** card say **Overdue**. Another booking for the company can't go on credit: "This company has a booking on credit that is overdue. No more credit until it is paid."
+
+### F9. What a booking on credit can't do · 3 min · backoffice
+**Steps:** On a booking on credit (F4), tap **Change the date** and pick another day; then on the Company card try **Change** or **None**; then quote a second booking, issue its invoice, change a stop's price and send the quote again, and tap **Confirm on credit**.
+
+**Expected:** The move: "This booking is on credit with its company, so its day can't change here. Cancel it and book the new day, or ask 82Brands." The company: "This booking is on credit with its company, so the company can't change." The second booking: "The invoice in force says GH₵15,840.00, not the booking's GH₵…: issue it again first."
