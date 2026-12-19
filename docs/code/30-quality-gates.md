@@ -1,6 +1,6 @@
 # 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
-The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build after the other smoke checks. A pull request fails when a page loses accessibility or search basics, or gets much slower.
+The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, Lighthouse in its own **lighthouse** group, each with its own server and database, alongside the other groups (D233). A pull request fails when a page loses accessibility or search basics, or gets much slower.
 
 ## What runs
 
