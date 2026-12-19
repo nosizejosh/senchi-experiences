@@ -12,5 +12,4 @@ How to write it:
 ## Unreleased
 
 **For guests** <!-- for: everyone -->
-
 - The trip card and the booking page show a pick-up at the time you booked, not a guessed 09:00 (#566).
