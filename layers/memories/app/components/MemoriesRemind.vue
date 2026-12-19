@@ -118,7 +118,7 @@ async function turnOff() {
     <div class="p-5">
       <h2 id="m-remind-h" class="font-heading text-xl font-extrabold" tabindex="-1" autofocus>A note in a year</h2>
       <p class="mt-1.5 text-sm">On the first anniversary of the trip I'll send one note to this phone, "One year ago today", with how many memories are waiting. Nothing else, and no name.</p>
-      <p v-if="state === 'iphone'" class="note mt-3">On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn this on here.</p>
+      <p v-if="state === 'iphone'" class="note mt-3">On iPhone, notes come only to the app on your Home Screen (Share, then Add to Home Screen). The app keeps its own sign-in: open the group's link in it, join again with the same number (you stay the same person, and this phone keeps the album), then open Memories there and turn this on.</p>
       <p v-else-if="state === 'blocked'" class="note mt-3">Notifications are blocked for this site. To get the note, allow them in your browser's settings for this site.</p>
       <p v-else-if="state === 'none'" class="note mt-3">This phone's browser can't take the note.</p>
       <template v-else>

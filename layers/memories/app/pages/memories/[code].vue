@@ -55,11 +55,14 @@ async function refresh(full = false) {
 /* Waiting on the phone (D209): sent when the page opens and when the signal returns */
 const waiting = ref(0)
 const dropped = ref(0)
+/** Items the server refused when they were finally sent (too long, the album full): said, never dropped silently (D209) */
+const refusedLater = ref<string[]>([])
 async function sendWaiting() {
   const q = await import('../../lib/memoriesQueue')
   dropped.value += await q.dropOld(code)
   const r = await q.flush(code, api.headers)
   waiting.value = r.waiting
+  refusedLater.value.push(...r.refused.map(x => x.why))
   if (r.sent) await refresh(true)
 }
 function onOnline() {
@@ -136,6 +139,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can see this' : `Only the ${view.people} of you can see this` }}. Not Senchi, not our partners.</p>
         <OfflineNote text="No signal. This is the album as it was when you last opened it." class="mt-3" @back="refresh()" />
         <p v-if="waiting" class="waiting mt-3" role="status">{{ waiting === 1 ? '1 photo is' : `${waiting} photos are` }} waiting on this phone. I'll send {{ waiting === 1 ? 'it' : 'them' }} when the signal returns.</p>
+        <p v-if="refusedLater.length" class="waiting mt-3" role="status">{{ refusedLater.length === 1 ? '1 item that waited' : `${refusedLater.length} items that waited` }} couldn't be added: {{ [...new Set(refusedLater)].join(' · ') }}</p>
         <p v-if="dropped" class="waiting mt-3" role="status">{{ dropped === 1 ? '1 item waited' : `${dropped} items waited` }} over 3 days without a signal, so I dropped {{ dropped === 1 ? 'it' : 'them' }}. Add {{ dropped === 1 ? 'it' : 'them' }} again.</p>
 
         <div v-if="!view.items.length" class="empty mt-5">

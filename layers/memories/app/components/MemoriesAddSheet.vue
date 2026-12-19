@@ -53,7 +53,11 @@ async function picked(e: Event) {
       total.value--
     }
   }
-  const r = await flush(props.code, api.headers, (n) => { done.value = n })
+  // The queue may hold items from before (no signal): count all it sends now
+  const r = await flush(props.code, api.headers, (n, of) => {
+    total.value = of
+    done.value = n
+  })
   for (const x of r.refused) refused.value.push({ name: names.get(x.id) ?? 'One item', why: x.why })
   waiting.value = r.waiting
   sent.value += r.sent
@@ -71,7 +75,7 @@ const share = computed(() => total.value ? Math.round(done.value / total.value *
       <label class="row" :class="{ off: busy || !left }">
         <span class="ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="M4 18l5-5 4 4 3-3 4 4" /></svg></span>
         <span class="flex-1"><b class="block">Choose from my phone</b><span class="note">I see only what you pick. Photos are made smaller first.</span></span>
-        <input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/*,video/mp4,video/quicktime,video/webm" multiple :disabled="busy || !left" @change="picked">
+        <input class="sr-only" type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple :disabled="busy || !left" @change="picked">
       </label>
       <label class="row" :class="{ off: busy || !left }">
         <span class="ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></span>
