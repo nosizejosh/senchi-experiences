@@ -33,6 +33,15 @@ describe('nextUp', () => {
     expect(nextUp({ ...base, status: 'paid', meet: { time: '07:00', place: null, pickup: true } })).toEqual({ title: 'Pick-up at 07:00', line: 'Your driver collects you in Accra.', action: null })
     expect(nextUp({ ...base, status: 'confirmed', left: null, meet: null }).title).toBe('You\'re all set')
   })
+  it('a split booking whose booker has paid her part: no "Pay GH₵0", and no Pay (#600)', () => {
+    expect(nextUp({ ...base, status: 'awaiting_payment', holdLeft: '23:10', payNow: 'GH₵0', splitPaid: true })).toEqual({ title: 'You\'ve paid your part', line: 'The others have 23:10 to pay theirs. If they don\'t, the places go and you get yours back.', action: null })
+    expect(nextUp({ ...base, status: 'quoted', payNow: 'GH₵0', dueWords: 'Mon 8 Mar', splitPaid: true })).toEqual({ title: 'You\'ve paid your part', line: 'The others pay theirs by Mon 8 Mar. If they don\'t, the quote ends and you get yours back.', action: null })
+    expect(nextUp({ ...base, status: 'confirmed', left: null, dueWords: 'Sat 6 Mar', meet, splitPaid: true })).toEqual({ title: 'You\'ve paid your part', line: 'You\'re booked. The others pay the rest of theirs by Sat 6 Mar.', action: null })
+    // Her own rest after a deposit split: the line is hers, with no group total beside it
+    expect(nextUp({ ...base, status: 'confirmed', left: 'GH₵274', total: null, dueWords: 'Sat 6 Mar', meet })).toEqual({ title: 'Pay the rest by Sat 6 Mar', line: 'GH₵274 left.', action: 'pay' })
+    // On the day, the day comes first
+    expect(nextUp({ ...base, today: '2027-03-13', status: 'confirmed', meet, splitPaid: true }).title).toBe('Today: meet 08:45 at Akosombo port')
+  })
   it('follows the day itself and after', () => {
     expect(nextUp({ ...base, today: '2027-03-13', status: 'paid', meet }).title).toBe('Today: meet 08:45 at Akosombo port')
     expect(nextUp({ ...base, today: '2027-03-14', status: 'paid', meet }).action).toBe('plan-another')

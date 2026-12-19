@@ -11,8 +11,10 @@ import { lastCardDay } from '../../../../../shared/utils/corporate'
 interface Price { productId: string, slug: string, name: string, priceBasis: string, unitPricePesewas: number, guestPricePesewas: number | null, floorPesewas: number | null }
 interface Card { id: string, validFrom: string, validTo: string, note: string | null, inForce: boolean, prices: Price[] }
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
-interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean }
-interface Data { account: Account, cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean }
+interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
+interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null }
+interface Credit { days: number, limitPesewas: number, owedPesewas: number, leftPesewas: number, overdue: boolean }
 
 const route = useRoute()
 const slug = computed(() => route.params.tenant_slug as string)
@@ -25,17 +27,23 @@ const BASIS: Record<string, string> = { per_person: 'a person', group: 'a group'
 
 // Details
 const editing = ref(false)
-const form = reactive({ name: '', address: '', tin: '', billingEmail: '', notes: '', active: true })
+const form = reactive({ name: '', address: '', tin: '', billingEmail: '', notes: '', active: true, allowance: '' })
 function startEdit() {
   const a = data.value!.account
-  Object.assign(form, { name: a.name, address: a.address ?? '', tin: a.tin ?? '', billingEmail: a.billingEmail ?? '', notes: a.notes ?? '', active: a.active })
+  Object.assign(form, { name: a.name, address: a.address ?? '', tin: a.tin ?? '', billingEmail: a.billingEmail ?? '', notes: a.notes ?? '', active: a.active, allowance: a.defaultAllowancePesewas != null ? String(a.defaultAllowancePesewas / 100) : '' })
   editing.value = true
 }
 const saving = ref(false)
 async function saveDetails() {
   saving.value = true
   try {
-    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: form })
+    const { allowance, ...rest } = form
+    const cedis = allowance.trim() ? Number(allowance.replace(/[,\s]/g, '').replace(/^GH₵/i, '')) : null
+    if (cedis != null && !Number.isFinite(cedis)) {
+      toast.add({ title: 'Not saved', description: 'Type the team allowance in cedis, like 250 or 250.50, or leave it empty.', color: 'error' })
+      return
+    }
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}`, { method: 'PUT', body: { ...rest, defaultAllowancePesewas: cedis == null ? null : Math.round(cedis * 100) } })
     editing.value = false
     toast.add({ title: 'Company saved', color: 'success' })
     await refresh()
@@ -45,6 +53,78 @@ async function saveDetails() {
   }
   finally {
     saving.value = false
+  }
+}
+
+// Credit terms (#583, D254): only a sys-admin with two-step sign-in grants them
+const creditEditing = ref(false)
+const creditForm = reactive({ days: '30', limit: '' })
+function editCredit() {
+  const c = data.value!.credit
+  Object.assign(creditForm, { days: String(c?.days ?? 30), limit: c ? String(c.limitPesewas / 100) : '' })
+  creditEditing.value = true
+}
+async function saveCredit(off = false) {
+  const days = Number(creditForm.days)
+  const limit = Number(creditForm.limit.replace(/[,\s]/g, ''))
+  if (!off && (!Number.isFinite(days) || !Number.isFinite(limit) || !creditForm.limit.trim())) {
+    toast.add({ title: 'Not saved', description: 'Give the net days and the credit limit in cedis.', color: 'error' })
+    return
+  }
+  saving.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}/credit`, { method: 'PUT', body: { credit: off ? null : { days: Math.round(days), limitPesewas: Math.round(limit * 100) } } })
+    creditEditing.value = false
+    toast.add({ title: off ? 'Credit taken off' : 'Credit terms saved', description: off ? 'Bookings already on credit keep theirs.' : undefined, color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not saved', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    saving.value = false
+  }
+}
+
+// The company's booking link (#585, D256): shown once when made; only its last day after that
+const madeLink = ref<{ url: string, expiresOn: string } | null>(null)
+const linkBusy = ref(false)
+async function makeLink() {
+  linkBusy.value = true
+  try {
+    madeLink.value = await $fetch<{ url: string, expiresOn: string }>(`/api/host/${slug.value}/companies/${id.value}/link`, { method: 'POST' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'No link made', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    linkBusy.value = false
+  }
+}
+async function endLink() {
+  linkBusy.value = true
+  try {
+    await $fetch(`/api/host/${slug.value}/companies/${id.value}/link`, { method: 'DELETE' })
+    madeLink.value = null
+    toast.add({ title: 'Link ended', description: 'It stops working at once. Phones that kept it price the usual way.', color: 'success' })
+    await refresh()
+  }
+  catch (e) {
+    toast.add({ title: 'Not ended', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    linkBusy.value = false
+  }
+}
+async function copyLink() {
+  if (!madeLink.value) return
+  try {
+    await navigator.clipboard.writeText(madeLink.value.url)
+    toast.add({ title: 'Link copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: 'Copy it from the box', color: 'warning' })
   }
 }
 
@@ -151,6 +231,30 @@ async function saveCard() {
 
           <UCard>
             <template #header>
+              <h2 class="font-semibold text-highlighted">Trips</h2>
+            </template>
+            <p v-if="!data.trips.length" class="text-sm text-muted">None yet. Name this company on a booking's Company card.</p>
+            <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Trips table, scrolls sideways">
+              <table class="w-full text-sm">
+                <thead class="text-left text-xs text-muted">
+                  <tr><th class="py-1 pr-3 font-normal">Booking</th><th class="py-1 pr-3 font-normal">Date</th><th class="py-1 pr-3 font-normal">Status</th><th class="py-1 pl-3 text-right font-normal">Total</th><th class="py-1 pl-3 text-right font-normal">They paid</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="t in data.trips" :key="t.code" class="border-t border-default">
+                    <td class="whitespace-nowrap py-1 pr-3"><NuxtLink :to="`/admin/${slug}/bookings/${t.code}`" class="font-medium text-primary hover:underline">{{ t.code }}</NuxtLink><span v-if="t.team" class="text-muted"> · team share</span></td>
+                    <td class="whitespace-nowrap py-1 pr-3">{{ t.onDate }}</td>
+                    <td class="py-1 pr-3">{{ t.status.replace(/_/g, ' ') }}<span v-if="t.creditDueOn" class="text-muted"> · on credit, due {{ t.creditDueOn }}</span></td>
+                    <td class="py-1 pl-3 text-right tabular-nums whitespace-nowrap">{{ staffCedis(t.totalPesewas) }}</td>
+                    <td class="py-1 pl-3 text-right tabular-nums whitespace-nowrap">{{ staffCedis(t.paidPesewas) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-3 text-xs text-muted">They paid: what the company paid towards each, less refunds. On a team trip split by its budget, that's the company's own share; team members' extras aren't counted.</p>
+          </UCard>
+
+          <UCard>
+            <template #header>
               <h2 class="font-semibold text-highlighted">Invoices</h2>
             </template>
             <p v-if="!data.invoices.length" class="text-sm text-muted">None yet. Issue one from a booking named for this company.</p>
@@ -167,6 +271,7 @@ async function saveCard() {
           </UCard>
         </div>
 
+        <div class="space-y-4">
         <UCard>
           <template #header>
             <div class="flex items-center justify-between gap-2">
@@ -190,6 +295,9 @@ async function saveCard() {
             <UFormField label="Notes for staff" name="notes">
               <UTextarea v-model="form.notes" :rows="2" class="w-full" maxlength="1000" />
             </UFormField>
+            <UFormField label="Team allowance per person, GH₵" name="allowance" help="Set on a team trip's budget when you link the trip and it has none; the organisers can change it for the trip">
+              <UInput v-model="form.allowance" inputmode="decimal" class="w-full" placeholder="None" />
+            </UFormField>
             <UCheckbox v-model="form.active" label="Active: can be named on new bookings" />
             <div class="flex justify-end gap-2">
               <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = false" />
@@ -201,9 +309,61 @@ async function saveCard() {
             <div><dt class="text-muted">Address</dt><dd class="whitespace-pre-line">{{ data.account.address ?? '—' }}</dd></div>
             <div><dt class="text-muted">TIN</dt><dd>{{ data.account.tin ?? '—' }}</dd></div>
             <div v-if="data.canEdit"><dt class="text-muted">Billing email</dt><dd>{{ data.account.billingEmail ?? '—' }}</dd></div>
+            <div><dt class="text-muted">Team allowance per person</dt><dd>{{ data.account.defaultAllowancePesewas != null ? staffCedis(data.account.defaultAllowancePesewas) : '—' }}</dd></div>
             <div v-if="data.account.notes"><dt class="text-muted">Notes</dt><dd class="whitespace-pre-line">{{ data.account.notes }}</dd></div>
           </dl>
         </UCard>
+
+        <UCard v-if="data.canEdit">
+          <template #header>
+            <h2 class="font-semibold text-highlighted">Booking link</h2>
+          </template>
+          <div class="space-y-3 text-sm">
+            <p class="text-muted">The company's people book through it without signing in: stops on the rate card show its prices, and each booking is in the company's name.</p>
+            <div v-if="madeLink" class="space-y-2">
+              <p class="font-medium">Copy it now and send it to the company: it isn't shown again.</p>
+              <UInput :model-value="madeLink.url" readonly class="w-full" aria-label="The booking link" />
+              <UButton size="sm" icon="i-lucide-copy" label="Copy the link" @click="copyLink" />
+            </div>
+            <p v-if="data.link">Live until <b>{{ data.link.expiresOn }}</b> (made {{ data.link.createdAt.slice(0, 10) }}).</p>
+            <p v-else-if="!madeLink">No live link.</p>
+            <div class="flex flex-wrap gap-2">
+              <UButton size="sm" :label="data.link ? 'Make a new link' : 'Make a booking link'" icon="i-lucide-link" :loading="linkBusy" :disabled="!data.account.active" @click="makeLink" />
+              <UButton v-if="data.link" size="sm" color="error" variant="outline" label="End the link" :loading="linkBusy" @click="endLink" />
+            </div>
+            <p v-if="data.link" class="text-xs text-muted">A new link ends this one.</p>
+          </div>
+        </UCard>
+
+        <UCard v-if="data.canEdit">
+          <template #header>
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-semibold text-highlighted">Credit</h2>
+              <UButton v-if="data.canGrantCredit && !creditEditing" size="sm" color="neutral" variant="outline" icon="i-lucide-pencil" :label="data.credit ? 'Change' : 'Set terms'" @click="editCredit" />
+            </div>
+          </template>
+          <form v-if="creditEditing" class="space-y-3" @submit.prevent="saveCredit()">
+            <UFormField label="Net days after the trip" name="creditDays" help="1 to 60">
+              <UInput v-model="creditForm.days" inputmode="numeric" class="w-full" />
+            </UFormField>
+            <UFormField label="Credit limit, GH₵" name="creditLimit" help="The most it may owe at once">
+              <UInput v-model="creditForm.limit" inputmode="decimal" class="w-full" />
+            </UFormField>
+            <p class="text-xs text-muted">82Brands carries this credit: partners are paid before the company pays. Agree the terms with Finance first.</p>
+            <div class="flex flex-wrap justify-end gap-2">
+              <UButton v-if="data.credit" label="No credit" color="error" variant="ghost" :loading="saving" @click="saveCredit(true)" />
+              <UButton label="Cancel" color="neutral" variant="ghost" @click="creditEditing = false" />
+              <UButton type="submit" label="Save" :loading="saving" />
+            </div>
+          </form>
+          <dl v-else-if="data.credit" class="space-y-2 text-sm">
+            <div><dt class="text-muted">Terms</dt><dd>{{ data.credit.days }} days after the trip, up to {{ staffCedis(data.credit.limitPesewas) }}</dd></div>
+            <div><dt class="text-muted">Owed now</dt><dd class="tabular-nums">{{ staffCedis(data.credit.owedPesewas) }} <UBadge v-if="data.credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge></dd></div>
+            <div><dt class="text-muted">Credit left</dt><dd class="tabular-nums">{{ staffCedis(data.credit.leftPesewas) }}</dd></div>
+          </dl>
+          <p v-else class="text-sm text-muted">No credit: the company pays the deposit and balance through the booking's link. {{ data.canGrantCredit ? '' : 'Only 82Brands grants credit.' }}</p>
+        </UCard>
+        </div>
       </div>
 
       <UModal v-model:open="cardOpen" :title="cardId ? 'Change the rate card' : 'Add a rate card'" description="A price per unit for each product agreed, for a year at most. Prices include taxes.">

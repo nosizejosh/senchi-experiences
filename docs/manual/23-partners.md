@@ -53,6 +53,8 @@ Questions about a trip go to 82Brands.
 
 **Your money** shows what you're owed now, each payout once it's paid (with the mobile-money reference), and a statement for each month, as PDF or CSV. Each stop is paid the Monday after it happens, at the rate in your agreement. A partner who supplies more than one host sees each host's payouts and statements.
 
+A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. The statements list booking codes only.
+
 ## For hosts: answering for a partner <!-- for: host -->
 
 A partner who hasn't got a login yet still tells you, and you answer on the booking's page ([17 Partner answers](17-bookings.md#partner-answers)). Whoever answers first counts; the other gets "already answered". A partner's no needs no two-step sign-in, because their silence until the deadline does the same on its own; yours still does.

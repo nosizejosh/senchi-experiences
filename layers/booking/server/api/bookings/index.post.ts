@@ -55,7 +55,8 @@ export default defineEventHandler(async (event) => {
     const me = await memberOf(event, g.id)
     if (!me || me.role !== 'organiser') throw createError({ statusCode: 403, statusMessage: 'Only an organiser of the group can book its plan.' })
     const p = g.plan
-    body = { ...body, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) }
+    // A group's plan is priced as the group sees it: never through a company's link (#585, D256)
+    body = { ...body, company: undefined, theme: p.theme, date: p.date, guests: p.guests, ...(p.nights ? { nights: p.nights } : { nights: undefined }), stops: p.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) }
     group = { planId: g.id, memberId: me.id }
   }
 

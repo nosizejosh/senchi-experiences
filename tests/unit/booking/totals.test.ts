@@ -27,11 +27,11 @@ describe('monthly totals (#47, D125)', () => {
 
   it('the CSV has one row per month and occasion, in cedis', () => {
     expect(totalsCsv(rows).split('\r\n')).toEqual([
-      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs,taxes_ghs',
-      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
-      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00,0.00',
-      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00,0.00',
-      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00,0.00',
+      'month,occasion,bookings,guests,takings_ghs,refunds_ghs,paystack_fees_est_ghs,partners_owed_ghs,kept_ghs,partners_paid_ghs,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs',
+      '2027-02,all,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
+      '2027-03,all,3,6,4158.00,500.00,81.08,1750.00,1826.92,700.00,0.00,0.00,0.00',
+      '2027-03,anniversary-or-birthday,1,2,1158.00,500.00,22.58,350.00,285.42,0.00,0.00,0.00,0.00',
+      '2027-03,lake-day-out,2,4,3000.00,0.00,58.50,1400.00,1541.50,700.00,0.00,0.00,0.00',
       ''
     ])
   })
@@ -43,7 +43,18 @@ describe('monthly totals (#47, D125)', () => {
     ])
     expect(taxed.find(r => r.theme === 'lake-day-out')).toMatchObject({ taxesPesewas: 10_000, keptPesewas: 60_000 - 1170 - 10_000 - 20_000 })
     expect(taxed.find(r => r.theme === 'all')).toMatchObject({ taxesPesewas: 12_000 })
-    expect(totalsCsv(taxed).split('\r\n')[1]).toMatch(/,120\.00$/)
+    expect(totalsCsv(taxed).split('\r\n')[1]).toMatch(/,120\.00,0\.00,0\.00$/)
+  })
+
+  it('affiliates owed come off kept and are added up; the CSV has them last (#609, D228)', () => {
+    const aff = totalsRows(['2027-03'], [
+      cell({ month: '2027-03', theme: 'lake-day-out', takingsPesewas: 60_000, partnersOwedPesewas: 20_000, affiliatesOwedPesewas: 3_000, affiliatesPaidPesewas: 1_000 }),
+      cell({ month: '2027-03', theme: 'anniversary-or-birthday', takingsPesewas: 12_000, affiliatesOwedPesewas: 500 })
+    ])
+    expect(aff.find(r => r.theme === 'lake-day-out')).toMatchObject({ affiliatesOwedPesewas: 3_000, keptPesewas: 60_000 - 1170 - 20_000 - 3_000 })
+    expect(aff.find(r => r.theme === 'all')).toMatchObject({ affiliatesOwedPesewas: 3_500, affiliatesPaidPesewas: 1_000 })
+    expect(totalsCsv(aff).split('\r\n')[0]).toMatch(/,taxes_ghs,affiliates_owed_ghs,affiliates_paid_ghs$/)
+    expect(totalsCsv(aff).split('\r\n')[1]).toMatch(/,0\.00,35\.00,10\.00$/)
   })
 
   it('a span is YYYY-MM to YYYY-MM, in order, at most 24 months', () => {

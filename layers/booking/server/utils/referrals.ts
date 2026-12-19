@@ -317,7 +317,9 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
     const [row] = id
       ? await tx.update(affiliate).set(values).where(eq(affiliate.id, id)).returning()
       : await tx.insert(affiliate).values(values).returning()
-    await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? { ...before } : null, after: { ...row! }, reason: opts.reason, changedBy: opts.userId })
+    // The payee's TIN (D257) never goes into the history
+    const noTin = ({ taxId: _tin, ...rest }: typeof row & object) => rest
+    await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })
   await logAuditEvent({ userId: opts.userId, category: 'settings', action: id ? 'affiliate.changed' : 'affiliate.added', targetType: 'affiliate', targetId: out.slug, details: JSON.stringify({ reason: opts.reason }) })
