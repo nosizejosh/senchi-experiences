@@ -229,6 +229,8 @@ try {
     await client.query(`INSERT INTO invoice (id, organization_id, booking_id, account_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, $3, $4, 1999, $5, $6, '{}', 1000)`, [id(), org, bid, acct, n, `INV-1999-${String(n).padStart(4, '0')}`])
     // A bank transfer on credit (#583, D254): each host's own
     await client.query(`INSERT INTO bank_transfer (id, organization_id, booking_id, amount_pesewas, received_on, bank_reference) VALUES ($1, $2, $3, 1000, current_date, 'RLS-REF')`, [id(), org, bid])
+    // A company's booking link (#585, D256): each host's own
+    await client.query(`INSERT INTO company_link (id, organization_id, account_id, token_hash, expires_on) VALUES ($1, $2, $3, $4, current_date + 30)`, [id(), org, acct, `rls-${id()}`])
   }
 
   const themeId = id()
@@ -284,7 +286,8 @@ try {
     ['rate_card', 1, 1, 0, 0],
     ['rate_card_price', 1, 1, 0, 0],
     ['invoice', 1, 1, 0, 0],
-    ['bank_transfer', 1, 1, 0, 0]
+    ['bank_transfer', 1, 1, 0, 0],
+    ['company_link', 1, 1, 0, 0]
   ]
   for (const [table, ...counts] of expected) {
     const users = [uA, uB, uP, uNone]
