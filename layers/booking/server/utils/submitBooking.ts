@@ -231,7 +231,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           const over = who.via === 'admin' ? [] : await contactsOverHoldCap(tx, needs, { phone, email: body.contact.email?.toLowerCase() ?? null })
           if (over.length) {
             const labels = over.map(p => quote.lines.find(l => l.product === p)?.label ?? p)
-            throw new BookingError(409, `You already have ${LIVE_HOLDS_PER_CONTACT} bookings waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its 15 minutes to run out, then book again.`, { heldCap: over })
+            throw new BookingError(409, `You already have ${LIVE_HOLDS_PER_CONTACT} bookings waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked)
@@ -311,11 +311,6 @@ async function soldInstant(tx: Tx, productId: string, onDate: string, exceptBook
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /**
- * Makes sure each slot the needs touch exists (slots are made 120 days ahead
- * nightly; a later date or a missed run makes them here from the same rules),
- * then locks every candidate row in id order and reads its live held count.
- */
-/**
  * The products in `needs` on which this contact (its phone or its email)
  * already has LIVE_HOLDS_PER_CONTACT bookings holding places, waiting to be
  * paid (#496, D230). Takes a transaction lock per contact first, so two
@@ -337,6 +332,11 @@ async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, 
   return overHoldCap(needs, Object.fromEntries(rows.map(r => [r.product, r.n])))
 }
 
+/**
+ * Makes sure each slot the needs touch exists (slots are made 120 days ahead
+ * nightly; a later date or a missed run makes them here from the same rules),
+ * then locks every candidate row in id order and reads its live held count.
+ */
 async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof holdNeeds>, productIds: Map<string, string>): Promise<LockedSlot[]> {
   for (const need of needs) {
     const stop = plan.stops.find(s => s.product === need.product)!

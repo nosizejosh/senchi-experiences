@@ -20,8 +20,9 @@ export const HOLD_MINUTES = 15
 /**
  * Bookings one contact (a phone or an email) may have holding places on one
  * product at the same time, waiting to be paid (#496, D230). A guest who
- * starts over twice still gets through; a loop booking for the same person
- * can't tie up a day's places.
+ * starts over twice still gets through; a loop that books again and again for
+ * the same contact (a buggy agent) stops at three. A caller who makes up a new
+ * contact each time is held only by the address limits (D172).
  */
 export const LIVE_HOLDS_PER_CONTACT = 3
 
