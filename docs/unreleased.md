@@ -41,6 +41,7 @@ How to write it:
 
 **Withheld for GRA**
 - System → Taxes lists what was withheld each month by payee, payouts and affiliate payments together, with the day to remit it to GRA and a CSV for Finance (taxes test plan G, sys-admins).
+- Each payee's TIN or Ghana Card PIN, as GRA's withholding return asks: shown on the list (or **Add TIN**), set with two-step sign-in, and in the CSV (#606; taxes test plan G6, G7, sys-admins).
 
 **Gift card monthly totals**
 - System → Gift cards and codes shows gift cards by month for Finance (sold, rewards, spent, refunded back, refunded to buyers, expired, held at the month's end) with a CSV for Money OS (gift cards and codes test plan I, sys-admins).
