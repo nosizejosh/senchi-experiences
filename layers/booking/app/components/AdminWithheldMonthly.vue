@@ -78,25 +78,27 @@ async function saveTin() {
           <span><span class="text-muted">remit by {{ m.remitBy }} ·</span> <span class="font-medium tabular-nums">{{ staffCedis(m.withheldPesewas) }}</span></span>
         </div>
         <p v-if="!m.payees.length" class="px-3 py-2 text-sm text-muted">Nothing withheld.</p>
-        <p v-else-if="noTin(m)" class="px-3 py-2 text-sm text-warning">{{ noTin(m) === 1 ? '1 payee has' : `${noTin(m)} payees have` }} no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it.</p>
-        <table v-else class="w-full text-sm">
-          <thead class="text-left text-xs text-muted">
-            <tr><th class="px-3 py-1 font-normal">Payee</th><th class="px-3 py-1 font-normal">TIN</th><th class="px-3 py-1 text-right font-normal">Payments</th><th class="px-3 py-1 text-right font-normal">Withheld on</th><th class="px-3 py-1 text-right font-normal">Rate</th><th class="px-3 py-1 text-right font-normal">Withheld</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in m.payees" :key="p.payeeKind + p.payeeId" class="border-t border-default">
-              <td class="px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · affiliate</span></td>
-              <td class="whitespace-nowrap px-3 py-1">
-                <span v-if="p.tin" class="tabular-nums">{{ p.tin }}</span>
-                <UButton size="xs" variant="link" class="px-1" :color="p.tin ? 'neutral' : 'warning'" :label="p.tin ? 'Change' : 'Add TIN'" :aria-label="`${p.tin ? 'Change' : 'Add'} ${p.payee}'s TIN`" @click="editTin(p)" />
-              </td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ p.payments }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.duePesewas) }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ rates(p.ratesBp) }}</td>
-              <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.withheldPesewas) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <p v-if="m.payees.length && noTin(m)" class="px-3 py-2 text-sm text-warning">{{ noTin(m) === 1 ? '1 payee has' : `${noTin(m)} payees have` }} no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it.</p>
+        <div v-if="m.payees.length" class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="text-left text-xs text-muted">
+              <tr><th class="px-3 py-1 font-normal">Payee</th><th class="px-3 py-1 font-normal">TIN</th><th class="px-3 py-1 text-right font-normal">Payments</th><th class="px-3 py-1 text-right font-normal">Withheld on</th><th class="px-3 py-1 text-right font-normal">Rate</th><th class="px-3 py-1 text-right font-normal">Withheld</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="p in m.payees" :key="p.payeeKind + p.payeeId" class="border-t border-default">
+                <td class="min-w-36 px-3 py-1">{{ p.payee }}<span v-if="p.payeeKind === 'affiliate'" class="text-muted"> · affiliate</span></td>
+                <td class="whitespace-nowrap px-3 py-1">
+                  <span v-if="p.tin" class="tabular-nums">{{ p.tin }}</span>
+                  <UButton size="xs" variant="link" class="px-1" :color="p.tin ? 'neutral' : 'warning'" :label="p.tin ? 'Change' : 'Add TIN'" :aria-label="`${p.tin ? 'Change' : 'Add'} ${p.payee}'s TIN`" @click="editTin(p)" />
+                </td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ p.payments }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.duePesewas) }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ rates(p.ratesBp) }}</td>
+                <td class="px-3 py-1 text-right tabular-nums">{{ staffCedis(p.withheldPesewas) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
