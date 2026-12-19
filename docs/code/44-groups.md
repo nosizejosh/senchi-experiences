@@ -58,6 +58,8 @@ An organiser books from the planner opened with `?g=`; the Book sheet sends `gro
 
 **The tracker (#102, D217).** `bookingFor()` passes `splitView()`'s payers through `trackPayers()`: every member gets each payer's `state` (paid, deposit_paid, part, owes, covered, dropped) and `paidCount`; amounts (`sharePesewas`, `paidPesewas`, `leftPesewas`, `nowPesewas`, the booking's `paidPesewas`) are null for a member who isn't an organiser, except their own, unless `group_plan.show_amounts` is on (`do: 'amounts'`). Organisers get `remindedAt` per payer (`lastReminded()`). `moneyStamp()` is a hash. **Reminders (D218)** are in `docs/code/34-bookings.md` (Split payment).
 
+**Quotes (#534, D221).** A request shows "The host is pricing the day"; once `quoted`, organisers pay it all or split it until the quote's last day (`GroupMoney`: `quote`, `waiting` covers `quoted`).
+
 **Team budgets (#103, D219, D220).** `group_plan.budget` (`GroupBudget`: company, `perPersonPesewas` or `totalPesewas`), set by organisers with `POST /api/groups/:code/split` `do: 'budget'` (checked by `checkBudget()` in `groupMoney.ts`; `clear: true` takes it off; audited `group.budget_set` / `group.budget_cleared` with the amounts). `groupView()` adds `budget` (with `allowancePesewas`) for members and each roster person's `overPesewas`. `GroupRosterSheet` shows and edits it; `GroupMoney` offers the split `allowance` when the plan has one.
 
 ## Questions
