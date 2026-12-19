@@ -1175,7 +1175,7 @@ jobs:
         if: contains(fromJSON('["guest", "lighthouse"]'), matrix.group)
         run: |
           echo "== who sees an album, adding, removing, the 13 months and the anniversary note"
-          # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key)
+          # Keeps one album with photos for the axe and Lighthouse steps (.memories-page, .memories-key), and its guest of honour's invite page (D258)
           KEEP_ALBUM=1 SERVER_LOG=server.log NODE_ENV=test node scripts/memories-check.mjs http://localhost:3000
           echo "== the album in a real browser: adding on the phone, no signal, removing"
           CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/memories-flow-check.mjs http://localhost:3000

@@ -1,4 +1,4 @@
-# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243)
+# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243, D258)
 
 The album is the group's photos and clips from one trip, private to the people on it, kept 13 months and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set is #587. Rules are in D208 to D211 and D240 to D243; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
 
@@ -12,6 +12,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | Views, hearts, saves, marks **Not in our story**, removes | One photo | Remove: the adder or an organiser, after a confirmation; both stored copies go for good (D210) |
 | Saves everything | Save all | One zip of every item, until the album ends (D210) |
 | Asks for a note in a year | Remind me on this phone in a year | One push on the first anniversary (D211) |
+| A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for 7 days (D258) |
 | The photographer's set | — | Later, #587 |
 | The story and a public link | — | Phase 2 (D211) |
 
@@ -19,9 +20,12 @@ The album is the group's photos and clips from one trip, private to the people o
 
 | File | What it does |
 | --- | --- |
-| `server/database/schema/memories.ts` | `memory_member` (a person in the album: the group member it is, role at issue), `memory_key` (one per phone, hashed, up to 5 a person, D243), `memory_item` (kind, shelf, stop, taken time, size, type, both object keys, the phone's own id, Not in our story and who set it), `memory_heart`, `memory_reminder` (a push address, whether the number was allowlisted, when the note went). No `organization_id`; RLS on, no policy (migration `0065_memories.sql`, five tables). `memory_item` restricts deleting its plan or member: only `destroyMemory()` removes it |
+| `server/database/schema/memories.ts` | `memory_member` (a person in the album: the group member it is, role at issue, or `honour` for a surprise's guest of honour, D258), `memory_invite` (an organiser's one-time invite, hashed, 7 days), `memory_key` (one per phone, hashed, up to 5 a person, D243), `memory_item` (kind, shelf, stop, taken time, size, type, both object keys, the phone's own id, Not in our story and who set it), `memory_heart`, `memory_reminder` (a push address, whether the number was allowlisted, when the note went). No `organization_id`; RLS on, no policy (migrations `0065_memories.sql` and `0071_honour_invite.sql`, six tables). `memory_item` restricts deleting its plan or member: only `destroyMemory()` removes it |
 | `layers/memories/shared/utils/memories.ts` | The rules both sides use: limits, `sniffMemoryType()`, `isoMediaSeconds()`, `albumState()`, `stopAt()`, `takenTime()`, `creditName()`, `wall()`, `mayDestroy()`, `anniversaryOf()`, `anniversaryText()`, `scrubMemory()` (hidden details out of photos and clips, D243), the words refusals show. Unit tests: `tests/unit/memories/memories.test.ts` |
 | `layers/memories/server/utils/memoryData.ts` | `requireAlbum()` (every album route's first line: the key, then the album, else 401 or 404), the cookie (`setAlbumCookies()`, D241), `issueKey()` (a key per phone, only for someone `onTheTrip()`), `albumStamp()` for `?since=`, `albumView()` (what the page shows, credits and faces), `albumItem()`, `itemCounts()` |
+| `layers/memories/server/utils/memoryInvite.ts` | The guest of honour's invite (D258): `peekInvite()` (the page; spends nothing) and `redeemInvite()` (the tap: claims the invite and issues the phone's key in one transaction) |
+| `layers/memories/server/api/memories/[code]/invite.post.ts` | `POST /api/memories/:code/invite`: an organiser of a surprise makes the link; a new one ends unused ones |
+| `layers/memories/server/api/album-invites/[token].get.ts`, `.post.ts` | The invite read, and spent by Open the album |
 | `layers/memories/server/utils/memoryStore.ts` | The files layer's private store (`orgFileStorage()`, D165), `checkItem()` (bytes, sizes, a clip's own length), `addItem()` (stripped with `scrubMemory()` before it is stored; the same phone's retry answers the same item; the limits under an advisory lock; objects deleted again if the row isn't added) |
 | `layers/memories/server/utils/destroyMemory.ts` | The only code that deletes an item: both objects, then the row, then an audit row with ids (a door) |
 | `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after 13 months: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
@@ -36,7 +40,8 @@ The album is the group's photos and clips from one trip, private to the people o
 | `layers/memories/server/api/memories/[code]/remind.post.ts`, `remind.delete.ts` | Remind me on this phone, on and off |
 | `layers/memories/server/api/admin/memories/run.post.ts`, `remove.post.ts` | Sys-admin with two-step sign-in: run a nightly job now; remove an item reported for abuse by its address |
 | `layers/memories/app/pages/memories/[code].vue` | The wall, at `/g/:code/memories` (`definePageMeta` path) |
-| `layers/memories/app/components/Memories*.vue` | `MemoriesAddSheet`, `MemoriesViewer`, `MemoriesRemind`: each loaded only when tapped |
+| `layers/memories/app/components/Memories*.vue` | `MemoriesAddSheet`, `MemoriesViewer`, `MemoriesRemind`, `MemoriesInvite` (D258): each loaded only when tapped |
+| `layers/memories/app/pages/m/[token].vue` | The guest of honour's invite page: their first name, the trip, **Open the album** |
 | `layers/memories/app/lib/memoriesMedia.ts`, `memoriesQueue.ts` | On the phone: making an item ready (2048 px JPEG and a 320 px copy, Exif date only, a clip's length and first frame) and the queue (IndexedDB, 3 days). Loaded on Add photos, or when something is waiting |
 | `layers/memories/app/composables/useMemories.ts` | The key on the phone and the calls with it |
 | `scripts/memories-check.mjs`, `scripts/memories-flow-check.mjs` | The smoke test: the API, and the album in a real browser |
@@ -49,6 +54,9 @@ The album is the group's photos and clips from one trip, private to the people o
 | Add (60 each, 300 an album), heart, mark Not in our story | 401 | 404 | yes | yes |
 | Put an item back in the story | 401 | 404 | the one who marked it | yes |
 | Remove an item | 401 | 404 | their own | anyone's (not the photographer's set) |
+| Invite a surprise's guest of honour (D258) | 401 | 404 | 403 | yes |
+
+The guest of honour, once in, is a member here (never an organiser) and has no link to the group's plan.
 
 A code that doesn't exist, an album not open yet or ended, and a member who left the plan all answer the same 404. Reads take the key from `x-memory-key` or the `senchi_album` cookie; changes only from the header (D241). Host staff, partners and sys-admin pages have no route to an album (D208); a sys-admin can remove an item for abuse only by its address, never seeing it.
 
@@ -69,7 +77,7 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 
 - `tests/unit/memories/memories.test.ts`: types by bytes, a clip's length, when an album is open, stops, taken times, credits, the wall, the zip (read back by `unzip`), the anniversary's day and words, who may remove.
 - `tests/unit/platform/one-way-doors.test.ts`: only `destroyMemory()` deletes an item (both copies first); every album route starts with `requireAlbum()` and changes need the header; nothing outside the album reads items; the anniversary goes through `sendPush()`.
-- `scripts/memories-check.mjs` (smoke): 401 and the same 404 for a stranger, another group and no such code; before the first day; the cookie's flags and paths, and the cookie alone never changing anything; adding, retries, a renamed text file, a long clip by its header, 40 MB, the limits; the bytes, ranges, Save; hearts, Not in our story, removing (both copies gone, audited with ids); Save everything read back; leaving the plan; the reminder kept allowlisted or not, held or tried, never twice; the album after 60 days with "a friend"; nothing destroyed at exactly 13 months, everything two days later; no phone, key or push address in the log. Leaves an album with photos for axe and Lighthouse (`.memories-page`, `.memories-key`).
+- `scripts/memories-check.mjs` (smoke): 401 and the same 404 for a stranger, another group and no such code; before the first day; the cookie's flags and paths, and the cookie alone never changing anything; adding, retries, a renamed text file, a long clip by its header, 40 MB, the limits; the bytes, ranges, Save; hearts, Not in our story, removing (both copies gone, audited with ids); Save everything read back; leaving the plan; the reminder kept allowlisted or not, held or tried, never twice; the album after 60 days with "a friend"; nothing destroyed at exactly 13 months, everything two days later; no phone, key or push address in the log. The guest of honour (D258): only an organiser of a surprise makes an invite, a new one ends the unused one, reading it spends nothing, a tap spends it once, a second tap and a made-up one answer the same 404, an ended one too; in the album they add, are credited by the surprise's name and can't remove others' or invite; turned off, they keep it as "a friend"; audited without the link. Leaves an album with photos for axe and Lighthouse (`.memories-page`, `.memories-key`).
 - `scripts/memories-flow-check.mjs` (smoke, Chrome): the key from the group's token; two inputs, one with `capture`, and no `getUserMedia`; a 3000 × 2000 photo with a GPS position stored at 2048 px with no Exif, at its stop; a pretend photo refused; no signal, then once; heart, Remove asks first, Keep it; removed while open; a stranger's view.
 - axe and Lighthouse open the kept album with its cookie (`ALBUM_KEY` in `scripts/axe-check.mjs` and `lighthouserc.cjs`).
 
@@ -78,5 +86,5 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 - The clip limits (30 seconds, 40 MB) are a first guess to test with real phone clips.
 - The 13 months is a proposal for the accountant and the Data Protection Commission registration (#107) to confirm, as D134's 24 months is.
 - Whether the album also serves a booking that was not planned as a group. Phase 1 covers group plans only.
-- The guest of honour of a surprise (#588) and forgetting a guest's album items (#589).
+- Forgetting a guest's album items (#589).
 - On iPhone the Home Screen app keeps its own storage: a member opens the group's link there and joins again with the same number, and that phone gets its own key (D243).
