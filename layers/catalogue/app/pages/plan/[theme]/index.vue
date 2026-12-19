@@ -53,7 +53,7 @@ interface Option {
   /** Where to meet, for directions and the calendar (#96) */
   meetingPoint?: string | null
 }
-interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** Booking through a company's link (#585, D256) */ company?: { name: string } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
+interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** Booking through a company's link (#585, D256) */ company?: { name: string, carded: boolean } | null, /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null, policy?: { slug: string, name: string, depositPercent: number, balanceDaysBefore: number | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }>, cancellation?: string | null } | null, ownTerms?: Array<{ product: string, label: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }> }> }
 type PlanStop = {
   product: string
   label: string
@@ -1091,7 +1091,7 @@ useHead({ titleTemplate: null })
         Some stops are closed or full on {{ longDate }}. Try another day.
       </p>
       <p v-if="quoteError" class="mt-4 rounded-ds-l bg-ds-surface-muted p-3 text-sm" role="status">{{ quoteError }}</p>
-      <p v-if="quote?.company" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm" role="status">Booking for <b>{{ quote.company.name }}</b>: stops it agreed prices for are at those prices, and the booking is in its name.</p>
+      <p v-if="quote?.company" class="mt-4 rounded-ds-l bg-ds-surface-tint p-3 text-sm" role="status">Booking for <b>{{ quote.company.name }}</b>: {{ quote.company.carded ? 'the total has its agreed prices for the stops it agreed, and' : 'none of these stops has an agreed price that day, but' }} the booking is in its name.</p>
       <p v-if="stops.length" class="mt-5 text-sm text-theme-muted">Tap a stop to swap or remove it. To change its time, tap the time beside it, or hold the <span class="inline-flex align-text-bottom text-theme-ink"><PlanHand :size="16" /></span> and drag.</p>
 
       <!-- The day against the sky -->

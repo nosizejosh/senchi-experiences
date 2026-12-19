@@ -91,8 +91,8 @@ export interface PlannedDay {
   today: string
   /** The offer code's outcome (#275, D100); null when none was given */
   promo: (PromoOutcome & { applied: boolean, message: string | null }) | null
-  /** The company whose link priced this (#585, D256), or null */
-  company: LinkedCompany | null
+  /** The company whose link priced this (#585, D256), or null; `carded`: a stop is on its card that day */
+  company: (LinkedCompany & { carded: boolean }) | null
 }
 
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
@@ -103,7 +103,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   if (input.date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices
-  const company = input.company ? await resolveLink(input.company) : null
+  const linked = input.company ? await resolveLink(input.company) : null
+  const company = linked
   if (input.company && !company) throw createError({ statusCode: 410, statusMessage: 'This company booking link has ended. Ask your company for its new link.', data: { companyLink: 'ended' } })
 
   const db = getAdminDB()
@@ -177,6 +178,8 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
   const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
   const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
+  // The link counts only when a stop is its host's: another host's day keeps its own prices and codes
+  const companyHere = company && wanted.some(slug => bySlug.get(slug)?.organizationId === company.organizationId) ? company : null
   const stops: QuoteStop[] = wanted.map((slug) => {
     const item = fromBundle.get(slug)
     const p = bySlug.get(slug)
@@ -209,7 +212,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // An offer code (#275, D100): checked against its row and how many bookings already carry it
   const code = input.code ? normaliseCode(input.code) : ''
   // The company's agreed prices take no money off on top (D256)
-  let promo: PromoOutcome | null = company
+  let promo: PromoOutcome | null = companyHere
     ? null
     : input.code
       ? code ? await checkPromo(code, t.slug, today) : { ok: false, code: '', reason: 'unknown' }
@@ -260,7 +263,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     stops,
     products,
     today,
-    company,
+    company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
     // Applied only when the code is good and the day is fully priced
     promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }
   }

@@ -35,5 +35,5 @@ export default defineEventHandler(async (event) => {
     // The taxes in the total, as guests may see them (#549, D215): null while none are on
     taxes: guestTaxes(taxes, taxSettings.show),
     /** Booking through a company's link (#585, D256): its name only */
-    company: company ? { name: company.name } : null }
+    company: company ? { name: company.name, carded: company.carded } : null }
 })

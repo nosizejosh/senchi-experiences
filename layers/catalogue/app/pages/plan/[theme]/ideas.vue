@@ -9,7 +9,7 @@
  * Solo for now; friends on the same deck come with group trips (D31).
  * docs/code/27-planner.md
  */
-import { companyToken } from '../../../../../booking/shared/utils/companyLink'
+import { companyToken, forgetCompanyLink } from '../../../../../booking/shared/utils/companyLink'
 import type { GuestTaxes } from '../../../../shared/utils/tax'
 import type { DeckBundleStop, DeckCard, DeckOption, DeckState } from '../../../../shared/utils/deck'
 
@@ -198,7 +198,16 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
       const company = companyToken()
       quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}), ...(company ? { company } : {}) } })
     }
-    catch {
+    catch (e) {
+      // The company's link has ended (#585, D256): forget it and price the day as anyone's
+      if (((e as { data?: { data?: { companyLink?: string } } }).data?.data?.companyLink) === 'ended') {
+        forgetCompanyLink()
+        try {
+          quote.value = await $fetch<QuoteResponse>('/api/plan/quote', { method: 'POST', body: { theme: slug.value, date: date.value, guests: guests.value, stops: keptCards.value.map(c => c.slug), ...(keptStay.value ? { nights: nights.value } : {}) } })
+          return
+        }
+        catch { /* priced below as unknown */ }
+      }
       quote.value = null
     }
     finally {

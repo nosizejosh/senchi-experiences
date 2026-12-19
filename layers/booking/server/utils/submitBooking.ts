@@ -95,7 +95,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
-  const affiliateId = promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
+  const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
       lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
