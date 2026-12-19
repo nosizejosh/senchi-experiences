@@ -197,7 +197,7 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/]
+    paths: [/^layers\/payments\//, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|splitPayment|giftCards|giftCardLedger|codeSettings|referrals)\.ts|api\/bookings\/\[code\]\/(pay|gift-card)|api\/host\/\[slug\]\/payouts\/|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/shared\/utils\/codes\.ts$/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/]
   },
   {
     door: 'Messages to real people',

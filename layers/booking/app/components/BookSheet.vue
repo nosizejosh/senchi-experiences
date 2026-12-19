@@ -394,7 +394,7 @@ async function go(a: BookingAnswer) {
         <button type="submit" class="btn is-main mt-4 w-full" :disabled="state === 'sending' || state === 'paying' || codeBusy">
           {{ state === 'sending' ? 'Holding your places…' : state === 'paying' ? 'Opening Paystack…' : state === 'offline' ? 'Try again' : button }}
         </button>
-        <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. I hold your places for 15 minutes.</p>
+        <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. {{ group ? 'I hold your places while you choose how the group pays.' : 'I hold your places for 15 minutes.' }}</p>
       </form>
     </div>
   </dialog>

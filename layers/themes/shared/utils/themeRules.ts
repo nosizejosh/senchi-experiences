@@ -63,6 +63,8 @@ export const themeRecordSchema = z.object({
   order: z.number().int().min(0).max(999),
   booking: z.enum(['instant', 'on_request', 'quote', 'mixed']).nullable(),
   policyPreset: slug.nullable(),
+  /** How a group's split is paid (#548, D192); missing in drafts made before it = all at once */
+  splitPays: z.enum(['full', 'deposit']).nullable().optional(),
   groupSize: z.object({ min: z.number().int().min(1).max(500), max: z.number().int().min(1).max(500), aboveMaxBy: z.literal('quote').optional() }).strict().nullable(),
   defaultBundle: z.array(bundleItemSchema).max(12),
   addOns: z.array(slug).max(12),
@@ -82,6 +84,7 @@ export interface ThemeRowFields {
   sortOrder: number
   bookingMode: string | null
   policyPresetSlug: string | null
+  splitPays?: string | null
   groupSize: unknown
   defaultBundle: unknown
   addOns: string[] | null
@@ -99,6 +102,8 @@ export function rowToRecord(row: ThemeRowFields): ThemeRecord {
     order: row.sortOrder,
     booking: (row.bookingMode ?? null) as ThemeRecord['booking'],
     policyPreset: row.policyPresetSlug ?? null,
+    // Only when set: all at once (the default) leaves the key out, so it never shows as a change (#548)
+    ...(row.splitPays === 'deposit' || row.splitPays === 'full' ? { splitPays: row.splitPays } : {}),
     groupSize: (row.groupSize ?? null) as ThemeRecord['groupSize'],
     defaultBundle: (row.defaultBundle ?? []) as ThemeRecord['defaultBundle'],
     addOns: row.addOns ?? [],
@@ -117,6 +122,7 @@ export function recordToRow(r: ThemeRecord) {
     sortOrder: r.order,
     bookingMode: r.booking,
     policyPresetSlug: r.policyPreset,
+    splitPays: r.splitPays ?? null,
     groupSize: r.groupSize,
     defaultBundle: r.defaultBundle as unknown as Array<Record<string, string>>,
     addOns: r.addOns,
@@ -138,7 +144,7 @@ const SECTION_OF: Record<string, ThemeProblem['section']> = {
   media: 'photos', photoSet: 'photos', tokens: 'look',
   defaultBundle: 'bundle', addOns: 'addOns', upsell: 'addOns',
   faqs: 'questions', seo: 'questions',
-  status: 'status', order: 'status', booking: 'status', policyPreset: 'status', groupSize: 'status', interest: 'status', needs: 'status'
+  status: 'status', order: 'status', booking: 'status', policyPreset: 'status', splitPays: 'status', groupSize: 'status', interest: 'status', needs: 'status'
 }
 
 /** The four pairs every theme must pass at 4.5:1 (the seed test checks the same) */
@@ -255,7 +261,7 @@ export function bookableBlockers(r: Pick<ThemeRecord, 'status' | 'defaultBundle'
 /** The fields that differ between two records, as short lines for the review and the audit log */
 export function themeChanges(before: ThemeRecord, after: ThemeRecord): string[] {
   const label: Record<string, string> = {
-    name: 'Name', status: 'Status', order: 'Order on the home page', booking: 'Booking mode', policyPreset: 'Policy', groupSize: 'Group size',
+    name: 'Name', status: 'Status', order: 'Order on the home page', booking: 'Booking mode', policyPreset: 'Policy', splitPays: 'How a split is paid', groupSize: 'Group size',
     defaultBundle: 'Default bundle', addOns: 'Add-ons', upsell: 'Upsell', tokens: 'Look', photoSet: 'Photo set'
   }
   const contentLabel: Record<string, string> = {
