@@ -1,6 +1,6 @@
 # Senchi test plan: memories
 
-Tests for a group trip's private album of photos and clips (#133, D208 to D211, D240 to D242): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. The album is built as concept B, the wall (D240); sections A to D and G are checked against the build. **Section E waits for the photographer's set (#587) and section F for the story (Phase 2): neither is run until it exists.** Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
+Tests for a group trip's private album of photos and clips (#133, D208 to D211, D240 to D243): adding on a phone, who can see it, removing, how long it is kept, the photographer's shelf, the story and its public link, and the privacy notice. The album is built as concept B, the wall (D240); sections A to D and G are checked against the build. **Section E waits for the photographer's set (#587) and section F for the story (Phase 2): neither is run until it exists.** Run them on staging unless a test says otherwise. Report failures by number (A3, B2…). Section letters and test numbers never change once published; new tests go at the end of their section.
 
 ## 0. Test data
 
@@ -119,7 +119,21 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 **Steps:**
 1. Look through System, including Guests and data, for any list or page of albums or photos.
 
-**Expected:** none. A guest's copy of their data (System → Guests and data) names the album and how many items they added, with no photo.
+**Expected:** none. A guest's copy of their data (System → Guests and data) names the album, how many items they added and the day it is deleted, with no photo.
+
+### B7. Someone who joins after the trip sees nothing · 4 min · guest
+**Steps:**
+1. On a phone that was never in the group, open the group's link and join with a first name and number (the trip was a few days ago).
+2. Open **Memories** from the group page (or its address).
+
+**Expected:** the album says only "This album is for the people on the trip. Open it from the group's page.": no photo, name or count, nothing to add (D243).
+
+### B8. Two phones of the same person · 5 min · guest
+**Steps:**
+1. Member 1 opens the album on their phone. On a second phone (or the app on the Home Screen), member 1 opens the group's link, joins again with the same number, and opens **Memories**.
+2. Go back to the first phone and reload the album.
+
+**Expected:** both phones show the album; the second phone's **Mine** counts member 1's own photos. The first phone still opens it after the second did (D243).
 
 ## C. Removing and hiding (#133, D210)
 
@@ -178,7 +192,7 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 
 ### D3. Save everything · 4 min · guest
 **Steps:**
-1. Press **Save everything**.
+1. Press **Save all**.
 
 **Expected:** every photo and clip the member can see downloads (photos at their stored size), none that were removed, in one zip file named for the trip's day, and the album itself is unchanged. (An album over 2 GB offers its parts: part 1, part 2.)
 
@@ -269,10 +283,10 @@ Tests for a group trip's private album of photos and clips (#133, D208 to D211, 
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the phone keeps the album's key in its storage and as a cookie only the album reads, that leaving the plan closes the album, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can see it (not Senchi's staff, the host or partners), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that the album is kept 13 months then deleted, that nothing is used for marketing without written agreement, what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
 1. In System → Guests and data, look at a new "Tell me when" sign-up made after this release.
 
-**Expected:** it shows the new privacy version (`privacy-2026-12-19-b7ed832b`, or later), not the one before Memories opened.
+**Expected:** it shows the new privacy version (`privacy-2026-12-19-76a9c8fc`, or later), not the one before Memories opened.

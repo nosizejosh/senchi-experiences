@@ -1,12 +1,12 @@
-# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D242)
+# 49 Memories: a group trip's private album (#133, D208 to D211, D240 to D243)
 
-The album is the group's photos and clips from one trip, private to the people on it, kept 13 months and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set is #587. Rules are in D208 to D211 and D240 to D242; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
+The album is the group's photos and clips from one trip, private to the people on it, kept 13 months and then deleted for good. Built as concept B, the wall (D240): the "Memories B: the wall" screen of the v2 guest concepts canvas, with its add sheet and one-photo screen. The story (Phase 2) turns it into a short film the group can share; the photographer's set is #587. Rules are in D208 to D211 and D240 to D243; the doors in `docs/code/35-one-way-doors.md`; tests in `docs/test-plans/memories.md`.
 
 ## What the guest does
 
 | Step | Screen | Rule |
 | --- | --- | --- |
-| Opens **Memories** from the group page, from the trip's first day | The wall | A plain link for members. The first open gets the phone an album key with the group's token (D210); only phones with one see anything |
+| Opens **Memories** from the group page, from the trip's first day | The wall | A plain link for members. The first open on each phone gets it an album key with the group's token (D210, D243), only for someone who joined by the trip's last day; only phones with one see anything |
 | Adds | Add to the album | Two rows that open the phone's own picker or camera app (file inputs; the site never asks for the camera, D209). Photos made smaller on the phone, everything sent through the phone's queue |
 | Looks | The wall | Best of the day (most loved), everything newest first, chips for Mine, Clips and Loved, tap a face (D240) |
 | Views, hearts, saves, marks **Not in our story**, removes | One photo | Remove: the adder or an organiser, after a confirmation; both stored copies go for good (D210) |
@@ -19,10 +19,10 @@ The album is the group's photos and clips from one trip, private to the people o
 
 | File | What it does |
 | --- | --- |
-| `server/database/schema/memories.ts` | `memory_member` (a phone's album key, hashed; the group member it is; role at issue), `memory_item` (kind, shelf, stop, taken time, size, type, both object keys, the phone's own id, Not in our story and who set it), `memory_heart`, `memory_reminder` (a push address, whether the number was allowlisted, when the note went). No `organization_id`; RLS on, no policy (migration `0060_memories.sql`). `memory_item` restricts deleting its plan or member: only `destroyMemory()` removes it |
-| `layers/memories/shared/utils/memories.ts` | The rules both sides use: limits, `sniffMemoryType()`, `isoMediaSeconds()`, `albumState()`, `stopAt()`, `takenTime()`, `creditName()`, `wall()`, `mayDestroy()`, `anniversaryOf()`, `anniversaryText()`, the words refusals show. Unit tests: `tests/unit/memories/memories.test.ts` |
-| `layers/memories/server/utils/memoryData.ts` | `requireAlbum()` (every album route's first line: the key, then the album, else 401 or 404), the cookie (`setAlbumCookies()`, D241), `issueKey()`, `albumStamp()` for `?since=`, `albumView()` (what the page shows, credits and faces), `albumItem()`, `itemCounts()` |
-| `layers/memories/server/utils/memoryStore.ts` | The files layer's private store (`orgFileStorage()`, D165), `checkItem()` (bytes, sizes, a clip's own length), `addItem()` (the same phone's retry answers the same item; the limits under an advisory lock; objects deleted again if the row isn't added) |
+| `server/database/schema/memories.ts` | `memory_member` (a person in the album: the group member it is, role at issue), `memory_key` (one per phone, hashed, up to 5 a person, D243), `memory_item` (kind, shelf, stop, taken time, size, type, both object keys, the phone's own id, Not in our story and who set it), `memory_heart`, `memory_reminder` (a push address, whether the number was allowlisted, when the note went). No `organization_id`; RLS on, no policy (migration `0060_memories.sql`, five tables). `memory_item` restricts deleting its plan or member: only `destroyMemory()` removes it |
+| `layers/memories/shared/utils/memories.ts` | The rules both sides use: limits, `sniffMemoryType()`, `isoMediaSeconds()`, `albumState()`, `stopAt()`, `takenTime()`, `creditName()`, `wall()`, `mayDestroy()`, `anniversaryOf()`, `anniversaryText()`, `scrubMemory()` (hidden details out of photos and clips, D243), the words refusals show. Unit tests: `tests/unit/memories/memories.test.ts` |
+| `layers/memories/server/utils/memoryData.ts` | `requireAlbum()` (every album route's first line: the key, then the album, else 401 or 404), the cookie (`setAlbumCookies()`, D241), `issueKey()` (a key per phone, only for someone `onTheTrip()`), `albumStamp()` for `?since=`, `albumView()` (what the page shows, credits and faces), `albumItem()`, `itemCounts()` |
+| `layers/memories/server/utils/memoryStore.ts` | The files layer's private store (`orgFileStorage()`, D165), `checkItem()` (bytes, sizes, a clip's own length), `addItem()` (stripped with `scrubMemory()` before it is stored; the same phone's retry answers the same item; the limits under an advisory lock; objects deleted again if the row isn't added) |
 | `layers/memories/server/utils/destroyMemory.ts` | The only code that deletes an item: both objects, then the row, then an audit row with ids (a door) |
 | `layers/memories/server/utils/memoryRetention.ts` | `runMemoryRetention()` (albums the day after 13 months: every item through `destroyMemory()`, then keys and reminders) and `runMemoryAnniversary()` (the one note, claimed before it's sent, through `sendPush()`) (a door) |
 | `layers/memories/server/utils/zip.ts` | Save everything's zip: stored, one item at a time, parts of 2 GB |
@@ -54,12 +54,12 @@ A code that doesn't exist, an album not open yet or ended, and a member who left
 
 ## Keeping an item
 
-The phone redraws a photo at 2048 px on its long edge as JPEG (quality 0.86) with a 320 px copy (0.78): the pixels only, so the photo's hidden details, where it was taken included, never leave the phone. It reads the Exif date first to place the photo on the trip. A clip is sent as taken; the phone reads its length and draws its first frame as the small copy where it can. The server sniffs both by their bytes (`sniffMemoryType()`), refuses over 10 MB a photo, 40 MB or 30 seconds a clip (the clip's own header for MP4 and MOV, D242), and stores `memories/<group id>/<item id>.<ext>` and `….t.jpg` in the private bucket. On Railway the local folder stays refused (D165).
+The phone redraws a photo at 2048 px on its long edge as JPEG (quality 0.86) with a 320 px copy (0.78): the pixels only, so the photo's hidden details, where it was taken included, never leave the phone. It reads the Exif date first to place the photo on the trip. A clip is sent as taken; the phone reads its length and draws its first frame as the small copy where it can. The server sniffs both by their bytes (`sniffMemoryType()`), refuses over 10 MB a photo, 40 MB or 30 seconds a clip (the clip's own header for MP4 and MOV, D242), strips hidden details again (`scrubMemory()`, D243: a photo's Exif, XMP, IPTC and comments; a clip's `udta` and `meta` boxes zeroed in place), and stores `memories/<group id>/<item id>.<ext>` and `….t.jpg` in the private bucket. On Railway the local folder stays refused (D165).
 
 ## The jobs
 
-- **03:57 Accra, `memories.retention`:** every album whose trip ended more than 13 months ago (`memoryKeptUntil()`, the day after): each item through `destroyMemory()`, then its keys and reminders. The plan stays. An item whose store refuses is left for the next night.
-- **09:07 Accra, `memories.anniversary`:** each phone that asked, on the first anniversary of the trip's last day (or a day late): claimed, then `sendPush()`; held outside live mode unless the member's number was allowlisted when they asked (D242).
+- **03:57 Accra, `memories.retention`:** every album whose trip ended more than 13 months ago (`memoryKeptUntil()`, the day after): each item through `destroyMemory()`, then its people, keys and reminders. The plan stays. An item whose store refuses is left for the next night.
+- **09:07 Accra, `memories.anniversary`:** each phone that asked, of a member still in the plan, on the first anniversary of the trip's last day (or a day late): claimed, then `sendPush()`; held outside live mode unless the member's number was allowlisted when they asked (D242).
 
 ## The numbers
 
@@ -79,3 +79,4 @@ Estimate of D208, from the Supabase prices in D165 (checked 16 December 2026): a
 - The 13 months is a proposal for the accountant and the Data Protection Commission registration (#107) to confirm, as D134's 24 months is.
 - Whether the album also serves a booking that was not planned as a group. Phase 1 covers group plans only.
 - The guest of honour of a surprise (#588) and forgetting a guest's album items (#589).
+- On iPhone the Home Screen app keeps its own storage: a member opens the group's link there and joins again with the same number, and that phone gets its own key (D243).
