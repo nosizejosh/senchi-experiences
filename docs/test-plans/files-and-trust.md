@@ -279,3 +279,25 @@ Each partner check is emailed twice: 30 days before it runs out and on the day, 
 **Steps:** With `NUXT_ATTENTION_EMAILS` empty, repeat F1 in a host whose owner is not on the allowlist.
 
 **Expected:** The mail is held by the outbox (Railway log `[outbox] email held, not sent`), not sent, and Home's card still lists the check. A held reminder counts as told and is not sent again if messages go live later (D88).
+
+## G. Destroying an archived file (#494, D190)
+
+A sys-admin with two-step sign-in destroys an organisation's archived file from System → Guests and data → **Archived files**. It can't be undone: use a file you uploaded for this.
+
+### G1. Only an archived file, and not while it is in use · 6 min · sysadmin
+**Steps:**
+1. As a host owner (or yourself), add a small PDF to Senchi's Files and call it `Destroy test.pdf`; record an **Insurance** check for a partner that uses it as its document.
+2. As a sys-admin, open System → Guests and data, type `senchi` under Archived files and tap **Show archived files**.
+3. Remove the file from Senchi's Files list (it archives), then show archived files again.
+
+**Expected:** at step 2 the file isn't listed (it is still on the list). At step 3 it is listed with "Still in use: a current partner check (Public liability insurance)" and its **Destroy** button is dimmed.
+
+### G2. Destroy it for good · 4 min · sysadmin
+**Steps:** Archive the check from G1 (open the partner from the catalogue's Partners tab). Show archived files again, tap **Destroy** on `Destroy test.pdf`, type DESTROY and confirm.
+
+**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Audit log has `org_destroy` with the file's id but not its name.
+
+### G3. Two-step sign-in is needed · 3 min · sysadmin
+**Steps:** Turn two-step sign-in off for your account, then try to destroy an archived file with nothing pointing at it.
+
+**Expected:** refused: "Two-step sign-in required", and the file is still there. Turn two-step sign-in back on.
