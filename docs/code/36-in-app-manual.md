@@ -29,8 +29,11 @@ audience: [tester]
 | Frontmatter, Markdown to HTML (`marked`), headings, links, `canRead`, `htmlFor`, `manualFor` | `layers/manual/server/lib/manualDoc.ts` |
 | Pages rendered once per server start; who is reading | `layers/manual/server/utils/manualStore.ts` |
 | `GET /api/manual[?for=<route>]`: the pages the caller may read, with sections for search; `match` is the section for a route | `layers/manual/server/api/manual/index.get.ts` |
+| Each page as searchable blocks (its intro and each `##` or `###` section as plain text, with who may see it), built with the page | `ManualPage.blocks` in `manualDoc.ts` |
+| Search over the whole text (#666): `readableBlocks()` (only pages and sections for this reader), `searchBlocks()` (below) | `layers/manual/server/lib/manualSearch.ts` |
+| `GET /api/manual/search?q=`: up to 20 sections, best first, each with its page, heading and matching sentence | `layers/manual/server/api/manual/search.get.ts` |
 | `GET /api/manual/:slug`: one page; 404 when the caller may not read it (the same as missing) | `layers/manual/server/api/manual/[slug].get.ts` |
-| The view: Nuxt UI's `UPage`, `UPageAside`, `UPageHeader`, `UPageBody`, `UPageLinks`, `UNavigationMenu`, and search in `UCommandPalette` | `layers/manual/app/components/manual/ManualView.vue` |
+| The view: Nuxt UI's `UPage`, `UPageAside`, `UPageHeader`, `UPageBody`, `UPageLinks`, `UNavigationMenu`, and search in `UCommandPalette` (the server's results, 200 ms after typing stops; empty, the pages) | `layers/manual/app/components/manual/ManualView.vue` |
 | Back office `/admin/<org>/help/<page>`; Test Lab `/lab/help/<page>` (refused to non-testers by `2.lab-page.ts`) | `layers/manual/app/pages/` |
 | The "?" on each back-office page (`HelpButton`, with `routePattern()` in its own small file); on /lab and the report screen a plain link | `layers/shared/app/components/HelpButton.vue`, `layers/shared/shared/utils/routePattern.ts` |
 
@@ -39,6 +42,15 @@ No `@nuxt/content`: its query endpoint is public by default and it needs SQLite 
 ## Who reads what (D92)
 
 `manualReaders()`: signed out is 401; `user.role = 'sys-admin'` reads everything; a person with a `tester` row (any status) reads `tester` pages; a member of any host organisation reads `host` pages, of any partner organisation `partner` pages. The check fails closed (503). The reader's set is the union of everything they are, not the organisation on screen.
+
+## Search (#666)
+
+Search runs on the server over every section's text, because the manual (about 37,000 words) is too big to send to a phone and sections for other readers must never reach it (D92). No AI, no index on disk: the pages are in memory once per server start.
+
+- **The words:** lower case, accents off; stop words ("how do I …") dropped unless that leaves none; a light stemmer, so refunds, refunded and refunding are one word. Typing, the last word may match the start of a longer one ("refu").
+- **Ranking:** first by how many of the words a section has, anywhere in its page title, heading or text. Among sections with as many, each word counts by how rare it is in what this reader may see, squared (so "refund" outweighs "guest"), in the heading, a little in the page title, and in the text with BM25's saturation and length (a short section that says it four times beats a long one that says it once); then the manual's order.
+- **The sentence:** the one with the most of the words, rare ones counting more, cut to about 200 characters around the first.
+- A section hidden from the reader by `<!-- for: … -->` is not searched for them, so its words can't find it either.
 
 ## The "?" button
 
@@ -59,6 +71,7 @@ Add `<HelpButton />` to the `#right` slot of a new back-office page's `UDashboar
 
 ## Checks
 
+- Unit: `tests/unit/manual/search.test.ts` (the words, real questions on the real manual, staff pages and sections never searched for others).
 - Unit: `tests/unit/manual/manual.test.ts` (frontmatter, staff pages, links, anchors, the "?" lookup, no Nuxt Content, /lab pages use only the link).
 - Smoke: "What's new: signed out gets nothing…" (401, nothing for a user with no role, the sys-admin sees 0.1.0 drawn on the server) and the host owner's What's new without Platform or Retest.
-- Smoke: "the manual: signed out gets nothing…" (401 signed out, nothing for a user with no role, 404 for staff pages, sys-admin reads them) and "the manual for a host owner"; `scripts/test-lab-check.mjs` checks a tester gets their pages and never a staff page, and `/lab/help` is 404 for non-testers.
+- Smoke: "the manual: signed out gets nothing…" (401 signed out, nothing for a user with no role, 404 for staff pages, sys-admin reads them; search the same, and "refu" finds 3. Refund), "the manual for a host owner" (search finds Bookings › Cancelling for "how do I refund a guest") and the partner owner's (search never finds the staff section); `scripts/test-lab-check.mjs` checks a tester gets their pages and never a staff page, search included, and `/lab/help` is 404 for non-testers.

@@ -218,3 +218,42 @@ Retired by #484 (D158): plans are no longer Claude Docs, so **Test again** names
 **Steps:** As the sys-admin, look for links into the code in the 0.1.0 notes (`paystack-test-guide.md`).
 
 **Expected:** Shown as code-style words, not links.
+
+## F. Search reads the whole manual (#666)
+
+On the test site once #666's search pull request is merged, with the accounts from section 0. Search is in Help: **Search the manual** on the left, or **Search** on top on a phone. Results come as you type, about a fifth of a second after you stop.
+
+### F1. A host's question finds Cancelling · 3 min · backoffice
+**Steps:** As the host owner, open Help → **Search the manual**. Type `how do I refund a guest`.
+
+**Expected:** Under "In the manual", first **Cancelling**, with "Bookings: Home, finding a booking, quotes and cancelling" beside it and under it "The guest asked to cancel: the booking's own terms decide what's refunded, by how close the day is." Then Partner answers ("No cancels the whole booking and refunds the guest in full."), One line per guest and One booking. Nothing from Payments console. Pick Cancelling: the Bookings page opens at Cancelling.
+
+### F2. Words deep in a section are found · 2 min · backoffice
+**Steps:** As the host owner, search `cancelling two-step undone`.
+
+**Expected:** First **Cancelling**, with "Cancelling needs two-step sign-in." (words from the end of the section, not its first line). Then Weather changes.
+
+### F3. A tester's question finds Screenshots and recordings · 2 min · backoffice
+**Steps:** As the tester, open /lab → **?** → Search, and type `how do I add a screenshot to my report`.
+
+**Expected:** First **Screenshots and recordings** (Reporting a test, and a failure with evidence) with "Add up to 5 screenshots of the screen where it went wrong, and the one before if it helps." Then the page itself and Sending a report.
+
+### F4. A tester never finds staff pages · 2 min · backoffice
+**Steps:** As the tester, search `refund`, then `payments console`, then `audit log`.
+
+**Expected:** `refund` gives only Two-step sign-in (an authenticator app) with "Sys-admins must have it on before System → Payments will take a payment, refund or pay a partner." None of the three shows Payments console, Platform switches, Security, Audit log or Test Lab.
+
+### F5. A partner never finds a staff section · 2 min · backoffice
+**Steps:** As the partner owner, search `adding a host or partner`, then `how do I get paid`.
+
+**Expected:** The first shows Join history, People and roles, Becoming a host and others, but never "Adding a host or partner (82Brands)". The second shows **Your money** first ("Your money shows what you're owed now, each payout once it's paid…").
+
+### F6. Half a word, nothing found, and the empty box · 2 min · sysadmin
+**Steps:** As the sys-admin, open Search. Look at the list before typing. Type `refu`. Then clear it and type `zzqx`.
+
+**Expected:** Empty: the pages. `refu`: first **3. Refund** (Payments console) with "Full refund: use Refund on the payment's row in card 5; nothing to type." `zzqx`: "Nothing in the manual you can open has those words. Try fewer or other words."
+
+### F7. Phone: search and go · 2 min · backoffice
+**Steps:** As the host owner on a phone, open Help, tap **Search**, type `add a product`, tap the first result.
+
+**Expected:** The results fit the screen with their sentences; the first is **Products** (Catalogue). Tapping it closes search and opens the Catalogue page at Products.

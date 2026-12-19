@@ -16,7 +16,7 @@ Help is this manual inside the app. It shows only the pages for what you do here
 ## Finding something
 
 - The list on the left has every page you can read, in order.
-- **Search the manual** looks through page titles, section headings and their first lines. Type a few words, then pick a result to go straight to that section.
+- **Search the manual** looks through the whole text of every section you can read. Type a few words or a question that starts "how do I …": those first words are left out, and each word also finds its other endings (one, many, done). The sections with the most of your words come first, each with the sentence that matches, under its page. Pick one to go straight to it. With nothing typed, the box lists the pages.
 - On a wide screen, **On this page** on the right lists the page's sections.
 
 ## What's new

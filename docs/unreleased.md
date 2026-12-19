@@ -10,3 +10,9 @@ How to write it:
 - Links to web pages work in the app; links into the repository show as plain words, and raw HTML shows as text.
 
 ## Unreleased
+
+**In Help** <!-- for: tester, host, partner -->
+- Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
+
+**Retest**
+- [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new)
