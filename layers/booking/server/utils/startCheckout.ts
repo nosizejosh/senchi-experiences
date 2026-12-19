@@ -42,6 +42,8 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     else if (b!.status === 'quoted') {
       // A quote is paid as it stands until its last day (#39, D81)
       if (!b!.quoteValidUntil || b!.quoteValidUntil < new Date(dbNow).toISOString().slice(0, 10)) throw new BookingError(409, `This quote ran out on ${b!.quoteValidUntil}. Ask for a new one.`)
+      // A split quote has its own deadline (#534, D221): after it the group's shares go back
+      if (b!.split && b!.holdExpiresAt && b!.holdExpiresAt.getTime() <= dbNow) throw new BookingError(409, 'The time to pay the shares ran out, so this quote has ended. Everyone who paid gets it back. Ask for a new one.')
     }
     else if (b!.status !== 'confirmed' && b!.status !== 'balance_due') {
       throw new BookingError(409, b!.status === 'requested' ? 'This booking waits for a quote before it can be paid.' : 'There is nothing to pay on this booking.')

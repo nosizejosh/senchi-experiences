@@ -33,10 +33,11 @@ export async function sweepExpiredHolds() {
       where status = 'awaiting_payment' and hold_expires_at <= now()
       returning code
     `)).rows as Array<{ code: string }>
-    // A quote not paid by its last day (Accra is GMT, so the database's date is Accra's) (#39)
+    // A quote not paid by its last day (Accra is GMT, so the database's date is Accra's) (#39), or a split
+    // quote whose shares weren't all in by the split's deadline (#534, D221): refundEndedSplits() then refunds them
     const quotes = (await tx.execute(sql`
       update booking set status = 'expired', updated_at = now()
-      where status = 'quoted' and quote_valid_until < current_date
+      where status = 'quoted' and (quote_valid_until < current_date or (split is not null and hold_expires_at <= now()))
       returning code
     `)).rows as Array<{ code: string }>
     return { slots: expired, codes: bookings.map(b => b.code), quotes: quotes.map(q => q.code) }

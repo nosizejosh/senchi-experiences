@@ -41,6 +41,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   if (!b) throw new BookingError(404, 'Booking not found')
   const why = cantMove(b.status)
   if (why) throw new BookingError(409, why)
+  // A quote whose group is paying it in shares (#534, D222): its day and price stay as split
+  if (b.split && b.status === 'quoted') throw new BookingError(409, 'The group is paying this quote in shares, so its day can\'t change until it\'s paid. Cancel it to start again.')
   const today = new Date().toISOString().slice(0, 10)
   if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')
   if (input.date < today) throw new BookingError(400, 'The new day has passed.')

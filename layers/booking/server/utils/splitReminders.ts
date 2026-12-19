@@ -74,7 +74,8 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
         deposit,
         deadline: ctx.b.holdExpiresAt,
         balanceDueDate: ctx.b.balanceDueDate,
-        link: `${s.base}/g/${ctx.groupCode}`
+        link: `${s.base}/g/${ctx.groupCode}`,
+        quote: ctx.b.status === 'quoted'
       })
     : null
   const r = await notifyGuest({
