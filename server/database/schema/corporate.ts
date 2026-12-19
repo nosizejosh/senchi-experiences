@@ -12,7 +12,7 @@
  * All money is integer pesewas. See docs/code/52-companies-and-invoices.md.
  */
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, foreignKey, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
@@ -101,4 +101,33 @@ export const rateCardPrice = pgTable('rate_card_price', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('restrict'),
   check('rate_card_price_money_check', sql`${t.unitPricePesewas} > 0 and ${t.unitPricePesewas} <= 100000000`)
+])
+
+/**
+ * A company's booking link (#585, D256): its people book at its rate card's
+ * prices, named for the company, without signing in. Only the token's
+ * SHA-256 is kept, so the link is shown once. One live link per company;
+ * it ends on `expires_on`, or sooner when ended.
+ */
+export const companyLink = pgTable('company_link', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  accountId: uuid('account_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  /** The last day it works */
+  expiresOn: date('expires_on').notNull(),
+  createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  endedBy: uuid('ended_by').references(() => user.id, { onDelete: 'set null' })
+}, t => [
+  foreignKey({
+    name: 'company_link_account_same_org_fk',
+    columns: [t.accountId, t.organizationId],
+    foreignColumns: [corporateAccount.id, corporateAccount.organizationId]
+  }).onDelete('restrict'),
+  index('company_link_account_idx').on(t.accountId),
+  uniqueIndex('company_link_one_live_idx').on(t.accountId).where(sql`${t.endedAt} is null`)
 ])
