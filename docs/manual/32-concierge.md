@@ -1,5 +1,5 @@
 ---
-title: "The concierge: switching it on, its budget, and reading what it said"
+title: "The concierge and Ask Help: switching them on, their budgets, and reading what they said"
 order: 32
 audience: [sys-admin]
 ---
@@ -31,6 +31,15 @@ Sys-admins only.
 ## The cap
 
 At the email percent of the cap, the attention emails (`NUXT_ATTENTION_EMAILS`, or the super admins) get one note. At the cap they get another, and guests get the planner without the chat until the 1st of the month, or until you raise the cap. Each note goes once a month.
+
+## Ask Help
+
+At the bottom of System → Concierge: Ask Help, the "Ask how to do something" box in Help (D269). It uses the concierge's provider, key and rates, with its own switch and budget, and answers only from the manual sections the person may read.
+
+- **Switching it on:** in Railway, `NUXT_HELP_ASK_ENABLED=true` (the concierge's `NUXT_CONCIERGE_API_KEY` must be set; the concierge itself can stay off for guests).
+- **Figures:** spent this month against Ask Help's cap, questions, answered, and **Not in the manual**.
+- **Settings:** the monthly cap (GH₵100 to start; 0 turns it off), the email percent (80%), questions a person may ask a day (20), and who is offered it: testers (on), hosts and partners (off). Sys-admins can always ask. Guests aren't offered it until the lawyer's answer on the AI provider covers them. **Review and save** needs two-step sign-in and a reason, and the history keeps who, when and why.
+- **Questions, last 30 days:** people's own words (contact details taken out), who asked by role, how it ended and the sections used; **Only those the manual didn't answer** shows where the manual is thin. Opening the list is recorded in the audit log. Nothing is filed as an issue by itself: add what's missing to the manual by pull request.
 
 ## Limits guests meet
 

@@ -19,6 +19,15 @@ Help is this manual inside the app. It shows only the pages for what you do here
 - **Search the manual** looks through the whole text of every section you can read. Type a few words or a question that starts "how do I …": those first words are left out, and each word also finds its other endings (one, many, done). The sections with the most of your words come first, each with the sentence that matches, under its page. Pick one to go straight to it. With nothing typed, the box lists the pages.
 - On a wide screen, **On this page** on the right lists the page's sections.
 
+## Asking how to do something
+
+When it's switched on for you (testers first; 82Brands decides when hosts and partners get it), Help's home starts with **Ask how to do something**. Type a question that starts "how do I …" and press **Ask**.
+
+- The answer is the manual's own steps, put together by AI from the parts of the manual you can read, with a number after each step. The numbers and **From the manual** link to those parts: open one to check a step against the full text.
+- If the manual doesn't answer it, you see "The manual doesn't cover that yet." with **Search the manual** and **Feedback**: tell us what you were trying to do, so we can add it.
+- Your question and those parts of the manual go to the AI service named under the box, and nothing else about you or your work. Phone numbers, emails and booking codes in a question are taken out first. Questions are kept 30 days so 82Brands can see what the manual is missing, then deleted.
+- You can ask 20 questions a day. When Ask Help reaches its monthly budget, the box goes until the 1st; search always works.
+
 ## What's new
 
 **What's new** lists the changes to the app, newest first: in the back office it's in the menu, above Help; in the Test Lab it's at the top of /lab. The top entry, **On the test site now**, is what has been built but not released yet. You see only the changes that matter to you.
