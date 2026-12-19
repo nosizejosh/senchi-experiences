@@ -435,11 +435,16 @@ try {
   const inv4 = await inviteFor(abenaKey)
   const phone2 = await call('POST', `/api/album-invites/${inv4.json?.path?.slice(3)}`)
   check(phone2.status === 200 && (await call('GET', `/api/memories/${S.code}`, { key: afiaKey })).status === 200 && (await view(S.code, phone2.json?.key))?.me?.id === sv.me.id, 'a second phone gets its own key as the same Afia; the first still opens it (D243)')
+  r = await call('POST', `/api/groups/${S.code}/join`, { body: { firstName: 'Late', phone: '+44 7700 900555' } })
+  check(r.status === 403 && /takes no one new/.test(r.text), `from its first day a surprise takes no one new, so holding the plan's code opens nothing (${r.status})`)
   const inv5 = await inviteFor(abenaKey)
-  await db.query('UPDATE group_plan SET surprise = NULL, surprise_code = NULL WHERE id = $1', [S.id])
-  r = await call('POST', `/api/album-invites/${inv5.json?.path?.slice(3)}`)
+  r = await call('POST', `/api/groups/${S.code}/act`, { token: S.members.Abena.token, body: { do: 'surprise', on: false } })
+  const off = await call('POST', `/api/album-invites/${inv5.json?.path?.slice(3)}`)
   sv = await view(S.code, afiaKey)
-  check(r.status === 404 && sv?.items?.find(i => i.by === sv.me.id)?.byName === 'a friend', `turned off: an unused invite opens nothing; Afia keeps the album, credited "a friend" (${r.status})`)
+  check(r.status === 200 && off.status === 404 && sv?.items?.find(i => i.by === sv.me.id)?.byName === 'a friend' && sv.me.honour === false, `turned off by an organiser: an unused invite opens nothing; Afia keeps the album as "a friend" (${r.status} ${off.status})`)
+  await db.query('UPDATE group_plan SET surprise = $2, surprise_code = $3 WHERE id = $1', [S.id, { forName: 'Ama', tease: 'Again', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: {} }, newCode()])
+  sv = await view(S.code, abenaKey)
+  check(sv?.honour?.name === 'Ama' && sv.honour.inAlbum === false && sv.items.every(i => i.byName !== 'Ama'), `a new surprise on the plan starts with no guest of honour in the album, and Afia's photos aren't credited to Ama (${JSON.stringify(sv?.honour)})`)
   const inviteAudit = (await db.query("SELECT action, details FROM audit_log WHERE category = 'memories' AND action IN ('memory_invite_made', 'memory_invite_used') AND details LIKE $1", [`%${S.id}%`])).rows
   check(inviteAudit.filter(x => x.action === 'memory_invite_used').length === 2 && inviteAudit.length === 7 && !inviteAudit.some(x => [t1, t2].some(t => x.details.includes(t))), `audited with ids, never the link (${inviteAudit.length} rows)`)
 
@@ -472,6 +477,7 @@ try {
     // ...and a surprise, so the gates also measure the organiser's invite line and the guest of honour's invite page (D258)
     await db.query('UPDATE group_plan SET surprise = $2, surprise_code = $3 WHERE id = $1', [B.id, { forName: 'Akos', tease: 'Bring a hat', showDate: true, showPickup: true, reveal: 'each', opened: [], clues: {} }, newCode()])
     const kept = await call('POST', `/api/memories/${B.code}/invite`, { key: yawKey })
+    check(kept.status === 200 && /^\/m\/[\w-]{22}$/.test(kept.json?.path ?? ''), `the kept album's invite page is there for the gates (${kept.status})`)
     writeFileSync('.memories-page', `/g/${B.code}/memories ${kept.json?.path ?? ''}\n`)
     writeFileSync('.memories-key', `${yawKey}\n`)
   }

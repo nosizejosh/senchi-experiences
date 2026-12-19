@@ -71,5 +71,5 @@ How to write it:
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new)
 - [Senchi test plan: groups](test-plans/groups.md): K (new), L (new), M (new)
 - [Senchi test plan: memories](test-plans/memories.md): A (new), B (new), C (new), D (new), G
-- [Senchi test plan: memories](test-plans/memories.md): H (new), G
+- [Senchi test plan: memories](test-plans/memories.md): H (new), G (G1 changed)
 - [Senchi test plan: groups](test-plans/groups.md): E (E4 changed)
