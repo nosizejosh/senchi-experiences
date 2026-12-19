@@ -1,5 +1,5 @@
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { guestTaxes, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { guestTaxes, taxesPart, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { bookingTaxTerms } from './bookingTaxes'
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, giftCard, payment, paymentRefund, receipt } from '~~/server/database/schema'
@@ -118,6 +118,8 @@ async function receiptInput(
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id))
   ])
   const money = bookingMoney(payments, refunds)
+  const card = pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4, taxedAtSale: sql<boolean>`${giftCard.taxBreakdown} is not null` }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0] ?? null : null
+  const taxes = await receiptTaxes(b)
   // This payment is going straight back: the booking had ended, or it was more than the booking needed (D71)
   const goingBack = kind === 'payment' ? refunds.find(r => r.paymentId === pay.id && r.status !== 'failed' && (r.reason === 'late_payment' || r.reason === 'overpaid'))?.reason ?? null : null
   return {
@@ -136,8 +138,10 @@ async function receiptInput(
     totalPesewas: b.totalPesewas,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
-    giftCardLast4: pay.giftCardId ? (await db.select({ last4: giftCard.codeLast4 }).from(giftCard).where(eq(giftCard.id, pay.giftCardId)).limit(1))[0]?.last4 ?? null : null,
-    ...(await receiptTaxes(b))
+    giftCardLast4: card?.last4 ?? null,
+    ...taxes,
+    // A refund's part of the booking's taxes (#568); none for a card taxed at its sale, whose taxes were on the card (D215)
+    refundTaxes: kind === 'refund' && !card?.taxedAtSale ? taxesPart(taxes.taxes, refund!.amountPesewas, b.totalPesewas) : null
   }
 }
 

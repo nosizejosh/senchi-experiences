@@ -40,6 +40,9 @@ const waiting = computed(() => b.value.status === 'awaiting_payment' && !!b.valu
 const collecting = computed(() => waiting.value || (b.value.pays === 'deposit' && ['confirmed', 'balance_due'].includes(b.value.status)))
 const deposit = computed(() => b.value.phase === 'deposit')
 const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+/** "GH₵8.68 in taxes and levies", or "taxes and levies" when some aren't itemised for guests (#568) */
+const total = computed(() => taxesIncluded(b.value.taxes))
+const words = (i: { pesewas: number | null }) => i.pesewas != null ? `${formatCedis(i.pesewas)} in taxes and levies` : 'taxes and levies'
 const canChoose = computed(() => organiser.value && waiting.value && !b.value.split && !b.value.started)
 
 /* Choosing how to pay */
@@ -100,6 +103,8 @@ async function pay() {
     <p class="g-label">Booked · {{ b.code }}</p>
     <h2 id="g-money-h" class="text-lg font-extrabold">{{ STATUS[b.status] ?? b.status }}</h2>
     <p v-if="b.totalPesewas != null" class="text-sm">{{ formatCedis(b.paidPesewas) || 'GH₵0' }} of {{ formatCedis(b.totalPesewas) }} paid<template v-if="b.split && waiting && b.deadline"> · {{ deposit ? 'each deposit' : 'every share' }} by {{ when(b.deadline) }}</template></p>
+    <!-- What the total includes (#568, D215): the taxes guests may see -->
+    <p v-if="b.totalPesewas != null && total" class="text-[0.8125rem] text-ds-ink-muted">The total includes {{ words(total) }}.</p>
     <p v-if="b.split && b.pays === 'deposit' && b.balanceDueDate && collecting" class="text-sm">{{ deposit ? `Deposit now (${formatCedis(b.depositPesewas)} in all), the rest of each share by ${day(b.balanceDueDate)}.` : `Confirmed. The rest of each share by ${day(b.balanceDueDate)}.` }}</p>
 
     <template v-if="b.split">
@@ -112,6 +117,7 @@ async function pay() {
             <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
             <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ !p.leftPesewas ? 'Paid' : deposit ? (p.nowPesewas ? `${formatCedis(p.nowPesewas)} deposit to pay` : 'Deposit paid') : `${formatCedis(p.leftPesewas)} to pay` }}</span>
           </template>
+          <span v-if="p.includes && (p.status === 'due' || p.paidPesewas)" class="w-full text-[0.75rem] text-ds-ink-muted">{{ p.me ? 'Your' : `${p.firstName}'s` }} share includes {{ words(p.includes) }}</span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
             <button v-if="!p.paidPesewas && confirmOut !== p.number" type="button" class="g-chip" :disabled="busy" @click="confirmOut = p.number">Take out of the split</button>

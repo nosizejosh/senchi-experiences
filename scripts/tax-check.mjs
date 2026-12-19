@@ -17,7 +17,9 @@
  *   taxes and levies", a hidden breakdown shows no lines;
  * - the Kept figures take each payment's share of taxes out;
  * - withholding: a payout shows what's due, what's withheld and what to pay,
- *   and Mark paid checks against what's left to pay;
+ *   and Mark paid checks against what's left to pay; one threshold counts a
+ *   partner's payouts and its affiliate earnings together (#568, D225);
+ * - a gift card taxed at the sale: the buy page gets the rates, not the settings;
  * - a host's pricing page: the margin after taxes, with the taxes listed.
  *
  * Expected amounts were worked out by running layers/catalogue/shared/utils/tax.ts.
@@ -54,6 +56,7 @@ const codes = new Set()
 const eventKeys = []
 const userIds = []
 let productId = null
+let affiliateId = null
 let partnerId = null
 let partnershipId = null
 let twoFactorUser = null
@@ -246,6 +249,37 @@ try {
   check(r.status === 200, `Mark paid for 370.00 (got ${r.status} ${r.json?.statusMessage ?? ''})`)
   const st = await admin('GET', `/api/host/senchi/payouts/statement?partner=${partnerId}&month=${delivered.slice(0, 7)}&format=csv`)
   check(st.status === 200 && /,withholding tax,7\.5%,due 400\.00,,,,'-30\.00,,paid,,,sent 370\.00/.test(st.text), `the statement itemises it: due 400.00, 7.5% withheld 30.00, sent 370.00 (${st.text.split('\n').find(l => l.includes('withholding')) ?? st.status})`)
+
+  console.log('== one threshold for a partner that is also an affiliate (#568, D225)')
+  // The partner has 400.00 paid this year; at a GH₵1,000 threshold another 400.00 is under it (800.00)...
+  await save((x) => { x.withholding.thresholdPesewas = 100000 })
+  const b3 = (await book()).json
+  await pay(b3)
+  await db.query(`UPDATE booking SET on_date = $2 WHERE code = $1`, [b3.code, delivered])
+  await db.query(`UPDATE booking_line SET on_date = $2 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b3.code, delivered])
+  await admin('POST', '/api/host/senchi/payouts/build')
+  const po2 = (await db.query(`SELECT * FROM payout WHERE partner_organization_id = $1 AND status = 'owed'`, [partnerId])).rows[0]
+  check(po2?.amount_pesewas === 40000 && po2.withheld_pesewas === 0, `400.00 paid + 400.00 due is under GH₵1,000: nothing withheld (${po2?.withheld_pesewas})`)
+  // ...until its affiliate earnings this year count too: 400.00 + 500.00 earned + 400.00 due passes it
+  affiliateId = (await db.query(`INSERT INTO affiliate (id, slug, name, partner_organization_id) VALUES (gen_random_uuid(), $1, 'Tax check affiliate', $2) RETURNING id`, [`tax-aff-${suffix}`, partnerId])).rows[0].id
+  const b3id = (await db.query(`SELECT id FROM booking WHERE code = $1`, [b3.code])).rows[0].id
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status, paid_at, reference) VALUES (gen_random_uuid(), $1, $2, $3, $4, 50000, 50000, 'paid', now(), 'momo-aff')`, [affiliateId, b3id, b3.code, delivered])
+  await admin('POST', '/api/host/senchi/payouts/build')
+  again = (await db.query(`SELECT withheld_pesewas FROM payout WHERE id = $1`, [po2.id])).rows[0]
+  check(again?.withheld_pesewas === 3000, `with the partner's 500.00 of affiliate earnings this year it passes: 30.00 withheld (${again?.withheld_pesewas})`)
+  // And the other way: the affiliate's next earnings count the partner's paid payouts
+  await db.query(`INSERT INTO affiliate_earning (id, affiliate_id, booking_id, booking_code, on_date, margin_pesewas, amount_pesewas, status) VALUES (gen_random_uuid(), $1, (SELECT id FROM booking WHERE code = $2), $2, $3, 20000, 20000, 'owed')`, [affiliateId, b.code, delivered])
+  r = await admin('GET', '/api/admin/affiliates')
+  const aff = (r.json?.affiliates ?? r.json)?.find?.(a => a.id === affiliateId)
+  check(aff?.whtRateBp === 750 && aff.toSendPesewas === 18500, `its owed 200.00 counts the partner's 400.00 of payouts too (900.00 + 200.00 passes GH₵1,000): 7.5% withheld, 185.00 to send (${aff?.whtRateBp}, ${aff?.toSendPesewas})`)
+
+  console.log('== a gift card taxed at the sale shows its taxes before paying (#568)')
+  r = await anon('GET', '/api/gift/buy')
+  check(r.status === 200 && r.json?.saleTax === null, `cards taxed when spent: no rates for the page (${JSON.stringify(r.json?.saleTax)})`)
+  await save((x) => { x.giftCards.taxAt = 'sale' })
+  r = await anon('GET', '/api/gift/buy')
+  check(JSON.stringify(r.json?.saleTax?.taxes?.map(t => t.rateBp)) === '[1500,250,250,100]' && r.json.saleTax.shown?.length === 4 && !('withholding' in (r.json.saleTax ?? {})) && !('vatNumber' in (r.json.saleTax ?? {})), `cards taxed at the sale: the rates on an experience and which guests see, never the settings (${JSON.stringify(r.json?.saleTax)})`)
+  await save((x) => { x.giftCards.taxAt = 'spend' })
 }
 catch (err) {
   console.error(err)
@@ -263,6 +297,10 @@ finally {
     await db.query(`DELETE FROM booking_line WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking_payer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM booking WHERE code = ANY($1)`, [ids])
+  }
+  if (affiliateId) {
+    await db.query(`DELETE FROM affiliate_earning WHERE affiliate_id = $1`, [affiliateId])
+    await db.query(`DELETE FROM affiliate WHERE id = $1`, [affiliateId])
   }
   if (partnerId) await db.query(`DELETE FROM payout WHERE partner_organization_id = $1`, [partnerId])
   await db.query(`DELETE FROM setting_change WHERE key = 'taxes' AND created_at >= $1`, [started])

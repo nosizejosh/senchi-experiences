@@ -8,6 +8,8 @@ import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
+import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
+import { guestTaxes, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 
 /**
  * Split payment (#101, D177, D178, D179): a booking made from a shared plan
@@ -218,6 +220,8 @@ export async function splitView(groupId: string, memberId: string | null) {
   // What the group has in: payments less what went back (an extra payment refunded doesn't show as paid)
   const kept = refunds.filter(r => r.status !== 'failed').reduce((n, r) => n + r.amountPesewas, 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
+  // What the total and each share include (#568, D215): the guest-visible taxes, a share's part in proportion
+  const taxes = guestTaxes(b.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show)
   return {
     code: b.code,
     status: b.status,
@@ -228,13 +232,17 @@ export async function splitView(groupId: string, memberId: string | null) {
     depositPesewas: b.depositPesewas,
     balanceDueDate: b.balanceDueDate,
     totalPesewas: b.totalPesewas,
+    /** The taxes in the total, as guests may see them (#549, D215); null while none are on */
+    taxes,
     deadline: b.holdExpiresAt?.toISOString() ?? null,
     paidPesewas: Math.max(0, progress.paidPesewas - kept),
     refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0),
     payers: b.split
       ? progress.rows.map((r) => {
           const p = payers.find(x => x.id === r.id)!
-          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId }
+          return { number: r.number, firstName: r.number === 1 ? (organiserName ?? 'The organiser') : (p.name ?? 'Guest'), status: r.status, sharePesewas: r.sharePesewas, paidPesewas: r.paidPesewas, leftPesewas: r.leftPesewas, nowPesewas: due.rows.find(x => x.id === r.id)?.nowPesewas ?? 0, me: !!memberId && p.groupMemberId === memberId,
+            /** What this share includes (#568): its part of the taxes guests may see; pesewas null when some aren't itemised */
+            includes: taxesIncluded(taxes, { ofPesewas: r.sharePesewas, totalPesewas: b.totalPesewas }) }
         })
       : [],
     started: payments.length > 0,

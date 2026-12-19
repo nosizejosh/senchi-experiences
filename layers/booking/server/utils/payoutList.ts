@@ -7,6 +7,7 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { safeSubject } from '~~/server/utils/outbox'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
 import { raiseAttention } from './attention'
+import { payeeYear } from './payeeYear'
 import { accraDate, listWeek, owedFor } from '../../shared/utils/payouts'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 
@@ -166,15 +167,14 @@ export async function buildPayouts(opts: { orgId?: string | null, today?: string
  * Withholding tax on an owed payout (#549, D216): the partner's kind (services
  * unless set), their rate once this year's payments to them pass the
  * threshold, rounded down. 82Brands is the payer for every host, so the year
- * counts every host's paid payouts to that partner.
+ * counts every host's paid payouts to that partner, and its paid affiliate
+ * earnings when it is an affiliate too (#568, D225).
  */
 async function withholdOn(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], payoutId: string, partnerId: string, w: TaxSettings['withholding']) {
-  const [row] = (await tx.execute(sql`
-    select p.amount_pesewas, (select coalesce(sum(o.amount_pesewas), 0)::int from payout o
-      where o.partner_organization_id = ${partnerId}::uuid and o.status = 'paid' and o.id <> p.id and o.paid_at >= date_trunc('year', now())) as year_before
-    from payout p where p.id = ${payoutId}::uuid and p.status = 'owed'`)).rows as Array<{ amount_pesewas: number, year_before: number }>
+  const [row] = (await tx.execute(sql`select p.amount_pesewas from payout p where p.id = ${payoutId}::uuid and p.status = 'owed'`)).rows as Array<{ amount_pesewas: number }>
   if (!row) return
-  const r = withholdingOn(row.amount_pesewas, { partnerId }, row.year_before, w)
+  // The year so far: this partner's other paid payouts and, if it is an affiliate too, its paid earnings (#568, D225)
+  const r = withholdingOn(row.amount_pesewas, { partnerId }, await payeeYear(tx, { partnerId }, payoutId), w)
   await tx.update(payout).set({ whtKind: r.kind === 'individual' ? 'services' : r.kind, whtRateBp: r.rateBp, withheldPesewas: r.withheldPesewas }).where(eq(payout.id, payoutId))
 }
 
