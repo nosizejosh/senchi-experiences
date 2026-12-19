@@ -68,7 +68,7 @@ function onSubmit() {
         </UTooltip>
 
         <UTooltip text="Reply">
-          <UButton icon="i-lucide-reply" color="neutral" variant="ghost" />
+          <UButton icon="i-lucide-reply" color="neutral" variant="ghost" aria-label="Reply" />
         </UTooltip>
 
         <UDropdownMenu :items="dropdownItems">
@@ -76,6 +76,7 @@ function onSubmit() {
             icon="i-lucide-ellipsis-vertical"
             color="neutral"
             variant="ghost"
+            aria-label="More"
           />
         </UDropdownMenu>
       </template>

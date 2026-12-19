@@ -74,11 +74,13 @@ const resetSorting = () => {
           v-model="sort.field"
           :items="[...findSelectedColumn(sort.field), ...availableColumns]"
           class="flex-1 mr-2"
+          aria-label="Sort by"
         />
         <USelect
           v-model="sort.order"
           :items="[{ label: t('sortControl.asc'), value: 'asc' }, { label: t('sortControl.desc'), value: 'desc' }]"
           class="w-24 mr-2"
+          aria-label="Order"
         />
         <UButton
           icon="i-lucide-trash"

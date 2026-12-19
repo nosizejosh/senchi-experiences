@@ -36,6 +36,7 @@ const sizes = [5, 20, 50, 100]
       <USelect
         v-model="limit"
         :items="sizes"
+        :aria-label="t('pagination.rowsPerPage')"
       />
       <span class="ml-4 mr-4 text-sm">{{ t('pagination.pageOf', { page, totalPage }) }}</span>
       <UPagination

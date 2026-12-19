@@ -43,7 +43,7 @@ defineShortcuts({
 </script>
 
 <template>
-  <div class="overflow-y-auto divide-y divide-default">
+  <div class="overflow-y-auto divide-y divide-default" tabindex="0" role="region" aria-label="Messages">
     <div
       v-for="(mail, index) in mails"
       :key="index"

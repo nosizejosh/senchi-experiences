@@ -152,7 +152,7 @@ function prettyDetails(details: string | null) {
 
     <div class="flex flex-wrap items-center gap-3">
       <UInput v-model="search" placeholder="Search action, target or email" icon="i-lucide-search" class="w-72" />
-      <USelect v-model="status" :items="statusOptions" class="w-40" />
+      <USelect v-model="status" :items="statusOptions" class="w-40" aria-label="Show events" />
       <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
       <span class="text-sm text-muted ml-auto">{{ total }} events</span>
     </div>
@@ -181,7 +181,7 @@ function prettyDetails(details: string | null) {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2 text-sm text-muted">
         Rows per page
-        <USelect v-model="limit" :items="[10, 20, 50, 100]" class="w-20" />
+        <USelect v-model="limit" :items="[10, 20, 50, 100]" class="w-20" aria-label="Rows per page" />
       </div>
       <UPagination v-model:page="page" :items-per-page="limit" :total="total" />
     </div>

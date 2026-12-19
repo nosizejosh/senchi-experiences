@@ -21,6 +21,7 @@ const { t } = useI18n()
       color="neutral"
       variant="outline"
       icon="i-lucide-arrow-down-up"
+      aria-label="Sort"
     >
       {{ sortOptions.length ? t('sortControl.sort') : '' }}
       <UBadge

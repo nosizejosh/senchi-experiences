@@ -73,7 +73,8 @@ export const actionColumn = <T>(row: Row<T>, getRowItems: (row: Row<T>) => any[]
         icon: 'i-lucide-ellipsis-vertical',
         color: 'neutral',
         variant: 'ghost',
-        class: 'ml-auto'
+        class: 'ml-auto',
+        'aria-label': 'Actions'
       })
     )
   )

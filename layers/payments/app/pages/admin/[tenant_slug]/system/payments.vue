@@ -311,7 +311,7 @@ async function loadEvents() {
       <template #header>
         <div class="flex items-center justify-between">
           <h3 class="font-semibold">5. Webhook events received</h3>
-          <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="eventsLoading" @click="loadEvents" />
+          <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="eventsLoading" aria-label="Refresh" @click="loadEvents" />
         </div>
         <p class="text-sm text-muted">Each event Paystack sent that passed the signature check, stored once and then handled by a background job: processed, ignored (not a booking's payment, such as card 1's tests), or failed after retries. Empty after a payment means the webhook URL isn't set in Paystack, or the signature failed.</p>
       </template>

@@ -65,7 +65,7 @@ const cell = (r: Row, c: typeof COLS[number]) => c.money ? staffCedis(r[c.key] a
       </div>
       <UAlert v-if="error" color="error" variant="subtle" title="Could not load the totals" :description="error.statusMessage || error.message" class="mb-4" />
       <USkeleton v-else-if="status === 'pending'" class="h-40 w-full" />
-      <div v-else class="overflow-x-auto rounded-lg border border-default">
+      <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Monthly totals">
         <table class="w-full text-sm">
           <thead class="bg-elevated/50 text-left text-xs text-muted">
             <tr>

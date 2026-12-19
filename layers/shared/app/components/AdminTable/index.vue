@@ -208,6 +208,7 @@ defineExpose({
           variant="outline"
           :icon="loading ? 'i-lucide-loader-2' : (refreshSuccess ? 'i-lucide-check' : 'i-lucide-refresh-cw')"
           :loading="loading"
+          aria-label="Refresh"
           @click="handleRefresh"
         />
         <SortControl
@@ -229,6 +230,7 @@ defineExpose({
       :data="data"
       sticky
       class="flex-1"
+      tabindex="0"
     >
       <template #[`${selectColumnId}-header`]="{ table }">
         <UCheckbox
