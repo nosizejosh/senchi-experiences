@@ -9,7 +9,7 @@ import { planDay, planRequest, promoUses } from '../../../catalogue/server/utils
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
-import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, startingStatus, type LockedSlot } from '../../shared/utils/holds'
+import { allocate, bookingCode, HOLD_MINUTES, holdNeeds, lineStatus, LIVE_HOLDS_PER_CONTACT, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { requestHash } from './bookingLink'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
@@ -226,6 +226,13 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         })).returning({ id: bookingLine.id, sortOrder: bookingLine.sortOrder, status: bookingLine.status })
 
         if (needs.length) {
+          // One contact can't keep more than LIVE_HOLDS_PER_CONTACT bookings waiting to be paid on one product (#496, D230);
+          // guests and agents only: a signed-in sys-admin booking for people on the phone isn't the loop this stops
+          const over = who.via === 'admin' ? [] : await contactsOverHoldCap(tx, needs, { phone, email: body.contact.email?.toLowerCase() ?? null })
+          if (over.length) {
+            const labels = over.map(p => quote.lines.find(l => l.product === p)?.label ?? p)
+            throw new BookingError(409, `You already have ${LIVE_HOLDS_PER_CONTACT} bookings waiting to be paid for ${labels.join(' and ')}. Pay for one, or wait for its hold to run out, then book again.`, { heldCap: over })
+          }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked)
           if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
@@ -302,6 +309,28 @@ async function soldInstant(tx: Tx, productId: string, onDate: string, exceptBook
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
+/**
+ * The products in `needs` on which this contact (its phone or its email)
+ * already has LIVE_HOLDS_PER_CONTACT bookings holding places, waiting to be
+ * paid (#496, D230). Takes a transaction lock per contact first, so two
+ * submits for the same person on different slots can't both slip under the
+ * cap; the locks go in sorted order so two submits never deadlock.
+ */
+async function contactsOverHoldCap(tx: Tx, needs: ReturnType<typeof holdNeeds>, contact: { phone: string | null, email: string | null }): Promise<string[]> {
+  const keys = [contact.phone, contact.email].filter((k): k is string => !!k).sort()
+  if (!keys.length) return []
+  for (const k of keys) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hold-cap:${k}`}, 0))`)
+  const products = [...new Set(needs.map(n => n.product))]
+  const rows = (await tx.execute(sql`
+    select l.product_slug as product, count(distinct b.id)::int as n
+    from hold h join booking b on b.id = h.booking_id join booking_line l on l.id = h.booking_line_id
+    where h.status = 'active' and h.expires_at > now() and b.status = 'awaiting_payment'
+      and l.product_slug in (${sql.join(products.map(p => sql`${p}`), sql`, `)})
+      and (${contact.phone ? sql`b.contact_phone = ${contact.phone}` : sql`false`} or ${contact.email ? sql`b.contact_email = ${contact.email}` : sql`false`})
+    group by l.product_slug`)).rows as Array<{ product: string, n: number }>
+  return overHoldCap(needs, Object.fromEntries(rows.map(r => [r.product, r.n])))
+}
 
 /**
  * Makes sure each slot the needs touch exists (slots are made 120 days ahead

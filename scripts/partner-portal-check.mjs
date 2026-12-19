@@ -360,6 +360,74 @@ try {
       check(r.status === 200 && gv.lines[0].startTime?.startsWith('10:00') && gv.lines[0].move?.answer === 'no', `no leaves it at 10:00 (${r.status})`)
       r = await wx({ keep: true })
       check(r.status === 200 && (await view(bw.json)).lines[0].weatherKept === true, 'the guest keeps the time')
+
+      console.log('== weather: a partner with no login, answered by staff (#536, D229; up to 75 s)')
+      // No owner or admin who can sign in: the partner's own two step down to members while this runs
+      const demoted = (await db.query(`UPDATE member SET role = 'member' WHERE organization_id = $1 AND role IN ('owner', 'admin') RETURNING user_id, role`, [partnerId])).rows
+      try {
+        const bn = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: day, guests: 2, stops: [WX], times: { [WX]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: GUEST, phone: PHONE }, acceptTerms: true }, `10.83.0.${++ip}`)
+        if (bn.json?.code) codes.add(bn.json.code)
+        check(bn.status === 201, `booked the cruise at 14:00 again (${bn.status})`)
+        await payNow(bn.json)
+        const boss2 = new PgBoss({ connectionString: url })
+        boss2.on('error', () => {})
+        await boss2.start()
+        await boss2.send('booking.weather', {})
+        await boss2.stop({ graceful: false })
+        let nl = null
+        for (let i = 0; i < 25 && !nl?.weather; i++) {
+          await sleep(3000)
+          nl = (await db.query(`SELECT l.id, l.weather FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [bn.json.code])).rows[0]
+        }
+        check(nl?.weather?.over === true && nl.weather.askable === true, `with no partner login a move can still be asked (askable ${nl?.weather?.askable})`)
+        r = await admin('POST', `/api/bookings/${bn.json.code}/weather`, { token: bn.json.token, product: WX, day: 0, to: '16:00' }, `10.84.0.${++ip}`)
+        check(r.status === 200 && r.json?.asked === true, `the guest asks to move to 16:00 (${r.status} ${r.text.slice(0, 80)})`)
+        let staffTold = null
+        for (let i = 0; i < 25 && !staffTold; i++) {
+          staffTold = (await db.query(`SELECT details FROM audit_log WHERE action = 'partner.move_told' AND target_id = $1`, [bn.json.code])).rows[0]
+          if (!staffTold) await sleep(3000)
+        }
+        const sd = JSON.parse(staffTold?.details ?? '{}')
+        check(sd.staff === true && ['held', 'sent', 'not_configured'].includes(sd.email) && !('sms' in sd) && !/@|\+233|0205550101|0240000012|024 000 0012/.test(staffTold?.details ?? ''), `the host's staff told by email, not the partner, no address in the audit (${staffTold?.details})`)
+        const HM = `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`
+        r = await anon('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 401, `signed out: staff's answer → 401 (${r.status})`)
+        r = await owner('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403 || r.status === 404, `the partner's own people can't use the host's route (${r.status})`)
+        // A member of the host reads the booking but can't record the answer
+        const hmEmail = `portal-host-member-${suffix}@example.com`
+        const hmPassword = `Hm-${suffix}-Passw0rd!`
+        r = await admin('POST', '/api/auth/admin/create-user', { email: hmEmail, password: hmPassword, name: 'Portal host member', role: 'user' })
+        const hmId = (await db.query(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [hmEmail])).rows[0]?.id
+        if (hmId) userIds.push(hmId)
+        await db.query(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'member', now())`, [randomUUID(), host, hmId])
+        const hostMember = person(H)
+        await hostMember('POST', '/api/auth/sign-in/email', { email: hmEmail, password: hmPassword }, '10.82.0.9')
+        r = await hostMember('POST', HM, { answer: 'yes', day: 0 }); check(r.status === 403, `a member of the host → 403 (${r.status})`)
+        r = await admin('POST', HM, { answer: 'maybe', day: 0 }); check(r.status === 400, `an answer that isn't yes or no → 400 (${r.status})`)
+        r = await admin('POST', `/api/host/senchi/bookings/${bn.json.code}/lines/${WX}/move`, { answer: 'yes', day: 1 }); check(r.status === 404, `a stop not on that day → 404 (${r.status})`)
+        r = await admin('POST', HM, { answer: 'yes', day: 0 })
+        const sl = Object.fromEntries((await db.query(`SELECT start_time, booked FROM slot WHERE product_id = $1 AND on_date = $2`, [wxProductId, day])).rows.map(x => [x.start_time, x.booked]))
+        const nv = await view(bn.json)
+        check(r.status === 200 && nv.lines[0].startTime?.startsWith('16:00') && nv.lines[0].move?.answer === 'yes' && sl['16:00'] === 2 && sl['14:00'] === 0, `staff's yes moves the stop and its 2 places from 14:00 to 16:00 (${r.status} ${r.text.slice(0, 60)}, slots ${JSON.stringify(sl)})`)
+        const how = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.move_accepted' AND target_id = $1`, [bn.json.code])).rows[0]
+        check(JSON.parse(how?.details ?? '{}').by === 'staff', `audited as staff's (${how?.details})`)
+        r = await admin('POST', HM, { answer: 'no', day: 0 }); check(r.status === 409, `answering again → 409 (${r.status})`)
+        let toldGuest = null
+        for (let i = 0; i < 25 && !toldGuest?.move_answer_told?.sms; i++) {
+          toldGuest = (await db.query(`SELECT move_answer_told FROM booking_line WHERE id = $1`, [nl.id])).rows[0]
+          if (!toldGuest?.move_answer_told?.sms) await sleep(3000)
+        }
+        const ga = (await db.query(`SELECT count(*)::int AS n, bool_or(details ~ '@|[+]233|0240000012') AS leak FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0]
+        // The guest gave a phone only, so the answer goes by SMS (held: not on the allowlist), once
+        check(toldGuest?.move_answer_told?.sms === 'held' && !toldGuest.move_answer_told.email && ga.n === 1 && !ga.leak, `the guest told the answer once, by SMS, held by the outbox (${JSON.stringify(toldGuest?.move_answer_told)}, ${ga.n} audit row)`)
+        // A channel that can't be sent (an SMS outside Ghana is not_configured) isn't tried again every minute; only a failed one is
+        await db.query(`UPDATE booking_line SET move_answer_told = '{"sms":"not_configured"}' WHERE id = $1`, [nl.id])
+        await sleep(65_000)
+        const again = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'weather_move_answer' AND target_id = (SELECT id::text FROM booking WHERE code = $1)`, [bn.json.code])).rows[0].n
+        check(again === 1, `not_configured is not tried again by the next minute's run (${again} audit rows)`)
+      }
+      finally {
+        for (const d of demoted) await db.query(`UPDATE member SET role = $1 WHERE organization_id = $2 AND user_id = $3`, [d.role, partnerId, d.user_id])
+      }
     }
     finally {
       met.close()

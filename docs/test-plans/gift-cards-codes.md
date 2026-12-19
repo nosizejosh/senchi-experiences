@@ -185,3 +185,23 @@ Gift cards, friends' referral codes, affiliates' links and offer codes, every ru
 **Steps:** Open Settings in two tabs. Save a change in the first, then a different change in the second.
 
 **Expected:** The second is refused: someone saved since you opened them.
+
+## I. Monthly totals for Finance
+
+Gift cards by month (#538, D227). Run in a month where you've done sections B to D. `scripts/gift-card-check.mjs` checks every figure against cards with known movements, including one that expires.
+
+### I1. This month · 3 min · sysadmin
+**Steps:** System → Gift cards and codes → **Gift cards**, scroll to **Monthly totals for Finance**.
+
+**Expected:** This month's row: **Cards sold** and **Sold** match the cards you bought in section B; **Spent** matches what cards paid on bookings; **Refunded back** what went back onto a card from a cancelled booking; **Refunded to buyers** any card refunded to its buyer; **Held at month end** matches **Still on cards** at the top of the tab. No month is marked **check**.
+
+### I2. The CSV · 2 min · sysadmin
+**Steps:** **CSV**, and open it.
+
+**Expected:** One row per month in the range, amounts in cedis, the same figures as the table, and `yes` in the last column (`adds_up`). No card code, buyer, email or phone anywhere.
+
+### I3. Not for a host · 2 min · backoffice
+**Steps:** Signed in as a host owner, open `/api/admin/gift-cards/monthly?from=2027-01&to=2027-01` in the browser.
+
+**Expected:** Refused (403).
+

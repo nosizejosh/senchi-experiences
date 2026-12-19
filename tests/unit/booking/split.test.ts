@@ -4,7 +4,7 @@
  * a cancellation's refund goes back to each payer in proportion.
  */
 import { describe, expect, it } from 'vitest'
-import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
+import { choicesShares, coverShare, customShares, dropShare, effectiveShare, equalShares, overpaidBy, paidTowardShares, refundByPayer, scaleTo, splitDeadline, splitDue, splitProgress, withChanges, type SplitPayer, type SplitPayment } from '../../../layers/booking/shared/utils/split'
 
 const sum = (a: number[]) => a.reduce((n, x) => n + x, 0)
 
@@ -118,5 +118,25 @@ describe('refunds go back to each payer', () => {
     expect([...refundByPayer(50_000, [{ payerId: 'a', refundable: 60_000 }, { payerId: 'b', refundable: 40_000 }])]).toEqual([['a', 30_000], ['b', 20_000]])
     expect([...refundByPayer(10_001, [{ payerId: 'a', refundable: 1 }, { payerId: 'b', refundable: 1 }, { payerId: 'c', refundable: 1 }])]).toEqual([['a', 1], ['b', 1], ['c', 1]])
     expect(sum([...refundByPayer(1_000, [{ payerId: 'a', refundable: 333 }, { payerId: 'b', refundable: 667 }]).values()])).toBe(1_000)
+  })
+})
+
+describe('a split quote (#534, D221)', () => {
+  it('is due by the end of the quote\'s last day when that is sooner', () => {
+    const now = new Date('2027-01-01T10:00:00Z')
+    expect(splitDeadline(now, '2027-01-20', undefined, '2027-01-01')?.toISOString()).toBe('2027-01-02T00:00:00.000Z')
+    expect(splitDeadline(now, '2027-01-20', undefined, '2027-01-05')?.toISOString()).toBe('2027-01-02T10:00:00.000Z')
+    expect(splitDeadline(new Date('2027-01-01T23:30:00Z'), '2027-01-20', undefined, '2027-01-01')).toBeNull()
+  })
+})
+
+describe('a split quote paid by deposit (#534, D221, D192)', () => {
+  it('asks for the deposit parts while the quote waits, as a held booking does', () => {
+    const payers = [{ id: 'a', number: 1, status: 'due', sharePesewas: 60_000 }, { id: 'b', number: 2, status: 'due', sharePesewas: 40_000 }]
+    const b = { status: 'quoted', depositPesewas: 30_000, totalPesewas: 100_000 }
+    const due = splitDue(b, 'deposit', payers, [])
+    expect(due.phase).toBe('deposit')
+    expect(due.rows.map(r => r.nowPesewas)).toEqual([18_000, 12_000])
+    expect(splitDue({ ...b, status: 'confirmed' }, 'deposit', payers, [{ payerId: 'a', amountPesewas: 18_000, status: 'success' }, { payerId: 'b', amountPesewas: 12_000, status: 'success' }]).phase).toBe('share')
   })
 })

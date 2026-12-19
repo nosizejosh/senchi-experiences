@@ -235,6 +235,78 @@ export function guestTaxes(b: TaxBreakdown | null | undefined, show: TaxSettings
   return { lines: TAX_KEYS.filter(k => byKey.has(k)).map(k => byKey.get(k)!), more }
 }
 
+/**
+ * One line under a total or a share that says what it includes (#568, D225),
+ * where there's no room for every tax (the planner's dock, a group member's
+ * share): the taxes guests may see, summed, as a part of `ofPesewas` when that
+ * is a share of the whole. `pesewas` is null when some tax isn't itemised for
+ * guests, so the line says "taxes and levies" with no amount. Null when the
+ * price carries no taxes.
+ */
+export function taxesIncluded(g: GuestTaxes | null | undefined, part?: { ofPesewas: number, totalPesewas: number | null }): { pesewas: number | null } | null {
+  if (!g || (!g.lines.length && !g.more)) return null
+  if (part && (!part.totalPesewas || part.totalPesewas <= 0)) return null
+  if (g.more) return { pesewas: null }
+  const sum = g.lines.reduce((n, l) => n + l.amountPesewas, 0)
+  if (!part) return { pesewas: sum }
+  return { pesewas: Math.round(sum * Math.max(0, part.ofPesewas) / part.totalPesewas!) }
+}
+
+/**
+ * A part of a price's taxes (#568, D225): each line guests may see, scaled to
+ * `ofPesewas` of `totalPesewas` (a refund), rounded to the pesewa, never more
+ * than the whole. Null when there are none, or no total to take a part of.
+ */
+export function taxesPart(g: GuestTaxes | null | undefined, ofPesewas: number, totalPesewas: number | null): GuestTaxes | null {
+  if (!g || (!g.lines.length && !g.more) || !totalPesewas || totalPesewas <= 0) return null
+  const k = Math.max(0, Math.min(ofPesewas, totalPesewas)) / totalPesewas
+  return { lines: g.lines.map(l => ({ ...l, amountPesewas: Math.round(l.amountPesewas * k) })), more: g.more }
+}
+
+/**
+ * What the gift card page may know to split a card's price (#568, D215, D225):
+ * the taxes on its sale kind that guests see, with their labels and rates,
+ * and one rate for the rest (hidden from guests: no label, no name). Never
+ * the settings themselves.
+ */
+export interface CardSaleRates { shown: Array<{ key: TaxKey, label: string, rateBp: number }>, otherRateBp: number }
+
+/** The rates a card bought now is taxed at (cards taxed at the sale), as guests may see them; null while cards are taxed when spent or none apply */
+export function cardSaleRates(s: Pick<TaxSettings, 'lines' | 'show' | 'giftCards'>): CardSaleRates | null {
+  if (s.giftCards.taxAt !== 'sale') return null
+  const taxes = taxesFor(s.giftCards.saleKind, s as TaxSettings)
+  if (!taxes.length) return null
+  const kindShown = s.show.breakdown && s.show.kinds[s.giftCards.saleKind] !== false
+  const shown = kindShown ? taxes.filter(t => s.show.lines[t.key]) : []
+  return { shown, otherRateBp: taxes.filter(t => !shown.includes(t)).reduce((n, t) => n + t.rateBp, 0) }
+}
+
+/**
+ * A card's price split by those rates, as guests see it: the same lines
+ * `guestTaxes()` gives the card when it is issued, since every tax is worked
+ * out on the same amount before taxes, which needs only the total rate.
+ */
+export function cardSaleTaxes(amountPesewas: number, r: CardSaleRates | null | undefined): GuestTaxes | null {
+  if (!r || !(amountPesewas > 0)) return null
+  const all = [...r.shown, ...(r.otherRateBp ? [{ key: 'vat' as TaxKey, label: '', rateBp: r.otherRateBp }] : [])]
+  const split = splitInclusive(amountPesewas, all)
+  if (!split.taxes.length) return null
+  const lines = split.taxes.slice(0, r.shown.length).map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: t.amountPesewas }))
+  return { lines, more: r.otherRateBp > 0 }
+}
+
+/**
+ * What each share of a total includes (#568, D225): the total's included
+ * taxes shared by each share's part, rounded, the last share taking the
+ * remainder so they add up to the total's when the shares do.
+ */
+export function sharesIncluded(includedPesewas: number, shares: number[], totalPesewas: number): number[] {
+  if (!shares.length || !(totalPesewas > 0)) return shares.map(() => 0)
+  const out = shares.map(x => Math.round(includedPesewas * Math.max(0, x) / totalPesewas))
+  if (shares.reduce((n, x) => n + x, 0) === totalPesewas) out[out.length - 1] = includedPesewas - out.slice(0, -1).reduce((n, x) => n + x, 0)
+  return out
+}
+
 /** "15%", "2.5%" */
 export const percentOf = (rateBp: number) => `${(rateBp / 100).toFixed(2).replace(/\.?0+$/, '')}%`
 

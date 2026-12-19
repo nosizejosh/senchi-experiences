@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { quoteDay, type QuoteStop } from '../../../layers/catalogue/shared/utils/quote'
-import { allocate, bookingCode, freeSpace, holdNeeds, isBookingCode, lineStatus, startingStatus, type LockedSlot } from '../../../layers/booking/shared/utils/holds'
+import { allocate, bookingCode, freeSpace, holdNeeds, isBookingCode, lineStatus, LIVE_HOLDS_PER_CONTACT, overHoldCap, startingStatus, type LockedSlot } from '../../../layers/booking/shared/utils/holds'
 
 const everyDay = (startTimes: string[], capacity = 10) => [{ daysOfWeek: [0, 1, 2, 3, 4, 5, 6], startTimes, capacityPerSlot: capacity, validFrom: '2026-01-01', validTo: null }]
 const cruise: QuoteStop = { product: 'cruise', label: 'Cruise', priceBasis: 'per_person', guestPricePesewas: 41100, minGuests: 1, maxGuests: null, bookingMode: 'instant', rules: everyDay(['10:00', '14:00']), exceptions: [] }
@@ -100,5 +100,19 @@ describe('booking codes', () => {
     expect(code).toBe('SNCH-AJP299')
     expect(isBookingCode(code)).toBe(true)
     expect(isBookingCode('SNCH-0OI1AA')).toBe(false)
+  })
+})
+
+describe('live holds per product per contact (#496, D230)', () => {
+  const need = (product: string, dates = ['2027-03-13']) => ({ line: 0, product, dates, startTime: '10:00', quantity: 2 })
+  it('three bookings waiting to be paid on a product are the most one contact may hold', () => {
+    expect(LIVE_HOLDS_PER_CONTACT).toBe(3)
+    expect(overHoldCap([need('cruise')], { cruise: 2 })).toEqual([])
+    expect(overHoldCap([need('cruise')], { cruise: 3 })).toEqual(['cruise'])
+  })
+  it('only the products this booking holds count, each once', () => {
+    expect(overHoldCap([need('cruise'), need('lodge', ['2027-03-13', '2027-03-14'])], { lodge: 3, gorge: 9 })).toEqual(['lodge'])
+    expect(overHoldCap([need('lodge'), need('lodge')], { lodge: 3 })).toEqual(['lodge'])
+    expect(overHoldCap([], { cruise: 9 })).toEqual([])
   })
 })

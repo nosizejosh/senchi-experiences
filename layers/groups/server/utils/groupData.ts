@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupPlanBody } from '~~/server/database/schema'
+import { booking, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
@@ -9,6 +9,9 @@ import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/sh
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
+import { lastReminded } from '../../../booking/server/utils/splitReminders'
+import { allowanceOf } from '../../../booking/shared/utils/split'
+import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
@@ -309,7 +312,9 @@ export interface GroupView {
   me: { id: string, firstName: string, organiser: boolean } | null
   joinCode: boolean
   /** Who is coming (#100, D176): first names, the stops each skips, their part of the price; a note only for those who may change the person */
-  roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, canEdit: boolean }>
+  roster: Array<{ id: string, firstName: string, face: string, memberId: string | null, skips: string[], note: string | null, partPesewas: number | null, overPesewas: number | null, canEdit: boolean }>
+  /** The team's budget (#103, D219), for members; null when none */
+  budget: (GroupBudget & { allowancePesewas: number }) | null
   /** Places in the group nobody has named yet, and what they come to */
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
@@ -319,7 +324,18 @@ export interface GroupView {
   /** I'm on the list (my own entry's id) */
   myPlace: string | null
   /** The group's booking and who has paid their share (#101, D177): members only; the booking page's link for organisers */
-  booking: (NonNullable<Awaited<ReturnType<typeof splitView>>> & { stamp: string, link: string | null }) | null
+  booking: (Omit<NonNullable<Awaited<ReturnType<typeof splitView>>>, 'payers' | 'paidPesewas' | 'refundedPesewas' | 'payerIds'> & {
+    stamp: string
+    link: string | null
+    /** Who has paid (#102, D217): amounts null where this member may not see them */
+    payers: TrackedPayer[]
+    /** null when amounts are hidden from this member */
+    paidPesewas: number | null
+    refundedPesewas: number | null
+    paidCount: { paid: number, of: number }
+    /** The organisers showed everyone's amounts to the whole group */
+    showAmounts: boolean
+  }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
    * get the guest of honour's link code. Null when not a surprise.
@@ -331,15 +347,25 @@ export interface GroupView {
 
 /** Changes when the group's booking or its money does, so an open page knows to look again */
 export const moneyStamp = (v: Awaited<ReturnType<typeof splitView>>) =>
-  v ? `${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}`).join(',')}` : ''
+  // Hashed: members compare it, and it carries amounts they may not see (#102, D217)
+  v ? createHash('sha256').update(`${v.code}:${v.status}:${v.split ?? ''}:${v.paidPesewas}:${v.refundedPesewas}:${v.payers.map(p => `${p.sharePesewas}${p.status}${p.paidPesewas}`).join(',')}`).digest('base64url').slice(0, 16) : ''
 
 /** The group's booking as a member sees it, or null for a reader or a group that hasn't booked */
 export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<GroupView['booking']> {
   if (!me) return null
   const v = await splitView(g.id, me.id)
   if (!v) return null
-  const [row] = me.role === 'organiser' ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
-  return { ...v, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
+  const organiser = me.role === 'organiser'
+  const [row] = organiser ? await getAdminDB().select({ id: booking.id, onDate: booking.onDate }).from(booking).where(eq(booking.code, v.code)).limit(1) : []
+  // Who has paid is everyone's; amounts are the organisers' and each payer's own, unless shown to all (#102, D217)
+  const shown = organiser || g.showAmounts
+  const told = row && v.split ? await lastReminded(row.id) : null
+  const byNumber = told ? new Map(v.payerIds.flatMap(p => told.at.has(p.id) ? [[p.number, told.at.get(p.id)!] as [number, Date]] : [])) : null
+  const unreachable = told ? new Set(v.payerIds.filter(p => told.unreachable.has(p.id)).map(p => p.number)) : null
+  const payers = trackPayers(v.payers, { shown, deposit: v.phase === 'deposit', reminded: byNumber, unreachable })
+  const { payerIds: _ids, ...rest } = v
+  // What came back is an amount too (D217): with two payers it would give away the other's payment
+  return { ...rest, payers, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate))}` : null }
 }
 
 /** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
@@ -411,6 +437,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const rosterNames = roster.map(r => r.firstName)
 
   const now = Date.now()
+  // A team budget (#103, D219): members see the company and the allowance
+  const budget = g.budget && me ? { ...g.budget, allowancePesewas: allowanceOf(g.budget, plan.guests) } : null
   return {
     code: g.code,
     version: g.version,
@@ -458,8 +486,11 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
       // A note is for the organisers: they, the person and whoever put them on read it; other members and readers don't
       note: me && mayEdit(r, me) ? r.note : null,
       partPesewas: parts ? parts.parts[r.id] ?? null : null,
+      // Over the team's allowance (#103, D219): what this person would pay themselves; 0 within it, null with no budget or prices
+      overPesewas: parts && budget ? Math.max(0, (parts.parts[r.id] ?? 0) - budget.allowancePesewas) : null,
       canEdit: !!me && mayEdit(r, me)
     })),
+    budget,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
     skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
@@ -498,6 +529,7 @@ function lockedView(g: GroupRow): GroupView {
     me: null,
     joinCode: joinCodeOn(),
     roster: [],
+    budget: null,
     unnamed: { places: 0, pesewas: null },
     plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
     skippable: [],

@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { H3Event } from 'h3'
 
 // Mock the auth module
 vi.mock('../../server/utils/auth', () => ({
@@ -74,7 +75,7 @@ describe('Organization Functionality', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       expect(client.isAuthenticated).toBe(true)
@@ -101,7 +102,7 @@ describe('Organization Functionality', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       expect(client.context?.orgId).toBeUndefined()
@@ -131,7 +132,7 @@ describe('Organization Functionality', () => {
       }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       await client.rls(async (_tx: unknown) => 'result')
@@ -151,7 +152,7 @@ describe('Organization Functionality', () => {
       expect(organization).toBeDefined()
       
       // Check column names exist in the table definition
-      const tableConfig = (organization as any)[Symbol.for('drizzle:Columns')]
+      const tableConfig = (organization as unknown as Record<symbol, unknown>)[Symbol.for('drizzle:Columns')]
       expect(tableConfig).toBeDefined()
     })
 
@@ -183,7 +184,7 @@ describe('Organization Functionality', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       expect(client.context?.role).toBe('owner')
@@ -200,7 +201,7 @@ describe('Organization Functionality', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       expect(client.context?.role).toBe('admin')
@@ -217,7 +218,7 @@ describe('Organization Functionality', () => {
       const mockDb = { transaction: vi.fn() }
       mockUseDB.mockResolvedValue(mockDb)
 
-      const mockEvent = { headers: new Headers() } as any
+      const mockEvent = { headers: new Headers() } as unknown as H3Event
       const client = await createRLSClient(mockEvent)
 
       expect(client.context?.role).toBe('member')

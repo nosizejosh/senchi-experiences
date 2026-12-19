@@ -238,8 +238,10 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
   const splitReady = b.split ? splitDue(b, splitPaysOf(b), splitPayers, payments).ready : true
   // Past its deadline the split booking has ended, even before the minute sweep marks it (D178): a share then never takes the places
   const [{ past }] = b.split ? (await tx.execute(sql`select (${b.holdExpiresAt?.toISOString() ?? null}::timestamptz <= now()) as past`)).rows as Array<{ past: boolean }> : [{ past: false }]
-  const splitEnded = !!b.split && (b.status === 'expired' || (b.status === 'awaiting_payment' && !!past))
-  const splitWaiting = !!b.split && (splitEnded || (b.status === 'awaiting_payment' ? !splitReady : toward < (b.totalPesewas ?? 0)))
+  // A split quote (#534, D221) is collected the same way, before its own deadline
+  const collecting = b.status === 'awaiting_payment' || b.status === 'quoted'
+  const splitEnded = !!b.split && (b.status === 'expired' || (collecting && !!past))
+  const splitWaiting = !!b.split && (splitEnded || (collecting ? !splitReady : toward < (b.totalPesewas ?? 0)))
   const takingPlaces = !splitWaiting && (b.status === 'awaiting_payment' || b.status === 'quoted' || b.status === 'expired')
   // Part of a deposit (a gift card that didn't cover it): keep the holds, wait for the rest (#62). Net of refunds, so a
   // late payment after the card's part went back onto the card doesn't revive an expired booking short of its deposit

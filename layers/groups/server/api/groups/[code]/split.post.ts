@@ -5,12 +5,20 @@ import { loadGroup, memberOf, notFound, bump } from '../../../utils/groupData'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { BookingError } from '../../../../../booking/server/utils/submitBooking'
 import { changeShare, payerFor, previewSplit, startSplit } from '../../../../../booking/server/utils/splitPayment'
+import { nudgePayers } from '../../../../../booking/server/utils/splitReminders'
+import { groupPlan } from '~~/server/database/schema'
+import { eq } from 'drizzle-orm'
+import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { checkBudget } from '../../../../shared/utils/groupMoney'
 
 const ID = z.string().uuid()
 const body = z.discriminatedUnion('do', [
-  z.object({ do: z.enum(['preview', 'start']), method: z.enum(['equal', 'choices', 'custom']), members: z.array(ID).max(199), amounts: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional(), expect: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional() }),
+  z.object({ do: z.enum(['preview', 'start']), method: z.enum(['equal', 'choices', 'custom', 'allowance']), members: z.array(ID).max(199), amounts: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional(), expect: z.array(z.number().int().min(0).max(100_000_000)).max(200).optional() }),
   z.object({ do: z.literal('cover'), payer: z.number().int().min(2).max(200) }),
-  z.object({ do: z.literal('drop'), payer: z.number().int().min(2).max(200) })
+  z.object({ do: z.literal('drop'), payer: z.number().int().min(2).max(200) }),
+  z.object({ do: z.literal('remind'), payer: z.union([z.number().int().min(1).max(200), z.literal('all')]) }),
+  z.object({ do: z.literal('amounts'), show: z.boolean() }),
+  z.object({ do: z.literal('budget'), clear: z.boolean().optional(), company: z.string().max(200).optional(), perPersonPesewas: z.number().int().nullable().optional(), totalPesewas: z.number().int().nullable().optional() })
 ])
 
 /**
@@ -25,6 +33,14 @@ const body = z.discriminatedUnion('do', [
  *   places until the deadline; `cover` a payer's unpaid share (it moves to
  *   the organiser who booked); `drop` a payer who hasn't paid (their share
  *   goes to the others).
+ * - Organisers `remind` one payer (by number) or everyone with something due
+ *   (`all`) now, by SMS and email through the outbox, each payer at most once
+ *   every six hours (#102, D218); and show everyone's `amounts` to the whole
+ *   group, or keep them to the organisers (the default, D217).
+ * - Organisers set the team's `budget` (#103, D219): the company's name and
+ *   an allowance per person or a budget for the whole team; `clear` takes it
+ *   off. Splitting by `allowance` then has the company pay up to it for each
+ *   person, and each person pay anything over it.
  * - A payer may `drop` themselves before paying ("I can't pay").
  * No token: 401; a member doing an organiser's move: 403; a refused change
  * says why (409). 20 a minute per member, 60 per address.
@@ -42,14 +58,31 @@ export default defineEventHandler(async (event) => {
   const a = parsed.data
   setHeader(event, 'cache-control', 'no-store')
   // Taking yourself out is yours to do; everything else is the organisers'
-  const self = a.do === 'drop' && (await payerFor(g.id, me.id))?.payer.number === a.payer
+  const mine = a.do === 'drop' ? await payerFor(g.id, me.id) : null
+  const self = a.do === 'drop' && mine?.payer.number === a.payer
   if (me.role !== 'organiser' && !self) throw createError({ statusCode: 403, statusMessage: 'Only the organisers can do that.' })
+  // On a team budget a share is the person's own choices beyond the allowance (#103, D219): dropping it would hand it to the company
+  if (self && mine?.booking.teamBudget && me.role !== 'organiser') throw createError({ statusCode: 409, statusMessage: 'Your share is what you chose beyond the company\'s allowance, so it\'s yours to pay. Ask an organiser if you can\'t.' })
   try {
     if (a.do === 'preview') return await previewSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts })
     if (a.do === 'start') {
       const r = await startSplit(g.id, { method: a.method, members: a.members, amounts: a.amounts, expect: a.expect }, me.id)
       await bump(getAdminDB(), g.id)
       return { ok: true, deadline: r.deadline.toISOString() }
+    }
+    if (a.do === 'remind') return { ok: true, ...(await nudgePayers(g.id, a.payer, { id: me.id, firstName: me.firstName })) }
+    if (a.do === 'budget') {
+      const c = a.clear ? null : checkBudget({ company: a.company ?? '', perPersonPesewas: a.perPersonPesewas, totalPesewas: a.totalPesewas })
+      if (c && 'error' in c) throw createError({ statusCode: 400, statusMessage: c.error })
+      await getAdminDB().update(groupPlan).set({ budget: c ? c.budget : null }).where(eq(groupPlan.id, g.id))
+      await bump(getAdminDB(), g.id)
+      await logAuditEvent({ category: 'group', action: c ? 'group.budget_set' : 'group.budget_cleared', targetType: 'group_plan', targetId: g.id, details: JSON.stringify(c ? { perPersonPesewas: c.budget.perPersonPesewas, totalPesewas: c.budget.totalPesewas } : {}) })
+      return { ok: true }
+    }
+    if (a.do === 'amounts') {
+      await getAdminDB().update(groupPlan).set({ showAmounts: a.show }).where(eq(groupPlan.id, g.id))
+      await bump(getAdminDB(), g.id)
+      return { ok: true }
     }
     await changeShare(g.id, a.payer, a.do)
     await bump(getAdminDB(), g.id)
