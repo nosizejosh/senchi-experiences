@@ -33,7 +33,7 @@ export const BOOKING_TERMS_VERSION = 'terms-2026-12-15-0ea526d5'
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
 /** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
-export const PRIVACY_VERSION = 'privacy-2026-12-19-0c71a2d1'
+export const PRIVACY_VERSION = 'privacy-2026-12-19-000b9454'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list

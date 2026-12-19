@@ -9,7 +9,7 @@ export const BACKOFFICE_PAGES = [
   '/admin/senchi/settings', '/admin/senchi/settings/organization', '/admin/senchi/settings/members', '/admin/senchi/settings/security',
   '/admin/82brands/settings/roles', '/admin/82brands/settings/audit-log', '/admin/82brands/settings/organizations',
   '/admin/82brands/system', '/admin/82brands/system/payments', '/admin/82brands/system/organizations', '/admin/82brands/system/users',
-  '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions',
+  '/admin/82brands/system/access-control', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/suggestions', '/admin/82brands/system/concierge',
   '/admin/82brands/system/themes', '/admin/82brands/system/themes/lake-day-out', '/admin/82brands/system/taxes', '/admin/82brands/system/gift-cards',
   '/admin/82brands/system/split-payment', '/admin/82brands/system/guests', '/admin/82brands/system/test-lab'
 ]

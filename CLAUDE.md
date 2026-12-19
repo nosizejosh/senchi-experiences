@@ -94,6 +94,7 @@ nuxt.config.ts extends: [
   layers/files,          # S3/R2 file manager
   layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
   layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
+  layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
   layers/auth            # Better-Auth (must be last)
 ]
 ```
@@ -156,6 +157,8 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
 | `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283); optional |
 | `NUXT_GROUP_JOIN_CODE` | Shared trip plans: an SMS code to start or join (D161); default `true`, `false` turns it off |
+| `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
+| `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
 
 Full list: `.env.example`.

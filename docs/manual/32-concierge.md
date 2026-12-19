@@ -1,0 +1,37 @@
+---
+title: "The concierge: switching it on, its budget, and reading what it said"
+order: 32
+audience: [sys-admin]
+---
+
+# 32 The concierge
+
+The AI concierge answers guests in the planner's talk box, for anything the planner can't do itself (D248). It only talks: every price comes from the quote engine, and guests book and pay in the planner. It is paid from 82Brands profit, never Senchi building money (D239). What guests see: [08 The AI helper in the planner](08-guest-site.md#the-ai-helper-in-the-planner).
+
+## Switching it on
+
+It ships off. Turn it on only when all three are done:
+
+1. The model test has passed for the model you will use ([docs/concierge/model-test.md](../concierge/model-test.md)). The test is run from GitHub, Actions → **Concierge model test**, with the three providers' keys as repository secrets.
+2. The Data Protection Commission registration lists the provider and the transfer abroad, and the lawyer has said whether a line before first use is enough or written consent is needed (Department Inbox, Site's row of 19 Dec).
+3. Finance agrees the monthly cap.
+
+Then in Railway → the service → Variables: `NUXT_CONCIERGE_ENABLED` = `true` and `NUXT_CONCIERGE_API_KEY` = the provider's key; `NUXT_CONCIERGE_PROVIDER` and `NUXT_CONCIERGE_MODEL` if the test chose a model other than Claude Haiku 5.5. The service restarts in about a minute. To turn it off, set `NUXT_CONCIERGE_ENABLED` to `false`: guests get the planner as before.
+
+## System → Concierge
+
+Sys-admins only.
+
+- **On for guests / Off for guests**, and why it's off: the switch, no key, or the month's cap.
+- The provider, the model, and whether the key and switch are set (never the key itself).
+- **Spent this month** in cedis against the cap, with a bar; conversations and guest messages; how many changed a plan or gave a link; how many fell back to the planner because the provider failed or took over 20 seconds.
+- **Budget and rates**: the monthly cap (GH₵500 to start), the percent at which the attention emails get a note (80%), and the model's prices in US dollars per million tokens with the cedi rate they're counted at. **Review and save** shows each change and asks why; saving needs two-step sign-in, and the history keeps who, when and why. The rates are the model's: change them when the model changes.
+- **Last 30 days**: each conversation's last message, occasion, number of messages, how it ended (changed the plan, gave a plan link, asked for a person, English only, hit the limit, fell back) and its cost. **Read** opens it: the guest's words as the AI got them (phone numbers, emails and codes already taken out), each tool's answer in short, and the replies. Every read is recorded in the audit log. Conversations are deleted 30 days after their last message.
+
+## The cap
+
+At the email percent of the cap, the attention emails (`NUXT_ATTENTION_EMAILS`, or the super admins) get one note. At the cap they get another, and guests get the planner without the chat until the 1st of the month, or until you raise the cap. Each note goes once a month.
+
+## Limits guests meet
+
+20 messages a conversation, 5 conversations a day on one phone, 30 new conversations and 10 messages a minute from one address. Past a limit the guest gets "That's as far as I can chat in one go…", and the planner answers as before.

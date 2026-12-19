@@ -1,0 +1,82 @@
+name: Concierge model test
+
+# The blind model test for the AI concierge (#61, D237, D252), run by hand:
+# Actions → Concierge model test → Run workflow. It builds the site, starts it
+# on a test database with the seed partners' products published at the worked
+# examples' prices, and runs scripts/concierge-model-test.mjs on each model.
+# The results (blind, with key.json) are the run's artifact; copy them into
+# docs/concierge/model-test/<date>/ by pull request and record the winner in
+# docs/concierge/model-test.md. Needs the repository secrets ANTHROPIC_API_KEY,
+# OPENAI_API_KEY and GEMINI_API_KEY (Settings → Secrets and variables →
+# Actions), paid from 82Brands profit: well under US$1 a run at D237's prices.
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: 'provider:model, comma separated'
+        default: 'anthropic:claude-haiku-5-5,openai:gpt-6-luna,gemini:gemini-3.5-flash-lite'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  model-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: senchi
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NUXT_NITRO_PRESET: node-server
+      NUXT_APP_URL: http://localhost:3000
+      NUXT_APP_NAME: Senchi Experiences
+      NUXT_PUBLIC_SELLER_NAME: 82Brands (model test)
+      NUXT_BETTER_AUTH_SECRET: model-test-secret-0123456789abcdef0123456789abcdef
+      NUXT_SUPER_ADMIN_EMAILS: admin@example.com
+      NUXT_SUPER_ADMIN_INITIAL_PASSWORD: Model-Test-Passw0rd!
+      NUXT_DATABASE_URL: postgres://postgres:postgres@localhost:5432/senchi
+      NUXT_APP_STORAGE: local
+      PORT: '3000'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Database, seeds and the test catalogue
+        run: |
+          for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "create role $r" || true; done
+          npm run db:migrate
+          node scripts/seed-catalogue.mjs
+          NODE_ENV=test node --experimental-strip-types scripts/concierge-model-test.mjs --site http://localhost:3000 --test-catalogue --prepare-only
+      - name: Build and start the site
+        run: |
+          npm run build
+          NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/health && break; sleep 2; done
+      - name: Run the 30 conversations on each model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node --experimental-strip-types scripts/concierge-model-test.mjs --site http://localhost:3000 --models "${{ inputs.models }}" --out model-test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: concierge-model-test
+          path: model-test
+          retention-days: 30
