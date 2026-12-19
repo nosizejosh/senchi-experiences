@@ -289,6 +289,29 @@ try {
   const stored = (await db.query('SELECT data::text AS d FROM payment_event WHERE event_key = ANY($1)', [eventKeys])).rows.map(x => x.d).join()
   check(!/447700900|payer@|Kwame/.test(stored), 'no payer\'s number, email or name in a stored notice')
 
+  console.log('== the booker\'s Pay on the booking page is her own share (#600)')
+  // Three equal shares; Kwame pays his while nobody else has a checkout open. Ama's page must ask for her
+  // share, as her checkout charges, not the total less what's paid (GH₵822 before the fix)
+  const P = await group(['Ama', 'Kwame', 'Esi'], 0)
+  r = await book(P, P.tokens[0])
+  const codeP = r.json?.code
+  const tokenP = r.json?.token
+  codes.add(codeP)
+  v = await view(P.code, P.tokens[0])
+  const pIds = ['Kwame', 'Esi'].map(n => v.members.find(m => m.firstName === n).id)
+  const pPreview = (await split(P.code, P.tokens[0], { do: 'preview', method: 'equal', members: pIds })).json
+  r = await split(P.code, P.tokens[0], { do: 'start', method: 'equal', members: pIds, expect: pPreview.shares.map(x => x.sharePesewas) })
+  check(r.status === 200, `split three ways (${r.status})`)
+  r = await payShare(P.code, P.tokens[1])
+  await paid(r.json?.reference)
+  const seen = (await call('GET', `/api/bookings/${codeP}?token=${encodeURIComponent(tokenP)}`)).json
+  const html = (await call('GET', `/booking/${codeP}?token=${encodeURIComponent(tokenP)}`)).text
+  const title = html.match(/id="next-h"[^>]*>([^<]*)</)?.[1] ?? 'no Next up'
+  const label = html.match(/<button[^>]*>\s*(Pay[^<]*GH₵[\d,.]+)\s*</)?.[1] ?? 'no Pay button'
+  r = await call('POST', `/api/bookings/${codeP}/pay`, { token: tokenP })
+  check(seen?.netPesewas === PRICE && seen.splitDuePesewas === PRICE && r.json?.amountPesewas === PRICE, `with Kwame's share in, Ama's booking page has her own share due, as her checkout charges (${seen?.splitDuePesewas}, ${r.json?.amountPesewas})`)
+  check(title === 'Pay GH₵411 to keep your places' && label === 'Pay GH₵411', `and her page says Pay GH₵411, with a button for it (${title}; ${label})`)
+
   console.log('== dropping out, a share that rose, covering, and the deadline (D178)')
   const B = await group(['Yaa', 'Kojo', 'Efua', 'Kofi', 'Adjoa', 'Ekow'], 2)
   r = await book(B, B.tokens[0])
