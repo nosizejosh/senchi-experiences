@@ -90,3 +90,10 @@ describe('System → Reminders sets how early and how late (#660, D271)', () => 
     expect(remindersFor(check('2027-01-08'), TODAY, t).map(r => r.stage)).toEqual([]) // two days late
   })
 })
+
+describe('the email says the days System → Reminders sets (#660)', () => {
+  it('names 30 days by default and the set days otherwise', () => {
+    expect(reminderMessage({ name: 'Senchi Retreat', slug: 'senchi' }, [{ stage: 'warn', check: check('2027-01-17') }], 'https://x', TODAY).text).toContain('Each check is emailed twice: 30 days before it runs out, and on the day.')
+    expect(reminderMessage({ name: 'Senchi Retreat', slug: 'senchi' }, [{ stage: 'warn', check: check('2027-01-17') }], 'https://x', TODAY, 7).text).toContain('Each check is emailed twice: 7 days before it runs out, and on the day.')
+  })
+})

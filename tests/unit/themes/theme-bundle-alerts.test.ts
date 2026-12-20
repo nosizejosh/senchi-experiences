@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundleAlertMessage, dueGaps, planGaps, type BundleGap, type OpenGap } from '../../../layers/themes/shared/utils/themeBundleAlerts'
-import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
-
-const THEME_BUNDLE_AGAIN_DAYS = REMINDER_RULES.defaults.themeBundleAgainDays
+// The default as built (D265); System → Reminders can change it (#660)
+const THEME_BUNDLE_AGAIN_DAYS = 3
 
 const gap = (theme: string, product: string): BundleGap => ({ theme, product, label: `${product} label`, reason: 'not published in Catalogue yet' })
 const open = (id: string, theme: string, product: string, o: Partial<OpenGap> = {}): OpenGap => ({ id, themeSlug: theme, productSlug: product, label: `${product} label`, reason: 'not published in Catalogue yet', notifiedAt: null, notifiedVia: null, remindedAt: null, ...o })
@@ -61,5 +60,16 @@ describe('theme bundle gaps (#485, D265)', () => {
     expect(both.subject).toBe('Senchi: 2 bundle items of bookable occasions are not on sale')
     expect(both.text).toContain(`Still not on sale ${THEME_BUNDLE_AGAIN_DAYS} days after the last email`)
     expect(both.text.indexOf('- a: x')).toBeLessThan(both.text.indexOf('- b: y'))
+  })
+})
+
+describe('System → Reminders sets the days before the one reminder (#660, D271)', () => {
+  const g = (notifiedAt: Date): OpenGap => ({ id: 'x', themeSlug: 't', productSlug: 'p', label: 'P', reason: 'draft', notifiedAt, notifiedVia: 'email', remindedAt: null })
+  it('a day later with one day set; not after a day with the default', () => {
+    const now = new Date('2027-01-10T12:00:00Z')
+    const dayAgo = new Date('2027-01-09T12:00:00Z')
+    expect(dueGaps([g(dayAgo)], now, 1).again).toHaveLength(1)
+    expect(dueGaps([g(dayAgo)], now).again).toHaveLength(0)
+    expect(bundleAlertMessage([], [g(dayAgo)], 'https://x', '82brands', {}, 1).text).toContain('Still not on sale 1 day after the last email')
   })
 })

@@ -6,7 +6,7 @@ import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
-import { reminderMessage, remindersFor, type DueCheck } from '../../shared/utils/checkReminders'
+import { reminderMessage, remindersFor, type CheckTimings, type DueCheck } from '../../shared/utils/checkReminders'
 import { checksDue } from './partnerChecks'
 
 export const CHECK_REMINDER_QUEUE = 'checks.remind'
@@ -68,7 +68,7 @@ export async function runCheckReminders(now = new Date()): Promise<{ hosts: numb
         }))).onConflictDoNothing({ target: [checkReminder.organizationId, checkReminder.itemKey] }).returning({ id: checkReminder.id })
         raised += rows.length
       }
-      const r = await tellHost(h, due, today, now)
+      const r = await tellHost(h, due, today, now, t)
       told += r.told
       notSent += r.notSent
     }
@@ -81,7 +81,7 @@ export async function runCheckReminders(now = new Date()): Promise<{ hosts: numb
 }
 
 /** Sends a host's untold reminders, for checks still out or running out, in one email */
-async function tellHost(h: { id: string, name: string, slug: string }, due: Map<string, DueCheck>, today: string, now: Date): Promise<{ told: number, notSent: number }> {
+async function tellHost(h: { id: string, name: string, slug: string }, due: Map<string, DueCheck>, today: string, now: Date, t: CheckTimings): Promise<{ told: number, notSent: number }> {
   const db = getAdminDB()
   const untold = await db.select().from(checkReminder)
     .where(and(eq(checkReminder.organizationId, h.id), isNull(checkReminder.notifiedAt)))
@@ -93,7 +93,8 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
   // Still current: the check is still on file with that last day and still earns that reminder today
   const current = untold.filter((u) => {
     const c = due.get(u.partnerOrganizationId + u.kind + u.expiresOn)
-    return c && remindersFor(c, today).some(r => r.stage === u.stage)
+    // With the same days the run raised it with (System → Reminders), or a longer window would mark its own rows stale
+    return c && remindersFor(c, today, t).some(r => r.stage === u.stage)
   })
   const stale = untold.filter(u => !current.includes(u)).map(u => u.id)
   await mark(stale, { notifiedVia: 'none', notifiedAt: now, notifyError: 'Renewed, archived or no longer due when it was due to be told' })
@@ -108,7 +109,7 @@ async function tellHost(h: { id: string, name: string, slug: string }, due: Map<
     await mark(ids, { notifiedVia: 'none', notifiedAt: now, notifyError: 'No address to send from or to' })
     return { told: 0, notSent: stale.length + ids.length }
   }
-  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today)
+  const msg = reminderMessage(h, current.map(u => ({ stage: u.stage, check: due.get(u.partnerOrganizationId + u.kind + u.expiresOn)! })), base, today, t.checkWarnDays)
   const key = createHash('sha256').update([...ids].sort().join(',')).digest('hex').slice(0, 32)
   const res = await resendInstance.emails.send(
     { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },

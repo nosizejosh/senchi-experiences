@@ -68,7 +68,7 @@ export interface ReminderLine { stage: ReminderStage, check: DueCheck }
  * each line says when, which products need it (a product comes off sale once a check it requires runs out,
  * D167) and the booked stops after that day.
  */
-export function reminderMessage(host: { name: string, slug: string }, lines: ReminderLine[], base: string, today: string) {
+export function reminderMessage(host: { name: string, slug: string }, lines: ReminderLine[], base: string, today: string, warnDays = REMINDER_RULES.defaults.checkWarnDays) {
   const n = lines.length
   const first = lines[0]!
   const one = (l: ReminderLine) => `${l.check.partnerName}: ${l.check.label} ${whenText(l.check.expiresOn, today)}`
@@ -92,7 +92,7 @@ export function reminderMessage(host: { name: string, slug: string }, lines: Rem
       `Partners and their checks: ${base}/admin/${host.slug}/catalogue`,
       `Home lists them too: ${base}/admin/${host.slug}`,
       '',
-      'Each check is emailed twice: 30 days before it runs out, and on the day.'
+      `Each check is emailed twice: ${warnDays} days before it runs out, and on the day.`
     ].join('\n')
   }
 }
