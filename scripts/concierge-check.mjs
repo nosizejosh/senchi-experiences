@@ -113,8 +113,8 @@ try {
   check(r.status === 200 && r.text.includes('id="concierge"') && r.text.includes('Anthropic'), 'the privacy notice names the provider in use')
 
   console.log('== a message: the engine\'s price, contact details never sent')
-  r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device, plan: plan(), message: 'x'.repeat(501) }, '10.61.0.1')
-  check(r.status === 400, `a message over 500 characters is refused (got ${r.status})`)
+  r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device, plan: plan(), message: 'x'.repeat(2001) }, '10.61.0.1')
+  check(r.status === 400, `a message over 2,000 characters (the setting's top) is refused (got ${r.status})`)
   r = await chat({ message: `Please price it for three of us. Call me on ${PHONE} or ${EMAIL}, my booking SNCH-AB12CD` })
   const quote = await guest('POST', '/api/plan/quote', { theme: 'lake-day-out', date: inDays(32), guests: 3, stops: [STOP] }, '10.61.0.2')
   const total = quote.json?.totalPesewas

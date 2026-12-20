@@ -114,7 +114,7 @@ async function read(id: string) {
         <UCard>
           <p class="text-xs font-semibold text-muted">Fell back to the planner</p>
           <p class="text-2xl font-bold">{{ data.month.fallbacks }}</p>
-          <p class="text-xs text-muted">The provider failed or took over 20 seconds</p>
+          <p class="text-xs text-muted">The provider failed or took longer than the limit below</p>
         </UCard>
       </div>
 

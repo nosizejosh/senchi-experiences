@@ -121,7 +121,6 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   const { settings } = await getConciergeSettings()
   // System → Concierge's limits (#665, D274); messages a minute above stays fixed
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
-  if (input.message.length > lim.messageChars) throw createError({ statusCode: 400, statusMessage: `A message is up to ${lim.messageChars} characters.` })
   const month = conciergeMonth(new Date())
   if (capState(microUsdToPesewas((await monthSpend(month)).costMicroUsd, settings), settings) === 'over') return { ended: 'limit', reply: CONCIERGE_FIXED.limit }
 

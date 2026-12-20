@@ -209,19 +209,19 @@ On staging with the concierge on (section 0). Saving needs two-step sign-in. Put
 ### G1. The settings and their defaults · 3 min · sysadmin
 **Steps:** Open **System → Concierge** and find **The concierge's limits** below Budget and rates.
 
-**Expected:** nine settings with their defaults and ranges: **Messages in one conversation** 20 (5 to 50), **New conversations a phone may start a day** 5 (1 to 20), **New conversations from one address a day** 30 (5 to 200), **Model calls for one guest message** 6 (2 to 10), **Characters in one guest message** 500 (100 to 2,000), **Characters kept of one reply** 1,200 (300 to 4,000), **Tokens the model may write a call** 500 (100 to 2,000), **Seconds before the planner answers instead** 20 (5 seconds to 60 seconds), **Days one availability look may cover** 14 (1 day to 14 days). "Nothing changed"; **History (0)**.
+**Expected:** nine settings with their defaults and ranges: **Messages in one conversation** 20 (5 to 50), **New conversations a phone may start a day** 5 (1 to 20), **New conversations from one address a day** 30 (5 to 200), **Model calls for one guest message** 6 (2 to 10), **Characters in one guest message** 500 (100 to 2,000), **Characters kept of one reply** 1,200 (300 to 4,000), **Tokens the model may write a call** 500 (100 to 2,000), **Seconds before the planner answers instead** 20 (5 seconds to 20 seconds), **Days one availability look may cover** 14 (1 day to 14 days). "Nothing changed"; **History (0)**.
 
 ### G2. A shorter conversation · 8 min · guest
 **Steps:**
 1. Set **Messages in one conversation** to 5 (reason "G2").
-2. In a new conversation in the planner's talk bar, send six messages.
+2. Open the planner in a new tab (a new conversation) and send six messages in the talk bar.
 
 **Expected:** the first five are answered; the sixth gets "That's as far as I can chat in one go…" and the planner answers as before (with the default, the twenty-first).
 
 ### G3. Fewer conversations a day on one phone · 6 min · guest
 **Steps:**
 1. Set **New conversations a phone may start a day** to 1 (reason "G3").
-2. On a phone that hasn't used the concierge today, start a conversation, then close the planner, open it again and start another.
+2. Starting from 02 (a phone with nothing saved), open the planner in a new tab, send one question and close the tab; then open it in another new tab and send one question.
 
 **Expected:** the second conversation's first message gets "That's as far as I can chat in one go…".
 

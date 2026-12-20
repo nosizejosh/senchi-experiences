@@ -107,7 +107,7 @@ export function useConcierge(theme: () => string) {
     busy.value = true
     try {
       const convo = conversation()
-      const a = await $fetch<ConciergeAnswer>('/api/concierge/chat', { method: 'POST', body: { theme: theme(), device, ...(convo ? { conversation: convo } : {}), message: message.slice(0, 500), plan }, timeout: 25_000 })
+      const a = await $fetch<ConciergeAnswer>('/api/concierge/chat', { method: 'POST', body: { theme: theme(), device, ...(convo ? { conversation: convo } : {}), message: message.slice(0, 2000), plan }, timeout: 25_000 })
       if (a.conversation?.token) {
         memoryConversation = { id: a.conversation.id, token: a.conversation.token }
         store('session', convoKey(), JSON.stringify(memoryConversation))

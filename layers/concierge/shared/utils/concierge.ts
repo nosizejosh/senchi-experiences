@@ -49,7 +49,7 @@ export const CONCIERGE_LIMITS = {
 export const CONCIERGE_FIXED = {
   /** D237: Ghanaian languages are shelved (D236); the model is told to answer with exactly this */
   englishOnly: 'I can only chat in English for now, sorry. Tell me in English and I\'ll plan it with you.',
-  /** After 20 messages, the day's 5 conversations, or the month's cap: guests are never told which */
+  /** After a conversation's messages, the day's conversations (System → Concierge's, 20 and 5 by default), or the month's cap: guests are never told which */
   limit: 'That\'s as far as I can chat in one go. Your plan is ready to shape yourself: tap a stop, drag it, or tap free time to add something.'
 } as const
 
@@ -132,6 +132,13 @@ export const CONCIERGE_TOOLS: ConciergeToolDef[] = [
   { name: 'plan_link', description: 'A link that opens the planner for another occasion with these stops, date and group, priced again there. The guest books and pays on that page themselves.', parameters: { type: 'object', properties: { occasion: slugProp('occasion'), ...whenProps, stops: stopsProp }, required: ['occasion', 'date', 'guests', 'stops'] } },
   { name: 'ask_a_person', description: 'Shows the guest a button to ask a person on WhatsApp. Use it when they ask for a person, or for anything you can\'t answer from the tools.', parameters: { type: 'object', properties: {} } }
 ]
+
+/** The days one availability look runs for: what the model asked, within 1 and System's most; none asked, none sent (the public API's own default) */
+export function availabilityDaysFor(asked: unknown, most: number = CONCIERGE_LIMITS.availabilityDays): number | undefined {
+  if (asked == null) return undefined
+  const n = Math.round(Number(asked))
+  return Number.isFinite(n) ? Math.min(Math.max(1, n), most) : 1
+}
 
 /** The tools with the most days an availability look may cover (System → Concierge, #665): the tool says it to the model */
 export function conciergeTools(availabilityDays: number = CONCIERGE_LIMITS.availabilityDays): ConciergeToolDef[] {

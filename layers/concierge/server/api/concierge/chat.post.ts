@@ -24,9 +24,10 @@ const body = z.object({
  * `{ ended: 'off' }` and the planner replies as it always has. The words are
  * sent to the model without phone numbers, emails or codes (D239); every
  * amount in the answer comes from the quote engine through the tools (D249);
- * nothing is held or paid here. 10 messages a minute and 30 new
- * conversations a day per address, 5 a day per browser, 20 messages a
- * conversation, and the month's cap (D251).
+ * nothing is held or paid here. 10 messages a minute per address (fixed);
+ * new conversations a day per address and per browser, messages a
+ * conversation (30, 5 and 20 by default: System → Concierge, #665, D274), and
+ * the month's cap (D251).
  */
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'no-store')
