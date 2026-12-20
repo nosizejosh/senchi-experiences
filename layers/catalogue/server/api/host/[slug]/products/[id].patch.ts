@@ -4,6 +4,8 @@ import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /**
  * PATCH /api/host/:slug/products/:id — edit a product (#28). The guest
@@ -115,7 +117,8 @@ export default defineEventHandler(async (event) => {
   if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
   if (next.airportPickup && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can pick up from the airport' })
 
-  next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent })
+  // Paystack's fee from System → Payments (#659): a change reaches a product's guest price when it is saved
+  next.guestPricePesewas = guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent }, feeRate(await rulesNow(PAYSTACK_RULES)))
 
   // The partner's checks (#136, D166): a product with none to require (the host's own) requires none;
   // "licence on file" now means every required check is in date today

@@ -71,7 +71,10 @@ useSeoMeta({
   robots: () => (e.value.draft ? 'noindex, nofollow' : 'index, follow')
 })
 // Questions and answers from the product's own facts (#50, D96): shown on the page and given to search as a FAQPage
-const faqs = computed(() => productFaqs(e.value, seller))
+/** The launch terms now, from System → Themes (#659) */
+const bookingWords = useBookingWords()
+const launchTerms = computed(() => bookingWords.value.launchTerms)
+const faqs = computed(() => productFaqs({ ...e.value, launchTerms: launchTerms.value }, seller))
 // Never for a draft; the offer only once the pricing engine has set a guest price (#117)
 const site = useGeoSite()
 useHead(() => ({
@@ -133,7 +136,7 @@ useHead(() => ({
       </div>
     </dl>
     <!-- Cancelling (D62, #273): the product's own terms where the partner set them, else the launch terms -->
-    <p class="mt-3 text-sm"><b>Cancelling:</b> {{ termsLine(e.ownTerms ?? LAUNCH_TERMS) }}<template v-if="!e.ownTerms"> Your occasion's terms may differ; the Book screen shows yours.</template> Sold by {{ seller }}; {{ e.partnerName }} runs it.</p>
+    <p class="mt-3 text-sm"><b>Cancelling:</b> {{ termsLine(e.ownTerms ?? launchTerms) }}<template v-if="!e.ownTerms"> Your occasion's terms may differ; the Book screen shows yours.</template> Sold by {{ seller }}; {{ e.partnerName }} runs it.</p>
 
     <!-- What's included, who runs it and when: plain reading, drawn on the server and never hydrated (#248) -->
     <LazyExperienceDetails hydrate-never :experience="e" />

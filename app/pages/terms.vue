@@ -17,6 +17,11 @@ const bookingWords = useBookingWords()
 const holdMinutes = computed(() => bookingWords.value.holdMinutes)
 /** When partners answer, the platform's (#658): a host may set its own, and each booking page shows the time */
 const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
+/** The launch cancellation terms (#659, System → Themes), as a sentence that follows "For most:" */
+const launchWords = computed(() => {
+  const t = termsLine(bookingWords.value.launchTerms) ?? ''
+  return t.charAt(0).toLowerCase() + t.slice(1)
+})
 useSeoMeta({ title: 'Booking terms', description: `How booking works on this site: ${seller} books licensed local partners for you, what you pay and when, and cancelling.`, robots: 'noindex' })
 </script>
 
@@ -42,7 +47,7 @@ useSeoMeta({ title: 'Booking terms', description: `How booking works on this sit
     </ul>
 
     <h2 class="font-heading text-xl">If you cancel</h2>
-    <p>Each occasion has its terms, shown when you book. For most: cancel 14 or more days before for a full refund, 7 to 13 days before for half, and no refund within 7 days. Some items have their own, shorter terms from their partner; the item says so, and the Book screen lists them. Refunds go back the way you paid.</p>
+    <p>Each occasion has its terms, shown when you book. For most: {{ launchWords }} Some items have their own, shorter terms from their partner; the item says so, and the Book screen lists them. Refunds go back the way you paid.</p>
 
     <h2 class="font-heading text-xl">If a partner cancels, or the weather does</h2>
     <p>If a partner cancels, or the weather stops an activity, you get a full refund or a free change of date for that part.</p>

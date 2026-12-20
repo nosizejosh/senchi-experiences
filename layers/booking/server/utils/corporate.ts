@@ -14,6 +14,8 @@ import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -59,9 +61,11 @@ async function productCosts(orgId: string, ids: string[] | null) {
     where p.organization_id = ${orgId}::uuid ${ids ? sql`and p.id in ${ids.length ? sql`(${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})` : sql`(null)`}` : sql`and p.status <> 'unpublished'`}
     order by p.name`)
   const tax = (await getTaxSettings()).settings
+  // Paystack's fee from System → Payments (#659): the floor is what loses nothing at today's fee
+  const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   return (r.rows as Array<Record<string, unknown>>).map((x) => {
     // A partner's product with no rate yet (a draft the quote path prices by hand) has no floor until it has one
-    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax) }
+    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax), fee }
     return { id: String(x.id), slug: String(x.slug), name: String(x.name), kind: String(x.kind), priceBasis: String(x.price_basis), status: String(x.status), guestPricePesewas: x.guest_price_pesewas == null ? null : Number(x.guest_price_pesewas), floor, floorPesewas: floor ? floorPrice(floor) : null }
   })
 }

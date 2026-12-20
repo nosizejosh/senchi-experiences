@@ -11,5 +11,5 @@ import { DEFAULT_BOOKING_WORDS, type BookingWords } from '../../shared/utils/boo
 export default defineNuxtPlugin(async () => {
   const words = useState<BookingWords>('booking-words', () => ({ ...DEFAULT_BOOKING_WORDS }))
   const now = await $fetch<BookingWords>('/api/booking-rules').catch(() => null)
-  if (now && Number.isInteger(now.holdMinutes) && Number.isInteger(now.partnerAnswer?.answerHours) && typeof now.termsVersion === 'string') words.value = now
+  if (now && Number.isInteger(now.holdMinutes) && Number.isInteger(now.partnerAnswer?.answerHours) && Array.isArray(now.launchTerms) && typeof now.termsVersion === 'string') words.value = now
 })

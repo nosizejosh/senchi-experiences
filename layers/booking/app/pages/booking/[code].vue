@@ -39,6 +39,8 @@ interface View {
   balanceDueDate: string | null
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
+  /** The launch terms it was made under (#659) */
+  launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }> | null
   lines: Array<{
     product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
@@ -155,7 +157,8 @@ const billLines = computed(() => v.value.lines.filter(l => l.status !== 'cancell
 const payAmount = computed(() => guestPayAmount(v.value))
 const checking = computed(() => FIRST_PAYMENT.has(v.value.status) && v.value.payments.some(p => p.status === 'initialized'))
 // The policy's own cancellation words when the view has them (as the Book sheet shows), else its tiers in one line
-const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers))
+// With no scale of its own, the launch terms it was made under (#659), else as built; still to be agreed (an assistant's booking), the ones agreeing keeps
+const terms = computed(() => v.value.policy?.cancellation ?? termsLine(v.value.policy?.refundTiers?.length ? v.value.policy.refundTiers : needsTerms.value ? bookingWords.value.launchTerms : (v.value.launchTerms ?? LAUNCH_TERMS)))
 const LINE: Record<string, string> = { quoted: 'Priced', held: 'Held', accepted: 'Booked', requested: 'Partner confirms', to_price: 'To price', declined: 'Not available', cancelled: 'Cancelled' }
 const PURPOSE: Record<string, string> = { deposit: 'Deposit', balance: 'Balance', full: 'Paid in full', share: 'Share' }
 /** The line a stop came from: an airport pick-up's arrival by its place among its product's arrival lines (#540) */

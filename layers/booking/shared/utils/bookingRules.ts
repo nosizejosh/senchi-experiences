@@ -9,6 +9,7 @@
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 import { termsVersionFor } from '../../../themes/shared/utils/wording'
 import { PARTNER_ANSWER_DEFAULTS, type PartnerAnswerRules } from './partnerAnswerRules'
+import { LAUNCH_TERMS, type RefundTier } from '../../../catalogue/shared/utils/cancellation'
 
 export interface BookingRules {
   [k: string]: number | string
@@ -69,13 +70,17 @@ export function aheadWords(days: number): string {
  * with the terms version they make. `partnerAnswer` is the platform's window
  * (#658), which the terms quote; a host's own is on each ask's deadline.
  */
-export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, partnerAnswer: PartnerAnswerRules, termsVersion: string }
+export interface BookingWords { holdMinutes: number, holdsPerContact: number, quoteAboveGuests: number, horizonDays: number, listDays: number, partnerAnswer: PartnerAnswerRules, /** The launch cancellation terms now (#659) */ launchTerms: RefundTier[], termsVersion: string }
 
 /** The numbers /terms quotes: a new one is new words, so a new version of the terms (#439, D133). A setting /terms starts quoting must be added here */
-const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules) => ({ holdMinutes: r.holdMinutes, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [`partner.${k}`, v])) })
+const termsQuoted = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules, launch: RefundTier[]) => ({
+  holdMinutes: r.holdMinutes,
+  ...Object.fromEntries(Object.entries(p).map(([k, v]) => [`partner.${k}`, v])),
+  launch: launch.map(t => `${t.minDaysBefore}:${t.refundPercent}`).join(',')
+})
 
 /** The booking terms' version under these rules: the words' own version while they say today's defaults */
-export const bookingTermsVersion = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS) => termsVersionFor(termsQuoted(r, p), termsQuoted(BOOKING_DEFAULTS, PARTNER_ANSWER_DEFAULTS))
+export const bookingTermsVersion = (r: Pick<BookingRules, 'holdMinutes'>, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS) => termsVersionFor(termsQuoted(r, p, launch), termsQuoted(BOOKING_DEFAULTS, PARTNER_ANSWER_DEFAULTS, LAUNCH_TERMS))
 
-export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: r.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, partnerAnswer: { ...p }, termsVersion: bookingTermsVersion(r, p) })
+export const bookingWords = (r: BookingRules, p: PartnerAnswerRules = PARTNER_ANSWER_DEFAULTS, launch: RefundTier[] = LAUNCH_TERMS): BookingWords => ({ holdMinutes: r.holdMinutes, holdsPerContact: r.holdsPerContact, quoteAboveGuests: r.quoteAboveGuests, horizonDays: r.horizonDays, listDays: r.listDays, partnerAnswer: { ...p }, launchTerms: launch.map(t => ({ ...t })), termsVersion: bookingTermsVersion(r, p, launch) })
 export const DEFAULT_BOOKING_WORDS = bookingWords(BOOKING_DEFAULTS)

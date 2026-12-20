@@ -120,5 +120,7 @@ const muted = (t: ThemeTokens) => themeCssVars(t)['--theme-muted'] as string
         </dl>
       </ThemeScope>
     </div>
+    <!-- The terms an occasion with no policy of its own is sold under (#659, D272) -->
+    <AdminRuleSettings group="launch-terms" />
   </div>
 </template>

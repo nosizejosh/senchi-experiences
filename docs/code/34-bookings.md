@@ -145,7 +145,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 
 ## Cancellation terms and the seller (#273, D62, D75)
 
-- `layers/catalogue/shared/utils/cancellation.ts`: `ownTerms()` (a partner's steps as guest tiers), `refundPercent()`, `daysBefore()`, `cancellationRefund()` (kept per line by its terms, refund = paid − kept), `termsLine()` (moved here from `guestBooking.ts`), `LAUNCH_TERMS` (D9). Tests: `tests/unit/catalogue/cancellation.test.ts`.
+- `layers/catalogue/shared/utils/cancellation.ts`: `ownTerms()` (a partner's steps as guest tiers), `refundPercent()`, `daysBefore()`, `cancellationRefund()` (kept per line by its terms, refund = paid − kept), `termsLine()` (moved here from `guestBooking.ts`), `LAUNCH_TERMS` (D9, as built). The launch terms now are System → Themes' `rules.launch-terms` (#659, D272): submit copies them onto `booking.launch_terms`, and `planCancel()` and `droppedRefund()` fall back to the booking's own, then to `LAUNCH_TERMS` for a booking made before. Tests: `tests/unit/catalogue/cancellation.test.ts`.
 - Where they show: `GET /api/experiences/:slug` gives `ownTerms`; the product page's **Cancelling** line. `planDay()` gives each product `ownTerms`, and `POST /api/plan/quote` answers `ownTerms: [{ product, label, refundTiers }]` beside `policy.refundTiers` and `policy.cancellation`; the planner's booking note and `BookSheet` list them.
 - Entered on the product's catalogue page (`partnerCancellation` in `PATCH /api/host/:slug/products/:id`: 1 to 6 steps, distinct days, a 0-day step; stored sorted).
 - The seller is `runtimeConfig.public.sellerName` (`NUXT_PUBLIC_SELLER_NAME`). There is no default in code (D141): unset, it is empty, and a test fails any seller name written into a file.

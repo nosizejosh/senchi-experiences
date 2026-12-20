@@ -84,7 +84,8 @@ const answer = ref<BookingAnswer | null>(null)
 const q = ref<SheetQuote>(props.quote)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${q.value.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
-const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers))
+// An occasion with no scale of its own is sold under the launch terms (#659), which the booking keeps
+const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers?.length ? q.value.policy.refundTiers : bookingWords.value.launchTerms))
 const priced = computed(() => q.value.totalPesewas != null)
 const seller = useRuntimeConfig().public.sellerName as string
 const deposit = computed(() => q.value.depositPesewas ?? q.value.totalPesewas)

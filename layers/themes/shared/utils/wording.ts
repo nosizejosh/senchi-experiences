@@ -27,7 +27,7 @@ export const AGREE_TERMS = 'I agree to the booking terms'
 export const OFFERS_CONSENT = 'Also send me occasional offers. (Optional)'
 
 /** Version of /terms with AGREE_TERMS and the words around the tick on the booking page (TermsAgree.vue) */
-export const BOOKING_TERMS_VERSION = 'terms-2026-12-20-3690cf8b'
+export const BOOKING_TERMS_VERSION = 'terms-2026-12-20-4a6668a8'
 
 /** FNV-1a, 8 hex characters: the same on the server and the phone, no crypto needed */
 function shortHash(text: string): string {
