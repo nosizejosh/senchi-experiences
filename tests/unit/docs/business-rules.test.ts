@@ -18,7 +18,7 @@ const { constants, spans } = scanRules() as { constants: Found[], spans: Record<
 describe('every business-rule number is listed (#650, D267)', () => {
   it('finds the rules it should', () => {
     const names = constants.map(c => `${c.file} ${c.name}`)
-    expect(names).toContain('layers/booking/shared/utils/holds.ts HOLD_MINUTES')
+    expect(names).toContain('layers/booking/shared/utils/bookingRules.ts BOOKING_DEFAULTS')
     expect(names).toContain('layers/catalogue/shared/utils/cancellation.ts LAUNCH_TERMS')
     expect(names).toContain('layers/concierge/shared/utils/concierge.ts CONCIERGE_LIMITS')
     expect(spans['layers/booking/shared/utils/partner.ts']).toBe(3)

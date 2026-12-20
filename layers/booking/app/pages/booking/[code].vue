@@ -16,9 +16,10 @@
  */
 import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
-import { BOOKING_TERMS_VERSION } from '../../../../themes/shared/utils/wording'
 
 definePageMeta({ layout: 'guest', auth: false })
+/** The terms' version under System → Bookings (#657) */
+const bookingWords = useBookingWords()
 
 interface View {
   code: string
@@ -302,7 +303,7 @@ async function pay(from: 'next' | 'panel' = 'next') {
   }
   paying.value = true
   try {
-    const body = needsTerms.value ? { token, acceptTerms: true as const, termsVersion: BOOKING_TERMS_VERSION } : { token }
+    const body = needsTerms.value ? { token, acceptTerms: true as const, termsVersion: bookingWords.value.termsVersion } : { token }
     const r = await $fetch<{ authorizationUrl: string }>(`/api/bookings/${code}/pay`, { method: 'POST', body })
     window.location.assign(r.authorizationUrl)
   }

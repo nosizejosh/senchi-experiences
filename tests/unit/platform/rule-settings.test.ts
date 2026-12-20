@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { checkRules, ruleValueWords, rulesDiff, rulesFrom, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
+import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
+import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -45,7 +47,10 @@ describe('checkRules', () => {
 })
 
 describe('every group of rules', () => {
-  for (const g of [WEATHER_RULES]) {
+  it('every group is registered, under its own key', () => {
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([BOOKING_RULES, WEATHER_RULES].map(g => g.key).sort())
+  })
+  for (const g of [WEATHER_RULES, BOOKING_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())

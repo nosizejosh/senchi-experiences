@@ -27,7 +27,7 @@ Example: a GH₵300 card bought on 16 December 2026 can be used until 16 Decembe
 
 After booking, the guest taps **Pay with a gift card** on their booking page and types the code. The card pays what's due now, up to what's on it.
 
-- **Part of a deposit:** the places stay held for the rest of the 15 minutes and the guest pays the rest on Paystack. If the time runs out first, what the card paid goes straight back onto it.
+- **Part of a deposit:** the places stay held for the rest of their hold (15 minutes unless System → Bookings says otherwise) and the guest pays the rest on Paystack. If the time runs out first, what the card paid goes straight back onto it.
 - **More than what's due:** the rest stays on the card for another trip.
 - **Refunds** of a card payment (a cancellation, a partner saying no, a refund in the payments console) go **back onto the card at once**, never to cash, and its use-by date moves to at least 30 days away.
 - The receipt says "by gift card ending 9XRT".

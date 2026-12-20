@@ -4,6 +4,8 @@ import { organization, product, scheduleException, scheduleRule } from '~~/serve
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * GET /api/stays?date=&nights=&guests= — public (#196, the Stays door).
@@ -31,9 +33,9 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights and 1 to 200 guests.' })
   const { date, nights, guests } = parsed.data
   const today = new Date().toISOString().slice(0, 10)
-  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+  if (date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   // From the arrival day to the day you leave: stays are checked on every night, the rest on every day (#201)
   const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)

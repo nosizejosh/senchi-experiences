@@ -3,13 +3,18 @@
  * Booking terms (#54, D6, D7, D62). DRAFT: plain-words terms for guests,
  * naming the seller (configuration, D6) as the booking agent of licensed
  * local operators (D7). The final legal text, reviewed with the lawyer, is
- * #107; until then the page says it is a draft. The money terms here only
+ * #107; until then the page says it is a draft. The numbers that are
+ * settings (the hold, #657) are read from them; a change makes a new terms
+ * version (`bookingTermsVersion()`). The money terms here only
  * restate what the site already does (D57, D69, D71, D75); the terms of the
  * occasion a guest books are shown on the Book sheet and bind that booking.
  */
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
 const seller = useRuntimeConfig().public.sellerName as string
+/** How long places are held, from System → Bookings (#657): a new number is a new version of these terms */
+const bookingWords = useBookingWords()
+const holdMinutes = computed(() => bookingWords.value.holdMinutes)
 useSeoMeta({ title: 'Booking terms', description: `How booking works on this site: ${seller} books licensed local partners for you, what you pay and when, and cancelling.`, robots: 'noindex' })
 </script>
 
@@ -27,7 +32,7 @@ useSeoMeta({ title: 'Booking terms', description: `How booking works on this sit
 
     <h2 class="font-heading text-xl">Booking and paying</h2>
     <ul class="list-disc space-y-2 pl-5">
-      <li>When you book, your places are held for 15 minutes while you pay on Paystack, by mobile money or card. After that they go back on sale.</li>
+      <li>When you book, your places are held for {{ holdMinutes }} minutes while you pay on Paystack, by mobile money or card. After that they go back on sale.</li>
       <li>Some trips are paid in full when you book. Others take a deposit then, and the rest by a date before the trip; the Book screen and your booking page show both.</li>
       <li>Some items are confirmed by the partner after you pay. The partner answers within 4 hours between 7am and 8pm, otherwise by 10am the next day. If they can't take you, you get every pesewa back.</li>
       <li>If your payment arrives after your places were let go and they're no longer free, it is refunded in full.</li>
