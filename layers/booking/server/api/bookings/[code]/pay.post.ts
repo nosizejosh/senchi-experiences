@@ -10,8 +10,7 @@ import { BookingError } from '../../../utils/submitBooking'
 import { startCheckout } from '../../../utils/startCheckout'
 import { isSafeReturn } from '../../../../shared/utils/payments'
 import { TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { BOOKING_RULES, bookingTermsVersion } from '../../../../shared/utils/bookingRules'
+import { termsVersionNow } from '../../../utils/bookingWords'
 import { paystackError } from '../../../../../payments/server/utils/paystackError'
 
 const body = z.object({
@@ -53,7 +52,7 @@ export default defineEventHandler(async (event) => {
   // A browser can't fake its Origin, so a tick sent from anywhere else (an agent's server, another site) is refused
   const agreeing = !b.termsAcceptedAt
   // The terms' version under today's settings: a number they quote changed since the page opened is new words (#657)
-  const termsVersion = agreeing ? bookingTermsVersion(await rulesNow(BOOKING_RULES)) : null
+  const termsVersion = agreeing ? await termsVersionNow() : null
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
     if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== termsVersion) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })

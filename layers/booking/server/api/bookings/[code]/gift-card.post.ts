@@ -5,8 +5,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { TERMS_CHANGED } from '../../../../../themes/shared/utils/wording'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { BOOKING_RULES, bookingTermsVersion } from '../../../../shared/utils/bookingRules'
+import { termsVersionNow } from '../../../utils/bookingWords'
 import { isBookingCode } from '../../../../shared/utils/holds'
 import { normaliseGiftCode, SPEND_MESSAGE } from '../../../../shared/utils/codes'
 import { checkBookingToken } from '../../../utils/bookingLink'
@@ -46,7 +45,7 @@ export default defineEventHandler(async (event) => {
   if (!allowRequest(`gift-try-day:${code}`, g.triesPerDayPerBooking, 86_400_000)) throw tooMany()
   const agreeing = !b.termsAcceptedAt
   // The terms' version under today's settings: a number they quote changed since the page opened is new words (#657)
-  const termsVersion = agreeing ? bookingTermsVersion(await rulesNow(BOOKING_RULES)) : null
+  const termsVersion = agreeing ? await termsVersionNow() : null
   if (agreeing) {
     if (!parsed.data.acceptTerms) throw createError({ statusCode: 409, statusMessage: 'Agree to the booking terms to pay.', data: { needsTerms: true } })
     if (parsed.data.termsVersion !== undefined && parsed.data.termsVersion !== termsVersion) throw createError({ statusCode: 409, statusMessage: TERMS_CHANGED, data: { needsTerms: true, termsChanged: true } })

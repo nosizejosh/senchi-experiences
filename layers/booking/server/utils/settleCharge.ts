@@ -11,6 +11,8 @@ import { overpaidBy, paidTowardShares, splitDue } from '../../shared/utils/split
 import { splitPaysOf } from './splitPayment'
 import { outcomeOfCharge } from '../../shared/utils/settle'
 import { partnerDeadline } from '../../shared/utils/partner'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
 import { refundPayment, type RefundReason } from './refundPayment'
 import { raiseAttention } from './attention'
 import { queueReceipt } from './receipts'
@@ -288,9 +290,9 @@ export async function advanceAfterPayment(tx: Tx, b: BookingRow): Promise<Advanc
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} in ('held', 'quoted')`)
   }
   if (outcome.status !== b.status) await tx.update(booking).set({ status: outcome.status }).where(eq(booking.id, b.id))
-  // The partner's clock starts when the money is in (D8, D80): their answer is due by the agreement's window
+  // The partner's clock starts when the money is in (D8, D80): their answer is due by the host's window (#658; stored, so the ask keeps it)
   if (outcome.status === 'awaiting_partner') {
-    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date()) })
+    await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(new Date(), await rulesNow(PARTNER_ANSWER_RULES, b.organizationId)) })
       .where(sql`${bookingLine.bookingId} = ${b.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
   }
   return { note: outcome.steps.length ? `booking ${outcome.status}` : `payment added; booking stays ${b.status}`, steps: outcome.steps, from: b.status as BookingStatus, code: b.code, late: b.status === 'expired' }

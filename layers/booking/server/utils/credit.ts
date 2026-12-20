@@ -4,6 +4,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { bookingMoney } from '../../shared/utils/payments'
 import { partnerDeadline } from '../../shared/utils/partner'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { PARTNER_ANSWER_RULES } from '../../shared/utils/partnerAnswerRules'
 import { creditDueOn, creditLeft, creditProblems, creditRefusal, transferRefusal, type CreditTerms } from '../../shared/utils/credit'
 import { CorporateError } from './corporate'
 import { takePlaces } from './settleCharge'
@@ -118,8 +120,8 @@ export async function confirmOnCredit(orgId: string, code: string, expectPesewas
     await tx.update(bookingLine).set({ status: 'accepted' }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} in ('held', 'quoted')`)
     const lines = await tx.select({ status: bookingLine.status }).from(bookingLine).where(eq(bookingLine.bookingId, b!.id))
     const partner = lines.some(l => l.status === 'requested')
-    // The partner's clock starts now, as when money comes in (D8, D80)
-    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
+    // The partner's clock starts now, as when money comes in (D8, D80), on the host's window (#658)
+    if (partner) await tx.update(bookingLine).set({ partnerDueAt: partnerDeadline(at, await rulesNow(PARTNER_ANSWER_RULES, b!.organizationId)) }).where(sql`${bookingLine.bookingId} = ${b!.id} and ${bookingLine.status} = 'requested' and ${bookingLine.partnerDueAt} is null`)
     const dueOn = creditDueOn(b!.onDate, b!.nights, terms!.days)
     const status = partner ? 'awaiting_partner' as const : 'confirmed' as const
     // The due day is the balance's day, so Today, the late alerts and the booking page show it

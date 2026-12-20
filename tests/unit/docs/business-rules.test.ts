@@ -21,7 +21,7 @@ describe('every business-rule number is listed (#650, D267)', () => {
     expect(names).toContain('layers/booking/shared/utils/bookingRules.ts BOOKING_DEFAULTS')
     expect(names).toContain('layers/catalogue/shared/utils/cancellation.ts LAUNCH_TERMS')
     expect(names).toContain('layers/concierge/shared/utils/concierge.ts CONCIERGE_LIMITS')
-    expect(spans['layers/booking/shared/utils/partner.ts']).toBe(3)
+    expect(spans['layers/booking/shared/utils/partner.ts']).toBe(1)
   })
 
   it('each UPPER_CASE number in server and shared code has a row naming it and its file', () => {

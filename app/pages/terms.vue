@@ -15,6 +15,8 @@ const seller = useRuntimeConfig().public.sellerName as string
 /** How long places are held, from System → Bookings (#657): a new number is a new version of these terms */
 const bookingWords = useBookingWords()
 const holdMinutes = computed(() => bookingWords.value.holdMinutes)
+/** When partners answer, the platform's (#658): a host may set its own, and each booking page shows the time */
+const partnerWindow = computed(() => answerWindowWords(bookingWords.value.partnerAnswer))
 useSeoMeta({ title: 'Booking terms', description: `How booking works on this site: ${seller} books licensed local partners for you, what you pay and when, and cancelling.`, robots: 'noindex' })
 </script>
 
@@ -34,7 +36,7 @@ useSeoMeta({ title: 'Booking terms', description: `How booking works on this sit
     <ul class="list-disc space-y-2 pl-5">
       <li>When you book, your places are held for {{ holdMinutes }} minutes while you pay on Paystack, by mobile money or card. After that they go back on sale.</li>
       <li>Some trips are paid in full when you book. Others take a deposit then, and the rest by a date before the trip; the Book screen and your booking page show both.</li>
-      <li>Some items are confirmed by the partner after you pay. The partner answers within 4 hours between 7am and 8pm, otherwise by 10am the next day. If they can't take you, you get every pesewa back.</li>
+      <li>Some items are confirmed by the partner after you pay. The partner answers by the time your booking page shows: usually {{ partnerWindow }}. If they can't take you, you get every pesewa back.</li>
       <li>If your payment arrives after your places were let go and they're no longer free, it is refunded in full.</li>
       <li>Some trips, like team days, are priced on request: nothing is paid until you agree the price.</li>
     </ul>

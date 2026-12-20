@@ -6,7 +6,9 @@
  * closed dates are listed, and when Today calls a quote request late or shows
  * a balance coming due. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason, and
- * applies to bookings made from then on.
+ * applies to bookings made from then on. Below it, the platform's partner
+ * answer window (#658, D271), which each host may change for its own in
+ * Settings → Booking rules.
  * docs/manual/04-platform-switches.md#bookings-and-holds
  */
 </script>
@@ -20,5 +22,6 @@
       </p>
     </div>
     <AdminRuleSettings group="booking" />
+    <AdminRuleSettings group="partner-answers" />
   </div>
 </template>

@@ -117,6 +117,10 @@ export function nextUp(o: {
   paidAny?: boolean
   /** A split booking whose booker owes nothing now while others still do (#600): no Pay, and no "Pay GH₵0" */
   splitPaid?: boolean
+  /** In words: when the last partner asked must answer, from the stops' stored deadlines (#658) */
+  partnerBy?: string | null
+  /** The usual window in words, when no deadline is known yet */
+  partnerWindow?: string
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
   if (o.splitPaid) {
@@ -135,7 +139,7 @@ export function nextUp(o: {
     case 'requested':
       return { title: 'Your host is pricing it', line: 'The price will show here, with a button to pay. Nothing is paid until you agree.', action: null }
     case 'awaiting_partner':
-      return { title: 'The partner is confirming', line: 'Within 4 hours between 7am and 8pm, otherwise by 10am the next day. If they can\'t take you, you get every pesewa back.', action: null }
+      return { title: 'The partner is confirming', line: `${o.partnerBy ? `By ${o.partnerBy}` : `Usually ${o.partnerWindow ?? 'within 4 hours between 7am and 8pm, otherwise by 10am the next day'}`}. If they can't take you, you get every pesewa back.`, action: null }
     case 'cancelled':
     case 'refunded':
     case 'expired':

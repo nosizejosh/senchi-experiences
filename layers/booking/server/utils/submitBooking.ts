@@ -11,7 +11,8 @@ import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { BOOKING_RULES, bookingTermsVersion } from '../../shared/utils/bookingRules'
+import { BOOKING_RULES } from '../../shared/utils/bookingRules'
+import { termsVersionNow } from './bookingWords'
 import { requestHash } from './bookingLink'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
@@ -81,7 +82,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
   // System → Bookings (#657, D270): the hold, the cap per contact and the group size that asks for a quote, as they are now
   const rules = await rulesNow(BOOKING_RULES)
-  const termsVersion = bookingTermsVersion(rules)
+  const termsVersion = await termsVersionNow()
   // The terms changed since the page opened (a release in between, or a number they quote): agree to the new words first (#439, D133)
   if (shownTerms !== undefined && shownTerms !== termsVersion) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)

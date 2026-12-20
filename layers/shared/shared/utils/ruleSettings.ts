@@ -8,7 +8,8 @@
  * row in docs/code/55-business-rules.md (#650).
  */
 
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas'
+/** `clock`: an hour of the day in Accra (GMT), 0 to 23, read as "07:00" */
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'clock'
 
 interface FieldBase {
   key: string
@@ -37,9 +38,16 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   defaults: T
   /** A check across fields; null when they fit together */
   cross?: (s: T) => string | null
+  /**
+   * A host rule (D267): each host may set its own in its Settings, saved as
+   * `rules.<key>@<organisation id>`; a host with none follows the platform's
+   * (System), which follows the defaults.
+   */
+  hostOwned?: boolean
 }
 
-export const rulesKey = (g: { key: string }) => `rules.${g.key}`
+/** The platform setting a group is stored as, or one host's own (`@<organisation id>`) */
+export const rulesKey = (g: { key: string }, host?: string | null) => host ? `rules.${g.key}@${host}` : `rules.${g.key}`
 
 const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   hours: ['hour', 'hours'],
@@ -48,7 +56,8 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   months: ['month', 'months'],
   percent: ['%', '%'],
   count: ['', ''],
-  pesewas: ['', '']
+  pesewas: ['', ''],
+  clock: ['', '']
 }
 
 /** A value as a person reads it: "24 hours", "15%", "GH₵1", "Refund by itself" */
@@ -57,6 +66,7 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   const n = Number(v)
   if (f.unit === 'pesewas') return `GH₵${(n / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 })}`
   if (f.unit === 'percent') return `${n}%`
+  if (f.unit === 'clock') return `${String(n).padStart(2, '0')}:00`
   const [one, many] = UNIT_WORDS[f.unit]
   return many ? `${n} ${n === 1 ? one : many}` : String(n)
 }
