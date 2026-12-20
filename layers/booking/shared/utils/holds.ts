@@ -14,25 +14,18 @@
  */
 import { addDaysIso, type Quote, type QuoteStop } from '../../../catalogue/shared/utils/quote'
 
-/** How long a hold keeps space while the guest pays (TRD) */
-export const HOLD_MINUTES = 15
-
 /**
- * Bookings one contact (a phone or an email) may have holding places on one
- * product at the same time, waiting to be paid (#496, D230). A guest who
- * starts over twice still gets through; a loop that books again and again for
- * the same contact (a buggy agent) stops at three. A caller who makes up a new
- * contact each time is held only by the address limits (D172).
+ * The products a new booking would hold places on where its contact (a phone
+ * or an email) already has `cap` bookings holding places, waiting to be paid
+ * (#496, D230; `live`: bookings per product slug). Empty when it may go
+ * ahead. Each product counts once, however many slots (a stay's nights) it
+ * holds. A guest who starts over still gets through; a loop that books again
+ * and again for the same contact (a buggy agent) stops at the cap, a setting
+ * (`holdsPerContact`, System → Bookings, #657). How long a hold lasts is
+ * `holdMinutes` there too. A caller who makes up a new contact each time is
+ * held only by the address limits (D172).
  */
-export const LIVE_HOLDS_PER_CONTACT = 3
-
-/**
- * The products a new booking would hold places on where its contact already
- * has `cap` bookings holding places (`live`: bookings per product slug).
- * Empty when it may go ahead. Each product counts once, however many slots
- * (a stay's nights) it holds.
- */
-export function overHoldCap(needs: HoldNeed[], live: Record<string, number>, cap = LIVE_HOLDS_PER_CONTACT): string[] {
+export function overHoldCap(needs: HoldNeed[], live: Record<string, number>, cap: number): string[] {
   return [...new Set(needs.map(n => n.product))].filter(p => (live[p] ?? 0) >= cap)
 }
 
@@ -130,17 +123,14 @@ export function allocate(needs: HoldNeed[], productIds: Map<string, string>, slo
   return full.length ? { ok: false, full } : { ok: true, holds }
 }
 
-/** Groups larger than this book through a quote (D5) */
-export const QUOTE_ABOVE_GUESTS = 10
-
 /**
  * Where a submitted booking starts (TRD booking states): `requested` when it
  * needs a quote first (the occasion books by quote, the group is larger than
- * 10 (D5, D81), or a stop has no price yet), otherwise `awaiting_payment`
- * with its holds.
+ * `quoteAbove` (D5, D81; 10 by default, System → Bookings, #657), or a stop
+ * has no price yet), otherwise `awaiting_payment` with its holds.
  */
-export function startingStatus(quote: Pick<Quote, 'totalPesewas' | 'guests'>, themeBookingMode: string | null): 'requested' | 'awaiting_payment' {
-  return themeBookingMode === 'quote' || quote.totalPesewas == null || quote.guests > QUOTE_ABOVE_GUESTS ? 'requested' : 'awaiting_payment'
+export function startingStatus(quote: Pick<Quote, 'totalPesewas' | 'guests'>, themeBookingMode: string | null, quoteAbove: number): 'requested' | 'awaiting_payment' {
+  return themeBookingMode === 'quote' || quote.totalPesewas == null || quote.guests > quoteAbove ? 'requested' : 'awaiting_payment'
 }
 
 /** A line's status at submit: priced lines a partner must accept are requested; unpriced ones wait for a price */

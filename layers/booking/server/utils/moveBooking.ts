@@ -13,6 +13,8 @@ import { bookingMoney } from '../../shared/utils/payments'
 import { cantMove, moveMoney, staffPriced } from '../../shared/utils/move'
 import { daysBetween } from '../../shared/utils/payouts'
 import { BookingError } from './submitBooking'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../shared/utils/bookingRules'
 
 export const moveBody = z.object({
   /** The new first day, YYYY-MM-DD */
@@ -27,7 +29,6 @@ export const moveBody = z.object({
 export type MoveBody = z.infer<typeof moveBody>
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
-const DAY_MS = 86_400_000
 
 /**
  * What moving a booking to `date` would do (#377, D145), without changing
@@ -48,7 +49,8 @@ export async function planMove(organizationId: string, code: string, input: { da
   const today = new Date().toISOString().slice(0, 10)
   if (input.date === b.onDate) throw new BookingError(400, 'That is already the booking\'s day.')
   if (input.date < today) throw new BookingError(400, 'The new day has passed.')
-  if (input.date > new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)) throw new BookingError(400, 'Bookings open up to 18 months ahead.')
+  const ahead = await rulesNow(BOOKING_RULES)
+  if (input.date > latestBookable(ahead)) throw new BookingError(400, `Bookings open up to ${aheadWords(ahead.horizonDays)} ahead.`)
 
   const lines = (await db.select().from(bookingLine).where(eq(bookingLine.bookingId, b.id))).filter(l => l.status !== 'cancelled')
   const paidOut = lines.length ? await db.select({ id: payoutItem.id }).from(payoutItem).where(inArray(payoutItem.bookingLineId, lines.map(l => l.id))).limit(1) : []

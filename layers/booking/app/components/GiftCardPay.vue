@@ -32,6 +32,8 @@ onMounted(() => {
   }
   catch { /* storage blocked */ }
 })
+/** The terms' version under System → Bookings (#657) */
+const bookingWords = useBookingWords()
 async function payWithCard() {
   note.value = null
   said.value = ''
@@ -45,7 +47,7 @@ async function payWithCard() {
   }
   busy.value = true
   try {
-    const body = { token: props.token, code: typed.value, ...(props.needsTerms ? { acceptTerms: true as const, termsVersion: BOOKING_TERMS_VERSION } : {}) }
+    const body = { token: props.token, code: typed.value, ...(props.needsTerms ? { acceptTerms: true as const, termsVersion: bookingWords.value.termsVersion } : {}) }
     const r = await $fetch<{ paidPesewas: number, leftOnCardPesewas: number, stillDuePesewas: number }>(`/api/bookings/${props.code}/gift-card`, { method: 'POST', body })
     said.value = `Your gift card paid ${cedis(r.paidPesewas)}.${r.leftOnCardPesewas ? ` ${cedis(r.leftOnCardPesewas)} is left on it for another time.` : ''}${r.stillDuePesewas ? ` ${cedis(r.stillDuePesewas)} is still to pay now.` : ''}`
     typed.value = ''

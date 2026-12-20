@@ -43,7 +43,8 @@ interface StaysReply { date: string, nights: number, guests: number, stays: Stay
 
 const today = new Date().toISOString().slice(0, 10)
 const tomorrow = addDays(today, 1)
-const latest = addDays(today, 548)
+/** How far ahead stays can be booked (System → Bookings, #657) */
+const latest = addDays(today, useBookingWords().value.horizonDays)
 
 const when = ref<WhenChoice | 'pick'>('this-weekend')
 const picked = ref(arrivalFor('this-weekend', today))

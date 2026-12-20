@@ -2,6 +2,8 @@ import { and, asc, eq, gte, isNull, lte, or } from 'drizzle-orm'
 import { organization, partnerProfile, product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../../shared/utils/cancellation'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { BOOKING_RULES } from '../../../../booking/shared/utils/bookingRules'
 
 /**
  * GET /api/experiences/:slug — public (#26). One published product: what it
@@ -62,9 +64,9 @@ export default defineEventHandler(async (event) => {
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
   const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, ...rest } = row
 
-  // When it runs (#179): rules still in force, and closures and changes in the next 90 days
+  // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
   const today = new Date().toISOString().slice(0, 10)
-  const until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  const until = new Date(Date.now() + (await rulesNow(BOOKING_RULES)).listDays * 86_400_000).toISOString().slice(0, 10)
   const db = getAdminDB()
   const rules = await db.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo, minNights: scheduleRule.minNights })
     .from(scheduleRule).where(and(eq(scheduleRule.productId, id), or(isNull(scheduleRule.validTo), gte(scheduleRule.validTo, today))))
