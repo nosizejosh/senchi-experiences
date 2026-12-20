@@ -4,7 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { inviteExpiry } from '../../../../shared/utils/memories'
-import { hashInviteToken, newInviteToken, requireAlbum } from '../../../utils/memoryData'
+import { albumRules, hashInviteToken, newInviteToken, requireAlbum } from '../../../utils/memoryData'
 
 /**
  * POST /api/memories/:code/invite — an organiser invites a surprise's guest of
@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const forName = a.group.surprise?.forName
   if (!forName) throw createError({ statusCode: 409, statusMessage: 'This trip isn\'t a surprise, so everyone on it opens the album from the group\'s page.' })
   const token = newInviteToken()
-  const expiresAt = inviteExpiry(new Date(), a.state.keptUntil)
+  // The album's own invite days (#662, D273; 7 by default)
+  const expiresAt = inviteExpiry(new Date(), a.state.keptUntil, (await albumRules(a.group)).inviteDays)
   const db = getAdminDB()
   const id = await db.transaction(async (tx) => {
     // Only the latest link works: earlier ones nobody has used end now

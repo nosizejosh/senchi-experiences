@@ -1,6 +1,7 @@
 import { allowRequest } from '~~/server/utils/rateLimit'
-import { CLIP_MAX_BYTES, MEMORY_WORDS, SMALL_MAX_BYTES } from '../../../../../shared/utils/memories'
-import { requireAlbum } from '../../../../utils/memoryData'
+import { SMALL_MAX_BYTES } from '../../../../../shared/utils/memories'
+import { MB, albumLimitsOf, limitWords } from '../../../../../shared/utils/memoryLimits'
+import { albumRules, requireAlbum } from '../../../../utils/memoryData'
 import { addItem } from '../../../../utils/memoryStore'
 
 /**
@@ -9,8 +10,9 @@ import { addItem } from '../../../../utils/memoryStore'
  * taken), `small` (the 320 px copy, optional), `clientId` (the phone's id
  * for it: a retry answers the same item), `takenAt`, and for a clip
  * `seconds`. The album key in `x-memory-key` (never the cookie alone).
- * Told by its bytes: JPEG, PNG, WebP (10 MB) or MP4, WebM, MOV (40 MB, 30
- * seconds by its own header where it has one). 60 a member, 300 an album.
+ * Told by its bytes: JPEG, PNG, WebP or MP4, WebM, MOV, within the album's
+ * limits (#662, D273; by default 10 MB a photo, 40 MB and 30 seconds a clip
+ * by its own header where it has one, 60 a member, 300 an album).
  * 40 a minute per member. Answers { id, again }.
  */
 export default defineEventHandler(async (event) => {
@@ -19,8 +21,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, statusMessage: 'Too many at once. Wait a minute and the rest will follow.' })
   }
   // Refuse a big body before reading it into memory (the form adds a little around the files)
-  if (Number(getHeader(event, 'content-length') ?? 0) > CLIP_MAX_BYTES + SMALL_MAX_BYTES + 64 * 1024) {
-    throw createError({ statusCode: 413, statusMessage: MEMORY_WORDS.clipSize })
+  const l = albumLimitsOf(await albumRules(a.group))
+  if (Number(getHeader(event, 'content-length') ?? 0) > Math.max(l.clipMb, l.photoMb) * MB + SMALL_MAX_BYTES + 64 * 1024) {
+    throw createError({ statusCode: 413, statusMessage: limitWords(l).clipSize })
   }
   const parts = (await readMultipartFormData(event)) ?? []
   const field = (name: string) => parts.find(p => p.name === name && !p.filename)?.data.toString('utf8').slice(0, 100) ?? ''

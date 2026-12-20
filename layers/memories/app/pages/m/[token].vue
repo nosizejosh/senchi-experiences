@@ -71,7 +71,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     </div>
     <div v-else class="empty">
       <h1 class="font-extrabold">This invite has been used or has ended</h1>
-      <p class="note mt-1">An invite to an album works once, for 7 days. Ask whoever sent it for a new link.</p>
+      <p class="note mt-1">An invite to an album works once, and only for a few days. Ask whoever sent it for a new link.</p>
     </div>
   </div>
 </template>

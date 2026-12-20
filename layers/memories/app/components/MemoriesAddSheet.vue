@@ -7,12 +7,12 @@
  * the phone's queue and sent one at a time; with no signal they wait and go
  * when it returns. Loaded only when Add photos is tapped.
  */
-import { CLIP_MAX_SECONDS } from '../../shared/utils/memories'
+import type { AlbumLimits } from '../../shared/utils/memoryLimits'
 import { NotReady, readyItem } from '../lib/memoriesMedia'
 import { flush, put } from '../lib/memoriesQueue'
 import { useMemoriesApi } from '../composables/useMemories'
 
-const props = defineProps<{ code: string, people: number, left: number }>()
+const props = defineProps<{ code: string, people: number, left: number, /** The album's own (#662) */ limits: AlbumLimits }>()
 const emit = defineEmits<{ changed: [], close: [] }>()
 
 const api = useMemoriesApi(props.code)
@@ -43,7 +43,7 @@ async function picked(e: Event) {
   const names = new Map<string, string>()
   for (const f of files) {
     try {
-      const r = await readyItem(f)
+      const r = await readyItem(f, props.limits)
       const id = newId()
       names.set(id, f.name)
       await put({ id, code: props.code, queuedAt: Date.now(), ...r })
@@ -91,9 +91,9 @@ const share = computed(() => total.value ? Math.round(done.value / total.value *
       <ul v-if="refused.length" class="mt-3 space-y-1 text-sm" aria-live="polite">
         <li v-for="(r, i) in refused" :key="i"><b>{{ r.name }}</b>: {{ r.why }}</li>
       </ul>
-      <p v-if="!left" class="mt-3 text-sm font-bold">You've added 60, the most one person can add. Remove one to add another.</p>
+      <p v-if="!left" class="mt-3 text-sm font-bold">You've added {{ limits.member }}, the most one person can add. Remove one to add another.</p>
 
-      <p class="note mt-3">Photos up to 10 MB, clips up to {{ CLIP_MAX_SECONDS }} seconds and 40 MB. {{ people === 1 ? 'Only you see them.' : `Only the ${people} of you see them.` }} You can remove yours any time.</p>
+      <p class="note mt-3">Photos up to {{ limits.photoMb }} MB, clips up to {{ limits.clipSeconds }} seconds and {{ limits.clipMb }} MB. {{ people === 1 ? 'Only you see them.' : `Only the ${people} of you see them.` }} You can remove yours any time.</p>
       <button type="button" class="btn2 mt-3 w-full" @click="dlg?.close()">{{ total && !busy ? 'Done' : 'Not now' }}</button>
     </div>
   </dialog>

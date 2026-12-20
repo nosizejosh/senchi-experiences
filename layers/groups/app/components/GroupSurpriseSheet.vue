@@ -9,6 +9,8 @@
 import { groupError, useGroupApi, type GroupView } from '../composables/useGroup'
 
 const props = defineProps<{ view: GroupView, code: string }>()
+/* System → Groups and split payment's (#662) */
+const opensBefore = computed(() => props.view.surpriseOpensBefore)
 const emit = defineEmits<{ changed: [], close: [] }>()
 
 const api = useGroupApi(props.code)
@@ -81,7 +83,7 @@ const link = () => `${location.origin}/s/${s.value?.link ?? ''}`
       </fieldset>
       <fieldset class="mt-3 space-y-2">
         <legend class="text-sm font-bold">On the day</legend>
-        <label class="g-check"><input v-model="reveal" type="radio" value="each"> One stop at a time, 30 minutes before each</label>
+        <label class="g-check"><input v-model="reveal" type="radio" value="each"> One stop at a time, {{ opensBefore === 0 ? 'as each starts' : `${opensBefore} minutes before each` }}</label>
         <label class="g-check"><input v-model="reveal" type="radio" value="all"> All at once</label>
         <label v-if="reveal === 'all'" class="g-field" for="g-reveal">At (leave empty to open it yourself)
           <input id="g-reveal" v-model="revealTime" type="time" step="300">

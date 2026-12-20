@@ -3,6 +3,7 @@
  * and server share. Pure, so both sides and the unit tests use the same
  * numbers and words (tests/unit/memories/memories.test.ts).
  */
+import { MEMORY_DEFAULTS } from './memoryLimits'
 import { memoryKeptUntil } from '../../../booking/shared/utils/retention'
 
 /** The album key travels in this header on every change (D241); reads may use the album's cookie instead */
@@ -19,18 +20,10 @@ export const CLIENT_ID = /^[\w-]{8,64}$/
 /** D209: a photo is redrawn to this on its long edge, with a small copy for the wall */
 export const PHOTO_LONG_EDGE = 2048
 export const SMALL_EDGE = 320
-/** D209 (D164's cap): a photo as sent, after the phone made it smaller */
-export const PHOTO_MAX_BYTES = 10 * 1024 * 1024
-/** D209, a first guess to test with real phone clips; Supabase's free plan takes 50 MB an upload */
-export const CLIP_MAX_BYTES = 40 * 1024 * 1024
-export const CLIP_MAX_SECONDS = 30
+/* A photo's and a clip's size and a clip's length are System → Groups and split payment's (memoryLimits.ts, #662, D273) */
 /** A small copy is a 320 px JPEG or WebP: far under this */
 export const SMALL_MAX_BYTES = 400 * 1024
-/** D209: items a member may add, and a group */
-export const MEMBER_MAX_ITEMS = 60
-export const GROUP_MAX_ITEMS = 300
-/** The photographer's set, on its own shelf (#587): not counted in the group's 300 */
-export const PARTNER_MAX_ITEMS = 200
+/* Items a member may add, a group and the photographer's set (#587, its own shelf) hold: memoryLimits.ts */
 /** D209: what the phone keeps while there's no signal, then drops */
 export const QUEUE_MAX_DAYS = 3
 /** Open pages look for changes this often while on screen (as the group page) */
@@ -42,15 +35,9 @@ export type MemoryType = typeof PHOTO_TYPES[number] | typeof CLIP_TYPES[number]
 export const MEMORY_EXT: Record<MemoryType, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' }
 export const kindOf = (t: MemoryType): 'photo' | 'clip' => (PHOTO_TYPES as readonly string[]).includes(t) ? 'photo' : 'clip'
 
-/** The words a refused item shows (the test plan quotes them) */
+/** The words a refused item shows (the test plan quotes them); those with a limit in them are `limitWords()` */
 export const MEMORY_WORDS = {
   type: 'Only photos (JPEG, PNG, WebP) and clips (MP4, WebM, MOV)',
-  photoSize: 'That photo is over 10 MB',
-  clipSize: 'That clip is over 40 MB',
-  clipLong: `That clip is over ${CLIP_MAX_SECONDS} seconds`,
-  member: `You've added ${MEMBER_MAX_ITEMS}, the most one person can add to an album. Remove one to add another.`,
-  group: `The album has ${GROUP_MAX_ITEMS}, the most it can hold. Someone could remove one to make room.`,
-  partner: `Your set has ${PARTNER_MAX_ITEMS}, the most a photographer's set can hold. Take one back to add another.`,
   notYours: 'Only the person who added it, or an organiser, can remove it. You can choose Not in our story instead.',
   notYourMark: 'Only the person who marked it, or an organiser, can put it back in the story.',
   ended: 'This album has ended',
@@ -192,9 +179,8 @@ export function wall<T extends WallItem>(items: T[], filter: WallFilter, me: str
 /** A clip's length as the wall shows it: 0:24 */
 export const clipLength = (s: number | null | undefined) => s == null ? '' : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`
 
-/** How long the guest of honour's invite works (D258): 7 days, never past the last day the album is kept */
-export const INVITE_DAYS = 7
-export const inviteExpiry = (now: Date, keptUntil: string) => new Date(Math.min(now.getTime() + INVITE_DAYS * 86_400_000, Date.parse(`${keptUntil}T23:59:59Z`)))
+/** How long the guest of honour's invite works (D258): 7 days (the album's own, #662), never past the last day the album is kept */
+export const inviteExpiry = (now: Date, keptUntil: string, days = MEMORY_DEFAULTS.inviteDays) => new Date(Math.min(now.getTime() + days * 86_400_000, Date.parse(`${keptUntil}T23:59:59Z`)))
 
 /**
  * Who removes an item (D210): its adder, an organiser, a sys-admin for abuse
