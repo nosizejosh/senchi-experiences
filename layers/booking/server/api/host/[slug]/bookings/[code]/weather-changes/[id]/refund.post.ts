@@ -6,9 +6,9 @@ import { requireHostAccess } from '../../../../../../../../../catalogue/server/u
 import { isBookingCode } from '../../../../../../../../shared/utils/holds'
 import { BookingError } from '../../../../../../../utils/submitBooking'
 import { requireTwoStep } from '../../../../../../../utils/twoStep'
-import { sendChangeRefund } from '../../../../../../../utils/weatherChanges'
+import { refundChangePayment, sendChangeRefund } from '../../../../../../../utils/weatherChanges'
 
-const body = z.object({ confirm: z.literal(true) })
+const body = z.object({ confirm: z.literal(true), paymentId: z.string().uuid().optional() })
 
 /**
  * POST /api/host/:slug/bookings/:code/weather-changes/:id/refund — the
@@ -17,6 +17,8 @@ const body = z.object({ confirm: z.literal(true) })
  * The amount is the change's, worked out by the server when it applied;
  * { confirm: true } only. Another host's booking is 404; nothing owed, or
  * already sent, is 409. Paystack refusing it is raised for Josh (D83).
+ * With `paymentId`: refunds in full a payment for this change that bought
+ * nothing, when System → Weather left it for a person (D268).
  */
 export default defineEventHandler(async (event) => {
   const access = await requireHostAccess(event, { write: true })
@@ -30,6 +32,7 @@ export default defineEventHandler(async (event) => {
   if (!b) throw createError({ statusCode: 404, statusMessage: 'Booking not found' })
   await requireTwoStep(access.user.id, 'send a refund')
   try {
+    if (parsed.data.paymentId) return await refundChangePayment(code, id, parsed.data.paymentId, access.org.id, { userId: access.user.id })
     return await sendChangeRefund(code, id, access.org.id, { userId: access.user.id })
   }
   catch (e) {
