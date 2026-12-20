@@ -11,6 +11,7 @@ import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/uti
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
@@ -397,7 +398,9 @@ export async function planStops(plan: GroupPlanBody): Promise<TripStop[]> {
     ...(s.at ? { at: s.at } : {}),
     ...(s.day ? { day: s.day } : {})
   }))
-  return tripStops(layoutDay(layout, { nights: plan.nights }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
+  // Not booked yet: System → Planner's rules now (#661, D272)
+  const [rules, road, pickup] = await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)])
+  return tripStops(layoutDay(layout, { nights: plan.nights, rules, road, airportWait: pickup.waitMinutes }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 
 /** Everything the group page needs, for whoever is asking (`me` null for a reader) */

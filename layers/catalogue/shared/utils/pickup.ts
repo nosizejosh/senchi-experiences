@@ -8,16 +8,12 @@
  *
  * The flight is guest data: it goes to the guest, the host's staff and the
  * pick-up's partner, never to the public API, logs or audit details.
+ *
+ * Big bags a car when the product doesn't say (4), the wait from landing (45
+ * minutes), arrivals a pick-up takes (8) and big bags an arrival (40) are
+ * System → Planner's (#661, D272): `PICKUP_DEFAULTS` until the server says.
  */
-
-/** Big bags a car when the product doesn't say */
-export const DEFAULT_BAGS_PER_CAR = 4
-/** Minutes from landing to the car leaving: through immigration, bags and customs (an estimate, like the drive) */
-export const AIRPORT_WAIT_MINUTES = 45
-/** Arrivals on one pick-up stop */
-export const MAX_ARRIVALS = 8
-/** Big bags for one arrival */
-export const MAX_BAGS = 40
+import { PICKUP_DEFAULTS } from './plannerDefaults'
 
 /** What the guest tells me about one arrival */
 export interface Arrival {
@@ -53,13 +49,13 @@ export const isClock = (s: unknown): s is string => typeof s === 'string' && CLO
 export function carsFor(a: Pick<Arrival, 'people' | 'bags'>, seats: number, bagsPerCar: number | null | undefined): number {
   const people = Math.max(1, Math.floor(a.people))
   const bags = Math.max(0, Math.floor(a.bags))
-  const room = Math.max(1, bagsPerCar ?? DEFAULT_BAGS_PER_CAR)
+  const room = Math.max(1, bagsPerCar ?? PICKUP_DEFAULTS.bagsPerCar)
   return Math.max(Math.ceil(people / Math.max(1, seats)), Math.ceil(bags / room), 1)
 }
 
 /** The line under the price: "A car for up to 4 and 4 big bags", "2 cars for 6 people and 9 big bags" */
 export function carWords(cars: number, a: Pick<Arrival, 'people' | 'bags'>, seats: number, bagsPerCar: number | null | undefined): string {
-  const room = Math.max(1, bagsPerCar ?? DEFAULT_BAGS_PER_CAR)
+  const room = Math.max(1, bagsPerCar ?? PICKUP_DEFAULTS.bagsPerCar)
   if (cars === 1) return `A car for up to ${seats} and ${room} big ${room === 1 ? 'bag' : 'bags'}`
   const bags = Math.max(0, Math.floor(a.bags))
   return `${cars} cars for ${a.people === 1 ? '1 person' : `${a.people} people`} and ${bags === 1 ? '1 big bag' : `${bags} big bags`}`
@@ -83,14 +79,14 @@ export const anotherArrival = (day = 0): Arrival => ({ flight: '', at: '', ...(d
  * range, a flight only if it reads as one, a time only if it's a clock time.
  * Null for something that isn't an arrival.
  */
-export function cleanArrival(x: unknown, opts: { guests: number, nights: number }): Arrival | null {
+export function cleanArrival(x: unknown, opts: { guests: number, nights: number, maxBags?: number }): Arrival | null {
   if (!x || typeof x !== 'object') return null
   const a = x as Record<string, unknown>
   const int = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : null
   const people = int(a.people, 1, Math.max(1, opts.guests))
   if (people == null) return null
   const childSeats = Math.min(int(a.childSeats, 0, 200) ?? 0, people)
-  const bags = int(a.bags, 0, MAX_BAGS) ?? 0
+  const bags = int(a.bags, 0, opts.maxBags ?? PICKUP_DEFAULTS.maxBags) ?? 0
   const day = int(a.day, 0, Math.max(0, opts.nights)) ?? 0
   return { flight: normaliseFlight(a.flight) ?? '', at: isClock(a.at) ? a.at : '', ...(day ? { day } : {}), people, childSeats, bags }
 }

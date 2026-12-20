@@ -101,8 +101,10 @@ const todayIso = () => new Date().toISOString().slice(0, 10)
 const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
+/* System → Planner's rules (#661, D272): the day's times, travel, pick-ups, each occasion's first day */
+const plannerRules = await usePlannerRules()
 /* Each occasion starts on its own day (#167): a business trip midweek, a romantic weekend on a Friday, the rest on a Saturday */
-const date = ref(defaultStartDate(slug.value, todayIso()))
+const date = ref(defaultStartDate(slug.value, todayIso(), plannerRules.value.deck))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, minGuests.value), maxGuests.value) }
 const niceDate = computed(() => formatDate(new Date(`${date.value}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }))
@@ -382,7 +384,9 @@ const layoutStops = computed<LayoutStop[]>(() => stops.value.map(s => ({
   place: optionFor(s.product)?.place ?? null,
   ...(s.arrivals?.length ? { arrivals: s.arrivals.map(a => ({ at: a.at, day: hasStayStops.value ? a.day ?? 0 : 0 })), waitMinutes: optionFor(s.product)?.pickup?.waitMinutes ?? null } : {})
 })))
-const day = computed(() => layoutDay(layoutStops.value, { nights: nights.value }))
+/** How the day is laid out: the trip's nights and System → Planner's rules */
+const layoutOpts = computed(() => ({ nights: nights.value, rules: plannerRules.value.day, road: plannerRules.value.road, airportWait: plannerRules.value.pickup.waitMinutes }))
+const day = computed(() => layoutDay(layoutStops.value, layoutOpts.value))
 /** A stay makes it a trip, with nights and a day you leave (#173, #174) */
 const hasStay = computed(() => layoutStops.value.some(s => kindOf(s) === 'stay_night'))
 /** The same, read from the stops themselves, for the layout's own input */
@@ -477,7 +481,7 @@ const swaps = computed(() => {
 const tryStop = (g: GapItem, o: Option, at?: string) => {
   const stop: LayoutStop = { product: o.slug, label: o.name, kind: o.kind, durationMinutes: o.durationMinutes, day: g.day, ...(at ? { at } : {}) }
   const next = insertStop(layoutStops.value, stop, g.after)
-  const added = layoutDay(next, { nights: nights.value }).find((i): i is StopItem => i.type === 'stop' && i.product === o.slug) ?? null
+  const added = layoutDay(next, layoutOpts.value).find((i): i is StopItem => i.type === 'stop' && i.product === o.slug) ?? null
   return { next, added }
 }
 const trialIn = (g: GapItem, o: Option) => tryStop(g, o)
@@ -508,14 +512,14 @@ const tip = computed(() => {
 
 /* Changing a time without dragging (#187): a row of start times in the stop's sheet,
    the partner's own when it has a schedule, each marked if it doesn't fit */
-const timeOptions = computed(() => pickedStop.value && movable(pickedStop.value) ? startOptions(layoutStops.value, pickedStop.value.product, { nights: nights.value }) : [])
+const timeOptions = computed(() => pickedStop.value && movable(pickedStop.value) ? startOptions(layoutStops.value, pickedStop.value.product, layoutOpts.value) : [])
 const scheduledTimes = computed(() => !!pickedStop.value && (lineFor(pickedStop.value.product)?.startTimes?.length ?? 0) > 0)
 function setTime(product: string, at: string) {
   if (lockedReply(product)) return
   const o = timeOptions.value.find(x => x.at === at)
   if (o?.current) return
   // My suggested time unpins the stop, so it keeps flowing with the day
-  const next = o?.suggested ? stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s) : withTimes(moveStop(layoutStops.value, product, at, { nights: nights.value }))
+  const next = o?.suggested ? stops.value.map(s => s.product === product ? { product: s.product, label: s.label } : s) : withTimes(moveStop(layoutStops.value, product, at, layoutOpts.value))
   const heads = o?.clash ?? o?.late
   shape(next, `Moved ${lc(labelOf(product))} to ${at}.${heads ? ` Heads up: ${heads}` : ''}`)
 }
@@ -604,7 +608,7 @@ function dragMove(e: PointerEvent) {
 }
 /** While dragging (#187): what the drop would do, shown in the bubble by the finger */
 const dragPreview = computed(() => drag.value && dragTo.value && dragTo.value !== toClock(drag.value.from)
-  ? previewStart(layoutStops.value, drag.value.product, dragTo.value, { nights: nights.value })
+  ? previewStart(layoutStops.value, drag.value.product, dragTo.value, layoutOpts.value)
   : null)
 const bubbleStyle = computed(() => {
   if (!drag.value || !import.meta.client) return {}
@@ -748,7 +752,7 @@ function drop() {
   const to = dragTo.value
   drag.value = null
   if (!d || !to || to === toClock(d.from) || lockedReply(d.product)) return
-  shape(withTimes(moveStop(layoutStops.value, d.product, to, { nights: nights.value })), `Moved ${lc(labelOf(d.product))} to ${to}.`)
+  shape(withTimes(moveStop(layoutStops.value, d.product, to, layoutOpts.value)), `Moved ${lc(labelOf(d.product))} to ${to}.`)
 }
 
 /* Talk or type a change */
@@ -762,7 +766,7 @@ function applyChange(text: string) {
   }
   else if (stopChange && 'move' in stopChange && !lockedReply(stopChange.move)) {
     const label = labelOf(stopChange.move)
-    shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, { nights: nights.value })), `Moved ${lc(label)} to ${stopChange.at}.`)
+    shape(withTimes(moveStop(layoutStops.value, stopChange.move, stopChange.at, layoutOpts.value)), `Moved ${lc(label)} to ${stopChange.at}.`)
   }
   // Build your own (#111): "a boat cruise, then lunch" adds them
   const adds = stopChange ? [] : parseAddStops(text, options.value ?? [], inPlan.value)
@@ -870,7 +874,7 @@ const addedInChat = ref(false)
 const ask = (s: ChatStep) => chatQuestion(s, { own, occasion: lc(t.value.name), first: !thread.value.length, added: addedInChat.value, empty: !stops.value.length })
 const chatTiles = computed<Array<{ label: string, sub?: string }>>(() => {
   if (step.value === 'what') return whatTiles(own ?? 'day')
-  if (step.value === 'when') return whenTiles(todayIso(), slug.value).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
+  if (step.value === 'when') return whenTiles(todayIso(), slug.value, plannerRules.value.deck).map(x => ({ label: x.label, sub: x.sub ?? formatDate(new Date(`${x.date}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) }))
   if (step.value === 'who') return groupTiles(minGuests.value, maxGuests.value)
   if (step.value === 'feel') return feelNow.value
   return []
@@ -933,7 +937,7 @@ function pickTile(i: number) {
     return nextQuestion('what')
   }
   if (s === 'when') {
-    const tile = whenTiles(todayIso(), slug.value)[i]!
+    const tile = whenTiles(todayIso(), slug.value, plannerRules.value.deck)[i]!
     if (!tile.date) {
       pickingDate.value = true
       return openPicker()
@@ -1030,7 +1034,7 @@ watch(() => [thread.value.length, typing.value, exact.value], () => {
  */
 function pickupFrom(list: unknown, groupSize: number, tripNights?: number): { arrivals?: Arrival[] } {
   if (!Array.isArray(list)) return {}
-  const kept = list.map(a => cleanArrival(a, { guests: groupSize, nights: tripNights ?? 0 })).filter((a): a is Arrival => !!a).slice(0, MAX_ARRIVALS)
+  const kept = list.map(a => cleanArrival(a, { guests: groupSize, nights: tripNights ?? 0, maxBags: plannerRules.value.pickup.maxBags })).filter((a): a is Arrival => !!a).slice(0, plannerRules.value.pickup.maxArrivals)
   return kept.length ? { arrivals: kept } : {}
 }
 const pickupOption = computed(() => (options.value ?? []).find(o => o.pickup && o.kind === 'transfer') ?? null)
@@ -1080,8 +1084,8 @@ function setArrival(product: string, i: number, a: Arrival) {
 function addArrival(product: string) {
   const s = stops.value.find(x => x.product === product)
   if (!s?.arrivals) return
-  if (s.arrivals.length >= MAX_ARRIVALS) {
-    reply.value = `That's ${MAX_ARRIVALS} arrivals, the most one pick-up takes. Use Ask a person at the top for more.`
+  if (s.arrivals.length >= plannerRules.value.pickup.maxArrivals) {
+    reply.value = `That's ${plannerRules.value.pickup.maxArrivals} arrivals, the most one pick-up takes. Use Ask a person at the top for more.`
     return
   }
   const taken = s.arrivals.reduce((n, a) => n + a.people, 0)
@@ -1327,6 +1331,7 @@ useHead({ titleTemplate: null })
                   :note="lineFor(item.product, item.arrival)?.note ?? null"
                   :pricing="pricing"
                   :days="arrivalDays"
+                  :max-bags="plannerRules.pickup.maxBags"
                   :their-time="theirClock(arrivalOf(item)!)"
                   @change="a => setArrival(item.product, item.arrival!, a)"
                   @remove="removeArrival(item.product, item.arrival!)"

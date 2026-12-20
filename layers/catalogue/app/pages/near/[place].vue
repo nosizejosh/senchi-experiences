@@ -17,11 +17,15 @@ const place = startPlace(String(route.params.place ?? ''))
 if (!place) throw createError({ statusCode: 404, statusMessage: 'We don\'t have that place yet', fatal: true })
 const WITHIN = { '1': 60, '2': 120, '3': 180 } as const
 const within = computed(() => WITHIN[String(route.query.within ?? '') as keyof typeof WITHIN] ?? null)
-const { data } = await useFetch<Card[]>('/api/experiences', { default: () => [] })
+const [{ data }, plannerRules] = await Promise.all([
+  useFetch<Card[]>('/api/experiences', { default: () => [] }),
+  // Travel estimates are System → Planner's (#661, D272)
+  usePlannerRules()
+])
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 const about = useApproxPrice()
 
-const sorted = computed(() => byTravel(data.value.filter(c => NEAR_KINDS.includes(c.kind ?? '')), place))
+const sorted = computed(() => byTravel(data.value.filter(c => NEAR_KINDS.includes(c.kind ?? '')), place, plannerRules.value.road))
 const placed = computed(() => sorted.value.filter(c => c.minutes != null))
 const unplaced = computed(() => sorted.value.length - placed.value.length)
 const shown = computed(() => within.value == null ? placed.value : placed.value.filter(c => c.kind !== 'stay_night' && shownMinutes(c.minutes!) <= within.value!))

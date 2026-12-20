@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { OCCASION_START_DAY, addDays, arrivalFor, defaultStartDate, nextWeekday, startDayOf, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { addDays, arrivalFor, defaultStartDate, nextWeekday, startDayOf, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { DECK_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+const NAMED = ['business-trip', 'romantic-weekend', 'funeral-weekend']
 
 describe('each occasion\'s default day (#167)', () => {
   // Wednesday 2 December 2026: three days on is Saturday the 5th
@@ -11,7 +14,7 @@ describe('each occasion\'s default day (#167)', () => {
     expect(defaultStartDate(undefined, '2026-12-02')).toBe('2026-12-05')
   })
   it('never starts sooner than three days from today', () => {
-    for (const slug of [...Object.keys(OCCASION_START_DAY), 'lake-day-out']) {
+    for (const slug of [...NAMED, 'lake-day-out']) {
       for (let i = 0; i < 14; i++) {
         const today = addDays('2026-12-01', i)
         const d = defaultStartDate(slug, today)
@@ -22,7 +25,12 @@ describe('each occasion\'s default day (#167)', () => {
   })
   it('names only occasions that are seeded', () => {
     const slugs = (JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string }>).map(t => t.slug)
-    expect(Object.keys(OCCASION_START_DAY).filter(s => !slugs.includes(s))).toEqual([])
+    expect(NAMED.filter(s => !slugs.includes(s))).toEqual([])
+  })
+  it('follows System → Planner (#661, D272)', () => {
+    // Wednesday 2 December 2026
+    expect(defaultStartDate('business-trip', '2026-12-02', { ...DECK_DEFAULTS, businessTripStart: '4' })).toBe('2026-12-10') // Thursday
+    expect(defaultStartDate('lake-day-out', '2026-12-02', { ...DECK_DEFAULTS, otherStart: '0' })).toBe('2026-12-06') // Sunday
   })
 })
 

@@ -441,9 +441,9 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
                 <UCheckbox v-model="f.airportPickup" label="Picks up from the airport" description="Guests give each arrival's flight number, landing time, people, children's seats and big bags. Max guests is the seats in a car." />
                 <div v-if="f.airportPickup" class="grid gap-3 grid-cols-2 sm:grid-cols-3">
-                  <UFormField label="Big bags a car" hint="4 when empty"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
+                  <UFormField label="Big bags a car" hint="System → Planner's when empty (4)"><UInputNumber v-model="f.bagsPerCar" :min="1" :max="20" class="w-full" /></UFormField>
                   <UFormField label="Children's seats" hint="How many you have; 0 = none, empty = not said"><UInputNumber v-model="f.childSeats" :min="0" :max="20" class="w-full" /></UFormField>
-                  <UFormField label="Minutes after landing" hint="Until the car leaves; 45 when empty"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
+                  <UFormField label="Minutes after landing" hint="Until the car leaves; System → Planner's when empty (45)"><UInputNumber v-model="f.pickupWaitMinutes" :min="0" :max="180" class="w-full" /></UFormField>
                 </div>
               </div>
             </fieldset>

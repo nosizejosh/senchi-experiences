@@ -118,6 +118,8 @@ export const booking = pgTable('booking', {
   balancePesewas: integer('balance_pesewas'),
   balanceDueDate: date('balance_due_date'),
   policy: jsonb('policy').$type<BookingPolicySnapshot>(),
+  /** The business rules it was made under, by group (D267; #661: `planner_day`, `near_you`, `airport_pickup`, D272); null for a booking made before, which reads as the defaults */
+  rules: jsonb('rules').$type<Record<string, Record<string, number | string>>>(),
   /** When the holds run out if nothing is paid */
   holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
   /** The organiser: who the booking's messages go to. Never logged */

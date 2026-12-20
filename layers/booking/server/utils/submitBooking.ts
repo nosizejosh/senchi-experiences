@@ -20,6 +20,8 @@ import { getCodeSettings } from './codeSettings'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
+import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
 export const submitBody = planRequest.extend({
@@ -81,6 +83,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (shownTerms !== undefined && shownTerms !== BOOKING_TERMS_VERSION) throw new BookingError(409, TERMS_CHANGED, { termsChanged: true })
   // An assistant's booking says so when its link carried no tags: source its name, medium agent (#275, D100)
   const settings = (await getCodeSettings()).settings
+  // The day it is laid out with, kept so it never moves under the guest (#661, D272; forward only, D267)
+  const [plannerDay, nearYou, airportPickup] = await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)])
   const linkAge = Number.isInteger(attribution?.days) ? Number(attribution!.days) : 0
   const tagged = linkAge < settings.affiliate.linkDays ? cleanAttribution(attribution) : null
   const from = tagged ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
@@ -181,6 +185,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
+          rules: { planner_day: plannerDay, near_you: nearYou, airport_pickup: airportPickup },
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,
           contactPhone: phone,

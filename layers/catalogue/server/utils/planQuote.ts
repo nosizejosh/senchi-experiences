@@ -11,7 +11,9 @@ import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from
 import { ownTerms } from '../../shared/utils/cancellation'
 import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
-import { MAX_ARRIVALS, MAX_BAGS, childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { PICKUP_RULES } from '../../shared/utils/plannerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
 import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
@@ -32,7 +34,8 @@ const arrivalBody = z.object({
   day: z.number().int().min(0).max(30).optional(),
   people: z.number().int().min(1).max(200),
   childSeats: z.number().int().min(0).max(200).default(0),
-  bags: z.number().int().min(0).max(MAX_BAGS).default(0)
+  // System → Planner's limit is checked in planDay; this is its highest bound
+  bags: z.number().int().min(0).max(100).default(0)
 })
 
 export const planRequest = z.object({
@@ -45,7 +48,7 @@ export const planRequest = z.object({
     z.string().regex(/^[a-z0-9-]{2,80}$/),
     z.object({ product: z.string().regex(/^[a-z0-9-]{2,80}$/), day: z.number().int().min(0).max(30).optional(), guests: z.number().int().min(1).max(200).optional(),
       // An airport pick-up's arrivals (#540, D262): one line and its own car or cars each
-      arrivals: z.array(arrivalBody).min(1).max(MAX_ARRIVALS).optional() })
+      arrivals: z.array(arrivalBody).min(1).max(20).optional() })
   ])).min(1).max(12)
     .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional(),
   /** An offer code as the guest typed it (#275, D100); one that doesn't apply prices the day without it */
@@ -225,8 +228,12 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
 
   // Airport pick-ups (#540, D262): arrivals only on a published pick-up, within the group, the trip and the partner's children's seats
   const arrivals = new Map<string, Arrival[]>()
+  const pickupRules = asked.some(x => x.arrivals) ? await rulesNow(PICKUP_RULES) : null
   for (const x of asked) {
     if (!x.arrivals) continue
+    // System → Planner's limits (#661, D272)
+    if (x.arrivals.length > pickupRules!.maxArrivals) throw createError({ statusCode: 400, statusMessage: `One pick-up takes at most ${pickupRules!.maxArrivals} arrivals. For more, use Ask a person at the top.` })
+    if (x.arrivals.some(a => a.bags > pickupRules!.maxBags)) throw createError({ statusCode: 400, statusMessage: `At most ${pickupRules!.maxBags} big bags on one arrival. For more, use Ask a person at the top.` })
     const p = bySlug.get(x.product)
     if (!p?.airportPickup || p.priceBasis !== 'car') throw createError({ statusCode: 400, statusMessage: 'Flights go only on an airport pick-up.' })
     if (x.arrivals.reduce((n, a) => n + a.people, 0) > input.guests) throw createError({ statusCode: 400, statusMessage: 'More people land than are in the group. Make the group bigger, or take someone off an arrival.' })
@@ -243,7 +250,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     const list = arrivals.get(s.product)
     if (list) {
       s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags }))
-      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar
+      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar ?? pickupRules!.bagsPerCar
     }
   }
 

@@ -8,6 +8,7 @@
  * to get out of town. It is shown rounded ("about 1 h 40"), never to the
  * minute, and pages say it is an estimate.
  */
+import { ROAD_DEFAULTS, type RoadRules } from './plannerDefaults'
 
 /** Where the guest starts: a named place (its slug) or their phone's area (no slug) */
 export interface NearFrom { slug: string | null, name: string, lat: number, lng: number }
@@ -54,11 +55,6 @@ export const leavesAccra = (slug: string | null | undefined) => slug === 'accra'
 
 export const startPlace = (slug: string | null | undefined) => START_PLACES.find(p => p.slug === slug) ?? null
 
-/** Road distance is about this many times the straight line in southern Ghana's roads (an estimate) */
-export const ROAD_FACTOR = 1.3
-/** Average speed on the way, km/h, and minutes to get going (traffic out of town) */
-export const ROAD_KMH = 60
-export const START_MINUTES = 10
 
 /** Kilometres between two points on the earth (haversine) */
 export function straightKm(a: { lat: number, lng: number }, b: { lat: number, lng: number }): number {
@@ -69,11 +65,15 @@ export function straightKm(a: { lat: number, lng: number }, b: { lat: number, ln
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
 
-/** Estimated minutes by road; a place within a kilometre takes none */
-export function travelMinutes(from: { lat: number, lng: number }, to: { lat: number, lng: number }): number {
+/**
+ * Estimated minutes by road; a place within a kilometre takes none. The road
+ * is about 1.3 times the straight line at 60 km/h, plus 10 minutes to get
+ * going (System → Planner, #661, D272: `road`, sent with each page).
+ */
+export function travelMinutes(from: { lat: number, lng: number }, to: { lat: number, lng: number }, road: RoadRules = ROAD_DEFAULTS): number {
   const km = straightKm(from, to)
   if (km < 1) return 0
-  return Math.round(START_MINUTES + (km * ROAD_FACTOR / ROAD_KMH) * 60)
+  return Math.round(road.startMinutes + (km * road.roadFactorPercent / 100 / road.roadKmh) * 60)
 }
 
 /**
@@ -121,9 +121,9 @@ export function roundSpot(lat: unknown, lng: unknown): { lat: number, lng: numbe
 }
 
 /** Sorts things by travel time from a place, closest first; things with no place go last, in their order */
-export function byTravel<T extends { place?: { lat: number, lng: number } | null }>(items: T[], from: { lat: number, lng: number }): Array<T & { minutes: number | null }> {
+export function byTravel<T extends { place?: { lat: number, lng: number } | null }>(items: T[], from: { lat: number, lng: number }, road: RoadRules = ROAD_DEFAULTS): Array<T & { minutes: number | null }> {
   return items
-    .map((x, i) => ({ ...x, minutes: x.place ? travelMinutes(from, x.place) : null, i }))
+    .map((x, i) => ({ ...x, minutes: x.place ? travelMinutes(from, x.place, road) : null, i }))
     .sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity) || a.i - b.i)
     .map(({ i: _i, ...x }) => x as T & { minutes: number | null })
 }

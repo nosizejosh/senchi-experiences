@@ -5,14 +5,15 @@
  * set of decisions becomes in the planner. docs/code/27-planner.md
  */
 import type { StopKind } from './dayLayout'
+import { DECK_DEFAULTS } from './plannerDefaults'
 
 /** What a kind of stop is called on a card and in the list */
 export const KIND_WORD: Record<StopKind, string> = { experience: 'Experience', meal: 'Food', day_pass: 'Day pass', stay_night: 'Your night', transfer: 'Getting there', add_on: 'Extra' }
 /** The list view's order of kinds */
 export const KIND_ORDER: StopKind[] = ['transfer', 'experience', 'meal', 'day_pass', 'stay_night', 'add_on']
 
-/** The most cards in a deck: the planner takes up to ten kept stops */
-export const DECK_MAX = 10
+/** The most cards in a deck: System → Planner's (10 by default, #661, D272), sent with the page */
+const DECK_MAX = DECK_DEFAULTS.deckMax
 
 type Photo = { src: string, alt: string, credit?: string }
 

@@ -1,5 +1,6 @@
 /** The day against the sky: suggested times for an occasion's stops (#111, D40) */
 import { describe, expect, it } from 'vitest'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { guessKind, insertStop, layoutDay, moveStop, moveToDay, nudgeStop, previewStart, roundUpClock, startOptions, toClock, toMinutes, type LayoutItem, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 
 const transfer: LayoutStop = { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: 120 }
@@ -275,5 +276,29 @@ describe('a transfer at its held departure (#566)', () => {
     expect(d[0]).toMatchObject({ start: '07:00' })
     const e = layoutDay([{ product: 'pu', label: 'Pick-up in East Legon', kind: 'transfer', durationMinutes: null, day: 0 }])
     expect(e[0]).toMatchObject({ start: '09:00' })
+  })
+})
+
+describe('System → Planner sets the day (#661, D272)', () => {
+  const rules = { ...DAY_DEFAULTS, driveMinutes: 120, pickup: 360, returnNotBefore: 960, buffer: 30, lunchFrom: 780, mealMinutes: 60 }
+  it('the pick-up, the drive, the buffer, lunch and the drive back follow the rules', () => {
+    const d = layoutDay([transfer, cruise, lunch], { rules })
+    expect(d[0]).toMatchObject({ start: '06:00', kind: 'transfer' })
+    expect(d[1]).toMatchObject({ type: 'travel', label: 'About 120 minutes on the Akosombo road', minutes: 120 })
+    // 06:00 + 2 h + 30 min: the cruise at 08:30 to 13:30; lunch from 13:00 rule, after the buffer at 14:00, an hour long
+    expect(d[2]).toMatchObject({ start: '08:30', end: '13:30' })
+    expect(d[3]).toMatchObject({ start: '14:00', end: '15:00' })
+    expect(d.find(i => i.type === 'travel' && i.label.startsWith('Drive back'))).toMatchObject({ start: '16:00', minutes: 120 })
+    expect(d.at(-1)).toMatchObject({ type: 'end', at: '18:00' })
+  })
+  it('says the lunch hour it is set to', () => {
+    const d = layoutDay([{ ...lunch, at: '12:00' }], { rules })
+    expect(d.find(i => i.type === 'stop')).toMatchObject({ clash: 'Lunch is served from 13:00' })
+  })
+  it('a stay checks in and out at the set times', () => {
+    const stay: LayoutStop = { product: 'lodge-night', label: 'A night at the lodge', kind: 'stay_night', durationMinutes: null }
+    const d = layoutDay([stay], { nights: 1, rules: { ...DAY_DEFAULTS, checkIn: 900, checkOut: 600 } })
+    expect(d.find(i => i.type === 'stop' && i.kind === 'stay_night')).toMatchObject({ start: '15:00' })
+    expect(d.at(-1)).toMatchObject({ type: 'end', label: 'Check out', at: '10:00' })
   })
 })

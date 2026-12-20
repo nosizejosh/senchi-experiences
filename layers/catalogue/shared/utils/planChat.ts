@@ -7,6 +7,7 @@
 import type { Mood } from '../../../themes/shared/utils/occasions'
 import type { StopKind } from './dayLayout'
 import { nextWeekday, startDayOf } from './stayDates'
+import type { DeckRules } from './plannerDefaults'
 
 export type ChatStep = 'what' | 'when' | 'who' | 'feel'
 
@@ -82,8 +83,8 @@ const isoAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:0
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /** "Which day?": the occasion's own day (a Saturday unless it says otherwise, #167) after today, the one after, or the calendar */
-export function whenTiles(today: string, slug?: string): WhenTile[] {
-  const day = startDayOf(slug)
+export function whenTiles(today: string, slug?: string, deck?: DeckRules): WhenTile[] {
+  const day = startDayOf(slug, deck)
   const first = nextWeekday(isoAfter(today, 1), day)
   return [
     { label: `This ${WEEKDAY_NAMES[day]}`, date: first },
