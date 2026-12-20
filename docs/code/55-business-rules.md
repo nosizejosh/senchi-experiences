@@ -4,13 +4,14 @@ Every number or choice the business could want different (D267, #650), where it 
 
 **The guard** (`tests/unit/docs/business-rules.test.ts`, with `scripts/lib/rule-numbers.mjs`): every UPPER_CASE constant in `server/` and each layer's `server/` and `shared/` that holds a number must have a row here naming it and its file, and no file may write more spans of time inline (`24 * HOUR`, `10 * 60_000`, `interval '3 days'`) than section 5 allows. A new rule fails it: make it a setting (D267), or, if it is a fixed guarantee or technical, add its row with why. A rule that moves to a setting keeps its row, with the group it moved to.
 
-Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). Batches are the pull requests under #650, in order: 1 Weather (#651, done), 2 Booking (#657, done), then the issue named on each row.
+Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). A host group (`hostOwned`, #658) is saved per host as `rules.<group>@<organisation id>` through `GET`/`PUT`/`DELETE /api/host/:slug/rules/:group` (members read; the owner or a sys-admin changes it with two-step sign-in) and shown with `<AdminRuleSettings group="…" :host="slug">` in the host's Settings → Booking rules. Batches are the pull requests under #650, in order: 1 Weather (#651, done), 2 Booking (#657, done), 3 Partner answers (#658, done), then the issue named on each row.
 
 ## 1. Already settings
 
 | Rule | Where it lives | Setting | Decision |
 | --- | --- | --- | --- |
 | Bookings and holds: places held while the guest pays (15 minutes), bookings waiting per phone or email on one stop (3), groups larger than this ask for a quote (10), how far ahead people can book (548 days), how far ahead departures are made (120 days), how far ahead an experience page lists closed dates (90 days), a quote request late after (24 hours), balances shown before they fall due (7 days) | `layers/booking/shared/utils/bookingRules.ts` `BOOKING_DEFAULTS`, `BOOKING_RULES` | System → Bookings (`rules.booking`); the group size and Today's two are host rules with this platform default until hosts set their own (#674) | D270 |
+| Partner answers: from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning (D8) | `layers/booking/shared/utils/partnerAnswerRules.ts` `PARTNER_ANSWER_DEFAULTS`, `PARTNER_ANSWER_RULES` | System → Bookings (`rules.partner-answers`), and each host's own in Settings → Booking rules (`rules.partner-answers@<host>`): a host rule | D271 |
 | A visit is credited to where it came from for (30 days): the first value of affiliates' link window, which the guest site reads | `layers/booking/shared/utils/cameFrom.ts` `CAME_FROM_DAYS` | System → Gift cards and codes (`affiliate.linkDays`) | D171, D270 |
 | The weather change's calls: late payments, shares, time to pay, hours before the stop, swap refund, swaps offered, next-day moves | `layers/booking/shared/utils/weatherRules.ts` `WEATHER_RULES` | System → Weather (`rules.weather`) | D268 |
 | Split payment: time to pay, deadline before the trip, least time to offer a split, smallest share, group booking hold | `layers/booking/shared/utils/split.ts` `SPLIT_DEFAULTS`, `SPLIT_BOUNDS`, `SPLIT_HOURS`, `SPLIT_LEAD_HOURS`, `SPLIT_MIN_MINUTES`, `SPLIT_MIN_PESEWAS` | System → Groups and split payment (`groups.split`) | D191 |
@@ -29,7 +30,6 @@ Owner: **platform** is a System setting (82Brands); **host** means each host sho
 
 | Rule | Today | Where it lives | Owner | Sensible bounds | Batch |
 | --- | --- | --- | --- | --- | --- |
-| Partners answer asks between these hours, and in the day within | 07:00 to 20:00; 4 hours, else by 10:00 next morning | `layers/booking/shared/utils/partner.ts` `OPEN_HOUR`, `CLOSE_HOUR`, `NEXT_MORNING_HOUR` and inline `4 * HOUR` | host (platform default) | open 05:00 to 12:00, close 16:00 to 23:00, 1 to 12 hours, next morning 07:00 to 14:00 | 3 Partner answers (#658) |
 | The launch cancellation terms (a full refund 14 days or more before, half 7 to 13, none under 7) when neither the stop nor the occasion has its own | 14/100, 7/50, 0/0 | `layers/catalogue/shared/utils/cancellation.ts` `LAUNCH_TERMS` | platform | tiers 0 to 90 days, 0 to 100%, never beating the partner's (D9) | 4 Terms and fees (#659) |
 | Paystack's fee in Ghana, grossed into net-rate prices | 1.95% | `layers/catalogue/shared/utils/pricing.ts` `PAYSTACK_FEE_GH` | platform | 0 to 5% (Paystack's published rate) | 4 Terms and fees (#659) |
 | The largest payout sent as one transfer; above it, pay by hand | GH₵20,000 | `layers/booking/server/utils/payoutList.ts` `TRANSFER_CAP_PESEWAS` | platform | GH₵100 to Paystack's own transfer limit | 4 Terms and fees (#659) |
@@ -117,7 +117,7 @@ The guard counts them per file; a file may not gain one. Rules among them are in
 | `layers/booking/server/utils/weatherPlans.ts` | 4 | forecast cache and re-check times, moves told within 2 days (technical) |
 | `layers/booking/shared/utils/weather.ts` | 2 | re-check a forecast after 55 minutes on the day, 20 hours before (technical) |
 | `layers/booking/shared/utils/liveDay.ts` | 5 | `UNDO_MS`, `LATE_MS`, `CONTACT_BEFORE_MS`, `CONTACT_AFTER_MS`, a live trip's end (batch 5; section 3) |
-| `layers/booking/shared/utils/partner.ts` | 3 | partner answers (batch 3) |
+| `layers/booking/shared/utils/partner.ts` | 1 | the next morning is a day on (unit) |
 | `layers/booking/shared/utils/split.ts` | 1 | a quote's last day ends at midnight (technical) |
 | `layers/booking/shared/utils/splitReminders.ts` | 1 | `DAY` (unit) |
 | `layers/groups/server/api/groups/[code]/act.post.ts` | 1 | a vote closes at least 10 minutes ahead (section 3) |
