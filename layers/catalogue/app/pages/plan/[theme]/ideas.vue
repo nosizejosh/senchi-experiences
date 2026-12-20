@@ -34,11 +34,10 @@ const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
 const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
 const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
 
-const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
+/* With System → Planner's deck size and first days (#661, D272), in one wait */
+const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
-/* System → Planner's deck size and first days (#661, D272) */
-const plannerRules = await usePlannerRules()
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
 // Only what a card shows, and no stays the occasion doesn't have: a smaller page to load (#111)

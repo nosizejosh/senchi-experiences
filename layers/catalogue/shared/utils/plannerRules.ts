@@ -36,11 +36,8 @@ export const DAY_RULES: RuleGroup<DayRules> = {
     minutes('dayPassMinutes', 'A day pass with no length of its own', 15, 600, undefined, 15)
   ],
   defaults: DAY_DEFAULTS,
-  cross: s => s.lunchFrom >= s.lunchLastStart
-    ? 'Lunch\'s last start must be after it is first served.'
-    : s.afterBreakfast >= s.freeDayUntil
-      ? 'A free day must run past the time later days start.'
-      : null
+  // The other times' bounds can't cross; lunch's can
+  cross: s => s.lunchFrom >= s.lunchLastStart ? 'Lunch\'s last start must be after it is first served.' : null
 }
 
 export const ROAD_RULES: RuleGroup<RoadRules> = {
@@ -75,7 +72,7 @@ export const DECK_RULES: RuleGroup<DeckRules> = {
   title: 'Ideas and first days',
   intro: 'The keep-or-skip deck, and the day a plan starts on when the guest hasn\'t chosen one (always three or more days ahead, so partners have notice).',
   fields: [
-    { key: 'deckMax', kind: 'number', label: 'Cards in the keep-or-skip deck', unit: 'count', min: 3, max: 20 },
+    { key: 'deckMax', kind: 'number', label: 'Cards in the keep-or-skip deck', help: 'At most 12: a day is priced with up to 12 stops.', unit: 'count', min: 3, max: 12 },
     { key: 'businessTripStart', kind: 'choice', label: 'A business trip starts on', help: 'Midweek nights.', options: WEEKDAYS },
     { key: 'romanticWeekendStart', kind: 'choice', label: 'A romantic weekend starts on', options: WEEKDAYS },
     { key: 'funeralWeekendStart', kind: 'choice', label: 'A funeral weekend starts on', options: WEEKDAYS },

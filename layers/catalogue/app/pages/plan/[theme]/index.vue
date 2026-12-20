@@ -85,7 +85,8 @@ const ideasLink = computed(() => `/plan/${slug.value}/ideas${own ? `?own=${own}`
 const config = useRuntimeConfig().public
 const appName = config.appName || 'Senchi Experiences'
 
-const { data: theme, error } = await useFetch<ThemePage>(() => `/api/themes/${slug.value}`)
+/* System → Planner's rules (#661, D272) come with the occasion, in one wait: the day's times, travel, pick-ups, each occasion's first day */
+const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
 if (error.value || !theme.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
@@ -101,8 +102,6 @@ const todayIso = () => new Date().toISOString().slice(0, 10)
 const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
-/* System → Planner's rules (#661, D272): the day's times, travel, pick-ups, each occasion's first day */
-const plannerRules = await usePlannerRules()
 /* Each occasion starts on its own day (#167): a business trip midweek, a romantic weekend on a Friday, the rest on a Saturday */
 const date = ref(defaultStartDate(slug.value, todayIso(), plannerRules.value.deck))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
@@ -505,7 +504,7 @@ const tip = computed(() => {
   if (!s) return null
   if (unavailable(s.product)) return `${unavailableWhy(s.product)}, so I can't book it then. ${hasStay.value ? 'Put it on another day' : 'Change the day'}, swap it, or remove it.`
   if (s.clash) return s.clash
-  if (fixed(kindOf(s))) return kindOf(s) === 'transfer' ? 'Your driver collects you in Accra and brings you home. Times move with your day.' : 'Check-in is from 14:00.'
+  if (fixed(kindOf(s))) return kindOf(s) === 'transfer' ? 'Your driver collects you in Accra and brings you home. Times move with your day.' : `Check-in is from ${toClock(plannerRules.value.day.checkIn)}.`
   if (s.pinned && s.suggested !== s.start) return `You chose ${s.start}. I'd suggest ${s.suggested} here.`
   return `I've put this at ${s.start}${s.end && s.end !== s.start ? `, ending about ${s.end}` : ''}.`
 })
@@ -1183,7 +1182,7 @@ function onShared(how: 'sheet' | 'copied' | 'whatsapp') {
 }
 function addToCalendar() {
   const places = Object.fromEntries((options.value ?? []).map(o => [o.slug, o.meetingPoint ?? null]))
-  const events = calendarEvents(day.value, date.value, { nights: hasStay.value ? nights.value : undefined, places })
+  const events = calendarEvents(day.value, date.value, { nights: hasStay.value ? nights.value : undefined, places, checkOut: toClock(plannerRules.value.day.checkOut) })
   const ics = buildIcs(events, {
     name: `${t.value.name}, ${niceDate.value}`,
     uid: `${slug.value}-${date.value}`,

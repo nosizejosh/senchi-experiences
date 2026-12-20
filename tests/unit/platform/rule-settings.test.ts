@@ -88,7 +88,8 @@ describe('every group of rules', () => {
 describe('the planner\'s rules (#661, D272)', () => {
   it('keep lunch and a free day in order', () => {
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 840, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
-    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, afterBreakfast: 660, freeDayUntil: 900 })).toHaveProperty('settings')
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 810, lunchLastStart: 810 })).toEqual({ error: 'Lunch\'s last start must be after it is first served.' })
+    expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, lunchFrom: 795, lunchLastStart: 810 })).toHaveProperty('settings')
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, pickup: 425 })).toEqual({ error: 'A transfer from Accra picks up at: in 15-minute steps.' })
   })
   it('a booking lays out with the rules it kept; one made before reads the defaults', () => {
