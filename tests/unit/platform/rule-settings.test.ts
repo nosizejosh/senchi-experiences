@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { checkRules, ruleValueWords, rulesDiff, rulesFrom, type RuleGroup } from '../../../layers/shared/shared/utils/ruleSettings'
 import { WEATHER_RULES } from '../../../layers/booking/shared/utils/weatherRules'
+import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
+import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRules'
+import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -44,11 +47,38 @@ describe('checkRules', () => {
   })
 })
 
+describe('times of day, metres and steps (#660)', () => {
+  const T: RuleGroup<{ [k: string]: number | string, from: number, near: number }> = {
+    key: 't', title: 'T', intro: '',
+    fields: [
+      { key: 'from', kind: 'number', label: 'From', unit: 'time', min: 360, max: 600, step: 60 },
+      { key: 'near', kind: 'number', label: 'Near', unit: 'metres', min: 100, max: 2000, step: 50 }
+    ],
+    defaults: { from: 480, near: 300 }
+  }
+  it('says a time of day as the clock, and metres', () => {
+    expect(ruleValueWords(T.fields[0]!, 480)).toBe('08:00')
+    expect(ruleValueWords(T.fields[0]!, 615)).toBe('10:15')
+    expect(ruleValueWords(T.fields[1]!, 1500)).toBe('1,500 metres')
+    expect(rulesDiff(T, T.defaults, { from: 540, near: 300 })).toEqual([{ field: 'from', label: 'From', before: '08:00', after: '09:00' }])
+  })
+  it('refuses a value off its steps or out of its times', () => {
+    expect(checkRules(T, { from: 510, near: 300 })).toEqual({ error: 'From: on the hour.' })
+    expect(checkRules(T, { from: 660, near: 300 })).toEqual({ error: 'From: a time from 06:00 to 10:00.' })
+    expect(checkRules(T, { from: 540, near: 325 })).toEqual({ error: 'Near: in steps of 50 metres.' })
+    expect(checkRules(T, { from: 540, near: 350 })).toEqual({ settings: { from: 540, near: 350 } })
+  })
+})
+
 describe('every group of rules', () => {
-  for (const g of [WEATHER_RULES]) {
+  it('every group is registered for System, under its own key', () => {
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['live_day', 'reminders', 'weather'])
+  })
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
+      for (const f of g.fields) if (f.kind === 'number' && f.step) expect([f.key, f.min % f.step, f.max % f.step, Number(g.defaults[f.key]) % f.step]).toEqual([f.key, 0, 0, 0])
     })
   }
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byTravel, clockWords, hoursFromGhana, roundSpot, startPlace, straightKm, shownMinutes, travelBand, tripClockNote, travelMinutes, travelWords } from '../../../layers/catalogue/shared/utils/nearYou'
+import { byTravel, ruleClockWords, hoursFromGhana, roundSpot, startPlace, straightKm, shownMinutes, travelBand, tripClockNote, travelMinutes, travelWords } from '../../../layers/catalogue/shared/utils/nearYou'
 
 const senchi = { lat: 6.2546, lng: 0.0839 }
 const akosombo = { lat: 6.2959, lng: 0.051 }
@@ -61,9 +61,9 @@ describe('clocks', () => {
     expect(hoursFromGhana('Not/AZone', new Date())).toBe(0)
   })
   it('says ahead or behind, nothing when it\'s the same', () => {
-    expect(clockWords('London', 1)).toBe('London is 1 hour ahead')
-    expect(clockWords('New York', -4)).toBe('New York is 4 hours behind')
-    expect(clockWords('Accra', 0)).toBeNull()
+    expect(ruleClockWords('London', 1)).toBe('London is 1 hour ahead')
+    expect(ruleClockWords('New York', -4)).toBe('New York is 4 hours behind')
+    expect(ruleClockWords('Accra', 0)).toBeNull()
   })
 })
 

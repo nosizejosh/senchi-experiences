@@ -80,3 +80,13 @@ describe('the email', () => {
     expect(m.subject).toBe('Senchi: 2 partner checks ran out or run out soon at Senchi Retreat')
   })
 })
+
+describe('System → Reminders sets how early and how late (#660, D271)', () => {
+  const t = { checkWarnDays: 7, checkCatchUpDays: 1 }
+  it('warns from the set days, and catches up only the set days late', () => {
+    expect(remindersFor(check('2027-01-18'), TODAY, t).map(r => r.stage)).toEqual([]) // 8 days left
+    expect(remindersFor(check('2027-01-17'), TODAY, t).map(r => r.stage)).toEqual(['warn']) // 7 days left
+    expect(remindersFor(check('2027-01-09'), TODAY, t).map(r => r.stage)).toEqual(['day']) // a day late
+    expect(remindersFor(check('2027-01-08'), TODAY, t).map(r => r.stage)).toEqual([]) // two days late
+  })
+})

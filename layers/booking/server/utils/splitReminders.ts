@@ -7,6 +7,8 @@ import { gsmText } from '~~/server/utils/sms'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { splitDue } from '../../shared/utils/split'
 import { COLLECTING, nextNudge, nudgeAllowed, splitReminderMessage, roundDue, type ReminderRound } from '../../shared/utils/splitReminders'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { getSplitSettings } from './splitSettings'
 import { groupBooking, splitPaysOf } from './splitPayment'
 import { BookingError } from './submitBooking'
@@ -61,6 +63,7 @@ interface Context {
 /** Sends one round to one payer: the log line, and whether a channel reached them (or the outbox held it, D88). Never throws: a refusal is kept on its ledger row and tried again on the next run */
 async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPesewas: number, deposit: boolean, from: string | null): Promise<{ line: string, reached: boolean }> {
   const s = receiptSettings()
+  const { splitLastHours } = await rulesNow(REMINDER_RULES)
   const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
   const msg = s.base
     ? splitReminderMessage({
@@ -76,7 +79,8 @@ async function sendOne(ctx: Context, p: PayerRow, round: ReminderRound, amountPe
         balanceDueDate: ctx.b.balanceDueDate,
         link: `${s.base}/g/${ctx.groupCode}`,
         quote: ctx.b.status === 'quoted',
-        balance: !COLLECTING.includes(ctx.b.status)
+        balance: !COLLECTING.includes(ctx.b.status),
+        lastHours: splitLastHours
       })
     : null
   const r = await notifyGuest({
@@ -119,6 +123,7 @@ async function dueNow(db: Db, b: BookingRow) {
  */
 export async function remindSplitPayers(now = new Date()): Promise<string[]> {
   const db = getAdminDB()
+  const timings = await rulesNow(REMINDER_RULES)
   const day = now.toISOString().slice(0, 10)
   const rows = await db.select().from(booking).where(sql`${booking.split} is not null and ${booking.groupPlanId} is not null and (
     (${inArray(booking.status, COLLECTING)} and ${booking.holdExpiresAt} > ${now.toISOString()}::timestamptz)
@@ -138,7 +143,7 @@ export async function remindSplitPayers(now = new Date()): Promise<string[]> {
       const retry = mine.find(s => !s.round.startsWith('nudge:') && s.status === 'failed' && fresh(s))
       const rounds = new Set(mine.filter(s => s.status !== 'failed' || !fresh(s)).map(s => s.round))
       const startAt = mine.filter(s => s.round === 'start').reduce<Date | null>((a, s) => !a || s.createdAt < a ? s.createdAt : a, null)
-      const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now)
+      const round = retry && now_ > 0 && p.status === 'due' ? retry.round as ReminderRound : roundDue({ status: b.status, split: b.split, deadline: b.holdExpiresAt, pays: splitPaysOf(b), balanceDueDate: b.balanceDueDate }, { number: p.number, isOrganiser: p.isOrganiser, status: p.status, nowPesewas: now_ }, rounds, startAt, now, timings)
       if (!round) continue
       out.push(`${b.code} ${(await sendOne(ctx, p, round, now_, due.phase === 'deposit', null)).line}`)
     }
@@ -161,6 +166,7 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   if (!collecting) throw new BookingError(409, 'Nothing is being collected now: the booking is paid, or its time to pay ran out.')
   const ctx = await contextOf(db, b)
   if (!ctx) throw new BookingError(409, 'The booking isn\'t a group\'s.')
+  const timings = await rulesNow(REMINDER_RULES)
   const { payers, due } = await dueNow(db, b)
   const targets = payers.filter(p => p.status === 'due' && (due.rows.find(r => r.id === p.id)?.nowPesewas ?? 0) > 0 && p.groupMemberId !== by.id && (who === 'all' || p.number === who))
   if (who !== 'all' && !targets.length) throw new BookingError(409, 'They have nothing to pay now.')
@@ -169,11 +175,11 @@ export async function nudgePayers(groupId: string, who: number | 'all', by: { id
   const unreachable: string[] = []
   for (const p of targets) {
     const rows = await db.select({ round: payerReminder.round, createdAt: payerReminder.createdAt, status: payerReminder.status }).from(payerReminder).where(eq(payerReminder.payerId, p.id))
-    // Only a reminder that went (or the outbox held) counts towards the six hours
+    // Only a reminder that went (or the outbox held) counts towards the gap (six hours by default)
     const last = rows.filter(r => r.round.startsWith('nudge:') && ['sent', 'held', 'sending'].includes(r.status)).reduce<Date | null>((a, r) => !a || r.createdAt > a ? r.createdAt : a, null)
-    const ok = nudgeAllowed(last, now)
+    const ok = nudgeAllowed(last, now, timings)
     if (!ok.ok) {
-      if (who !== 'all') throw new BookingError(409, `${p.name ?? 'They'} had a reminder from the organisers in the last 6 hours. You can remind them again after ${ok.at.toISOString().slice(11, 16)}.`, { at: ok.at.toISOString() })
+      if (who !== 'all') throw new BookingError(409, `${p.name ?? 'They'} had a reminder from the organisers in the last ${timings.splitNudgeGapHours === 1 ? 'hour' : `${timings.splitNudgeGapHours} hours`}. You can remind them again after ${ok.at.toISOString().slice(11, 16)}.`, { at: ok.at.toISOString() })
       later.push(String(p.number))
       continue
     }

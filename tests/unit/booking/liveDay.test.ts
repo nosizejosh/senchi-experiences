@@ -249,3 +249,23 @@ describe('the family\'s page', () => {
     expect(statusLabel(null)).toBeNull()
   })
 })
+
+describe('System → Reminders sets late, near and the day\'s end (#660, D271)', () => {
+  const t = { lateMinutes: 30, nearMetres: 1000, endHours: 1 }
+  it('a pick-up is late after the set minutes', () => {
+    expect(pickupLate(pickup, [], at('07:15'), t)).toBe(false)
+    expect(pickupLate(pickup, [], at('07:30'), t)).toBe(true)
+    expect(nowWords(pickup, [], at('07:20'), t).late).toBe(false)
+    expect(nowWords(pickup, [], at('07:30'), t).late).toBe(true)
+  })
+  it('the day ends the set hours after the last stop starts', () => {
+    expect(dayOver([pickup, cruise], [], at('09:59'), t)).toBe(false)
+    expect(dayOver([pickup, cruise], [], at('10:00'), t)).toBe(true)
+  })
+  it('a phone within the set metres has arrived', () => {
+    const port = { lat: 6.2927, lng: 0.0496 }
+    const d = (m: number) => ({ lat: port.lat + m / 111_195, lng: port.lng })
+    expect(nearMeetingPlace(d(900), port, t)).toBe(true)
+    expect(nearMeetingPlace(d(1001), port, t)).toBe(false)
+  })
+})

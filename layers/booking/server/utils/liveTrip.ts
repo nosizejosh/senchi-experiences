@@ -9,6 +9,8 @@ import {
   canUndo, contactWindowOpen, familyHeadline, firstName, isLiveDay, latest, shareEndsAt, shareState, statusLabel, tapProblem, tapsFor,
   type EventKind, type LiveStop, type PartnerKind, type TripEvent
 } from '../../shared/utils/liveDay'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
 
@@ -151,7 +153,7 @@ export async function familyView(token: string, o: { count: boolean }, now = new
   if (o.count) await db.update(tripShare).set({ opened: sql`${tripShare.opened} + 1` }).where(eq(tripShare.id, s.id))
   const stops = await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights, organizationId: b.organizationId })
   const events = await liveEvents(b.id)
-  const head = familyHeadline(name, stops, events, now)
+  const head = familyHeadline(name, stops, events, now, await rulesNow(LIVE_DAY_RULES))
   return {
     state: 'on' as const,
     name,
@@ -168,6 +170,12 @@ export async function familyView(token: string, o: { count: boolean }, now = new
 
 /* ---------- The guest's live day (D204, D206) ---------- */
 
+/** What the guest's page needs of System → Reminders' live-day rules */
+async function liveTimings() {
+  const r = await rulesNow(LIVE_DAY_RULES)
+  return { lateMinutes: r.lateMinutes, nearMetres: r.nearMetres, endHours: r.endHours }
+}
+
 /** What the trip hub needs on the day: the stops, every tap, the share; `live` false outside the day */
 export async function guestLive(b: Booked, now = new Date()) {
   if (!TRIP_STATUSES.has(b.status)) return { live: false as const }
@@ -181,7 +189,9 @@ export async function guestLive(b: Booked, now = new Date()) {
     stops,
     events: await liveEvents(b.id),
     share: await shareFor(b.id, now),
-    canShare: !surprise
+    canShare: !surprise,
+    /** Late, near and the day's end, as System → Reminders has them now (#660, D271) */
+    timings: await liveTimings()
   }
 }
 

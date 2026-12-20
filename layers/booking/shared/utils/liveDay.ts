@@ -5,8 +5,14 @@
  * link stops. Pure and unit-tested; every status comes from a tap (a
  * partner's, or the guest's own), never from tracking. Accra is GMT all
  * year, so a time in UTC is the clock on the wall (as in weather.ts).
- * docs/code/50-trip-companion.md.
+ * docs/code/50-trip-companion.md. Late, near and the day's end are System →
+ * Reminders' (#660, D271): the server sends them with the live view.
  */
+import { LIVE_DAY_RULES, type LiveDayRules } from './liveDayRules'
+
+/** The live day's timings: the server's, or the defaults (as built) */
+export type LiveTimings = Pick<LiveDayRules, 'lateMinutes' | 'nearMetres' | 'endHours'>
+const TIMINGS: LiveTimings = LIVE_DAY_RULES.defaults
 
 export type PartnerKind = 'on_my_way' | 'here' | 'picked_up' | 'guests_arrived' | 'boarding' | 'back'
 export type EventKind = PartnerKind | 'checked_in' | 'undone'
@@ -32,10 +38,6 @@ export const STOP_TAPS: PartnerKind[] = ['guests_arrived', 'boarding', 'back']
 export const ETA_CHOICES = [10, 20, 30, 40, 60]
 
 export const UNDO_MS = 2 * 60_000
-/** A pick-up is late when no Here or Picked up tap has come this long after its time */
-export const LATE_MS = 15 * 60_000
-/** A phone this close to the meeting place counts as arrived (D206) */
-export const NEAR_METRES = 300
 /** A transfer's partner sees the lead guest's name and phone from this long before the pick-up to this long after (D205) */
 export const CONTACT_BEFORE_MS = 2 * 3_600_000
 export const CONTACT_AFTER_MS = 2 * 3_600_000
@@ -118,21 +120,21 @@ export interface NowWords {
 }
 
 /** Is a pick-up late: no Here or Picked up tap this long after its time (D205) */
-export function pickupLate(stop: LiveStop, events: TripEvent[], now: Date): boolean {
+export function pickupLate(stop: LiveStop, events: TripEvent[], now: Date, t: Pick<LiveTimings, 'lateMinutes'> = TIMINGS): boolean {
   // Nobody can tap a stop the host runs itself: silence then means nothing (#132 review)
   if (!stop.transfer || stop.tappable === false || !/^\d\d:\d\d$/.test(stop.time)) return false
   const last = latest(events, stop.lineId)
   if (last && (last.kind === 'here' || last.kind === 'picked_up')) return false
-  return now.getTime() - Date.parse(`${stop.date}T${stop.time}:00Z`) >= LATE_MS
+  return now.getTime() - Date.parse(`${stop.date}T${stop.time}:00Z`) >= t.lateMinutes * 60_000
 }
 
 /** What the Now card says for one stop (D204). The words say what the partner told me, never what is true on the road */
-export function nowWords(stop: LiveStop, events: TripEvent[], now: Date): NowWords {
+export function nowWords(stop: LiveStop, events: TripEvent[], now: Date, t: LiveTimings = TIMINGS): NowWords {
   const last = latest(events, stop.lineId)
   const updated = last ? clock(last.at) : null
   const mins = minutesUntil(stop.date, stop.time, now)
   if (stop.transfer) {
-    if (pickupLate(stop, events, now)) {
+    if (pickupLate(stop, events, now, t)) {
       return {
         title: 'I haven\'t heard from your driver',
         line: `${last ? `No update since ${clock(last.at)}` : 'No update yet'}, and it's ${clock(now.toISOString())}. Call first. If there's no answer, a person here will help.`,
@@ -187,16 +189,16 @@ export function currentStop(stops: LiveStop[], events: TripEvent[], now?: Date):
   return open ?? sorted.at(-1) ?? null
 }
 
-/** The day is over: every stop is behind us, and the last one was tapped Back or Picked up or started 3 hours ago */
-export function dayOver(stops: LiveStop[], events: TripEvent[], now: Date): boolean {
+/** The day is over: every stop is behind us, and the last one was tapped Back or Picked up or started `endHours` (3) ago */
+export function dayOver(stops: LiveStop[], events: TripEvent[], now: Date, t: Pick<LiveTimings, 'endHours'> = TIMINGS): boolean {
   const sorted = inOrder(stops)
   const last = sorted.at(-1)
   if (!last) return false
   if (!sorted.slice(0, -1).every((s, i) => finished(s, sorted[i + 1], events, now))) return false
   const k = latest(events, last.lineId)?.kind
   if (k === 'back' || k === 'picked_up') return true
-  const t = startsAt(last)
-  return t == null ? now.toISOString().slice(0, 10) > last.date : now.getTime() >= t + 3 * 3_600_000
+  const start = startsAt(last)
+  return start == null ? now.toISOString().slice(0, 10) > last.date : now.getTime() >= start + t.endHours * 3_600_000
 }
 
 /** The stops after the current one, each with the time until it ("in 38 min") */
@@ -230,8 +232,8 @@ export function distanceMetres(a: { lat: number, lng: number }, b: { lat: number
   return Math.round(2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(h))))
 }
 
-/** Is a phone within 300 m of the meeting place; the position stays in the browser (D206) */
-export const nearMeetingPlace = (phone: { lat: number, lng: number }, place: { lat: number, lng: number }): boolean => distanceMetres(phone, place) <= NEAR_METRES
+/** Is a phone within `nearMetres` (300 m) of the meeting place; the position stays in the browser (D206) */
+export const nearMeetingPlace = (phone: { lat: number, lng: number }, place: { lat: number, lng: number }, t: Pick<LiveTimings, 'nearMetres'> = TIMINGS): boolean => distanceMetres(phone, place) <= t.nearMetres
 
 /** "about 3 km", "about 800 m": how far, rounded so it never claims precision */
 export function farWords(metres: number): string {
@@ -275,9 +277,9 @@ export function statusLabel(kind: EventKind | undefined | null, minutes?: number
  * The family's headline (D207): where the day is, in the third person, from
  * the same taps. Never a place beyond the stop's own name, never a number.
  */
-export function familyHeadline(name: string, stops: LiveStop[], events: TripEvent[], now: Date): { title: string, updated: string | null } {
+export function familyHeadline(name: string, stops: LiveStop[], events: TripEvent[], now: Date, t: Pick<LiveTimings, 'endHours'> = TIMINGS): { title: string, updated: string | null } {
   const cur = currentStop(stops, events, now)
-  if (cur && dayOver(stops, events, now)) return { title: `${name}'s day is done.`, updated: null }
+  if (cur && dayOver(stops, events, now, t)) return { title: `${name}'s day is done.`, updated: null }
   if (!cur) return { title: `${name}'s day hasn't started yet.`, updated: null }
   const last = latest(events, cur.lineId)
   const updated = last ? clock(last.at) : null

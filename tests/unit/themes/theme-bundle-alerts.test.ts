@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bundleAlertMessage, dueGaps, planGaps, THEME_BUNDLE_AGAIN_DAYS, type BundleGap, type OpenGap } from '../../../layers/themes/shared/utils/themeBundleAlerts'
+import { bundleAlertMessage, dueGaps, planGaps, type BundleGap, type OpenGap } from '../../../layers/themes/shared/utils/themeBundleAlerts'
+import { REMINDER_RULES } from '../../../layers/booking/shared/utils/reminderRules'
+
+const THEME_BUNDLE_AGAIN_DAYS = REMINDER_RULES.defaults.themeBundleAgainDays
 
 const gap = (theme: string, product: string): BundleGap => ({ theme, product, label: `${product} label`, reason: 'not published in Catalogue yet' })
 const open = (id: string, theme: string, product: string, o: Partial<OpenGap> = {}): OpenGap => ({ id, themeSlug: theme, productSlug: product, label: `${product} label`, reason: 'not published in Catalogue yet', notifiedAt: null, notifiedVia: null, remindedAt: null, ...o })
