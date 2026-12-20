@@ -1,6 +1,7 @@
 /** Slots from schedule rules (#34) */
 import { describe, expect, it } from 'vitest'
-import { slotChanges, slotsFor, SLOT_DAYS, type SlotHave } from '../../../layers/catalogue/shared/utils/slots'
+import { slotChanges, slotsFor, type SlotHave } from '../../../layers/catalogue/shared/utils/slots'
+import { BOOKING_DEFAULTS } from '../../../layers/booking/shared/utils/bookingRules'
 
 const weekend = { daysOfWeek: [0, 6], startTimes: ['10:00', '14:00'], capacityPerSlot: 20, validFrom: '2027-01-01', validTo: null }
 
@@ -12,10 +13,10 @@ describe('slotsFor', () => {
       '2027-01-02 10:00 20', '2027-01-02 14:00 20', '2027-01-03 10:00 20', '2027-01-03 14:00 20'
     ])
   })
-  it('120 days ahead by default', () => {
+  it('120 days ahead by default (System → Bookings, #657)', () => {
     const daily = { daysOfWeek: [0, 1, 2, 3, 4, 5, 6], startTimes: ['14:00'], capacityPerSlot: 1, validFrom: '2026-01-01', validTo: null }
-    const s = slotsFor([daily], [], '2027-01-01')
-    expect(s.length).toBe(SLOT_DAYS)
+    const s = slotsFor([daily], [], '2027-01-01', BOOKING_DEFAULTS.slotDays)
+    expect(s.length).toBe(120)
     expect(s.at(-1)!.onDate).toBe('2027-04-30')
   })
   it('respects valid from and to', () => {

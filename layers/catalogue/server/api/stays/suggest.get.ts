@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { isIsoDate } from '../../../shared/utils/quote'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../../../booking/shared/utils/bookingRules'
 /**
  * GET /api/stays/suggest?date=&nights=&guests=&occasion=&spend=&feel= — public
  * (#207, D46). The published stays that can sleep the group on every night,
@@ -19,7 +21,6 @@ const query = z.object({
   feel: z.enum(['quiet', 'lively']).optional()
 })
 
-const DAY_MS = 86_400_000
 
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`stays:${clientIp(event)}`, 60, 60_000)) {
@@ -29,9 +30,9 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'Give a date (YYYY-MM-DD), 1 to 14 nights, 1 to 200 guests, and optionally an occasion, a spend (light, middle, treat) and a feel (quiet, lively).' })
   const { date, nights, guests, occasion, spend, feel } = parsed.data
   const today = new Date().toISOString().slice(0, 10)
-  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  const ahead = await rulesNow(BOOKING_RULES)
   if (date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+  if (date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   // The points come from System → Suggestions (#216), cached for a minute
   const result = await stayOptions({ date, nights, guests, occasion, spend, feel }, await getSuggestWeights())

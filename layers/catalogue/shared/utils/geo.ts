@@ -74,6 +74,8 @@ export interface GeoSite {
   bookingOpensText: string
   /** The seller of record the product pages name (D6, D62); llms-full.txt's answers use it as the pages do */
   sellerName?: string
+  /** The launch cancellation terms now (System → Themes, #659): the product answers say them as the pages do */
+  launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }>
 }
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
@@ -221,7 +223,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
       if (e.description) lines.push('', md(e.description))
       if (e.included.length) lines.push('', `Included: ${e.included.map(md).join('; ')}`)
       // The same questions and answers as the product's page (D96, #391), so an assistant needn't fetch each page
-      const faqs = productFaqs({ ...e, kind: e.kind ?? 'experience' }, site.sellerName ?? '')
+      const faqs = productFaqs({ ...e, kind: e.kind ?? 'experience', launchTerms: site.launchTerms }, site.sellerName ?? '')
       if (faqs.length) lines.push('', '#### Questions')
       for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }

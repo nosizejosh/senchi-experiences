@@ -19,7 +19,7 @@ The **Products** tab lists everything you sell, with:
 
 Tap a product to edit it.
 
-**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in, rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
+**Price.** Enter the partner's net rate in cedis and the markup (15% unless you change it). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches each product when it is next saved), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
 
 **Publishing.** A product shows on the guest site only when it is published. The panel on the right lists what's missing:
 - the partner's rate in writing;
@@ -43,7 +43,7 @@ When nothing is missing, tap **Save and publish**. **Unpublish** hides it again 
 
 **Who it suits (stays, #208).** A stay's page has **Who it suits**, which is what the planner reads to suggest the stay that fits a guest's trip (the guest can always pick another). Tap the **occasions** it suits: a stay can suit several, and occasions not bookable yet are marked. Tap its **feel**: guests ask for Quiet or Lively, and the others (romantic, family, group, solo, work) describe it. Pick a **price band** for what guests asking for Light, Middle or A treat should see, or **Let the price decide** from the price a guest a night. Units at one place that can be booked together for a big group share a **Booked together as** key, like `senchi-retreat` for Senchi's flats; a key only joins stays from the same supplier, and the keys that supplier's other stays use are listed to pick from. **Best for** is for a unit that sleeps more than it suits: the studio sleeps 2 but is best for 1, so a couple can book it and the planner says it's tight. Press **Save**; guests' suggestions change on their next search. The card shows once a product is saved as a **Night's stay**.
 
-**Slots.** Every night the site makes the bookable slots for the next 120 days from each product's schedule. When you add or remove a rule or a closed date, that product's slots change within a minute. A closed day keeps its slots but closes them, so nothing already booked is lost; bookings (from slice 3) hold places in these slots.
+**Slots.** Every night the site makes the bookable slots for the next 120 days (System → Bookings sets how far) from each product's schedule. When you add or remove a rule or a closed date, that product's slots change within a minute. A closed day keeps its slots but closes them, so nothing already booked is lost; bookings (from slice 3) hold places in these slots.
 
 **Schedule.** Add when it runs (for example Sat and Sun, 10:00 and 14:00, 20 places) and any closed dates or days with fewer places. Times are Ghana time. One rule per set of days that share the same times and places: different times on another day means another rule for that day. A rule that repeats a day already covered for the same dates is refused with the reason, so a day never has two answers. Seasonal rules with separate dates are fine.
 

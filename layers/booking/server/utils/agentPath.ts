@@ -7,7 +7,7 @@ import { allowRequest } from '~~/server/utils/rateLimit'
 import { PLAN_REQUEST_HELP, planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
 import { v1Booking, v1Quote } from '../../../catalogue/shared/utils/apiV1'
 import { guestTaxes } from '../../../catalogue/shared/utils/tax'
-import { isBookingCode, startingStatus } from '../../shared/utils/holds'
+import { isBookingCode } from '../../shared/utils/holds'
 import { BookingError, submitBody, submitBooking } from './submitBooking'
 import { bookingView } from './bookingView'
 import { bookingStatusToken, bookingToken, checkBookingStatusToken } from './bookingLink'
@@ -59,20 +59,20 @@ export async function agentQuote(raw: unknown, ip: string, origin: string) {
   if (!allowRequest(`quote:${ip}`, 60, 60_000)) throw tooMany('Too many quotes from this address. Wait a minute and try again.')
   const parsed = quoteBody.safeParse(raw)
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
-  const { theme, policy, quote, products, taxes, taxSettings } = await planDay(noArrivals(parsed.data))
+  const { theme, policy, quote, products, taxes, taxSettings, hostPrices } = await planDay(noArrivals(parsed.data))
   return v1Quote({
     theme: theme.slug,
     quote,
     policy,
     ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, refundTiers: products.get(l.product)!.ownTerms! }] : []),
-    needsQuote: startingStatus(quote, theme.bookingMode) === 'requested',
+    needsQuote: hostPrices,
     taxes: guestTaxes(taxes, taxSettings.show)
   }, origin)
 }
 
 /**
  * Books for a person (`submitBooking()`, via 'agent'): priced again on the
- * server, places held for 15 minutes, the terms left for the person to agree
+ * server, places held for the hold time (System → Bookings), the terms left for the person to agree
  * on the page in `paymentUrl`. Booking open (or `admin`, a signed-in
  * sys-admin) first, then 10 a minute per address. `created` is false for a
  * retry with the same key from the same agent. `keyName` names the key in

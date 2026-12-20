@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * One company (#63, D223, D224): its details for invoices, its rate cards
- * (a price per unit for each product it agreed, for a year at most, never
+ * (a price per unit for each product it agreed, for a year at most by default (System → Bookings, #663), never
  * below what the product costs us) and its invoices. Owners and admins
  * change them; everyone in the host reads. docs/manual/31-companies-and-invoices.md
  */
+import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from '../../../../../shared/utils/companyRules'
 import { fetchProblem, staffCedis } from '../../../../../shared/utils/staff'
 import { lastCardDay } from '../../../../../shared/utils/corporate'
 
@@ -13,7 +14,7 @@ interface Card { id: string, validFrom: string, validTo: string, note: string | 
 interface Product { id: string, slug: string, name: string, kind: string, priceBasis: string, status: string, guestPricePesewas: number | null, floorPesewas: number | null }
 interface Account { id: string, name: string, address: string | null, tin: string | null, billingEmail: string | null, notes: string | null, active: boolean, defaultAllowancePesewas: number | null }
 interface Trip { code: string, onDate: string, status: string, guests: number, totalPesewas: number | null, team: boolean, paidPesewas: number, creditDueOn: string | null }
-interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null }
+interface Data { account: Account, trips: Trip[], cards: Card[], products: Product[], invoices: Array<{ number: string, status: string, totalPesewas: number, issuedAt: string, bookingCode: string }>, canEdit: boolean, credit: Credit | null, canGrantCredit: boolean, link: { createdAt: string, expiresOn: string } | null, /** System → Bookings (#663) */ bounds?: CompanyRules }
 interface Credit { days: number, limitPesewas: number, owedPesewas: number, leftPesewas: number, overdue: boolean }
 
 const route = useRoute()
@@ -61,7 +62,7 @@ const creditEditing = ref(false)
 const creditForm = reactive({ days: '30', limit: '' })
 function editCredit() {
   const c = data.value!.credit
-  Object.assign(creditForm, { days: String(c?.days ?? 30), limit: c ? String(c.limitPesewas / 100) : '' })
+  Object.assign(creditForm, { days: String(c?.days ?? Math.min(30, data.value?.bounds?.creditDaysMax ?? 30)), limit: c ? String(c.limitPesewas / 100) : '' })
   creditEditing.value = true
 }
 async function saveCredit(off = false) {
@@ -135,7 +136,7 @@ const card = reactive<{ validFrom: string, validTo: string, note: string, rows: 
 function openCard(c: Card | null) {
   cardId.value = c?.id ?? null
   const from = c?.validFrom ?? new Date().toISOString().slice(0, 10)
-  Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100 })) : [] })
+  Object.assign(card, { validFrom: from, validTo: c?.validTo ?? lastCardDay(from, months.value), note: c?.note ?? '', rows: c ? c.prices.map(p => ({ productId: p.productId, cedis: p.unitPricePesewas / 100 })) : [] })
   cardOpen.value = true
 }
 const productOf = (pid: string) => data.value?.products.find(p => p.id === pid) ?? data.value?.cards.flatMap(c => c.prices).find(p => p.productId === pid)
@@ -153,7 +154,15 @@ const floorOf = (pid: string) => {
 }
 const low = (r: { productId: string, cedis: number | null }) => r.cedis != null && floorOf(r.productId) != null && Math.round(r.cedis * 100) < floorOf(r.productId)!
 const DAY = /^\d{4}-\d{2}-\d{2}$/
-const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo > lastCardDay(card.validFrom))
+/** How long a card may run, from System → Bookings (#663; a year by default) */
+const bounds = computed(() => data.value?.bounds ?? COMPANY_DEFAULTS)
+const months = computed(() => bounds.value.cardMaxMonths)
+/** "a year", or "6 months" */
+const span = computed(() => months.value === 12 ? 'a year' : `${months.value} ${months.value === 1 ? 'month' : 'months'}`)
+/** A card already agreed keeps its dates (#663): the months in force apply only when its dates change */
+const storedCard = computed(() => cardId.value ? data.value?.cards.find(c => c.id === cardId.value) : undefined)
+const sameDates = computed(() => !!storedCard.value && storedCard.value.validFrom === card.validFrom && storedCard.value.validTo === card.validTo)
+const tooLong = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && !sameDates.value && card.validTo > lastCardDay(card.validFrom, months.value))
 const datesOk = computed(() => DAY.test(card.validFrom) && DAY.test(card.validTo) && card.validTo >= card.validFrom && !tooLong.value)
 const cardReady = computed(() => datesOk.value && card.rows.length > 0 && card.rows.every(r => r.cedis != null && r.cedis > 0 && !low(r)))
 const savingCard = ref(false)
@@ -200,7 +209,7 @@ async function saveCard() {
                 <UButton v-if="data.canEdit" size="sm" icon="i-lucide-plus" label="Add a card" @click="openCard(null)" />
               </div>
             </template>
-            <p v-if="!data.cards.length" class="text-sm text-muted">No rate card yet. A card holds the prices agreed with this company for up to a year; it starts the quote on their bookings.</p>
+            <p v-if="!data.cards.length" class="text-sm text-muted">No rate card yet. A card holds the prices agreed with this company for up to {{ span }}; it starts the quote on their bookings.</p>
             <div v-for="c in data.cards" :key="c.id" class="mb-4 last:mb-0">
               <div class="mb-2 flex flex-wrap items-center gap-2">
                 <span class="font-medium">{{ c.validFrom }} to {{ c.validTo }}</span>
@@ -295,7 +304,7 @@ async function saveCard() {
             <UFormField label="Notes for staff" name="notes">
               <UTextarea v-model="form.notes" :rows="2" class="w-full" maxlength="1000" />
             </UFormField>
-            <UFormField label="Team allowance per person, GH₵" name="allowance" help="Set on a team trip's budget when you link the trip and it has none; the organisers can change it for the trip">
+            <UFormField label="Team allowance per person, GH₵" name="allowance" :help="`${amountRange(bounds.teamMoneyMinPesewas, bounds.teamMoneyMaxPesewas)}. Set on a team trip's budget when you link the trip and it has none; the organisers can change it for the trip`">
               <UInput v-model="form.allowance" inputmode="decimal" class="w-full" placeholder="None" />
             </UFormField>
             <UCheckbox v-model="form.active" label="Active: can be named on new bookings" />
@@ -343,10 +352,10 @@ async function saveCard() {
             </div>
           </template>
           <form v-if="creditEditing" class="space-y-3" @submit.prevent="saveCredit()">
-            <UFormField label="Net days after the trip" name="creditDays" help="1 to 60">
+            <UFormField label="Net days after the trip" name="creditDays" :help="`1 to ${bounds.creditDaysMax}`">
               <UInput v-model="creditForm.days" inputmode="numeric" class="w-full" />
             </UFormField>
-            <UFormField label="Credit limit, GH₵" name="creditLimit" help="The most it may owe at once">
+            <UFormField label="Credit limit, GH₵" name="creditLimit" :help="`The most it may owe at once: ${amountRange(bounds.creditLimitMinPesewas, bounds.creditLimitMaxPesewas)}`">
               <UInput v-model="creditForm.limit" inputmode="decimal" class="w-full" />
             </UFormField>
             <p class="text-xs text-muted">82Brands carries this credit: partners are paid before the company pays. Agree the terms with Finance first.</p>
@@ -366,14 +375,14 @@ async function saveCard() {
         </div>
       </div>
 
-      <UModal v-model:open="cardOpen" :title="cardId ? 'Change the rate card' : 'Add a rate card'" description="A price per unit for each product agreed, for a year at most. Prices include taxes.">
+      <UModal v-model:open="cardOpen" :title="cardId ? 'Change the rate card' : 'Add a rate card'" :description="`A price per unit for each product agreed, for ${span} at most. Prices include taxes.`">
         <template #body>
           <form id="rate-card" class="space-y-3" @submit.prevent="saveCard">
             <div class="flex flex-wrap gap-2">
               <UFormField label="First day" name="validFrom">
                 <UInput v-model="card.validFrom" type="date" />
               </UFormField>
-              <UFormField label="Last day" name="validTo" :error="tooLong ? `A year at most: to ${lastCardDay(card.validFrom)}` : undefined">
+              <UFormField label="Last day" name="validTo" :error="tooLong ? `${span.charAt(0).toUpperCase()}${span.slice(1)} at most: to ${lastCardDay(card.validFrom, months)}` : undefined">
                 <UInput v-model="card.validTo" type="date" />
               </UFormField>
             </div>

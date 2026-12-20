@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { partnerDeadline, staysInstant } from '../../../layers/booking/shared/utils/partner'
+import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
+import { answerWindowWords, hourWords, PARTNER_ANSWER_DEFAULTS, PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
 
 const at = (s: string) => new Date(`${s}Z`)
 const iso = (d: Date) => d.toISOString().slice(0, 16)
@@ -37,5 +39,35 @@ describe('the daily instant allotment (D8, D80)', () => {
   it('0 means no daily limit, and stays never use it', () => {
     expect(staysInstant({ allotment: 0, soldInstantToday: 500, quantity: 9, priceBasis: 'group' })).toBe(true)
     expect(staysInstant({ allotment: 1, soldInstantToday: 1, quantity: 1, priceBasis: 'night' })).toBe(true)
+  })
+})
+
+describe('a host\'s own answer window (#658, D271)', () => {
+  const w = { openHour: 6, closeHour: 22, answerHours: 2, nextMorningHour: 8 }
+  it('the default is D8\'s, and gives what it always gave', () => {
+    expect(PARTNER_ANSWER_DEFAULTS).toEqual({ openHour: 7, closeHour: 20, answerHours: 4, nextMorningHour: 10 })
+    expect(iso(partnerDeadline(at('2027-01-11T09:30:00'), PARTNER_ANSWER_DEFAULTS))).toBe('2027-01-11T13:30')
+  })
+  it('2 hours from 06:00 to 22:00, else by 08:00', () => {
+    expect(iso(partnerDeadline(at('2027-01-11T05:59:00'), w))).toBe('2027-01-11T08:00')
+    expect(iso(partnerDeadline(at('2027-01-11T06:00:00'), w))).toBe('2027-01-11T08:00')
+    expect(iso(partnerDeadline(at('2027-01-11T09:30:00'), w))).toBe('2027-01-11T11:30')
+    expect(iso(partnerDeadline(at('2027-01-11T20:00:00'), w))).toBe('2027-01-11T22:00')
+    expect(iso(partnerDeadline(at('2027-01-11T20:01:00'), w))).toBe('2027-01-12T08:00')
+    expect(iso(partnerDeadline(at('2027-01-11T23:30:00'), w))).toBe('2027-01-12T08:00')
+  })
+  it('keeps each number in its bounds, and the window must hold together', () => {
+    expect(checkRules(PARTNER_ANSWER_RULES, PARTNER_ANSWER_DEFAULTS)).toEqual({ settings: PARTNER_ANSWER_DEFAULTS })
+    expect(checkRules(PARTNER_ANSWER_RULES, { ...PARTNER_ANSWER_DEFAULTS, openHour: 4 })).toEqual({ error: 'Partners answer from: a whole number from 05:00 to 12:00.' })
+    expect(checkRules(PARTNER_ANSWER_RULES, { ...PARTNER_ANSWER_DEFAULTS, closeHour: 24 })).toHaveProperty('error')
+    expect(checkRules(PARTNER_ANSWER_RULES, { ...PARTNER_ANSWER_DEFAULTS, answerHours: 13 })).toHaveProperty('error')
+    expect(checkRules(PARTNER_ANSWER_RULES, { ...PARTNER_ANSWER_DEFAULTS, openHour: 10, nextMorningHour: 10 })).toEqual({ error: 'The next morning\'s answer must come after partners start answering.' })
+    expect(checkRules(PARTNER_ANSWER_RULES, { openHour: 12, closeHour: 16, answerHours: 5, nextMorningHour: 14 })).toEqual({ error: 'The time to answer must fit between the opening and closing hours.' })
+    expect(PARTNER_ANSWER_RULES.hostOwned).toBe(true)
+  })
+  it('in words', () => {
+    expect(answerWindowWords(PARTNER_ANSWER_DEFAULTS)).toBe('within 4 hours between 7am and 8pm, otherwise by 10am the next day')
+    expect(answerWindowWords({ openHour: 6, closeHour: 12, answerHours: 1, nextMorningHour: 8 })).toBe('within 1 hour between 6am and 12pm, otherwise by 8am the next day')
+    expect(hourWords(23)).toBe('11pm')
   })
 })

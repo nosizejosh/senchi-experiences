@@ -6,6 +6,8 @@ import { logAuditEvent } from '~~/server/utils/auditLogger'
 import { cardOn, lastCardDay } from '../../shared/utils/corporate'
 import { COMPANY_TOKEN } from '../../shared/utils/companyLink'
 import { CorporateError } from './corporate'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { COMPANY_RULES } from '../../shared/utils/companyRules'
 
 /**
  * A company's booking link (#585, D256): its people book at its rate card's
@@ -31,13 +33,15 @@ export async function linkOf(accountId: string) {
  */
 export async function makeLink(orgId: string, accountId: string, base: string, by: string) {
   const token = randomBytes(24).toString('base64url')
+  // A link with no card runs as long as a card may (System → Bookings, #663)
+  const { cardMaxMonths } = await rulesNow(COMPANY_RULES)
   const out = await getAdminDB().transaction(async (tx) => {
     const [a] = (await tx.execute(sql`select name, active from corporate_account where id = ${accountId}::uuid and organization_id = ${orgId}::uuid for update`)).rows as Array<{ name: string, active: boolean }>
     if (!a) throw new CorporateError(404, 'Company not found')
     if (!a.active) throw new CorporateError(409, `${a.name} is marked inactive. Make it active first.`)
     const cards = await tx.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(eq(rateCard.accountId, accountId))
     const day = today()
-    const expiresOn = cardOn(cards, day)?.validTo ?? lastCardDay(day)
+    const expiresOn = cardOn(cards, day)?.validTo ?? lastCardDay(day, cardMaxMonths)
     await tx.update(companyLink).set({ endedAt: new Date(), endedBy: by }).where(and(eq(companyLink.accountId, accountId), isNull(companyLink.endedAt)))
     await tx.insert(companyLink).values({ organizationId: orgId, accountId, tokenHash: hashOf(token), expiresOn, createdBy: by })
     return { name: a.name, expiresOn }
