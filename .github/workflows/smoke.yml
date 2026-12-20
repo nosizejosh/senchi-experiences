@@ -1061,6 +1061,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/terms-fees-check.mjs http://localhost:3000
 
+      - name: Companies and credit bounds as settings (#663, D273)
+        if: matrix.group == 'money'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          NODE_ENV=test node scripts/company-rules-check.mjs http://localhost:3000
+
       - name: Moving a booking to another day, its places and price (#377)
         if: matrix.group == 'money'
         run: |

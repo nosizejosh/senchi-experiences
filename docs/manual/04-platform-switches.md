@@ -68,6 +68,17 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 
 **Partner answers** (#658, D271), on the same page: the platform's window for a partner to answer an ask, D8's by default (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning; from 05:00 to 12:00, until 16:00 to 23:00, 1 to 12 hours, by 07:00 to 14:00). Each host follows it until its owner sets its own in Settings → Booking rules ([17 Bookings](17-bookings.md#booking-rules)). The booking terms quote the platform's as the usual window, so a change here is a new version of the terms; a host's own isn't.
 
+**Companies and credit** (#663, D273), last on the page: the bounds of what each company and team trip can be given.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| A company's team allowance, and a team trip's budget, from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵1,000; up to GH₵1,000 to GH₵1,000,000 |
+| A rate card runs at most | 12 months (to the day before the same date a year on) | 1 to 12 months |
+| Credit's longest terms, after the trip | 60 days | 7 to 60 days |
+| A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
+
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+
 ## Launch terms, Paystack's fee and transfers
 
 Two more groups of numbers (#659, D272), each defaulting to how it was built, saved with two-step sign-in, a reason and a history like the others:

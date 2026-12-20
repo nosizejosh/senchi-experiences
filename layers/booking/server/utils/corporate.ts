@@ -16,6 +16,7 @@ import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { COMPANY_DEFAULTS, COMPANY_RULES } from '../../shared/utils/companyRules'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -131,9 +132,12 @@ export async function tripsOf(orgId: string, accountId: string) {
 /** Adds or changes a company (owners and admins) */
 export async function saveAccount(orgId: string, id: string | null, input: AccountInput, by: string) {
   const a = tidyAccount(input)
-  const problems = accountProblems(a)
-  if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const db = getAdminDB()
+  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (the defaults)
+  const [was] = id ? await db.select({ allowance: corporateAccount.defaultAllowancePesewas }).from(corporateAccount).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).limit(1) : []
+  const kept = !!was && was.allowance === a.defaultAllowancePesewas
+  const problems = accountProblems(a, kept ? COMPANY_DEFAULTS : await rulesNow(COMPANY_RULES))
+  if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const isNew = !id
   if (id) {
     const [done] = await db.update(corporateAccount).set(a).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).returning({ id: corporateAccount.id })
@@ -165,12 +169,17 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
   const off = costs.filter(c => c.status === 'unpublished')
   if (off.length) throw new CorporateError(422, `${off.map(c => c.name).join(', ')} ${off.length === 1 ? 'is' : 'are'} unpublished: take ${off.length === 1 ? 'it' : 'them'} off the card.`, { unpublished: off.map(c => c.id) })
   const low = belowFloor(prices, new Map(costs.filter(c => c.floor).map(c => [c.id, { name: c.name, floor: c.floor! }])))
+  // How long a card may run, System → Bookings (#663): read before the transaction
+  const { cardMaxMonths } = await rulesNow(COMPANY_RULES)
   const out = await db.transaction(async (tx) => {
     const [a] = (await tx.execute(sql`select id, name from corporate_account where id = ${accountId}::uuid and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, name: string }>
     if (!a) throw new CorporateError(404, 'Company not found')
     const others = (await tx.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(eq(rateCard.accountId, accountId)))
     if (cardId && !others.some(o => o.id === cardId)) throw new CorporateError(404, 'Card not found')
-    const problems = cardProblems(card, others, cardId)
+    // A card already agreed keeps its dates through a change of prices or note (#663): the months in force apply to new dates
+    const stored = cardId ? others.find(o => o.id === cardId) : null
+    const sameDates = !!stored && stored.validFrom === card.validFrom && stored.validTo === card.validTo
+    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_DEFAULTS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
     let id = cardId

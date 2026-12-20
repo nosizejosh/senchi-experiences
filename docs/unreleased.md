@@ -26,6 +26,9 @@ How to write it:
 **System → Bookings: partner answers**
 - The platform's partner answer window is a setting beside the booking rules, D8's by default; the terms quote it as the usual window, so a change is a new version of the terms. Hosts may set their own (#658, D271). The seeded occasions' question about on-request items now says "usually" and points to the booking page for the exact time; an occasion already published keeps its words until it is changed in System → Themes. Plan: back office, N new.
 
+**Companies and credit bounds**
+- System → Bookings: the bounds of what a company and a team trip can be given are settings: an allowance or team budget from GH₵1 to GH₵1,000,000, a rate card for 12 months at most, credit up to 60 days after the trip and limits from GH₵1 to GH₵1,000,000. Each can be lowered, not raised; a change applies to the next save, and the company page's hints and refusals say the numbers in force (#663, D273). Plan: companies and invoices, I new (I7 is guest).
+
 **Launch terms, Paystack's fee and transfers**
 - System → Themes: the launch cancellation terms (14 days full, 7 days half by default) are a setting, never beating partners' default terms; the terms, experience pages and Help say them, and a booking keeps the ones it was made under. System → Payments: Paystack's fee (1.95%; a change reaches each net-rate product's guest price when it is next saved) and the largest payout Pay now sends (GH₵20,000) (#659, D272). Plan: booking and payment, U new (sys-admin only).
 
@@ -38,5 +41,6 @@ How to write it:
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: back office](test-plans/back-office.md): N (new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): I (new; I4, I5 and I7)
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
