@@ -6,6 +6,8 @@ Every number or choice the business could want different (D267, #650), where it 
 
 Owner: **platform** is a System setting (82Brands); **host** means each host should choose it for its own bookings (a host setting, platform default until the host's Settings has the group). A host group (`hostOwned`, #658) is saved per host as `rules.<group>@<organisation id>` through `GET`/`PUT`/`DELETE /api/host/:slug/rules/:group` (members read; the owner or a sys-admin changes it with two-step sign-in) and shown with `<AdminRuleSettings group="…" :host="slug">` in the host's Settings → Booking rules. Batches are the pull requests under #650, in order: 1 Weather (#651, done), 2 Booking (#657, done), 3 Partner answers (#658, done), 4 Terms and fees (#659, done), then the issue named on each row.
 
+A group's review before a save says what follows a change: "New bookings and asks follow them; earlier ones keep theirs." unless the group's `appliesTo` says otherwise (#663: companies, cards, credit terms and budgets saved from now on). `reviewNote` adds a warning where a change reaches more than that (a price, the terms).
+
 ## 1. Already settings
 
 | Rule | Where it lives | Setting | Decision |

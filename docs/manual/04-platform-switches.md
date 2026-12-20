@@ -77,7 +77,7 @@ The deadline is the sooner of the first two. The hold applies only to bookings m
 | Credit's longest terms, after the trip | 60 days | 7 to 60 days |
 | A credit limit from … up to | GH₵1 to GH₵1,000,000 | from GH₵1 to GH₵10,000; up to GH₵1,000 to GH₵1,000,000 |
 
-A change applies the next time a company, rate card, company link, credit terms or team budget is saved; one already granted keeps what it has, even outside the new bounds. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
+A change applies to new amounts and dates: a new company or allowance, a rate card's new dates, a company link with no card, new credit terms, a team budget's new amount. What was granted keeps what it has, even outside the new bounds, through other changes: a company's details can change with its allowance as it is, a card's prices and note with its dates as they are, and organisers can save their budget again unchanged. A trip linked to a company takes the company's allowance as granted. Each can be lowered, not raised: the database holds today's numbers as its own limits, and raising them needs those changed first (#687). The company page's hints and refusals say the numbers in force.
 
 ## Launch terms, Paystack's fee and transfers
 
