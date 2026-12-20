@@ -22,6 +22,4 @@ How to write it:
 
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
-
-**Retest**
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new)
