@@ -93,10 +93,7 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual(['airport_pickup', 'live_day', 'near_you', 'planner', 'planner_day', 'reminders', 'weather'])
-  })
-  it('every group is registered, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([BOOKING_RULES, COMPANY_RULES, LAUNCH_TERMS_RULES, PARTNER_ANSWER_RULES, PAYSTACK_RULES, WEATHER_RULES].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES].map(g => g.key).sort())
   })
   for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, BOOKING_RULES, PARTNER_ANSWER_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, COMPANY_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
