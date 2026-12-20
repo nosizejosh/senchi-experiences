@@ -65,7 +65,7 @@ Search runs on the server over every section's text, because the manual (about 3
 | `GET /api/manual/ask` (`{ on, provider }`), `POST /api/manual/ask` (`{ question }`, the site's own Origin) | `layers/manual/server/api/manual/ask.*.ts` |
 | `GET` (audited) and `PUT` (two-step sign-in) `/api/admin/ask-help` | `layers/manual/server/api/admin/ask-help/` |
 | The box (`ManualAskHelp`, asked after the page loads; the answer as text with `[n]` links, never HTML) and System → Concierge's card (`AdminAskHelpCard`) | `layers/manual/app/components/` |
-| `help_question`, `help_spend` (RLS on, no policy) | `server/database/schema/askHelp.ts`, migration 0077 |
+| `help_question`, `help_spend` (RLS on, no policy) | `server/database/schema/askHelp.ts`, migration 0078 |
 
 One question: signed out 401; off (switch, key, role) `{ ended: 'off' }`; 6 a minute per person (429); over the cap `{ ended: 'cap' }`; the sections chosen; the question counted under a lock on the person (past the day's limit `{ ended: 'limit' }`); one model call with no tools (the adapters leave an empty tool list out), 700 output tokens, 20 seconds; the answer read (`NOT_COVERED`, nothing, or no valid citation is "not covered"; citations to sections it wasn't sent are taken out); the row and the month updated; the alert or cap email claimed once. A provider failure is `{ ended: 'error' }`, counted. Nothing the person typed or the model wrote is logged.
 
