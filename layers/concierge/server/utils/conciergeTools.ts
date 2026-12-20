@@ -2,7 +2,6 @@ import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1The
 import { planDay, planRequest, PLAN_REQUEST_HELP, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { planShareUrl } from '../../../catalogue/shared/utils/tripShare'
 import { searchExperiences } from '../../../booking/server/mcp/tools'
-import { startingStatus } from '../../../booking/shared/utils/holds'
 import { cedisText } from '../../shared/utils/concierge'
 
 /**
@@ -74,7 +73,7 @@ export function quoteForModel(d: PlannedDay) {
     ...(q.perPersonPesewas != null ? { perPerson: cedisText(q.perPersonPesewas) } : {}),
     ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
     ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
-    hostPricesIt: startingStatus(q, d.theme.bookingMode) === 'requested',
+    hostPricesIt: d.hostPrices,
     canBook: q.bookable,
     cancellation: short(d.policy?.wording?.cancellation, 400)
   }

@@ -728,3 +728,44 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 **Steps:** On a phone, open 82Brands' Home.
 
 **Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
+
+## N. Booking rules: partner answer windows (#658, D271)
+
+Worked out with `scripts/partner-answer-rules-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put the platform's window back at the end (N6) and press **Use the platform's** on Senchi if you saved its own: other sections expect 4 hours between 07:00 and 20:00.
+
+### N1. A host's Booking rules follow the platform's · 3 min · backoffice
+**Steps:**
+1. In Senchi Retreat, open **Settings → Booking rules**.
+
+**Expected:** a **Partner answers** card marked **The platform's**: "You follow the platform's until your owner saves your own." Four fields with "Platform's …" under each: **Partners answer from** 07:00 (05:00 to 12:00), **…until** 20:00 (16:00 to 23:00), **Time to answer an ask made in the day** 4 hours (1 hour to 12 hours), **Otherwise, answered by this hour the next morning** 10:00 (07:00 to 14:00). Unless you are Senchi's owner or a sys-admin, the fields are greyed out, there is no **Review and save**, and it says "Only the owner can change them." A partner-only organisation (Dodi World) has no **Booking rules** tab.
+
+### N2. The platform's window, and the terms · 4 min · sysadmin
+**Steps:**
+1. In the platform organisation open **System → Bookings**; in **Partner answers** set **Time to answer** to 3 and save with a reason; wait 15 seconds.
+2. Open `<staging>/terms` and Senchi's **Settings → Booking rules**.
+
+**Expected:** 1: saved, in its history. 2: the terms say "The partner answers by the time your booking page shows: usually within 3 hours between 7am and 8pm, otherwise by 10am the next day." Senchi's card still says **The platform's**, with 3 hours.
+
+### N3. The owner sets Senchi's own · 4 min · sysadmin
+**Steps:**
+1. In Senchi's **Settings → Booking rules** set **Partners answer from** 05:00, **…until** 23:00, **Time to answer** 1, **next morning** 07:00; **Review and save** with a reason.
+2. Set **Partners answer from** 11:00 and **Otherwise … next morning** 10:00, and save.
+
+**Expected:** 1: "Partner answers saved"; the card says **Your own**, and each field shows the platform's under it (07:00, 20:00, 3 hours, 10:00). The terms don't change. 2: "Not saved": "The next morning's answer must come after partners start answering."
+
+### N4. An ask gets Senchi's window; an earlier one keeps its own · 6 min · sysadmin
+**Steps:**
+1. Before N3, book and pay a day with an on-request stop (A1's card 6, a stop marked on request) and note its **answer by** time on the booking (the partner's Home, or Today).
+2. After N3, book and pay another the same way.
+
+**Expected:** 1 keeps its time (the platform's window). 2's answer-by is an hour after you paid when that is before 23:00 (else 07:00 the next morning). The guest's booking page, while the partner is confirming, says "By <that day and time>. If they can't take you, you get every pesewa back."
+
+### N5. Use the platform's · 2 min · sysadmin
+**Steps:** In Senchi's **Settings → Booking rules** tap **Use the platform's**, write a reason and confirm.
+
+**Expected:** the card says **The platform's** again with 3 hours; the history shows the change back with your reason. The audit log has **rules.host_settings_cleared**.
+
+### N6. Put the platform's back · 2 min · sysadmin
+**Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
+
+**Expected:** the terms say "usually within 4 hours between 7am and 8pm, otherwise by 10am the next day" again, and their version is the one before N2.

@@ -9,7 +9,8 @@
  */
 
 /** `time` is a time of day in minutes after midnight, Ghana time (480 is 08:00) */
-export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'time'
+/** `clock`: an hour of the day in Accra (GMT), 0 to 23, read as "07:00"; `basisPoints`: hundredths of a percent, 195 read as "1.95%" */
+export type RuleUnit = 'hours' | 'minutes' | 'days' | 'months' | 'percent' | 'count' | 'pesewas' | 'metres' | 'time' | 'clock' | 'basisPoints'
 
 interface FieldBase {
   key: string
@@ -45,9 +46,25 @@ export interface RuleGroup<T extends RuleValues = RuleValues> {
   defaults: T
   /** A check across fields; null when they fit together */
   cross?: (s: T) => string | null
+  /**
+   * A host rule (D267): each host may set its own in its Settings, saved as
+   * `rules.<key>@<organisation id>`; a host with none follows the platform's
+   * (System), which follows the defaults.
+   */
+  hostOwned?: boolean
+  /** Said again in the review before a save, where a change reaches more than new bookings (a price, the terms) */
+  reviewNote?: string
+  /** What follows a change, under the review's title and in the saved message; "New bookings and asks follow them; earlier ones keep theirs." otherwise (#663) */
+  appliesTo?: string
+  /** The title inside a sentence, where lower case would be wrong ("Paystack fees and transfers"); the title in lower case otherwise */
+  inSentence?: string
 }
 
-export const rulesKey = (g: { key: string }) => `rules.${g.key}`
+/** The platform setting a group is stored as, or one host's own (`@<organisation id>`) */
+/** The group's title inside a sentence: "Save weather changes?", "Save Paystack fees and transfers?" */
+export const titleInSentence = (g: { title: string, inSentence?: string }) => g.inSentence ?? g.title.toLowerCase()
+
+export const rulesKey = (g: { key: string }, host?: string | null) => host ? `rules.${g.key}@${host}` : `rules.${g.key}`
 
 const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   hours: ['hour', 'hours'],
@@ -56,9 +73,11 @@ const UNIT_WORDS: Record<RuleUnit, [string, string]> = {
   months: ['month', 'months'],
   percent: ['%', '%'],
   count: ['', ''],
-  pesewas: ['', ''],
+  pesewas: ['', ''],,
   metres: ['metre', 'metres'],
   time: ['', '']
+  clock: ['', ''],
+  basisPoints: ['', '']
 }
 
 /** 480 → "08:00" */
@@ -72,6 +91,8 @@ export function ruleValueWords(f: RuleField, v: unknown): string {
   if (f.unit === 'percent') return `${n}%`
   if (f.unit === 'time') return ruleClockWords(n)
   if (f.unit === 'metres') return `${n.toLocaleString('en-GB')} ${n === 1 ? 'metre' : 'metres'}`
+  if (f.unit === 'clock') return `${String(n).padStart(2, '0')}:00`
+  if (f.unit === 'basisPoints') return `${(n / 100).toFixed(2)}%`
   const [one, many] = UNIT_WORDS[f.unit]
   return many ? `${n} ${n === 1 ? one : many}` : String(n)
 }

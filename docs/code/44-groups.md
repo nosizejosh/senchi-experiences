@@ -60,7 +60,7 @@ An organiser books from the planner opened with `?g=`; the Book sheet sends `gro
 
 **Quotes (#534, D221).** A request shows "The host is pricing the day"; once `quoted`, organisers pay it all or split it until the quote's last day (`GroupMoney`: `quote`, `waiting` covers `quoted`).
 
-**Team budgets (#103, D219, D220).** `group_plan.budget` (`GroupBudget`: company, `perPersonPesewas` or `totalPesewas`), set by organisers with `POST /api/groups/:code/split` `do: 'budget'` (checked by `checkBudget()` in `groupMoney.ts`; `clear: true` takes it off; audited `group.budget_set` / `group.budget_cleared` with the amounts). `groupView()` adds `budget` (with `allowancePesewas`) for members and each roster person's `overPesewas`. `GroupRosterSheet` shows and edits it; `GroupMoney` offers the split `allowance` when the plan has one.
+**Team budgets (#103, D219, D220).** `group_plan.budget` (`GroupBudget`: company, `perPersonPesewas` or `totalPesewas`), set by organisers with `POST /api/groups/:code/split` `do: 'budget'` (checked by `checkBudget()` in `groupMoney.ts`, inside System → Bookings' allowance and budget bounds, D273; `clear: true` takes it off; audited `group.budget_set` / `group.budget_cleared` with the amounts). `groupView()` adds `budget` (with `allowancePesewas`) for members and each roster person's `overPesewas`. `GroupRosterSheet` shows and edits it; `GroupMoney` offers the split `allowance` when the plan has one.
 
 ## Questions
 

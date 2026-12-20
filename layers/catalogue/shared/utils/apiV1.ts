@@ -9,11 +9,12 @@
  * placeholder partners or guest details anywhere in v1.
  *
  * Version 1.1 (#119, D34, D85) adds the agent path: a quote, a booking that
- * holds its places for 15 minutes, the page where the human agrees to the
+ * holds its places for the hold time (System → Bookings), the page where the human agrees to the
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
 import { CHECK_KIND_KEYS } from './trust'
+import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
 
 export const API_V1_VERSION = '1.3.0'
 
@@ -191,7 +192,7 @@ export function v1Quote(q: {
     nights: q.quote.nights,
     currency: 'GHS',
     bookable: q.quote.bookable,
-    // Asked for a quote from the host instead of paying now: a team day-out, or a group above 10 (D81)
+    // Asked for a quote from the host instead of paying now: a team day-out, or a group above the setting (D81, #657)
     needsQuote: q.needsQuote,
     lines: q.quote.lines.map(l => ({
       product: l.product,
@@ -302,14 +303,15 @@ const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true,
 /** The paths v1 serves; tests check each has a route file */
 export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
-export function openApiSpec(origin: string) {
+/** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
+export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
   return {
     openapi: '3.1.0',
     info: {
       title: 'Senchi Experiences public API',
       version: API_V1_VERSION,
       summary: 'Occasions, experiences, stays, partners and availability at Senchi and the Volta, Ghana.',
-      description: 'Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi\'s pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person\'s name and phone or email, and your own name in `agent`. That holds the places for 15 minutes and answers `paymentUrl`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the `token` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests\' details are ever returned, and a booking never echoes its contact details.',
+      description: `Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi's pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person's name and phone or email, and your own name in \`agent\`. That holds the places for ${w.holdMinutes} minutes and answers \`paymentUrl\`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the \`token\` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests' details are ever returned, and a booking never echoes its contact details.`,
       contact: { name: 'Senchi Experiences', url: origin }
     },
     servers: [{ url: toUrl(origin, '/api/v1') }],
@@ -330,7 +332,7 @@ export function openApiSpec(origin: string) {
         }
       },
       '/experiences/{slug}': {
-        get: { operationId: 'getExperience', summary: 'One experience or stay', description: 'With when it runs (days, start times, closed dates in the next 90 days) and what is on file about who runs it.', parameters: [slugParam('experience')], responses: { 200: json(ref('ExperienceDetail'), 'The product'), 404: notFound, 429: tooMany } }
+        get: { operationId: 'getExperience', summary: 'One experience or stay', description: `With when it runs (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it.`, parameters: [slugParam('experience')], responses: { 200: json(ref('ExperienceDetail'), 'The product'), 404: notFound, 429: tooMany } }
       },
       '/partners': {
         get: { operationId: 'listPartners', summary: 'Partners with something published', responses: { 200: json({ type: 'object', properties: { partners: { type: 'array', items: ref('Partner') } }, required: ['partners'] }, 'The partners'), 429: tooMany } }
@@ -345,7 +347,7 @@ export function openApiSpec(origin: string) {
           description: 'Day by day for up to 14 days from `date`: whether the product is open, the start times, and the price for the group (and nights, for a stay) from the quote engine. Not a hold: places are only held at checkout.',
           parameters: [
             { name: 'product', in: 'query', required: true, description: 'The experience or stay slug', schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } },
-            { name: 'date', in: 'query', required: true, description: 'First day, YYYY-MM-DD (Ghana time), from today up to 18 months ahead', schema: { type: 'string', format: 'date' } },
+            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from today up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
             { name: 'days', in: 'query', required: false, description: 'How many days, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } },
             { name: 'guests', in: 'query', required: false, description: 'Group size, 1 to 200', schema: { type: 'integer', minimum: 1, maximum: 200, default: 2 } },
             { name: 'nights', in: 'query', required: false, description: 'Stays only: nights from each day, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } }
@@ -357,7 +359,7 @@ export function openApiSpec(origin: string) {
         post: {
           operationId: 'quoteDay',
           summary: 'Price a day or a stay for a group',
-          description: 'Prices an occasion\'s day (or your own stops) for a group on a date, with the deposit, the balance and its date, and the cancellation terms. Nothing is held. `needsQuote: true` means the host prices it instead (a team day-out, or more than 10 guests): booking it sends the request.',
+          description: `Prices an occasion's day (or your own stops) for a group on a date, with the deposit, the balance and its date, and the cancellation terms. Nothing is held. \`needsQuote: true\` means the host prices it instead (a team day-out, or more than ${w.quoteAboveGuests} guests): booking it sends the request.`,
           requestBody: { required: true, content: { 'application/json': { schema: ref('QuoteRequest') } } },
           responses: { 200: json(ref('Quote'), 'The priced day'), 400: { $ref: '#/components/responses/BadRequest' }, 404: notFound, 429: tooMany }
         }
@@ -366,7 +368,7 @@ export function openApiSpec(origin: string) {
         post: {
           operationId: 'createBooking',
           summary: 'Book a day for a person and get the link they pay with',
-          description: 'Prices the day again on the server and, when it can be paid now, holds its places for 15 minutes (`holdExpiresAt`). Send `paymentUrl` to the person: they agree to the terms and pay there; an unpaid hold lets go after 15 minutes. A day that needs a quote is sent to the host (`status: requested`) and the same link shows the quote when it comes. Send the same Idempotency-Key to retry safely (keys are yours: another agent\'s key never meets yours): the same request answers 200 with the same booking; the same key with a different request is 409. `paymentUrl` comes only in this answer. Keep `token`: it reads the booking back and nothing else. The person must tick the terms on the payment page before paying; until they do, `termsAccepted` is false.',
+          description: `Prices the day again on the server and, when it can be paid now, holds its places for ${w.holdMinutes} minutes (\`holdExpiresAt\`). Send \`paymentUrl\` to the person: they agree to the terms and pay there; an unpaid hold lets go after ${w.holdMinutes} minutes. A day that needs a quote is sent to the host (\`status: requested\`) and the same link shows the quote when it comes. Send the same Idempotency-Key to retry safely (keys are yours: another agent's key never meets yours): the same request answers 200 with the same booking; the same key with a different request is 409. \`paymentUrl\` comes only in this answer. Keep \`token\`: it reads the booking back and nothing else. The person must tick the terms on the payment page before paying; until they do, \`termsAccepted\` is false.`,
           parameters: [{ name: 'Idempotency-Key', in: 'header', required: true, description: 'One per booking you make, 8 to 100 letters, digits, - _ : or .', schema: { type: 'string', pattern: '^[A-Za-z0-9_:.-]{8,100}$' } }],
           requestBody: { required: true, content: { 'application/json': { schema: ref('BookingRequest') } } },
           responses: {
@@ -375,7 +377,7 @@ export function openApiSpec(origin: string) {
             400: json(ref('Error'), 'No Idempotency-Key header, no agent name, no way to reach the person, or the day isn\'t understood'),
             403: json(ref('Error'), 'Booking isn\'t open yet'),
             404: notFound,
-            409: json(ref('Error'), 'Part of the day can\'t be booked (closed, full, just filled up), the key was used with a different request, or this person already has 3 bookings waiting to be paid for a stop (data.heldCap names them: pay one or let it go first)'),
+            409: json(ref('Error'), `Part of the day can't be booked (closed, full, just filled up), the key was used with a different request, or this person already has ${w.holdsPerContact} ${w.holdsPerContact === 1 ? 'booking' : 'bookings'} waiting to be paid for a stop (data.heldCap names them: pay one or let it go first)`),
             429: tooMany
           }
         }

@@ -3,7 +3,7 @@
  *
  * A booking belongs to the host that sells it (D24): organization_id is the
  * host, each line names the organisation that supplies it. Holds keep slot
- * space for 15 minutes while the guest pays. Free space on a slot is
+ * space while the guest pays, for System → Bookings' `holdMinutes`. Free space on a slot is
  * capacity − booked − the quantity of its active, unexpired holds, worked
  * out inside the transaction that locks the slot (TRD Availability), so an
  * expired hold stops counting the moment it expires; the sweep job only
@@ -118,6 +118,8 @@ export const booking = pgTable('booking', {
   balancePesewas: integer('balance_pesewas'),
   balanceDueDate: date('balance_due_date'),
   policy: jsonb('policy').$type<BookingPolicySnapshot>(),
+  /** The launch cancellation terms when booked (#659, D272): what applies where neither a stop nor the policy has terms; null (booked before) is the launch terms as built */
+  launchTerms: jsonb('launch_terms').$type<RefundTier[]>(),
   /** When the holds run out if nothing is paid */
   holdExpiresAt: timestamp('hold_expires_at', { withTimezone: true }),
   /** The organiser: who the booking's messages go to. Never logged */

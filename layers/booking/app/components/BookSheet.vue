@@ -14,7 +14,9 @@
  * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
 import { forgetCompanyLink } from '../../shared/utils/companyLink'
-import { AGREE_TERMS, BOOKING_TERMS_VERSION } from '../../../themes/shared/utils/wording'
+import { AGREE_TERMS } from '../../../themes/shared/utils/wording'
+/** The hold and the terms' version from System → Bookings (#657) */
+const bookingWords = useBookingWords()
 interface SheetQuote {
   totalPesewas: number | null
   pricedTotalPesewas: number
@@ -82,7 +84,8 @@ const answer = ref<BookingAnswer | null>(null)
 const q = ref<SheetQuote>(props.quote)
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 const due = computed(() => q.value.balanceDueDate ? formatDate(new Date(`${q.value.balanceDueDate}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }) : null)
-const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers))
+// An occasion with no scale of its own is sold under the launch terms (#659), which the booking keeps
+const terms = computed(() => q.value.policy?.cancellation ?? termsLine(q.value.policy?.refundTiers?.length ? q.value.policy.refundTiers : bookingWords.value.launchTerms))
 const priced = computed(() => q.value.totalPesewas != null)
 const seller = useRuntimeConfig().public.sellerName as string
 const deposit = computed(() => q.value.depositPesewas ?? q.value.totalPesewas)
@@ -242,7 +245,7 @@ async function submit() {
     ...(Object.keys(props.times).length ? { times: props.times } : {}),
     contact: { name: name.value.trim(), ...(phone.value.trim() ? { phone: phone.value.trim() } : {}), ...(email.value.trim() ? { email: email.value.trim() } : {}) },
     acceptTerms: true as const,
-    termsVersion: BOOKING_TERMS_VERSION,
+    termsVersion: bookingWords.value.termsVersion,
     ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
     ...(applied.value?.code ? { code: applied.value.code } : linkRef ? { ref: linkRef } : {})
   }
@@ -415,7 +418,7 @@ async function go(a: BookingAnswer) {
         <button type="submit" class="btn is-main mt-4 w-full" :disabled="state === 'sending' || state === 'paying' || codeBusy">
           {{ state === 'sending' ? 'Holding your places…' : state === 'paying' ? 'Opening Paystack…' : state === 'offline' ? 'Try again' : button }}
         </button>
-        <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. {{ group ? 'I hold your places while you choose how the group pays.' : 'I hold your places for 15 minutes.' }}</p>
+        <p v-if="priced" class="mt-2 text-center text-[0.8125rem] text-ds-ink-muted">Mobile money or card, on Paystack. {{ group ? 'I hold your places while you choose how the group pays.' : `I hold your places for ${bookingWords.holdMinutes} minutes.` }}</p>
       </form>
     </div>
   </dialog>

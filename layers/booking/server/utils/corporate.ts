@@ -14,6 +14,9 @@ import { transfersPesewas } from './transfers'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { COMPANY_DEFAULTS, COMPANY_RULES } from '../../shared/utils/companyRules'
 
 /**
  * Companies, rate cards and invoices (#63, D223, D224). The host comes from
@@ -59,9 +62,11 @@ async function productCosts(orgId: string, ids: string[] | null) {
     where p.organization_id = ${orgId}::uuid ${ids ? sql`and p.id in ${ids.length ? sql`(${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})` : sql`(null)`}` : sql`and p.status <> 'unpublished'`}
     order by p.name`)
   const tax = (await getTaxSettings()).settings
+  // Paystack's fee from System → Payments (#659): the floor is what loses nothing at today's fee
+  const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   return (r.rows as Array<Record<string, unknown>>).map((x) => {
     // A partner's product with no rate yet (a draft the quote path prices by hand) has no floor until it has one
-    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax) }
+    const floor: FloorInput | null = x.partner_pesewas == null ? null : { partnerPesewas: Number(x.partner_pesewas), taxes: taxesFor(String(x.kind), tax), fee }
     return { id: String(x.id), slug: String(x.slug), name: String(x.name), kind: String(x.kind), priceBasis: String(x.price_basis), status: String(x.status), guestPricePesewas: x.guest_price_pesewas == null ? null : Number(x.guest_price_pesewas), floor, floorPesewas: floor ? floorPrice(floor) : null }
   })
 }
@@ -127,9 +132,12 @@ export async function tripsOf(orgId: string, accountId: string) {
 /** Adds or changes a company (owners and admins) */
 export async function saveAccount(orgId: string, id: string | null, input: AccountInput, by: string) {
   const a = tidyAccount(input)
-  const problems = accountProblems(a)
-  if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const db = getAdminDB()
+  // System → Bookings' bounds now (#663), for a new allowance: one already granted is kept through other changes, inside the database's own limits (the defaults)
+  const [was] = id ? await db.select({ allowance: corporateAccount.defaultAllowancePesewas }).from(corporateAccount).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).limit(1) : []
+  const kept = !!was && was.allowance === a.defaultAllowancePesewas
+  const problems = accountProblems(a, kept ? COMPANY_DEFAULTS : await rulesNow(COMPANY_RULES))
+  if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
   const isNew = !id
   if (id) {
     const [done] = await db.update(corporateAccount).set(a).where(and(eq(corporateAccount.id, id), eq(corporateAccount.organizationId, orgId))).returning({ id: corporateAccount.id })
@@ -161,12 +169,17 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
   const off = costs.filter(c => c.status === 'unpublished')
   if (off.length) throw new CorporateError(422, `${off.map(c => c.name).join(', ')} ${off.length === 1 ? 'is' : 'are'} unpublished: take ${off.length === 1 ? 'it' : 'them'} off the card.`, { unpublished: off.map(c => c.id) })
   const low = belowFloor(prices, new Map(costs.filter(c => c.floor).map(c => [c.id, { name: c.name, floor: c.floor! }])))
+  // How long a card may run, System → Bookings (#663): read before the transaction
+  const { cardMaxMonths } = await rulesNow(COMPANY_RULES)
   const out = await db.transaction(async (tx) => {
     const [a] = (await tx.execute(sql`select id, name from corporate_account where id = ${accountId}::uuid and organization_id = ${orgId}::uuid for update`)).rows as Array<{ id: string, name: string }>
     if (!a) throw new CorporateError(404, 'Company not found')
     const others = (await tx.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(eq(rateCard.accountId, accountId)))
     if (cardId && !others.some(o => o.id === cardId)) throw new CorporateError(404, 'Card not found')
-    const problems = cardProblems(card, others, cardId)
+    // A card already agreed keeps its dates through a change of prices or note (#663): the months in force apply to new dates
+    const stored = cardId ? others.find(o => o.id === cardId) : null
+    const sameDates = !!stored && stored.validFrom === card.validFrom && stored.validTo === card.validTo
+    const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_DEFAULTS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
     let id = cardId

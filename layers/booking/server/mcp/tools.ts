@@ -1,5 +1,6 @@
 import { API_V1_VERSION, openApiSpec } from '../../../catalogue/shared/utils/apiV1'
 import type { McpToolDef } from './protocol'
+import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../shared/utils/bookingRules'
 
 /**
  * The MCP server's tools (#120, D152): the public API v1 as tools an
@@ -10,10 +11,11 @@ import type { McpToolDef } from './protocol'
 
 export const MCP_SERVER_INFO = { name: 'senchi-experiences', title: 'Senchi experiences', version: API_V1_VERSION }
 
-export const MCP_INSTRUCTIONS = [
+/** What an assistant reads first; `w`: the numbers System → Bookings sets (#657) */
+export const mcpInstructions = (w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) => [
   'Senchi sells arranged days and stays at Senchi on the Volta in Ghana, about two hours from Accra: boat cruises, lake days, meals, transfers and stays, with licensed local partners.',
   'Amounts are in pesewas (GH₵ × 100), in Ghana cedis, guest prices with fees included. Dates are YYYY-MM-DD in Ghana time.',
-  'To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for 15 minutes.',
+  `To book for a person: list_occasions (or search_experiences), then build_quote and show the person the total, the deposit and the cancellation terms; when they want it, hold_and_get_payment_link with their name and a phone number or email. That holds the places for ${w.holdMinutes} minutes.`,
   'Give the person the paymentUrl: they agree to the booking terms and pay on that page themselves, by mobile money or card. Never open it, agree to the terms or pay for them. Keep the code and token to check get_booking_status.',
   'You get no guest data beyond the booking you made.'
 ].join(' ')
@@ -47,7 +49,8 @@ const slug = (what: string) => ({ type: 'string', pattern: '^[a-z0-9-]{2,60}$', 
 const read = { readOnlyHint: true, openWorldHint: false }
 
 /** Every tool, in a fixed order (clients cache the list) */
-export function mcpTools(): McpToolDef[] {
+/** The tools, with the numbers System → Bookings sets (#657) in their descriptions, so assistants read what the server does */
+export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS): McpToolDef[] {
   return [
     {
       name: 'list_occasions',
@@ -82,7 +85,7 @@ export function mcpTools(): McpToolDef[] {
     {
       name: 'get_experience',
       title: 'Get an experience',
-      description: 'One published product in full: what is included and not, the meeting point, its schedule (days, start times, closed dates in the next 90 days) and what is on file about who runs it (the day Senchi tried it, and the partner\'s licences and safety checks in date).',
+      description: `One published product in full: what is included and not, the meeting point, its schedule (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it (the day Senchi tried it, and the partner's licences and safety checks in date).`,
       inputSchema: { type: 'object', properties: { slug: slug('experience') }, required: ['slug'], additionalProperties: false },
       annotations: read
     },
@@ -94,7 +97,7 @@ export function mcpTools(): McpToolDef[] {
         type: 'object',
         properties: {
           product: slug('experience or stay'),
-          date: { type: 'string', format: 'date', description: 'First day, YYYY-MM-DD, Ghana time; today to 18 months ahead' },
+          date: { type: 'string', format: 'date', description: `First day, YYYY-MM-DD, Ghana time; today to ${aheadWords(w.horizonDays)} ahead` },
           days: { type: 'integer', minimum: 1, maximum: 14, default: 1 },
           guests: { type: 'integer', minimum: 1, maximum: 200, default: 2 },
           nights: { type: 'integer', minimum: 1, maximum: 14, description: 'For a stay' }
@@ -114,7 +117,7 @@ export function mcpTools(): McpToolDef[] {
     {
       name: 'hold_and_get_payment_link',
       title: 'Hold and get the payment link',
-      description: 'Books the quoted day for a person. If build_quote said needsQuote, nothing is held: the request goes to the host, who prices it (status requested, held false), and the person is told when the quote is ready. Otherwise it prices the day again, holds the places for 15 minutes (held true, holdExpiresAt) and answers with paymentUrl, the page where the person agrees to the terms and pays (mobile money or card). Send them paymentUrl; never open it or agree for them. Keep code and token for get_booking_status. Use one idempotencyKey per booking: repeating it returns the same booking (retried true), a changed request is refused. One person (phone or email) can have at most 3 bookings waiting to be paid for the same stop; a fourth is refused until one is paid or lets go.',
+      description: `Books the quoted day for a person. If build_quote said needsQuote, nothing is held: the request goes to the host, who prices it (status requested, held false), and the person is told when the quote is ready. Otherwise it prices the day again, holds the places for ${w.holdMinutes} minutes (held true, holdExpiresAt) and answers with paymentUrl, the page where the person agrees to the terms and pays (mobile money or card). Send them paymentUrl; never open it or agree for them. Keep code and token for get_booking_status. Use one idempotencyKey per booking: repeating it returns the same booking (retried true), a changed request is refused. One person (phone or email) can have at most ${w.holdsPerContact} ${w.holdsPerContact === 1 ? 'booking' : 'bookings'} waiting to be paid for the same stop; one more is refused until one is paid or lets go.`,
       inputSchema: v1InputSchema('BookingRequest', {
         properties: { idempotencyKey: { type: 'string', pattern: '^[A-Za-z0-9_:.-]{8,100}$', description: 'Your own key for this booking, 8 to 100 letters, digits, - _ : or .; the same key returns the same booking' } },
         required: ['idempotencyKey']

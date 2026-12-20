@@ -97,8 +97,9 @@ const { data: options } = useFetch<Option[]>('/api/experiences', { server: false
 
 /* The plan: when, how many, and which stops */
 const todayIso = () => new Date().toISOString().slice(0, 10)
-/** The quote engine plans up to 548 days (18 months) ahead (#170) */
-const latestIso = () => new Date(Date.now() + 548 * 86_400_000).toISOString().slice(0, 10)
+/** The quote engine plans as far ahead as System → Bookings says (#170, #657; 548 days by default) */
+const bookingWords = useBookingWords()
+const latestIso = () => new Date(Date.now() + bookingWords.value.horizonDays * 86_400_000).toISOString().slice(0, 10)
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
 const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
 /* Each occasion starts on its own day (#167): a business trip midweek, a romantic weekend on a Friday, the rest on a Saturday */

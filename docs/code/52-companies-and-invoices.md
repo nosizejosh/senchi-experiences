@@ -21,8 +21,9 @@ Pure, shared by the server, the pages and `tests/unit/booking/corporate.test.ts`
 
 | What | Where |
 | --- | --- |
-| A company's details | `tidyAccount()` (trim, TIN in capitals without spaces, email in lower case), `accountProblems()` |
-| A card | `cardProblems()` (dates, a year at most, no overlap, each product once, prices above 0), `lastCardDay()`, `cardOn()` |
+| A company's details | `tidyAccount()` (trim, TIN in capitals without spaces, email in lower case), `accountProblems(a, bounds)` |
+| A card | `cardProblems(c, others, selfId, months)` (dates, `months` at most, no overlap, each product once, prices above 0), `lastCardDay(from, months)`, `cardOn()` |
+| The bounds (#663, D273) | `companyRules.ts`: `COMPANY_RULES` (System → Bookings, `rules.companies`): allowance and team budget, a card's months, credit's days and limits. The server reads them with `rulesNow()` when a company, card, credit terms, budget or card-less link is saved; nothing saved is checked again. Each field's maximum is the database check's number (lower only, #687) |
 | The floor | `keptAt(price, { partnerPesewas, taxes })` = price − taxes in it − Paystack's fee − the partner; `floorPrice()` the lowest whole cedi with `keptAt ≥ 0`; `belowFloor()` for the refusal |
 | The quote's start | `cardPrefill()`: the last quote, else card unit × units, else the catalogue's |
 | A company's share of a team trip (D253) | `shareInvoice()`: the allowances and what is beyond them as two lines, each tax in proportion to the share and each line's part in proportion to the line, the last taking the rounding; `shareNote()` |
@@ -85,7 +86,7 @@ Another host's company, card, booking or invoice is 404 (`scripts/api-cross-tena
 
 ## Credit terms (D254, #583)
 
-- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
+- **Tables (migration 0067):** `corporate_account.credit_days` and `credit_limit_pesewas` (both or neither; 1 to 60 days, GH₵1 to GH₵1,000,000: the outer limits of System → Bookings' bounds, D273); `booking.on_credit_at` and `credit_due_on`; `bank_transfer` (a booking's transfers: amount, `received_on`, `bank_reference`, `status` received or reversed with the reason; RLS read for the host's members, the server writes).
 - **Rules:** `layers/booking/shared/utils/credit.ts`: `creditProblems()`, `creditDueOn()` (the trip's last day plus the days), `creditLeft()`, `creditRefusal()` (why a booking can't go on credit), `transferRefusal()`. Tests: `tests/unit/booking/credit.test.ts`.
 - **Server:** `layers/booking/server/utils/credit.ts`. `confirmOnCredit()` locks the booking, then the company (`for update`, so two bookings can't use the same credit), checks `creditRefusal()` with `creditOwed()` (the company's other bookings on credit, less what they received), checks the total staff saw, takes the places with `takePlaces()` (from `settleCharge.ts`), accepts the lines, starts a partner's clock, and sets `confirmed` or `awaiting_partner` with `credit_due_on` as `balance_due_date` too, so Today and the late alerts follow it. `recordTransfer()` and `reverseTransfer()` work under the booking's lock and move it to `paid` and back. `mustBeHosts()` answers 404 for another host's booking, company or transfer before any role or two-step check.
 - **Money:** bank transfers count as received wherever paid is decided for a booking on credit: `advanceAfterPayment()` and `refundIfOwed()` (`settleCharge.ts`), the pay link (`startCheckout()` asks for everything left), invoices (`received()`; the PDF says "On credit: due in full by"), the company's trips, and the staff lists' net (`netSql`).
