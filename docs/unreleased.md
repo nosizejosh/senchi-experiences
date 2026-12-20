@@ -24,7 +24,7 @@ How to write it:
 - **Settings → Booking rules** (hosts): the time a partner has to answer an ask, the platform's until your owner sets your own (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning); **Use the platform's** goes back. Partners go by the **Answer by** on each ask, and the guest's booking page says the stop's own time (#658, D271).
 
 **System → Bookings: partner answers**
-- The platform's partner answer window is a setting beside the booking rules, D8's by default; the terms quote it as the usual window, so a change is a new version of the terms. Hosts may set their own (#658, D271). Plan: back office, N new.
+- The platform's partner answer window is a setting beside the booking rules, D8's by default; the terms quote it as the usual window, so a change is a new version of the terms. Hosts may set their own (#658, D271). The seeded occasions' question about on-request items now says "usually" and points to the booking page for the exact time; an occasion already published keeps its words until it is changed in System → Themes. Plan: back office, N new.
 
 **In Help** <!-- for: tester, host, partner -->
 - Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).

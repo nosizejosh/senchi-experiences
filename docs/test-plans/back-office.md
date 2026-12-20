@@ -749,7 +749,7 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 ### N3. The owner sets Senchi's own · 4 min · sysadmin
 **Steps:**
 1. In Senchi's **Settings → Booking rules** set **Partners answer from** 05:00, **…until** 23:00, **Time to answer** 1, **next morning** 07:00; **Review and save** with a reason.
-2. Try **Otherwise … next morning** 05:00 with **answer from** 06:00 and save.
+2. Set **Partners answer from** 11:00 and **Otherwise … next morning** 10:00, and save.
 
 **Expected:** 1: "Partner answers saved"; the card says **Your own**, and each field shows the platform's under it (07:00, 20:00, 3 hours, 10:00). The terms don't change. 2: "Not saved": "The next morning's answer must come after partners start answering."
 
