@@ -5,6 +5,7 @@
 import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
 import { percentOf, splitInclusive, type TaxKey } from '../../../catalogue/shared/utils/tax'
 import { PDF_LINE } from './payouts'
+import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
 
 export interface Problem { field: string, message: string }
 
@@ -14,9 +15,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export interface AccountInput { name: string, address?: string | null, tin?: string | null, billingEmail?: string | null, notes?: string | null, active?: boolean, defaultAllowancePesewas?: number | null }
 
-/** A company's default allowance on a team trip (#614, D253): the same bounds as a team budget's, GH₵1 to GH₵1,000,000 */
-export const ALLOWANCE_MIN_PESEWAS = 100
-export const ALLOWANCE_MAX_PESEWAS = 100_000_000
 
 /** A company's details, tidied: trimmed, empty as null, the TIN in capitals */
 export function tidyAccount(a: AccountInput): Required<AccountInput> {
@@ -25,7 +23,8 @@ export function tidyAccount(a: AccountInput): Required<AccountInput> {
 }
 
 /** What's wrong with a company's details, in words; empty when they can be saved */
-export function accountProblems(a: Required<AccountInput>): Problem[] {
+/** What's wrong with a company's details; its default allowance (#614, D253) inside System → Bookings' bounds, the same as a team budget's (#663) */
+export function accountProblems(a: Required<AccountInput>, b: Pick<CompanyRules, 'teamMoneyMinPesewas' | 'teamMoneyMaxPesewas'> = COMPANY_DEFAULTS): Problem[] {
   const out: Problem[] = []
   if (a.name.length < 2 || a.name.length > 120) out.push({ field: 'name', message: 'The company\'s name, 2 to 120 characters' })
   if (a.address && a.address.length > 300) out.push({ field: 'address', message: 'An address of at most 300 characters' })
@@ -33,7 +32,7 @@ export function accountProblems(a: Required<AccountInput>): Problem[] {
   if (a.billingEmail && (a.billingEmail.length > 254 || !EMAIL_RE.test(a.billingEmail))) out.push({ field: 'billingEmail', message: 'An email address, or nothing' })
   if (a.notes && a.notes.length > 1000) out.push({ field: 'notes', message: 'Notes of at most 1,000 characters' })
   const al = a.defaultAllowancePesewas
-  if (al != null && (!Number.isInteger(al) || al < ALLOWANCE_MIN_PESEWAS || al > ALLOWANCE_MAX_PESEWAS)) out.push({ field: 'defaultAllowancePesewas', message: 'An allowance from 1 cedi to 1,000,000 cedis, or nothing' })
+  if (al != null && (!Number.isInteger(al) || al < b.teamMoneyMinPesewas || al > b.teamMoneyMaxPesewas)) out.push({ field: 'defaultAllowancePesewas', message: `An allowance from ${amountRange(b.teamMoneyMinPesewas, b.teamMoneyMaxPesewas)}, or nothing` })
   return out
 }
 
@@ -41,16 +40,19 @@ export function accountProblems(a: Required<AccountInput>): Problem[] {
 // Rate cards (D223)
 // ---------------------------------------------------------------------------
 
-/** A card runs at most a year: from and to inclusive, 366 days only when the year has a 29 February */
-export const CARD_MAX_DAYS = 366
-
-/** The last day a card starting on `from` may run to: a year on, less a day (2027-01-01 → 2027-12-31; 2028-02-29 → 2029-02-28) */
-export function lastCardDay(from: string): string {
+/**
+ * The last day a card starting on `from` may run to: `months` on (System →
+ * Bookings, 12 by default, #663), less a day (2027-01-01 → 2027-12-31). A day
+ * with no twin that month (29 February, 31 January a month on) runs to the
+ * last day of that month instead (2028-02-29 → 2029-02-28).
+ */
+export function lastCardDay(from: string, months = COMPANY_DEFAULTS.cardMaxMonths): string {
   const [y, m, d] = from.split('-').map(Number) as [number, number, number]
-  const next = new Date(Date.UTC(y + 1, m - 1, d))
-  // 29 February has no twin next year: Date rolls it to 1 March, so step back to 28 February first
-  if (next.getUTCMonth() !== m - 1) next.setUTCDate(0)
-  next.setUTCDate(next.getUTCDate() - (d === 29 && m === 2 ? 0 : 1))
+  const next = new Date(Date.UTC(y, m - 1 + months, d))
+  const target = ((m - 1 + months) % 12 + 12) % 12
+  // No twin that month: Date rolls on into the next, so step back to the month's last day
+  if (next.getUTCMonth() !== target) next.setUTCDate(0)
+  else next.setUTCDate(next.getUTCDate() - 1)
   return next.toISOString().slice(0, 10)
 }
 
@@ -63,13 +65,13 @@ export interface CardInput { validFrom: string, validTo: string, note?: string |
 export interface CardSpan { id: string, validFrom: string, validTo: string }
 
 /** What's wrong with a card's dates, note and prices (not their floors: `belowFloor()`); `others` are the company's other cards */
-export function cardProblems(c: CardInput, others: CardSpan[], selfId: string | null = null): Problem[] {
+export function cardProblems(c: CardInput, others: CardSpan[], selfId: string | null = null, months = COMPANY_DEFAULTS.cardMaxMonths): Problem[] {
   const out: Problem[] = []
   if (!isDay(c.validFrom)) out.push({ field: 'validFrom', message: 'A first day as YYYY-MM-DD' })
   if (!isDay(c.validTo)) out.push({ field: 'validTo', message: 'A last day as YYYY-MM-DD' })
   if (isDay(c.validFrom) && isDay(c.validTo)) {
     if (c.validTo < c.validFrom) out.push({ field: 'validTo', message: 'The last day is on or after the first' })
-    else if (c.validTo > lastCardDay(c.validFrom)) out.push({ field: 'validTo', message: 'A card runs a year at most; agree the next year as a new card' })
+    else if (c.validTo > lastCardDay(c.validFrom, months)) out.push({ field: 'validTo', message: months === 12 ? 'A card runs a year at most; agree the next year as a new card' : `A card runs ${months} ${months === 1 ? 'month' : 'months'} at most; agree the next as a new card` })
     const clash = others.find(o => o.id !== selfId && o.validFrom <= c.validTo && c.validFrom <= o.validTo)
     if (clash) out.push({ field: 'validFrom', message: `It overlaps the card from ${clash.validFrom} to ${clash.validTo}; one card at a time` })
   }
@@ -83,12 +85,12 @@ export function cardProblems(c: CardInput, others: CardSpan[], selfId: string | 
 }
 
 /** What a product costs us per unit at a price: the partner's share (fixed by the catalogue), Paystack's fee and the taxes in it */
-export interface FloorInput { partnerPesewas: number, taxes: Array<{ key: TaxKey, label: string, rateBp: number }> }
+export interface FloorInput { partnerPesewas: number, taxes: Array<{ key: TaxKey, label: string, rateBp: number }>, /** Paystack's fee as a fraction (System → Payments, #659); 1.95% when not given */ fee?: number }
 
 /** What we keep per unit at a card price: the price, less the taxes in it, Paystack's fee and the partner */
 export function keptAt(pricePesewas: number, f: FloorInput): number {
   const split = splitInclusive(pricePesewas, f.taxes)
-  return pricePesewas - (pricePesewas - split.netPesewas) - Math.round(pricePesewas * PAYSTACK_FEE_GH) - f.partnerPesewas
+  return pricePesewas - (pricePesewas - split.netPesewas) - Math.round(pricePesewas * (f.fee ?? PAYSTACK_FEE_GH)) - f.partnerPesewas
 }
 
 /**
@@ -98,7 +100,7 @@ export function keptAt(pricePesewas: number, f: FloorInput): number {
  */
 export function floorPrice(f: FloorInput): number {
   const rate = f.taxes.reduce((n, t) => n + t.rateBp, 0)
-  const keep = 10000 / (10000 + rate) - PAYSTACK_FEE_GH
+  const keep = 10000 / (10000 + rate) - (f.fee ?? PAYSTACK_FEE_GH)
   let p = Math.max(100, Math.ceil(f.partnerPesewas / keep / 100) * 100)
   while (keptAt(p, f) < 0) p += 100
   while (p > 100 && keptAt(p - 100, f) >= 0) p -= 100

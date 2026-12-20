@@ -13,7 +13,7 @@ export const MOVABLE: readonly BookingStatus[] = ['requested', 'quoted', 'confir
 /** Why a booking can't be moved, in staff words; null when it can */
 export function cantMove(status: string): string | null {
   if ((MOVABLE as readonly string[]).includes(status)) return null
-  if (status === 'awaiting_payment') return 'The guest is paying now. Wait until the payment is in, or the 15 minutes run out.'
+  if (status === 'awaiting_payment') return 'The guest is paying now. Wait until the payment is in, or its hold runs out.'
   if (status === 'awaiting_partner') return 'A partner still has to answer. Record their answer first.'
   return 'This booking has ended, so its day can\'t change.'
 }

@@ -68,7 +68,7 @@ The stop sheet shows all the stop's photos (`option.photos`, else the cover) in 
 - **Wishes (#175):** the free-time sheet has a box ("A massage, kayaking, a nap…"). A wish is kept with the plan on the phone under "Your wishes for your host" and goes to the host with the booking request; nothing is sent before then.
 - **The When field** opens the calendar from anywhere on it, laptops included (`showPicker`, #171).
 - **The end of the day** carries a note when home in Accra is after 21:00 (#162). An emptied day has no rows, only the message and Start over (#161).
-- **Dates:** the When picker runs from today to 548 days ahead, the quote engine's own limit (#170).
+- **Dates:** the When picker runs from today to `horizonDays` ahead (548 by default, System → Bookings, #657), the quote engine's own limit (#170), read on the server with the page (`useBookingWords()`).
 - **Undo** steps back through the last ten changes; **Start over** returns to the occasion's own day. A shaped day says "Your version of" on the boarding pass.
 - **No longer offered:** if a stop the guest added was unpublished since, the quote engine names it and the planner takes it out with a one-line note ("Celebratory riverside lunch is no longer offered, so I took it out."), then prices the rest (#168).
 - **Prices:** a shaped day sends `stops` (slugs in order) to the quote engine (D41). Times never go to the server.

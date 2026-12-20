@@ -195,6 +195,15 @@ try {
   check(r.status === 404, `preview a move of Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/today')
   check(r.status === 403, `Senchi's Today → 403 (got ${r.status})`)
+  // A host's own rules (#658): another host reads and changes only its own
+  r = await b.call('GET', '/api/host/senchi/rules/partner-answers')
+  check(r.status === 403, `Senchi's booking rules → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/rules/partner-answers', { settings: { openHour: 7, closeHour: 20, answerHours: 2, nextMorningHour: 10 }, reason: 'cross-tenant', basedOn: null })
+  check(r.status === 403, `change Senchi's booking rules → 403 (got ${r.status})`)
+  r = await b.call('DELETE', '/api/host/senchi/rules/partner-answers', { reason: 'cross-tenant', basedOn: '2026-01-01T00:00:00.000Z' })
+  check(r.status === 403, `clear Senchi's booking rules → 403 (got ${r.status})`)
+  r = await b.call('GET', `${base}/rules/partner-answers`)
+  check(r.status === 200 && r.json?.own === false, `host B reads its own booking rules, the platform's (got ${r.status} ${r.json?.own})`)
   // Home's card for assistants (#409): another host's figures never show; Senchi's own admin sees them
   const span = `from=${new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`
   r = await admin.call('GET', `/api/host/senchi/assistants?${span}`)

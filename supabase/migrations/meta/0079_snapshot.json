@@ -1,5 +1,5 @@
 {
-  "id": "3b656d0b-61ab-41b9-b20b-466bb3e2ce01",
+  "id": "0381b62d-5e95-4a11-8b6b-e32fbfa684d5",
   "prevId": "3188550d-866d-402d-a060-68342f6cb49b",
   "version": "7",
   "dialect": "postgresql",
@@ -5587,8 +5587,8 @@
           "primaryKey": false,
           "notNull": false
         },
-        "rules": {
-          "name": "rules",
+        "launch_terms": {
+          "name": "launch_terms",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

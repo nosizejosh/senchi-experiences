@@ -11,6 +11,8 @@ import { isIsoDate, quoteDay, type PriceBasis, type Quote, type QuoteStop } from
 import { ownTerms } from '../../shared/utils/cancellation'
 import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutcome } from '../../shared/utils/promo'
 import { startingStatus } from '../../../booking/shared/utils/holds'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
 import { childSeatsProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
 import { PICKUP_RULES } from '../../shared/utils/plannerRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -113,14 +115,17 @@ export interface PlannedDay {
   arrivals: Map<string, Arrival[]>
   /** The company whose link priced this (#585, D256), or null; `carded`: a stop is on its card that day */
   company: (LinkedCompany & { carded: boolean }) | null
+  /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
+  hostPrices: boolean
 }
 
 export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
-  const latest = new Date(Date.now() + 548 * DAY_MS).toISOString().slice(0, 10)
+  // System → Bookings (#657): how far ahead, and the group size the host prices
+  const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
-  if (input.date > latest) throw createError({ statusCode: 400, statusMessage: 'Plans open up to 18 months ahead.' })
+  if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices
   const linked = input.company ? await resolveLink(input.company) : null
@@ -272,7 +277,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
   let quote = quoteDay(stops, terms)
   // A day that books as a request (the host prices it: a big group, or an occasion by quote) takes no code (D100, #408),
   // the same rule submit holds places by, so the quote never shows money off that the booking won't give
-  const hostPrices = startingStatus(quote, t.bookingMode) === 'requested'
+  const hostPrices = startingStatus(quote, t.bookingMode, bookingNow.quoteAboveGuests) === 'requested'
   // A code with a minimum spend for this occasion applies only from that total, before it comes off (#445, D126);
   // a day the host prices keeps its own message, since spending more wouldn't help
   if (promo && !hostPrices) promo = promoAtTotal(promo, quote.totalPesewas)
@@ -316,6 +321,7 @@ export async function planDay(input: PlanRequest): Promise<PlannedDay> {
     products,
     today,
     arrivals,
+    hostPrices,
     company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
     // Applied only when the code is good and the day is fully priced
     promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas) }

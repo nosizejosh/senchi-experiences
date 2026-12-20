@@ -213,7 +213,7 @@ const canPay = computed(() => !!result.value && ['awaiting_payment', 'quoted', '
   <UCard>
     <template #header>
       <h3 class="font-semibold">6. Book a test day</h3>
-      <p class="text-sm text-muted">Books through the guest route: the server prices it and holds places for 15 minutes. Pay opens Paystack with the amount the server works out.</p>
+      <p class="text-sm text-muted">Books through the guest route: the server prices it and holds places for as long as System → Bookings says. Pay opens Paystack with the amount the server works out.</p>
     </template>
     <div class="grid gap-4 sm:grid-cols-3">
       <UFormField label="Occasion" class="sm:col-span-2">

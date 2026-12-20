@@ -7,12 +7,18 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
 import { parseReleases, type Release } from '../lib/releases'
 import { fillHelpFacts } from '../lib/guestHelp'
+import { refreshHelpFacts } from './guestHelpStore'
 
 let cache: { pages: ManualPage[], featureMap: string, releases: Release[] } | null = null
+let builtWith = ''
 
 /** Every manual page and release, rendered once per server start (the files are part of the build) */
 export async function loadManual() {
+  // A fact the pages fill in from settings changed (the launch terms, #659): render them again
+  const key = await refreshHelpFacts()
+  if (key !== builtWith) cache = null
   if (cache && !import.meta.dev) return cache
+  builtWith = key
   const store = useStorage('assets:manual')
   const files = (await store.getKeys()).filter(k => k.endsWith('.md')).sort()
   const pages: ManualPage[] = []

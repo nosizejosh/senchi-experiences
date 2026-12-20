@@ -4,6 +4,8 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 const { t } = useI18n()
 const route = useRoute()
 const tenantSlug = route.params.tenant_slug
+// A host's own business rules (#658, D267): only a host has them
+const { profile } = useOrgProfile()
 
 const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('settings.profile'),
@@ -27,7 +29,13 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: t('settings.roles'),
   icon: 'i-lucide-shield-check',
   to: `/admin/${tenantSlug}/settings/roles`
-}], [{
+}, ...(profile.value?.isHost
+  ? [{
+      label: t('settings.bookingRules'),
+      icon: 'i-lucide-calendar-clock',
+      to: `/admin/${tenantSlug}/settings/booking-rules`
+    }]
+  : [])], [{
   // Our in-app manual (D92), not the starter's (#371)
   label: t('settings.documentation'),
   icon: 'i-lucide-book-open',
