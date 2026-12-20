@@ -43,6 +43,9 @@ await db.connect()
 const admin = person(H)
 const owner = person(H)
 const helper = person(H)
+const plain = person(H)
+/** Audit rows from this run only: a database used before holds older ones with the same key and reason */
+const START = new Date()
 const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
 const ASK = `test-answer-ask-${suffix}`
@@ -106,6 +109,7 @@ try {
   await db.query(`UPDATE "user" SET two_factor_enabled = true WHERE email = $1`, [adminEmail])
   await member(owner, 'owner')
   await member(helper, 'admin')
+  await member(plain, 'member')
 
   console.log('== the platform\'s window and the terms (#658)')
   r = await admin('GET', '/api/admin/rules/partner-answers')
@@ -126,7 +130,7 @@ try {
   check(W1?.partnerAnswer?.answerHours === 3 && W1.termsVersion !== W0.termsVersion && /usually within 3 hours between 7am and 8pm/.test(r.text), `a new window is new terms words and a new version (${W1?.termsVersion})`)
 
   console.log('== who can read and change a host\'s own')
-  check((await anon('GET', HOST)).status === 401, 'signed out: 401')
+  check((await anon('GET', HOST)).status === 401 && (await anon('PUT', HOST, { settings: { openHour: 7, closeHour: 20, answerHours: 2, nextMorningHour: 10 }, reason: 'x', basedOn: null })).status === 401 && (await anon('DELETE', HOST, { reason: 'x', basedOn: '2026-01-01T00:00:00.000Z' })).status === 401, 'signed out: 401 to read, change or clear')
   check((await admin('GET', '/api/host/dodi-world/rules/partner-answers')).status === 404, 'a partner-only organisation: 404')
   check((await admin('GET', '/api/host/senchi/rules/booking')).status === 404, 'a platform-only group through a host: 404')
   r = await helper('GET', HOST)
@@ -135,6 +139,11 @@ try {
   const want = { openHour: 5, closeHour: 23, answerHours: 1, nextMorningHour: 7 }
   r = await helper('PUT', HOST, { settings: want, reason: 'Answer check', basedOn: null }, `10.87.3.${++ip}`)
   check(r.status === 403 && /Only the owner/.test(r.text), `the host's admin: 403 (${r.status})`)
+  r = await plain('GET', HOST)
+  check(r.status === 200 && r.json.canEdit === false, 'a member reads them')
+  r = await plain('PUT', HOST, { settings: want, reason: 'Answer check', basedOn: null }, `10.87.3.${++ip}`)
+  const r2 = await plain('DELETE', HOST, { reason: 'Answer check', basedOn: '2026-01-01T00:00:00.000Z' }, `10.87.3.${++ip}`)
+  check(r.status === 403 && r2.status === 403, `a member can't change or clear them: 403 (${r.status} ${r2.status})`)
   r = await owner('GET', HOST)
   check(r.status === 200 && r.json.canEdit === true, 'the owner may change it')
 
@@ -152,7 +161,7 @@ try {
   r = await owner('PUT', HOST, { settings: want, reason: '', basedOn: null }, `10.87.3.${++ip}`)
   check(r.status === 400, `no reason → 400 (${r.status})`)
   r = await owner('PUT', HOST, { settings: want, reason: 'Answer check: our own', basedOn: null }, `10.87.3.${++ip}`)
-  const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = $1 ORDER BY created_at DESC LIMIT 1`, [`rules.partner-answers@${hostId}`])).rows[0]?.details ?? ''
+  const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = $1 AND created_at >= $2 ORDER BY created_at DESC LIMIT 1`, [`rules.partner-answers@${hostId}`, START])).rows[0]?.details ?? ''
   check(r.status === 200 && audit.includes('answerHours: 3 hours → 1 hour') && audit.includes('Answer check: our own'), `the owner saves 1 hour from 05:00 to 23:00, else by 07:00; audited as the host's (${r.status} ${audit.slice(0, 120)})`)
   r = await owner('PUT', HOST, { settings: { ...want, answerHours: 2 }, reason: 'Answer check', basedOn: null }, `10.87.3.${++ip}`)
   check(r.status === 409, `an old version → 409 (${r.status})`)
@@ -166,11 +175,13 @@ try {
   console.log('== an ask paid after the change gets the host\'s window')
   const after = await book()
   const paidAfter = await payAndDue(after)
-  const hourOf = t => new Date(t).getUTCHours() + new Date(t).getUTCMinutes() / 60
   const day = t => Math.floor(t / (24 * HOUR)) * 24 * HOUR
-  // 1 hour from 05:00 to 23:00, else by 07:00: an hour on (ending by 23:00), or 07:00 the morning after
-  const hostDue = paidAfter.at < day(paidAfter.at) + 5 * HOUR ? day(paidAfter.at) + 7 * HOUR : hourOf(paidAfter.at) + 1 <= 23 ? paidAfter.at + HOUR : day(paidAfter.at) + 31 * HOUR
-  check(paidAfter.due != null && Math.abs(paidAfter.due - hostDue) < 5_000, `due ${new Date(paidAfter.due ?? 0).toISOString()}, the host's window (${new Date(hostDue).toISOString()})`)
+  // 1 hour from 05:00 to 23:00, else by 07:00: an hour on (ending by 23:00), or 07:00 the morning after.
+  // The server's clock starts when the notice job runs, after the payment: any moment from then to now may be it
+  const hostDue = t => t < day(t) + 5 * HOUR ? day(t) + 7 * HOUR : t + HOUR <= day(t) + 23 * HOUR ? t + HOUR : day(t) + 31 * HOUR
+  const fits = []
+  for (let t = paidAfter.at; t <= Date.now(); t += 500) fits.push(hostDue(t))
+  check(paidAfter.due != null && fits.some(d => Math.abs(d - paidAfter.due) < 1_000), `due ${new Date(paidAfter.due ?? 0).toISOString()}, the host's window (from ${new Date(fits[0]).toISOString()})`)
   const keptBefore = (await db.query(`SELECT l.partner_due_at FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1`, [before.code])).rows[0]?.partner_due_at
   check(paidBefore.due != null && new Date(keptBefore).getTime() === paidBefore.due && Math.abs(paidBefore.due - paidAfter.due) > 30 * 60_000, `the ask paid before keeps ${new Date(paidBefore.due ?? 0).toISOString()}`)
   const page = (await admin('GET', `/api/bookings/${after.code}?token=${encodeURIComponent(after.token)}`)).json
@@ -179,8 +190,8 @@ try {
   console.log('== back to the platform\'s')
   r = await owner('GET', HOST)
   r = await owner('DELETE', HOST, { reason: 'Answer check: the platform\'s again', basedOn: r.json.updatedAt }, `10.87.3.${++ip}`)
-  const cleared = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.host_settings_cleared' AND target_id = $1`, [`rules.partner-answers@${hostId}`])).rows[0].n
-  check(r.status === 200 && cleared >= 1, `"Use the platform's": 200, audited (${r.status})`)
+  const cleared = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.host_settings_cleared' AND target_id = $1 AND created_at >= $2`, [`rules.partner-answers@${hostId}`, START])).rows[0].n
+  check(r.status === 200 && cleared === 1, `"Use the platform's": 200, audited (${r.status})`)
   r = await owner('GET', HOST)
   check(r.json?.own === false && r.json.settings.answerHours === 3, 'the host follows the platform\'s again')
 }
