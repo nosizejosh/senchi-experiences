@@ -17,5 +17,9 @@ How to write it:
 **System → Weather**
 - The calls a weather change runs on are settings, each defaulting to how it was built: a late or second payment refunded by itself or raised for the host, groups paying in shares (off until #642), time to pay (24 hours) and the hours before the stop (2), what a swap gives back (its terms, in full, or a percentage), swaps offered (3) and next-day moves (1). Two-step sign-in, a reason and a history; a change keeps the rules it was asked under (#651, D268). Plan: weather, H new (sys-admin only).
 
+**In Help** <!-- for: tester, host, partner -->
+- Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
+
 **Retest** <!-- for: tester -->
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
+- [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new)

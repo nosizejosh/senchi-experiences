@@ -58,6 +58,20 @@ try {
         expect(!/went wrong/i.test(title) && title.includes(pt.name), `the partner page for ${pt.name} draws (tab: ${title})`)
       }
       expect((list.partners ?? []).length > 0, 'found Senchi\'s partners to open')
+
+      // Help's search reads the whole text, and a result on another page opens at its section (#666, #667:
+      // the router scrolled before the page drew, so it opened at the top)
+      await page.goto(`${base}/admin/82brands/help/catalogue`, { waitUntil: 'networkidle' })
+      await page.getByRole('button', { name: /Search the manual/ }).first().click()
+      await page.getByPlaceholder(/Search the manual/).fill('cancelling two-step undone')
+      const first = page.locator('[role="option"]').first()
+      await first.waitFor({ timeout: 5000 }).catch(() => {})
+      const label = (await first.innerText().catch(() => '')).replace(/\s+/g, ' ')
+      expect(label.trim().startsWith('Cancelling') && /two-step sign-in/.test(label), `Help search: the first result is Cancelling, with its sentence (${label.slice(0, 120)})`)
+      await first.click().catch(() => {})
+      await page.waitForTimeout(800)
+      const top = await page.evaluate(() => document.getElementById('cancelling')?.getBoundingClientRect().top ?? null)
+      expect(page.url().endsWith('/help/bookings#cancelling') && top !== null && top >= 0 && top < 400, `Help search: the result opens Bookings at Cancelling (${page.url()}, section at ${top} px)`)
     }
     await ctx.close()
   }
