@@ -729,3 +729,31 @@ A group's booking that waits for the host's price, split once it's quoted (#534,
 1. On a quote split as in M3, open the booking page from **Open the booking** (Phone A).
 
 **Expected:** "Pay … by <the split's deadline day>", not the quote's last day. Paystack asks Ama for her own share.
+
+## N. Shared plans' limits as settings (#662, D273)
+
+Saving needs two-step sign-in. Put the settings back at the end (N4).
+
+### N1. The settings and their defaults · 2 min · sysadmin
+**Steps:** Open **System → Groups and split payment** and scroll below the split payment's settings.
+
+**Expected:** a **Shared plans** card: **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes).
+
+### N2. The list stops at the set number · 6 min · guest
+**Steps:**
+1. Set **People a plan's list can name** to 10 (reason "N2").
+2. On a shared plan, **Who's coming** with 10 names (section F), tap **Add someone** for an eleventh.
+
+**Expected:** "The list is full: a plan can name 10 people." The ten stay. With a list already longer than 10, nobody is taken off; only adding stops.
+
+### N3. A surprise's stops open at the set time · 5 min · guest
+**Steps:**
+1. Set **A surprise's stop opens before it starts** to 60 minutes (reason "N3").
+2. As an organiser open **Make it a surprise** (section H), and on the trip day open the guest of honour's link (section I).
+
+**Expected:** 2: "One stop at a time, 60 minutes before each"; each sealed stop says "Sealed until" an hour before it starts (with the default, half an hour).
+
+### N4. Put them back · 1 min · sysadmin
+**Steps:** Set both back to their defaults, with the reason "Back to defaults".
+
+**Expected:** "Nothing changed" at the defaults; History lists both changes.

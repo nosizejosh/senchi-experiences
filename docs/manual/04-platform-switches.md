@@ -49,6 +49,20 @@ The full list with explanations is in `.env.example` in the repository.
 
 The deadline is the sooner of the first two. The hold applies only to bookings made from a shared plan; every other booking is held 15 minutes, as the booking terms say. Whether an occasion's split is paid all at once or by deposit is set on the occasion (Themes manual, Status). The page also lists the rules that are never settings (D193).
 
+### Shared plans and Memories
+
+Below the split payment's settings, **System → Groups and split payment** has two more cards (#662, D273), saved like the others (two-step sign-in, a reason, the version you opened, a history):
+
+| Card | Setting | Default | Range |
+| --- | --- | --- | --- |
+| Shared plans | People a plan's list can name | 200 | 10 to 200 (a day is priced for up to 200) |
+| | A surprise's stop opens before it starts | 30 minutes | 0 to 240 minutes |
+| Memories | Photos and clips one person may add; an album holds; a photographer's set holds | 60; 300; 200 | 10 to 500; 50 to 2,000; 20 to 1,000 |
+| | A clip's length; a photo as sent; a clip as sent | 30 seconds; 10 MB; 40 MB | 10 to 120 seconds; 2 to 25 MB; 10 to 50 MB (the file store's upload limit) |
+| | The guest of honour's invite works for | 7 days | 1 to 30 days |
+
+**An album keeps the limits it had when its first photo or clip came**, so raising or lowering them changes only albums that start after. Photos and clips cost storage until the album ends. A list already longer than a lowered limit keeps its names; only adding stops.
+
 ## Weather changes
 
 **System → Weather** sets the calls a weather change runs on (#651, D268): when an outdoor stop's forecast crosses its line, the guest can move it to the next day or swap it for an indoor stop ([08 The weather](08-guest-site.md#the-weather)). The defaults are how it was built. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A change already asked keeps the rules it was asked under; new asks follow the new ones within 15 seconds. The page keeps the history of changes, with who and why.
