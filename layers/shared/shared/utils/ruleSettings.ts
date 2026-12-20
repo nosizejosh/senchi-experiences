@@ -118,5 +118,19 @@ export function rulesDiff<T extends RuleValues>(g: RuleGroup<T>, before: T, afte
   return g.fields.filter(f => before[f.key] !== after[f.key]).map(f => ({ field: f.key, label: f.label, before: ruleValueWords(f, before[f.key]), after: ruleValueWords(f, after[f.key]) }))
 }
 
-/** The rules a booking, quote or change was made under, read back from its snapshot: missing (made before the setting) means the defaults, which were the code's values then */
-export const rulesAsMade = <T extends RuleValues>(g: RuleGroup<T>, snapshot: unknown): T => rulesFrom(g, snapshot)
+/**
+ * The rules a booking, quote or change was made under, read back from its
+ * snapshot: missing (made before the setting) means the defaults, which were
+ * the code's values then. A kept value of the right kind stands even if the
+ * bounds have narrowed since (bounds guard saves, not what was agreed, #661);
+ * one of the wrong kind, or a choice no longer offered, takes its default.
+ */
+export function rulesAsMade<T extends RuleValues>(g: RuleGroup<T>, snapshot: unknown): T {
+  const raw = (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot : {}) as Record<string, unknown>
+  const out = { ...g.defaults } as RuleValues
+  for (const f of g.fields) {
+    const v = raw[f.key]
+    if (f.kind === 'number' ? typeof v === 'number' && Number.isFinite(v) : f.options.some(o => o.value === v)) out[f.key] = v as number | string
+  }
+  return out as T
+}
