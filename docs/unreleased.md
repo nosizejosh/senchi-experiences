@@ -65,11 +65,10 @@ How to write it:
 **Retest** <!-- for: tester -->
 - [Senchi test plan: back office](test-plans/back-office.md): N (new)
 - [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): I (new; I4, I5 and I7)
-- [Senchi test plan: groups](test-plans/groups.md): G4
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)
 - [Senchi test plan: reminders and offline](test-plans/reminders-offline.md): F (new; a sys-admin sets each timing first)
 - [Senchi test plan: the planner](test-plans/planner.md): AM (new; a sys-admin sets each rule first)
 - [Senchi test plan: memories](test-plans/memories.md): I (new; a sys-admin sets each limit first)
-- [Senchi test plan: groups](test-plans/groups.md): N (new; a sys-admin sets each limit first)
+- [Senchi test plan: groups](test-plans/groups.md): G (G4 changed), N (new; a sys-admin sets each limit first)
 - [Senchi test plan: concierge](test-plans/concierge.md): G (new; a sys-admin sets each limit first)
