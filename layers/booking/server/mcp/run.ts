@@ -4,8 +4,7 @@ import { countAi } from '../../../catalogue/server/utils/countAi'
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
 import { MCP_SERVER_INFO, mcpInstructions, mcpTools, searchExperiences } from './tools'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { BOOKING_RULES, bookingWords } from '../../shared/utils/bookingRules'
+import { bookingWordsNow } from '../utils/bookingWords'
 import { mcpErrorLine, type McpServer } from './protocol'
 
 /** Who is calling, as the route knows it: never stored */
@@ -58,7 +57,7 @@ let built: { key: string, tools: ReturnType<typeof mcpTools>, instructions: stri
 
 /** The server the route serves: its tools built once per process, again when System → Bookings changes a number they say (#657) */
 export async function senchiMcp(): Promise<McpServer<McpContext>> {
-  const w = bookingWords(await rulesNow(BOOKING_RULES))
+  const w = await bookingWordsNow()
   const key = JSON.stringify(w)
   if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(w) }
   return {

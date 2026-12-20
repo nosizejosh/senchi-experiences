@@ -20,6 +20,12 @@ How to write it:
 **System → Bookings**
 - The numbers every booking runs on are settings, each defaulting to today's: places held while a guest pays (15 minutes), bookings one phone or email may keep waiting on a stop (3), groups larger than 10 ask for a quote, how far ahead people can book (18 months), departures are made (120 days) and closed dates are listed (90 days), a quote request late after 24 hours and balances shown 7 days ahead. Two-step sign-in, a reason and a history; the booking terms, the Book screen and what AI assistants read say them, and a new hold time is a new version of the terms (#657, D270). Plan: booking and payment, T new (sys-admin only).
 
+**Booking rules for hosts** <!-- for: tester, host, partner -->
+- **Settings → Booking rules** (hosts): the time a partner has to answer an ask, the platform's until your owner sets your own (from 07:00 until 20:00, 4 hours in the day, otherwise by 10:00 the next morning); **Use the platform's** goes back. Partners go by the **Answer by** on each ask, and the guest's booking page says the stop's own time (#658, D271).
+
+**System → Bookings: partner answers**
+- The platform's partner answer window is a setting beside the booking rules, D8's by default; the terms quote it as the usual window, so a change is a new version of the terms. Hosts may set their own (#658, D271). The seeded occasions' question about on-request items now says "usually" and points to the booking page for the exact time; an occasion already published keeps its words until it is changed in System → Themes. Plan: back office, N new.
+
 **In Help** <!-- for: tester, host, partner -->
 - Search the manual reads every section you can open, not only titles and first lines: type a question such as "how do I refund a guest" and the sections with your words come first, each with the sentence that matches (#666).
 - **Ask how to do something** at the top of Help, when it's switched on for you (testers first): the manual's steps for your question, each with a link to the part of the manual it came from, or "The manual doesn't cover that yet" with search and Feedback (#666).
@@ -28,5 +34,6 @@ How to write it:
 - Ask Help's switch (`NUXT_HELP_ASK_ENABLED`), its own monthly cap (GH₵100), alert, 20 questions a person a day and who is offered it (testers on, hosts and partners off), and the last 30 days' questions, unanswered first, audited (#666, D269).
 
 **Retest** <!-- for: tester -->
+- [Senchi test plan: back office](test-plans/back-office.md): N (new)
 - [Senchi test plan: weather](test-plans/weather.md): H (new)
 - [Senchi test plan: Help and What's new](test-plans/help-whats-new.md): F (new), G (new)

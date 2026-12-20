@@ -16,7 +16,7 @@ Some of your stops need your yes before the guest's day is confirmed: the ones y
 - **No, we can't** asks one more thing: why (we're full that day, we're closed that day, too many people, something else). The guest isn't told the reason. Saying no cancels the guest's **whole** booking and refunds them in full, and it can't be taken back, so the screen asks you to confirm.
 - **No answer by the time shown counts as no**, with the same result. Once the time is up the buttons go and the stop can't be answered.
 
-You have 4 hours between 07:00 and 20:00. Anything asked later waits until 10:00 the next morning, so nobody is expected to answer at night.
+You usually have 4 hours between 07:00 and 20:00, and anything asked later waits until 10:00 the next morning, so nobody is expected to answer at night. Each host can set its own hours, so go by the **Answer by** time on each ask.
 
 A booking someone else in your team has answered, or whose time ran out, leaves your Home; **Trips** shows what happened to it.
 

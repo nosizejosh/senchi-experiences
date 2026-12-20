@@ -69,6 +69,13 @@ describe('the terms version follows the hold time (#439, D133, #657)', () => {
     expect(bookingTermsVersion({ holdMinutes: 30 })).not.toBe(v20)
     expect(v20.length).toBeLessThanOrEqual(40)
   })
+  it('the platform\'s partner window is quoted too (#658)', () => {
+    const p = { openHour: 7, closeHour: 20, answerHours: 2, nextMorningHour: 10 }
+    expect(bookingTermsVersion(D, p)).not.toBe(BOOKING_TERMS_VERSION)
+    expect(bookingTermsVersion(D, { ...p, answerHours: 4 })).toBe(BOOKING_TERMS_VERSION)
+    expect(bookingWords(D, p).partnerAnswer).toEqual(p)
+    expect(bookingTermsVersion({ holdMinutes: 20 }, p)).not.toBe(bookingTermsVersion({ holdMinutes: 20 }))
+  })
   it('numbers the terms don\'t quote don\'t change it', () => {
     expect(bookingWords({ ...D, holdsPerContact: 5, horizonDays: 365 }).termsVersion).toBe(BOOKING_TERMS_VERSION)
   })

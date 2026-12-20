@@ -40,7 +40,7 @@ interface View {
   holdExpiresAt: string | null
   policy: { name: string, refundTiers: Array<{ minDaysBefore: number, refundPercent: number }>, summary: string | null, cancellation?: string | null } | null
   lines: Array<{
-    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
+    product: string, label: string, day: number, date: string, startTime: string | null, units: number | null, unitLabel: string | null, amountPesewas: number | null, status: string, partnerDueAt?: string | null, refundTiers?: Array<{ minDaysBefore: number, refundPercent: number }> | null
     /** An airport pick-up's flight and who's on it (#540, D262) */
     arrival?: { flight: string, at: string, people: number, childSeats: number, bags: number } | null
     /** The forecast for an outdoor stop, and a move asked for because of it (#135, D181) */
@@ -190,6 +190,11 @@ const title = computed(() => trip.value?.title ?? occasion.value?.name ?? 'Your 
 const now = ref(Date.now())
 const countdown = computed(() => holdLeft(v.value.holdExpiresAt, now.value))
 const daysTo = computed(() => countdownWords(v.value.date, todayIso()))
+/** When the last partner asked must answer (#658): each stop keeps the time it was given, on its host's window */
+const partnerBy = computed(() => {
+  const due = v.value.lines.filter(l => l.status === 'requested' && l.partnerDueAt).map(l => String(l.partnerDueAt)).sort().at(-1)
+  return due ? dueWords(due) : null
+})
 const next = computed(() => nextUp({
   status: v.value.status,
   today: todayIso(),
@@ -203,7 +208,9 @@ const next = computed(() => nextUp({
   splitPaid: v.value.splitDuePesewas === 0,
   dueWords: v.value.status === 'quoted' ? (v.value.splitDueBy ? day(String(v.value.splitDueBy).slice(0, 10)) : v.value.quoteValidUntil ? day(v.value.quoteValidUntil) : null) : (v.value.balanceDueDate ? day(v.value.balanceDueDate) : null),
   meet: meet.value,
-  paidAny: v.value.paidPesewas > 0
+  paidAny: v.value.paidPesewas > 0,
+  partnerBy: partnerBy.value,
+  partnerWindow: answerWindowWords(bookingWords.value.partnerAnswer)
 }))
 
 /* Tabs on phones; on laptops every panel shows */
