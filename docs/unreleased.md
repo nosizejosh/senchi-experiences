@@ -12,6 +12,7 @@ How to write it:
 ## Unreleased
 
 **Weather changes for hosts and partners** <!-- for: tester, host, partner -->
+- A weather change's payment that was refunded by itself no longer lowers the balance a guest is asked for: checkout asks for the full balance, as the booking page shows it (#655).
 - When System → Weather leaves a late or second payment for a change to you, the card shows it with **Refund GH₵…** (two-step sign-in, in full, once), and you're emailed once (#651).
 
 **System → Weather**
